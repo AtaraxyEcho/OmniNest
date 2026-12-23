@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
+import 'package:omninest/app/desktop_smooth_scroll.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
@@ -20,7 +21,7 @@ class DesktopBookRelatedRail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final dashboard = ref.watch(readerDashboardProvider);
     final items =
         dashboard.asData?.value.recentItems
@@ -39,24 +40,28 @@ class DesktopBookRelatedRail extends ConsumerWidget {
       children: [
         Text(
           l10n.desktopBookRelated,
-          style: DesktopType.sectionTitle(skin.text),
+          style: DesktopType.sectionTitle(
+            tone.text,
+          ).copyWith(shadows: tone.textShadows),
         ),
         const SizedBox(height: 14),
-        SizedBox(
-          height: 230,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 16),
-            itemBuilder:
-                (context, index) => _RelatedCard(
-                  item: items[index],
-                  onTap:
-                      () => desktopPush(
-                        context,
-                        DesktopRoutes.bookDetail(items[index].id),
-                      ),
-                ),
+        DesktopHorizontalDragScope(
+          child: SizedBox(
+            height: 230,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: items.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 16),
+              itemBuilder:
+                  (context, index) => _RelatedCard(
+                    item: items[index],
+                    onTap:
+                        () => desktopPush(
+                          context,
+                          DesktopRoutes.bookDetail(items[index].id),
+                        ),
+                  ),
+            ),
           ),
         ),
       ],
@@ -72,7 +77,7 @@ class _RelatedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     return SizedBox(
       width: 132,
       child: DesktopHover(
@@ -112,13 +117,17 @@ class _RelatedCard extends StatelessWidget {
                     item.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: DesktopType.dense(skin.text),
+                    style: DesktopType.dense(
+                      tone.text,
+                    ).copyWith(shadows: tone.textShadows),
                   ),
                   Text(
                     item.authorName ?? '',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: DesktopType.nano(skin.text3),
+                    style: DesktopType.nano(
+                      tone.text3,
+                    ).copyWith(shadows: tone.textShadows),
                   ),
                 ],
               ),

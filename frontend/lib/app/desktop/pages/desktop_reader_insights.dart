@@ -7,7 +7,6 @@ class _InsightRow extends StatelessWidget {
     required this.readingHours,
     required this.streakDays,
     required this.columns,
-    required this.panelWidth,
     this.dailyReading = const [],
   });
 
@@ -16,7 +15,6 @@ class _InsightRow extends StatelessWidget {
   final String readingHours;
   final int? streakDays;
   final int columns;
-  final double panelWidth;
   final List<ReaderDailyReading> dailyReading;
 
   @override
@@ -56,23 +54,45 @@ class _InsightRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  for (var i = 0; i < cards.length; i++)
-                    SizedBox(
-                      width: ((panelWidth - 56) - (columns - 1) * 12) / columns,
-                      child: DesktopStagger(
-                        index: i,
-                        child: _InsightCard(
-                          label: cards[i].$1,
-                          value: cards[i].$2,
-                          subtitle: cards[i].$3,
-                        ),
+              // 使用纯 Row/Expanded 栅格，避免在 IntrinsicHeight 内嵌套 LayoutBuilder 触发布局断言。
+              Builder(
+                builder: (context) {
+                  const spacing = 10.0;
+                  final cols = columns <= 0 ? 2 : columns;
+                  final rows = <Widget>[];
+                  for (var start = 0; start < cards.length; start += cols) {
+                    final rowCards = cards.skip(start).take(cols).toList();
+                    if (rows.isNotEmpty) {
+                      rows.add(const SizedBox(height: spacing));
+                    }
+                    rows.add(
+                      Row(
+                        children: [
+                          for (var j = 0; j < cols; j++) ...[
+                            if (j > 0) const SizedBox(width: spacing),
+                            Expanded(
+                              child:
+                                  j < rowCards.length
+                                      ? DesktopStagger(
+                                        index: start + j,
+                                        child: _InsightCard(
+                                          label: rowCards[j].$1,
+                                          value: rowCards[j].$2,
+                                          subtitle: rowCards[j].$3,
+                                        ),
+                                      )
+                                      : const SizedBox.shrink(),
+                            ),
+                          ],
+                        ],
                       ),
-                    ),
-                ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: rows,
+                  );
+                },
               ),
               const SizedBox(height: 20),
               _ReadingBars(days: dailyReading),

@@ -9,6 +9,7 @@ class ReaderViewSettingsPanel extends StatelessWidget {
     this.mobile = false,
     this.isFullscreen = false,
     this.onToggleFullscreen,
+    this.previewText,
     super.key,
   });
 
@@ -24,6 +25,9 @@ class ReaderViewSettingsPanel extends StatelessWidget {
   /// 工位皮肤保持直角开关，两种形态不共用一套几何。
   final bool mobile;
 
+  /// 当前阅读页面的纯文本摘录，用于顶部实时排版预览卡片；为空时回落至多语言示例句。
+  final String? previewText;
+
   @override
   Widget build(BuildContext context) {
     final colors = ReaderPanelColors.resolve(context, settings.palette);
@@ -38,15 +42,65 @@ class ReaderViewSettingsPanel extends StatelessWidget {
     if (colors.isDarkGlass) {
       return _buildDesktopSettingsBody(context, l10n, colors, showPageMode);
     }
-    // 稿子 `.sheet-appearance` 的分区顺序与分隔：阅读方式 → 字号 → 字体+行距 →
-    // 阅读背景，每段 `.setting-section` 上沿一条 --line 发丝线，首段不画。
-    // 音量键翻页是本产品特有开关（稿子没有键盘控件），排在最后同一段式。
-    // 点按正文控制 chrome 显隐；全屏入口只在桌面抽屉底部（F11 同一动作）。
+    final defaultFontSize = mobile ? 19.0 : 18.0;
+    final defaultLineHeight = mobile ? 1.85 : 1.8;
+    final isTypographyModified =
+        settings.fontFamily != 'serif' ||
+        (settings.fontSize - defaultFontSize).abs() > 0.1 ||
+        (settings.lineHeight - defaultLineHeight).abs() > 0.02 ||
+        settings.marginPreset != 'standard' ||
+        !settings.justify;
+
+    // 紧致分区顺序：实时排版预览 → 纸面主题（3 档）→ 字体（5 张矩形样字卡）→
+    // 字号与行距 → 阅读模式与页边距 → 排版开关（两端对齐 / 音量键翻页），
+    // 控制总高紧致不空洞，避免调字号或行距时抽屉跳动。
     final sections = <Widget>[
+      _SettingSection(
+        settings: settings,
+        first: true,
+        compact: true,
+        child: _TypographyPreviewCard(
+          settings: settings,
+          previewText: previewText,
+          fontLabel: _fontLabel(l10n, settings.fontFamily),
+          canReset: isTypographyModified,
+          onReset:
+              () => onSettingsChanged(
+                settings.copyWith(
+                  fontFamily: 'serif',
+                  fontSize: defaultFontSize,
+                  lineHeight: defaultLineHeight,
+                  marginPreset: 'standard',
+                  justify: true,
+                ),
+              ),
+        ),
+      ),
+      _buildThemeSection(context, l10n),
+      _SettingSection(
+        settings: settings,
+        compact: true,
+        label: l10n.readerFontFamily,
+        value: _fontLabel(l10n, settings.fontFamily),
+        child: _FontCardPicker(
+          settings: settings,
+          onSelected:
+              (fontKey) =>
+                  onSettingsChanged(settings.copyWith(fontFamily: fontKey)),
+        ),
+      ),
+      _SettingSection(
+        settings: settings,
+        compact: true,
+        child: _TypographySlidersBlock(
+          settings: settings,
+          onSettingsChanged: onSettingsChanged,
+        ),
+      ),
       if (showPageMode)
         _SettingSection(
           settings: settings,
-          first: true,
+          compact: true,
           label: l10n.readerReadingMode,
           value:
               settings.readingMode == 'scroll'
@@ -54,12 +108,12 @@ class ReaderViewSettingsPanel extends StatelessWidget {
                   : l10n.readerModePage,
           child: _SampleSegmented(
             settings: settings,
-            labels: [l10n.readerModeScroll, l10n.readerModePage],
-            selectedIndex: settings.readingMode == 'scroll' ? 0 : 1,
+            labels: [l10n.readerModePage, l10n.readerModeScroll],
+            selectedIndex: settings.readingMode == 'scroll' ? 1 : 0,
             onChanged:
                 (index) => onSettingsChanged(
                   settings.copyWith(
-                    readingMode: index == 0 ? 'scroll' : 'page',
+                    readingMode: index == 1 ? 'scroll' : 'page',
                   ),
                 ),
           ),
@@ -67,7 +121,7 @@ class ReaderViewSettingsPanel extends StatelessWidget {
       if (showPageTurn)
         _SettingSection(
           settings: settings,
-          first: !showPageMode,
+          compact: true,
           label: l10n.readerPageTransition,
           child: _SampleSegmented(
             settings: settings,
@@ -80,7 +134,7 @@ class ReaderViewSettingsPanel extends StatelessWidget {
               'slide',
               'cover',
               'fade',
-            ].indexOf(settings.pageTurnMode),
+            ].indexOf(settings.pageTurnMode).clamp(0, 2),
             onChanged:
                 (index) => onSettingsChanged(
                   settings.copyWith(
@@ -91,26 +145,32 @@ class ReaderViewSettingsPanel extends StatelessWidget {
         ),
       _SettingSection(
         settings: settings,
-        label: l10n.readerFontSize,
-        value: '${settings.fontSize.round()}px',
-        child: _FontSizeRange(
+        compact: true,
+        label: l10n.readerMarginLabel,
+        child: _SampleSegmented(
           settings: settings,
-          value: settings.fontSize,
-          onChanged: (v) => onSettingsChanged(settings.copyWith(fontSize: v)),
+          labels: [
+            l10n.readerMarginNarrow,
+            l10n.readerMarginStandard,
+            l10n.readerMarginWide,
+          ],
+          selectedIndex: const [
+            'narrow',
+            'standard',
+            'wide',
+          ].indexOf(settings.marginPreset).clamp(0, 2),
+          onChanged:
+              (index) => onSettingsChanged(
+                settings.copyWith(
+                  marginPreset: const ['narrow', 'standard', 'wide'][index],
+                ),
+              ),
         ),
       ),
-      _SettingSection(
-        settings: settings,
-        // 稿子把字体与行距并排放在 `.setting-grid`（0.82fr / 1.18fr，间隙 12）。
-        child: _FontAndLineHeightGrid(
-          settings: settings,
-          onSettingsChanged: onSettingsChanged,
-        ),
-      ),
-      _buildThemeSection(context, l10n),
       if (!mobile) ...[
         _SettingSection(
           settings: settings,
+          compact: true,
           label: l10n.readerBrightness,
           value: '${settings.brightness}%',
           child: AppSlider(
@@ -125,6 +185,7 @@ class ReaderViewSettingsPanel extends StatelessWidget {
         ),
         _SettingSection(
           settings: settings,
+          compact: true,
           label: l10n.readerWarmth,
           value: '${settings.warmth}%',
           child: AppSlider(
@@ -138,6 +199,7 @@ class ReaderViewSettingsPanel extends StatelessWidget {
         ),
         _SettingSection(
           settings: settings,
+          compact: true,
           label: l10n.readerAutoNight,
           child: SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
@@ -157,77 +219,40 @@ class ReaderViewSettingsPanel extends StatelessWidget {
       ],
       _SettingSection(
         settings: settings,
-        label: l10n.readerJustifyLabel,
-        child:
-            mobile
-                ? _buildToggleRow(
-                  context,
-                  icon: Icons.format_align_justify_rounded,
-                  label: l10n.readerJustifyHint,
-                  value: settings.justify,
-                  onChanged:
-                      (v) => onSettingsChanged(settings.copyWith(justify: v)),
-                )
-                : SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  title: Text(
-                    l10n.readerJustifyHint,
-                    style: TextStyle(
-                      color: settings.onSurfaceVariantColor,
-                      fontSize: AppTypography.labelSmall,
-                    ),
-                  ),
-                  value: settings.justify,
-                  onChanged:
-                      (v) => onSettingsChanged(settings.copyWith(justify: v)),
-                ),
-      ),
-      if (!mobile) ...[
-        _SettingSection(
-          settings: settings,
-          label: l10n.readerMarginLabel,
-          child: _SampleSegmented(
-            settings: settings,
-            labels: [
-              l10n.readerMarginNarrow,
-              l10n.readerMarginStandard,
-              l10n.readerMarginWide,
+        compact: true,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildToggleRow(
+              context,
+              icon: Icons.format_align_justify_rounded,
+              label: l10n.readerJustifyLabel,
+              value: settings.justify,
+              onChanged:
+                  (v) => onSettingsChanged(settings.copyWith(justify: v)),
+            ),
+            if (PlatformCapabilities.current().supportsVolumeKeyPageTurn) ...[
+              Divider(height: 1, color: colors.line),
+              _buildVolumeKeyPagingRow(context, l10n),
             ],
-            selectedIndex: const [
-              'narrow',
-              'standard',
-              'wide',
-            ].indexOf(settings.marginPreset),
-            onChanged:
-                (index) => onSettingsChanged(
-                  settings.copyWith(
-                    marginPreset: const ['narrow', 'standard', 'wide'][index],
-                  ),
-                ),
-          ),
+          ],
         ),
+      ),
+      if (!mobile)
         _SettingSection(
           settings: settings,
+          compact: true,
           label: l10n.readerFollowBookTypesetting,
           hint: l10n.readerFollowBookTypesettingHint,
           child: _buildFollowBookTypesettingRow(context, l10n),
         ),
-      ],
-      if (PlatformCapabilities.current().supportsVolumeKeyPageTurn)
-        _SettingSection(
-          settings: settings,
-          label: l10n.readerVolumeKeyPaging,
-          child: _buildVolumeKeyPagingRow(context, l10n),
-        ),
     ];
-    // 稿子 `.sheet-appearance`：段与段自带发丝线，尾部留 safe-bottom + 14。
     // 抽屉外壳由 ReaderAdaptivePanelFrame 画，这里只交滚动本体。
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-        24,
+        20,
         0,
-        24,
+        20,
         14 + MediaQuery.paddingOf(context).bottom,
       ),
       child: Column(
@@ -265,9 +290,10 @@ class ReaderViewSettingsPanel extends StatelessWidget {
               children: List.generate(ReaderReadingPalette.values.length, (i) {
                 final theme = ReaderReadingPalette.values[i];
                 final selected = settings.themeIndex == i;
+                final isLast = i == ReaderReadingPalette.values.length - 1;
                 return Expanded(
                   child: Padding(
-                    padding: EdgeInsets.only(right: i == 3 ? 0 : 10),
+                    padding: EdgeInsets.only(right: isLast ? 0 : 10),
                     child: _ThemeOption(
                       theme: theme,
                       localizedName: _themeName(l10n, i),
@@ -356,30 +382,16 @@ class ReaderViewSettingsPanel extends StatelessWidget {
                   (v) => onSettingsChanged(settings.copyWith(autoNight: v)),
             ),
           ),
-          _DesktopSettingRow(
-            colors: colors,
+          _SettingSection(
+            settings: settings,
+            compact: true,
             label: l10n.readerFontFamily,
-            control: SizedBox(
-              width: 210,
-              child: _SampleSegmented(
-                settings: settings,
-                labels: [
-                  l10n.readerFontSerif,
-                  l10n.readerFontSans,
-                  l10n.readerFontSystem,
-                ],
-                selectedIndex: const [
-                  'serif',
-                  'sans',
-                  'system',
-                ].indexOf(settings.fontFamily).clamp(0, 2),
-                onChanged:
-                    (i) => onSettingsChanged(
-                      settings.copyWith(
-                        fontFamily: const ['serif', 'sans', 'system'][i],
-                      ),
-                    ),
-              ),
+            value: _fontLabel(l10n, settings.fontFamily),
+            child: _FontCardPicker(
+              settings: settings,
+              onSelected:
+                  (fontKey) =>
+                      onSettingsChanged(settings.copyWith(fontFamily: fontKey)),
             ),
           ),
           _DesktopSettingRow(
@@ -478,37 +490,45 @@ class ReaderViewSettingsPanel extends StatelessWidget {
   }
 
   static String _themeName(AppLocalizations l10n, int index) {
-    // 严格对应 ReaderReadingPalette.values = [light, eyeCare, dusk, dark]。
+    // 严格对应 ReaderReadingPalette.values = [light, eyeCare, dark]。
     return switch (index) {
       0 => l10n.readerThemeLight,
       1 => l10n.readerThemeEyeCare,
-      2 => l10n.readerThemeDusk,
       _ => l10n.readerThemeDark,
     };
   }
 
+  static String _fontLabel(AppLocalizations l10n, String key) {
+    return switch (key) {
+      'serif' => l10n.readerFontSerif,
+      'book' => l10n.readerFontBook,
+      'kai' => l10n.readerFontKai,
+      'mono' => l10n.readerFontMono,
+      _ => l10n.readerFontSans,
+    };
+  }
+
   Widget _buildThemeSection(BuildContext context, AppLocalizations l10n) {
-    // 稿子 `.theme-picker` 没有固定高：色板 48 + 间隙 6 + 9px 档名，四格等高
-    // 由结构保证，写死 66 会在档名行高变化时溢出 1px。
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
     return _SettingSection(
       settings: settings,
+      compact: true,
       label: l10n.readerTheme,
       child: Row(
         children: List.generate(ReaderReadingPalette.values.length, (i) {
           final theme = ReaderReadingPalette.values[i];
+          final isLast = i == ReaderReadingPalette.values.length - 1;
           return Expanded(
             child: Padding(
-              padding: EdgeInsets.only(right: i == 3 ? 0 : 10),
+              padding: EdgeInsets.only(right: isLast ? 0 : 10),
               child: _ThemeOption(
                 theme: theme,
                 localizedName: _themeName(l10n, i),
                 selected: settings.themeIndex == i,
-                // 稿子的档名恒为 --muted，选中只靠描边与光环；这里额外把
-                // 当前档名转强调色，是给色弱用户的第二通道（光环是纯亮度差）。
                 labelColor:
                     settings.themeIndex == i
-                        ? settings.accentColor
-                        : settings.onSurfaceVariantColor,
+                        ? colors.accent
+                        : colors.onSurfaceVariant,
                 onTap:
                     () => onSettingsChanged(settings.copyWith(themeIndex: i)),
               ),
@@ -554,14 +574,15 @@ class ReaderViewSettingsPanel extends StatelessWidget {
     required bool value,
     required ValueChanged<bool> onChanged,
   }) {
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
     final children = <Widget>[
-      Icon(icon, color: settings.onSurfaceVariantColor, size: 20),
+      Icon(icon, color: colors.onSurfaceVariant, size: 20),
       const SizedBox(width: 10),
       Expanded(
         child: Text(
           label,
           style: TextStyle(
-            color: settings.onSurfaceVariantColor,
+            color: colors.onSurfaceVariant,
             fontSize: AppTypography.bodyMedium,
             fontWeight: FontWeight.w600,
           ),
@@ -622,19 +643,16 @@ class ReaderToggleSwitch extends StatelessWidget {
     if (!mobile) {
       return WorkstationSwitch(value: value, onChanged: onChanged);
     }
-    // 样例 .env-switch：轨道是面板上的墨色低透明档，开=强调色；
-    // 旋钮与所在面反相——强调色亮时用画布色，面板亮时用近白 + 投影。
-    final lightPanel = settings.controlSurfaceColor.computeLuminance() > 0.5;
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
+    final lightPanel =
+        !colors.isDarkGlass && settings.surfaceColor.computeLuminance() > 0.35;
     return MobilePillSwitch(
       value: value,
       onChanged: onChanged,
-      trackOn: settings.accentColor,
-      trackOff: settings.onSurfaceColor.withValues(alpha: 0.16),
-      knobOn: settings.surfaceColor,
-      knobOff:
-          lightPanel
-              ? MobileEnvPalette.light.switchKnobOff
-              : MobileEnvPalette.dark.switchKnobOff,
+      trackOn: colors.accent,
+      trackOff: colors.onSurface.withValues(alpha: 0.18),
+      knobOn: Colors.white,
+      knobOff: Colors.white,
       knobShadow: lightPanel ? _lightPanelKnobShadow : null,
     );
   }

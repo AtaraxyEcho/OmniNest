@@ -19,6 +19,9 @@ class _PhotoDayHoverState {
   int _depth = 0;
 
   void enter() {
+    if (DesktopScrollMotion.isWheelScrolling) {
+      return;
+    }
     _depth += 1;
     if (!hovered.value) {
       hovered.value = true;
@@ -53,6 +56,7 @@ List<Widget> _buildPhotoGroupSlivers({
   bool selectionMode = false,
   required void Function(PhotoItem photo, List<PhotoItem> photos) onActivate,
   required ValueChanged<PhotoItem> onToggleSelect,
+  ValueChanged<PhotoItem>? onToggleFavorite,
   void Function(PhotoItem photo, List<PhotoItem> photos, Offset globalPosition)?
   onSecondaryTap,
   void Function(PhotoItem photo, List<PhotoItem> photos)? onInspect,
@@ -138,6 +142,7 @@ List<Widget> _buildPhotoGroupSlivers({
         selectionMode: selectionMode,
         onActivate: (photo, _) => onActivate(photo, browsePhotos),
         onToggleSelect: onToggleSelect,
+        onToggleFavorite: onToggleFavorite,
         onSecondaryTap:
             onSecondaryTap == null
                 ? null

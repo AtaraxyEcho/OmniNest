@@ -65,17 +65,15 @@ class PortalMobileTier {
 
   /// 按给定宽度解析档位；与 Widget 树无关，便于 LayoutBuilder 复用。
   static PortalMobileTier resolveWidth(double width) {
+    final tabletColPad = (width * 0.04).clamp(28.0, 44.0);
     if (width >= ResponsiveBreakpoints.tabletRail) {
       return PortalMobileTier(
         width: width,
-        // ≥980 原型把 `.app-frame` 放开到 none，舞台宽度由壳层侧栏轨
-        // 约束；本模块沿用 `.app-frame` 基线 1180 作为上限，避免超宽
-        // 平板把双栏拉散。
-        stageMaxWidth: ResponsiveBreakpoints.appFrameBaseMaxWidth,
-        contentMaxWidth: null,
-        homeHorizontalPadding: ResponsiveBreakpoints.homeHorizontalPadding,
-        contentHorizontalPadding:
-            ResponsiveBreakpoints.contentHorizontalPadding,
+        // 对齐原型 polish.css:198-215：与顶栏共享 --tb-col-max: 1120 与 clamp(28, 4vw, 44) 内边距。
+        stageMaxWidth: 1120,
+        contentMaxWidth: 1120,
+        homeHorizontalPadding: tabletColPad,
+        contentHorizontalPadding: tabletColPad,
         twoColumnHome: true,
         recentTileHeight: 150,
         heroTimeMaxFontSize: 130,
@@ -85,11 +83,10 @@ class PortalMobileTier {
     if (width >= ResponsiveBreakpoints.tabletRailStart) {
       return PortalMobileTier(
         width: width,
-        stageMaxWidth: ResponsiveBreakpoints.stageFrameMaxWidth,
-        contentMaxWidth: ResponsiveBreakpoints.contentRailMaxWidth,
-        homeHorizontalPadding: ResponsiveBreakpoints.homeHorizontalPadding,
-        contentHorizontalPadding:
-            ResponsiveBreakpoints.contentHorizontalPadding,
+        stageMaxWidth: 1120,
+        contentMaxWidth: 1120,
+        homeHorizontalPadding: tabletColPad,
+        contentHorizontalPadding: tabletColPad,
         twoColumnHome: false,
         recentTileHeight: 136,
         heroTimeMaxFontSize: 108,

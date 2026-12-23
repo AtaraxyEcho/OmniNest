@@ -36,6 +36,7 @@ import 'package:omninest/features/reader/presentation/widgets/reader_comfort_fil
 import 'package:omninest/features/reader/presentation/widgets/reader_control_layout.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_view.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_panel_coordinator.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_shortcuts.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_tap_detector.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
@@ -601,25 +602,28 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
     final viewportHeight = _scrollController.position.viewportDimension;
     final (newPage, intraOffset) = _layoutIndex.hitTest(offset, viewportHeight);
 
-    if (newPage != _anchor.pageIndex ||
-        (intraOffset - _anchor.intraPageOffset).abs() > 0.005) {
+    final pageChanged = newPage != _anchor.pageIndex;
+    if (pageChanged || (intraOffset - _anchor.intraPageOffset).abs() > 0.005) {
       final pageId =
           newPage < _pages.length ? _pages[newPage].id : _anchor.pageId;
-      setState(() {
-        _anchor = ComicAnchor(
-          pageId: pageId,
-          pageIndex: newPage,
-          pageFingerprint:
-              newPage < _pages.length ? _pages[newPage].fingerprint : null,
-          sourceId: newPage < _pages.length ? _pages[newPage].sourceId : null,
-          sourcePageIndex:
-              newPage < _pages.length ? _pages[newPage].sourcePageIndex : null,
-          catalogKey:
-              newPage < _pages.length ? _pages[newPage].catalogKey : null,
-          intraPageOffset: intraOffset,
-          manifestVersion: _manifest.manifestVersion,
-        );
-      });
+      final nextAnchor = ComicAnchor(
+        pageId: pageId,
+        pageIndex: newPage,
+        pageFingerprint:
+            newPage < _pages.length ? _pages[newPage].fingerprint : null,
+        sourceId: newPage < _pages.length ? _pages[newPage].sourceId : null,
+        sourcePageIndex:
+            newPage < _pages.length ? _pages[newPage].sourcePageIndex : null,
+        catalogKey: newPage < _pages.length ? _pages[newPage].catalogKey : null,
+        intraPageOffset: intraOffset,
+        manifestVersion: _manifest.manifestVersion,
+      );
+      if (pageChanged) {
+        // 仅在真正翻入新页时触发 UI 刷新；页内微小滚动只静默更新保存锚点，避免每 5px 整页重建。
+        setState(() => _anchor = nextAnchor);
+      } else {
+        _anchor = nextAnchor;
+      }
     }
 
     _scheduleProgressSave();
@@ -842,11 +846,19 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
       }
     });
 
-    // 对齐原型 comic.css:2-6：漫画阅读器恒用暗色影院桌面画布，不继承纸感/护眼浅色纸底。
-    final deskBg = controlSettings.bookDeskColor;
+    final appIsLight = Theme.of(context).brightness == Brightness.light;
+    final isLightCanvas = _displaySettings.resolveIsLightCanvas(appIsLight);
+    // 漫画画布按独立 canvasTheme（跟随应用 / 浅色纸底 / 深色影院）切换，不污染电子书阅读主题。
+    final deskBg =
+        isLightCanvas
+            ? ReaderReadingPalette.comicLight.surface
+            : controlSettings.bookDeskColor;
     final pageSurfaceBg = deskBg;
     final stageBg = deskBg;
-    final topBarVisible = _showControls || _panelCoordinator.isOpen;
+    final topBarVisible =
+        (layout.density == ReaderControlDensity.compact || isMobilePlatform)
+            ? (_showControls && !_panelCoordinator.isOpen)
+            : (_showControls || _panelCoordinator.isOpen);
     final animationsDisabled = MediaQuery.disableAnimationsOf(context);
 
     return Focus(
@@ -901,6 +913,7 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
                     icon: Icons.chevron_left_rounded,
                     tooltip:
                         _isRtl ? l10n.readerNextPage : l10n.readerPreviousPage,
+                    isLightCanvas: isLightCanvas,
                     onTap: () => _turnSlotByDelta(_isRtl ? 1 : -1),
                   ),
                 ),
@@ -914,6 +927,7 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
                     icon: Icons.chevron_right_rounded,
                     tooltip:
                         _isRtl ? l10n.readerPreviousPage : l10n.readerNextPage,
+                    isLightCanvas: isLightCanvas,
                     onTap: () => _turnSlotByDelta(_isRtl ? -1 : 1),
                   ),
                 ),
@@ -925,6 +939,7 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
               totalPages: _totalPages,
               isPageMode: _isPagedMode,
               settings: controlSettings,
+              isLightCanvas: isLightCanvas,
               isRtl: _isRtl,
               isDualPage: isDualSpreadActive,
               visibleEndPageIndex: visibleEndPageIndex,
@@ -940,7 +955,7 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
                         return ComicPageImage(
                           page: _pages[safe],
                           itemId: widget.itemId,
-                          surfaceColor: Colors.black,
+                          surfaceColor: pageSurfaceBg,
                           layout: ComicPageImageLayout.paged,
                           fit: BoxFit.cover,
                         );
@@ -963,6 +978,7 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
               currentPageIndex: visibleStartPageIndex,
               totalPages: _totalPages,
               visibleEndPageIndex: visibleEndPageIndex,
+              isLightCanvas: isLightCanvas,
             ),
             if (_panelCoordinator.active != null)
               Positioned.fill(
@@ -976,6 +992,8 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
                   volumeKeyPaging: _settings.volumeKeyPaging,
                   bookmarks: bookmarks,
                   effectiveRtl: _isRtl,
+                  isLightCanvas: isLightCanvas,
+                  bookTitle: resolvedBookTitle,
                   onClose: _closePanel,
                   onCatalogNodeTap: (node) {
                     _closePanel();
@@ -1002,6 +1020,8 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
               readingMode: _modeName(_readingMode),
               isPageMode: _isPagedMode,
               settings: controlSettings,
+              isLightCanvas: isLightCanvas,
+              isRtl: _isRtl,
               isBookmarked: isBookmarked,
               bookmarkCount: bookmarks.length,
               activePanel: _panelCoordinator.active,

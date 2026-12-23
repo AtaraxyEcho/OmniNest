@@ -58,50 +58,54 @@ class _SeriesMetaStrip extends StatelessWidget {
     final narrow = MediaQuery.sizeOf(context).width <= 1180;
     return DesktopGlassSurface(
       borderRadius: radius,
-      child: Container(
-        decoration: BoxDecoration(
-          color: skin.panel,
-          borderRadius: radius,
-          border: Border.all(color: skin.line),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child:
-            narrow
-                // 对齐原型 more.css:136：<=1180px 视口折为 3 列，避免 5 列挤压。
-                ? LayoutBuilder(
-                  builder: (context, constraints) {
-                    final cellWidth = constraints.maxWidth / 3;
-                    return Wrap(
-                      children: [
-                        for (var index = 0; index < cells.length; index++)
-                          SizedBox(
-                            width: cellWidth,
-                            child: _MetaStripCell(
-                              first: index % 3 == 0,
-                              eyebrow: cells[index].$1.toUpperCase(),
-                              value: cells[index].$2,
-                              subtext: cells[index].$3,
-                              onTap: cells[index].$4,
+      child: DesktopSurfaceContext(
+        onCardSurface: true,
+        child: Container(
+          decoration: BoxDecoration(
+            color: skin.panel,
+            borderRadius: radius,
+            border: Border.all(color: skin.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child:
+              narrow
+                  // 对齐原型 more.css:136：<=1180px 视口折为 3 列，避免 5 列挤压。
+                  ? LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cellWidth = constraints.maxWidth / 3;
+                      return Wrap(
+                        children: [
+                          for (var index = 0; index < cells.length; index++)
+                            SizedBox(
+                              width: cellWidth,
+                              child: _MetaStripCell(
+                                first: index % 3 == 0,
+                                topBorder: index >= 3,
+                                eyebrow: cells[index].$1.toUpperCase(),
+                                value: cells[index].$2,
+                                subtext: cells[index].$3,
+                                onTap: cells[index].$4,
+                              ),
                             ),
+                        ],
+                      );
+                    },
+                  )
+                  : Row(
+                    children: [
+                      for (var index = 0; index < cells.length; index++)
+                        Expanded(
+                          child: _MetaStripCell(
+                            first: index == 0,
+                            eyebrow: cells[index].$1.toUpperCase(),
+                            value: cells[index].$2,
+                            subtext: cells[index].$3,
+                            onTap: cells[index].$4,
                           ),
-                      ],
-                    );
-                  },
-                )
-                : Row(
-                  children: [
-                    for (var index = 0; index < cells.length; index++)
-                      Expanded(
-                        child: _MetaStripCell(
-                          first: index == 0,
-                          eyebrow: cells[index].$1.toUpperCase(),
-                          value: cells[index].$2,
-                          subtext: cells[index].$3,
-                          onTap: cells[index].$4,
                         ),
-                      ),
-                  ],
-                ),
+                    ],
+                  ),
+        ),
       ),
     );
   }
@@ -110,6 +114,7 @@ class _SeriesMetaStrip extends StatelessWidget {
 class _MetaStripCell extends StatelessWidget {
   const _MetaStripCell({
     required this.first,
+    this.topBorder = false,
     required this.eyebrow,
     required this.value,
     required this.subtext,
@@ -117,6 +122,7 @@ class _MetaStripCell extends StatelessWidget {
   });
 
   final bool first;
+  final bool topBorder;
   final String eyebrow;
   final String value;
   final String subtext;
@@ -128,7 +134,10 @@ class _MetaStripCell extends StatelessWidget {
     final content = Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: BoxDecoration(
-        border: first ? null : Border(left: BorderSide(color: skin.line)),
+        border: Border(
+          left: first ? BorderSide.none : BorderSide(color: skin.line),
+          top: topBorder ? BorderSide(color: skin.line) : BorderSide.none,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -587,7 +596,7 @@ class _SeriesFactsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final rows = <(String, String)>[
       (l10n.videoType, _seriesTypeLabel(series.seriesType, l10n)),
       (l10n.videoYear, series.firstAirDate?.year.toString() ?? '—'),
@@ -605,7 +614,9 @@ class _SeriesFactsCard extends StatelessWidget {
       children: [
         Text(
           l10n.desktopBookDetails.toUpperCase(),
-          style: DesktopType.eyebrow(skin.text3),
+          style: DesktopType.eyebrow(
+            tone.text3,
+          ).copyWith(shadows: tone.textShadows),
         ),
         const SizedBox(height: 16),
         for (final row in rows)
@@ -616,7 +627,12 @@ class _SeriesFactsCard extends StatelessWidget {
               children: [
                 SizedBox(
                   width: 140,
-                  child: Text(row.$1, style: DesktopType.dense(skin.text3)),
+                  child: Text(
+                    row.$1,
+                    style: DesktopType.dense(
+                      tone.text3,
+                    ).copyWith(shadows: tone.textShadows),
+                  ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -624,7 +640,9 @@ class _SeriesFactsCard extends StatelessWidget {
                     row.$2,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: DesktopType.dense(skin.text),
+                    style: DesktopType.dense(
+                      tone.text,
+                    ).copyWith(shadows: tone.textShadows),
                   ),
                 ),
               ],

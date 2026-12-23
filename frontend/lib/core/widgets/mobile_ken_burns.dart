@@ -86,20 +86,22 @@ class _MobileKenBurnsState extends State<MobileKenBurns>
         LowPerfScope.isLowPerf(context)) {
       return widget.child;
     }
-    return ClipRect(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) {
-          final t = Curves.easeInOut.transform(_controller.value);
-          final scale = 1.0 + (widget.maxScale - 1.0) * t;
-          final dx = -6.0 * t;
-          final dy = -4.0 * t;
-          return Transform.translate(
-            offset: Offset(dx, dy),
-            child: Transform.scale(scale: scale, child: child),
-          );
-        },
-        child: widget.child,
+    return RepaintBoundary(
+      child: ClipRect(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, child) {
+            final t = Curves.easeInOut.transform(_controller.value);
+            final scale = 1.0 + (widget.maxScale - 1.0) * t;
+            final dx = -6.0 * t;
+            final dy = -4.0 * t;
+            return Transform.translate(
+              offset: Offset(dx, dy),
+              child: Transform.scale(scale: scale, child: child),
+            );
+          },
+          child: widget.child,
+        ),
       ),
     );
   }

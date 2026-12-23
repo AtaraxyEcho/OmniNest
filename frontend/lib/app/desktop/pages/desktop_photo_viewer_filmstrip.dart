@@ -269,96 +269,102 @@ class _FilmstripState extends State<_Filmstrip> {
                     widget.thumbnailsVisible
                         ? Padding(
                           padding: const EdgeInsets.only(top: 10),
-                          child: SizedBox(
-                            height: _thumbHeight + 12,
-                            child:
-                                widget.deferThumbnails
-                                    ? const SizedBox.shrink()
-                                    : ListView.separated(
-                                      controller: _scrollController,
-                                      scrollDirection: Axis.horizontal,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 6,
-                                      ),
-                                      itemCount: widget.photos.length,
-                                      separatorBuilder:
-                                          (_, _) =>
-                                              const SizedBox(width: _thumbGap),
-                                      itemBuilder: (context, i) {
-                                        final item = widget.photos[i];
-                                        final active =
-                                            item.id == widget.currentPhoto.id;
-                                        final accent =
-                                            DesktopSkin.of(context).accent;
-                                        return Opacity(
-                                          opacity: active ? 1 : 0.48,
-                                          alwaysIncludeSemantics: true,
-                                          child: MouseRegion(
-                                            cursor: SystemMouseCursors.click,
-                                            child: GestureDetector(
-                                              key: ValueKey<String>(
-                                                'viewer-thumb-${item.id}',
-                                              ),
-                                              behavior: HitTestBehavior.opaque,
-                                              onTap:
-                                                  () => widget.onPick(item.id),
-                                              child: AnimatedContainer(
-                                                duration: DesktopMotion.of(
-                                                  context,
-                                                  DesktopMotion.fast,
+                          child: DesktopHorizontalDragScope(
+                            child: SizedBox(
+                              height: _thumbHeight + 12,
+                              child:
+                                  widget.deferThumbnails
+                                      ? const SizedBox.shrink()
+                                      : ListView.separated(
+                                        controller: _scrollController,
+                                        scrollDirection: Axis.horizontal,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 6,
+                                        ),
+                                        itemCount: widget.photos.length,
+                                        separatorBuilder:
+                                            (_, _) => const SizedBox(
+                                              width: _thumbGap,
+                                            ),
+                                        itemBuilder: (context, i) {
+                                          final item = widget.photos[i];
+                                          final active =
+                                              item.id == widget.currentPhoto.id;
+                                          final accent =
+                                              DesktopSkin.of(context).accent;
+                                          return Opacity(
+                                            opacity: active ? 1 : 0.48,
+                                            alwaysIncludeSemantics: true,
+                                            child: MouseRegion(
+                                              cursor: SystemMouseCursors.click,
+                                              child: GestureDetector(
+                                                key: ValueKey<String>(
+                                                  'viewer-thumb-${item.id}',
                                                 ),
-                                                curve: DesktopMotion.spring,
-                                                transform:
-                                                    Matrix4.translationValues(
-                                                      0,
-                                                      active ? -4 : 0,
-                                                      0,
-                                                    ),
-                                                child: AnimatedScale(
-                                                  scale: active ? 1.1 : 1.0,
+                                                behavior:
+                                                    HitTestBehavior.opaque,
+                                                onTap:
+                                                    () =>
+                                                        widget.onPick(item.id),
+                                                child: AnimatedContainer(
                                                   duration: DesktopMotion.of(
                                                     context,
                                                     DesktopMotion.fast,
                                                   ),
                                                   curve: DesktopMotion.spring,
-                                                  child: Container(
-                                                    width: _thumbWidth,
-                                                    height: _thumbHeight,
-                                                    decoration: BoxDecoration(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            8,
-                                                          ),
-                                                      border: Border.all(
-                                                        color:
-                                                            active
-                                                                ? accent
-                                                                : Colors
-                                                                    .transparent,
-                                                        width: 2,
+                                                  transform:
+                                                      Matrix4.translationValues(
+                                                        0,
+                                                        active ? -4 : 0,
+                                                        0,
                                                       ),
+                                                  child: AnimatedScale(
+                                                    scale: active ? 1.1 : 1.0,
+                                                    duration: DesktopMotion.of(
+                                                      context,
+                                                      DesktopMotion.fast,
                                                     ),
-                                                    child: ClipRRect(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            6,
-                                                          ),
-                                                      child: DesktopImage(
-                                                        url: item.coverUrl,
-                                                        cacheWidth: 256,
-                                                        fallbackIcon:
-                                                            DesktopIcons.image,
+                                                    curve: DesktopMotion.spring,
+                                                    child: Container(
+                                                      width: _thumbWidth,
+                                                      height: _thumbHeight,
+                                                      decoration: BoxDecoration(
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              8,
+                                                            ),
+                                                        border: Border.all(
+                                                          color:
+                                                              active
+                                                                  ? accent
+                                                                  : Colors
+                                                                      .transparent,
+                                                          width: 2,
+                                                        ),
+                                                      ),
+                                                      child: ClipRRect(
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              6,
+                                                            ),
+                                                        child: DesktopImage(
+                                                          url: item.coverUrl,
+                                                          cacheWidth: 256,
+                                                          fallbackIcon:
+                                                              DesktopIcons
+                                                                  .image,
+                                                        ),
                                                       ),
                                                     ),
                                                   ),
                                                 ),
                                               ),
                                             ),
-                                          ),
-                                        );
-                                      },
-                                    ),
+                                          );
+                                        },
+                                      ),
+                            ),
                           ),
                         )
                         : const SizedBox.shrink(),

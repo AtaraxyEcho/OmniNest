@@ -89,11 +89,35 @@ class DesktopReadingCard extends ConsumerWidget {
                   padding: const EdgeInsets.all(18),
                   decoration:
                       (!solidSurface && !skin.isDark && backdropActive)
-                          ? skin.cardDecorationFor(
-                            solid: false,
-                            backdropActive: true,
-                            borderRadius: cardRadius,
-                          )
+                          ? skin
+                              .cardDecorationFor(
+                                solid: false,
+                                backdropActive: true,
+                                borderRadius: cardRadius,
+                              )
+                              .copyWith(
+                                border: Border.all(
+                                  color:
+                                      hovered
+                                          ? Colors.white.withValues(alpha: 0.78)
+                                          : Colors.white.withValues(
+                                            alpha: 0.46,
+                                          ),
+                                ),
+                                boxShadow:
+                                    hovered
+                                        ? [
+                                          BoxShadow(
+                                            color: const Color(
+                                              0xFF0A120E,
+                                            ).withValues(alpha: 0.24),
+                                            blurRadius: 28,
+                                            offset: const Offset(0, 14),
+                                            spreadRadius: -14,
+                                          ),
+                                        ]
+                                        : null,
+                              )
                           : BoxDecoration(
                             color:
                                 hovered

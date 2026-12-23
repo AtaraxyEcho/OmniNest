@@ -133,15 +133,11 @@ class ReaderSheetSpec {
           ? BorderRadius.circular(radius)
           : const BorderRadius.vertical(top: Radius.circular(radius));
 
-  /// 底部抽屉的描边：窄屏不画底边（贴屏），≥720 四边齐全。
+  /// 底部抽屉的描边：窄屏贴满左右与底边仅留顶边线（杜绝两侧 1px 缝隙），≥720 四边齐全。
   static Border borderFor(double viewportWidth, Color lineColor) =>
       isWide(viewportWidth)
           ? Border.all(color: lineColor)
-          : Border(
-            top: BorderSide(color: lineColor),
-            left: BorderSide(color: lineColor),
-            right: BorderSide(color: lineColor),
-          );
+          : Border(top: BorderSide(color: lineColor));
 }
 
 /// 阅读器根据实际视口计算的布局约束。

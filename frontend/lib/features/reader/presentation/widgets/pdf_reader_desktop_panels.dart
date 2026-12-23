@@ -652,7 +652,6 @@ class _PdfSettingsPanel extends StatelessWidget {
   static const _palettes = <ReaderReadingPalette>[
     ReaderReadingPalette.light,
     ReaderReadingPalette.eyeCare,
-    ReaderReadingPalette.dusk,
     ReaderReadingPalette.dark,
   ];
 

@@ -28,6 +28,7 @@ import 'package:omninest/app/desktop/widgets/desktop_np_style_panel.dart';
 import 'package:omninest/app/desktop/widgets/desktop_track_hue.dart';
 import 'package:omninest/app/desktop/widgets/desktop_visualizer.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
@@ -317,251 +318,263 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
         brightness: Brightness.dark,
         extensions: mergedExtensions,
       ),
-      child: Focus(
-        autofocus: true,
-        child: ColoredBox(
-          color: const Color(0xFF07090B),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _NpBackdrop(
-                style: npStyle,
-                cover: cover,
-                playing: playing && track != null,
-                hueColor: hueColor,
-                seed: track?.id ?? '',
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _NowPlayingTopBar(
-                    eyebrow: l10n.musicNowPlayingEyebrow,
-                    albumTitle: track?.albumTitle ?? l10n.desktopDockNowPlaying,
-                    audioSpecBadge: audioSpecBadge,
-                    accent: darkSkin.accent,
-                    styleOpen: _styleOpen,
-                    showStyleToggle: track != null,
-                    closeTooltip: l10n.photosClose,
-                    appearanceTooltip: l10n.desktopNpAppearance,
-                    onClose: _close,
-                    onToggleStyle:
-                        () => setState(() => _styleOpen = !_styleOpen),
-                  ),
-                  if (track == null)
-                    Expanded(
-                      child: _NowPlayingEmptyState(
-                        title: l10n.desktopNothingPlaying,
-                        browseLabel: l10n.desktopMusicBrowseMusic,
-                        onBrowse: _browseMusic,
-                      ),
-                    )
-                  else
-                    Expanded(
-                      child: Padding(
-                        // 对齐原型 desktop.css:376：宽屏左右边距 clamp(30, 5vw, 90)。
-                        padding: EdgeInsets.fromLTRB(
-                          (MediaQuery.sizeOf(context).width * 0.05).clamp(
-                            30.0,
-                            90.0,
-                          ),
-                          8,
-                          (MediaQuery.sizeOf(context).width * 0.05).clamp(
-                            30.0,
-                            90.0,
-                          ),
-                          22,
+      child: DesktopSurfaceContext(
+        // 正在播放舞台恒为深色背景，隔离亮壁纸反转，避免分段控件出现亮底深字。
+        onCardSurface: true,
+        child: Focus(
+          autofocus: true,
+          child: ColoredBox(
+            color: const Color(0xFF07090B),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _NpBackdrop(
+                  style: npStyle,
+                  cover: cover,
+                  playing: playing && track != null,
+                  hueColor: hueColor,
+                  seed: track?.id ?? '',
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _NowPlayingTopBar(
+                      eyebrow: l10n.musicNowPlayingEyebrow,
+                      albumTitle:
+                          track?.albumTitle ?? l10n.desktopDockNowPlaying,
+                      audioSpecBadge: audioSpecBadge,
+                      accent: darkSkin.accent,
+                      styleOpen: _styleOpen,
+                      showStyleToggle: track != null,
+                      closeTooltip: l10n.photosClose,
+                      appearanceTooltip: l10n.desktopNpAppearance,
+                      onClose: _close,
+                      onToggleStyle:
+                          () => setState(() => _styleOpen = !_styleOpen),
+                    ),
+                    if (track == null)
+                      Expanded(
+                        child: _NowPlayingEmptyState(
+                          title: l10n.desktopNothingPlaying,
+                          browseLabel: l10n.desktopMusicBrowseMusic,
+                          onBrowse: _browseMusic,
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (MediaQuery.sizeOf(context).width >
-                                      1000) ...[
-                                    Expanded(
-                                      flex: 105,
-                                      child: _Deck(
-                                        spin: _spin,
-                                        cover: cover,
-                                        playing: playing,
-                                        hueColor: hueColor,
-                                        index: queueIndex,
-                                        total: queue.length,
-                                      ),
-                                    ),
-                                    SizedBox(
-                                      width: (MediaQuery.sizeOf(context).width *
-                                              0.04)
-                                          .clamp(24.0, 72.0),
-                                    ),
-                                  ],
-                                  Expanded(
-                                    flex: 100,
-                                    child: Consumer(
-                                      builder: (context, panelRef, _) {
-                                        final timeline = panelRef.watch(
-                                          musicPortalPlaybackTimelineProvider,
-                                        );
-                                        return _SidePanel(
-                                          track: track,
-                                          title: track.title,
-                                          artist: track.artistName,
-                                          album: track.albumTitle,
-                                          duration: duration,
-                                          format: track.format,
-                                          bitrate: track.bitrate,
-                                          sampleRate: track.sampleRate,
-                                          fileSize: track.fileSize,
-                                          position: timeline.position,
-                                          positionStream:
-                                              timeline.positionStream,
+                      )
+                    else
+                      Expanded(
+                        child: Padding(
+                          // 对齐原型 desktop.css:376：宽屏左右边距 clamp(30, 5vw, 90)。
+                          padding: EdgeInsets.fromLTRB(
+                            (MediaQuery.sizeOf(context).width * 0.05).clamp(
+                              30.0,
+                              90.0,
+                            ),
+                            8,
+                            (MediaQuery.sizeOf(context).width * 0.05).clamp(
+                              30.0,
+                              90.0,
+                            ),
+                            22,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (MediaQuery.sizeOf(context).width >
+                                        1000) ...[
+                                      Expanded(
+                                        flex: 105,
+                                        child: _Deck(
+                                          spin: _spin,
+                                          cover: cover,
                                           playing: playing,
                                           hueColor: hueColor,
-                                          tab: _tab,
-                                          onTab:
-                                              (value) =>
-                                                  setState(() => _tab = value),
-                                          showTranslation: _showTranslation,
-                                          onToggleTranslation:
-                                              () => unawaited(
-                                                _toggleTranslation(),
-                                              ),
-                                          onSeek:
-                                              (value) => unawaited(
-                                                timeline.seek(value),
-                                              ),
-                                          queue: queue,
-                                          currentKey: item?.playableKey,
-                                          onPickQueue:
-                                              (index) => unawaited(
-                                                actions.playQueueAt(index),
-                                              ),
-                                          onToggleFavorite: () {
-                                            _toggleFavorite(
-                                              item: item,
-                                              track: track,
-                                              canManageOwnActivity:
-                                                  canManageOwnActivity,
-                                            );
-                                          },
-                                          onBrowseMusic: _browseMusic,
-                                          onEdit:
-                                              () => unawaited(
-                                                _editMetadata(track),
-                                              ),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 18),
-                            Consumer(
-                              builder: (context, transportRef, _) {
-                                final timeline = transportRef.watch(
-                                  musicPortalPlaybackTimelineProvider,
-                                );
-                                return _Transport(
-                                  trackId: track.id,
-                                  playing: playing,
-                                  hueColor: hueColor,
-                                  playMode: playMode,
-                                  queueLength: queue.length,
-                                  queueIndex: queueIndex,
-                                  queueActive: _tab == 1,
-                                  position: timeline.position,
-                                  positionStream: timeline.positionStream,
-                                  duration: duration,
-                                  dragging: _dragging,
-                                  dragValue: _dragValue,
-                                  volumeStream:
-                                      engine?.stream.volume ??
-                                      const Stream<double>.empty(),
-                                  initialVolume: initialVolume,
-                                  onSeek:
-                                      (value) =>
-                                          unawaited(timeline.seek(value)),
-                                  onDragStart:
-                                      () => setState(() => _dragging = true),
-                                  onDragUpdate:
-                                      (value) =>
-                                          setState(() => _dragValue = value),
-                                  onDragEnd: () {
-                                    setState(() {
-                                      _dragging = false;
-                                      _dragValue = null;
-                                    });
-                                  },
-                                  onCyclePlayMode:
-                                      () =>
-                                          ref
-                                              .read(
-                                                musicCenterControllerProvider
-                                                    .notifier,
-                                              )
-                                              .cyclePlayMode(),
-                                  onPrevious:
-                                      () => unawaited(actions.previousTrack()),
-                                  onToggle:
-                                      () => unawaited(actions.togglePlayback()),
-                                  onNext: () => unawaited(actions.nextTrack()),
-                                  onToggleQueue:
-                                      () => setState(
-                                        () => _tab = _tab == 1 ? 0 : 1,
+                                          index: queueIndex,
+                                          total: queue.length,
+                                        ),
                                       ),
-                                  onToggleMute: toggleMute,
-                                  onVolumeChanged: setEngineVolume,
-                                );
-                              },
-                            ),
-                          ],
+                                      SizedBox(
+                                        width: (MediaQuery.sizeOf(
+                                                  context,
+                                                ).width *
+                                                0.04)
+                                            .clamp(24.0, 72.0),
+                                      ),
+                                    ],
+                                    Expanded(
+                                      flex: 100,
+                                      child: Consumer(
+                                        builder: (context, panelRef, _) {
+                                          final timeline = panelRef.watch(
+                                            musicPortalPlaybackTimelineProvider,
+                                          );
+                                          return _SidePanel(
+                                            track: track,
+                                            title: track.title,
+                                            artist: track.artistName,
+                                            album: track.albumTitle,
+                                            duration: duration,
+                                            format: track.format,
+                                            bitrate: track.bitrate,
+                                            sampleRate: track.sampleRate,
+                                            fileSize: track.fileSize,
+                                            position: timeline.position,
+                                            positionStream:
+                                                timeline.positionStream,
+                                            playing: playing,
+                                            hueColor: hueColor,
+                                            tab: _tab,
+                                            onTab:
+                                                (value) => setState(
+                                                  () => _tab = value,
+                                                ),
+                                            showTranslation: _showTranslation,
+                                            onToggleTranslation:
+                                                () => unawaited(
+                                                  _toggleTranslation(),
+                                                ),
+                                            onSeek:
+                                                (value) => unawaited(
+                                                  timeline.seek(value),
+                                                ),
+                                            queue: queue,
+                                            currentKey: item?.playableKey,
+                                            onPickQueue:
+                                                (index) => unawaited(
+                                                  actions.playQueueAt(index),
+                                                ),
+                                            onToggleFavorite: () {
+                                              _toggleFavorite(
+                                                item: item,
+                                                track: track,
+                                                canManageOwnActivity:
+                                                    canManageOwnActivity,
+                                              );
+                                            },
+                                            onBrowseMusic: _browseMusic,
+                                            onEdit:
+                                                () => unawaited(
+                                                  _editMetadata(track),
+                                                ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              Consumer(
+                                builder: (context, transportRef, _) {
+                                  final timeline = transportRef.watch(
+                                    musicPortalPlaybackTimelineProvider,
+                                  );
+                                  return _Transport(
+                                    trackId: track.id,
+                                    playing: playing,
+                                    hueColor: hueColor,
+                                    playMode: playMode,
+                                    queueLength: queue.length,
+                                    queueIndex: queueIndex,
+                                    queueActive: _tab == 1,
+                                    position: timeline.position,
+                                    positionStream: timeline.positionStream,
+                                    duration: duration,
+                                    dragging: _dragging,
+                                    dragValue: _dragValue,
+                                    volumeStream:
+                                        engine?.stream.volume ??
+                                        const Stream<double>.empty(),
+                                    initialVolume: initialVolume,
+                                    onSeek:
+                                        (value) =>
+                                            unawaited(timeline.seek(value)),
+                                    onDragStart:
+                                        () => setState(() => _dragging = true),
+                                    onDragUpdate:
+                                        (value) =>
+                                            setState(() => _dragValue = value),
+                                    onDragEnd: () {
+                                      setState(() {
+                                        _dragging = false;
+                                        _dragValue = null;
+                                      });
+                                    },
+                                    onCyclePlayMode:
+                                        () =>
+                                            ref
+                                                .read(
+                                                  musicCenterControllerProvider
+                                                      .notifier,
+                                                )
+                                                .cyclePlayMode(),
+                                    onPrevious:
+                                        () =>
+                                            unawaited(actions.previousTrack()),
+                                    onToggle:
+                                        () =>
+                                            unawaited(actions.togglePlayback()),
+                                    onNext:
+                                        () => unawaited(actions.nextTrack()),
+                                    onToggleQueue:
+                                        () => setState(
+                                          () => _tab = _tab == 1 ? 0 : 1,
+                                        ),
+                                    onToggleMute: toggleMute,
+                                    onVolumeChanged: setEngineVolume,
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
                         ),
                       ),
+                  ],
+                ),
+                if (_styleOpen && track != null) ...[
+                  // 点击抽屉外透明区域即收起。
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: () => setState(() => _styleOpen = false),
+                      child: const SizedBox.expand(),
                     ),
+                  ),
+                  // 全高右侧抽屉（top/right/bottom: 0，400ms 右侧滑入）。
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(begin: 0, end: 1),
+                      duration: MotionToken.reduced(
+                        context,
+                        const Duration(milliseconds: 400),
+                      ),
+                      curve: DesktopMotion.ease,
+                      builder: (context, t, child) {
+                        return Opacity(
+                          opacity: t.clamp(0.0, 1.0),
+                          alwaysIncludeSemantics: true,
+                          child: Transform.translate(
+                            offset: Offset(24 * (1 - t), 0),
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: DesktopNpStylePanel(
+                        hueColor: hueColor,
+                        onClose: () => setState(() => _styleOpen = false),
+                      ),
+                    ),
+                  ),
                 ],
-              ),
-              if (_styleOpen && track != null) ...[
-                // 点击抽屉外透明区域即收起。
-                Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: () => setState(() => _styleOpen = false),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-                // 全高右侧抽屉（top/right/bottom: 0，400ms 右侧滑入）。
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween<double>(begin: 0, end: 1),
-                    duration: MotionToken.reduced(
-                      context,
-                      const Duration(milliseconds: 400),
-                    ),
-                    curve: DesktopMotion.ease,
-                    builder: (context, t, child) {
-                      return Opacity(
-                        opacity: t.clamp(0.0, 1.0),
-                        alwaysIncludeSemantics: true,
-                        child: Transform.translate(
-                          offset: Offset(24 * (1 - t), 0),
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: DesktopNpStylePanel(
-                      hueColor: hueColor,
-                      onClose: () => setState(() => _styleOpen = false),
-                    ),
-                  ),
-                ),
               ],
-            ],
+            ),
           ),
         ),
       ),

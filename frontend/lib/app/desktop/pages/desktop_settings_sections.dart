@@ -84,84 +84,101 @@ class _ProfileSectionState extends ConsumerState<_ProfileSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Card(
-          child: Row(
+          child: Wrap(
+            spacing: 18,
+            runSpacing: 14,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
             children: [
-              Container(
-                width: 64,
-                height: 64,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      skin.accent,
-                      Color.lerp(skin.accent, skin.bg, 0.35)!,
-                    ],
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          skin.accent,
+                          Color.lerp(skin.accent, skin.bg, 0.35)!,
+                        ],
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child:
+                        widget.avatarUrl == null || widget.avatarUrl!.isEmpty
+                            ? Text(
+                              name.isEmpty
+                                  ? '·'
+                                  : name.characters.first.toUpperCase(),
+                              style: DesktopType.displaySm(skin.accentInk),
+                            )
+                            : Image.network(
+                              widget.avatarUrl!,
+                              fit: BoxFit.cover,
+                              width: 64,
+                              height: 64,
+                              cacheWidth: 160,
+                              errorBuilder:
+                                  (context, error, stack) => Text(
+                                    name.isEmpty
+                                        ? '·'
+                                        : name.characters.first.toUpperCase(),
+                                    style: DesktopType.displaySm(
+                                      skin.accentInk,
+                                    ),
+                                  ),
+                            ),
                   ),
-                ),
-                alignment: Alignment.center,
-                child:
-                    widget.avatarUrl == null || widget.avatarUrl!.isEmpty
-                        ? Text(
-                          name.isEmpty
-                              ? '·'
-                              : name.characters.first.toUpperCase(),
-                          style: DesktopType.displaySm(skin.accentInk),
-                        )
-                        : Image.network(
-                          widget.avatarUrl!,
-                          fit: BoxFit.cover,
-                          width: 64,
-                          height: 64,
-                          cacheWidth: 160,
-                          errorBuilder:
-                              (context, error, stack) => Text(
-                                name.isEmpty
-                                    ? '·'
-                                    : name.characters.first.toUpperCase(),
-                                style: DesktopType.displaySm(skin.accentInk),
-                              ),
+                  const SizedBox(width: 18),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name.isEmpty ? l10n.desktopAccount : name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.displaySm(skin.text),
                         ),
-              ),
-              const SizedBox(width: 18),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name.isEmpty ? l10n.desktopAccount : name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DesktopType.displaySm(skin.text),
+                        const SizedBox(height: 3),
+                        Text(
+                          subtitleParts.isEmpty
+                              ? '—'
+                              : subtitleParts.join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.body(skin.text2),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitleParts.isEmpty ? '—' : subtitleParts.join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DesktopType.body(skin.text2),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  DesktopButton(
+                    label: l10n.profileChangeAvatar,
+                    variant: DesktopButtonVariant.soft,
+                    busy: _avatarBusy,
+                    onPressed: _avatarBusy ? null : _pickAvatar,
+                  ),
+                  if (widget.avatarUrl?.isNotEmpty == true)
+                    DesktopButton(
+                      label: l10n.profileRemoveAvatar,
+                      variant: DesktopButtonVariant.ghost,
+                      busy: _avatarBusy,
+                      onPressed: _avatarBusy ? null : _removeAvatar,
                     ),
-                  ],
-                ),
+                ],
               ),
-              const SizedBox(width: 12),
-              DesktopButton(
-                label: l10n.profileChangeAvatar,
-                variant: DesktopButtonVariant.soft,
-                busy: _avatarBusy,
-                onPressed: _avatarBusy ? null : _pickAvatar,
-              ),
-              if (widget.avatarUrl?.isNotEmpty == true) ...[
-                const SizedBox(width: 8),
-                DesktopButton(
-                  label: l10n.profileRemoveAvatar,
-                  variant: DesktopButtonVariant.ghost,
-                  busy: _avatarBusy,
-                  onPressed: _avatarBusy ? null : _removeAvatar,
-                ),
-              ],
             ],
           ),
         ),

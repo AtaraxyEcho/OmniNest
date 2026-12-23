@@ -279,9 +279,9 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
     final isWide = selectedSection != null;
     return ListView(
       padding: EdgeInsets.fromLTRB(
-        20,
+        isWide ? 0 : 20,
         8,
-        20,
+        isWide ? 0 : 20,
         24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
@@ -493,6 +493,10 @@ class _PmIdentityCard extends StatelessWidget {
                       fit: BoxFit.cover,
                       width: 56,
                       height: 56,
+                      cacheWidth:
+                          (56 * MediaQuery.devicePixelRatioOf(context)).round(),
+                      cacheHeight:
+                          (56 * MediaQuery.devicePixelRatioOf(context)).round(),
                       errorBuilder:
                           (_, _, _) => Text(
                             _initials(displayName),

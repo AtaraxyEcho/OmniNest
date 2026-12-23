@@ -47,14 +47,11 @@ class _BookDetailChapterSectionState extends State<BookDetailChapterSection> {
   static const double _expandedMaxHeight = 340;
 
   bool _open = true;
-  late bool _showAll;
   final ScrollController _listController = ScrollController();
 
   @override
   void initState() {
     super.initState();
-    // 当前章排在折叠线之外时必须先展开，否则读者看不到自己读到哪。
-    _showAll = _nowIndex >= _collapsedRows;
     _scheduleRevealNowRow();
   }
 
@@ -77,14 +74,16 @@ class _BookDetailChapterSectionState extends State<BookDetailChapterSection> {
   /// 行高固定（单行标题 + min-height），按序号换算偏移即可，不需要持有行级
   /// BuildContext；展开动画结束后列表才挂上控制器，所以延后一帧再定位。
   void _scheduleRevealNowRow() {
-    if (!_showAll || _nowIndex < 0) {
+    if (!_open || _nowIndex < 0 || widget.chapters.length <= _collapsedRows) {
       return;
     }
-    final duration = MotionToken.reduced(context, MotionToken.normal);
+    // 延迟至首帧挂载后再读取 MediaQuery（`MotionToken.reduced`），避免在
+    // `initState` 中提前触发 InheritedWidget 依赖异常导致目录区红屏。
     Future<void>.delayed(const Duration(milliseconds: 60), () {
       if (!mounted || !_listController.hasClients) {
         return;
       }
+      final duration = MotionToken.reduced(context, MotionToken.normal);
       final position = _listController.position;
       final target = (_nowIndex * _kRowHeight).clamp(
         0.0,
@@ -148,39 +147,51 @@ class _BookDetailChapterSectionState extends State<BookDetailChapterSection> {
 
     final nowIndex = _nowIndex;
     final completed = widget.progress >= 0.995;
-    final visibleCount =
-        _showAll
-            ? chapters.length
-            : chapters.length.clamp(0, _collapsedRows).toInt();
-    final rows = <Widget>[
-      for (var index = 0; index < visibleCount; index++)
-        _ChapterRow(
-          chapter: chapters[index],
-          index: index,
-          now: index == nowIndex,
-          read: completed || (nowIndex >= 0 && index < nowIndex),
-          onOpen: () => widget.onOpenChapter(chapters[index].id),
-        ),
-    ];
+    final isScrollable = chapters.length > _collapsedRows;
+    // 展开态直接展示虚拟化完整目录，折叠/展开仅由头部图标控制，避免底部重复按钮。
     final body =
-        _showAll && chapters.length > _collapsedRows
+        isScrollable
             ? SizedBox(
               height: _expandedMaxHeight,
               child: ListView.builder(
                 controller: _listController,
-                itemCount: rows.length,
-                itemBuilder: (context, index) => rows[index],
+                padding: EdgeInsets.zero,
+                itemCount: chapters.length,
+                itemBuilder:
+                    (context, index) => _ChapterRow(
+                      chapter: chapters[index],
+                      index: index,
+                      now: index == nowIndex,
+                      read: completed || (nowIndex >= 0 && index < nowIndex),
+                      onOpen: () => widget.onOpenChapter(chapters[index].id),
+                    ),
               ),
             )
-            : Column(children: rows);
+            : Column(
+              children: [
+                for (var index = 0; index < chapters.length; index++)
+                  _ChapterRow(
+                    chapter: chapters[index],
+                    index: index,
+                    now: index == nowIndex,
+                    read: completed || (nowIndex >= 0 && index < nowIndex),
+                    onOpen: () => widget.onOpenChapter(chapters[index].id),
+                  ),
+              ],
+            );
 
     return Padding(
-      padding: const EdgeInsets.only(top: 22),
+      padding: const EdgeInsets.only(top: 22, bottom: 20),
       child: BookDetailFold(
         eyebrow: l10n.bookDetailContents,
         heading: l10n.bookDetailChapters,
         open: _open,
-        onToggle: () => setState(() => _open = !_open),
+        onToggle: () {
+          setState(() => _open = !_open);
+          if (_open) {
+            _scheduleRevealNowRow();
+          }
+        },
         trailing: Text(
           l10n.bookDetailChapterCount(chapters.length),
           maxLines: 1,
@@ -190,24 +201,7 @@ class _BookDetailChapterSectionState extends State<BookDetailChapterSection> {
             fontSize: AppTypography.labelSmall,
           ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            body,
-            if (chapters.length > _collapsedRows) ...[
-              const SizedBox(height: 10),
-              _ShowAllButton(
-                expanded: _showAll,
-                onTap: () {
-                  setState(() => _showAll = !_showAll);
-                  if (_showAll) {
-                    _scheduleRevealNowRow();
-                  }
-                },
-              ),
-            ],
-          ],
-        ),
+        child: body,
       ),
     );
   }
@@ -261,59 +255,6 @@ class _ContentsHead extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-class _ShowAllButton extends StatelessWidget {
-  const _ShowAllButton({required this.expanded, required this.onTap});
-
-  final bool expanded;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final label =
-        expanded
-            ? l10n.readerDetailShowFewerChapters
-            : l10n.readerDetailShowAllChapters;
-    return MobilePressable(
-      semanticLabel: label,
-      onTap: onTap,
-      child: Container(
-        height: 42,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: context.env.surfaceTint,
-          borderRadius: BorderRadius.circular(13),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: context.env.ink,
-                fontSize: AppTypography.bodySmall,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(width: 6),
-            AnimatedRotation(
-              // 折叠态指向下（0.25 圈），展开态指向上（-0.25 圈），对齐原型折叠箭头。
-              turns: expanded ? -0.25 : 0.25,
-              duration: MotionToken.reduced(context, MotionToken.modePop),
-              curve: MotionToken.curve,
-              child: OmniIcon(
-                icon: OmniIcons.chevron,
-                size: 16,
-                color: context.env.inkMuted,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -14,6 +14,7 @@ class ReaderDetailHeader extends StatelessWidget {
     this.actions = const <Widget>[],
     this.backTooltip,
     this.scrolled = false,
+    this.scrollProgress,
     this.solidSurface = false,
     super.key,
   });
@@ -28,6 +29,9 @@ class ReaderDetailHeader extends StatelessWidget {
   /// 下方内容已滚动时置 true，顶栏过渡为毛玻璃背景与底部分割线。
   final bool scrolled;
 
+  /// 连续滚动进度（`0..1`）；传入时直接跟手插值。
+  final double? scrollProgress;
+
   /// Solid 表面风格下禁用背景模糊，直接以实底承载顶栏（对齐 `surface.css:16-18`）。
   final bool solidSurface;
 
@@ -36,6 +40,7 @@ class ReaderDetailHeader extends StatelessWidget {
     final env = context.env;
     return MobileScrolledBarChrome(
       scrolled: scrolled,
+      scrollProgress: scrollProgress,
       solidOverride: solidSurface,
       child: SafeArea(
         bottom: false,

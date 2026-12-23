@@ -358,21 +358,23 @@ class _PosterRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cardWidth = _railPosterWidth(context);
-    return SizedBox(
-      height: cardWidth * 1.5 + 16,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-        itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 18),
-        itemBuilder:
-            (context, index) => SizedBox(
-              width: cardWidth,
-              child: DesktopStagger(
-                index: index,
-                child: _PosterCard(item: items[index]),
+    return DesktopHorizontalDragScope(
+      child: SizedBox(
+        height: cardWidth * 1.5 + 16,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          itemCount: items.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 18),
+          itemBuilder:
+              (context, index) => SizedBox(
+                width: cardWidth,
+                child: DesktopStagger(
+                  index: index,
+                  child: _PosterCard(item: items[index]),
+                ),
               ),
-            ),
+        ),
       ),
     );
   }
@@ -386,21 +388,23 @@ class _SeriesRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cardWidth = _railPosterWidth(context);
-    return SizedBox(
-      height: cardWidth * 1.5 + 16,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-        itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 18),
-        itemBuilder:
-            (context, index) => SizedBox(
-              width: cardWidth,
-              child: DesktopStagger(
-                index: index,
-                child: _SeriesPoster(series: items[index]),
+    return DesktopHorizontalDragScope(
+      child: SizedBox(
+        height: cardWidth * 1.5 + 16,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          itemCount: items.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 18),
+          itemBuilder:
+              (context, index) => SizedBox(
+                width: cardWidth,
+                child: DesktopStagger(
+                  index: index,
+                  child: _SeriesPoster(series: items[index]),
+                ),
               ),
-            ),
+        ),
       ),
     );
   }
@@ -579,22 +583,24 @@ class _WideRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 230,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-        itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 18),
-        itemBuilder:
-            (context, index) => SizedBox(
-              // 对齐原型 desktop.css:310 `.poster.wide` 380px 宽。
-              width: 380,
-              child: DesktopStagger(
-                index: index,
-                child: _WideCard(item: items[index]),
+    return DesktopHorizontalDragScope(
+      child: SizedBox(
+        height: 230,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          itemCount: items.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 18),
+          itemBuilder:
+              (context, index) => SizedBox(
+                // 对齐原型 desktop.css:310 `.poster.wide` 380px 宽。
+                width: 380,
+                child: DesktopStagger(
+                  index: index,
+                  child: _WideCard(item: items[index]),
+                ),
               ),
-            ),
+        ),
       ),
     );
   }

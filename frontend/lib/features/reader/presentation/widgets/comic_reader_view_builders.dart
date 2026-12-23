@@ -115,11 +115,14 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
         );
         final layout = _resolveLayout(viewport);
         _layoutIndex.updateContentWidth(layout.contentWidth);
+        final mediaPad = MediaQuery.paddingOf(context);
         return ListView.builder(
           controller: _scrollController,
-          padding: EdgeInsets.symmetric(
-            horizontal: layout.horizontalPadding,
-            vertical: _displaySettings.pageGap,
+          padding: EdgeInsets.fromLTRB(
+            layout.horizontalPadding,
+            math.max(_displaySettings.pageGap, mediaPad.top + 72),
+            layout.horizontalPadding,
+            math.max(_displaySettings.pageGap, mediaPad.bottom + 88),
           ),
           itemCount: _totalPages,
           itemBuilder: (context, index) {
@@ -258,8 +261,9 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
               ? constraints.maxHeight
               : MediaQuery.sizeOf(context).height,
         );
+        // 平板竖屏在 Book 模式下同样留足 64dp 左右外距，确保 48×48 悬浮箭头落在书壳外侧。
         final horizontalInset =
-            viewport.width >= 960 ? 88.0 : (useSpread ? 32.0 : 16.0);
+            viewport.width >= 960 ? 88.0 : (viewport.width > 760 ? 64.0 : 16.0);
         // 宽屏顶部留出 68px，避开 64px 顶栏并杜绝右侧抽屉打开时顶部露白条。
         final verticalInset =
             viewport.width >= 960 ? 68.0 : (useSpread ? 36.0 : 24.0);
@@ -275,7 +279,13 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
         }
 
         final imageFit = _resolveImageBoxFit();
-        final deskBg = _controlSettings.bookDeskColor;
+        final isLightCanvas = _displaySettings.resolveIsLightCanvas(
+          Theme.of(context).brightness == Brightness.light,
+        );
+        final deskBg =
+            isLightCanvas
+                ? ReaderReadingPalette.comicLight.bookDesk
+                : _controlSettings.bookDeskColor;
         final contentRevision = Object.hash(
           useSpread,
           _displaySettings.imageFit,
@@ -521,7 +531,7 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
             transformationController: zoomController,
             minScale: 1.0,
             maxScale: 4.0,
-            panEnabled: _imageZoomed,
+            panEnabled: _imageZoomed || _displaySettings.imageFit != 'contain',
             scaleEnabled: !isDesktopPlatform,
             trackpadScrollCausesScale: false,
             onInteractionUpdate: (_) => _syncSlotZoomScale(activeSlotIndex),
@@ -715,7 +725,8 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
               transformationController: controller,
               minScale: 1.0,
               maxScale: 4.0,
-              panEnabled: _imageZoomed,
+              panEnabled:
+                  _imageZoomed || _displaySettings.imageFit != 'contain',
               scaleEnabled: !isDesktopPlatform,
               trackpadScrollCausesScale: false,
               onInteractionUpdate: (_) => _syncSlotZoomScale(slotIndex),

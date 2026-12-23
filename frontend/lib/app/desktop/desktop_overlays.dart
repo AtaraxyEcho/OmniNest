@@ -10,6 +10,7 @@ import 'package:omninest/app/desktop/widgets/desktop_popovers.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
@@ -63,11 +64,9 @@ class DesktopModal extends StatelessWidget {
               if (solidSurface) {
                 return scrimBox;
               }
+              // 固定高斯模糊半径并仅插值遮罩透明度，避免入场动画每帧重算全屏模糊核。
               return BackdropFilter(
-                filter: ImageFilter.blur(
-                  sigmaX: 4 * factor,
-                  sigmaY: 4 * factor,
-                ),
+                filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
                 child: scrimBox,
               );
             },
@@ -107,7 +106,10 @@ class DesktopModal extends StatelessWidget {
                         boxShadow: skin.shadow,
                       ),
                       clipBehavior: Clip.antiAlias,
-                      child: SingleChildScrollView(child: child),
+                      child: DesktopSurfaceContext(
+                        onCardSurface: true,
+                        child: SingleChildScrollView(child: child),
+                      ),
                     ),
                   ),
                 ),

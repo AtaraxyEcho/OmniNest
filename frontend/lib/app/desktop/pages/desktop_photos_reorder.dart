@@ -137,7 +137,7 @@ class _FlipPhotoTile extends StatefulWidget {
 
 class _FlipPhotoTileState extends State<_FlipPhotoTile>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+  AnimationController? _controller;
   Offset _flipDelta = Offset.zero;
   Offset _currentOffset = Offset.zero;
   int _handledEpoch = 0;
@@ -146,7 +146,12 @@ class _FlipPhotoTileState extends State<_FlipPhotoTile>
   void initState() {
     super.initState();
     _handledEpoch = widget.epoch;
-    _controller = AnimationController(
+  }
+
+  /// 仅在实际触发拖拽重排 FLIP 时懒创建动画控制器，
+  /// 常规浏览与高速滚动期间每张照片零 Ticker / AnimationController 分配。
+  AnimationController _ensureController() {
+    return _controller ??= AnimationController(
       vsync: this,
       duration: DesktopMotion.photoReorderFlip,
     )..addListener(_onTick);
@@ -159,14 +164,16 @@ class _FlipPhotoTileState extends State<_FlipPhotoTile>
       oldWidget.tracker.activeVisualOffsets.remove(oldWidget.photoId);
       _flipDelta = Offset.zero;
       _currentOffset = Offset.zero;
-      _controller.stop();
+      _controller?.stop();
       _handledEpoch = widget.epoch;
     }
   }
 
   void _onTick() {
+    final controller = _controller;
+    if (controller == null) return;
     final eased = DesktopMotion.photoReorderFlipCurve.transform(
-      _controller.value.clamp(0.0, 1.0),
+      controller.value.clamp(0.0, 1.0),
     );
     final next = _flipDelta * (1.0 - eased);
     _currentOffset = next.distanceSquared < 0.04 ? Offset.zero : next;
@@ -212,11 +219,12 @@ class _FlipPhotoTileState extends State<_FlipPhotoTile>
     widget.tracker.activeVisualOffsets[widget.photoId] = delta;
     scheduleMicrotask(() {
       if (!mounted) return;
-      _controller.duration = DesktopMotion.of(
+      final controller = _ensureController();
+      controller.duration = DesktopMotion.of(
         context,
         DesktopMotion.photoReorderFlip,
       );
-      _controller.forward(from: 0.0);
+      controller.forward(from: 0.0);
     });
     return delta;
   }
@@ -225,7 +233,7 @@ class _FlipPhotoTileState extends State<_FlipPhotoTile>
   void dispose() {
     widget.tracker.activeVisualOffsets.remove(widget.photoId);
     _controller
-      ..removeListener(_onTick)
+      ?..removeListener(_onTick)
       ..dispose();
     super.dispose();
   }

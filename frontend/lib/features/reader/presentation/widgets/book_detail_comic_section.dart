@@ -37,7 +37,6 @@ class _BookDetailComicCatalogState extends State<BookDetailComicCatalog> {
 
   late ComicCatalogController _controller;
   bool _open = true;
-  bool _showAll = false;
 
   @override
   void initState() {
@@ -88,14 +87,11 @@ class _BookDetailComicCatalogState extends State<BookDetailComicCatalog> {
         allRows.first.depth == 0 &&
         allRows[1].depth > 0;
     final displayRows = singleRootHeader ? allRows.sublist(1) : allRows;
-    final visibleCount =
-        _showAll
-            ? displayRows.length
-            : displayRows.length.clamp(0, _collapsedRows).toInt();
-    final isScrollable = _showAll && displayRows.length > _collapsedRows;
+    final isScrollable = displayRows.length > _collapsedRows;
+    // 展开态直接展示虚拟化完整目录，折叠/展开仅由头部图标控制，移除底部重复按钮。
     final list = ListView.builder(
       padding: EdgeInsets.zero,
-      itemCount: visibleCount,
+      itemCount: displayRows.length,
       shrinkWrap: !isScrollable,
       physics: isScrollable ? null : const NeverScrollableScrollPhysics(),
       itemBuilder: (context, index) {
@@ -118,7 +114,7 @@ class _BookDetailComicCatalogState extends State<BookDetailComicCatalog> {
       },
     );
     return Padding(
-      padding: const EdgeInsets.only(top: 22),
+      padding: const EdgeInsets.only(top: 22, bottom: 20),
       child: BookDetailFold(
         eyebrow: widget.eyebrow,
         heading: widget.heading,
@@ -133,47 +129,12 @@ class _BookDetailComicCatalogState extends State<BookDetailComicCatalog> {
             fontSize: AppTypography.labelSmall,
           ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 6),
-            if (isScrollable)
-              SizedBox(height: _expandedMaxHeight, child: list)
-            else
-              list,
-            if (displayRows.length > _collapsedRows) ...[
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: () => setState(() => _showAll = !_showAll),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: env.ink,
-                  backgroundColor: env.surfaceTint,
-                  side: BorderSide(color: env.line09),
-                  minimumSize: const Size.fromHeight(44),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                icon: Icon(
-                  _showAll
-                      ? Icons.keyboard_arrow_up_rounded
-                      : Icons.keyboard_arrow_down_rounded,
-                  size: 18,
-                  color: env.inkMuted,
-                ),
-                label: Text(
-                  _showAll
-                      ? l10n.readerDetailShowFewerChapters
-                      : l10n.readerDetailShowAllChapters,
-                  style: TextStyle(
-                    color: env.ink,
-                    fontSize: AppTypography.labelSmall,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ],
+        child: Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child:
+              isScrollable
+                  ? SizedBox(height: _expandedMaxHeight, child: list)
+                  : list,
         ),
       ),
     );

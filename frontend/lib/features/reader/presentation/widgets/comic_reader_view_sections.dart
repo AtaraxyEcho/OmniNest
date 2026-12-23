@@ -148,6 +148,7 @@ extension _ComicReaderViewSections on ComicReaderViewState {
     return switch (_displaySettings.imageFit) {
       'fitWidth' => BoxFit.fitWidth,
       'fitHeight' => BoxFit.fitHeight,
+      'original' => BoxFit.none,
       _ => BoxFit.contain,
     };
   }

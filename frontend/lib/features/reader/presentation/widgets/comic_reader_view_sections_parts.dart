@@ -115,11 +115,13 @@ class _ComicBookFloatingArrow extends StatefulWidget {
     required this.icon,
     required this.tooltip,
     required this.onTap,
+    this.isLightCanvas = false,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
+  final bool isLightCanvas;
 
   @override
   State<_ComicBookFloatingArrow> createState() =>
@@ -131,6 +133,13 @@ class _ComicBookFloatingArrowState extends State<_ComicBookFloatingArrow> {
 
   @override
   Widget build(BuildContext context) {
+    final lightPalette = ReaderReadingPalette.comicLight;
+    final bgColor =
+        widget.isLightCanvas
+            ? lightPalette.elevated.withValues(alpha: _hovered ? 0.96 : 0.86)
+            : Colors.white.withValues(alpha: _hovered ? 0.18 : 0.08);
+    final iconColor =
+        widget.isLightCanvas ? lightPalette.onSurface : Colors.white;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -141,15 +150,20 @@ class _ComicBookFloatingArrowState extends State<_ComicBookFloatingArrow> {
           duration: MotionToken.reduced(context, MotionToken.pageSwitch),
           curve: Curves.easeOutBack,
           child: Material(
-            color: Colors.white.withValues(alpha: _hovered ? 0.18 : 0.08),
-            shape: const CircleBorder(),
+            color: bgColor,
+            shape: CircleBorder(
+              side:
+                  widget.isLightCanvas
+                      ? BorderSide(color: lightPalette.line)
+                      : BorderSide.none,
+            ),
             child: InkWell(
               onTap: widget.onTap,
               customBorder: const CircleBorder(),
               child: SizedBox(
                 width: 48,
                 height: 48,
-                child: Icon(widget.icon, size: 24, color: Colors.white),
+                child: Icon(widget.icon, size: 24, color: iconColor),
               ),
             ),
           ),

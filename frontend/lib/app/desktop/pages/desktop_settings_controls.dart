@@ -18,6 +18,7 @@ class _NavRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final solidSurface = LowPerfScope.isSolidSurface(context);
     final backdropActive = DesktopShellScope.isBackdropActive(context);
     final chrome = DesktopChromeGlassStyle.resolve(
@@ -26,7 +27,10 @@ class _NavRow extends StatelessWidget {
       backdropActive: backdropActive,
     );
     final useLens = active && chrome.activeItemGradient != null;
-    final fg = active ? chrome.activeItemForeground : chrome.text2;
+    final fg =
+        active
+            ? chrome.activeItemForeground
+            : (backdropActive && !solidSurface ? tone.text2 : chrome.text2);
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: DesktopFocusOutline(
@@ -48,13 +52,17 @@ class _NavRow extends StatelessWidget {
                             : active
                             ? chrome.raise2
                             : hovered
-                            ? chrome.raise
+                            ? (backdropActive && !solidSurface
+                                ? tone.hoverFill
+                                : chrome.raise)
                             : chrome.raise.withValues(alpha: 0),
                     gradient: useLens ? chrome.activeItemGradient : null,
-                    border:
-                        useLens && chrome.activeItemBorder != null
-                            ? Border.all(color: chrome.activeItemBorder!)
-                            : null,
+                    border: Border.all(
+                      color:
+                          useLens && chrome.activeItemBorder != null
+                              ? chrome.activeItemBorder!
+                              : Colors.transparent,
+                    ),
                     borderRadius: BorderRadius.circular(
                       DesktopMetrics.radiusButton,
                     ),

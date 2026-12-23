@@ -6848,7 +6848,93 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readerFontSans => 'Sans';
 
   @override
+  String get readerFontBook => 'Editorial';
+
+  @override
+  String get readerFontKai => 'Kai';
+
+  @override
+  String get readerFontMono => 'Mono';
+
+  @override
   String get readerFontSystem => 'System';
+
+  @override
+  String get readerTypographyPreview => 'Preview';
+
+  @override
+  String get readerTypographyPreviewSample =>
+      'Morning light crosses the page, margins breathe easily, and every line reads calm and clear.';
+
+  @override
+  String get readerTypographyReset => 'Reset';
+
+  @override
+  String get readerComicDirection => 'Reading direction';
+
+  @override
+  String get readerComicCanvasTheme => 'Canvas theme';
+
+  @override
+  String get readerComicThemeAuto => 'Auto';
+
+  @override
+  String get readerComicThemeLight => 'Light';
+
+  @override
+  String get readerComicThemeDark => 'Dark';
+
+  @override
+  String get readerComicDirectionLtr => 'L → R';
+
+  @override
+  String get readerComicDirectionRtl => 'R → L · Manga';
+
+  @override
+  String get readerComicDualPage => 'Double-page spread';
+
+  @override
+  String get readerComicDualPageHint =>
+      'Display two pages side by side; wide spreads fill the screen';
+
+  @override
+  String get readerComicImageFit => 'Image fit';
+
+  @override
+  String get readerComicFitContain => 'Fit screen';
+
+  @override
+  String get readerComicFitWidth => 'Fit width';
+
+  @override
+  String get readerComicFitHeight => 'Fit height';
+
+  @override
+  String get readerComicFitOriginal => 'Original';
+
+  @override
+  String get readerComicZoom => 'Zoom';
+
+  @override
+  String get readerComicZoomReset => 'Reset';
+
+  @override
+  String get readerComicZoomPagedOnly => 'Paged modes only';
+
+  @override
+  String get readerComicRotatePage => 'Rotate page';
+
+  @override
+  String get readerComicSwipeHint =>
+      'Double-tap to zoom, drag to pan, swipe or tap the edges to turn.';
+
+  @override
+  String get readerComicBookHint =>
+      'Two-page spread. Drag a page corner or swipe to turn.';
+
+  @override
+  String get readerComicScrollHint =>
+      'Scroll continuously through pages. Tap the center to toggle controls.';
 
   @override
   String get readerTheme => 'Theme';

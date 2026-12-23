@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
@@ -93,14 +94,35 @@ class MovieDetailSliverHeader extends StatelessWidget {
       automaticallyImplyLeading: false,
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
+      systemOverlayStyle:
+          env.brightness == Brightness.light
+              ? SystemUiOverlayStyle.dark
+              : SystemUiOverlayStyle.light,
       leadingWidth: wide ? 80 : 68,
       leading: leading,
       actions: actions,
       flexibleSpace: LayoutBuilder(
         builder: (context, constraints) {
           final top = media.padding.top;
-          final collapsed =
-              (expandedHeight + top - constraints.biggest.height) >= 200.0;
+          final collapseOffset = (expandedHeight +
+                  top -
+                  constraints.biggest.height)
+              .clamp(0.0, expandedHeight);
+          final barProgress = MobileScrolledBarChrome.ramp(
+            collapseOffset,
+            start: 110,
+            end: 196,
+          );
+          final titleRaw = MobileScrolledBarChrome.ramp(
+            collapseOffset,
+            start: 152,
+            end: 216,
+          );
+          final titleOpacity = Curves.easeOut.transform(titleRaw);
+          final titleDy =
+              MotionToken.prefersReduced(context)
+                  ? 0.0
+                  : (1.0 - Curves.easeOutCubic.transform(titleRaw)) * 6.0;
           final titleBar = Container(
             height: top + 60,
             padding: EdgeInsets.only(
@@ -109,20 +131,21 @@ class MovieDetailSliverHeader extends StatelessWidget {
               right: wide ? sideInset + 52 : 72,
             ),
             alignment: Alignment.center,
-            child: AnimatedOpacity(
-              opacity: collapsed ? 1.0 : 0.0,
-              duration: MotionToken.reduced(context, MotionToken.fast),
-              curve: MotionToken.curve,
+            child: Opacity(
+              opacity: titleOpacity,
               alwaysIncludeSemantics: true,
-              child: ExcludeSemantics(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppTypography.bodyMedium,
-                    fontWeight: FontWeight.w600,
-                    color: env.ink,
+              child: Transform.translate(
+                offset: Offset(0, titleDy),
+                child: ExcludeSemantics(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppTypography.bodyMedium,
+                      fontWeight: FontWeight.w600,
+                      color: env.ink,
+                    ),
                   ),
                 ),
               ),
@@ -143,7 +166,8 @@ class MovieDetailSliverHeader extends StatelessWidget {
                 height: top + 60,
                 child: IgnorePointer(
                   child: MobileScrolledBarChrome(
-                    scrolled: collapsed,
+                    scrolled: barProgress > 0.5,
+                    scrollProgress: barProgress,
                     child: titleBar,
                   ),
                 ),

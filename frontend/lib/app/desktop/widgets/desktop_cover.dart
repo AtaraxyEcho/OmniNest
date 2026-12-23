@@ -89,7 +89,10 @@ class DesktopCover extends StatelessWidget {
         cacheHeight: cacheHeight,
       );
     }
-    final tiltHovered = DesktopTiltHoverScope.of(context);
+    final tiltHovered = DesktopTiltHoverScope.maybeOf(context);
+    if (tiltHovered == null) {
+      return image;
+    }
     return AnimatedScale(
       scale: tiltHovered ? 1.04 : 1.0,
       duration: DesktopMotion.of(context, DesktopMotion.slow),

@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
-import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/app_slider.dart';
@@ -13,6 +12,7 @@ import 'package:omninest/features/reader/presentation/widgets/reader_content_mod
 import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 import 'package:omninest/platform/platform_capabilities.dart';
 part 'reader_view_settings_sections.dart';
+part 'reader_view_settings_typography.dart';
 part 'reader_view_settings_panel.dart';
 
 class ReaderViewSettings {
@@ -96,6 +96,8 @@ class ReaderViewSettings {
       // ignore: font_size_whitelist
       fontSize: 19,
       lineHeight: 1.85,
+      readingMode: 'page',
+      pageTurnMode: 'slide',
       mobileDefaults: true,
     );
   }
@@ -116,18 +118,61 @@ class ReaderViewSettings {
   Color get controlSurfaceColor => palette.controlSurface;
   Color get bookDeskColor => palette.bookDesk;
   Color get bookDeskTextColor => palette.bookDeskText;
-  bool get usesBookDesk => readingMode == 'page' && pageTurnMode != 'slide';
+  // 仅当翻页动画为仿真翻页（cover）时启用深色书桌与双页摊开；fade / slide 为整幅纸页模式。
+  bool get usesBookDesk => readingMode == 'page' && pageTurnMode == 'cover';
+
+  /// 结合实际视口判定是否启用深色书桌底：手机端（短边 < 600dp）翻页固定铺满纸面，
+  /// 不绘制深色书桌底，避免顶部状态栏区域出现黑边。
+  bool usesBookDeskFor(Size viewport) =>
+      usesBookDesk && viewport.shortestSide >= 600;
+
   Color get readerCanvasColor => usesBookDesk ? bookDeskColor : surfaceColor;
+
+  /// 结合实际视口的画布底色（手机端恒取当前纸张底色）。
+  Color readerCanvasColorFor(Size viewport) =>
+      usesBookDeskFor(viewport) ? bookDeskColor : surfaceColor;
   Color get glassColor => palette.glass;
   Color get glassSolidColor => palette.glassSolid;
   Color get shadowColor => palette.shadow;
   Color get selectionColor => palette.selection;
-  bool get isDark =>
-      palette.id == ReaderReadingPalette.dark.id ||
-      palette.id == ReaderReadingPalette.dusk.id;
+  bool get isDark => palette.id == ReaderReadingPalette.dark.id;
 
-  String? get resolvedFontFamily =>
-      fontFamily == 'serif' ? 'NotoSerifSC' : null;
+  /// 解析当前阅读字族（支持 5 档：宋体 / 黑体 / 书刊 / 楷体 / 等宽）。
+  ///
+  /// `'sans'` 返回 `null` 以复用壳层无衬线字族（移动端 DMSans / 桌面端 Inter）
+  /// 并经 [resolvedFontFamilyFallback] 兜底中文；其余四档返回明确字族名，
+  /// 保证分页测量与文本渲染 100% 同源无折行漂移。
+  static String? fontFamilyForKey(String key) {
+    return switch (key) {
+      'serif' => 'NotoSerifSC',
+      'book' => 'Newsreader',
+      'kai' => 'KaiTi',
+      'mono' => AppTypography.monoFamily,
+      _ => null,
+    };
+  }
+
+  /// 与 [fontFamilyForKey] 配套的字形回落链。
+  static List<String> fontFamilyFallbackForKey(String key) {
+    return switch (key) {
+      'serif' => const <String>['Newsreader', 'NotoSerifSC', 'NotoSansSC'],
+      'book' => const <String>['NotoSerifSC', 'NotoSansSC'],
+      'kai' => const <String>[
+        'STKaiti',
+        'Kaiti SC',
+        'LXGW WenKai',
+        'NotoSerifSC',
+        'NotoSansSC',
+      ],
+      'mono' => AppTypography.monoFamilyFallback,
+      _ => AppTypography.fontFamilyFallback,
+    };
+  }
+
+  String? get resolvedFontFamily => fontFamilyForKey(fontFamily);
+
+  List<String> get resolvedFontFamilyFallback =>
+      fontFamilyFallbackForKey(fontFamily);
 
   /// 正文字距相对字号的倍率，稿子 `.article-column > p` 的 `letter-spacing: .025em`。
   ///
@@ -147,7 +192,7 @@ class ReaderViewSettings {
     fontFamily: resolvedFontFamily,
     // 无衬线正文可能遇到 GB2312 之外的生僻字：回落到保留全量的衬线字体，
     // 而不是依赖平台字体（Web 端没有稳定的系统中文字体）。
-    fontFamilyFallback: AppTypography.fontFamilyFallback,
+    fontFamilyFallback: resolvedFontFamilyFallback,
     fontSize: fontSize,
     height: lineHeight * lineHeightScale,
     letterSpacing: fontSize * bodyLetterSpacingScale,
@@ -408,14 +453,16 @@ class ReaderViewSettings {
     final rawLineHeight = (migrated['lineHeight'] as num?)?.toDouble() ?? 1.8;
     final rawPaletteId = migrated['paletteId'] as String? ?? 'dark';
     final rawFontFamily = migrated['fontFamily'] as String? ?? 'serif';
-    const allowedFonts = ['serif', 'sans', 'system'];
+    // 历史 `'system'` 与 `'sans'` 实际渲染同源，反序列化时保留合法 5 档并把 `'system'` 平滑映射到 `'sans'`。
+    final normalizedFont = rawFontFamily == 'system' ? 'sans' : rawFontFamily;
+    const allowedFonts = ['serif', 'sans', 'book', 'kai', 'mono'];
     const allowedTurnModes = ['slide', 'cover', 'fade'];
     const allowedMargins = ['narrow', 'standard', 'wide'];
     final rawTurnMode = migrated['pageTurnMode'] as String? ?? 'slide';
     final rawMargin = migrated['marginPreset'] as String? ?? 'standard';
     return ReaderViewSettings(
       fontFamily:
-          allowedFonts.contains(rawFontFamily) ? rawFontFamily : 'serif',
+          allowedFonts.contains(normalizedFont) ? normalizedFont : 'serif',
       fontSize: rawFontSize.clamp(12.0, 32.0),
       lineHeight: rawLineHeight.clamp(1.0, 3.0),
       paletteId: ReaderReadingPalette.fromId(rawPaletteId).id,

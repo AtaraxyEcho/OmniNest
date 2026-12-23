@@ -3,10 +3,9 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 
 /// 实际阅读画布使用的独立色板。
 ///
-/// 角色与值取自移动端阅读器稿 `src/index.css`：`.reader` 基线（= 米黄档，稿子
-/// 没有 `.theme-sepia` 类，米黄就是基线）与 `.theme-paper` / `.theme-sage` /
-/// `.theme-night` 三段类切换。四档对应 light=paper、eyeCare=sepia（稿子默认档）、
-/// dusk=暖暮灰纸、dark=night（柔暖炭灰纸），并保留 `green`（sage）常量以向后兼容。
+/// 角色与值取自移动端阅读器稿 `src/mobile/Reader.tsx`：三档对应
+/// `light`（浅色纸面）、`eyeCare`（护眼米黄纸）与 `dark`（夜间深炭灰纸），
+/// 并保留 `green`（sage）常量以向后兼容；历史已保存的 `'dusk'` 自动平滑迁移至 `dark`。
 /// `selection`/`annotation` 稿子里没有（它不做选区与高亮），沿用应用既有值。
 @immutable
 class ReaderReadingPalette {
@@ -100,51 +99,29 @@ class ReaderReadingPalette {
   static const eyeCare = ReaderReadingPalette(
     id: 'eyeCare',
     surface: Color(0xFFEAD9B6),
-    elevated: Color(0xFFF2E5C9),
+    elevated: Color(0xFFFDF8EC),
     onSurface: Color(0xFF3D2F1B),
-    onSurfaceVariant: Color(0xFF725E44),
-    faint: Color(0xFF9F8B6D),
+    onSurfaceVariant: Color(0xFF5F4C34),
+    faint: Color(0xFF8C775A),
     line: Color(0x1F3D2F1B),
-    accent: Color(0xFF337F70),
-    accentSoft: Color(0x1F337F70),
+    accent: Color(0xFF286E61),
+    accentSoft: Color(0x1F286E61),
     controlSurface: Color(0xFFF0E1C2),
     bookDesk: Color(0xFF181A1E),
     bookDeskText: Color(0xFFE8ECEA),
     paperEdge: Color(0xFFD6C196),
-    glass: Color(0xD1FAF7EF),
+    glass: Color(0xE0FAF7EF),
     glassSolid: Color(0xFFF5F1E8),
     shadow: Color(0x242F2B23),
     selection: Color(0x665E7C52),
     annotation: Color(0xFFEBCB62),
   );
 
-  /// 暮色主题：清透冷靛灰暮蓝纸面与深暮石板书桌（去棕去浊，高对比柔目）。
-  static const dusk = ReaderReadingPalette(
-    id: 'dusk',
-    surface: Color(0xFF232834),
-    elevated: Color(0xFF2B3140),
-    onSurface: Color(0xFFE6EAF2),
-    onSurfaceVariant: Color(0xFFA0A9BC),
-    faint: Color(0xFF6F7A90),
-    line: Color(0x1FE6EAF2),
-    accent: Color(0xFF7FA8E8),
-    accentSoft: Color(0x247FA8E8),
-    controlSurface: Color(0xFF282E3C),
-    bookDesk: Color(0xFF13161E),
-    bookDeskText: Color(0xFFE6EAF2),
-    paperEdge: Color(0xFF32394A),
-    glass: Color(0xDB1D222D),
-    glassSolid: Color(0xFF222734),
-    shadow: Color(0x47000000),
-    selection: Color(0x667FA8E8),
-    annotation: Color(0xFFE3C05A),
-  );
-
   /// 夜间主题（中性深炭灰纸面与纯暗石墨书桌，无发棕偏色）。
   static const dark = ReaderReadingPalette(
     id: 'dark',
     surface: Color(0xFF1E2024),
-    elevated: Color(0xFF26292E),
+    elevated: Color(0xFF2F333A),
     onSurface: Color(0xFFDCE0E6),
     onSurfaceVariant: Color(0xFF9AA1AC),
     faint: Color(0xFF6A717D),
@@ -155,7 +132,7 @@ class ReaderReadingPalette {
     bookDesk: Color(0xFF111316),
     bookDeskText: Color(0xFFE8ECEA),
     paperEdge: Color(0xFF2C2F36),
-    glass: Color(0xDB181A1E),
+    glass: Color(0xE0181A1E),
     glassSolid: Color(0xFF1D2024),
     shadow: Color(0x52000000),
     selection: Color(0x665F9FCE),
@@ -182,6 +159,29 @@ class ReaderReadingPalette {
     shadow: Color(0x211E2E24),
     selection: Color(0x66568A64),
     annotation: Color(0xFFE2C75D),
+  );
+
+  /// 漫画浅色纸底色板：中性微暖白纸贴合黑白漫画白边（不偏黄不刺眼），
+  /// 不加入文字阅读器三档 [values]，仅由漫画画布浅色模式独立选用。
+  static const comicLight = ReaderReadingPalette(
+    id: 'comicLight',
+    surface: Color(0xFFF3F2EE),
+    elevated: Color(0xFFFFFFFF),
+    onSurface: Color(0xFF1D1F1D),
+    onSurfaceVariant: Color(0xFF636661),
+    faint: Color(0xFF969994),
+    line: Color(0x181D1F1D),
+    accent: Color(0xFF286E61),
+    accentSoft: Color(0x1E286E61),
+    controlSurface: Color(0xFFFAFAF8),
+    bookDesk: Color(0xFFEAE8E2),
+    bookDeskText: Color(0xFF1D1F1D),
+    paperEdge: Color(0xFFE0DDD5),
+    glass: Color(0xEBFAFAF8),
+    glassSolid: Color(0xFFFAFAF8),
+    shadow: Color(0x1F181C19),
+    selection: Color(0x663F7CAC),
+    annotation: Color(0xFFFFD65A),
   );
 
   /// 桌面毛玻璃浮层（样例 `.bk-pop`）的暗色玻璃底，四档色板共用同一层桌面 chrome。
@@ -212,15 +212,21 @@ class ReaderReadingPalette {
   static const bookShellLeather = Color(0xFF2A2D32);
   static const bookSpineShadow = Color(0xFF0E1013);
 
-  static const values = [light, eyeCare, dusk, dark];
+  static const values = [light, eyeCare, dark];
 
   static ReaderReadingPalette fromId(String id) {
     if (id == green.id) return green;
+    if (id == 'dusk') return dark;
     return values.firstWhere((palette) => palette.id == id, orElse: () => dark);
   }
 
   static String idFromLegacyIndex(int index) {
-    return values[index.clamp(0, values.length - 1)].id;
+    // 兼容历史 4 档下标（0=light, 1=eyeCare, 2=dusk→dark, 3=dark）。
+    return switch (index) {
+      0 => light.id,
+      1 => eyeCare.id,
+      _ => dark.id,
+    };
   }
 
   static int legacyIndexFromId(String id) {
@@ -277,14 +283,21 @@ class ReaderPanelColors {
   }
 
   factory ReaderPanelColors.fromPalette(ReaderReadingPalette palette) {
+    final isDark = palette.surface.computeLuminance() < 0.35;
     return ReaderPanelColors(
       onSurface: palette.onSurface,
       onSurfaceVariant: palette.onSurfaceVariant,
       faint: palette.faint,
       line: palette.line,
-      controlFill: palette.onSurface.withValues(alpha: 0.06),
+      controlFill:
+          isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : palette.onSurface.withValues(alpha: 0.08),
       controlActiveFill: palette.elevated,
-      cardSurface: palette.surface,
+      cardSurface:
+          isDark
+              ? Colors.white.withValues(alpha: 0.06)
+              : palette.onSurface.withValues(alpha: 0.05),
       accent: palette.accent,
       accentSoft: palette.accentSoft,
       isDarkGlass: false,
@@ -342,6 +355,13 @@ class ReaderPanelSurfaceScope extends InheritedWidget {
     final scope =
         context.dependOnInheritedWidgetOfExactType<ReaderPanelSurfaceScope>();
     return scope?.darkGlass ?? false;
+  }
+
+  /// 是否处于移动应用主题（m-sheet）底部面板内。
+  static bool isAppSheetTheme(BuildContext context) {
+    final scope =
+        context.dependOnInheritedWidgetOfExactType<ReaderPanelSurfaceScope>();
+    return scope?.appSheetTheme ?? false;
   }
 
   @override

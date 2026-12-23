@@ -6,10 +6,82 @@ import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_tilt.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/features/music/application/music_platform_library_controller.dart';
+import 'package:omninest/features/music/data/music_api.dart';
 import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/music_portal.dart';
 
 import 'desktop_test_harness.dart';
+
+const _testOnlinePlaylist = OnlinePlaylist(
+  platform: 'netease',
+  playlistId: 'np-1',
+  name: 'Midnight Drive',
+  coverUrl: 'https://example.test/np-1.jpg',
+  trackCount: 12,
+);
+
+const _testOnlineTrack = OnlineTrack(
+  platform: 'netease',
+  songId: 'ns-1',
+  title: 'Night Highway',
+  artistName: 'Kuro',
+  albumTitle: 'Neon Coast',
+  coverUrl: 'https://example.test/ns-1.jpg',
+  durationSeconds: 245,
+);
+
+class _FakeMusicApi implements MusicApi {
+  int playlistTracksPageCalls = 0;
+
+  @override
+  Future<MusicPagedResult<MusicTrack>> playlistTracksPage(
+    String playlistId, {
+    int page = 0,
+    int size = 100,
+  }) async {
+    playlistTracksPageCalls++;
+    return MusicPagedResult<MusicTrack>(
+      items: [seededLocalTrack],
+      page: page,
+      size: size,
+      totalElements: 1,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _SeededOnlinePlatformLibrary extends MusicPlatformLibraryController {
+  int loadPlaylistTracksCalls = 0;
+
+  @override
+  Future<MusicPlatformLibraryState> build() async => MusicPlatformLibraryState(
+    playlistsByPlatform: const {
+      'netease': [_testOnlinePlaylist],
+    },
+    playlistTracks: const {
+      'netease:np-1': MusicPagedResult<OnlineTrack>(
+        items: [_testOnlineTrack],
+        page: 0,
+        size: 100,
+        totalElements: 1,
+      ),
+    },
+  );
+
+  @override
+  Future<List<OnlineTrack>> loadPlaylistTracks(
+    OnlinePlaylist playlist, {
+    bool forceRefresh = false,
+  }) async {
+    loadPlaylistTracksCalls++;
+    return const [_testOnlineTrack];
+  }
+}
 
 class _EmptyMusicCenter extends MusicCenterController {
   @override
@@ -200,5 +272,138 @@ void main() {
     expect(find.text(l10n.desktopMusicEmptyAlbums), findsOneWidget);
     expect(find.text(l10n.desktopMusicEmptyPlaylists), findsOneWidget);
     expect(find.text(l10n.desktopMusicEmptyQueue), findsOneWidget);
+  });
+
+  testWidgets('首页点击本地歌单进入详情而不是直接播放', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final fakeApi = _FakeMusicApi();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...desktopSeedOverrides(),
+          musicApiProvider.overrideWithValue(fakeApi),
+        ],
+        child: wrapDesktop(const DesktopMusicPage()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 320));
+
+    await tester.drag(
+      find.byKey(const PageStorageKey<String>('desktop-music-scroll')),
+      const Offset(0, -560),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    await tester.tap(find.text('Late night'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    expect(fakeApi.playlistTracksPageCalls, 1);
+    expect(find.text('Edit playlist'), findsOneWidget);
+    expect(find.text('Evening Drift'), findsOneWidget);
+  });
+
+  testWidgets('首页点击在线歌单进入详情而不是直接播放', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final onlineLibrary = _SeededOnlinePlatformLibrary();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...desktopSeedOverrides(),
+          musicPlatformLibraryProvider.overrideWith(() => onlineLibrary),
+        ],
+        child: wrapDesktop(const DesktopMusicPage()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 320));
+
+    await tester.drag(
+      find.byKey(const PageStorageKey<String>('desktop-music-scroll')),
+      const Offset(0, -450),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    final card = find.byKey(
+      const ValueKey<String>('desktop-online-playlist-netease-np-1'),
+    );
+    await tester.tap(card);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    expect(onlineLibrary.loadPlaylistTracksCalls, 1);
+    expect(
+      find.byKey(
+        const ValueKey<String>(
+          'desktop-music-online-playlist-detail-netease-np-1',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Night Highway'), findsOneWidget);
+  });
+
+  testWidgets('浅色模式叠暗壁纸时吸顶栏控件翻回深墨且画布歌单/曲目使用浅色字', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...desktopSeedOverrides(),
+          musicPlatformLibraryProvider.overrideWith(
+            _SeededOnlinePlatformLibrary.new,
+          ),
+        ],
+        child: wrapDesktop(
+          const DesktopShellScope(
+            hosted: true,
+            backdropActive: true,
+            forceLightBackdropInk: true,
+            child: DesktopMusicPage(),
+          ),
+          dark: false,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 320));
+
+    final onlinePlaylistTitle = tester.widget<Text>(
+      find.text('Midnight Drive'),
+    );
+    expect(onlinePlaylistTitle.style?.color, DesktopPalette.quietWindowInk);
+
+    final trackTitle = tester.widget<Text>(find.text('Evening Drift').last);
+    expect(trackTitle.style?.color, isNot(DesktopPalette.textLight));
+
+    await tester.drag(
+      find.byKey(const PageStorageKey<String>('desktop-music-scroll')),
+      const Offset(0, -260),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    final stickySegLabel = tester.widget<Text>(find.text('Tracks').first);
+    expect(stickySegLabel.style?.color, DesktopPalette.text2Light);
+
+    final stickyImportLabel = tester.widget<Text>(find.text('Import').first);
+    expect(stickyImportLabel.style?.color, DesktopPalette.textLight);
   });
 }

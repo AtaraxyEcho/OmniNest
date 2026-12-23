@@ -164,34 +164,43 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
     final skin = DesktopSkin.of(context);
     final isDark = skin.isDark;
     final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final useGlassHero = backdropActive && !solidSurface;
 
-    // 样例 polish.css:806-807 + surface.css:70-84 沉浸双态变量（Solid 模式下改为不透明实底）。
+    // 样例 polish.css:806-807 + legible.css:143-233 + surface.css:70-84 双态变量：
+    // Glass + 壁纸态走半透明磨砂玻璃透出壁纸，Solid 或无壁纸态保持原实底对比度。
     final bg =
         isDark ? DesktopPalette.placesHeroDark : DesktopPalette.placesHeroLight;
-    final fg = isDark ? DesktopPalette.onStage : skin.text;
+    final fg = isDark ? DesktopPalette.onStage : const Color(0xFF111614);
     final fg2 =
-        isDark ? DesktopPalette.onStage.withValues(alpha: 0.72) : skin.text2;
+        isDark
+            ? DesktopPalette.onStage.withValues(alpha: 0.72)
+            : const Color(0xFF2E3A34);
     final fg3 =
-        isDark ? DesktopPalette.onStage.withValues(alpha: 0.55) : skin.text3;
+        isDark
+            ? DesktopPalette.onStage.withValues(alpha: 0.55)
+            : const Color(0xFF4D5A53);
     final glass =
         solidSurface
-            ? (isDark
-                ? DesktopPalette.panelSolidDark
-                : DesktopPalette.panelSolidLight)
+            ? (isDark ? DesktopPalette.panelSolidDark : Colors.white)
             : (isDark
                 ? DesktopPalette.onStage.withValues(alpha: 0.08)
-                : DesktopPalette.onStage.withValues(alpha: 0.68));
+                : Colors.white.withValues(alpha: 0.74));
     final glass2 =
         solidSurface
-            ? (isDark ? DesktopPalette.panelSolidDark : DesktopPalette.onStage)
+            ? (isDark ? DesktopPalette.panelSolidDark : Colors.white)
             : (isDark
                 ? DesktopPalette.onStage.withValues(alpha: 0.16)
-                : DesktopPalette.onStage);
+                : Colors.white.withValues(alpha: 0.94));
     final line =
-        isDark ? DesktopPalette.onStage.withValues(alpha: 0.12) : skin.line;
+        isDark
+            ? DesktopPalette.onStage.withValues(alpha: 0.12)
+            : const Color(0xFF14201A).withValues(alpha: 0.15);
     final line2 =
-        isDark ? DesktopPalette.onStage.withValues(alpha: 0.28) : skin.line2;
-    final chipOn = isDark ? DesktopPalette.onStage : skin.text;
+        isDark
+            ? DesktopPalette.onStage.withValues(alpha: 0.28)
+            : const Color(0xFF14201A).withValues(alpha: 0.26);
+    final chipOn = isDark ? DesktopPalette.onStage : const Color(0xFF141C18);
     final chipOnFg =
         isDark ? DesktopPalette.placesHeroChipInkDark : DesktopPalette.onStage;
 
@@ -480,66 +489,91 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
           ),
         );
 
-        return DecoratedBox(
+        final heroCard = Container(
+          constraints: BoxConstraints(minHeight: wide ? 520 : 0),
+          // 沉浸 Hero 卡不把 border 放在外层 decoration（Flutter 会给 child 内缩 1px，
+          // 导致背景与暗纱遮罩露出一圈高亮细边）；Glass + 壁纸态改用半透明渐变底透出壁纸，
+          // 边框放在 foregroundDecoration 叠轻描边避免收缩内部画布。
           decoration: BoxDecoration(
-            borderRadius: radius,
-            boxShadow: isDark ? null : skin.shadow,
+            color: useGlassHero ? null : bg,
+            gradient:
+                useGlassHero
+                    ? LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors:
+                          isDark
+                              ? [
+                                const Color(0xFF12181E).withValues(alpha: 0.54),
+                                bg.withValues(alpha: 0.44),
+                              ]
+                              : [
+                                Colors.white.withValues(alpha: 0.64),
+                                bg.withValues(alpha: 0.46),
+                              ],
+                    )
+                    : null,
           ),
-          child: ClipRRect(
-            borderRadius: radius,
-            child: Container(
-              constraints: BoxConstraints(minHeight: wide ? 520 : 0),
-              // 沉浸 Hero 卡不把 border 放在外层 decoration（Flutter 会给 child 内缩 1px，
-              // 导致背景与暗纱遮罩露出一圈高亮细边）；深色态无边框无缝融入底色，
-              // 浅色态改由 foregroundDecoration 叠一层极轻边界避免收缩内部画布。
-              decoration: BoxDecoration(color: bg),
-              foregroundDecoration:
-                  isDark
-                      ? null
-                      : BoxDecoration(
-                        borderRadius: radius,
-                        border: Border.all(
-                          color: skin.line.withValues(alpha: 0.65),
-                        ),
+          foregroundDecoration:
+              useGlassHero
+                  ? BoxDecoration(
+                    borderRadius: radius,
+                    border: Border.all(
+                      color: Colors.white.withValues(
+                        alpha: isDark ? 0.14 : 0.54,
                       ),
-              child: Stack(
-                children: [
-                  if (coverUrl != null && coverUrl.isNotEmpty)
-                    Positioned.fill(
-                      child: RepaintBoundary(
-                        child: ExcludeSemantics(
-                          child: AnimatedSwitcher(
-                            duration: DesktopMotion.of(
-                              context,
-                              DesktopMotion.slow,
-                            ),
-                            layoutBuilder:
-                                (currentChild, previousChildren) => Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    ...previousChildren,
-                                    if (currentChild != null) currentChild,
-                                  ],
-                                ),
-                            child: SizedBox.expand(
-                              key: ValueKey('pl-bg-$coverUrl'),
-                              child: Opacity(
-                                opacity: isDark ? 0.55 : 0.45,
-                                alwaysIncludeSemantics: true,
-                                child: Transform.scale(
-                                  scale: 1.15,
-                                  child: ImageFiltered(
-                                    imageFilter: ImageFilter.blur(
-                                      sigmaX: isDark ? 24 : 16,
-                                      sigmaY: isDark ? 24 : 16,
-                                      tileMode: TileMode.clamp,
-                                    ),
-                                    child: DesktopImage(
-                                      url: coverUrl,
-                                      fit: BoxFit.cover,
-                                      cacheWidth: 640,
-                                      fallbackIcon: DesktopIcons.image,
-                                    ),
+                    ),
+                  )
+                  : isDark
+                  ? null
+                  : BoxDecoration(
+                    borderRadius: radius,
+                    border: Border.all(
+                      color: skin.line.withValues(alpha: 0.65),
+                    ),
+                  ),
+          child: DesktopSurfaceContext(
+            onCardSurface: true,
+            child: Stack(
+              children: [
+                if (coverUrl != null && coverUrl.isNotEmpty)
+                  Positioned.fill(
+                    child: RepaintBoundary(
+                      child: ExcludeSemantics(
+                        child: AnimatedSwitcher(
+                          duration: DesktopMotion.of(
+                            context,
+                            DesktopMotion.slow,
+                          ),
+                          layoutBuilder:
+                              (currentChild, previousChildren) => Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  ...previousChildren,
+                                  if (currentChild != null) currentChild,
+                                ],
+                              ),
+                          child: SizedBox.expand(
+                            key: ValueKey('pl-bg-$coverUrl'),
+                            child: Opacity(
+                              opacity:
+                                  useGlassHero
+                                      ? (isDark ? 0.30 : 0.26)
+                                      : (isDark ? 0.55 : 0.45),
+                              alwaysIncludeSemantics: true,
+                              child: Transform.scale(
+                                scale: 1.15,
+                                child: ImageFiltered(
+                                  imageFilter: ImageFilter.blur(
+                                    sigmaX: isDark ? 24 : 16,
+                                    sigmaY: isDark ? 24 : 16,
+                                    tileMode: TileMode.clamp,
+                                  ),
+                                  child: DesktopImage(
+                                    url: coverUrl,
+                                    fit: BoxFit.cover,
+                                    cacheWidth: 256,
+                                    fallbackIcon: DesktopIcons.image,
                                   ),
                                 ),
                               ),
@@ -548,67 +582,93 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
                         ),
                       ),
                     ),
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: RadialGradient(
-                            center: const Alignment(0.56, 0.0),
-                            radius: 0.95,
-                            colors: [
-                              bg.withValues(alpha: 0.0),
-                              bg.withValues(alpha: 0.58),
-                            ],
-                          ),
+                  ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(0.56, 0.0),
+                          radius: 0.95,
+                          colors: [
+                            bg.withValues(alpha: 0.0),
+                            bg.withValues(alpha: useGlassHero ? 0.34 : 0.58),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [
-                              bg.withValues(alpha: isDark ? 0.62 : 0.90),
-                              bg.withValues(alpha: isDark ? 0.0 : 0.35),
-                            ],
-                            stops: const [0.0, 0.72],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: wide ? 36 : 20,
-                      vertical: wide ? 26 : 20,
-                    ),
-                    child:
-                        wide
-                            ? Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                Expanded(child: copyColumn),
-                                const SizedBox(width: 12),
-                                globeWidget,
-                              ],
-                            )
-                            : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                globeWidget,
-                                const SizedBox(height: 12),
-                                copyColumn,
-                              ],
+                ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [
+                            bg.withValues(
+                              alpha:
+                                  useGlassHero
+                                      ? (isDark ? 0.42 : 0.56)
+                                      : (isDark ? 0.62 : 0.90),
                             ),
+                            bg.withValues(
+                              alpha:
+                                  useGlassHero
+                                      ? (isDark ? 0.0 : 0.14)
+                                      : (isDark ? 0.0 : 0.35),
+                            ),
+                          ],
+                          stops: const [0.0, 0.72],
+                        ),
+                      ),
+                    ),
                   ),
-                ],
-              ),
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: wide ? 36 : 20,
+                    vertical: wide ? 26 : 20,
+                  ),
+                  child:
+                      wide
+                          ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(child: copyColumn),
+                              const SizedBox(width: 12),
+                              globeWidget,
+                            ],
+                          )
+                          : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              globeWidget,
+                              const SizedBox(height: 12),
+                              copyColumn,
+                            ],
+                          ),
+                ),
+              ],
             ),
           ),
+        );
+
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            boxShadow: isDark ? null : skin.shadow,
+          ),
+          child:
+              useGlassHero
+                  ? DesktopGlassSurface(
+                    borderRadius: radius,
+                    blur: 24,
+                    saturation: isDark ? 1.38 : 1.36,
+                    child: heroCard,
+                  )
+                  : ClipRRect(borderRadius: radius, child: heroCard),
         );
       },
     );

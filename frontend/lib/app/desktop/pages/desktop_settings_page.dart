@@ -385,6 +385,7 @@ class _AppearanceSection extends ConsumerWidget {
           subtitle: l10n.desktopAccentHint,
           child: Wrap(
             spacing: 12,
+            runSpacing: 12,
             children: [
               for (final accent in DesktopAccent.values)
                 _AccentSwatch(

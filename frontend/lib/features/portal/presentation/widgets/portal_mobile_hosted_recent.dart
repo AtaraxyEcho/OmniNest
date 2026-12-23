@@ -40,7 +40,11 @@ class _SpatialQuickLine extends StatelessWidget {
                         )
                         : BoxDecoration(
                           color:
-                              solidSurface ? env.sheetSolid : env.surfaceGlass,
+                              solidSurface
+                                  ? (isLight
+                                      ? env.surfaceGlass
+                                      : env.sheetSolid)
+                                  : env.surfaceGlass,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
                             color: isLight ? env.line07 : env.line09,

@@ -425,7 +425,9 @@ class _SpatialEnvironmentHeader extends ConsumerWidget {
     final heroShadows = backdropVisual.floatingShadows(env, topZone: true);
     final clockShadows =
         backdropVisual.floatingShadows(env, topZone: true, strong: true) ??
-        <Shadow>[Shadow(color: env.heroGlow, blurRadius: 18)];
+        (env.brightness == Brightness.light && !backdropVisual.active
+            ? null
+            : <Shadow>[Shadow(color: env.heroGlow, blurRadius: 18)]);
     // 居中层里只有时钟会被 LayoutBuilder 拿到拉满宽的盒子（眉标与天气条是自己
     // 收缩宽度的），所以光靠 Column 的 crossAxisAlignment 不足以让它居中：
     // 盒子里的墨迹还要显式对齐。双栏档反过来贴着左侧栏。
@@ -866,7 +868,7 @@ class _SpatialFocusTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(22),
                   color:
                       solidSurface
-                          ? env.sheetSolid
+                          ? (isLight ? env.surfaceGlass : env.sheetSolid)
                           : isLight
                           ? env.surfaceGlass
                           : null,

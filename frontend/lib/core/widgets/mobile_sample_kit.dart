@@ -66,20 +66,22 @@ const List<double> _nowHeroSaturateMatrix = <double>[
 /// [height] 缺省沿用海报轨的 243；专辑/宽幅轨必须按自身内容高度传入，
 /// 否则轨道下方会挂一截空白（样例的轨道是内容自撑，没有固定高度）。
 class SampleRail extends StatelessWidget {
-  const SampleRail({required this.children, this.height = 243, super.key});
+  const SampleRail({required this.children, this.height, super.key});
 
   final List<Widget> children;
-  final double height;
+  final double? height;
 
   @override
   Widget build(BuildContext context) {
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
+    final resolvedHeight = height ?? (isTablet ? 302.0 : 243.0);
     return SizedBox(
-      height: height,
+      height: resolvedHeight,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.only(right: 20),
         itemCount: children.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        separatorBuilder: (_, _) => SizedBox(width: isTablet ? 16 : 12),
         itemBuilder: (_, index) => children[index],
       ),
     );
@@ -116,98 +118,129 @@ class SamplePosterCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final env = context.env;
     final isLight = env.brightness == Brightness.light;
-    return InkWell(
-      onTap: onTap,
-      child: SizedBox(
-        width: 128,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              height: 184,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                boxShadow:
-                    isLight
-                        ? [
-                          BoxShadow(
-                            color: env.cardGlow,
-                            blurRadius: 16,
-                            spreadRadius: -10,
-                            offset: const Offset(0, 6),
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
+    final posterRadius = isTablet ? 20.0 : 16.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final hasFiniteWidth =
+            constraints.hasBoundedWidth && constraints.maxWidth.isFinite;
+        final cardWidth =
+            hasFiniteWidth ? constraints.maxWidth : (isTablet ? 164.0 : 128.0);
+        // 若父容器限定了高度（如固定高横向轨道），优先保证 2:3 封面不超出剩余空间，杜绝 RenderFlex 溢出。
+        final hasFiniteHeight =
+            constraints.hasBoundedHeight && constraints.maxHeight.isFinite;
+        final naturalPosterHeight = cardWidth * 1.5;
+        final posterHeight =
+            hasFiniteHeight
+                ? naturalPosterHeight.clamp(
+                  80.0,
+                  (constraints.maxHeight - 46.0).clamp(80.0, double.infinity),
+                )
+                : naturalPosterHeight;
+        return InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: cardWidth,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: cardWidth,
+                  height: posterHeight,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(posterRadius),
+                      boxShadow:
+                          isLight
+                              ? [
+                                BoxShadow(
+                                  color: env.cardGlow,
+                                  blurRadius: 16,
+                                  spreadRadius: -10,
+                                  offset: const Offset(0, 6),
+                                ),
+                                BoxShadow(
+                                  color: env.line07,
+                                  blurRadius: 2,
+                                  offset: const Offset(0, 1),
+                                ),
+                              ]
+                              : null,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(posterRadius),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (imageUrl != null && imageUrl!.isNotEmpty)
+                            _SampleNetworkImage(url: imageUrl!)
+                          else
+                            const ColoredBox(color: _mediaPlaceholder),
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Colors.transparent, _mediaFadeEnd],
+                                stops: [0.4, 1],
+                              ),
+                            ),
                           ),
-                          BoxShadow(
-                            color: env.line07,
-                            blurRadius: 2,
-                            offset: const Offset(0, 1),
-                          ),
-                        ]
-                        : null,
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (imageUrl != null && imageUrl!.isNotEmpty)
-                      _SampleNetworkImage(url: imageUrl!)
-                    else
-                      const ColoredBox(color: _mediaPlaceholder),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Colors.transparent, _mediaFadeEnd],
-                          stops: [0.4, 1],
-                        ),
+                          if (badge != null)
+                            Positioned(left: 8, top: 8, child: badge!),
+                          if (onPlay != null)
+                            Positioned(
+                              left: 9,
+                              bottom: 11,
+                              child: _SamplePlayCircle(onTap: onPlay!),
+                            ),
+                          if (progress != null)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: _SampleProgress(value: progress!),
+                            ),
+                        ],
                       ),
                     ),
-                    if (badge != null)
-                      Positioned(left: 8, top: 8, child: badge!),
-                    if (onPlay != null)
-                      Positioned(
-                        left: 9,
-                        bottom: 11,
-                        child: _SamplePlayCircle(onTap: onPlay!),
-                      ),
-                    if (progress != null)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: _SampleProgress(value: progress!),
-                      ),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 9),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: BackdropVisualScope.of(context).floatingInk(env),
+                    shadows: BackdropVisualScope.of(
+                      context,
+                    ).floatingShadows(env),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppTypography.labelFloor,
+                    color: BackdropVisualScope.of(
+                      context,
+                    ).floatingMutedInk(env),
+                    shadows: BackdropVisualScope.of(
+                      context,
+                    ).floatingShadows(env),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 9),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: BackdropVisualScope.of(context).floatingInk(env),
-                shadows: BackdropVisualScope.of(context).floatingShadows(env),
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: AppTypography.labelFloor,
-                color: BackdropVisualScope.of(context).floatingMutedInk(env),
-                shadows: BackdropVisualScope.of(context).floatingShadows(env),
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

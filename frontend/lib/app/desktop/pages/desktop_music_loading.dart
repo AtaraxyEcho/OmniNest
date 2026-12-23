@@ -207,7 +207,7 @@ class _QueueRows extends ConsumerWidget {
             },
           ),
         const SizedBox(height: 8),
-        Divider(height: 1, color: DesktopSkin.of(context).line),
+        Divider(height: 1, color: DesktopCanvasTextTone.of(context).hairline),
       ],
     );
   }

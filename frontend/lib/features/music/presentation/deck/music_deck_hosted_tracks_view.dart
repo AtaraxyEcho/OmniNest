@@ -165,64 +165,81 @@ class _MusicHostedLibraryTracksViewState
       children: [
         widget.header,
         const SizedBox(height: 12),
-        Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color:
-                env.brightness == Brightness.light
-                    ? env.sheetSolid
-                    : env.surfaceTint,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: env.line10),
-          ),
-          child: Row(
-            children: [
-              OmniIcon(icon: OmniIcons.search, size: 17, color: env.inkMuted),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _queryController,
-                  onChanged: (v) => setState(() => _query = v),
-                  textAlignVertical: TextAlignVertical.center,
-                  style: TextStyle(
-                    color: env.ink,
-                    fontSize: AppTypography.bodyMedium,
-                  ),
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    isDense: true,
-                    constraints: const BoxConstraints(),
-                    filled: false,
-                    fillColor: Colors.transparent,
-                    contentPadding: EdgeInsets.zero,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    hintText: isZh ? '筛选歌曲、艺术家或专辑…' : 'Filter tracks, artists…',
-                    hintStyle: TextStyle(
-                      color: env.inkMuted,
-                      fontSize: AppTypography.bodySmall,
-                    ),
-                  ),
-                ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            // 对齐原型 tablet.css:186：平板曲库搜索框限宽 560px，不横向拉满整行。
+            constraints: BoxConstraints(
+              maxWidth:
+                  MediaQuery.sizeOf(context).shortestSide >= 700
+                      ? 560
+                      : double.infinity,
+            ),
+            child: Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color:
+                    env.brightness == Brightness.light
+                        ? env.sheetSolid
+                        : env.surfaceTint,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: env.line10),
               ),
-              if (_query.isNotEmpty)
-                GestureDetector(
-                  onTap: () {
-                    _queryController.clear();
-                    setState(() => _query = '');
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: OmniIcon(
-                      icon: OmniIcons.close,
-                      size: 14,
-                      color: env.inkMuted,
+              child: Row(
+                children: [
+                  OmniIcon(
+                    icon: OmniIcons.search,
+                    size: 17,
+                    color: env.inkMuted,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _queryController,
+                      onChanged: (v) => setState(() => _query = v),
+                      textAlignVertical: TextAlignVertical.center,
+                      style: TextStyle(
+                        color: env.ink,
+                        fontSize: AppTypography.bodyMedium,
+                      ),
+                      decoration: InputDecoration(
+                        isCollapsed: true,
+                        isDense: true,
+                        constraints: const BoxConstraints(),
+                        filled: false,
+                        fillColor: Colors.transparent,
+                        contentPadding: EdgeInsets.zero,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        hintText:
+                            isZh ? '筛选歌曲、艺术家或专辑…' : 'Filter tracks, artists…',
+                        hintStyle: TextStyle(
+                          color: env.inkMuted,
+                          fontSize: AppTypography.bodySmall,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-            ],
+                  if (_query.isNotEmpty)
+                    GestureDetector(
+                      onTap: () {
+                        _queryController.clear();
+                        setState(() => _query = '');
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: OmniIcon(
+                          icon: OmniIcons.close,
+                          size: 14,
+                          color: env.inkMuted,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 10),

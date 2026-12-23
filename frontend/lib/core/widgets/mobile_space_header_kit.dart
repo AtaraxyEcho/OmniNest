@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 
@@ -136,6 +137,42 @@ class MobileContentTopFade extends StatelessWidget {
         isTablet
             ? barBottom + 36.0
             : (isHome ? barBottom + 34.0 : barBottom + 28.0);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final activeWallpaper = BackdropVisualScope.of(context).active;
+    final env = context.env;
+    // 仅当无活动壁纸且底层为纯色 env.stageSolid（Solid 模式或深色无壁纸）时，
+    // 才用顶部轻量渐变替代整屏 ShaderMask；开启壁纸（含 Solid 态）与浅色玻璃空气感径向画布
+    // 均保留 ShaderMask，避免在壁纸或渐变画布顶部压出假色带。
+    final flatSolidStage =
+        !activeWallpaper && (solidSurface || env.brightness == Brightness.dark);
+    if (flatSolidStage) {
+      final stage = env.stageSolid;
+      final startStop = (fadeStartPx / fadeEndPx).clamp(0.0, 0.90);
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          child,
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: fadeEndPx,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: <double>[0.0, startStop, 1.0],
+                    colors: <Color>[stage, stage, stage.withValues(alpha: 0.0)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (bounds) {

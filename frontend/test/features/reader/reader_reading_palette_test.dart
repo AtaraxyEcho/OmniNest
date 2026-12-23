@@ -28,6 +28,29 @@ void main() {
     expect(settings.isDark, isTrue);
   });
 
+  test('已移除的暮色主题偏好平滑迁移到深色，且当前提供三档主题', () {
+    expect(ReaderReadingPalette.values.length, 3);
+    final migrated = ReaderViewSettings.fromJson(const {
+      'version': 8,
+      'paletteId': 'dusk',
+    });
+    expect(migrated.paletteId, ReaderReadingPalette.dark.id);
+    expect(migrated.isDark, isTrue);
+  });
+
+  test('五档阅读字体序列化往返保留，旧 system 偏好迁移到 sans', () {
+    for (final key in const ['serif', 'sans', 'book', 'kai', 'mono']) {
+      final saved = ReaderViewSettings(fontFamily: key);
+      final restored = ReaderViewSettings.fromJson(saved.toJson());
+      expect(restored.fontFamily, key);
+    }
+    final legacySystem = ReaderViewSettings.fromJson(const {
+      'version': 8,
+      'fontFamily': 'system',
+    });
+    expect(legacySystem.fontFamily, 'sans');
+  });
+
   test('control surface is opaque in every palette', () {
     // 面板框、顶/底栏和弹出菜单直接压在正文上：半透明的控制层会让正文从控件
     // 底下透出来，而 .withValues(alpha: .97) 覆盖的是 alpha 本身，会把 8% 白

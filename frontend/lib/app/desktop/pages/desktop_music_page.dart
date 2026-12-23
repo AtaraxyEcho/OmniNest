@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop_smooth_scroll.dart';
 import 'package:omninest/app/desktop/desktop_import_filter.dart';
 import 'package:omninest/app/desktop/desktop_player_bar.dart'
     show formatDesktopClock;
@@ -35,6 +36,7 @@ import 'package:omninest/app/desktop/widgets/desktop_visualizer.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/features/files/media_import_ui.dart'
@@ -65,6 +67,7 @@ part 'desktop_music_home.dart';
 part 'desktop_music_import.dart';
 part 'desktop_music_discovery.dart';
 part 'desktop_music_discovery_actions.dart';
+part 'desktop_music_online_playlist_detail.dart';
 
 /// 桌面音乐页（样例 `Music.tsx` 的 Home/Tracks/Albums）。
 enum DesktopMusicTab {
@@ -89,9 +92,19 @@ class DesktopMusicPage extends ConsumerStatefulWidget {
 
 class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
   late DesktopMusicTab _tab = widget.initialTab;
+  OnlinePlaylist? _selectedOnlinePlaylist;
   final TextEditingController _search = TextEditingController();
+  bool _tracksFavoritesOnly = false;
+  _MusicTrackSort _tracksSort = _MusicTrackSort.title;
+  int _tracksPage = 0;
+  int _tracksPageSize = 20;
   final GlobalKey<MediaImportButtonState> _mediaImportKey =
       GlobalKey<MediaImportButtonState>();
+
+  void _setSelectedOnlinePlaylist(OnlinePlaylist? playlist) {
+    if (_selectedOnlinePlaylist == playlist) return;
+    setState(() => _selectedOnlinePlaylist = playlist);
+  }
 
   @override
   void dispose() {
@@ -100,6 +113,9 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
   }
 
   Future<void> _openPlaylist(MusicPlaylist playlist) async {
+    if (_selectedOnlinePlaylist != null) {
+      setState(() => _selectedOnlinePlaylist = null);
+    }
     final l10n = AppLocalizations.of(context);
     try {
       await ref
@@ -118,6 +134,9 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
   }
 
   Future<void> _openAlbum(MusicAlbum album) async {
+    if (_selectedOnlinePlaylist != null) {
+      setState(() => _selectedOnlinePlaylist = null);
+    }
     final l10n = AppLocalizations.of(context);
     try {
       await ref.read(musicCenterControllerProvider.notifier).openAlbum(album);
@@ -543,15 +562,49 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
       DesktopMusicTab.daily: l10n.musicDailyRecommendationSection,
     };
     void selectTab(DesktopMusicTab value) {
-      setState(() => _tab = value);
+      setState(() {
+        _tab = value;
+        _selectedOnlinePlaylist = null;
+      });
       if (value == DesktopMusicTab.history) {
         unawaited(ref.read(musicHistoryControllerProvider.notifier).refresh());
       }
     }
 
+    final selectedOnlinePlaylist = _selectedOnlinePlaylist;
+    final onlinePlaylistKey =
+        selectedOnlinePlaylist == null
+            ? null
+            : '${selectedOnlinePlaylist.platform}:${selectedOnlinePlaylist.playlistId}';
+    final onlinePlaylistPage =
+        onlinePlaylistKey == null
+            ? null
+            : platform.playlistTracks[onlinePlaylistKey];
+    final onlinePlaylistLoading =
+        onlinePlaylistKey != null &&
+        platform.loadingPlaylistKeys.contains(onlinePlaylistKey);
+    final onlinePlaylistLoadingMore =
+        onlinePlaylistKey != null &&
+        platform.appendingPlaylistKeys.contains(onlinePlaylistKey);
+    final onlinePlaylistError =
+        onlinePlaylistKey == null ? null : platform.failures[onlinePlaylistKey];
+
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
-        if (selectedPlaylist != null &&
+        if (notification.depth != 0 ||
+            notification is! ScrollUpdateNotification) {
+          return false;
+        }
+        if (selectedOnlinePlaylist != null &&
+            notification.metrics.extentAfter < 320 &&
+            onlinePlaylistPage?.hasMore == true &&
+            !onlinePlaylistLoadingMore) {
+          unawaited(
+            ref
+                .read(musicPlatformLibraryProvider.notifier)
+                .loadMorePlaylistTracks(selectedOnlinePlaylist),
+          );
+        } else if (selectedPlaylist != null &&
             notification.metrics.extentAfter < 320 &&
             state?.detailPaging.hasMore == true &&
             state?.detailPaging.loadingMore != true) {
@@ -581,6 +634,7 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
         } else if (selectedAlbum == null &&
             selectedArtist == null &&
             selectedPlaylist == null &&
+            selectedOnlinePlaylist == null &&
             _tab == DesktopMusicTab.tracks &&
             notification.metrics.extentAfter < 320 &&
             state?.hasMoreTracks == true &&
@@ -596,86 +650,132 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
         topPadding: DesktopMetrics.pageTopPaddingCompact,
         slivers: [
           if (selectedArtist != null)
-            SliverToBoxAdapter(
-              child: _ArtistDetail(
-                artist: selectedArtist,
-                tracks: artistTracks,
-                currentId: state?.currentItem?.track.id,
-                playing: state?.isPlaying ?? false,
-                loadingMore: state?.detailPaging.loadingMore ?? false,
-                onBack:
-                    () =>
-                        ref
-                            .read(musicCenterControllerProvider.notifier)
-                            .closeArtist(),
-                onPlay: () => _playArtistTracks(),
-                onShuffle: () => _playArtistTracks(shuffle: true),
-                onAddToQueue: _enqueueArtistTracks,
-                onTrackPlay: (track) => _playArtistTracks(startTrack: track),
-                onOpenAlbum: (album) => _openAlbum(album).ignore(),
-              ),
+            ..._buildArtistDetailSlivers(
+              context: context,
+              artist: selectedArtist,
+              tracks: artistTracks,
+              currentId: state?.currentItem?.track.id,
+              playing: state?.isPlaying ?? false,
+              loadingMore: state?.detailPaging.loadingMore ?? false,
+              onBack:
+                  () =>
+                      ref
+                          .read(musicCenterControllerProvider.notifier)
+                          .closeArtist(),
+              onPlay: () => _playArtistTracks(),
+              onShuffle: () => _playArtistTracks(shuffle: true),
+              onAddToQueue: _enqueueArtistTracks,
+              onTrackPlay: (track) => _playArtistTracks(startTrack: track),
+              onOpenAlbum: (album) => _openAlbum(album).ignore(),
             )
           else if (selectedAlbum != null)
-            SliverToBoxAdapter(
-              child: _AlbumDetail(
-                album: selectedAlbum,
-                tracks: albumTracks,
-                currentId: state?.currentItem?.track.id,
-                playing: state?.isPlaying ?? false,
-                onBack:
-                    () =>
-                        ref
-                            .read(musicCenterControllerProvider.notifier)
-                            .closeAlbum(),
-                onPlay: () => _playAlbumTracks(albumTracks),
-                onShuffle: () => _playAlbumTracks(albumTracks, shuffle: true),
-                onAddToQueue: () => _enqueueAlbumTracks(albumTracks),
-                onTrackPlay:
-                    (track) => _playAlbumTracks(albumTracks, startTrack: track),
-              ),
+            ..._buildAlbumDetailSlivers(
+              context: context,
+              album: selectedAlbum,
+              tracks: albumTracks,
+              currentId: state?.currentItem?.track.id,
+              playing: state?.isPlaying ?? false,
+              onBack:
+                  () =>
+                      ref
+                          .read(musicCenterControllerProvider.notifier)
+                          .closeAlbum(),
+              onPlay: () => _playAlbumTracks(albumTracks),
+              onShuffle: () => _playAlbumTracks(albumTracks, shuffle: true),
+              onAddToQueue: () => _enqueueAlbumTracks(albumTracks),
+              onTrackPlay:
+                  (track) => _playAlbumTracks(albumTracks, startTrack: track),
+            )
+          else if (selectedOnlinePlaylist != null)
+            ..._buildOnlinePlaylistDetailSlivers(
+              context: context,
+              playlist: selectedOnlinePlaylist,
+              coverUrl: platform.coverUrlForPlaylist(selectedOnlinePlaylist),
+              tracks: onlinePlaylistPage?.items ?? const <OnlineTrack>[],
+              loading: onlinePlaylistLoading,
+              loadingMore: onlinePlaylistLoadingMore,
+              errorMessage: onlinePlaylistError,
+              currentId: state?.currentItem?.playableKey,
+              playing: state?.isPlaying ?? false,
+              onBack: () => setState(() => _selectedOnlinePlaylist = null),
+              onRetry:
+                  () => unawaited(
+                    ref
+                        .read(musicPlatformLibraryProvider.notifier)
+                        .loadPlaylistTracks(
+                          selectedOnlinePlaylist,
+                          forceRefresh: true,
+                        ),
+                  ),
+              onPlay:
+                  () => unawaited(
+                    _playOnlinePlaylistTracks(
+                      selectedOnlinePlaylist,
+                      onlinePlaylistPage?.items ?? const <OnlineTrack>[],
+                    ),
+                  ),
+              onShuffle:
+                  () => unawaited(
+                    _playOnlinePlaylistTracks(
+                      selectedOnlinePlaylist,
+                      onlinePlaylistPage?.items ?? const <OnlineTrack>[],
+                      shuffle: true,
+                    ),
+                  ),
+              onAddToQueue:
+                  () => _enqueueOnlinePlaylistTracks(
+                    selectedOnlinePlaylist,
+                    onlinePlaylistPage?.items ?? const <OnlineTrack>[],
+                  ),
+              onTrackPlay:
+                  (track) => unawaited(
+                    _playOnlinePlaylistTracks(
+                      selectedOnlinePlaylist,
+                      onlinePlaylistPage?.items ?? const <OnlineTrack>[],
+                      startTrack: track,
+                    ),
+                  ),
             )
           else if (selectedPlaylist != null)
-            SliverToBoxAdapter(
-              child: _PlaylistDetail(
-                playlist: selectedPlaylist,
-                tracks: state?.selectedPlaylistTracks ?? const <MusicTrack>[],
-                loadingMore: state?.detailPaging.loadingMore ?? false,
-                currentId: state?.currentItem?.track.id,
-                playing: state?.isPlaying ?? false,
-                onBack:
-                    () =>
-                        ref
-                            .read(musicCenterControllerProvider.notifier)
-                            .closePlaylist(),
-                onPlay: () => _playSelectedPlaylist(),
-                onShuffle: () => _playSelectedPlaylist(shuffle: true),
-                onAddToQueue: _addSelectedPlaylistToQueue,
-                onEdit: () => _editPlaylist(playlist: selectedPlaylist),
-                onDelete: () => _deletePlaylist(selectedPlaylist),
-                onTrackPlay:
-                    (track) => _playSelectedPlaylist(startTrack: track),
-                onRemoveTrack:
-                    (track) => unawaited(
-                      removeDesktopTrackFromSelectedPlaylist(
-                        context: context,
-                        ref: ref,
-                        playlist: selectedPlaylist,
-                        track: track,
-                      ),
+            ..._buildPlaylistDetailSlivers(
+              context: context,
+              playlist: selectedPlaylist,
+              tracks: state?.selectedPlaylistTracks ?? const <MusicTrack>[],
+              loadingMore: state?.detailPaging.loadingMore ?? false,
+              currentId: state?.currentItem?.track.id,
+              playing: state?.isPlaying ?? false,
+              onBack:
+                  () =>
+                      ref
+                          .read(musicCenterControllerProvider.notifier)
+                          .closePlaylist(),
+              onPlay: () => _playSelectedPlaylist(),
+              onShuffle: () => _playSelectedPlaylist(shuffle: true),
+              onAddToQueue: _addSelectedPlaylistToQueue,
+              onEdit: () => _editPlaylist(playlist: selectedPlaylist),
+              onDelete: () => _deletePlaylist(selectedPlaylist),
+              onTrackPlay: (track) => _playSelectedPlaylist(startTrack: track),
+              onRemoveTrack:
+                  (track) => unawaited(
+                    removeDesktopTrackFromSelectedPlaylist(
+                      context: context,
+                      ref: ref,
+                      playlist: selectedPlaylist,
+                      track: track,
                     ),
-                onReorderTracks:
-                    selectedPlaylist.playlistType.toUpperCase() == 'CUSTOM'
-                        ? (oldIndex, newIndex) => unawaited(
-                          _reorderSelectedPlaylistTracks(oldIndex, newIndex),
-                        )
-                        : null,
-                onBrowseTracks: () {
-                  ref
-                      .read(musicCenterControllerProvider.notifier)
-                      .closePlaylist();
-                  setState(() => _tab = DesktopMusicTab.tracks);
-                },
-              ),
+                  ),
+              onReorderTracks:
+                  selectedPlaylist.playlistType.toUpperCase() == 'CUSTOM'
+                      ? (oldIndex, newIndex) => unawaited(
+                        _reorderSelectedPlaylistTracks(oldIndex, newIndex),
+                      )
+                      : null,
+              onBrowseTracks: () {
+                ref
+                    .read(musicCenterControllerProvider.notifier)
+                    .closePlaylist();
+                setState(() => _tab = DesktopMusicTab.tracks);
+              },
             )
           else ...[
             // 音乐页头部（标题 + 导入 + 分类栏）统一走吸顶磨砂分类栏。
@@ -700,187 +800,282 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
                 ],
               ),
             ),
-            SliverToBoxAdapter(
-              child: switch (_tab) {
-                DesktopMusicTab.home when state == null => initialContent(),
-                DesktopMusicTab.home => _Home(
-                  state: state,
-                  playlists: state?.playlists ?? const <MusicPlaylist>[],
-                  onlinePlaylists: onlinePlaylists,
-                  onlineTracks: knownPlatformTracks,
-                  onlineLibrary: platform,
-                  currentId: state?.currentItem?.playableKey,
-                  playing: state?.isPlaying ?? false,
-                  onSeeAlbums:
-                      () => setState(() => _tab = DesktopMusicTab.albums),
-                  onOpenAlbum: (album) => _openAlbum(album).ignore(),
-                  onPlayPlaylist: _playPlaylistDirect,
-                  onPlayOnlinePlaylist:
-                      (playlist) => _playOnlinePlaylist(playlist).ignore(),
-                  onPlayOnlineTracks: _playOnlineTracks,
-                  onSeePlaylists:
-                      () => setState(() => _tab = DesktopMusicTab.playlists),
-                  onSeeArtists: () => selectTab(DesktopMusicTab.artists),
-                  onSeeHistory: () => selectTab(DesktopMusicTab.history),
-                  onSeeDaily: () => selectTab(DesktopMusicTab.daily),
-                  onTogglePlayback: () => actions.togglePlayback(),
-                  onOpenQueue:
-                      () => ref
-                          .read(desktopShellProvider.notifier)
-                          .setDockTab(DesktopDockTab.queue),
-                  onPlayQueueItem:
-                      (index) => actions.playQueueAt(index).ignore(),
-                ),
-                DesktopMusicTab.artists when state == null => initialContent(),
-                DesktopMusicTab.artists => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: DesktopLink(
-                        label: l10n.desktopNavMusic,
-                        icon: DesktopIcons.left,
-                        trailing: false,
-                        onPressed: () => selectTab(DesktopMusicTab.home),
+            if (_tab == DesktopMusicTab.playlists && state != null)
+              ..._buildPlaylistGridSlivers(
+                context: context,
+                playlists: state.playlists,
+                onlinePlaylists: onlinePlaylists,
+                onlineLibrary: platform,
+                onOpen: _openPlaylist,
+                onPlay: (playlist) => unawaited(_playPlaylistDirect(playlist)),
+                onEdit: (playlist) => _editPlaylist(playlist: playlist),
+                onDelete: (playlist) => _deletePlaylist(playlist),
+                onOpenOnline: _openOnlinePlaylist,
+                onPlayOnline:
+                    (playlist) => _playOnlinePlaylist(playlist).ignore(),
+                onCreate: () => _editPlaylist(),
+              )
+            else if (_tab == DesktopMusicTab.albums && state != null)
+              ..._buildAlbumGridSlivers(
+                context: context,
+                albums: state.albums,
+                emptyLabel: l10n.musicNoAlbums,
+                onOpen: (album) => _openAlbum(album).ignore(),
+                onlineTracks: knownPlatformTracks,
+                currentId: state.currentItem?.playableKey,
+                playing: state.isPlaying,
+                onPlayOnline: _playOnlineTracks,
+              )
+            else if (_tab == DesktopMusicTab.tracks && state != null)
+              ..._buildTracksViewSlivers(
+                context: context,
+                tracks: state.tracks,
+                onlineTracks: likedTracks,
+                search: _search,
+                favoritesOnly: _tracksFavoritesOnly,
+                sort: _tracksSort,
+                page: _tracksPage,
+                pageSize: _tracksPageSize,
+                onSearchChanged: () => setState(() => _tracksPage = 0),
+                onFavoritesOnlyChanged:
+                    (value) => setState(() {
+                      _tracksFavoritesOnly = value;
+                      _tracksPage = 0;
+                    }),
+                onSortChanged:
+                    (value) => setState(() {
+                      _tracksSort = value;
+                      _tracksPage = 0;
+                    }),
+                onPageChanged: (value) => setState(() => _tracksPage = value),
+                onPageSizeChanged:
+                    (value) => setState(() {
+                      _tracksPageSize = value;
+                      _tracksPage = 0;
+                    }),
+                onClearFilters: () {
+                  _search.clear();
+                  setState(() {
+                    _tracksFavoritesOnly = false;
+                    _tracksPage = 0;
+                  });
+                },
+                onPlay: (track) => actions.playTrackById(track.id),
+                onPlayOnline: (track) => _playOnlineLikedTrack(track).ignore(),
+                hasMoreOnline: likedHasMore,
+                loadingMoreOnline: likedLoadingMore,
+                onLoadMoreOnline: loadMoreLikedTracks,
+                currentId: state.currentItem?.playableKey,
+                playing: state.isPlaying,
+              )
+            else if (_tab == DesktopMusicTab.favorites && state != null)
+              ...() {
+                final favLocals =
+                    ref.watch(musicFavoriteTracksProvider).asData?.value ??
+                    state.tracks
+                        .where((track) => track.favorite)
+                        .toList(growable: false);
+                final favEntries = <_UnifiedTrackEntry>[
+                  for (final track in favLocals)
+                    _UnifiedTrackEntry.local(track),
+                  for (final track in likedTracks)
+                    _UnifiedTrackEntry.online(track),
+                ];
+                if (favEntries.isEmpty) {
+                  return <Widget>[
+                    SliverToBoxAdapter(
+                      child: DesktopEmpty(
+                        message: l10n.musicNoFavoritesYet,
+                        icon: DesktopIcons.heart,
+                        description: l10n.musicNoFavoritesHint,
+                        large: true,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    _ArtistsView(
-                      artists: state?.artists ?? const <MusicArtist>[],
-                      onlineTracks: knownPlatformTracks,
-                      currentId: state?.currentItem?.playableKey,
-                      playing: state?.isPlaying ?? false,
-                      onOpenLocal: (artist) => _openArtist(artist).ignore(),
-                      onPlayLocal: (artist) => _playArtist(artist).ignore(),
-                      onPlayOnline:
-                          (tracks) => _playOnlineTracks(tracks).ignore(),
-                    ),
-                  ],
-                ),
-                DesktopMusicTab.daily => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: DesktopLink(
-                        label: l10n.desktopNavMusic,
-                        icon: DesktopIcons.left,
-                        trailing: false,
-                        onPressed: () => selectTab(DesktopMusicTab.home),
+                  ];
+                }
+                final showSourceBadges = likedTracks.isNotEmpty;
+                final currentKey = state.currentItem?.playableKey;
+                final isPlaying = state.isPlaying;
+                return <Widget>[
+                  SliverToBoxAdapter(child: _TrackHead()),
+                  SliverFixedExtentList.builder(
+                    itemExtent: 58.0,
+                    itemCount: favEntries.length,
+                    itemBuilder: (context, i) {
+                      final entry = favEntries[i];
+                      if (entry.local case final local?) {
+                        return _TrackRow(
+                          index: i,
+                          track: local,
+                          current:
+                              'local:${local.id}' == currentKey ||
+                              local.id == currentKey,
+                          playing: isPlaying,
+                          onPlay: _playFavoriteTrack,
+                          sourceBadge:
+                              showSourceBadges
+                                  ? l10n.musicDeckSourceLocal
+                                  : null,
+                        );
+                      }
+                      final online = entry.online!;
+                      return _DesktopOnlineTrackRow(
+                        index: i,
+                        track: online,
+                        current: _onlineTrackKey(online) == currentKey,
+                        playing: isPlaying,
+                        onPlay: () => _playOnlineLikedTrack(online).ignore(),
+                        sourceBadge: _musicPlatformBadgeLabel(
+                          l10n,
+                          online.platform,
+                        ),
+                      );
+                    },
+                  ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Divider(
+                        height: 1,
+                        color: DesktopCanvasTextTone.of(context).hairline,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    _DailyRecommendationView(
-                      currentId: state?.currentItem?.playableKey,
-                      playing: state?.isPlaying ?? false,
-                      onPlayAll:
-                          dailyRecommendation == null
-                              ? null
-                              : () => unawaited(
-                                _playOnlineTracks(dailyRecommendation.tracks),
-                              ),
-                      onPlayTrack:
-                          (tracks, track) =>
-                              _playOnlineTracks(
-                                tracks,
-                                startTrack: track,
-                              ).ignore(),
-                    ),
-                  ],
-                ),
-                DesktopMusicTab.history => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: DesktopLink(
-                        label: l10n.desktopNavMusic,
-                        icon: DesktopIcons.left,
-                        trailing: false,
-                        onPressed: () => selectTab(DesktopMusicTab.home),
+                  ),
+                  if (likedHasMore)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: Center(
+                          child: DesktopButton(
+                            label: l10n.desktopMusicLoadMore,
+                            variant: DesktopButtonVariant.soft,
+                            busy: likedLoadingMore,
+                            onPressed:
+                                likedLoadingMore ? null : loadMoreLikedTracks,
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    _HistoryView(
-                      currentId: state?.currentItem?.playableKey,
-                      playing: state?.isPlaying ?? false,
-                      onPlay: (entry) => _playHistoryEntry(entry).ignore(),
-                    ),
-                  ],
-                ),
-                DesktopMusicTab.playlists when state == null =>
-                  initialContent(),
-                DesktopMusicTab.playlists => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _PlaylistGrid(
-                      playlists: state?.playlists ?? const <MusicPlaylist>[],
-                      onlinePlaylists: onlinePlaylists,
-                      onlineLibrary: platform,
-                      onOpen: _openPlaylist,
-                      onPlay:
-                          (playlist) =>
-                              unawaited(_playPlaylistDirect(playlist)),
-                      onEdit: (playlist) => _editPlaylist(playlist: playlist),
-                      onDelete: (playlist) => _deletePlaylist(playlist),
-                      onOpenOnline:
-                          (playlist) => _playOnlinePlaylist(playlist).ignore(),
-                      onCreate: () => _editPlaylist(),
-                    ),
-                  ],
-                ),
-                DesktopMusicTab.tracks when state == null => initialContent(),
-                DesktopMusicTab.tracks => _TracksView(
-                  tracks: state?.tracks ?? const [],
-                  onlineTracks: likedTracks,
-                  search: _search,
-                  onPlay: (track) => actions.playTrackById(track.id),
-                  onPlayOnline:
-                      (track) => _playOnlineLikedTrack(track).ignore(),
-                  hasMoreOnline: likedHasMore,
-                  loadingMoreOnline: likedLoadingMore,
-                  onLoadMoreOnline: loadMoreLikedTracks,
-                  currentId: state?.currentItem?.playableKey,
-                  playing: state?.isPlaying ?? false,
-                ),
-                DesktopMusicTab.favorites when state == null =>
-                  initialContent(),
-                DesktopMusicTab.favorites => _TracksView(
-                  tracks:
-                      ref.watch(musicFavoriteTracksProvider).asData?.value ??
-                      state?.tracks
-                          .where((track) => track.favorite)
-                          .toList(growable: false) ??
-                      const <MusicTrack>[],
-                  onlineTracks: likedTracks,
-                  search: _search,
-                  onPlay: _playFavoriteTrack,
-                  onPlayOnline:
-                      (track) => _playOnlineLikedTrack(track).ignore(),
-                  hasMoreOnline: likedHasMore,
-                  loadingMoreOnline: likedLoadingMore,
-                  onLoadMoreOnline: loadMoreLikedTracks,
-                  currentId: state?.currentItem?.playableKey,
-                  playing: state?.isPlaying ?? false,
-                  showControls: false,
-                ),
-                DesktopMusicTab.albums when state == null => initialContent(),
-                DesktopMusicTab.albums => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _AlbumGrid(
-                      albums: state?.albums ?? const [],
-                      emptyLabel: l10n.musicNoAlbums,
-                      onOpen: (album) => _openAlbum(album).ignore(),
-                      onlineTracks: knownPlatformTracks,
-                      currentId: state?.currentItem?.playableKey,
-                      playing: state?.isPlaying ?? false,
-                      onPlayOnline: _playOnlineTracks,
-                    ),
-                  ],
-                ),
-              },
-            ),
+                ];
+              }()
+            else
+              SliverToBoxAdapter(
+                child: switch (_tab) {
+                  DesktopMusicTab.home when state == null => initialContent(),
+                  DesktopMusicTab.home => _Home(
+                    state: state,
+                    playlists: state?.playlists ?? const <MusicPlaylist>[],
+                    onlinePlaylists: onlinePlaylists,
+                    onlineTracks: knownPlatformTracks,
+                    onlineLibrary: platform,
+                    currentId: state?.currentItem?.playableKey,
+                    playing: state?.isPlaying ?? false,
+                    onSeeAlbums:
+                        () => setState(() => _tab = DesktopMusicTab.albums),
+                    onOpenAlbum: (album) => _openAlbum(album).ignore(),
+                    onOpenPlaylist: _openPlaylist,
+                    onPlayPlaylist: _playPlaylistDirect,
+                    onOpenOnlinePlaylist: _openOnlinePlaylist,
+                    onPlayOnlinePlaylist:
+                        (playlist) => _playOnlinePlaylist(playlist).ignore(),
+                    onPlayOnlineTracks: _playOnlineTracks,
+                    onSeePlaylists:
+                        () => setState(() => _tab = DesktopMusicTab.playlists),
+                    onSeeArtists: () => selectTab(DesktopMusicTab.artists),
+                    onSeeHistory: () => selectTab(DesktopMusicTab.history),
+                    onSeeDaily: () => selectTab(DesktopMusicTab.daily),
+                    onTogglePlayback: () => actions.togglePlayback(),
+                    onOpenQueue:
+                        () => ref
+                            .read(desktopShellProvider.notifier)
+                            .setDockTab(DesktopDockTab.queue),
+                    onPlayQueueItem:
+                        (index) => actions.playQueueAt(index).ignore(),
+                  ),
+                  DesktopMusicTab.artists when state == null =>
+                    initialContent(),
+                  DesktopMusicTab.artists => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: DesktopLink(
+                          label: l10n.desktopNavMusic,
+                          icon: DesktopIcons.left,
+                          trailing: false,
+                          onPressed: () => selectTab(DesktopMusicTab.home),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _ArtistsView(
+                        artists: state?.artists ?? const <MusicArtist>[],
+                        onlineTracks: knownPlatformTracks,
+                        currentId: state?.currentItem?.playableKey,
+                        playing: state?.isPlaying ?? false,
+                        onOpenLocal: (artist) => _openArtist(artist).ignore(),
+                        onPlayLocal: (artist) => _playArtist(artist).ignore(),
+                        onPlayOnline:
+                            (tracks) => _playOnlineTracks(tracks).ignore(),
+                      ),
+                    ],
+                  ),
+                  DesktopMusicTab.daily => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: DesktopLink(
+                          label: l10n.desktopNavMusic,
+                          icon: DesktopIcons.left,
+                          trailing: false,
+                          onPressed: () => selectTab(DesktopMusicTab.home),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _DailyRecommendationView(
+                        currentId: state?.currentItem?.playableKey,
+                        playing: state?.isPlaying ?? false,
+                        onPlayAll:
+                            dailyRecommendation == null
+                                ? null
+                                : () => unawaited(
+                                  _playOnlineTracks(dailyRecommendation.tracks),
+                                ),
+                        onPlayTrack:
+                            (tracks, track) =>
+                                _playOnlineTracks(
+                                  tracks,
+                                  startTrack: track,
+                                ).ignore(),
+                      ),
+                    ],
+                  ),
+                  DesktopMusicTab.history => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: DesktopLink(
+                          label: l10n.desktopNavMusic,
+                          icon: DesktopIcons.left,
+                          trailing: false,
+                          onPressed: () => selectTab(DesktopMusicTab.home),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _HistoryView(
+                        currentId: state?.currentItem?.playableKey,
+                        playing: state?.isPlaying ?? false,
+                        onPlay: (entry) => _playHistoryEntry(entry).ignore(),
+                      ),
+                    ],
+                  ),
+                  DesktopMusicTab.playlists => initialContent(),
+                  DesktopMusicTab.tracks => initialContent(),
+                  DesktopMusicTab.favorites => initialContent(),
+                  DesktopMusicTab.albums => initialContent(),
+                },
+              ),
           ],
         ],
       ),

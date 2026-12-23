@@ -30,6 +30,7 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/route_exit.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/features/video/domain/series_play_target.dart';
 import 'package:omninest/features/video/domain/movie_library_models.dart'
@@ -139,7 +140,6 @@ class _DesktopSeriesDetailPageState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
     final detailAsync = ref.watch(movieSeriesDetailProvider(widget.seriesId));
     return detailAsync.when(
       loading: () {
@@ -307,7 +307,11 @@ class _DesktopSeriesDetailPageState
                 const SizedBox(height: 40),
                 Text(
                   l10n.desktopMoviesMoreLikeThis,
-                  style: DesktopType.sectionTitle(skin.text),
+                  style: DesktopType.sectionTitle(
+                    DesktopCanvasTextTone.of(context).text,
+                  ).copyWith(
+                    shadows: DesktopCanvasTextTone.of(context).textShadows,
+                  ),
                 ),
                 const SizedBox(height: 18),
                 _RelatedSeriesRail(items: related),

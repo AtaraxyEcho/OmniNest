@@ -16,12 +16,20 @@ class BookDetailTopBar extends StatelessWidget {
     required this.solid,
     required this.onBack,
     required this.onEdit,
+    this.barProgress,
+    this.titleProgress,
     this.backTooltip,
     super.key,
   });
 
   final String title;
   final bool solid;
+
+  /// 顶栏背景/模糊连续进度（`0..1`）；缺省时按 [solid] 驱动。
+  final double? barProgress;
+
+  /// 居中书名淡入上移连续进度（`0..1`）；缺省时按 [solid] 驱动。
+  final double? titleProgress;
   final VoidCallback onBack;
   final VoidCallback onEdit;
   final String? backTooltip;
@@ -31,6 +39,40 @@ class BookDetailTopBar extends StatelessWidget {
     final env = context.env;
     final wide = MediaQuery.sizeOf(context).width >= 700;
     final sidePadding = wide ? 28.0 : 14.0;
+    final titleText = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: env.ink,
+        fontSize: AppTypography.bodyMedium,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    final Widget titleWidget;
+    final directTitle = titleProgress;
+    if (directTitle != null) {
+      final t = directTitle.clamp(0.0, 1.0);
+      final opacity = Curves.easeOut.transform(t);
+      final dy =
+          MotionToken.prefersReduced(context)
+              ? 0.0
+              : (1.0 - Curves.easeOutCubic.transform(t)) * 6.0;
+      titleWidget = Opacity(
+        opacity: opacity,
+        alwaysIncludeSemantics: true,
+        child: Transform.translate(offset: Offset(0, dy), child: titleText),
+      );
+    } else {
+      titleWidget = AnimatedOpacity(
+        opacity: solid ? 1 : 0,
+        alwaysIncludeSemantics: true,
+        duration: MotionToken.reduced(context, MotionToken.fast),
+        curve: Curves.easeOutCubic,
+        child: titleText,
+      );
+    }
     final bar = SafeArea(
       bottom: false,
       child: Padding(
@@ -47,22 +89,7 @@ class BookDetailTopBar extends StatelessWidget {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: AnimatedOpacity(
-                  opacity: solid ? 1 : 0,
-                  alwaysIncludeSemantics: true,
-                  duration: MotionToken.reduced(context, MotionToken.fast),
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: env.ink,
-                      fontSize: AppTypography.bodyMedium,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
+                child: titleWidget,
               ),
             ),
             MobileGlassIconButton(
@@ -74,7 +101,10 @@ class BookDetailTopBar extends StatelessWidget {
         ),
       ),
     );
-    // 滚过封面后进入吸顶态：经 MobileScrolledBarChrome 300ms 平滑过渡毛玻璃或实底。
-    return MobileScrolledBarChrome(scrolled: solid, child: bar);
+    return MobileScrolledBarChrome(
+      scrolled: solid,
+      scrollProgress: barProgress,
+      child: bar,
+    );
   }
 }

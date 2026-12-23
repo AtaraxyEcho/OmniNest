@@ -159,7 +159,11 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
                     ),
                     Expanded(
                       child: MobileConstrainedContent(
-                        maxWidth: ResponsiveBreakpoints.moduleMainMaxWidth,
+                        maxWidth:
+                            MediaQuery.sizeOf(context).width >=
+                                    ResponsiveBreakpoints.tabletRail
+                                ? 760.0
+                                : ResponsiveBreakpoints.moduleMainMaxWidth,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

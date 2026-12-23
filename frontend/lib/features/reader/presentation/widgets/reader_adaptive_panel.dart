@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_control_layout.dart';
@@ -27,6 +29,8 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
     required this.child,
     this.headerAction,
     this.eyebrow,
+    this.shrinkWrapHeight = false,
+    this.forcedPalette,
     super.key,
   });
 
@@ -40,6 +44,12 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
   /// 稿子 `.sheet-header small`：面板上方的上下文眉标（阅读器里是书名）。
   final String? eyebrow;
 
+  /// 底部形态是否按内容高度自适应包裹（设置类面板开启，避免底部大面积留白）。
+  final bool shrinkWrapHeight;
+
+  /// 强制覆盖抽屉色板（漫画阅读器锁定暗色影院主题，不被文字阅读器浅色/护眼主题污染）。
+  final ReaderReadingPalette? forcedPalette;
+
   @override
   Widget build(BuildContext context) {
     if (!layout.usesSidePanel) {
@@ -48,6 +58,33 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
     final isHosted = MobileShellScope.isHosted(context);
     final useGlass = isHosted && !LowPerfScope.isSolidSurface(context);
     final panelRadius = BorderRadius.circular(isHosted ? 20 : 8);
+    // 若显式传入 forcedPalette（如漫画阅读器浅色纸底 / 深色影院画布），
+    // 平板侧抽屉严格跟随该画布色板，并在实底模式下保持 100% 不透明。
+    if (forcedPalette != null) {
+      final palette = forcedPalette!;
+      final solidSurface = LowPerfScope.isSolidSurface(context);
+      final sideSurface =
+          solidSurface
+              ? palette.glassSolid
+              : palette.surface.withValues(alpha: 0.92);
+      return ReaderPanelSurfaceScope(
+        darkGlass: false,
+        appSheetTheme: false,
+        child: Material(
+          color: sideSurface,
+          elevation: 8,
+          borderRadius: panelRadius,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              _headerRow(context, compact: true, paletteOverride: palette),
+              Divider(height: 1, color: palette.line),
+              Expanded(child: child),
+            ],
+          ),
+        ),
+      );
+    }
     // 对齐原型 reader.css:184 `.mr-aside`：平板侧抽屉恒为暗色毛玻璃，不随纸面变白。
     final darkEnv = MobileEnvPalette.dark;
     final sideSurface =
@@ -93,72 +130,78 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
 
   Widget _bottomSheet(BuildContext context) {
     final viewportWidth = MediaQuery.sizeOf(context).width;
+    final isWide = ReaderSheetSpec.isWide(viewportWidth);
     final sheetRadius = ReaderSheetSpec.borderRadiusFor(viewportWidth);
-    final env = context.env;
     final solidSurface = LowPerfScope.isSolidSurface(context);
-    final isLight = env.brightness == Brightness.light;
-    // 原型 reader.css:44-48：阅读器内弹出的底部抽屉严格跟随应用主题（m-sheet），不吃纸张/夜间读物底色。
-    final sheetBg =
-        solidSurface
-            ? env.sheetSolid
-            : (isLight
-                ? MobileSurfaceTokens.g3SheetLight
-                : MobileSurfaceTokens.g3SheetDark);
+    // 阅读器内底部抽屉随当前阅读主题（浅色/护眼/深色）平滑联动；
+    // 若传入 forcedPalette（例如漫画影院暗色抽屉）则严格锁定该色板。
+    final palette = forcedPalette ?? settings.palette;
+    final sheetBg = solidSurface ? palette.glassSolid : palette.glass;
     final sheetBody = ReaderPanelSurfaceScope(
       darkGlass: false,
-      appSheetTheme: true,
+      appSheetTheme: false,
       child: Material(
-        color: sheetBg,
-        borderRadius: sheetRadius,
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(
-                top: ReaderSheetSpec.handleTopPadding,
-              ),
-              child: Center(
-                child: Container(
-                  width: 40,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: env.line25,
-                    borderRadius: BorderRadius.circular(3),
+        type: MaterialType.transparency,
+        child: AnimatedContainer(
+          duration: MotionToken.reduced(context, MotionToken.fast),
+          curve: MotionToken.curve,
+          color: sheetBg,
+          child: Column(
+            mainAxisSize:
+                shrinkWrapHeight ? MainAxisSize.min : MainAxisSize.max,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(
+                  top: ReaderSheetSpec.handleTopPadding,
+                ),
+                child: Center(
+                  child: Container(
+                    width: 40,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: palette.onSurface.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
                   ),
                 ),
               ),
-            ),
-            _headerRow(context, compact: false),
-            Expanded(child: child),
-          ],
+              _headerRow(context, compact: false, paletteOverride: palette),
+              if (shrinkWrapHeight)
+                Flexible(fit: FlexFit.loose, child: child)
+              else
+                Expanded(child: child),
+            ],
+          ),
         ),
       ),
     );
+    final clippedBody = ClipRRect(
+      borderRadius: sheetRadius,
+      child:
+          solidSurface || LowPerfScope.disablesBlur(context)
+              ? sheetBody
+              : MobileEnvBlur(sigma: 30, saturation: 1.4, child: sheetBody),
+    );
     return Container(
-      // 描边挂在 Container 上：Border 会把子节点按线宽内缩，
-      // 画在 Material 自己那层会被实底内容盖掉。
+      // 窄屏贴满屏幕左右与底边：不挂非均匀左/右/顶 Border（消除两侧 1px 缝隙与非均匀描边断言），
+      // 仅以 -1px 顶沿发丝投影配合主阴影勾勒顶部圆弧边界；≥720 居中浮卡再画四边描边。
       decoration: BoxDecoration(
         borderRadius: sheetRadius,
-        border: ReaderSheetSpec.borderFor(viewportWidth, env.line13),
+        border:
+            isWide
+                ? ReaderSheetSpec.borderFor(viewportWidth, palette.line)
+                : null,
         boxShadow: [
+          if (!isWide)
+            BoxShadow(color: palette.line, offset: const Offset(0, -1)),
           BoxShadow(
-            color: env.sheetGlow,
+            color: palette.shadow,
             blurRadius: ReaderSheetSpec.shadowBlurRadius,
             offset: ReaderSheetSpec.shadowOffset,
           ),
         ],
       ),
-      child:
-          solidSurface || LowPerfScope.disablesBlur(context)
-              ? sheetBody
-              : ClipRRect(
-                borderRadius: sheetRadius,
-                child: MobileEnvBlur(
-                  sigma: 30,
-                  saturation: 1.7,
-                  child: sheetBody,
-                ),
-              ),
+      child: clippedBody,
     );
   }
 
@@ -166,24 +209,17 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
     BuildContext context, {
     required bool compact,
     bool darkGlass = false,
+    ReaderReadingPalette? paletteOverride,
   }) {
     final eyebrowText = eyebrow;
-    final env = context.env;
     final darkEnv = MobileEnvPalette.dark;
-    final useAppSheetTheme = !compact && !darkGlass;
-    final titleColor =
-        darkGlass
-            ? darkEnv.ink
-            : (useAppSheetTheme ? env.ink : settings.onSurfaceColor);
-    final accentColor =
-        darkGlass
-            ? darkEnv.accent
-            : (useAppSheetTheme ? env.accentInk : settings.accentColor);
+    final palette = paletteOverride ?? forcedPalette ?? settings.palette;
+    final titleColor = darkGlass ? darkEnv.ink : palette.onSurface;
+    final accentColor = darkGlass ? darkEnv.accent : palette.accent;
     final closeChip = _CloseChip(
       onClose: onClose,
-      settings: settings,
+      palette: palette,
       darkGlass: darkGlass,
-      useAppSheetTheme: useAppSheetTheme,
     );
     final header = Row(
       children: [
@@ -252,19 +288,16 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
 class _CloseChip extends StatelessWidget {
   const _CloseChip({
     required this.onClose,
-    required this.settings,
+    required this.palette,
     this.darkGlass = false,
-    this.useAppSheetTheme = false,
   });
 
   final VoidCallback onClose;
-  final ReaderViewSettings settings;
+  final ReaderReadingPalette palette;
   final bool darkGlass;
-  final bool useAppSheetTheme;
 
   @override
   Widget build(BuildContext context) {
-    final env = context.env;
     final darkEnv = MobileEnvPalette.dark;
     return SizedBox(
       width: ReaderSheetSpec.closeTargetSize,
@@ -277,27 +310,13 @@ class _CloseChip extends StatelessWidget {
           backgroundColor:
               darkGlass
                   ? darkEnv.surfaceTint
-                  : useAppSheetTheme
-                  ? env.surfaceTint
-                  : settings.elevatedColor.withValues(alpha: 0.72),
+                  : palette.onSurface.withValues(alpha: 0.08),
           shape: CircleBorder(
-            side: BorderSide(
-              color:
-                  darkGlass
-                      ? darkEnv.line12
-                      : useAppSheetTheme
-                      ? env.line12
-                      : settings.lineColor,
-            ),
+            side: BorderSide(color: darkGlass ? darkEnv.line12 : palette.line),
           ),
         ),
         iconSize: ReaderSheetSpec.closeIconSize,
-        color:
-            darkGlass
-                ? darkEnv.ink
-                : useAppSheetTheme
-                ? env.ink
-                : settings.onSurfaceColor,
+        color: darkGlass ? darkEnv.ink : palette.onSurface,
         icon: const Icon(Icons.close_rounded),
       ),
     );
@@ -314,6 +333,8 @@ class ReaderAdaptivePanelOverlay extends StatelessWidget {
     required this.child,
     this.headerAction,
     this.eyebrow,
+    this.shrinkWrapHeight = false,
+    this.forcedPalette,
     super.key,
   });
 
@@ -327,6 +348,12 @@ class ReaderAdaptivePanelOverlay extends StatelessWidget {
   /// 见 [ReaderAdaptivePanelFrame.eyebrow]。
   final String? eyebrow;
 
+  /// 见 [ReaderAdaptivePanelFrame.shrinkWrapHeight]。
+  final bool shrinkWrapHeight;
+
+  /// 见 [ReaderAdaptivePanelFrame.forcedPalette]。
+  final ReaderReadingPalette? forcedPalette;
+
   @override
   Widget build(BuildContext context) {
     final panel = ReaderAdaptivePanelFrame(
@@ -336,12 +363,23 @@ class ReaderAdaptivePanelOverlay extends StatelessWidget {
       onClose: onClose,
       headerAction: headerAction,
       eyebrow: eyebrow,
+      shrinkWrapHeight: shrinkWrapHeight,
+      forcedPalette: forcedPalette,
       child: child,
     );
     final duration =
         MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : ReaderSheetSpec.entranceDuration;
+    // 抽屉后方的背景遮罩模糊仅在低性能模式降级，实底模式仍保留轻度景深虚化以突出抽屉主体。
+    final disableScrimBlur = LowPerfScope.isLowPerf(context);
+    final scrimLayer =
+        disableScrimBlur
+            ? const ColoredBox(color: ReaderSheetSpec.scrimColor)
+            : BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: const ColoredBox(color: ReaderSheetSpec.scrimColor),
+            );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -358,55 +396,72 @@ class ReaderAdaptivePanelOverlay extends StatelessWidget {
           constraints.maxHeight - 24 - sheetBottomMargin,
         );
         final panelHeight = math.min(layout.panelMaxHeight, availableHeight);
+        final sheetWidth = math.min(
+          ReaderSheetSpec.maxWidth,
+          constraints.maxWidth,
+        );
         return Stack(
           children: [
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onClose,
-                child: const ColoredBox(color: ReaderSheetSpec.scrimColor),
+                child: scrimLayer,
               ),
             ),
             if (layout.usesSidePanel)
-              Positioned(
-                top: MobileShellScope.isHosted(context) ? 10 : 72,
-                right: MobileShellScope.isHosted(context) ? 10 : 24,
-                bottom: MobileShellScope.isHosted(context) ? 10 : 24,
-                width:
-                    MobileShellScope.isHosted(context)
-                        ? math.min(360.0, constraints.maxWidth * 0.44)
-                        : layout.panelWidth,
-                child: _ReaderPanelEntrance(
-                  horizontal: true,
-                  duration: duration,
-                  child:
-                      MobileShellScope.isHosted(context)
-                          ? ClipRRect(
-                            borderRadius: BorderRadius.circular(20),
-                            child: MobileEnvBlur(
-                              sigma: 26,
-                              saturation: 1.4,
-                              child: panel,
-                            ),
-                          )
-                          : panel,
-                ),
+              Builder(
+                builder: (context) {
+                  // 全屏推入的漫画/阅读器子路由虽脱离 MobileShellScope，
+                  // 在移动/平板平台上仍使用悬浮圆角侧抽屉并避让状态栏安全区。
+                  final isMobileAside =
+                      MobileShellScope.isHosted(context) || isMobilePlatform;
+                  final mediaPad = MediaQuery.paddingOf(context);
+                  return Positioned(
+                    top: isMobileAside ? 10 + mediaPad.top : 72,
+                    right: isMobileAside ? 10 + mediaPad.right : 24,
+                    bottom: isMobileAside ? 10 + mediaPad.bottom : 24,
+                    width:
+                        isMobileAside
+                            ? math.min(360.0, constraints.maxWidth * 0.44)
+                            : layout.panelWidth,
+                    child: _ReaderPanelEntrance(
+                      horizontal: true,
+                      duration: duration,
+                      child:
+                          isMobileAside
+                              ? ClipRRect(
+                                borderRadius: BorderRadius.circular(20),
+                                child: MobileEnvBlur(
+                                  sigma: 26,
+                                  saturation: 1.4,
+                                  child: MediaQuery.removePadding(
+                                    context: context,
+                                    removeBottom: true,
+                                    child: panel,
+                                  ),
+                                ),
+                              )
+                              : panel,
+                    ),
+                  );
+                },
               )
             else
               Positioned(
                 left: 0,
                 right: 0,
                 bottom: sheetBottomMargin,
-                height: panelHeight,
+                height: shrinkWrapHeight ? null : panelHeight,
                 child: Align(
                   alignment: Alignment.bottomCenter,
                   // `.bottom-sheet` 的 width: min(100%, 680px) + margin: 0 auto。
-                  child: SizedBox(
-                    width: math.min(
-                      ReaderSheetSpec.maxWidth,
-                      constraints.maxWidth,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: sheetWidth,
+                      maxWidth: sheetWidth,
+                      maxHeight: panelHeight,
                     ),
-                    height: panelHeight,
                     child: _ReaderPanelEntrance(
                       horizontal: false,
                       duration: duration,

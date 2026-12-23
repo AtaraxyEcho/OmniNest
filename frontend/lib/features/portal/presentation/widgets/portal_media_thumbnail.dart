@@ -43,57 +43,77 @@ class PortalMediaThumbnail extends ConsumerWidget {
     // 其他模块的签名直链返回 null，走默认缓存路径与历史行为一致。
     final manager =
         hasUrl ? ref.watch(musicCoverCacheManagerProvider(url)) : null;
+    Widget buildWithDecodeWidth(int? resolvedCacheWidth) {
+      Widget child;
+      if (url == null || url.isEmpty) {
+        child = fallback;
+      } else {
+        child = CachedNetworkImage(
+          imageUrl: url,
+          cacheKey: cacheKey,
+          cacheManager: manager,
+          // Web 端默认 HtmlImage 会绕过管理器直连页面 origin 且不带 Bearer。
+          imageRenderMethodForWeb: musicCoverRenderMethodForWeb(manager),
+          fit: fit,
+          width: width,
+          height: height,
+          memCacheWidth: resolvedCacheWidth,
+          memCacheHeight: cacheHeight,
+          filterQuality: FilterQuality.medium,
+          // 签名地址刷新或卡片尺寸变化时沿用上一帧，直到新提供器就绪；
+          // 原型的 `<img>` 也不会先退回一张深色占位卡。
+          imageBuilder:
+              (context, imageProvider) => Image(
+                image: imageProvider,
+                fit: fit,
+                width: width,
+                height: height,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.medium,
+              ),
+          // 原型直接使用 `<img>`，图片可见后没有额外的淡入遮罩；
+          // 占位仍由调用方决定，但不会再叠一段旧版淡入动画。
+          fadeInDuration: Duration.zero,
+          fadeOutDuration: Duration.zero,
+          placeholderFadeInDuration: Duration.zero,
+          errorListener: (_) {
+            // post-frame 通知上层，避免在图片流回调（可发生于 build 期）
+            // 中直接触发状态改写。
+            final callback = onLoadError;
+            if (callback != null) {
+              WidgetsBinding.instance.addPostFrameCallback((_) => callback());
+            }
+          },
+          placeholder: (context, url) => fallback,
+          errorWidget: (context, url, error) => fallback,
+        );
+      }
+      if (borderRadius == null) {
+        return child;
+      }
+      return ClipRRect(borderRadius: borderRadius!, child: child);
+    }
+
+    // 显式指定解码尺寸或固定宽度时跳过 LayoutBuilder，降低高频列表/照片墙滚动时的布局开销。
+    if (cacheWidth != null || cacheHeight != null) {
+      return buildWithDecodeWidth(cacheWidth);
+    }
+    if (width != null && width!.isFinite && width! > 0) {
+      return buildWithDecodeWidth(
+        quantizedDecodeWidth(
+          logicalWidth: width!,
+          devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+          step: 128,
+          min: 128,
+          max: 1024,
+          scale: 1,
+        ),
+      );
+    }
     return LayoutBuilder(
-      builder: (context, constraints) {
-        Widget child;
-        if (url == null || url.isEmpty) {
-          child = fallback;
-        } else {
-          child = CachedNetworkImage(
-            imageUrl: url,
-            cacheKey: cacheKey,
-            cacheManager: manager,
-            // Web 端默认 HtmlImage 会绕过管理器直连页面 origin 且不带 Bearer。
-            imageRenderMethodForWeb: musicCoverRenderMethodForWeb(manager),
-            fit: fit,
-            width: width,
-            height: height,
-            memCacheWidth: _resolveCacheWidth(context, constraints),
-            memCacheHeight: cacheHeight,
-            filterQuality: FilterQuality.medium,
-            // 签名地址刷新或卡片尺寸变化时沿用上一帧，直到新提供器就绪；
-            // 原型的 `<img>` 也不会先退回一张深色占位卡。
-            imageBuilder:
-                (context, imageProvider) => Image(
-                  image: imageProvider,
-                  fit: fit,
-                  width: width,
-                  height: height,
-                  gaplessPlayback: true,
-                  filterQuality: FilterQuality.medium,
-                ),
-            // 原型直接使用 `<img>`，图片可见后没有额外的淡入遮罩；
-            // 占位仍由调用方决定，但不会再叠一段旧版淡入动画。
-            fadeInDuration: Duration.zero,
-            fadeOutDuration: Duration.zero,
-            placeholderFadeInDuration: Duration.zero,
-            errorListener: (_) {
-              // post-frame 通知上层，避免在图片流回调（可发生于 build 期）
-              // 中直接触发状态改写。
-              final callback = onLoadError;
-              if (callback != null) {
-                WidgetsBinding.instance.addPostFrameCallback((_) => callback());
-              }
-            },
-            placeholder: (context, url) => fallback,
-            errorWidget: (context, url, error) => fallback,
-          );
-        }
-        if (borderRadius == null) {
-          return child;
-        }
-        return ClipRRect(borderRadius: borderRadius!, child: child);
-      },
+      builder:
+          (context, constraints) =>
+              buildWithDecodeWidth(_resolveCacheWidth(context, constraints)),
     );
   }
 
@@ -116,8 +136,8 @@ class PortalMediaThumbnail extends ConsumerWidget {
       devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
       step: 128,
       min: 128,
-      max: 1200,
-      scale: 2,
+      max: 1024,
+      scale: 1,
     );
   }
 }

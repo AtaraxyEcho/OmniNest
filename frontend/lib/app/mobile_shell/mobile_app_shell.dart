@@ -133,7 +133,7 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
                     ? mediaPadding.top +
                         MobileLayoutTokens.scaleHeight(context, 60.0)
                     : normalTopInset);
-        final bottomSafe = mediaPadding.bottom;
+        final bottomSafe = math.max(12.0, mediaPadding.bottom);
         final baseBody =
             useRail
                 ? _buildRailLayout(
@@ -181,7 +181,7 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
                   slim
                       ? math.max(bottomSafe, 5.0) +
                           (miniVisible ? miniHeight : 12.0)
-                      : miniHeight + bottomSafe;
+                      : (miniVisible ? miniHeight : 16.0) + bottomSafe;
             }
             return MobileShellScope(
               hosted: true,
@@ -402,7 +402,7 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
                             MediaQuery.sizeOf(context).width >=
                                     ResponsiveBreakpoints.tabletRail
                                 ? 40.0
-                                : 24.0;
+                                : 36.0;
                         return Positioned(
                           left: dockGutter,
                           right: dockGutter + mediaPadding.right,

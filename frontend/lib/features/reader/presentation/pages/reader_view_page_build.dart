@@ -91,7 +91,10 @@ extension _ReaderViewPageRootBuild on _ReaderViewPageState {
       providerHasError: bookAsync.hasError && parsedBook == null,
     );
 
-    final lightCanvas = _settings.readerCanvasColor.computeLuminance() > 0.5;
+    final canvasColor = _settings.readerCanvasColorFor(
+      MediaQuery.sizeOf(context),
+    );
+    final lightCanvas = canvasColor.computeLuminance() > 0.5;
     final overlayStyle =
         lightCanvas ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light;
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -103,7 +106,7 @@ extension _ReaderViewPageRootBuild on _ReaderViewPageState {
           handleReaderExit();
         },
         child: Scaffold(
-          backgroundColor: _settings.readerCanvasColor,
+          backgroundColor: canvasColor,
           body: detailAsync.when(
             data: (detail) {
               if (bookAsync.hasError && parsedBook == null) {
@@ -168,7 +171,7 @@ extension _ReaderViewPageRootBuild on _ReaderViewPageState {
                   );
                 }
                 if (_isSwitchingChapter && !_showChapterLoadingOverlay) {
-                  return ColoredBox(color: _settings.readerCanvasColor);
+                  return ColoredBox(color: canvasColor);
                 }
                 return _buildReaderSkeleton();
               }

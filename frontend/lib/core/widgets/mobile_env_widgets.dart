@@ -205,23 +205,53 @@ class MobileEnvInlineIconButton extends StatelessWidget {
 }
 
 /// 移动端悬浮顶栏滚动过渡壳（对齐原型 `polish.css:86,169,174`）：
-/// 静止态完全透明且不挂 BackdropFilter；滚动后在 300ms `Curves.ease` 内
-/// 同步平滑插值背景色、底边发丝线与毛玻璃模糊半径（`0 -> 24`，饱和度 `1.0 -> 1.4`）；
-/// Solid 模式或低性能模式下仅平滑插值纯色实底与底边线，全程零模糊。
+/// 静止态完全透明且不挂 BackdropFilter；优先跟随 [scrollProgress]（`0..1`）做
+/// 逐帧跟手插值，未传 [scrollProgress] 时回退为 [scrolled] 的 300ms `easeOutCubic` 过渡。
+/// 背景层作为 `Stack` 底层兄弟节点独立挂载，避免 `progress` 跨越 `0` 时重挂 [child]
+/// 导致按钮与标题子树重建闪跳。
 class MobileScrolledBarChrome extends StatelessWidget {
   const MobileScrolledBarChrome({
-    required this.scrolled,
+    this.scrolled = false,
+    this.scrollProgress,
     required this.child,
     this.solidOverride = false,
     super.key,
   });
 
   final bool scrolled;
+
+  /// 连续滚动进度（`0.0..1.0`）；传入时直接按滚动像素实时插值，零延迟跟手。
+  final double? scrollProgress;
   final Widget child;
   final bool solidOverride;
 
+  /// 将滚动像素偏移映射为 `0.0..1.0` 的线性进度，供各详情页/模块顶栏复用。
+  static double ramp(double offset, {double start = 0, double end = 64}) {
+    if (end <= start) {
+      return offset > start ? 1.0 : 0.0;
+    }
+    return ((offset - start) / (end - start)).clamp(0.0, 1.0);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final direct = scrollProgress;
+    if (direct != null) {
+      return _buildChrome(context, direct.clamp(0.0, 1.0), child);
+    }
+    final duration = MotionToken.reduced(context, MotionToken.normal);
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: scrolled ? 1.0 : 0.0),
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder:
+          (context, progress, barChild) =>
+              _buildChrome(context, progress, barChild!),
+    );
+  }
+
+  Widget _buildChrome(BuildContext context, double progress, Widget barChild) {
     final env = context.env;
     final isLight = env.brightness == Brightness.light;
     final solidSurface = solidOverride || LowPerfScope.isSolidSurface(context);
@@ -235,34 +265,41 @@ class MobileScrolledBarChrome extends StatelessWidget {
                 ? MobileSurfaceTokens.gHeaderLight
                 : MobileSurfaceTokens.gHeaderDark);
     final targetBorder = solidSurface ? env.line12 : env.line09;
-    final duration = MotionToken.reduced(context, MotionToken.normal);
+    final bgT = Curves.easeOutCubic.transform(progress);
+    final borderT = Curves.easeOut.transform(
+      ((progress - 0.20) / 0.80).clamp(0.0, 1.0),
+    );
 
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(end: scrolled ? 1.0 : 0.0),
-      duration: duration,
-      curve: Curves.ease,
-      child: child,
-      builder: (context, progress, barChild) {
-        final bg = Color.lerp(Colors.transparent, targetBg, progress)!;
-        final border = Color.lerp(Colors.transparent, targetBorder, progress)!;
-        final decorated = DecoratedBox(
-          decoration: BoxDecoration(
-            color: bg,
-            border: Border(bottom: BorderSide(color: border, width: 1)),
-          ),
-          child: barChild,
-        );
-        if (disableBlur || progress <= 0.005) {
-          return decorated;
-        }
-        return ClipRect(
-          child: MobileEnvBlur(
-            sigma: 24.0 * progress,
-            saturation: 1.0 + 0.4 * progress,
-            child: decorated,
-          ),
-        );
-      },
+    Widget backdrop;
+    if (progress <= 0.001) {
+      backdrop = const SizedBox.shrink();
+    } else {
+      final bg = Color.lerp(Colors.transparent, targetBg, bgT)!;
+      final border = Color.lerp(Colors.transparent, targetBorder, borderT)!;
+      final surface = DecoratedBox(
+        decoration: BoxDecoration(
+          color: bg,
+          border: Border(bottom: BorderSide(color: border, width: 1)),
+        ),
+        child: const SizedBox.expand(),
+      );
+      backdrop =
+          disableBlur
+              ? surface
+              : RepaintBoundary(
+                child: MobileEnvBlur(
+                  sigma: 24.0 * bgT,
+                  saturation: 1.0 + 0.4 * bgT,
+                  child: surface,
+                ),
+              );
+    }
+
+    return Stack(
+      children: [
+        Positioned.fill(child: IgnorePointer(child: backdrop)),
+        barChild,
+      ],
     );
   }
 }
@@ -278,6 +315,7 @@ class MobileModuleHeader extends StatelessWidget {
     this.backTooltip,
     this.actions = const <Widget>[],
     this.scrolled = false,
+    this.scrollProgress,
     this.horizontalPadding,
     super.key,
   });
@@ -288,6 +326,7 @@ class MobileModuleHeader extends StatelessWidget {
   final String? backTooltip;
   final List<Widget> actions;
   final bool scrolled;
+  final double? scrollProgress;
   final double? horizontalPadding;
 
   /// 按当前窗口形态返回模块顶栏不含状态栏安全区的内容高度（横屏矮屏 60 / 常规 84）。
@@ -316,6 +355,7 @@ class MobileModuleHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return MobileScrolledBarChrome(
       scrolled: scrolled,
+      scrollProgress: scrollProgress,
       child: _buildHeaderContent(context),
     );
   }
@@ -330,10 +370,12 @@ class MobileModuleHeader extends StatelessWidget {
     // 原型 `polish.css:262,275`：安全区替代 18px 上内边距而非叠加；矮横屏 60dp 下收紧上下边距防溢出。
     final effectiveTop =
         shortLandscape ? math.max(6.0, topPad) : math.max(18.0, topPad);
+    // 平板全屏模块页顶栏默认对齐原型 tablet.css:6-8 (`clamp(24px, 3.6vw, 56px)`)，
+    // 不再按 650px 窄栏把返回/动作按钮挤向画面中央；窄栏页可显式传入 horizontalPadding。
     final hPad =
         horizontalPadding ??
         (size.width >= ResponsiveBreakpoints.tabletRailStart
-            ? math.max(14.0, (size.width - 650.0) / 2.0 + 6.0)
+            ? (size.width * 0.036).clamp(24.0, 56.0)
             : 14.0);
     final barPadding = EdgeInsets.fromLTRB(
       hPad,
@@ -450,7 +492,7 @@ class MobileOverlayScaffold extends StatefulWidget {
 }
 
 class _MobileOverlayScaffoldState extends State<MobileOverlayScaffold> {
-  final ValueNotifier<bool> _scrolled = ValueNotifier<bool>(false);
+  final ValueNotifier<double> _scrollProgress = ValueNotifier<double>(0.0);
   double _outerPixels = 0;
   double _innerPixels = 0;
 
@@ -460,15 +502,15 @@ class _MobileOverlayScaffoldState extends State<MobileOverlayScaffold> {
     if (oldWidget.scrollResetKey != widget.scrollResetKey) {
       _outerPixels = 0;
       _innerPixels = 0;
-      if (_scrolled.value) {
-        _scrolled.value = false;
+      if (_scrollProgress.value != 0.0) {
+        _scrollProgress.value = 0.0;
       }
     }
   }
 
   @override
   void dispose() {
-    _scrolled.dispose();
+    _scrollProgress.dispose();
     super.dispose();
   }
 
@@ -481,9 +523,10 @@ class _MobileOverlayScaffoldState extends State<MobileOverlayScaffold> {
     } else {
       _innerPixels = notification.metrics.pixels;
     }
-    final next = _outerPixels > 4 || _innerPixels > 4;
-    if (_scrolled.value != next) {
-      _scrolled.value = next;
+    final maxPixels = math.max(_outerPixels, _innerPixels);
+    final next = MobileScrolledBarChrome.ramp(maxPixels, start: 0, end: 40);
+    if ((_scrollProgress.value - next).abs() > 0.002) {
+      _scrollProgress.value = next;
     }
     return false;
   }
@@ -503,16 +546,17 @@ class _MobileOverlayScaffoldState extends State<MobileOverlayScaffold> {
           top: 0,
           left: 0,
           right: 0,
-          child: ValueListenableBuilder<bool>(
-            valueListenable: _scrolled,
+          child: ValueListenableBuilder<double>(
+            valueListenable: _scrollProgress,
             builder:
-                (context, scrolled, _) => MobileModuleHeader(
+                (context, progress, _) => MobileModuleHeader(
                   title: widget.title,
                   subtitle: widget.subtitle,
                   onBack: widget.onBack,
                   backTooltip: widget.backTooltip,
                   actions: widget.actions,
-                  scrolled: scrolled,
+                  scrolled: progress > 0.05,
+                  scrollProgress: progress,
                   horizontalPadding: widget.headerHorizontalPadding,
                 ),
           ),

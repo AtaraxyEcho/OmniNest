@@ -26,7 +26,7 @@ class PhotoThumbImage extends ConsumerWidget {
     this.cacheKey,
     this.memCacheWidth,
     this.fit = BoxFit.cover,
-    this.filterQuality = FilterQuality.high,
+    this.filterQuality = FilterQuality.medium,
     this.fadeInDuration = Duration.zero,
     this.fadeOutDuration = Duration.zero,
     this.transparentPlaceholder = false,

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart'
     show KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 
 import 'package:omninest/app/desktop/widgets/desktop_focus_outline.dart';
+import 'package:omninest/app/desktop_smooth_scroll.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
 import 'package:omninest/app/desktop/widgets/desktop_press.dart';
@@ -49,11 +50,24 @@ class _DesktopHoverState extends State<DesktopHover> {
     return MouseRegion(
       cursor: widget.enabled ? widget.cursor : SystemMouseCursors.basic,
       onEnter: (_) {
-        if (widget.enabled) {
+        if (widget.enabled &&
+            !_hovered &&
+            !DesktopScrollMotion.isWheelScrolling) {
           setState(() => _hovered = true);
         }
       },
-      onExit: (_) => setState(() => _hovered = false),
+      onHover: (_) {
+        if (widget.enabled &&
+            !_hovered &&
+            !DesktopScrollMotion.isWheelScrolling) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (_) {
+        if (_hovered) {
+          setState(() => _hovered = false);
+        }
+      },
       child: widget.builder(context, widget.enabled && _hovered),
     );
   }
@@ -217,8 +231,12 @@ class DesktopButton extends StatelessWidget {
       DesktopButtonVariant.dangerGhost => (
         DesktopPalette.danger.withValues(alpha: 0),
         DesktopPalette.danger.withValues(alpha: 0.14),
-        skin.text,
-        null,
+        overDarkBd
+            ? DesktopPalette.wallpaperControlInk
+            : overBrightBd
+            ? DesktopPalette.canvasDarkText
+            : skin.text,
+        Colors.transparent,
       ),
     };
 
@@ -391,13 +409,18 @@ class DesktopIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final onCard = DesktopSurfaceContext.isOnCardSurface(context);
+    final tone = onCard ? null : DesktopCanvasTextTone.of(context);
     final side = size ?? DesktopMetrics.iconButtonSize;
     final radius =
         side >= DesktopMetrics.iconButtonBigSize
             ? DesktopMetrics.radiusIconButtonBig
             : DesktopMetrics.radiusIconButton;
     final enabled = onPressed != null;
-    final foreground = color ?? (active ? skin.accent : skin.text2);
+    final idleColor = tone?.text2 ?? skin.text2;
+    final hoverColor = tone?.text ?? skin.text;
+    final accentColor = tone?.accent ?? skin.accent;
+    final foreground = color ?? (active ? accentColor : idleColor);
     Widget button = DesktopHover(
       enabled: enabled,
       builder:
@@ -411,7 +434,9 @@ class DesktopIconButton extends StatelessWidget {
                   active
                       ? skin.accentWash(0.14)
                       : hovered
-                      ? skin.raise2
+                      ? (tone != null && tone.onDarkBackdrop
+                          ? tone.hoverFill
+                          : skin.raise2)
                       : skin.raise2.withValues(alpha: 0),
               borderRadius: BorderRadius.circular(radius),
             ),
@@ -422,7 +447,7 @@ class DesktopIconButton extends StatelessWidget {
                   child: Icon(
                     icon,
                     size: iconSize ?? DesktopMetrics.iconSmall + 1,
-                    color: hovered && !active ? skin.text : foreground,
+                    color: hovered && !active ? hoverColor : foreground,
                   ),
                 ),
           ),
@@ -653,8 +678,9 @@ class DesktopChipButton extends StatelessWidget {
                       ? hoverFill
                       : idleFill,
               borderRadius: BorderRadius.circular(DesktopMetrics.radiusPill),
-              border:
-                  dashed && !selected ? null : Border.all(color: borderColor),
+              border: Border.all(
+                color: dashed && !selected ? Colors.transparent : borderColor,
+              ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -674,6 +700,8 @@ class DesktopChipButton extends StatelessWidget {
                           ? skin.accentInk.withValues(alpha: 0.78)
                           : overDarkBd
                           ? DesktopPalette.wallpaperControlInkMuted
+                          : overBrightBd
+                          ? DesktopPalette.canvasDarkText2
                           : skin.text3,
                     ),
                   ),

@@ -401,7 +401,7 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
           Container(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
             decoration: BoxDecoration(
-              color: env.surfaceTint,
+              color: heroCardBg,
               borderRadius: BorderRadius.circular(22),
               border: Border.all(color: env.line09),
             ),

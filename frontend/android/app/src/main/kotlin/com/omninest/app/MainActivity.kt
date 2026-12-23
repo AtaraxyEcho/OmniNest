@@ -29,6 +29,47 @@ class MainActivity : AudioServiceActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
+        enableHighRefreshRate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 部分厂商 ROM 在多窗口、PiP 或息屏返回后会重置首选显示模式，恢复时重新对齐高刷。
+        enableHighRefreshRate()
+    }
+
+    /// 锁定与当前物理分辨率一致的最高刷新率模式（90/120Hz），
+    /// 避免高刷设备上的 Flutter SurfaceView 被系统默认限制在 60Hz，同时绝不改动分辨率。
+    private fun enableHighRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return
+        }
+        try {
+            val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            } ?: return
+            val currentMode = activeDisplay.mode
+            val bestMode = activeDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: return
+            if (bestMode.refreshRate > 60.5f &&
+                (bestMode.refreshRate > currentMode.refreshRate ||
+                    window.attributes.preferredDisplayModeId != bestMode.modeId)
+            ) {
+                window.attributes = window.attributes.apply {
+                    preferredDisplayModeId = bestMode.modeId
+                }
+            }
+        } catch (_: Throwable) {
+            // 个别定制 ROM 不允许查询/切换显示模式时静默回退系统默认刷新率。
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

@@ -313,47 +313,50 @@ class _RecalculateStorageCardState
     final l10n = AppLocalizations.of(context);
     final backdropActive = DesktopShellScope.isBackdropActive(context);
     final solidSurface = LowPerfScope.isSolidSurface(context);
-    final useGlass = backdropActive && skin.isDark && !solidSurface;
+    final useGlass = backdropActive && !solidSurface;
     final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
-    final card = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
-      decoration: BoxDecoration(
-        color: solidSurface ? skin.panelSolid : skin.card,
-        borderRadius: radius,
-        border: Border.all(color: skin.line),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.adminRecalculateStorageTitle,
-                  style: DesktopType.cardTitle(skin.text),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  l10n.adminRecalculateStorageSubtitle,
-                  style: DesktopType.caption(skin.text3),
-                ),
-              ],
+    final card = DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+        decoration: skin.cardDecorationFor(
+          solid: solidSurface,
+          backdropActive: backdropActive,
+          borderRadius: radius,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.adminRecalculateStorageTitle,
+                    style: DesktopType.cardTitle(skin.text),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.adminRecalculateStorageSubtitle,
+                    style: DesktopType.caption(skin.text3),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 16),
-          DesktopButton(
-            label: l10n.adminRecalculate,
-            busy: _busy,
-            onPressed: _busy ? null : _run,
-          ),
-        ],
+            const SizedBox(width: 16),
+            DesktopButton(
+              label: l10n.adminRecalculate,
+              busy: _busy,
+              onPressed: _busy ? null : _run,
+            ),
+          ],
+        ),
       ),
     );
     return useGlass
         ? DesktopGlassSurface(
           borderRadius: radius,
-          blur: 24,
-          saturation: 1.3,
+          blur: 22,
+          saturation: skin.isDark ? 1.3 : 1.36,
           child: card,
         )
         : card;
@@ -377,19 +380,19 @@ class _HealthChip extends StatelessWidget {
       decoration: BoxDecoration(
         color:
             ok
-                ? skin.accentWash(0.12)
+                ? skin.ok.withValues(alpha: 0.14)
                 : DesktopPalette.bad.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(DesktopMetrics.radiusPill),
         border: Border.all(
           color:
               ok
-                  ? skin.accentWash(0.3)
+                  ? skin.ok.withValues(alpha: 0.34)
                   : DesktopPalette.bad.withValues(alpha: 0.4),
         ),
       ),
       child: Text(
         item.detail.isEmpty ? item.name : '${item.name} · ${item.detail}',
-        style: DesktopType.caption(ok ? skin.accent : DesktopPalette.bad),
+        style: DesktopType.caption(ok ? skin.ok : DesktopPalette.bad),
       ),
     );
   }

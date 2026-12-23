@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
@@ -83,12 +84,20 @@ class MusicDeckCoverGrid extends StatelessWidget {
         final width =
             constraints.maxWidth.isFinite ? constraints.maxWidth : 800.0;
         final hosted = MobileShellScope.isHosted(context);
-        final minCols = hosted ? 2 : 1;
-        final columns = (width / (minTileWidth + 18)).floor().clamp(minCols, 8);
-        final tileWidth = ((width - (columns - 1) * 18) / columns).clamp(
-          hosted ? 120.0 : minTileWidth,
-          maxTileWidth,
+        final isTablet = ResponsiveBreakpoints.isTabletViewport(
+          MediaQuery.sizeOf(context),
         );
+        final effectiveMinTile = isTablet ? 180.0 : minTileWidth;
+        final effectiveGap = isTablet ? 22.0 : 18.0;
+        final minCols = hosted ? 2 : 1;
+        final columns = (width / (effectiveMinTile + effectiveGap))
+            .floor()
+            .clamp(minCols, 8);
+        final tileWidth = ((width - (columns - 1) * effectiveGap) / columns)
+            .clamp(
+              hosted ? 120.0 : effectiveMinTile,
+              isTablet ? 220.0 : maxTileWidth,
+            );
         return GridView.builder(
           // 桌面态卡片已带播放条避让，仅留小余量；紧凑态保留完整避让。
           padding: EdgeInsets.only(
@@ -100,8 +109,8 @@ class MusicDeckCoverGrid extends StatelessWidget {
           ),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            crossAxisSpacing: 18,
-            mainAxisSpacing: 22,
+            crossAxisSpacing: effectiveGap,
+            mainAxisSpacing: isTablet ? 28 : 22,
             childAspectRatio: tileWidth / (tileWidth + 48),
           ),
           itemCount: items.length + (leadingTile != null ? 1 : 0),

@@ -8,6 +8,7 @@ class _SettingSection extends StatelessWidget {
     this.value,
     this.hint,
     this.first = false,
+    this.compact = false,
   });
 
   final ReaderViewSettings settings;
@@ -21,6 +22,9 @@ class _SettingSection extends StatelessWidget {
   /// 稿子 `.setting-section:first-of-type { border-top: 0 }`。
   final bool first;
 
+  /// 紧凑内距模式：减少设置抽屉纵向留白，保持单屏高信息密度。
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final colors = ReaderPanelColors.resolve(context, settings.palette);
@@ -31,13 +35,18 @@ class _SettingSection extends StatelessWidget {
               : BoxDecoration(
                 border: Border(top: BorderSide(color: colors.line)),
               ),
-      padding: const EdgeInsets.fromLTRB(0, 14, 0, 16),
+      padding:
+          compact
+              ? EdgeInsets.fromLTRB(0, first ? 4 : 10, 0, 12)
+              : const EdgeInsets.fromLTRB(0, 14, 0, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (label != null)
             Padding(
-              padding: EdgeInsets.only(bottom: hint == null ? 11 : 3),
+              padding: EdgeInsets.only(
+                bottom: hint == null ? (compact ? 8 : 11) : 3,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -70,7 +79,7 @@ class _SettingSection extends StatelessWidget {
             ),
           if (hint != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 11),
+              padding: EdgeInsets.only(bottom: compact ? 8 : 11),
               child: Text(
                 hint!,
                 style: TextStyle(
@@ -96,14 +105,12 @@ class _SampleSegmented extends StatelessWidget {
     required this.labels,
     required this.selectedIndex,
     required this.onChanged,
-    this.dense = false,
   });
 
   final ReaderViewSettings settings;
   final List<String> labels;
   final int selectedIndex;
   final ValueChanged<int> onChanged;
-  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -123,7 +130,6 @@ class _SampleSegmented extends StatelessWidget {
                 label: labels[i],
                 selected: i == selectedIndex,
                 settings: settings,
-                dense: dense,
                 onTap: () => onChanged(i),
               ),
             ),
@@ -140,16 +146,12 @@ class _SegmentOption extends StatelessWidget {
     required this.selected,
     required this.settings,
     required this.onTap,
-    this.dense = false,
   });
 
   final String label;
   final bool selected;
   final ReaderViewSettings settings;
   final VoidCallback onTap;
-
-  /// 稿子 `.setting-grid .segmented button`：格子挤，字号与横向 padding 各降一档。
-  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -166,12 +168,13 @@ class _SegmentOption extends StatelessWidget {
             context,
             const Duration(milliseconds: 180),
           ),
-          constraints: BoxConstraints(minHeight: colors.isDarkGlass ? 32 : 38),
+          constraints: BoxConstraints(minHeight: colors.isDarkGlass ? 32 : 36),
           alignment: Alignment.center,
-          padding: EdgeInsets.symmetric(horizontal: dense ? 5 : 8),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
             color: selected ? colors.controlActiveFill : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
+            border: selected ? Border.all(color: colors.line) : null,
           ),
           child: Text(
             label,
@@ -180,12 +183,7 @@ class _SegmentOption extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: selected ? colors.onSurface : colors.onSurfaceVariant,
-              fontSize:
-                  colors.isDarkGlass
-                      ? 12.5
-                      : (dense
-                          ? AppTypography.labelNano
-                          : AppTypography.labelMicro),
+              fontSize: colors.isDarkGlass ? 12.5 : AppTypography.labelMicro,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
             ),
           ),
@@ -210,6 +208,7 @@ class _FontSizeRange extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
     // 原型字号范围 13..24px（历史存档允许更宽，拖动即落入标准范围）。
     final clamped = value.clamp(13.0, 24.0);
     return Row(
@@ -223,7 +222,7 @@ class _FontSizeRange extends StatelessWidget {
               // 稿子 `.range-control > span` 两端都是衬线，只是 13 与 21 两档。
               fontFamily: AppTypography.serifFamily,
               fontFamilyFallback: AppTypography.serifFamilyFallback,
-              color: settings.onSurfaceVariantColor,
+              color: colors.onSurfaceVariant,
               fontSize: AppTypography.bodyMedium,
             ),
           ),
@@ -235,12 +234,10 @@ class _FontSizeRange extends StatelessWidget {
               trackHeight: 4,
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
               overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-              activeTrackColor: settings.accentColor,
-              inactiveTrackColor: settings.onSurfaceColor.withValues(
-                alpha: 0.12,
-              ),
-              thumbColor: settings.accentColor,
-              overlayColor: settings.accentColor.withValues(alpha: 0.18),
+              activeTrackColor: colors.accent,
+              inactiveTrackColor: colors.onSurface.withValues(alpha: 0.14),
+              thumbColor: colors.accent,
+              overlayColor: colors.accent.withValues(alpha: 0.18),
               activeTickMarkColor: Colors.transparent,
               inactiveTickMarkColor: Colors.transparent,
             ),
@@ -263,7 +260,7 @@ class _FontSizeRange extends StatelessWidget {
             style: TextStyle(
               fontFamily: AppTypography.serifFamily,
               fontFamilyFallback: AppTypography.serifFamilyFallback,
-              color: settings.onSurfaceColor,
+              color: colors.onSurface,
               // 稿子 `.range-control strong` 就是 21px 衬线大 A。
               fontSize: 21, // ignore: font_size_whitelist
               fontWeight: FontWeight.w700,
@@ -275,10 +272,9 @@ class _FontSizeRange extends StatelessWidget {
   }
 }
 
-/// 稿子 `.setting-grid`：字体占 0.82 份、行距占 1.18 份并排，间隙 12，
-/// 各自的标签高 17。行距是三档分段（1.6 / 1.85 / 2.1）。
-class _FontAndLineHeightGrid extends StatelessWidget {
-  const _FontAndLineHeightGrid({
+/// 字号 + 行距紧凑双行滑杆块（对齐原型 `.mr-slide` 紧凑密度）。
+class _TypographySlidersBlock extends StatelessWidget {
+  const _TypographySlidersBlock({
     required this.settings,
     required this.onSettingsChanged,
   });
@@ -286,41 +282,51 @@ class _FontAndLineHeightGrid extends StatelessWidget {
   final ReaderViewSettings settings;
   final ValueChanged<ReaderViewSettings> onSettingsChanged;
 
-  static const List<String> _familyValues = <String>['serif', 'sans', 'system'];
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
     final lineHeight = settings.lineHeight.clamp(1.3, 2.1);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _GridField(
-          settings: settings,
-          label: l10n.readerFontFamily,
-          child: _SampleSegmented(
-            settings: settings,
-            dense: true,
-            labels: [
-              l10n.readerFontSerif,
-              l10n.readerFontSans,
-              l10n.readerFontSystem,
-            ],
-            selectedIndex: _familyValues.indexOf(settings.fontFamily),
-            onChanged:
-                (index) => onSettingsChanged(
-                  settings.copyWith(fontFamily: _familyValues[index]),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.readerFontSize,
+                style: TextStyle(
+                  color: colors.onSurface,
+                  fontSize: AppTypography.labelSmall,
+                  fontWeight: FontWeight.w600,
                 ),
-          ),
+              ),
+            ),
+            Text(
+              '${settings.fontSize.round()}px',
+              style: TextStyle(
+                color: colors.accent,
+                fontSize: AppTypography.labelMicro,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 4),
+        _FontSizeRange(
+          settings: settings,
+          value: settings.fontSize,
+          onChanged: (v) => onSettingsChanged(settings.copyWith(fontSize: v)),
+        ),
+        const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
               child: Text(
                 l10n.readerLineHeight,
                 style: TextStyle(
-                  color: settings.onSurfaceColor,
+                  color: colors.onSurface,
                   fontSize: AppTypography.labelSmall,
                   fontWeight: FontWeight.w600,
                 ),
@@ -329,75 +335,67 @@ class _FontAndLineHeightGrid extends StatelessWidget {
             Text(
               lineHeight.toStringAsFixed(2),
               style: TextStyle(
-                color: settings.accentColor,
+                color: colors.accent,
                 fontSize: AppTypography.labelMicro,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        SliderTheme(
-          data: SliderThemeData(
-            trackHeight: 4,
-            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-            overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-            activeTrackColor: settings.accentColor,
-            inactiveTrackColor: settings.onSurfaceColor.withValues(alpha: 0.12),
-            thumbColor: settings.accentColor,
-            overlayColor: settings.accentColor.withValues(alpha: 0.18),
-            activeTickMarkColor: Colors.transparent,
-            inactiveTickMarkColor: Colors.transparent,
-          ),
-          child: AppSlider(
-            value: lineHeight,
-            min: 1.3,
-            max: 2.1,
-            divisions: 16,
-            onChanged:
-                (v) => onSettingsChanged(
-                  settings.copyWith(
-                    lineHeight: double.parse(v.toStringAsFixed(2)),
-                  ),
-                ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _GridField extends StatelessWidget {
-  const _GridField({
-    required this.settings,
-    required this.label,
-    required this.child,
-  });
-
-  final ReaderViewSettings settings;
-  final String label;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          height: 17,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: settings.onSurfaceColor,
-              fontSize: AppTypography.labelSmall,
-              fontWeight: FontWeight.w600,
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            SizedBox(
+              width: 28,
+              child: Icon(
+                Icons.format_line_spacing_rounded,
+                size: 16,
+                color: colors.onSurfaceVariant,
+              ),
             ),
-          ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: SliderTheme(
+                data: SliderThemeData(
+                  trackHeight: 4,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 8,
+                  ),
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 15,
+                  ),
+                  activeTrackColor: colors.accent,
+                  inactiveTrackColor: colors.onSurface.withValues(alpha: 0.14),
+                  thumbColor: colors.accent,
+                  overlayColor: colors.accent.withValues(alpha: 0.18),
+                  activeTickMarkColor: Colors.transparent,
+                  inactiveTickMarkColor: Colors.transparent,
+                ),
+                child: AppSlider(
+                  value: lineHeight,
+                  min: 1.3,
+                  max: 2.1,
+                  divisions: 16,
+                  onChanged:
+                      (v) => onSettingsChanged(
+                        settings.copyWith(
+                          lineHeight: double.parse(v.toStringAsFixed(2)),
+                        ),
+                      ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 28,
+              child: Icon(
+                Icons.format_line_spacing_rounded,
+                size: 20,
+                color: colors.onSurface,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 11),
-        child,
       ],
     );
   }
@@ -437,7 +435,7 @@ class _ThemeOption extends StatelessWidget {
                 context,
                 const Duration(milliseconds: 180),
               ),
-              height: 48,
+              height: 44,
               decoration: BoxDecoration(
                 color: theme.surface,
                 borderRadius: BorderRadius.circular(13),

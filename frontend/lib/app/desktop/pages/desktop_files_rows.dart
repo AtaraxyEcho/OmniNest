@@ -82,227 +82,261 @@ class _FileRow extends StatelessWidget {
               onDoubleTap: onOpen,
               onSecondaryTapDown: (details) => onMenu(details.globalPosition),
               behavior: HitTestBehavior.opaque,
-              child: AnimatedContainer(
-                duration: DesktopMotion.of(context, DesktopMotion.fast),
-                height: 58,
-                // 描边占 1px，内距用 11 补回，内容起点与表头的 12 对齐。
-                padding: const EdgeInsets.symmetric(horizontal: 11),
-                foregroundDecoration:
-                    highlighted
-                        ? BoxDecoration(
-                          borderRadius: BorderRadius.circular(
-                            DesktopMetrics.radius,
+              child: Stack(
+                children: [
+                  AnimatedContainer(
+                    duration: DesktopMotion.of(context, DesktopMotion.fast),
+                    height: 58,
+                    // 描边占 1px，内距用 11 补回，内容起点与表头的 12 对齐。
+                    padding: const EdgeInsets.symmetric(horizontal: 11),
+                    foregroundDecoration:
+                        highlighted
+                            ? BoxDecoration(
+                              borderRadius: BorderRadius.circular(
+                                DesktopMetrics.radius,
+                              ),
+                              border: Border.all(color: skin.accent, width: 2),
+                            )
+                            : null,
+                    decoration: BoxDecoration(
+                      // 保持圆角恒定且非选中态始终为四边等宽 Border.all，
+                      // 避免在 Border(bottom) 与 Border.all 间插值引发悬停闪烁。
+                      color:
+                          highlighted
+                              ? skin.accentWash(0.24)
+                              : selected
+                              ? skin.accentWash(0.13)
+                              : hovered
+                              ? skin.raise
+                              : skin.raise.withValues(alpha: 0),
+                      borderRadius: rowRadius,
+                      border:
+                          selected
+                              ? Border(
+                                top:
+                                    selectedPrev
+                                        ? BorderSide.none
+                                        : BorderSide(
+                                          color: skin.accentWash(0.42),
+                                        ),
+                                bottom:
+                                    selectedNext
+                                        ? BorderSide.none
+                                        : BorderSide(
+                                          color: skin.accentWash(0.42),
+                                        ),
+                                left: BorderSide(color: skin.accentWash(0.42)),
+                                right: BorderSide(color: skin.accentWash(0.42)),
+                              )
+                              : Border.all(
+                                color:
+                                    hovered
+                                        ? skin.line
+                                        : skin.line.withValues(alpha: 0),
+                              ),
+                    ),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: _FileColumns.tick,
+                          child: GestureDetector(
+                            onTap: onToggleSelect ?? onTap,
+                            behavior: HitTestBehavior.opaque,
+                            child: Center(
+                              child: _SelectionTick(selected: selected),
+                            ),
                           ),
-                          border: Border.all(color: skin.accent, width: 2),
-                        )
-                        : null,
-                decoration: BoxDecoration(
-                  // 选中态单层 accent 42% 描边 + 相邻融合圆角；浅色默认态透明底 + 发丝底边线（polish.css:516-519）。
-                  color:
-                      highlighted
-                          ? skin.accentWash(0.24)
-                          : selected
-                          ? skin.accentWash(0.13)
-                          : hovered
-                          ? skin.raise
-                          : skin.raise.withValues(alpha: 0),
-                  borderRadius:
-                      !selected && !hovered && !highlighted && !skin.isDark
-                          ? BorderRadius.zero
-                          : rowRadius,
-                  border:
-                      selected
-                          ? Border(
-                            top:
-                                selectedPrev
-                                    ? BorderSide.none
-                                    : BorderSide(color: skin.accentWash(0.42)),
-                            bottom:
-                                selectedNext
-                                    ? BorderSide.none
-                                    : BorderSide(color: skin.accentWash(0.42)),
-                            left: BorderSide(color: skin.accentWash(0.42)),
-                            right: BorderSide(color: skin.accentWash(0.42)),
-                          )
-                          : hovered
-                          ? Border.all(color: skin.line)
-                          : !skin.isDark
-                          ? Border(bottom: BorderSide(color: skin.line))
-                          : Border.all(color: skin.line.withValues(alpha: 0)),
-                ),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: _FileColumns.tick,
-                      child: GestureDetector(
-                        onTap: onToggleSelect ?? onTap,
-                        behavior: HitTestBehavior.opaque,
-                        child: Center(
-                          child: _SelectionTick(selected: selected),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: _FileColumns.gap),
-                    SizedBox(
-                      width: _FileColumns.icon,
-                      child: Center(child: _FileIconPlate(node: node)),
-                    ),
-                    const SizedBox(width: _FileColumns.gap),
-                    Expanded(
-                      flex: 5,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+                        const SizedBox(width: _FileColumns.gap),
+                        SizedBox(
+                          width: _FileColumns.icon,
+                          child: Center(child: _FileIconPlate(node: node)),
+                        ),
+                        const SizedBox(width: _FileColumns.gap),
+                        Expanded(
+                          flex: 5,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (renaming &&
-                                  onCommitRename != null &&
-                                  onCancelRename != null)
-                                Expanded(
-                                  child: _InlineFileNameEditor(
-                                    initialName: node.name,
-                                    isFolder: node.isFolder,
-                                    onCommit: onCommitRename!,
-                                    onCancel: onCancelRename!,
-                                  ),
-                                )
-                              else
-                                Flexible(
-                                  child: Text(
-                                    node.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: DesktopType.rowTitle(skin.text),
-                                  ),
-                                ),
-                              if (!renaming && node.favorited) ...[
-                                const SizedBox(width: 6),
-                                Icon(
-                                  DesktopIcons.starFilled,
-                                  size: 11,
-                                  color: skin.warm,
-                                ),
-                              ],
+                              Row(
+                                children: [
+                                  if (renaming &&
+                                      onCommitRename != null &&
+                                      onCancelRename != null)
+                                    Expanded(
+                                      child: _InlineFileNameEditor(
+                                        initialName: node.name,
+                                        isFolder: node.isFolder,
+                                        onCommit: onCommitRename!,
+                                        onCancel: onCancelRename!,
+                                      ),
+                                    )
+                                  else
+                                    Flexible(
+                                      child: Text(
+                                        node.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: DesktopType.rowTitle(skin.text),
+                                      ),
+                                    ),
+                                  if (!renaming && node.favorited) ...[
+                                    const SizedBox(width: 6),
+                                    Icon(
+                                      DesktopIcons.starFilled,
+                                      size: 11,
+                                      color: skin.warm,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _fileSubtitle(l10n, node),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: DesktopType.caption(secondaryTextColor),
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _fileSubtitle(l10n, node),
+                        ),
+                        const SizedBox(width: _FileColumns.gap),
+                        SizedBox(
+                          width: _FileColumns.modified,
+                          child: Text(
+                            _formatModified(context, node.updatedAt),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: DesktopType.caption(secondaryTextColor),
+                            style: DesktopType.secondary(skin.text3),
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: _FileColumns.gap),
-                    SizedBox(
-                      width: _FileColumns.modified,
-                      child: Text(
-                        _formatModified(context, node.updatedAt),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DesktopType.secondary(skin.text3),
-                      ),
-                    ),
-                    const SizedBox(width: _FileColumns.gap),
-                    SizedBox(
-                      width: _FileColumns.size,
-                      child: Text(
-                        node.isFolder ? '—' : formatFileSize(node.sizeBytes),
-                        textAlign: TextAlign.right,
-                        style: DesktopType.secondary(skin.text3),
-                      ),
-                    ),
-                    const SizedBox(width: _FileColumns.gap),
-                    SizedBox(
-                      width: _FileColumns.access,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: _AccessTag(
-                          label:
-                              recycle
-                                  ? l10n.desktopFilesRecycle
-                                  : node.spaceType == SpaceType.shared
-                                  ? node.uploaderName?.trim().isNotEmpty == true
-                                      ? node.uploaderName!.trim()
-                                      : l10n.desktopFilesSharedBadge
-                                  : l10n.desktopFilesPrivate,
-                          // 共享空间的 Access 列对应原型中的成员标签；共享链接
-                          // 仍由后端的共享信息使用强调色，这里不把空间位置误当链接。
-                          accent: false,
                         ),
-                      ),
+                        const SizedBox(width: _FileColumns.gap),
+                        SizedBox(
+                          width: _FileColumns.size,
+                          child: Text(
+                            node.isFolder
+                                ? '—'
+                                : formatFileSize(node.sizeBytes),
+                            textAlign: TextAlign.right,
+                            style: DesktopType.secondary(skin.text3),
+                          ),
+                        ),
+                        const SizedBox(width: _FileColumns.gap),
+                        SizedBox(
+                          width: _FileColumns.access,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: _AccessTag(
+                              label:
+                                  recycle
+                                      ? l10n.desktopFilesRecycle
+                                      : node.spaceType == SpaceType.shared
+                                      ? node.uploaderName?.trim().isNotEmpty ==
+                                              true
+                                          ? node.uploaderName!.trim()
+                                          : l10n.desktopFilesSharedBadge
+                                      : l10n.desktopFilesPrivate,
+                              // 共享空间的 Access 列对应原型中的成员标签；共享链接
+                              // 仍由后端的共享信息使用强调色，这里不把空间位置误当链接。
+                              accent: false,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: _FileColumns.actions,
+                          // 样例 `.ra{opacity:0}`：行内动作平时不显示，悬停或选中
+                          // 才浮现；控件仍在原位可点，不引起列宽跳动。
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: AnimatedOpacity(
+                              duration: DesktopMotion.of(
+                                context,
+                                DesktopMotion.fast,
+                              ),
+                              opacity: hovered || selected ? 1 : 0,
+                              alwaysIncludeSemantics: true,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (onFavorite != null)
+                                    DesktopIconButton(
+                                      icon:
+                                          node.favorited
+                                              ? DesktopIcons.starFilled
+                                              : DesktopIcons.star,
+                                      size: 24,
+                                      iconSize: 14,
+                                      color:
+                                          node.favorited
+                                              ? skin.warm
+                                              : skin.text2,
+                                      tooltip:
+                                          node.favorited
+                                              ? l10n.filesRemoveFavorite
+                                              : l10n.filesAddFavorite,
+                                      onPressed: onFavorite,
+                                    ),
+                                  if (onShare != null)
+                                    DesktopIconButton(
+                                      icon: DesktopIcons.share,
+                                      size: 24,
+                                      iconSize: 14,
+                                      tooltip: l10n.filesShare,
+                                      onPressed: onShare,
+                                    ),
+                                  Builder(
+                                    builder:
+                                        (buttonContext) => DesktopIconButton(
+                                          icon: DesktopIcons.more,
+                                          size: 26,
+                                          iconSize: 14,
+                                          tooltip: l10n.filesOpenFileMenu,
+                                          onPressed: () {
+                                            final box =
+                                                buttonContext.findRenderObject()
+                                                    as RenderBox?;
+                                            final origin =
+                                                box == null
+                                                    ? Offset.zero
+                                                    : box.localToGlobal(
+                                                      Offset(
+                                                        0,
+                                                        box.size.height,
+                                                      ),
+                                                    );
+                                            onMenu(origin);
+                                          },
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    SizedBox(
-                      width: _FileColumns.actions,
-                      // 样例 `.ra{opacity:0}`：行内动作平时不显示，悬停或选中
-                      // 才浮现；控件仍在原位可点，不引起列宽跳动。
-                      child: Align(
-                        alignment: Alignment.centerRight,
+                  ),
+                  if (!skin.isDark)
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: 0,
+                      height: 1,
+                      child: IgnorePointer(
                         child: AnimatedOpacity(
                           duration: DesktopMotion.of(
                             context,
                             DesktopMotion.fast,
                           ),
-                          opacity: hovered || selected ? 1 : 0,
+                          opacity:
+                              !selected && !hovered && !highlighted ? 1.0 : 0.0,
                           alwaysIncludeSemantics: true,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (onFavorite != null)
-                                DesktopIconButton(
-                                  icon:
-                                      node.favorited
-                                          ? DesktopIcons.starFilled
-                                          : DesktopIcons.star,
-                                  size: 24,
-                                  iconSize: 14,
-                                  color:
-                                      node.favorited ? skin.warm : skin.text2,
-                                  tooltip:
-                                      node.favorited
-                                          ? l10n.filesRemoveFavorite
-                                          : l10n.filesAddFavorite,
-                                  onPressed: onFavorite,
-                                ),
-                              if (onShare != null)
-                                DesktopIconButton(
-                                  icon: DesktopIcons.share,
-                                  size: 24,
-                                  iconSize: 14,
-                                  tooltip: l10n.filesShare,
-                                  onPressed: onShare,
-                                ),
-                              Builder(
-                                builder:
-                                    (buttonContext) => DesktopIconButton(
-                                      icon: DesktopIcons.more,
-                                      size: 26,
-                                      iconSize: 14,
-                                      tooltip: l10n.filesOpenFileMenu,
-                                      onPressed: () {
-                                        final box =
-                                            buttonContext.findRenderObject()
-                                                as RenderBox?;
-                                        final origin =
-                                            box == null
-                                                ? Offset.zero
-                                                : box.localToGlobal(
-                                                  Offset(0, box.size.height),
-                                                );
-                                        onMenu(origin);
-                                      },
-                                    ),
-                              ),
-                            ],
-                          ),
+                          child: ColoredBox(color: skin.line),
                         ),
                       ),
                     ),
-                  ],
-                ),
+                ],
               ),
             ),
       ),

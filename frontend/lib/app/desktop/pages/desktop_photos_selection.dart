@@ -32,14 +32,66 @@ class _DensitySlider extends StatelessWidget {
   }
 }
 
+/// 相册缩略图右上角收藏切换钮（对齐原型 `.ph-heart`：未收藏悬停白描边、已收藏常驻红心）。
+class _PhotoFavoriteButton extends StatelessWidget {
+  const _PhotoFavoriteButton({required this.favorite, this.onTap});
+
+  final bool favorite;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final badge = Container(
+      width: 26,
+      height: 26,
+      decoration: BoxDecoration(
+        color:
+            favorite
+                ? DesktopPalette.photoHeartBg
+                : Colors.black.withValues(alpha: 0.56),
+        shape: BoxShape.circle,
+        border:
+            favorite
+                ? null
+                : Border.all(color: Colors.white.withValues(alpha: 0.28)),
+      ),
+      child: Center(
+        child: Icon(
+          favorite ? DesktopIcons.heartFilled : DesktopIcons.heart,
+          size: 14,
+          color: favorite ? DesktopPalette.photoHeart : Colors.white,
+          shadows: const [Shadow(blurRadius: 4, color: Colors.black54)],
+        ),
+      ),
+    );
+    if (onTap == null) {
+      return badge;
+    }
+    return Tooltip(
+      message: favorite ? l10n.photosUnfavorite : l10n.photosFavorite,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: badge,
+        ),
+      ),
+    );
+  }
+}
+
 /// 缩略图（样例 `.ph`）：选中双内环，按压缩放整张 tile，悬停缩放内层图片。
 class _PhotoTile extends StatelessWidget {
   const _PhotoTile({
     super.key,
     required this.photo,
     required this.height,
+    this.cacheWidth,
     this.onTap,
     this.onToggleSelect,
+    this.onToggleFavorite,
     this.onSecondaryTap,
     this.onInspect,
     this.selected = false,
@@ -55,8 +107,10 @@ class _PhotoTile extends StatelessWidget {
 
   final PhotoItem photo;
   final double height;
+  final int? cacheWidth;
   final ValueChanged<PhotoItem>? onTap;
   final ValueChanged<PhotoItem>? onToggleSelect;
+  final ValueChanged<PhotoItem>? onToggleFavorite;
   final void Function(PhotoItem photo, Offset globalPosition)? onSecondaryTap;
   final ValueChanged<PhotoItem>? onInspect;
   final bool selected;
@@ -80,8 +134,7 @@ class _PhotoTile extends StatelessWidget {
       borderRadius: radius,
       child: DesktopHover(
         builder: (context, hovered) {
-          final content = AnimatedContainer(
-            duration: DesktopMotion.of(context, DesktopMotion.soft),
+          final content = DecoratedBox(
             decoration: BoxDecoration(
               color:
                   selected
@@ -119,287 +172,236 @@ class _PhotoTile extends StatelessWidget {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(radius),
-              child: AnimatedScale(
-                scale:
-                    pressing
-                        ? (selected && selectionActive ? 0.955 : 0.975)
-                        : 1,
-                duration: DesktopMotion.of(
-                  context,
-                  DesktopMotion.photoReorderPressScale,
-                ),
-                curve: DesktopMotion.photoReorderPressCurve,
-                child: GestureDetector(
-                  onTap: onTap == null ? null : () => onTap!(photo),
-                  onSecondaryTapUp:
-                      onSecondaryTap == null
-                          ? null
-                          : (details) =>
-                              onSecondaryTap!(photo, details.globalPosition),
-                  child: SizedBox(
-                    height: height,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        // 关键修复：dragging true -> false 时 0ms 瞬时恢复 opacity: 1.0，
-                        // 与下一帧销毁幽灵 Overlay 无缝衔接，彻底消除 350ms 半透明空洞。
-                        AnimatedOpacity(
-                          opacity: dragging ? 0.22 : 1.0,
-                          duration:
-                              dragging
-                                  ? DesktopMotion.of(
-                                    context,
-                                    DesktopMotion.photoReorderSourceFade,
-                                  )
-                                  : Duration.zero,
-                          alwaysIncludeSemantics: true,
-                          child: AnimatedScale(
-                            scale:
-                                pressing
-                                    ? 1
-                                    : dragging
-                                    ? 1
-                                    : selected
-                                    ? (hovered ? 0.92 : 0.90)
-                                    : reordering
-                                    ? 0.97
-                                    : hovered
-                                    ? (selectionActive ? 1.03 : 1.05)
-                                    : 1,
-                            duration: DesktopMotion.of(
-                              context,
-                              pressing
-                                  ? DesktopMotion.photoReorderPressScale
-                                  : DesktopMotion.photoTileImageHover,
+              child: GestureDetector(
+                onTap: onTap == null ? null : () => onTap!(photo),
+                onSecondaryTapUp:
+                    onSecondaryTap == null
+                        ? null
+                        : (details) =>
+                            onSecondaryTap!(photo, details.globalPosition),
+                child: SizedBox(
+                  height: height,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // 仅在长按提亮时挂载 ColorFiltered（避免常驻 GPU 离屏 saveLayer），
+                      // 仅在选中缩图时挂载内层 ClipRRect，静止态直出 DesktopCover 以保证滚动流畅。
+                      () {
+                        Widget cover = DesktopCover(
+                          url: photo.coverUrl,
+                          kind: DesktopCoverKind.network,
+                          fallbackIcon: DesktopIcons.image,
+                          cacheKey: 'desktop-photo-${photo.id}',
+                          cacheWidth: cacheWidth,
+                        );
+                        if (pressing) {
+                          cover = ColorFiltered(
+                            colorFilter: ColorFilter.matrix(
+                              desktopColorMatrix(brightness: 1.06),
                             ),
-                            curve:
-                                pressing
-                                    ? DesktopMotion.photoReorderPressCurve
-                                    : DesktopMotion.ease,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(
-                                selected ? 9 : 10,
+                            child: cover,
+                          );
+                        }
+                        if (selected) {
+                          cover = ClipRRect(
+                            borderRadius: BorderRadius.circular(9),
+                            child: cover,
+                          );
+                        }
+                        cover = AnimatedScale(
+                          scale:
+                              pressing
+                                  ? 1
+                                  : dragging
+                                  ? 1
+                                  : selected
+                                  ? (hovered ? 0.92 : 0.90)
+                                  : reordering
+                                  ? 0.97
+                                  : hovered
+                                  ? (selectionActive ? 1.03 : 1.05)
+                                  : 1,
+                          duration: DesktopMotion.of(
+                            context,
+                            pressing
+                                ? DesktopMotion.photoReorderPressScale
+                                : DesktopMotion.photoTileImageHover,
+                          ),
+                          curve:
+                              pressing
+                                  ? DesktopMotion.photoReorderPressCurve
+                                  : DesktopMotion.ease,
+                          child: cover,
+                        );
+                        if (!dragging) {
+                          return cover;
+                        }
+                        return AnimatedOpacity(
+                          opacity: 0.22,
+                          duration: DesktopMotion.of(
+                            context,
+                            DesktopMotion.photoReorderSourceFade,
+                          ),
+                          alwaysIncludeSemantics: true,
+                          child: cover,
+                        );
+                      }(),
+                      if (!dragging && (selected || hovered))
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient:
+                                    selected
+                                        ? LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            Color.lerp(
+                                              Colors.black.withValues(
+                                                alpha: 0.28,
+                                              ),
+                                              skin.accent,
+                                              0.22,
+                                            )!,
+                                            Colors.transparent,
+                                          ],
+                                          stops: const [0, 0.38],
+                                        )
+                                        : const LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            Color(0x59000000),
+                                            Colors.transparent,
+                                            Colors.transparent,
+                                            Color(0x80000000),
+                                          ],
+                                          stops: [0, 0.35, 0.65, 1],
+                                        ),
                               ),
-                              child: ColorFiltered(
-                                colorFilter: ColorFilter.matrix(
-                                  desktopColorMatrix(
-                                    brightness: pressing ? 1.06 : 1,
+                            ),
+                          ),
+                        ),
+                      if (showCaption && !dragging)
+                        // 静止态 opacity=0 时 RenderOpacity 直接短路不分配图层，同时保留文本节点供辅助语义与检索。
+                        Positioned(
+                          left: 12,
+                          right: 16,
+                          bottom: 10,
+                          child: Opacity(
+                            opacity: hovered ? 1 : 0,
+                            alwaysIncludeSemantics: true,
+                            child: Text(
+                              photo.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.caption(Colors.white),
+                            ),
+                          ),
+                        ),
+                      if (showFavorite &&
+                          !dragging &&
+                          (photo.favorite ||
+                              (hovered && onToggleFavorite != null)))
+                        // 收藏红心（对齐原型 Photos.tsx:66-71 + polish.css:842）：
+                        // 已收藏常驻 #ff3b52 红心，未收藏悬停显现空心白心，均可单击切换。
+                        Positioned(
+                          top: 10,
+                          right: onInspect != null && hovered ? 42 : 10,
+                          child: _PhotoFavoriteButton(
+                            favorite: photo.favorite,
+                            onTap:
+                                onToggleFavorite == null
+                                    ? null
+                                    : () => onToggleFavorite!(photo),
+                          ),
+                        ),
+                      if (selected && !dragging)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: CustomPaint(
+                              key: ValueKey<String>(
+                                'desktop-photo-selected-ring-${photo.id}',
+                              ),
+                              painter: _PhotoSelectionRingPainter(
+                                accent: skin.accent,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (showSelectionControls &&
+                          !dragging &&
+                          (hovered || selected || selectionActive))
+                        Positioned(
+                          top: 10,
+                          left: 10,
+                          child: _SelectCheck(
+                            selected: selected,
+                            visible: true,
+                            onTap:
+                                onToggleSelect == null
+                                    ? null
+                                    : () => onToggleSelect!(photo),
+                          ),
+                        ),
+                      if (onInspect != null && !dragging && hovered)
+                        Positioned(
+                          top: 10,
+                          right: 10,
+                          child: Tooltip(
+                            message:
+                                AppLocalizations.of(context).desktopOpenDetails,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => onInspect!(photo),
+                              child: Container(
+                                width: 26,
+                                height: 26,
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.56),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.28),
                                   ),
                                 ),
-                                child: DesktopCover(
-                                  url: photo.coverUrl,
-                                  kind: DesktopCoverKind.network,
-                                  fallbackIcon: DesktopIcons.image,
-                                  cacheKey: 'desktop-photo-${photo.id}',
+                                child: const Icon(
+                                  DesktopIcons.info,
+                                  size: 13,
+                                  color: Colors.white,
                                 ),
                               ),
                             ),
                           ),
                         ),
-                        if (!dragging)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: AnimatedOpacity(
-                                opacity: selected || hovered ? 1 : 0,
-                                duration: DesktopMotion.of(
-                                  context,
-                                  DesktopMotion.soft,
-                                ),
-                                alwaysIncludeSemantics: true,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient:
-                                        selected
-                                            ? LinearGradient(
-                                              begin: Alignment.topCenter,
-                                              end: Alignment.bottomCenter,
-                                              colors: [
-                                                Color.lerp(
-                                                  Colors.black.withValues(
-                                                    alpha: 0.28,
-                                                  ),
-                                                  skin.accent,
-                                                  0.22,
-                                                )!,
-                                                Colors.transparent,
-                                              ],
-                                              stops: const [0, 0.38],
-                                            )
-                                            : const LinearGradient(
-                                              begin: Alignment.topCenter,
-                                              end: Alignment.bottomCenter,
-                                              colors: [
-                                                Color(0x59000000),
-                                                Colors.transparent,
-                                                Colors.transparent,
-                                                Color(0x80000000),
-                                              ],
-                                              stops: [0, 0.35, 0.65, 1],
-                                            ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (showCaption && !dragging)
-                          // 顶部已承担操作胶囊，底部全幅留白给照片标题，避免窄图裁切标题。
-                          Positioned(
-                            left: 12,
-                            right: 16,
-                            bottom: 10,
-                            child: AnimatedOpacity(
-                              duration: DesktopMotion.of(
-                                context,
-                                DesktopMotion.soft,
-                              ),
-                              opacity: hovered ? 1 : 0,
-                              alwaysIncludeSemantics: true,
-                              child: Text(
-                                photo.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DesktopType.caption(Colors.white),
-                              ),
-                            ),
-                          ),
-                        if (showFavorite && photo.favorite && !dragging)
-                          // 收藏心形常驻右上角，悬停展开详情胶囊时顺滑左移避让。
-                          AnimatedPositioned(
-                            duration: DesktopMotion.of(
-                              context,
-                              DesktopMotion.fast,
-                            ),
-                            curve: DesktopMotion.ease,
-                            top: 10,
-                            right: onInspect != null && hovered ? 42 : 10,
-                            height: 26,
-                            child: Center(
-                              child: Icon(
-                                DesktopIcons.heartFilled,
-                                size: 15,
-                                color: Colors.white,
-                                shadows: const [
-                                  Shadow(blurRadius: 4, color: Colors.black54),
-                                ],
-                              ),
-                            ),
-                          ),
-                        if (selected && !dragging)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: CustomPaint(
-                                key: ValueKey<String>(
-                                  'desktop-photo-selected-ring-${photo.id}',
-                                ),
-                                painter: _PhotoSelectionRingPainter(
-                                  accent: skin.accent,
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (showSelectionControls && !dragging)
-                          Positioned(
-                            top: 10,
-                            left: 10,
-                            child: _SelectCheck(
-                              selected: selected,
-                              visible: hovered || selected || selectionActive,
-                              onTap:
-                                  onToggleSelect == null
-                                      ? null
-                                      : () => onToggleSelect!(photo),
-                            ),
-                          ),
-                        if (onInspect != null && !dragging)
-                          Positioned(
-                            top: 10,
-                            right: 10,
-                            child: AnimatedOpacity(
-                              opacity: hovered ? 1 : 0,
-                              duration: DesktopMotion.of(
-                                context,
-                                DesktopMotion.fast,
-                              ),
-                              alwaysIncludeSemantics: true,
-                              child: AnimatedScale(
-                                scale: hovered ? 1.0 : 0.86,
-                                duration: DesktopMotion.of(
-                                  context,
-                                  DesktopMotion.fast,
-                                ),
-                                curve: DesktopMotion.spring,
-                                child: IgnorePointer(
-                                  ignoring: !hovered,
-                                  child: Tooltip(
-                                    message:
-                                        AppLocalizations.of(
-                                          context,
-                                        ).desktopOpenDetails,
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () => onInspect!(photo),
-                                      child: ClipOval(
-                                        child: Builder(
-                                          builder: (context) {
-                                            final solid =
-                                                LowPerfScope.disablesBlur(
-                                                  context,
-                                                );
-                                            final dot = Container(
-                                              width: 26,
-                                              height: 26,
-                                              decoration: BoxDecoration(
-                                                color:
-                                                    solid
-                                                        ? DesktopPalette
-                                                            .solidGlassFill
-                                                        : Colors.black
-                                                            .withValues(
-                                                              alpha: 0.46,
-                                                            ),
-                                                shape: BoxShape.circle,
-                                                border: Border.all(
-                                                  color: Colors.white
-                                                      .withValues(alpha: 0.28),
-                                                ),
-                                              ),
-                                              child: const Icon(
-                                                DesktopIcons.info,
-                                                size: 13,
-                                                color: Colors.white,
-                                              ),
-                                            );
-                                            if (solid) {
-                                              return dot;
-                                            }
-                                            return BackdropFilter(
-                                              filter: ImageFilter.blur(
-                                                sigmaX: 8,
-                                                sigmaY: 8,
-                                              ),
-                                              child: dot,
-                                            );
-                                          },
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
               ),
             ),
           );
-          // 移除 ValueKey<bool>(landed)，用稳定节点轻微缩放提示落位，绝不触发子树销毁重建闪烁。
+          // 合并按压与落位缩放为单一节点，静止态零额外缩放动画器。
+          final outerScale =
+              pressing
+                  ? (selected && selectionActive ? 0.955 : 0.975)
+                  : landed
+                  ? 0.985
+                  : 1.0;
+          if (outerScale == 1.0 && !pressing && !landed) {
+            return content;
+          }
           return AnimatedScale(
-            scale: landed && !pressing ? 0.985 : 1.0,
-            duration: DesktopMotion.of(context, DesktopMotion.soft),
-            curve: DesktopMotion.riseCurve,
+            scale: outerScale,
+            duration: DesktopMotion.of(
+              context,
+              pressing
+                  ? DesktopMotion.photoReorderPressScale
+                  : DesktopMotion.soft,
+            ),
+            curve:
+                pressing
+                    ? DesktopMotion.photoReorderPressCurve
+                    : DesktopMotion.riseCurve,
             child: content,
           );
         },

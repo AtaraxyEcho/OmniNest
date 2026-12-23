@@ -211,11 +211,15 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
         );
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
 
+    final viewportWidth = MediaQuery.sizeOf(context).width;
     final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
     final horizontalPad =
+        isTablet ? (viewportWidth * 0.04).clamp(28.0, 56.0) : 20.0;
+    final headerHorizontalPad =
         isTablet
-            ? (MediaQuery.sizeOf(context).width * 0.04).clamp(28.0, 56.0)
-            : 20.0;
+            ? (((viewportWidth - 1120.0) / 2.0).clamp(0.0, double.infinity) +
+                horizontalPad)
+            : 14.0;
 
     return MobilePageSurface(
       backdropOpacity: 0.92,
@@ -224,6 +228,7 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
         body: MobileOverlayScaffold(
           title: l10n.desktopBackgroundTasks,
           subtitle: l10n.desktopTasksSummary(active, failed),
+          headerHorizontalPadding: headerHorizontalPad,
           backTooltip: MaterialLocalizations.of(context).backButtonTooltip,
           onBack: () {
             if (Navigator.of(context).canPop()) {
@@ -586,7 +591,9 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
                             clipBehavior: Clip.antiAlias,
                             child: MobileTaskRow(
                               task: task,
-                              grouped: false,
+                              // 外层 Container 已承担卡片底色、圆角与描边；传入 grouped: true
+                              // 避免 MobileTaskRow 再套一层内框与底边距造成双层套娃。
+                              grouped: true,
                               showBottomDivider: false,
                               onRetry: () => unawaited(_retryTask(task.id)),
                               onCancel:

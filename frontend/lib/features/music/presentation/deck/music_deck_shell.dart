@@ -394,15 +394,23 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
           center?.albums.length ?? 0,
         ),
       };
-      final isTablet = ResponsiveBreakpoints.isTabletViewport(
-        MediaQuery.sizeOf(context),
-      );
+      final viewportSize = MediaQuery.sizeOf(context);
+      final isTablet = ResponsiveBreakpoints.isTabletViewport(viewportSize);
+      final headerHorizontalPad =
+          isTablet
+              ? (((viewportSize.width - 1320.0) / 2.0).clamp(
+                    0.0,
+                    double.infinity,
+                  ) +
+                  36.0)
+              : 14.0;
       return MobilePageSurface(
         exposeBackdrop: true,
         backdropOpacity: 0.92,
         child: MobileOverlayScaffold(
           title: headerTitle,
           subtitle: headerSubtitle,
+          headerHorizontalPadding: headerHorizontalPad,
           scrollResetKey: (_section, _collection),
           onBack: () {
             if (_collection != null) {

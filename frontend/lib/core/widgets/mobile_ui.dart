@@ -81,11 +81,27 @@ class MobilePageSurface extends StatelessWidget {
               : (isLight
                   ? MobileSurfaceTokens.gOverlayLight
                   : MobileSurfaceTokens.gOverlayDark);
-      final surface = ColoredBox(color: baseOverlay, child: content);
       if (LowPerfScope.disablesBlur(context)) {
-        return surface;
+        return ColoredBox(color: baseOverlay, child: content);
       }
-      return MobileEnvBlur(sigma: 28, saturation: 1.4, child: surface);
+      // 模糊背板独立挂在 Stack 底层并套 RepaintBoundary，避免前景列表滚动时每帧把全屏模糊层标脏重算。
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: RepaintBoundary(
+                child: MobileEnvBlur(
+                  sigma: 28,
+                  saturation: 1.4,
+                  child: ColoredBox(color: baseOverlay),
+                ),
+              ),
+            ),
+          ),
+          content,
+        ],
+      );
     }
     return ColoredBox(
       color:

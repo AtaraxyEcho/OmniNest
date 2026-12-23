@@ -6,8 +6,11 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
   // ── Build ──
 
   Widget _buildReaderSkeleton() {
+    final canvasColor = _settings.readerCanvasColorFor(
+      MediaQuery.sizeOf(context),
+    );
     return Scaffold(
-      backgroundColor: _settings.readerCanvasColor,
+      backgroundColor: canvasColor,
       body: Stack(
         children: [
           Positioned.fill(
@@ -47,6 +50,8 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
     ReaderChapterContent content,
   ) {
     final viewport = MediaQuery.sizeOf(context);
+    final useBookDesk = _settings.usesBookDeskFor(viewport);
+    final canvasColor = _settings.readerCanvasColorFor(viewport);
     // 样例 ReaderFocus 皮肤只在移动壳层形态启用（Android/手机浏览器/
     // 桌面窄窗）；桌面宽窗维持工位实底 chrome。
     final sampleChrome = shouldUseResponsiveMobileShell(
@@ -86,7 +91,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
                       : const Duration(milliseconds: 280),
               curve: Curves.easeOutCubic,
               decoration:
-                  _settings.usesBookDesk
+                  useBookDesk
                       ? BoxDecoration(
                         gradient: RadialGradient(
                           center: const Alignment(0, -0.2),
@@ -116,7 +121,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
           ),
         ),
         // Book 模式左右悬浮圆形翻页箭头（对齐样例 `.bk-arrow.l / .r`，>760px 启用）
-        if (_settings.usesBookDesk && viewport.width > 760) ...[
+        if (useBookDesk && viewport.width > 760) ...[
           Positioned(
             left: 20,
             top: 0,
@@ -186,8 +191,11 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
         // 把手势截断后只能先隐藏栏再翻页。
         // 桌面宽窗展开右侧毛玻璃抽屉时，顶栏须压在抽屉暗纱之上，
         // 保持顶栏清晰高亮并支持一步切换面板；窄屏/移动端面板全屏盖顶栏。
-        // 移动端状态栏纸面羽化遮罩：滚动正文到达系统状态栏前平滑淡入纸色，避免正文压住状态栏时间与图标。
-        if (sampleChrome && MediaQuery.viewPaddingOf(context).top > 0)
+        // 移动端滚动模式状态栏纸面羽化遮罩：仅滚动模式正文会滚入顶部状态栏下方，
+        // 翻页模式已由 pageInsets.top 避让状态栏，且底色统一取 canvasColor 杜绝黑边。
+        if (sampleChrome &&
+            !_isPageMode &&
+            MediaQuery.viewPaddingOf(context).top > 0)
           Positioned(
             top: 0,
             left: 0,
@@ -201,9 +209,9 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
                     end: Alignment.bottomCenter,
                     stops: const [0.0, 0.72, 1.0],
                     colors: [
-                      _settings.readerCanvasColor,
-                      _settings.readerCanvasColor.withValues(alpha: 0.94),
-                      _settings.readerCanvasColor.withValues(alpha: 0.0),
+                      canvasColor,
+                      canvasColor.withValues(alpha: 0.94),
+                      canvasColor.withValues(alpha: 0.0),
                     ],
                   ),
                 ),
@@ -275,7 +283,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
                       : const Duration(milliseconds: 120),
               alwaysIncludeSemantics: true,
               child: ColoredBox(
-                color: _settings.readerCanvasColor,
+                color: canvasColor,
                 child: Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,

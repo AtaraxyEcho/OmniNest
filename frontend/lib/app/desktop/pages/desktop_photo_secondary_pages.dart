@@ -61,58 +61,72 @@ class _DesktopPhotoPeriodPageState
       context,
     ).formatMonthYear(DateTime(widget.year, widget.month));
 
-    return DesktopPage(
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: DesktopLink(
-              label: l10n.desktopNavPhotos,
-              icon: DesktopIcons.left,
-              trailing: false,
-              onPressed: () => context.popOrGo(DesktopRoutes.photos),
-            ),
+    return DesktopSliverPage(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: DesktopLink(
+                    label: l10n.desktopNavPhotos,
+                    icon: DesktopIcons.left,
+                    trailing: false,
+                    onPressed: () => context.popOrGo(DesktopRoutes.photos),
+                  ),
+                ),
+              ),
+              DesktopPageHead(
+                eyebrow: l10n.desktopNavPhotos,
+                title: title,
+                actions: [
+                  DesktopButton(
+                    label: l10n.coreRetry,
+                    icon: DesktopIcons.retry,
+                    variant: DesktopButtonVariant.ghost,
+                    onPressed:
+                        () => ref
+                            .read(photoPeriodProvider.notifier)
+                            .open(widget.year, widget.month),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-        DesktopPageHead(
-          eyebrow: l10n.desktopNavPhotos,
-          title: title,
-          actions: [
-            DesktopButton(
-              label: l10n.coreRetry,
-              icon: DesktopIcons.retry,
-              variant: DesktopButtonVariant.ghost,
-              onPressed:
+        if (state.error != null && photos.isEmpty)
+          SliverToBoxAdapter(
+            child: DesktopErrorView(
+              message: l10n.localizeStoredError(state.error!),
+              onRetry:
                   () => ref
                       .read(photoPeriodProvider.notifier)
                       .open(widget.year, widget.month),
             ),
-          ],
-        ),
-        if (state.error != null && photos.isEmpty)
-          DesktopErrorView(
-            message: l10n.localizeStoredError(state.error!),
-            onRetry:
-                () => ref
-                    .read(photoPeriodProvider.notifier)
-                    .open(widget.year, widget.month),
           )
         else if (state.isInitialLoading)
-          const SizedBox(height: 220, child: Center(child: AppLoading()))
+          const SliverToBoxAdapter(
+            child: SizedBox(height: 220, child: Center(child: AppLoading())),
+          )
         else if (photos.isEmpty)
-          DesktopEmpty(
-            icon: DesktopIcons.image,
-            message: l10n.photosNoPhotos,
-            large: true,
+          SliverToBoxAdapter(
+            child: DesktopEmpty(
+              icon: DesktopIcons.image,
+              message: l10n.photosNoPhotos,
+              large: true,
+            ),
           )
         else ...[
-          LayoutBuilder(
+          SliverLayoutBuilder(
             builder: (context, constraints) {
-              final columns = (constraints.maxWidth / 210).floor().clamp(3, 7);
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
+              final columns = (constraints.crossAxisExtent / 210).floor().clamp(
+                3,
+                7,
+              );
+              return SliverGrid.builder(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
                   crossAxisSpacing: 8,
@@ -145,35 +159,41 @@ class _DesktopPhotoPeriodPageState
             },
           ),
           if (state.error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 20),
-              child: Center(
-                child: DesktopButton(
-                  label:
-                      '${l10n.localizeStoredError(state.error!)} · ${l10n.coreRetry}',
-                  icon: DesktopIcons.retry,
-                  variant: DesktopButtonVariant.soft,
-                  onPressed:
-                      () => ref.read(photoPeriodProvider.notifier).loadMore(),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: Center(
+                  child: DesktopButton(
+                    label:
+                        '${l10n.localizeStoredError(state.error!)} · ${l10n.coreRetry}',
+                    icon: DesktopIcons.retry,
+                    variant: DesktopButtonVariant.soft,
+                    onPressed:
+                        () => ref.read(photoPeriodProvider.notifier).loadMore(),
+                  ),
                 ),
               ),
             )
           else if (state.hasMore || state.isLoadingMore)
-            Padding(
-              padding: const EdgeInsets.only(top: 20),
-              child: Center(
-                child: DesktopButton(
-                  label: l10n.photosLoadMore(
-                    photos.length,
-                    state.totalElements,
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: Center(
+                  child: DesktopButton(
+                    label: l10n.photosLoadMore(
+                      photos.length,
+                      state.totalElements,
+                    ),
+                    variant: DesktopButtonVariant.soft,
+                    busy: state.isLoadingMore,
+                    onPressed:
+                        state.isLoadingMore
+                            ? null
+                            : () =>
+                                ref
+                                    .read(photoPeriodProvider.notifier)
+                                    .loadMore(),
                   ),
-                  variant: DesktopButtonVariant.soft,
-                  busy: state.isLoadingMore,
-                  onPressed:
-                      state.isLoadingMore
-                          ? null
-                          : () =>
-                              ref.read(photoPeriodProvider.notifier).loadMore(),
                 ),
               ),
             ),
@@ -239,73 +259,90 @@ class _DesktopPhotoAlbumPickerPageState
     final candidates = state.candidates;
     final selectedCount = state.selectedIds.length;
 
-    return DesktopPage(
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: DesktopLink(
-              label: l10n.photosBack,
-              icon: DesktopIcons.left,
-              trailing: false,
-              onPressed:
-                  () => context.popOrGo('/photos/albums/${widget.albumId}'),
-            ),
+    return DesktopSliverPage(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: DesktopLink(
+                    label: l10n.photosBack,
+                    icon: DesktopIcons.left,
+                    trailing: false,
+                    onPressed:
+                        () =>
+                            context.popOrGo('/photos/albums/${widget.albumId}'),
+                  ),
+                ),
+              ),
+              DesktopPageHead(
+                eyebrow: l10n.photosHostedToolbarCount(candidates.length),
+                title: l10n.photosAddPhotos,
+                actions: [
+                  DesktopChip(
+                    l10n.photosSelectedCount(selectedCount),
+                    tone: selectedCount > 0 ? skin.accent : null,
+                  ),
+                  if (selectedCount > 0)
+                    DesktopButton(
+                      label: l10n.coreCancel,
+                      variant: DesktopButtonVariant.ghost,
+                      onPressed: notifier.clearSelection,
+                    ),
+                  DesktopButton(
+                    label: l10n.photosSelectAll,
+                    icon: DesktopIcons.check,
+                    variant: DesktopButtonVariant.soft,
+                    onPressed:
+                        candidates.isEmpty
+                            ? null
+                            : notifier.selectAllCandidates,
+                  ),
+                  DesktopButton(
+                    label: l10n.photosDone,
+                    variant: DesktopButtonVariant.primary,
+                    busy: state.isSubmitting,
+                    onPressed:
+                        selectedCount == 0 || state.isSubmitting
+                            ? null
+                            : () => unawaited(_submit()),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-        DesktopPageHead(
-          eyebrow: l10n.photosHostedToolbarCount(candidates.length),
-          title: l10n.photosAddPhotos,
-          actions: [
-            DesktopChip(
-              l10n.photosSelectedCount(selectedCount),
-              tone: selectedCount > 0 ? skin.accent : null,
-            ),
-            if (selectedCount > 0)
-              DesktopButton(
-                label: l10n.coreCancel,
-                variant: DesktopButtonVariant.ghost,
-                onPressed: notifier.clearSelection,
-              ),
-            DesktopButton(
-              label: l10n.photosSelectAll,
-              icon: DesktopIcons.check,
-              variant: DesktopButtonVariant.soft,
-              onPressed:
-                  candidates.isEmpty ? null : notifier.selectAllCandidates,
-            ),
-            DesktopButton(
-              label: l10n.photosDone,
-              variant: DesktopButtonVariant.primary,
-              busy: state.isSubmitting,
-              onPressed:
-                  selectedCount == 0 || state.isSubmitting
-                      ? null
-                      : () => unawaited(_submit()),
-            ),
-          ],
-        ),
         if (state.error != null && candidates.isEmpty)
-          DesktopErrorView(
-            message: l10n.localizeStoredError(state.error!),
-            onRetry: () => notifier.open(widget.albumId),
+          SliverToBoxAdapter(
+            child: DesktopErrorView(
+              message: l10n.localizeStoredError(state.error!),
+              onRetry: () => notifier.open(widget.albumId),
+            ),
           )
         else if (state.isInitialLoading)
-          const SizedBox(height: 220, child: Center(child: AppLoading()))
+          const SliverToBoxAdapter(
+            child: SizedBox(height: 220, child: Center(child: AppLoading())),
+          )
         else if (state.isEmpty)
-          DesktopEmpty(
-            icon: DesktopIcons.image,
-            message: l10n.photosPickerNoCandidates,
-            large: true,
+          SliverToBoxAdapter(
+            child: DesktopEmpty(
+              icon: DesktopIcons.image,
+              message: l10n.photosPickerNoCandidates,
+              large: true,
+            ),
           )
         else ...[
-          LayoutBuilder(
+          SliverLayoutBuilder(
             builder: (context, constraints) {
-              final columns = (constraints.maxWidth / 190).floor().clamp(3, 8);
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
+              final columns = (constraints.crossAxisExtent / 190).floor().clamp(
+                3,
+                8,
+              );
+              return SliverGrid.builder(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
                   crossAxisSpacing: 8,
@@ -385,17 +422,19 @@ class _DesktopPhotoAlbumPickerPageState
             },
           ),
           if (state.hasMore || state.isLoadingMore)
-            Padding(
-              padding: const EdgeInsets.only(top: 20),
-              child: Center(
-                child: DesktopButton(
-                  label: l10n.photosLoadMore(
-                    candidates.length,
-                    state.totalElements,
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: Center(
+                  child: DesktopButton(
+                    label: l10n.photosLoadMore(
+                      candidates.length,
+                      state.totalElements,
+                    ),
+                    variant: DesktopButtonVariant.soft,
+                    busy: state.isLoadingMore,
+                    onPressed: state.isLoadingMore ? null : notifier.loadMore,
                   ),
-                  variant: DesktopButtonVariant.soft,
-                  busy: state.isLoadingMore,
-                  onPressed: state.isLoadingMore ? null : notifier.loadMore,
                 ),
               ),
             ),

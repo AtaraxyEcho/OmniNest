@@ -27,63 +27,81 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
     BuildContext context,
     List<_SizedPhoto> row,
     List<PhotoItem> photos, {
+    required double rowWidth,
     required bool isReordering,
     required bool selectionActive,
   }) {
-    final rowWidget = Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          for (var i = 0; i < row.length; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            Expanded(
-              flex: (row[i].ratio * 1000).round(),
-              child: LayoutBuilder(
-                builder: (context, tileConstraints) {
-                  final photo = row[i].photo;
-                  // 保持单张照片卡片在拖拽起落全过程节点树恒定，杜绝松手整组重播入场动画。
-                  final tile = _PhotoTile(
-                    key: ValueKey<String>('desktop-photo-${photo.id}'),
-                    photo: photo,
-                    height: _targetHeight,
-                    onTap: (selectedPhoto) {
-                      if (_draggedPhotoId != null) {
-                        return;
-                      }
-                      if (_justDragged) return;
-                      _onActivate(selectedPhoto, photos);
-                    },
-                    onToggleSelect: _onToggleSelect,
-                    onSecondaryTap:
-                        _onSecondaryTap == null
-                            ? null
-                            : (targetPhoto, globalPos) => _onSecondaryTap!(
-                              targetPhoto,
-                              photos,
-                              globalPos,
-                            ),
-                    onInspect:
-                        _onInspect == null
-                            ? null
-                            : (targetPhoto) => _onInspect!(targetPhoto, photos),
-                    selected: _selection.contains(photo.id),
-                    pressing: _pressingPhotoIds.contains(photo.id),
-                    dragging: _draggedPhotoId == photo.id,
-                    reordering: isReordering,
-                    landed: _landedPhotoIds.contains(photo.id),
-                    selectionActive: selectionActive,
-                    showCaption: _showCaption,
-                    showFavorite: _showFavorite,
-                    showSelectionControls: _showSelectionControls,
-                  );
-                  final orderContext = _orderContext;
-                  final onOrderChanged = _onOrderChanged;
-                  if (orderContext == null ||
-                      onOrderChanged == null ||
-                      photos.length < 2) {
-                    return tile;
-                  }
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final totalRatio = row.fold<double>(0.0, (sum, item) => sum + item.ratio);
+    final availableRowWidth = math.max(0.0, rowWidth - (row.length - 1) * 8.0);
+    final orderContext = _orderContext;
+    final onOrderChanged = _onOrderChanged;
+    final canReorder =
+        orderContext != null && onOrderChanged != null && photos.length >= 2;
+    final orderIds =
+        canReorder
+            ? photos.map((item) => item.id).toList(growable: false)
+            : const <String>[];
 
+    final rowWidget = RepaintBoundary(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          children: [
+            for (var i = 0; i < row.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              () {
+                final sized = row[i];
+                final photo = sized.photo;
+                final tileWidth =
+                    totalRatio > 0
+                        ? availableRowWidth * (sized.ratio / totalRatio)
+                        : availableRowWidth;
+                final cacheWidth = quantizedDecodeWidth(
+                  logicalWidth: tileWidth > 0 ? tileWidth : _targetHeight,
+                  devicePixelRatio: dpr,
+                  step: 128,
+                  min: 128,
+                  max: 1024,
+                  scale: 1,
+                );
+                // 保持单张照片卡片在拖拽起落全过程节点树恒定，杜绝松手整组重播入场动画；
+                // 行宽直接由外层等比算出，去掉每张卡嵌套 LayoutBuilder 以消除滚动布局开销。
+                final tile = _PhotoTile(
+                  key: ValueKey<String>('desktop-photo-${photo.id}'),
+                  photo: photo,
+                  height: _targetHeight,
+                  cacheWidth: cacheWidth,
+                  onTap: (selectedPhoto) {
+                    if (_draggedPhotoId != null) {
+                      return;
+                    }
+                    if (_justDragged) return;
+                    _onActivate(selectedPhoto, photos);
+                  },
+                  onToggleSelect: _onToggleSelect,
+                  onToggleFavorite: _onToggleFavorite,
+                  onSecondaryTap:
+                      _onSecondaryTap == null
+                          ? null
+                          : (targetPhoto, globalPos) =>
+                              _onSecondaryTap!(targetPhoto, photos, globalPos),
+                  onInspect:
+                      _onInspect == null
+                          ? null
+                          : (targetPhoto) => _onInspect!(targetPhoto, photos),
+                  selected: _selection.contains(photo.id),
+                  pressing: _pressingPhotoIds.contains(photo.id),
+                  dragging: _draggedPhotoId == photo.id,
+                  reordering: isReordering,
+                  landed: _landedPhotoIds.contains(photo.id),
+                  selectionActive: selectionActive,
+                  showCaption: _showCaption,
+                  showFavorite: _showFavorite,
+                  showSelectionControls: _showSelectionControls,
+                );
+                Widget child = tile;
+                if (canReorder) {
                   final selectedIds = _selection;
                   final movingPhotos =
                       selectedIds.contains(photo.id) && selectedIds.length > 1
@@ -94,10 +112,6 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
                   final movingIds = movingPhotos
                       .map((item) => item.id)
                       .toList(growable: false);
-                  final orderIds = photos
-                      .map((item) => item.id)
-                      .toList(growable: false);
-                  final tileWidth = tileConstraints.maxWidth;
                   final feedbackWidth =
                       movingPhotos.length > 1 && tileWidth > 190
                           ? 190.0
@@ -107,7 +121,7 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
                           ? _targetHeight * feedbackWidth / tileWidth
                           : _targetHeight;
                   final tileKey = _tileKeys[photo.id]!;
-                  return _FlipPhotoTile(
+                  child = _FlipPhotoTile(
                     key: tileKey,
                     photoId: photo.id,
                     tracker: _flipTracker,
@@ -141,11 +155,15 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
                       child: tile,
                     ),
                   );
-                },
-              ),
-            ),
+                }
+                return Expanded(
+                  flex: (sized.ratio * 1000).round(),
+                  child: child,
+                );
+              }(),
+            ],
           ],
-        ],
+        ),
       ),
     );
     if (_onRowHoverEnter == null && _onRowHoverExit == null) {
@@ -178,6 +196,7 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
                 context,
                 row,
                 photos,
+                rowWidth: width,
                 isReordering: isReordering,
                 selectionActive: selectionActive,
               ),
@@ -219,13 +238,15 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
           );
         }
         final rows = _layout(width, photos);
-        return SliverList.builder(
+        return SliverFixedExtentList.builder(
+          itemExtent: _targetHeight + 8.0,
           itemCount: rows.length,
           itemBuilder: (context, rowIndex) {
             return _buildJustifiedRow(
               context,
               rows[rowIndex],
               photos,
+              rowWidth: width,
               isReordering: isReordering,
               selectionActive: selectionActive,
             );
@@ -256,6 +277,7 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
         height: soloHeight,
         onTap: (selectedPhoto) => _onActivate(selectedPhoto, singleList),
         onToggleSelect: _onToggleSelect,
+        onToggleFavorite: _onToggleFavorite,
         onSecondaryTap:
             _onSecondaryTap == null
                 ? null
@@ -338,6 +360,8 @@ class _JustifiedPhotosState extends State<_JustifiedPhotos>
   @override
   ValueChanged<PhotoItem> get _onToggleSelect => widget.onToggleSelect;
   @override
+  ValueChanged<PhotoItem>? get _onToggleFavorite => widget.onToggleFavorite;
+  @override
   void Function(PhotoItem photo, List<PhotoItem> photos, Offset globalPosition)?
   get _onSecondaryTap => widget.onSecondaryTap;
   @override
@@ -369,6 +393,7 @@ class _SliverJustifiedPhotos extends StatefulWidget {
     required this.selection,
     required this.onActivate,
     required this.onToggleSelect,
+    this.onToggleFavorite,
     this.onSecondaryTap,
     this.onInspect,
     this.selectionMode = false,
@@ -382,6 +407,7 @@ class _SliverJustifiedPhotos extends StatefulWidget {
   final Set<String> selection;
   final void Function(PhotoItem photo, List<PhotoItem> photos) onActivate;
   final ValueChanged<PhotoItem> onToggleSelect;
+  final ValueChanged<PhotoItem>? onToggleFavorite;
   final void Function(
     PhotoItem photo,
     List<PhotoItem> photos,
@@ -419,6 +445,8 @@ class _SliverJustifiedPhotosState extends State<_SliverJustifiedPhotos>
       widget.onActivate;
   @override
   ValueChanged<PhotoItem> get _onToggleSelect => widget.onToggleSelect;
+  @override
+  ValueChanged<PhotoItem>? get _onToggleFavorite => widget.onToggleFavorite;
   @override
   void Function(PhotoItem photo, List<PhotoItem> photos, Offset globalPosition)?
   get _onSecondaryTap => widget.onSecondaryTap;

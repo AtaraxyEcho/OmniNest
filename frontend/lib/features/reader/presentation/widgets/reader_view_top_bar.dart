@@ -362,7 +362,7 @@ class _ReaderSampleTopBar extends StatelessWidget {
     final viewport = MediaQuery.sizeOf(context);
     final shortLandscape =
         viewport.height <= 480 && viewport.width > viewport.height;
-    final deskMode = bar.settings.usesBookDesk;
+    final deskMode = bar.settings.usesBookDeskFor(viewport);
     final barBg =
         deskMode
             ? Colors.black.withValues(alpha: 0.48)

@@ -637,8 +637,13 @@ Widget _hostedFilmRows(List<MovieVideoItem> items) {
         MediaQuery.sizeOf(context),
       );
       if (isTablet) {
+        final mediaWidth = MediaQuery.sizeOf(context).width;
+        final baseTabletPad = (mediaWidth * 0.04).clamp(24.0, 52.0);
+        final centeredPad = (mediaWidth - 1320.0) / 2.0;
+        final horizPad =
+            centeredPad > baseTabletPad ? centeredPad : baseTabletPad;
         return SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+          padding: EdgeInsets.fromLTRB(horizPad, 8, horizPad, 0),
           sliver: SliverGrid(
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 176,

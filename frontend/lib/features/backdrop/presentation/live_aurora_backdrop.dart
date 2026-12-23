@@ -70,7 +70,10 @@ class _LiveAuroraBackdropState extends State<LiveAuroraBackdrop>
 
   @override
   Widget build(BuildContext context) {
-    final env = context.env;
+    // AppBackdropHost 位于 MobileAppShell 之上，根 Theme 可能未挂载 MobileEnvPalette，
+    // 直接按当前 Theme 亮度取对应极性色板，避免浅色模式下误回退为深色极光画布。
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final env = isDark ? MobileEnvPalette.dark : MobileEnvPalette.light;
     return RepaintBoundary(
       child: AnimatedBuilder(
         animation: _controller,

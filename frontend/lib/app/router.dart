@@ -725,12 +725,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       _desktopViewerRoute(
         '/reader/items/:itemId/chapters/:chapterId',
-        (state) => ReaderViewPage(
-          itemId: state.pathParameters['itemId']!,
-          chapterId: state.pathParameters['chapterId']!,
-          entry: state.uri.queryParameters['entry'],
-          initialCharOffset: int.tryParse(
-            state.uri.queryParameters['offset'] ?? '',
+        (state) => MobileHostedRoute(
+          child: ReaderViewPage(
+            itemId: state.pathParameters['itemId']!,
+            chapterId: state.pathParameters['chapterId']!,
+            entry: state.uri.queryParameters['entry'],
+            initialCharOffset: int.tryParse(
+              state.uri.queryParameters['offset'] ?? '',
+            ),
           ),
         ),
         duration: DesktopMotion.readerEnter,
@@ -740,10 +742,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       _desktopViewerRoute(
         '/reader/comics/:itemId/read',
-        (state) => ComicReaderPage(
-          itemId: state.pathParameters['itemId']!,
-          initialCatalogNodeId: state.uri.queryParameters['catalogNodeId'],
-          fromStart: state.uri.queryParameters['fromStart'] == '1',
+        (state) => MobileHostedRoute(
+          child: ComicReaderPage(
+            itemId: state.pathParameters['itemId']!,
+            initialCatalogNodeId: state.uri.queryParameters['catalogNodeId'],
+            fromStart: state.uri.queryParameters['fromStart'] == '1',
+          ),
         ),
         duration: DesktopMotion.readerEnter,
         reverseDuration: DesktopMotion.readerExit,
@@ -752,9 +756,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       _desktopViewerRoute(
         '/reader/pdfs/:itemId/read',
-        (state) => PdfReaderPage(
-          itemId: state.pathParameters['itemId']!,
-          fromStart: state.uri.queryParameters['fromStart'] == '1',
+        (state) => MobileHostedRoute(
+          child: PdfReaderPage(
+            itemId: state.pathParameters['itemId']!,
+            fromStart: state.uri.queryParameters['fromStart'] == '1',
+          ),
         ),
         duration: DesktopMotion.readerEnter,
         reverseDuration: DesktopMotion.readerExit,

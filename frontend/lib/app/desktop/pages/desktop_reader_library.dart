@@ -129,6 +129,9 @@ class _ReaderLibraryStickyBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
+    final onCard = DesktopSurfaceContext.isOnCardSurface(context);
+    final tone =
+        onCard ? null : DesktopCanvasTextTone.of(context, topZone: true);
     final sortLabels = <_ReaderSort, String>{
       _ReaderSort.recent: l10n.desktopReaderSortRecent,
       _ReaderSort.title: l10n.desktopSortTitle,
@@ -171,7 +174,9 @@ class _ReaderLibraryStickyBar extends StatelessWidget {
                 children: [
                   Text(
                     l10n.desktopReaderSortLabel,
-                    style: DesktopType.caption(skin.text3),
+                    style: DesktopType.caption(
+                      tone?.text3 ?? skin.text3,
+                    ).copyWith(shadows: tone?.textShadows),
                   ),
                   const SizedBox(width: 8),
                   DesktopSelect<_ReaderSort>(
@@ -196,7 +201,7 @@ class _ReaderLibraryStickyBar extends StatelessWidget {
                 listTooltip: l10n.desktopFilesListView,
                 onChanged: onGridChanged,
               );
-              if (barConstraints.maxWidth < 760) {
+              if (barConstraints.maxWidth < 920) {
                 return Wrap(
                   spacing: 10,
                   runSpacing: 10,
@@ -260,7 +265,9 @@ class _ReaderLibraryStickyBar extends StatelessWidget {
               children: [
                 Text(
                   l10n.desktopReaderTitleCount(visibleCount),
-                  style: DesktopType.caption(skin.text3),
+                  style: DesktopType.caption(
+                    tone?.text3 ?? skin.text3,
+                  ).copyWith(shadows: tone?.textShadows),
                 ),
                 const Spacer(),
                 if (hasActiveFilters)
@@ -278,99 +285,138 @@ class _ReaderLibraryStickyBar extends StatelessWidget {
   }
 }
 
-class _ReaderLibraryBody extends StatelessWidget {
-  const _ReaderLibraryBody({
-    required this.query,
-    required this.loadingMore,
-    required this.grid,
-    required this.bookshelf,
-    required this.bookshelfEmpty,
-    required this.foldSeries,
-    required this.onBrowse,
-    required this.onOpen,
-    required this.onRead,
-  });
+/// 书架/书库正文 Sliver 组：网格态走 `SliverGrid.builder`，列表态走 `SliverList.builder`，
+/// 避免百本以上藏书全量展开造成滚动卡顿。
+List<Widget> _buildReaderLibrarySlivers({
+  required BuildContext context,
+  required _ReaderLibraryQueryResult query,
+  required bool loadingMore,
+  required bool grid,
+  required bool bookshelf,
+  required bool bookshelfEmpty,
+  required bool foldSeries,
+  required VoidCallback onBrowse,
+  required ValueChanged<ReaderItem> onOpen,
+  required ValueChanged<ReaderItem> onRead,
+}) {
+  final l10n = AppLocalizations.of(context);
+  final tone = DesktopCanvasTextTone.of(context);
+  final visible = query.visible;
 
-  final _ReaderLibraryQueryResult query;
-  final bool loadingMore;
-  final bool grid;
-  final bool bookshelf;
-  final bool bookshelfEmpty;
-  final bool foldSeries;
-  final VoidCallback onBrowse;
-  final ValueChanged<ReaderItem> onOpen;
-  final ValueChanged<ReaderItem> onRead;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
-    final visible = query.visible;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 14),
-        if (visible.isEmpty && bookshelf && bookshelfEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 48),
-            child: Column(
-              children: [
-                Text(
-                  l10n.readerShelfEmpty,
-                  style: DesktopType.medium(skin.text2),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 12),
-                DesktopButton(
-                  label: l10n.readerGoToLibrary,
-                  icon: DesktopIcons.book,
-                  variant: DesktopButtonVariant.soft,
-                  onPressed: onBrowse,
-                ),
-              ],
-            ),
-          )
-        else if (visible.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 70),
-            child: Center(
-              child: Text(
-                l10n.desktopReaderEmpty,
-                style: DesktopType.medium(skin.text3),
-              ),
-            ),
-          )
-        else if (grid)
-          _Shelf(
-            items: visible,
-            onOpen: onOpen,
-            onRead: onRead,
-            foldSeries: foldSeries,
-          )
-        else
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+  final slivers = <Widget>[
+    const SliverToBoxAdapter(child: SizedBox(height: 14)),
+  ];
+  if (visible.isEmpty && bookshelf && bookshelfEmpty) {
+    slivers.add(
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 48),
+          child: Column(
             children: [
-              for (var i = 0; i < visible.length; i++)
-                DesktopStagger(
-                  index: i,
-                  child: _ReaderRow(
-                    item: visible[i],
-                    onTap: () => onOpen(visible[i]),
-                    onRead: () => onRead(visible[i]),
-                  ),
-                ),
+              Text(
+                l10n.readerShelfEmpty,
+                style: DesktopType.medium(
+                  tone.text2,
+                ).copyWith(shadows: tone.textShadows),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              DesktopButton(
+                label: l10n.readerGoToLibrary,
+                icon: DesktopIcons.book,
+                variant: DesktopButtonVariant.soft,
+                onPressed: onBrowse,
+              ),
             ],
           ),
-        if (loadingMore)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Center(child: DesktopSpinner(size: 20)),
+        ),
+      ),
+    );
+  } else if (visible.isEmpty) {
+    slivers.add(
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 70),
+          child: Center(
+            child: Text(
+              l10n.desktopReaderEmpty,
+              style: DesktopType.medium(
+                tone.text3,
+              ).copyWith(shadows: tone.textShadows),
+            ),
           ),
-      ],
+        ),
+      ),
+    );
+  } else if (grid) {
+    final groups =
+        foldSeries
+            ? groupReaderSeries(visible)
+            : [
+              for (final item in visible)
+                ReaderSeriesGroup(item: item, volumes: <ReaderItem>[item]),
+            ];
+    slivers.add(
+      SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final target = (MediaQuery.sizeOf(context).width * 0.12).clamp(
+            150.0,
+            190.0,
+          );
+          final columns = ((constraints.crossAxisExtent + 26) / (target + 26))
+              .floor()
+              .clamp(2, 8);
+          final width =
+              (constraints.crossAxisExtent - (columns - 1) * 26) / columns;
+          return SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: 26,
+              mainAxisSpacing: 30,
+              mainAxisExtent: width * 1.5 + 88,
+            ),
+            itemCount: groups.length,
+            itemBuilder: (context, index) {
+              final group = groups[index];
+              return RepaintBoundary(
+                child: _BookCard(
+                  item: group.item,
+                  volumeCount: group.volumes.length,
+                  onTap: () => onOpen(group.item),
+                  onRead: () => onRead(group.item),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  } else {
+    slivers.add(
+      SliverList.builder(
+        itemCount: visible.length,
+        itemBuilder:
+            (context, i) => RepaintBoundary(
+              child: _ReaderRow(
+                item: visible[i],
+                onTap: () => onOpen(visible[i]),
+                onRead: () => onRead(visible[i]),
+              ),
+            ),
+      ),
     );
   }
+  if (loadingMore) {
+    slivers.add(
+      const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Center(child: DesktopSpinner(size: 20)),
+        ),
+      ),
+    );
+  }
+  return slivers;
 }
 
 class _ReaderRow extends ConsumerWidget {
@@ -387,6 +433,7 @@ class _ReaderRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final progress = normalizeReaderProgressPercent(item.progressPercent);
     return GestureDetector(
       onSecondaryTapDown:
@@ -404,9 +451,11 @@ class _ReaderRow extends ConsumerWidget {
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: skin.raise,
+            color: tone.onDarkBackdrop ? tone.hoverFill : skin.raise,
             borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
-            border: Border.all(color: skin.line),
+            border: Border.all(
+              color: tone.onDarkBackdrop ? tone.hairline : skin.line,
+            ),
           ),
           child: Row(
             children: [
@@ -435,14 +484,18 @@ class _ReaderRow extends ConsumerWidget {
                       item.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DesktopType.rowTitle(skin.text),
+                      style: DesktopType.rowTitle(
+                        tone.text,
+                      ).copyWith(shadows: tone.textShadows),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       item.authorName ?? item.itemType,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DesktopType.caption(skin.text3),
+                      style: DesktopType.caption(
+                        tone.text3,
+                      ).copyWith(shadows: tone.textShadows),
                     ),
                   ],
                 ),
@@ -452,7 +505,9 @@ class _ReaderRow extends ConsumerWidget {
                 const SizedBox(width: 4),
                 Text(
                   item.rating!.toStringAsFixed(1),
-                  style: DesktopType.numeric(skin.text3),
+                  style: DesktopType.numeric(
+                    tone.text3,
+                  ).copyWith(shadows: tone.textShadows),
                 ),
                 const SizedBox(width: 18),
               ],
@@ -466,7 +521,9 @@ class _ReaderRow extends ConsumerWidget {
                 child: Text(
                   '${progress.round()}%',
                   textAlign: TextAlign.right,
-                  style: DesktopType.numeric(skin.text3),
+                  style: DesktopType.numeric(
+                    tone.text3,
+                  ).copyWith(shadows: tone.textShadows),
                 ),
               ),
               const SizedBox(width: 14),
@@ -504,6 +561,40 @@ class _LibraryViewToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
+    final onWallpaper =
+        DesktopShellScope.isBackdropActive(context) &&
+        !DesktopSurfaceContext.isOnCardSurface(context) &&
+        !LowPerfScope.isSolidSurface(context);
+    final shellBg =
+        onWallpaper
+            ? (tone.onDarkBackdrop
+                ? const Color(0x7A080C10)
+                : const Color(0xC7FAFCF8))
+            : skin.raise;
+    final shellBorder =
+        onWallpaper
+            ? (tone.onDarkBackdrop
+                ? Colors.white.withValues(alpha: 0.26)
+                : const Color(0x2914201A))
+            : skin.line;
+    final activeBg =
+        onWallpaper
+            ? (tone.onDarkBackdrop
+                ? Colors.white.withValues(alpha: 0.24)
+                : Colors.white)
+            : skin.raise3;
+    final activeInk =
+        onWallpaper
+            ? (tone.onDarkBackdrop ? Colors.white : const Color(0xFF151C19))
+            : skin.text;
+    final idleInk =
+        onWallpaper
+            ? (tone.onDarkBackdrop
+                ? Colors.white.withValues(alpha: 0.72)
+                : const Color(0xFF36443C))
+            : skin.text2;
+
     Widget btn({
       required IconData icon,
       required String tooltip,
@@ -526,14 +617,14 @@ class _LibraryViewToggle extends StatelessWidget {
               width: 30,
               height: 28,
               decoration: BoxDecoration(
-                color: active ? skin.raise3 : skin.raise3.withValues(alpha: 0),
+                color: active ? activeBg : activeBg.withValues(alpha: 0),
                 borderRadius: BorderRadius.circular(7),
               ),
               child: Center(
                 child: Icon(
                   icon,
                   size: 16,
-                  color: active ? skin.text : skin.text2,
+                  color: active ? activeInk : idleInk,
                 ),
               ),
             ),
@@ -545,9 +636,9 @@ class _LibraryViewToggle extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: skin.raise,
+        color: shellBg,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: skin.line),
+        border: Border.all(color: shellBorder),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

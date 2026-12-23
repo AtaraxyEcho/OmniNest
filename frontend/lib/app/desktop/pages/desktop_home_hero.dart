@@ -612,6 +612,10 @@ class _QuietWindowState extends State<_QuietWindow> {
                           ),
                           child: DesktopImage(
                             url: widget.resumeArtUrl!,
+                            cacheWidth: (viewportWidth * 1.2).round().clamp(
+                              960,
+                              1800,
+                            ),
                             fit: BoxFit.cover,
                             fallbackIcon: DesktopIcons.film,
                           ),
@@ -624,13 +628,15 @@ class _QuietWindowState extends State<_QuietWindow> {
                       top: -2,
                       right: -2,
                       bottom: -2,
-                      child: ColorFiltered(
-                        colorFilter: desktopColorGrade(saturation: 0.82),
-                        child: DesktopSky(
-                          condition: condition,
-                          hour: widget.hour,
-                          isDay: widget.isDay,
-                          reduceMotion: widget.reduceMotion,
+                      child: RepaintBoundary(
+                        child: ColorFiltered(
+                          colorFilter: desktopColorGrade(saturation: 0.82),
+                          child: DesktopSky(
+                            condition: condition,
+                            hour: widget.hour,
+                            isDay: widget.isDay,
+                            reduceMotion: widget.reduceMotion,
+                          ),
                         ),
                       ),
                     ),

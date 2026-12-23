@@ -89,6 +89,10 @@ class _HeroState extends State<_Hero> {
                     Positioned.fill(
                       child: DesktopImage(
                         url: item.backdropUrl ?? item.posterUrl,
+                        cacheWidth: (viewport.width * 1.5).round().clamp(
+                          1280,
+                          2400,
+                        ),
                       ),
                     ),
                     // `.cin-shade`：横向从 85% 黑退到透明，再叠一层底部暗场。
@@ -331,7 +335,10 @@ class _HeroState extends State<_Hero> {
                                   child: Stack(
                                     fit: StackFit.expand,
                                     children: [
-                                      DesktopImage(url: item.posterUrl),
+                                      DesktopImage(
+                                        url: item.posterUrl,
+                                        cacheWidth: 480,
+                                      ),
                                       if (item.rating != null)
                                         Align(
                                           alignment: Alignment.topLeft,

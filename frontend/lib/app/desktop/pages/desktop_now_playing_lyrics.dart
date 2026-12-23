@@ -73,7 +73,6 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
 
   Duration _samplePosition = Duration.zero;
   int _activeIndex = -1;
-  int? _hoveredIndex;
   bool _userScrolling = false;
   bool _programmaticScrolling = false;
   int _scrollToken = 0;
@@ -122,7 +121,6 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
     }
     if (!_lyricLinesEqual(oldWidget.lines, widget.lines)) {
       _lineKeys.clear();
-      _hoveredIndex = null;
       _userScrolling = false;
       _resumeFollowTimer?.cancel();
       _samplePosition = widget.position;
@@ -473,7 +471,6 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
                         child: _LyricRowItem(
                           line: timed[index],
                           isCurrent: index == _activeIndex,
-                          isHovered: index == _hoveredIndex,
                           distance:
                               _activeIndex < 0
                                   ? 0
@@ -484,15 +481,6 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
                           baseOpacity: baseOp,
                           showTranslation: widget.showTranslation,
                           activeProgress: _activeLineProgress,
-                          onHoverChanged: (hovering) {
-                            if (hovering) {
-                              if (_hoveredIndex != index) {
-                                setState(() => _hoveredIndex = index);
-                              }
-                            } else if (_hoveredIndex == index) {
-                              setState(() => _hoveredIndex = null);
-                            }
-                          },
                           onSeek: () {
                             final targetPos = timed[index].position;
                             _resumeFollowTimer?.cancel();
@@ -604,7 +592,6 @@ class _LyricRowItem extends StatelessWidget {
   const _LyricRowItem({
     required this.line,
     required this.isCurrent,
-    required this.isHovered,
     required this.distance,
     required this.lyricSize,
     required this.style,
@@ -612,13 +599,11 @@ class _LyricRowItem extends StatelessWidget {
     required this.baseOpacity,
     required this.showTranslation,
     required this.activeProgress,
-    required this.onHoverChanged,
     required this.onSeek,
   });
 
   final MusicLyricLine line;
   final bool isCurrent;
-  final bool isHovered;
   final int distance;
   final double lyricSize;
   final DesktopNpStyle style;
@@ -626,7 +611,6 @@ class _LyricRowItem extends StatelessWidget {
   final double baseOpacity;
   final bool showTranslation;
   final ValueNotifier<double> activeProgress;
-  final ValueChanged<bool> onHoverChanged;
   final VoidCallback onSeek;
 
   @override
@@ -636,140 +620,154 @@ class _LyricRowItem extends StatelessWidget {
       height: 1.28,
       fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
     );
+    final plainSolidBase =
+        !style.basePaint.split && !style.basePaint.top.gradient;
 
-    final effectiveBaseOp =
-        isHovered
-            ? (baseOpacity + 0.35).clamp(0.45, 0.92)
-            : (distance >= 4
-                ? (baseOpacity * 0.65).clamp(0.08, 1.0)
-                : baseOpacity);
-
-    Widget lyricBody;
-    if (isCurrent) {
-      lyricBody = ValueListenableBuilder<double>(
-        valueListenable: activeProgress,
-        builder: (context, progress, _) {
-          return _VisualLineWordFillText(
-            text: line.text,
-            textStyle: textStyle,
-            progress: style.wordFill ? progress : 1.0,
-            wordFill: style.wordFill,
-            fillPaint: fillPaint,
-            basePaint: style.basePaint,
-            baseOpacity: baseOpacity,
-            glow: style.glow,
-          );
-        },
-      );
-    } else {
-      lyricBody = ShaderMask(
-        blendMode: BlendMode.srcIn,
-        shaderCallback:
-            (rect) =>
-                style.basePaint.createShader(rect, opacity: effectiveBaseOp),
-        child: Text(line.text, style: textStyle),
-      );
-    }
-
-    Widget content = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        lyricBody,
-        if (showTranslation && line.hasTranslation) ...[
-          const SizedBox(height: 5),
-          Text(
-            line.translation!,
-            style: DesktopType.dense(
-              Colors.white.withValues(
-                alpha: isCurrent ? 0.78 : (isHovered ? 0.62 : 0.34),
-              ),
-            ).copyWith(fontSize: lyricSize * 0.62, height: 1.35),
-          ),
-        ],
-      ],
-    );
-
-    // 仅对当前行附近（distance <= 6）施加景深模糊，远距离离屏行改由低透明度承担层次，
-    // 避免百行歌曲同时维护上百层 GPU 离屏 ImageFiltered.blur 表面。
-    final blurSigma =
-        (!isCurrent && !isHovered && distance >= 1 && distance <= 6)
-            ? (distance * 0.7).clamp(0.0, 2.1)
-            : 0.0;
-    if (blurSigma > 0) {
-      content = ImageFiltered(
-        imageFilter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-        child: content,
-      );
-    }
-
-    // 当前行轻度放大 1.06×（左对齐原点）。
-    content = AnimatedScale(
-      scale: isCurrent ? 1.06 : 1.0,
-      alignment: Alignment.centerLeft,
-      duration: DesktopMotion.of(context, DesktopMotion.lyricLineScale),
-      curve: DesktopMotion.ease,
-      child: content,
-    );
-
-    return MouseRegion(
+    return DesktopHover(
       cursor: SystemMouseCursors.click,
-      onEnter: (_) => onHoverChanged(true),
-      onExit: (_) => onHoverChanged(false),
-      child: GestureDetector(
-        onTap: onSeek,
-        behavior: HitTestBehavior.opaque,
-        child: AnimatedContainer(
-          duration: DesktopMotion.of(context, DesktopMotion.fast),
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color:
-                isHovered && !isCurrent
-                    ? Colors.white.withValues(alpha: 0.06)
-                    : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(child: content),
-              if (isHovered && !isCurrent) ...[
-                const SizedBox(width: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
+      builder: (context, isHovered) {
+        final effectiveBaseOp =
+            isHovered
+                ? (baseOpacity + 0.35).clamp(0.45, 0.92)
+                : (distance >= 4
+                    ? (baseOpacity * 0.65).clamp(0.08, 1.0)
+                    : baseOpacity);
+
+        Widget lyricBody;
+        if (isCurrent) {
+          lyricBody = ValueListenableBuilder<double>(
+            valueListenable: activeProgress,
+            builder: (context, progress, _) {
+              return _VisualLineWordFillText(
+                text: line.text,
+                textStyle: textStyle,
+                progress: style.wordFill ? progress : 1.0,
+                wordFill: style.wordFill,
+                fillPaint: fillPaint,
+                basePaint: style.basePaint,
+                baseOpacity: baseOpacity,
+                glow: style.glow,
+              );
+            },
+          );
+        } else if (plainSolidBase) {
+          // 纯色非当前行直接绘制带透明度文本，跳过逐行 ShaderMask 离屏合成层。
+          lyricBody = Text(
+            line.text,
+            style: textStyle.copyWith(
+              color: style.basePaint.top.start.withValues(
+                alpha: style.basePaint.top.start.a * effectiveBaseOp,
+              ),
+            ),
+          );
+        } else {
+          lyricBody = ShaderMask(
+            blendMode: BlendMode.srcIn,
+            shaderCallback:
+                (rect) => style.basePaint.createShader(
+                  rect,
+                  opacity: effectiveBaseOp,
+                ),
+            child: Text(line.text, style: textStyle),
+          );
+        }
+
+        Widget content = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            lyricBody,
+            if (showTranslation && line.hasTranslation) ...[
+              const SizedBox(height: 5),
+              Text(
+                line.translation!,
+                style: DesktopType.dense(
+                  Colors.white.withValues(
+                    alpha: isCurrent ? 0.78 : (isHovered ? 0.62 : 0.34),
                   ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.18),
+                ).copyWith(fontSize: lyricSize * 0.62, height: 1.35),
+              ),
+            ],
+          ],
+        );
+
+        // 仅对当前行附近（distance <= 6）施加景深模糊，远距离离屏行改由低透明度承担层次，
+        // 避免百行歌曲同时维护上百层 GPU 离屏 ImageFiltered.blur 表面。
+        final blurSigma =
+            (!isCurrent && !isHovered && distance >= 1 && distance <= 6)
+                ? (distance * 0.7).clamp(0.0, 2.1)
+                : 0.0;
+        if (blurSigma > 0) {
+          content = ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+            child: content,
+          );
+        }
+
+        // 当前行轻度放大 1.06×（左对齐原点）。
+        content = AnimatedScale(
+          scale: isCurrent ? 1.06 : 1.0,
+          alignment: Alignment.centerLeft,
+          duration: DesktopMotion.of(context, DesktopMotion.lyricLineScale),
+          curve: DesktopMotion.ease,
+          child: content,
+        );
+
+        return GestureDetector(
+          onTap: onSeek,
+          behavior: HitTestBehavior.opaque,
+          child: AnimatedContainer(
+            duration: DesktopMotion.of(context, DesktopMotion.fast),
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color:
+                  isHovered && !isCurrent
+                      ? Colors.white.withValues(alpha: 0.06)
+                      : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: content),
+                if (isHovered && !isCurrent) ...[
+                  const SizedBox(width: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.18),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          DesktopIcons.play,
+                          size: 11,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          _formatTimestamp(line.position),
+                          style: DesktopType.numeric(
+                            Colors.white,
+                          ).copyWith(fontSize: _translationSize),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        DesktopIcons.play,
-                        size: 11,
-                        color: Colors.white,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        _formatTimestamp(line.position),
-                        style: DesktopType.numeric(
-                          Colors.white,
-                        ).copyWith(fontSize: _translationSize),
-                      ),
-                    ],
-                  ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 

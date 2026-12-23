@@ -825,7 +825,8 @@ class _FileTableHead extends StatelessWidget {
         ],
       ),
     );
-    if (solidSurface) {
+    // 壁纸态下外层文件区卡片已包有 DesktopGlassSurface，表头跳过二层嵌套 BackdropFilter 避免滚动双模糊。
+    if (solidSurface || DesktopShellScope.isBackdropActive(context)) {
       return ClipRRect(borderRadius: radius, child: head);
     }
     return ClipRRect(

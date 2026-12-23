@@ -178,26 +178,55 @@ class _ComicControlButton extends StatelessWidget {
     required this.tooltip,
     required this.settings,
     required this.onPressed,
+    this.isLightCanvas = false,
   });
 
   final IconData icon;
   final String tooltip;
   final ReaderViewSettings settings;
   final VoidCallback? onPressed;
+  final bool isLightCanvas;
 
   @override
   Widget build(BuildContext context) {
+    final lightPalette = ReaderReadingPalette.comicLight;
+    final foreground =
+        isLightCanvas ? lightPalette.onSurface : settings.bookDeskTextColor;
     final color =
-        onPressed != null
-            ? settings.onSurfaceColor
-            : settings.onSurfaceVariantColor.withValues(alpha: 0.45);
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-      color: settings.onSurfaceColor,
-      disabledColor: settings.onSurfaceVariantColor.withValues(alpha: 0.45),
-      icon: _buildComicButtonGlyph(context, icon: icon, size: 20, color: color),
+        onPressed != null ? foreground : foreground.withValues(alpha: 0.40);
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color:
+            isLightCanvas
+                ? lightPalette.elevated
+                : Colors.white.withValues(alpha: 0.14),
+        elevation: isLightCanvas ? 1.5 : 0,
+        shadowColor: lightPalette.shadow,
+        shape: CircleBorder(
+          side: BorderSide(
+            color:
+                isLightCanvas
+                    ? lightPalette.line
+                    : Colors.white.withValues(alpha: 0.22),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: SizedBox.square(
+            dimension: 40,
+            child: Center(
+              child: _buildComicButtonGlyph(
+                context,
+                icon: icon,
+                size: 19,
+                color: color,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -258,6 +287,8 @@ class ComicReaderPanelOverlay extends StatelessWidget {
     this.onBookmarkTap,
     this.onBookmarkDelete,
     this.effectiveRtl,
+    this.isLightCanvas = false,
+    this.bookTitle,
     super.key,
   });
 
@@ -276,10 +307,24 @@ class ComicReaderPanelOverlay extends StatelessWidget {
   final ValueChanged<ReaderBookmark>? onBookmarkTap;
   final ValueChanged<ReaderBookmark>? onBookmarkDelete;
   final bool? effectiveRtl;
+  final bool isLightCanvas;
+  final String? bookTitle;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // 漫画抽屉严格联动漫画画布外观（浅色纸底 ↔ 深色影院），与电子书阅读主题相互隔离。
+    final activePalette =
+        isLightCanvas
+            ? ReaderReadingPalette.comicLight
+            : ReaderReadingPalette.dark;
+    final panelSettings = settings.copyWith(
+      paletteId:
+          isLightCanvas
+              ? ReaderReadingPalette.light.id
+              : ReaderReadingPalette.dark.id,
+      autoNight: false,
+    );
     final title = switch (active) {
       ReaderPanelType.contents => l10n.readerTableOfContents,
       ReaderPanelType.annotations => l10n.readerBookmarksTab(bookmarks.length),
@@ -291,7 +336,7 @@ class ComicReaderPanelOverlay extends StatelessWidget {
         key: const ValueKey('comic-panel-contents'),
         manifest: manifest,
         currentPageIndex: currentPageIndex,
-        settings: settings,
+        settings: panelSettings,
         onNodeTap: onCatalogNodeTap,
       ),
       ReaderPanelType.annotations => ComicBookmarksPanel(
@@ -299,14 +344,15 @@ class ComicReaderPanelOverlay extends StatelessWidget {
         bookmarks: bookmarks,
         currentPageIndex: currentPageIndex,
         totalPages: manifest.totalPages,
-        settings: settings,
+        settings: panelSettings,
         onBookmarkTap: onBookmarkTap ?? (_) {},
         onBookmarkDelete: onBookmarkDelete ?? (_) {},
       ),
       ReaderPanelType.settings => ComicReaderSettingsPanel(
         key: const ValueKey('comic-panel-settings'),
         displaySettings: displaySettings,
-        themeSettings: settings,
+        themeSettings: panelSettings,
+        palette: activePalette,
         onChanged: onDisplaySettingsChanged,
         volumeKeyPaging: volumeKeyPaging,
         onVolumeKeyPagingChanged: onVolumeKeyPagingChanged,
@@ -318,16 +364,22 @@ class ComicReaderPanelOverlay extends StatelessWidget {
       ),
       _ => ReaderShortcutPanel(
         key: const ValueKey('comic-panel-shortcuts'),
-        settings: settings,
+        settings: panelSettings,
         isComic: true,
       ),
     };
 
-    if (layout.density != ReaderControlDensity.compact) {
+    // 仅桌面端走 DesktopReaderPopover；移动/平板（含独立推入的全屏漫画页）统一交由
+    // ReaderAdaptivePanelOverlay，让平板右侧悬浮抽屉遵循当前漫画亮暗画布与安全区。
+    final useMobileShell = shouldUseResponsiveMobileShell(
+      mobilePlatform: isMobilePlatform,
+      width: MediaQuery.sizeOf(context).width,
+    );
+    if (layout.density != ReaderControlDensity.compact && !useMobileShell) {
       final width = switch (active) {
         ReaderPanelType.contents => 340.0,
         ReaderPanelType.annotations => 340.0,
-        ReaderPanelType.settings => 340.0,
+        ReaderPanelType.settings => 352.0,
         _ => 380.0,
       };
       return DesktopReaderPopover(
@@ -340,8 +392,11 @@ class ComicReaderPanelOverlay extends StatelessWidget {
 
     return ReaderAdaptivePanelOverlay(
       title: title,
-      settings: settings,
+      eyebrow: bookTitle,
+      settings: panelSettings,
       layout: layout,
+      shrinkWrapHeight: active == ReaderPanelType.settings,
+      forcedPalette: activePalette,
       onClose: onClose,
       child: child,
     );

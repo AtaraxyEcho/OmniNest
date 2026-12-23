@@ -98,38 +98,6 @@ class ReaderMobileCoverTile extends StatelessWidget {
                           size: ReaderCoverSize.grid,
                           thumbnailWidth: 300,
                         ),
-                        // 书脊阴影 + 斜向高光光泽（原型 .mr-spine / .mr-sheen）。
-                        IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Colors.black.withValues(alpha: 0.34),
-                                  Colors.white.withValues(alpha: 0.16),
-                                  Colors.black.withValues(alpha: 0.1),
-                                  Colors.transparent,
-                                ],
-                                stops: const [0.0, 0.03, 0.07, 0.14],
-                              ),
-                            ),
-                          ),
-                        ),
-                        IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  Colors.white.withValues(alpha: 0.18),
-                                  Colors.transparent,
-                                  Colors.black.withValues(alpha: 0.2),
-                                ],
-                                stops: const [0.0, 0.38, 1.0],
-                              ),
-                            ),
-                          ),
-                        ),
                         // 底部 3dp 酸绿进度细条（0 < progress < 100）。
                         if (percent > 0 && percent < 100)
                           Positioned(
@@ -744,21 +712,19 @@ class _CoverGlassPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(9),
-      child: MobileEnvBlur(
-        sigma: 6,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-          color: Colors.black.withValues(alpha: 0.55),
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: AppTypography.labelSmall,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+    // 滚动书架封面角标不使用 BackdropFilter，避免视口内十余张封面每帧触发多次离屏模糊。
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: AppTypography.labelSmall,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );

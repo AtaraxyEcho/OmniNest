@@ -474,11 +474,11 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                 : DesktopGlassSurface(
                   key: const ValueKey('desktop-player-bar-glass'),
                   borderRadius: radius,
-                  blur: 26,
-                  saturation:
-                      skin.isDark ? 1.85 : (backdropActive ? 1.95 : 1.90),
-                  brightness:
-                      skin.isDark ? 1.02 : (backdropActive ? 1.14 : 1.12),
+                  // 播放岛常驻滚动视口正上方：改用单 Pass blur(18)（跳过 compose 色彩矩阵二道离屏 pass），
+                  // 配合渐变玻璃层维持通透光泽，大幅压低每帧滚动的 GPU 模糊开销。
+                  blur: 18,
+                  saturation: 1.0,
+                  brightness: 1.0,
                   child: Stack(
                     children: [
                       // 左向封面微染环境光（playerctl.css:78,100,114,135）
@@ -495,8 +495,8 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                                     coverTint.withValues(
                                       alpha:
                                           skin.isDark
-                                              ? (backdropActive ? 0.10 : 0.12)
-                                              : (backdropActive ? 0.07 : 0.08),
+                                              ? (backdropActive ? 0.12 : 0.14)
+                                              : (backdropActive ? 0.08 : 0.09),
                                     ),
                                     coverTint.withValues(alpha: 0),
                                   ],
@@ -515,10 +515,25 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
             key: const ValueKey('desktop-player-bar'),
             width: panelWidth,
             height: barHeight,
-            child: DesktopOutsetShadow(
-              borderRadius: radius,
-              shadows: shadows,
-              child: barWithSurface,
+            // 外投影独立缓存为底层静态 RepaintBoundary，滚动内容或 60fps 进度条重绘时
+            // 不再每帧重新执行 DesktopOutsetShadow 的 saveLayer + MaskFilter.blur + BlendMode.clear。
+            child: Stack(
+              fit: StackFit.expand,
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: RepaintBoundary(
+                      child: DesktopOutsetShadow(
+                        borderRadius: radius,
+                        shadows: shadows,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ),
+                barWithSurface,
+              ],
             ),
           ),
         );
@@ -558,18 +573,18 @@ BoxDecoration _playerBarDecoration({
         colors:
             backdropActive
                 ? [
-                  DesktopPalette.cardBaseDark.withValues(alpha: 0.44),
-                  DesktopPalette.stageBlack.withValues(alpha: 0.34),
-                  DesktopPalette.cardBaseDark.withValues(alpha: 0.40),
+                  DesktopPalette.cardBaseDark.withValues(alpha: 0.54),
+                  DesktopPalette.stageBlack.withValues(alpha: 0.44),
+                  DesktopPalette.cardBaseDark.withValues(alpha: 0.50),
                 ]
                 : [
-                  DesktopPalette.cardBaseDark.withValues(alpha: 0.48),
-                  DesktopPalette.stageBlack.withValues(alpha: 0.38),
-                  DesktopPalette.cardBaseDark.withValues(alpha: 0.44),
+                  DesktopPalette.cardBaseDark.withValues(alpha: 0.58),
+                  DesktopPalette.stageBlack.withValues(alpha: 0.48),
+                  DesktopPalette.cardBaseDark.withValues(alpha: 0.54),
                 ],
       ),
       borderRadius: radius,
-      border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
     );
   }
   return BoxDecoration(
@@ -580,14 +595,14 @@ BoxDecoration _playerBarDecoration({
       colors:
           backdropActive
               ? [
-                Colors.white.withValues(alpha: 0.52),
-                DesktopPalette.popBaseLight.withValues(alpha: 0.32),
-                Colors.white.withValues(alpha: 0.44),
+                Colors.white.withValues(alpha: 0.64),
+                DesktopPalette.popBaseLight.withValues(alpha: 0.44),
+                Colors.white.withValues(alpha: 0.56),
               ]
               : [
-                Colors.white.withValues(alpha: 0.56),
-                DesktopPalette.popBaseLight.withValues(alpha: 0.36),
-                Colors.white.withValues(alpha: 0.48),
+                Colors.white.withValues(alpha: 0.68),
+                DesktopPalette.popBaseLight.withValues(alpha: 0.48),
+                Colors.white.withValues(alpha: 0.60),
               ],
     ),
     borderRadius: radius,

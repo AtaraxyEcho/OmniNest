@@ -46,16 +46,20 @@ List<String> _likedPlatformApis(MusicPlatformLibraryState library) {
 class _PlaylistRail extends StatelessWidget {
   const _PlaylistRail({
     required this.playlists,
+    required this.onOpen,
     required this.onPlay,
     this.onlinePlaylists = const <OnlinePlaylist>[],
     this.onlineLibrary,
+    this.onOpenOnline,
     this.onPlayOnline,
   });
 
   final List<MusicPlaylist> playlists;
+  final ValueChanged<MusicPlaylist> onOpen;
   final ValueChanged<MusicPlaylist> onPlay;
   final List<OnlinePlaylist> onlinePlaylists;
   final MusicPlatformLibraryState? onlineLibrary;
+  final ValueChanged<OnlinePlaylist>? onOpenOnline;
   final ValueChanged<OnlinePlaylist>? onPlayOnline;
 
   @override
@@ -94,7 +98,8 @@ class _PlaylistRail extends StatelessWidget {
                     index: index,
                     child: _PlaylistCard(
                       playlist: playlist,
-                      onOpen: () => onPlay(playlist),
+                      onOpen: () => onOpen(playlist),
+                      onPlay: () => onPlay(playlist),
                     ),
                   ),
                 );
@@ -102,7 +107,8 @@ class _PlaylistRail extends StatelessWidget {
               final onlineIndex = index - playlists.length;
               final playlist = visibleOnline[onlineIndex];
               final library = onlineLibrary;
-              final open = onPlayOnline;
+              final open = onOpenOnline;
+              final play = onPlayOnline;
               if (library == null || open == null) {
                 return const SizedBox.shrink();
               }
@@ -114,6 +120,7 @@ class _PlaylistRail extends StatelessWidget {
                     playlist: playlist,
                     coverUrl: library.coverUrlForPlaylist(playlist),
                     onOpen: () => open(playlist),
+                    onPlay: play == null ? null : () => play(playlist),
                   ),
                 ),
               );
@@ -125,102 +132,84 @@ class _PlaylistRail extends StatelessWidget {
   }
 }
 
-/// 歌单分页（样例 `Music.tsx` 的 Playlists）：整卡即播，曲目先补齐再入队。
-class _PlaylistGrid extends StatelessWidget {
-  const _PlaylistGrid({
-    required this.playlists,
-    required this.onOpen,
-    required this.onCreate,
-    this.onPlay,
-    this.onEdit,
-    this.onDelete,
-    this.onlinePlaylists = const <OnlinePlaylist>[],
-    this.onlineLibrary,
-    this.onOpenOnline,
-  });
-
-  final List<MusicPlaylist> playlists;
-  final ValueChanged<MusicPlaylist> onOpen;
-  final VoidCallback onCreate;
-  final ValueChanged<MusicPlaylist>? onPlay;
-  final ValueChanged<MusicPlaylist>? onEdit;
-  final ValueChanged<MusicPlaylist>? onDelete;
-  final List<OnlinePlaylist> onlinePlaylists;
-  final MusicPlatformLibraryState? onlineLibrary;
-  final ValueChanged<OnlinePlaylist>? onOpenOnline;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return LayoutBuilder(
+/// 歌单分页 Sliver 组：使用 `SliverGrid.builder` 按需虚拟化歌单卡片，
+/// 避免歌单数量多时一次性全量挂载导致滚动掉帧。
+List<Widget> _buildPlaylistGridSlivers({
+  required BuildContext context,
+  required List<MusicPlaylist> playlists,
+  required ValueChanged<MusicPlaylist> onOpen,
+  required VoidCallback onCreate,
+  ValueChanged<MusicPlaylist>? onPlay,
+  ValueChanged<MusicPlaylist>? onEdit,
+  ValueChanged<MusicPlaylist>? onDelete,
+  List<OnlinePlaylist> onlinePlaylists = const <OnlinePlaylist>[],
+  MusicPlatformLibraryState? onlineLibrary,
+  ValueChanged<OnlinePlaylist>? onOpenOnline,
+  ValueChanged<OnlinePlaylist>? onPlayOnline,
+}) {
+  final l10n = AppLocalizations.of(context);
+  final visibleOnline =
+      onlineLibrary != null && onOpenOnline != null
+          ? onlinePlaylists
+              .take(_desktopOnlinePlaylistLimit)
+              .toList(growable: false)
+          : const <OnlinePlaylist>[];
+  final hasNoPlaylists = playlists.isEmpty && visibleOnline.isEmpty;
+  final totalCount = playlists.length + visibleOnline.length + 1;
+  return <Widget>[
+    if (hasNoPlaylists)
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: DesktopEmpty(
+            small: true,
+            icon: DesktopIcons.queue,
+            message: l10n.desktopMusicEmptyPlaylists,
+            description: l10n.desktopMusicEmptyPlaylistsHint,
+          ),
+        ),
+      ),
+    SliverLayoutBuilder(
       builder: (context, constraints) {
-        final columns = (constraints.maxWidth / 208).floor().clamp(2, 8);
-        final width = (constraints.maxWidth - (columns - 1) * 18) / columns;
-        final visibleOnline = onlinePlaylists
-            .take(_desktopOnlinePlaylistLimit)
-            .toList(growable: false);
-        final hasNoPlaylists = playlists.isEmpty && visibleOnline.isEmpty;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (hasNoPlaylists) ...[
-              DesktopEmpty(
-                small: true,
-                icon: DesktopIcons.queue,
-                message: l10n.desktopMusicEmptyPlaylists,
-                description: l10n.desktopMusicEmptyPlaylistsHint,
-              ),
-              const SizedBox(height: 12),
-            ],
-            Wrap(
-              spacing: 18,
-              runSpacing: 24,
-              children: [
-                for (var i = 0; i < playlists.length; i++)
-                  SizedBox(
-                    width: width,
-                    child: DesktopStagger(
-                      index: i,
-                      child: _PlaylistCard(
-                        playlist: playlists[i],
-                        onOpen: () => onOpen(playlists[i]),
-                        onPlay:
-                            onPlay == null ? null : () => onPlay!(playlists[i]),
-                        onEdit:
-                            onEdit == null ? null : () => onEdit!(playlists[i]),
-                        onDelete:
-                            onDelete == null
-                                ? null
-                                : () => onDelete!(playlists[i]),
-                      ),
-                    ),
-                  ),
-                if (onlineLibrary != null && onOpenOnline != null)
-                  for (var i = 0; i < visibleOnline.length; i++)
-                    SizedBox(
-                      width: width,
-                      child: DesktopStagger(
-                        index: playlists.length + i,
-                        child: _DesktopOnlinePlaylistCard(
-                          playlist: visibleOnline[i],
-                          coverUrl: onlineLibrary!.coverUrlForPlaylist(
-                            visibleOnline[i],
-                          ),
-                          onOpen: () => onOpenOnline!(visibleOnline[i]),
-                        ),
-                      ),
-                    ),
-                SizedBox(
-                  width: width,
-                  child: _NewPlaylistCard(onCreate: onCreate),
-                ),
-              ],
-            ),
-          ],
+        final columns = (constraints.crossAxisExtent / 208).floor().clamp(2, 8);
+        final width =
+            (constraints.crossAxisExtent - (columns - 1) * 18) / columns;
+        return SliverGrid.builder(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: 18,
+            mainAxisSpacing: 24,
+            mainAxisExtent: width + 66,
+          ),
+          itemCount: totalCount,
+          itemBuilder: (context, index) {
+            if (index < playlists.length) {
+              final playlist = playlists[index];
+              return _PlaylistCard(
+                playlist: playlist,
+                onOpen: () => onOpen(playlist),
+                onPlay: onPlay == null ? null : () => onPlay(playlist),
+                onEdit: onEdit == null ? null : () => onEdit(playlist),
+                onDelete: onDelete == null ? null : () => onDelete(playlist),
+              );
+            }
+            final onlineIndex = index - playlists.length;
+            if (onlineIndex < visibleOnline.length) {
+              final online = visibleOnline[onlineIndex];
+              return _DesktopOnlinePlaylistCard(
+                playlist: online,
+                coverUrl: onlineLibrary!.coverUrlForPlaylist(online),
+                onOpen: () => onOpenOnline!(online),
+                onPlay:
+                    onPlayOnline == null ? null : () => onPlayOnline(online),
+              );
+            }
+            return _NewPlaylistCard(onCreate: onCreate);
+          },
         );
       },
-    );
-  }
+    ),
+  ];
 }
 
 /// 桌面端本地与平台曲目继续复用各自的数据接口，展示层把歌单卡片合并到同一组。
@@ -230,122 +219,140 @@ class _DesktopOnlinePlaylistCard extends StatelessWidget {
     required this.playlist,
     required this.coverUrl,
     required this.onOpen,
+    this.onPlay,
   });
 
   final OnlinePlaylist playlist;
   final String coverUrl;
   final VoidCallback onOpen;
+  final VoidCallback? onPlay;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    return DesktopHover(
-      builder:
-          (context, hovered) => GestureDetector(
-            onTap: onOpen,
-            behavior: HitTestBehavior.opaque,
-            child: AnimatedContainer(
-              duration: DesktopMotion.springHover,
-              curve: DesktopMotion.spring,
-              transform: Matrix4.translationValues(0, hovered ? -4 : 0, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Stack(
-                    children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.6),
-                              blurRadius: 30,
-                              offset: const Offset(0, 14),
-                              spreadRadius: -12,
-                            ),
-                          ],
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: AspectRatio(
-                          aspectRatio: 1,
-                          child: ClipRRect(
+    final tone = DesktopCanvasTextTone.of(context);
+    return RepaintBoundary(
+      child: DesktopHover(
+        builder:
+            (context, hovered) => GestureDetector(
+              key: ValueKey<String>(
+                'desktop-online-playlist-${playlist.platform}-${playlist.playlistId}',
+              ),
+              onTap: onOpen,
+              behavior: HitTestBehavior.opaque,
+              child: AnimatedContainer(
+                duration: DesktopMotion.springHover,
+                curve: DesktopMotion.spring,
+                transform: Matrix4.translationValues(0, hovered ? -4 : 0, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Stack(
+                      children: [
+                        Container(
+                          decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(14),
-                            child: DesktopCover(
-                              url: coverUrl,
-                              kind: DesktopCoverKind.music,
-                              fallbackIcon: DesktopIcons.queue,
-                              cacheKey:
-                                  'desktop-online-playlist-${playlist.platform}-${playlist.playlistId}',
-                              iconSize: 28,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.6),
+                                blurRadius: 30,
+                                offset: const Offset(0, 14),
+                                spreadRadius: -12,
+                              ),
+                            ],
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: AspectRatio(
+                            aspectRatio: 1,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: DesktopCover(
+                                url: coverUrl,
+                                kind: DesktopCoverKind.music,
+                                fallbackIcon: DesktopIcons.queue,
+                                cacheKey:
+                                    'desktop-online-playlist-${playlist.platform}-${playlist.playlistId}',
+                                cacheWidth: 420,
+                                cacheHeight: 420,
+                                iconSize: 28,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      Positioned(
-                        right: 10,
-                        bottom: 10,
-                        child: AnimatedOpacity(
-                          duration: DesktopMotion.of(
-                            context,
-                            const Duration(milliseconds: 220),
-                          ),
-                          opacity: hovered ? 1.0 : 0.0,
-                          alwaysIncludeSemantics: true,
-                          child: AnimatedScale(
+                        Positioned(
+                          right: 10,
+                          bottom: 10,
+                          child: AnimatedOpacity(
                             duration: DesktopMotion.of(
                               context,
-                              const Duration(milliseconds: 260),
+                              const Duration(milliseconds: 220),
                             ),
-                            curve: DesktopMotion.spring,
-                            scale: hovered ? 1.0 : 0.84,
-                            child: IgnorePointer(
-                              ignoring: !hovered,
-                              child: Container(
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  color: skin.accent,
-                                  shape: BoxShape.circle,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.45,
-                                      ),
-                                      blurRadius: 16,
-                                      offset: const Offset(0, 6),
+                            opacity: hovered ? 1.0 : 0.0,
+                            alwaysIncludeSemantics: true,
+                            child: AnimatedScale(
+                              duration: DesktopMotion.of(
+                                context,
+                                const Duration(milliseconds: 260),
+                              ),
+                              curve: DesktopMotion.spring,
+                              scale: hovered ? 1.0 : 0.84,
+                              child: IgnorePointer(
+                                ignoring: !hovered,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: onPlay ?? onOpen,
+                                  child: Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      color: skin.accent,
+                                      shape: BoxShape.circle,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.45,
+                                          ),
+                                          blurRadius: 16,
+                                          offset: const Offset(0, 6),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                                child: Icon(
-                                  DesktopIcons.play,
-                                  size: 17,
-                                  color: skin.accentInk,
+                                    child: Icon(
+                                      DesktopIcons.play,
+                                      size: 17,
+                                      color: skin.accentInk,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    playlist.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DesktopType.bodyStrong(skin.text),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    l10n.musicDeckTrackCount(playlist.trackCount ?? 0),
-                    style: DesktopType.caption(skin.text3),
-                  ),
-                ],
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      playlist.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DesktopType.bodyStrong(
+                        tone.text,
+                      ).copyWith(shadows: tone.textShadows),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      l10n.musicDeckTrackCount(playlist.trackCount ?? 0),
+                      style: DesktopType.caption(
+                        tone.text3,
+                      ).copyWith(shadows: tone.textShadows),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
+      ),
     );
   }
 }
@@ -366,6 +373,7 @@ class _DesktopOnlineAlbumCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final first = tracks.first;
     final current = tracks.any((track) => _onlineTrackKey(track) == currentId);
     return DesktopHover(
@@ -466,14 +474,18 @@ class _DesktopOnlineAlbumCard extends StatelessWidget {
                     first.albumTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: DesktopType.bodyStrong(skin.text),
+                    style: DesktopType.bodyStrong(
+                      tone.text,
+                    ).copyWith(shadows: tone.textShadows),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '${first.artistName} · ${tracks.length}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: DesktopType.caption(skin.text3),
+                    style: DesktopType.caption(
+                      tone.text3,
+                    ).copyWith(shadows: tone.textShadows),
                   ),
                 ],
               ),

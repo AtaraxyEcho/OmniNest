@@ -49,10 +49,14 @@ class _FileGrid extends StatelessWidget {
         final columns = ((constraints.maxWidth + 12) / (168 + 12))
             .floor()
             .clamp(2, 8);
-        final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
-        var staggerIndex = 0;
+        final gridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          mainAxisExtent: 184,
+        );
 
-        Widget buildTile(FileNode node) {
+        Widget buildTile(FileNode node, int staggerIndex) {
           final isSelected = selected.contains(node.id);
           final dragIds =
               draggable
@@ -60,77 +64,89 @@ class _FileGrid extends StatelessWidget {
                       ? selected.toList(growable: false)
                       : <String>[node.id])
                   : const <String>[];
-          return SizedBox(
-            width: width,
-            child: DesktopStagger(
-              index: staggerIndex++,
-              child: _FileTile(
-                key:
-                    node.isFolder && folderKeyBuilder != null
-                        ? folderKeyBuilder!(node.id)
-                        : null,
-                node: node,
-                selected: isSelected,
-                hoveredAsDropTarget: externalHoverId == node.id,
-                onTap: () => onSelect(node),
-                onOpen: () => onTap(node),
-                onMenu: (position) => onMenu(node, position),
-                onToggleSelect: () => (onToggleSelect ?? onSelect)(node),
-                onFavorite: onFavorite == null ? null : () => onFavorite!(node),
-                onShare: onShare == null ? null : () => onShare!(node),
-                dragIds: dragIds,
-                onDropFiles:
-                    draggable && node.isFolder && onDropFiles != null
-                        ? (ids) => onDropFiles!(ids, node.id)
-                        : null,
-              ),
+          return DesktopStagger(
+            index: staggerIndex,
+            child: _FileTile(
+              key:
+                  node.isFolder && folderKeyBuilder != null
+                      ? folderKeyBuilder!(node.id)
+                      : null,
+              node: node,
+              selected: isSelected,
+              hoveredAsDropTarget: externalHoverId == node.id,
+              onTap: () => onSelect(node),
+              onOpen: () => onTap(node),
+              onMenu: (position) => onMenu(node, position),
+              onToggleSelect: () => (onToggleSelect ?? onSelect)(node),
+              onFavorite: onFavorite == null ? null : () => onFavorite!(node),
+              onShare: onShare == null ? null : () => onShare!(node),
+              dragIds: dragIds,
+              onDropFiles:
+                  draggable && node.isFolder && onDropFiles != null
+                      ? (ids) => onDropFiles!(ids, node.id)
+                      : null,
             ),
           );
         }
 
-        final showFoldersGroup = folders.isNotEmpty || draftFolderName != null;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+        final hasDraft = draftFolderName != null;
+        final folderSlotCount = folders.length + (hasDraft ? 1 : 0);
+        final showFoldersGroup = folderSlotCount > 0;
+        // 改用 CustomScrollView + SliverGrid 按视口懒构建，避免大目录网格视图全量实例化卡顿。
+        return CustomScrollView(
+          scrollCacheExtent: const ScrollCacheExtent.pixels(700),
+          slivers: [
             if (showFoldersGroup) ...[
-              _RowGroupLabel(
-                label: l10n.desktopFilesFilterFolders,
-                count: folders.length,
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _RowGroupLabel(
+                    label: l10n.desktopFilesFilterFolders,
+                    count: folders.length,
+                  ),
+                ),
               ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  if (draftFolderName != null)
-                    SizedBox(
-                      width: width,
-                      child: _DesktopDraftFolderTile(
-                        defaultName: draftFolderName!,
-                        onSubmit: onDraftSubmit!,
-                        onCancel: onDraftCancel!,
-                      ),
-                    ),
-                  for (final node in folders) buildTile(node),
-                ],
+              SliverGrid(
+                gridDelegate: gridDelegate,
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  if (hasDraft && index == 0) {
+                    return _DesktopDraftFolderTile(
+                      defaultName: draftFolderName!,
+                      onSubmit: onDraftSubmit!,
+                      onCancel: onDraftCancel!,
+                    );
+                  }
+                  final folderIndex = hasDraft ? index - 1 : index;
+                  return buildTile(folders[folderIndex], index);
+                }, childCount: folderSlotCount),
               ),
             ],
             if (files.isNotEmpty) ...[
-              _RowGroupLabel(
-                label:
-                    folders.isEmpty
-                        ? l10n.desktopFilesItemsGroup
-                        : l10n.desktopFilesFilesGroup,
-                count: files.length,
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: showFoldersGroup ? 8 : 0,
+                    bottom: 6,
+                  ),
+                  child: _RowGroupLabel(
+                    label:
+                        folders.isEmpty
+                            ? l10n.desktopFilesItemsGroup
+                            : l10n.desktopFilesFilesGroup,
+                    count: files.length,
+                  ),
+                ),
               ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [for (final node in files) buildTile(node)],
+              SliverGrid(
+                gridDelegate: gridDelegate,
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) =>
+                      buildTile(files[index], folderSlotCount + index),
+                  childCount: files.length,
+                ),
               ),
             ],
+            const SliverToBoxAdapter(child: SizedBox(height: 12)),
           ],
         );
       },
@@ -683,29 +699,48 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
     return KeyEventResult.ignored;
   }
 
-  List<Widget> _groupedRows(
+  /// 构建扁平轻量行描述符供 `SliverList.builder` 按需虚拟化，避免一次性实例化数百行。
+  List<
+    ({
+      String? label,
+      int? count,
+      FileNode? node,
+      bool selectedPrev,
+      bool selectedNext,
+    })
+  >
+  _buildFileRowEntries(
     FileBrowserState? state,
-    FileBrowserController controller,
     List<FileNode> items,
     Set<String> selected,
   ) {
     if (state == null || items.isEmpty) {
-      return const <Widget>[];
+      return const [];
     }
     final l10n = AppLocalizations.of(context);
     final folders = items
         .where((node) => node.isFolder)
         .toList(growable: false);
     final files = items.where((node) => !node.isFolder).toList(growable: false);
-    // 回收站与共享空间只读：不给拖拽与落点，免得拖出一次注定失败的移动。
-    final draggable = state.section != FileManagerSection.recycleBin;
-    final rows = <Widget>[];
-    var index = 0;
+    final entries =
+        <
+          ({
+            String? label,
+            int? count,
+            FileNode? node,
+            bool selectedPrev,
+            bool selectedNext,
+          })
+        >[];
     void addGroup(String label, List<FileNode> group) {
-      if (group.isEmpty) {
-        return;
-      }
-      rows.add(_RowGroupLabel(label: label, count: group.length));
+      if (group.isEmpty) return;
+      entries.add((
+        label: label,
+        count: group.length,
+        node: null,
+        selectedPrev: false,
+        selectedNext: false,
+      ));
       for (var i = 0; i < group.length; i++) {
         final node = group[i];
         final isSelected = selected.contains(node.id);
@@ -715,63 +750,13 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
             isSelected &&
             i + 1 < group.length &&
             selected.contains(group[i + 1].id);
-        rows.add(
-          DesktopStagger(
-            index: index++,
-            child: _FileRow(
-              // 文件夹行要能被外部拖拽命中，锚点供 `_folderAt` 反查。
-              key: node.isFolder ? _folderKey(node.id) : null,
-              node: node,
-              selected: isSelected,
-              selectedPrev: selectedPrev,
-              selectedNext: selectedNext,
-              recycle: state.section == FileManagerSection.recycleBin,
-              hoveredAsDropTarget: _externalHoverId == node.id,
-              renaming: _renamingNodeId == node.id,
-              onCommitRename:
-                  (nextName) => unawaited(
-                    _commitInlineRename(controller, node, nextName),
-                  ),
-              onCancelRename: _cancelInlineRename,
-              onTap: () => _select(controller, node, orderedItems: items),
-              onToggleSelect: () => _toggleSelect(controller, node),
-              onOpen:
-                  () => _activate(
-                    controller,
-                    node,
-                    shared: state.spaceType == 'SHARED',
-                  ),
-              onMenu:
-                  (position) =>
-                      _openRowMenu(context, controller, state, node, position),
-              onFavorite:
-                  state.section == FileManagerSection.recycleBin ||
-                          state.spaceType == 'SHARED'
-                      ? null
-                      : () => unawaited(
-                        node.favorited
-                            ? controller.removeFavorite(node)
-                            : controller.addFavorite(node),
-                      ),
-              onShare:
-                  state.section == FileManagerSection.recycleBin ||
-                          state.spaceType == 'SHARED'
-                      ? null
-                      : () => _showShareDialog(context, controller, node),
-              // 选中态拖整组，否则只拖按下的这一行（样例 `dragIds` 同此）。
-              dragIds:
-                  draggable
-                      ? (selected.contains(node.id)
-                          ? selected.toList(growable: false)
-                          : <String>[node.id])
-                      : const <String>[],
-              onDropFiles:
-                  draggable && node.isFolder
-                      ? (ids) => unawaited(controller.moveFilesTo(ids, node.id))
-                      : null,
-            ),
-          ),
-        );
+        entries.add((
+          label: null,
+          count: null,
+          node: node,
+          selectedPrev: selectedPrev,
+          selectedNext: selectedNext,
+        ));
       }
     }
 
@@ -782,6 +767,81 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
           : l10n.desktopFilesFilesGroup,
       files,
     );
-    return rows;
+    return entries;
+  }
+
+  Widget _buildFileRowWidget({
+    required FileBrowserState state,
+    required FileBrowserController controller,
+    required List<FileNode> orderedItems,
+    required Set<String> selected,
+    required ({
+      String? label,
+      int? count,
+      FileNode? node,
+      bool selectedPrev,
+      bool selectedNext,
+    })
+    entry,
+  }) {
+    final node = entry.node;
+    if (node == null) {
+      return _RowGroupLabel(label: entry.label!, count: entry.count!);
+    }
+    final draggable = state.section != FileManagerSection.recycleBin;
+    final isSelected = selected.contains(node.id);
+    return RepaintBoundary(
+      child: _FileRow(
+        // 文件夹行要能被外部拖拽命中，锚点供 `_folderAt` 反查。
+        key: node.isFolder ? _folderKey(node.id) : null,
+        node: node,
+        selected: isSelected,
+        selectedPrev: entry.selectedPrev,
+        selectedNext: entry.selectedNext,
+        recycle: state.section == FileManagerSection.recycleBin,
+        hoveredAsDropTarget: _externalHoverId == node.id,
+        renaming: _renamingNodeId == node.id,
+        onCommitRename:
+            (nextName) =>
+                unawaited(_commitInlineRename(controller, node, nextName)),
+        onCancelRename: _cancelInlineRename,
+        onTap: () => _select(controller, node, orderedItems: orderedItems),
+        onToggleSelect: () => _toggleSelect(controller, node),
+        onOpen:
+            () => _activate(
+              controller,
+              node,
+              shared: state.spaceType == 'SHARED',
+            ),
+        onMenu:
+            (position) =>
+                _openRowMenu(context, controller, state, node, position),
+        onFavorite:
+            state.section == FileManagerSection.recycleBin ||
+                    state.spaceType == 'SHARED'
+                ? null
+                : () => unawaited(
+                  node.favorited
+                      ? controller.removeFavorite(node)
+                      : controller.addFavorite(node),
+                ),
+        onShare:
+            state.section == FileManagerSection.recycleBin ||
+                    state.spaceType == 'SHARED'
+                ? null
+                : () => _showShareDialog(context, controller, node),
+        // 选中态拖整组，否则只拖按下的这一行（样例 `dragIds` 同此）。
+        dragIds:
+            draggable
+                ? (selected.contains(node.id)
+                    ? selected.toList(growable: false)
+                    : <String>[node.id])
+                : const <String>[],
+        onDropFiles:
+            draggable && node.isFolder
+                ? (ids) => unawaited(controller.moveFilesTo(ids, node.id))
+                : null,
+      ),
+    );
   }
 }

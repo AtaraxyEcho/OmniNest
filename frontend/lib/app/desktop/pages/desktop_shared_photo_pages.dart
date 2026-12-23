@@ -358,62 +358,63 @@ class _DesktopSharedPhotoAlbumPageState
               : Stack(
                 fit: StackFit.expand,
                 children: [
-                  SingleChildScrollView(
-                    child: DesktopPage(
-                      children: [
-                        DesktopPageHead(
+                  DesktopSliverPage(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: DesktopPageHead(
                           eyebrow: l10n.photosAlbumPhotoCountLabel(
                             album.total > 0 ? album.total : album.photos.length,
                           ),
                           title: album.albumName,
                           subtitle: album.description,
                         ),
-                        if (album.photos.isEmpty)
-                          DesktopEmpty(
+                      ),
+                      if (album.photos.isEmpty)
+                        SliverToBoxAdapter(
+                          child: DesktopEmpty(
                             icon: DesktopIcons.image,
                             message: l10n.photosNoPhotos,
                             large: true,
-                          )
-                        else ...[
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              final cols = (constraints.maxWidth / 210)
-                                  .floor()
-                                  .clamp(3, 7);
-                              return GridView.builder(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: cols,
-                                      crossAxisSpacing: 8,
-                                      mainAxisSpacing: 8,
-                                      childAspectRatio: 1,
-                                    ),
-                                itemCount: album.photos.length,
-                                itemBuilder: (context, i) {
-                                  final photo = album.photos[i];
-                                  return GestureDetector(
-                                    onTap:
-                                        () =>
-                                            setState(() => _lightboxIndex = i),
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(10),
-                                      child: PhotoThumbImage(
-                                        imageUrl:
-                                            photo.coverUrl ??
-                                            photo.sourceUrl ??
-                                            '',
-                                        fit: BoxFit.cover,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              );
-                            },
                           ),
-                          if (album.hasMore)
-                            Padding(
+                        )
+                      else ...[
+                        SliverLayoutBuilder(
+                          builder: (context, constraints) {
+                            final cols = (constraints.crossAxisExtent / 210)
+                                .floor()
+                                .clamp(3, 7);
+                            return SliverGrid.builder(
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: cols,
+                                    crossAxisSpacing: 8,
+                                    mainAxisSpacing: 8,
+                                    childAspectRatio: 1,
+                                  ),
+                              itemCount: album.photos.length,
+                              itemBuilder: (context, i) {
+                                final photo = album.photos[i];
+                                return GestureDetector(
+                                  onTap:
+                                      () => setState(() => _lightboxIndex = i),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: PhotoThumbImage(
+                                      imageUrl:
+                                          photo.coverUrl ??
+                                          photo.sourceUrl ??
+                                          '',
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                        if (album.hasMore)
+                          SliverToBoxAdapter(
+                            child: Padding(
                               padding: const EdgeInsets.only(top: 20),
                               child: Center(
                                 child: DesktopButton(
@@ -427,9 +428,9 @@ class _DesktopSharedPhotoAlbumPageState
                                 ),
                               ),
                             ),
-                        ],
+                          ),
                       ],
-                    ),
+                    ],
                   ),
                   if (index != null && index < album.photos.length)
                     _DesktopSharedPhotoLightbox(

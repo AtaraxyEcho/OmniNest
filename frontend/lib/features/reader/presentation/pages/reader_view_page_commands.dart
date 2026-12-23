@@ -548,6 +548,26 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
     );
   }
 
+  String? _extractPreviewExcerpt() {
+    final data = _contentLoader?.get(_currentChapterId, _settings);
+    if (data == null) return null;
+    for (final block in data.blocks) {
+      if (block is ParagraphBlock) {
+        final buf = StringBuffer();
+        for (final line in block.lines) {
+          for (final span in line.spans) {
+            buf.write(span.text);
+          }
+        }
+        final text = buf.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+        if (text.length >= 24) {
+          return text.length > 140 ? '${text.substring(0, 140)}…' : text;
+        }
+      }
+    }
+    return null;
+  }
+
   List<Widget> _buildReaderPanels(
     ReaderItemDetail detail,
     ReaderChapterContent content,
@@ -573,6 +593,7 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
           settings: _settings,
           onSettingsChanged: onSettingsChanged,
           mobile: sampleChrome,
+          previewText: _extractPreviewExcerpt(),
           isFullscreen:
               isDesktopPlatform
                   ? ref.watch(
@@ -649,6 +670,7 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
           settings: _settings,
           layout: layout,
           eyebrow: detail.item.title,
+          shrinkWrapHeight: active == ReaderPanelType.settings,
           onClose: _closeReaderPanel,
           child: child,
         );
@@ -734,18 +756,35 @@ class _MobileTabletAsideDrawer extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onClose,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.08),
-                    Colors.black.withValues(alpha: 0.34),
-                  ],
-                ),
-              ),
-            ),
+            child:
+                LowPerfScope.isLowPerf(context)
+                    ? DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.08),
+                            Colors.black.withValues(alpha: 0.34),
+                          ],
+                        ),
+                      ),
+                    )
+                    : BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.08),
+                              Colors.black.withValues(alpha: 0.34),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
           ),
         ),
         Positioned(
@@ -759,7 +798,11 @@ class _MobileTabletAsideDrawer extends StatelessWidget {
               sigma: 26,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: settings.surfaceColor.withValues(alpha: 0.84),
+                  // 实底模式 100% 不透明，杜绝无模糊时下方正文透字叠加；
+                  // 玻璃模式在 26px 高斯模糊之上维持高可读半透底。
+                  color: settings.surfaceColor.withValues(
+                    alpha: LowPerfScope.isSolidSurface(context) ? 1.0 : 0.92,
+                  ),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
                     color: settings.onSurfaceColor.withValues(alpha: 0.14),
@@ -819,7 +862,13 @@ class _MobileTabletAsideDrawer extends StatelessWidget {
                       height: 1,
                       color: settings.onSurfaceColor.withValues(alpha: 0.1),
                     ),
-                    Expanded(child: child),
+                    Expanded(
+                      child: MediaQuery.removePadding(
+                        context: context,
+                        removeBottom: true,
+                        child: child,
+                      ),
+                    ),
                   ],
                 ),
               ),

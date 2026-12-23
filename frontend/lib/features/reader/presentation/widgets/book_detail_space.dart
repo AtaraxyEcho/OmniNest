@@ -95,36 +95,52 @@ class BookDetailSpace extends ConsumerStatefulWidget {
 }
 
 class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
-  /// 顶栏在正文滚过这个距离后转实底并淡入标题（原型 `.rd-top.solid` 的 200）。
-  static const double _solidThreshold = 200;
+  /// 追踪顶栏插值区间内的最大滚动偏移，超过后不再重复通知，避免滚深后无谓重绘。
+  static const double _maxTrackedOffset = 240;
 
   bool _aboutExpanded = false;
   bool _favoriteBusy = false;
-  _BookDetailTab _activeTab = _BookDetailTab.about;
   ReaderProgressSnapshot? _localSnapshot;
   final ScrollController _scrollController = ScrollController();
-  bool _solid = false;
+  final ScrollController _leftScrollController = ScrollController();
+  final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0.0);
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    _leftScrollController.addListener(_onScroll);
     _resolveResumeChapter();
+  }
+
+  @override
+  void didUpdateWidget(covariant BookDetailSpace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.itemId != widget.itemId) {
+      _scrollOffset.value = 0.0;
+    }
   }
 
   @override
   void dispose() {
     _scrollController.removeListener(_onScroll);
+    _leftScrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _leftScrollController.dispose();
+    _scrollOffset.dispose();
     super.dispose();
   }
 
   void _onScroll() {
-    final solid =
-        _scrollController.hasClients &&
-        _scrollController.offset > _solidThreshold;
-    if (solid != _solid) {
-      setState(() => _solid = solid);
+    final rightOffset =
+        _scrollController.hasClients ? _scrollController.offset : 0.0;
+    final leftOffset =
+        _leftScrollController.hasClients ? _leftScrollController.offset : 0.0;
+    final next = math
+        .max(rightOffset, leftOffset)
+        .clamp(0.0, _maxTrackedOffset);
+    if ((next - _scrollOffset.value).abs() > 0.5) {
+      _scrollOffset.value = next;
     }
   }
 
@@ -441,59 +457,55 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
                 );
         final relatedBlock = _BookRelatedRail(item: item, related: related);
 
-        final topBar = BookDetailTopBar(
-          title: item.title,
-          solid: _solid,
-          onBack: widget.onBack,
-          onEdit: () => showReaderMetadataSheet(context, item.id),
-        );
-
         final splitLayout = tabletLandscape || phoneLandscape;
-        final activeTab =
-            isComic && _activeTab == _BookDetailTab.notes
-                ? _BookDetailTab.about
-                : _activeTab;
+        final topBar = ValueListenableBuilder<double>(
+          valueListenable: _scrollOffset,
+          builder: (context, offset, _) {
+            final barProgress =
+                splitLayout
+                    ? MobileScrolledBarChrome.ramp(offset, start: 4, end: 64)
+                    : MobileScrolledBarChrome.ramp(offset, start: 12, end: 88);
+            final titleProgress =
+                splitLayout
+                    ? MobileScrolledBarChrome.ramp(offset, start: 44, end: 116)
+                    : MobileScrolledBarChrome.ramp(
+                      offset,
+                      start: 130,
+                      end: 210,
+                    );
+            return BookDetailTopBar(
+              title: item.title,
+              solid: barProgress > 0.5,
+              barProgress: barProgress,
+              titleProgress: titleProgress,
+              onBack: widget.onBack,
+              onEdit: () => showReaderMetadataSheet(context, item.id),
+            );
+          },
+        );
 
         if (splitLayout) {
           final sidebarWidth =
               tabletLandscape
-                  ? (viewport.width * 0.30).clamp(300.0, 360.0)
+                  ? (viewport.width * 0.28).clamp(260.0, 300.0)
                   : (viewport.width * 0.30).clamp(200.0, 240.0);
+          // 统一信息流：右侧连续展示简介、信息格、系列卷、目录/卷与页面、摘录笔记与相关推荐，
+          // 不再人为拆成「关于本书 / 卷与页面」孤立页签导致大面积留白。
           final rightChildren = <Widget>[
-            if (tabletLandscape && activeTab == _BookDetailTab.about) ...[
-              aboutBlock,
-              factsBlock,
-              relatedBlock,
-            ],
-            if (tabletLandscape && activeTab == _BookDetailTab.chapters) ...[
-              seriesBlock,
-              chaptersBlock,
-              catalogBlock,
-            ],
-            if (tabletLandscape && activeTab == _BookDetailTab.notes)
-              _BookNotesPreview(
-                itemId: widget.itemId,
-                item: item,
-                chapters: chapters,
-                showAll: true,
-                onJump:
-                    (chapterId, charOffset) => widget.onReadChapter(
-                      chapterId,
-                      resume: false,
-                      charOffset: charOffset,
-                    ),
-              ),
-            if (!tabletLandscape) ...[
-              aboutBlock,
-              factsBlock,
-              notesBlock,
-              seriesBlock,
-              chaptersBlock,
-              catalogBlock,
-              relatedBlock,
-            ],
+            aboutBlock,
+            factsBlock,
+            seriesBlock,
+            chaptersBlock,
+            catalogBlock,
+            notesBlock,
+            relatedBlock,
           ];
           final safePad = MediaQuery.paddingOf(context);
+          final topClearance = safePad.top + (tabletLandscape ? 86 : 68);
+          final outerHPad =
+              tabletLandscape
+                  ? (viewport.width * 0.036).clamp(24.0, 48.0)
+                  : 14.0;
           return Stack(
             children: [
               Positioned(
@@ -503,69 +515,61 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
                 height: 440,
                 child: _BookDetailAmbientBackdrop(item: item),
               ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: sidebarWidth + safePad.left,
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(
-                        14 + safePad.left,
-                        safePad.top + 68,
-                        14,
-                        24,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          identity,
-                          const SizedBox(height: 18),
-                          actions,
-                          parsingStatus,
-                          progressBlock,
-                        ],
-                      ),
-                    ),
+              Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: tabletLandscape ? 1120 : double.infinity,
                   ),
-                  const SizedBox(width: 24),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        SizedBox(
-                          height: MediaQuery.paddingOf(context).top + 56,
-                        ),
-                        if (tabletLandscape)
-                          _BookDetailTabs(
-                            selected: activeTab,
-                            showNotes: !isComic,
-                            comic: isComic,
-                            onSelected:
-                                (tab) => setState(() => _activeTab = tab),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        width: sidebarWidth + outerHPad + safePad.left,
+                        child: SingleChildScrollView(
+                          controller: _leftScrollController,
+                          padding: EdgeInsets.fromLTRB(
+                            outerHPad + safePad.left,
+                            topClearance,
+                            12,
+                            24 + safePad.bottom,
                           ),
-                        Expanded(
-                          child: CustomScrollView(
-                            controller: _scrollController,
-                            slivers: [
-                              SliverPadding(
-                                padding: EdgeInsets.fromLTRB(
-                                  20,
-                                  14,
-                                  20 + safePad.right,
-                                  30,
-                                ),
-                                sliver: SliverList(
-                                  delegate: SliverChildListDelegate(
-                                    rightChildren,
-                                  ),
-                                ),
-                              ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              identity,
+                              const SizedBox(height: 18),
+                              actions,
+                              parsingStatus,
+                              progressBlock,
                             ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      SizedBox(width: tabletLandscape ? 28 : 16),
+                      Expanded(
+                        child: CustomScrollView(
+                          controller: _scrollController,
+                          slivers: [
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(
+                                4,
+                                topClearance,
+                                outerHPad + safePad.right,
+                                36 + safePad.bottom,
+                              ),
+                              sliver: SliverList(
+                                delegate: SliverChildListDelegate(
+                                  rightChildren,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
               Positioned(top: 0, left: 0, right: 0, child: topBar),
             ],

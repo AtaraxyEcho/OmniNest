@@ -508,9 +508,22 @@ class _ReaderSampleBottomBar extends StatelessWidget {
         hasChapters
             ? l10nChapterLabel(context, bar.chapterIndex!, bar.chapterCount!)
             : null;
-    final deskMode = settings.usesBookDesk;
+    final viewport = MediaQuery.sizeOf(context);
+    final deskMode = settings.usesBookDeskFor(viewport);
     final footerBg =
         deskMode ? Colors.black.withValues(alpha: 0.56) : settings.surfaceColor;
+    // 平板 BookFlip 仿真书桌外侧为深色桌面，浅色/护眼主题下底栏文字与轨道必须改用
+    // bookDeskTextColor，避免深墨压深桌对比度过低不可读。
+    final primaryInk =
+        deskMode ? settings.bookDeskTextColor : settings.onSurfaceColor;
+    final secondaryInk =
+        deskMode
+            ? settings.bookDeskTextColor.withValues(alpha: 0.78)
+            : settings.onSurfaceVariantColor;
+    final trackBg =
+        deskMode
+            ? settings.bookDeskTextColor.withValues(alpha: 0.22)
+            : settings.onSurfaceColor.withValues(alpha: 0.13);
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -553,7 +566,7 @@ class _ReaderSampleBottomBar extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: settings.onSurfaceColor,
+                                color: primaryInk,
                                 fontSize: AppTypography.bodySmall,
                                 fontWeight: FontWeight.w600,
                                 height: 1.2,
@@ -566,13 +579,14 @@ class _ReaderSampleBottomBar extends StatelessWidget {
                             child: _ReaderSampleProgressTrack(
                               settings: settings,
                               progress: bar.progress,
+                              trackColor: trackBg,
                             ),
                           ),
                           const SizedBox(width: 12),
                           Text(
                             '$percent%',
                             style: TextStyle(
-                              color: settings.onSurfaceVariantColor,
+                              color: secondaryInk,
                               fontSize: AppTypography.bodySmall,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
@@ -595,7 +609,7 @@ class _ReaderSampleBottomBar extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: settings.onSurfaceColor,
+                                    color: primaryInk,
                                     fontSize: AppTypography.bodySmall,
                                     fontWeight: FontWeight.w600,
                                     height: 1.2,
@@ -606,7 +620,7 @@ class _ReaderSampleBottomBar extends StatelessWidget {
                               Text(
                                 '$percent%',
                                 style: TextStyle(
-                                  color: settings.onSurfaceVariantColor,
+                                  color: secondaryInk,
                                   fontSize: AppTypography.bodySmall,
                                   fontFeatures: const [
                                     FontFeature.tabularFigures(),
@@ -619,6 +633,7 @@ class _ReaderSampleBottomBar extends StatelessWidget {
                           _ReaderSampleProgressTrack(
                             settings: settings,
                             progress: bar.progress,
+                            trackColor: trackBg,
                           ),
                           // `.mr-sub`：书名，10px、60% 不透明、紧贴进度轨。
                           if (bar.bookTitle != null &&
@@ -629,8 +644,9 @@ class _ReaderSampleBottomBar extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: settings.onSurfaceVariantColor
-                                    .withValues(alpha: 0.6),
+                                color: secondaryInk.withValues(
+                                  alpha: deskMode ? 0.72 : 0.6,
+                                ),
                                 fontSize: AppTypography.labelMicro,
                                 height: 1.2,
                               ),
@@ -657,10 +673,12 @@ class _ReaderSampleProgressTrack extends StatelessWidget {
   const _ReaderSampleProgressTrack({
     required this.settings,
     required this.progress,
+    this.trackColor,
   });
 
   final ReaderViewSettings settings;
   final double progress;
+  final Color? trackColor;
 
   @override
   Widget build(BuildContext context) {
@@ -668,7 +686,7 @@ class _ReaderSampleProgressTrack extends StatelessWidget {
       height: 3,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: settings.onSurfaceColor.withValues(alpha: 0.13),
+          color: trackColor ?? settings.onSurfaceColor.withValues(alpha: 0.13),
           borderRadius: BorderRadius.circular(4),
         ),
         child: LayoutBuilder(

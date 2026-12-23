@@ -15,7 +15,7 @@ class _SharesSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final links = <FileShareLink>[];
     final seen = <String>{};
     for (final link in [...?state?.myShares, ...?state?.shareLinks]) {
@@ -43,13 +43,13 @@ class _SharesSection extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
-                color: skin.raise,
+                color: tone.hoverFill.withValues(alpha: 0.65),
                 borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
-                border: Border.all(color: skin.line),
+                border: Border.all(color: tone.hairline),
               ),
               child: Row(
                 children: [
-                  Icon(DesktopIcons.link, size: 15, color: skin.accent),
+                  Icon(DesktopIcons.link, size: 15, color: tone.accent),
                   const SizedBox(width: 10),
                   Expanded(
                     flex: 4,
@@ -57,7 +57,9 @@ class _SharesSection extends StatelessWidget {
                       links[i].resourceName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DesktopType.rowTitle(skin.text),
+                      style: DesktopType.rowTitle(
+                        tone.text,
+                      ).copyWith(shadows: tone.textShadows),
                     ),
                   ),
                   Expanded(
@@ -66,21 +68,27 @@ class _SharesSection extends StatelessWidget {
                       links[i].shareCode.isEmpty ? '—' : links[i].shareCode,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DesktopType.mono(skin.text3),
+                      style: DesktopType.mono(
+                        tone.text3,
+                      ).copyWith(shadows: tone.textShadows),
                     ),
                   ),
                   SizedBox(
                     width: 96,
                     child: Text(
                       l10n.desktopFilesShareVisits(links[i].accessCount),
-                      style: DesktopType.caption(skin.text3),
+                      style: DesktopType.caption(
+                        tone.text3,
+                      ).copyWith(shadows: tone.textShadows),
                     ),
                   ),
                   SizedBox(
                     width: 104,
                     child: Text(
                       _formatDate(links[i].expiresAt),
-                      style: DesktopType.numeric(skin.text3),
+                      style: DesktopType.numeric(
+                        tone.text3,
+                      ).copyWith(shadows: tone.textShadows),
                     ),
                   ),
                   DesktopButton(

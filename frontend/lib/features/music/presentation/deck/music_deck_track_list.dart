@@ -88,6 +88,21 @@ class _MusicDeckTrackListState extends State<MusicDeckTrackList> {
     }
   }
 
+  bool _handleScrollNotification(ScrollNotification notification) {
+    final onReachEnd = widget.onReachEnd;
+    if (onReachEnd == null ||
+        notification.depth != 0 ||
+        notification.metrics.axis != Axis.vertical ||
+        notification.metrics.extentAfter > 480) {
+      return false;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      onReachEnd();
+    });
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.items.isEmpty) {
@@ -140,56 +155,74 @@ class _MusicDeckTrackListState extends State<MusicDeckTrackList> {
     }
     final footer = widget.footer;
     if (twoColTablet) {
+      // 托管于 MusicDeckShell 的 NestedScrollView 内时，不挂载独立 controller，
+      // 交由 PrimaryScrollController 参与内外联动滚动，并用 NotificationListener 触发分页加载。
+      final scroll = CustomScrollView(
+        controller: hosted ? null : _scrollController,
+        primary: hosted ? null : false,
+        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.only(bottom: 108),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisExtent: 68,
+                crossAxisSpacing: 14,
+                mainAxisSpacing: 4,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) => _buildTrackRow(index),
+                childCount: widget.items.length,
+              ),
+            ),
+          ),
+          if (footer != null)
+            SliverToBoxAdapter(
+              child: SizedBox(height: 66, child: Center(child: footer)),
+            ),
+        ],
+      );
+      if (hosted) {
+        return NotificationListener<ScrollNotification>(
+          onNotification: _handleScrollNotification,
+          child: scroll,
+        );
+      }
       return Scrollbar(
         controller: _scrollController,
         interactive: true,
-        child: CustomScrollView(
-          controller: _scrollController,
-          primary: false,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.only(bottom: 108),
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisExtent: 68,
-                  crossAxisSpacing: 14,
-                  mainAxisSpacing: 4,
-                ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) => _buildTrackRow(index),
-                  childCount: widget.items.length,
-                ),
-              ),
-            ),
-            if (footer != null)
-              SliverToBoxAdapter(
-                child: SizedBox(height: 66, child: Center(child: footer)),
-              ),
-          ],
-        ),
+        child: scroll,
+      );
+    }
+    final list = ListView.builder(
+      controller: hosted ? null : _scrollController,
+      primary: hosted ? null : false,
+      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+      // 桌面态卡片已带 80px 播放条避让（_playerOverlayInset），
+      // 这里仅保留小余量；紧凑态播放条在布局流内，保留完整避让。
+      padding: EdgeInsets.only(bottom: hosted || size.width < 760 ? 108 : 24),
+      itemCount: widget.items.length + (footer == null ? 0 : 1),
+      itemExtent: 66,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemBuilder: (context, index) {
+        if (footer != null && index == widget.items.length) {
+          return SizedBox(height: 66, child: Center(child: footer));
+        }
+        return _buildTrackRow(index);
+      },
+    );
+    if (hosted) {
+      return NotificationListener<ScrollNotification>(
+        onNotification: _handleScrollNotification,
+        child: list,
       );
     }
     return Scrollbar(
       controller: _scrollController,
       interactive: true,
-      child: ListView.builder(
-        controller: _scrollController,
-        primary: false,
-        // 桌面态卡片已带 80px 播放条避让（_playerOverlayInset），
-        // 这里仅保留小余量；紧凑态播放条在布局流内，保留完整避让。
-        padding: EdgeInsets.only(bottom: hosted || size.width < 760 ? 108 : 24),
-        itemCount: widget.items.length + (footer == null ? 0 : 1),
-        itemExtent: 66,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        itemBuilder: (context, index) {
-          if (footer != null && index == widget.items.length) {
-            return SizedBox(height: 66, child: Center(child: footer));
-          }
-          return _buildTrackRow(index);
-        },
-      ),
+      child: list,
     );
   }
 

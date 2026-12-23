@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart'
     show
         GestureBinding,
+        HorizontalDragGestureRecognizer,
         PointerScrollEvent,
         PointerSignalEvent,
         VelocityTracker,
@@ -276,16 +277,21 @@ class _ReaderPageViewState extends State<ReaderPageView>
   int _localPageCount = 0;
   bool _probingNext = false;
 
-  // ── 交互层：点击 vs 拖动判断 ──
+  // ── 交互层：点击 vs 拖动 vs 长按选字判断 ──
   Offset? _pointerDownPosition;
+  DateTime? _pointerDownAt;
   bool _pointerMoved = false;
   bool _primaryPointerDown = false;
+  bool _selectionWasActiveOnPointerDown = false;
   PointerDeviceKind? _pointerKind;
 
   /// 甩动识别：Listener 不经过手势竞技场，速度必须自行采样，
   /// 否则松手时只能拿到硬编码零速度，快速轻扫无法翻页。
   VelocityTracker? _velocityTracker;
-  static const _tapMoveThreshold = 6.0;
+  static const _tapMoveThreshold = 10.0;
+
+  /// 超过该按住时长一律视为长按选字/批注手势，抬手绝不触发左右点击翻页或清选区。
+  static const _tapMaxDuration = Duration(milliseconds: 350);
 
   // ── 热区比例 ──
   static const _leftZoneRatio = 0.30;

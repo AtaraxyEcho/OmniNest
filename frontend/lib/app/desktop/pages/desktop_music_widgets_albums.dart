@@ -233,14 +233,18 @@ class _AlbumCard extends ConsumerWidget {
                     album.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: DesktopType.bodyStrong(tone.text),
+                    style: DesktopType.bodyStrong(
+                      tone.text,
+                    ).copyWith(shadows: tone.textShadows),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: DesktopType.caption(tone.text3),
+                    style: DesktopType.caption(
+                      tone.text3,
+                    ).copyWith(shadows: tone.textShadows),
                   ),
                 ],
               ),
@@ -335,102 +339,78 @@ class _UnifiedTrackEntry {
   bool get isFavorite => local?.favorite ?? true;
 }
 
-class _TracksView extends StatefulWidget {
-  const _TracksView({
-    required this.tracks,
-    required this.search,
-    required this.onPlay,
-    required this.currentId,
-    required this.playing,
-    this.onlineTracks = const <OnlineTrack>[],
-    this.onPlayOnline,
-    this.hasMoreOnline = false,
-    this.loadingMoreOnline = false,
-    this.onLoadMoreOnline,
-    this.showControls = true,
+/// 曲目页 Sliver 虚拟化构建：筛选/排序栏单盒 + `SliverFixedExtentList.builder(58)` O(1) 定高滚动，
+/// 即使单页选择 100 首也仅实例化视口可见行。
+List<Widget> _buildTracksViewSlivers({
+  required BuildContext context,
+  required List<MusicTrack> tracks,
+  required List<OnlineTrack> onlineTracks,
+  required TextEditingController search,
+  required bool favoritesOnly,
+  required _MusicTrackSort sort,
+  required int page,
+  required int pageSize,
+  required VoidCallback onSearchChanged,
+  required ValueChanged<bool> onFavoritesOnlyChanged,
+  required ValueChanged<_MusicTrackSort> onSortChanged,
+  required ValueChanged<int> onPageChanged,
+  required ValueChanged<int> onPageSizeChanged,
+  required VoidCallback onClearFilters,
+  required ValueChanged<MusicTrack> onPlay,
+  required ValueChanged<OnlineTrack>? onPlayOnline,
+  required bool hasMoreOnline,
+  required bool loadingMoreOnline,
+  required VoidCallback? onLoadMoreOnline,
+  required String? currentId,
+  required bool playing,
+}) {
+  final l10n = AppLocalizations.of(context);
+  final tone = DesktopCanvasTextTone.of(context);
+  final allEntries = <_UnifiedTrackEntry>[
+    for (final track in tracks) _UnifiedTrackEntry.local(track),
+    for (final track in onlineTracks) _UnifiedTrackEntry.online(track),
+  ];
+  final query = search.text.trim().toLowerCase();
+  final filtered =
+      allEntries.where((entry) {
+        if (favoritesOnly && !entry.isFavorite) {
+          return false;
+        }
+        if (query.isEmpty) {
+          return true;
+        }
+        return '${entry.title} ${entry.artist} ${entry.album}'
+            .toLowerCase()
+            .contains(query);
+      }).toList();
+  filtered.sort((a, b) {
+    return switch (sort) {
+      _MusicTrackSort.title => a.title.toLowerCase().compareTo(
+        b.title.toLowerCase(),
+      ),
+      _MusicTrackSort.artist => a.artist.toLowerCase().compareTo(
+        b.artist.toLowerCase(),
+      ),
+      _MusicTrackSort.album => a.album.toLowerCase().compareTo(
+        b.album.toLowerCase(),
+      ),
+      _MusicTrackSort.duration => a.durationSeconds.compareTo(
+        b.durationSeconds,
+      ),
+    };
   });
 
-  final List<MusicTrack> tracks;
-  final List<OnlineTrack> onlineTracks;
-  final TextEditingController search;
-  final ValueChanged<MusicTrack> onPlay;
-  final ValueChanged<OnlineTrack>? onPlayOnline;
-  final bool hasMoreOnline;
-  final bool loadingMoreOnline;
-  final VoidCallback? onLoadMoreOnline;
-  final String? currentId;
-  final bool playing;
-  final bool showControls;
+  final showSourceBadges = onlineTracks.isNotEmpty;
+  final totalPages = (filtered.length / pageSize).ceil().clamp(1, 1 << 30);
+  final clampedPage = page.clamp(0, totalPages - 1);
+  final start = clampedPage * pageSize;
+  final visible = filtered.skip(start).take(pageSize).toList(growable: false);
 
-  @override
-  State<_TracksView> createState() => _TracksViewState();
-}
-
-class _TracksViewState extends State<_TracksView> {
-  bool _favoritesOnly = false;
-  _MusicTrackSort _sort = _MusicTrackSort.title;
-  int _page = 0;
-  int _pageSize = 20;
-
-  List<_UnifiedTrackEntry> _allEntries() => [
-    for (final track in widget.tracks) _UnifiedTrackEntry.local(track),
-    for (final track in widget.onlineTracks) _UnifiedTrackEntry.online(track),
-  ];
-
-  List<_UnifiedTrackEntry> _filteredEntries() {
-    final query = widget.search.text.trim().toLowerCase();
-    final entries =
-        _allEntries().where((entry) {
-          if (widget.showControls && _favoritesOnly && !entry.isFavorite) {
-            return false;
-          }
-          if (!widget.showControls || query.isEmpty) {
-            return true;
-          }
-          return '${entry.title} ${entry.artist} ${entry.album}'
-              .toLowerCase()
-              .contains(query);
-        }).toList();
-    if (widget.showControls) {
-      entries.sort((a, b) {
-        return switch (_sort) {
-          _MusicTrackSort.title => a.title.toLowerCase().compareTo(
-            b.title.toLowerCase(),
-          ),
-          _MusicTrackSort.artist => a.artist.toLowerCase().compareTo(
-            b.artist.toLowerCase(),
-          ),
-          _MusicTrackSort.album => a.album.toLowerCase().compareTo(
-            b.album.toLowerCase(),
-          ),
-          _MusicTrackSort.duration => a.durationSeconds.compareTo(
-            b.durationSeconds,
-          ),
-        };
-      });
-    }
-    return entries;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
-    final allEntries = _allEntries();
-    final filtered = _filteredEntries();
-    final showSourceBadges = widget.onlineTracks.isNotEmpty;
-    final totalPages = (filtered.length / _pageSize).ceil().clamp(1, 1 << 30);
-    final page = _page.clamp(0, totalPages - 1);
-    final start = page * _pageSize;
-    final visible =
-        widget.showControls
-            ? filtered.skip(start).take(_pageSize).toList(growable: false)
-            : filtered;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.showControls)
+  return <Widget>[
+    SliverToBoxAdapter(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Padding(
             padding: const EdgeInsets.only(bottom: 14),
             child: SizedBox(
@@ -450,10 +430,8 @@ class _TracksViewState extends State<_TracksView> {
                         width: 300,
                         child: DesktopTextField(
                           key: const ValueKey<String>('desktop-music-search'),
-                          controller: widget.search,
-                          onChanged: (value) {
-                            setState(() => _page = 0);
-                          },
+                          controller: search,
+                          onChanged: (_) => onSearchChanged(),
                           hint: l10n.desktopMusicSearchHint,
                           prefixIcon: DesktopIcons.search,
                           height: 36,
@@ -462,27 +440,19 @@ class _TracksViewState extends State<_TracksView> {
                       DesktopChipButton(
                         soft: true,
                         label: l10n.desktopFilterAll,
-                        selected: !_favoritesOnly,
+                        selected: !favoritesOnly,
                         count: allEntries.length,
-                        onTap:
-                            () => setState(() {
-                              _favoritesOnly = false;
-                              _page = 0;
-                            }),
+                        onTap: () => onFavoritesOnlyChanged(false),
                       ),
                       DesktopChipButton(
                         soft: true,
                         label: l10n.desktopPinnedFavorites,
-                        selected: _favoritesOnly,
+                        selected: favoritesOnly,
                         count:
                             allEntries
                                 .where((entry) => entry.isFavorite)
                                 .length,
-                        onTap:
-                            () => setState(() {
-                              _favoritesOnly = true;
-                              _page = 0;
-                            }),
+                        onTap: () => onFavoritesOnlyChanged(true),
                       ),
                     ],
                   ),
@@ -491,11 +461,13 @@ class _TracksViewState extends State<_TracksView> {
                     children: [
                       Text(
                         l10n.desktopReaderSortLabel,
-                        style: DesktopType.caption(skin.text3),
+                        style: DesktopType.caption(
+                          tone.text3,
+                        ).copyWith(shadows: tone.textShadows),
                       ),
                       const SizedBox(width: 8),
                       DesktopSelect<_MusicTrackSort>(
-                        value: _sort,
+                        value: sort,
                         variant: DesktopSelectVariant.small,
                         width: 158,
                         height: 36,
@@ -517,11 +489,7 @@ class _TracksViewState extends State<_TracksView> {
                             label: l10n.musicFieldDuration,
                           ),
                         ],
-                        onChanged:
-                            (value) => setState(() {
-                              _sort = value;
-                              _page = 0;
-                            }),
+                        onChanged: onSortChanged,
                       ),
                     ],
                   ),
@@ -529,94 +497,91 @@ class _TracksViewState extends State<_TracksView> {
               ),
             ),
           ),
-        if (visible.isEmpty && !widget.showControls)
-          DesktopEmpty(
-            message: l10n.musicNoFavoritesYet,
-            icon: DesktopIcons.heart,
-            description: l10n.musicNoFavoritesHint,
-            large: true,
-          )
-        else ...[
           _TrackHead(),
-          if (visible.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 12),
-              child: Row(
-                children: [
-                  Text(
-                    l10n.desktopMusicNoTracks,
-                    style: DesktopType.dense(skin.text3),
-                  ),
-                  if (widget.search.text.isNotEmpty || _favoritesOnly) ...[
-                    const SizedBox(width: 12),
-                    DesktopButton(
-                      label: l10n.desktopReaderClearFilters,
-                      variant: DesktopButtonVariant.ghost,
-                      onPressed: () {
-                        widget.search.clear();
-                        setState(() {
-                          _favoritesOnly = false;
-                          _page = 0;
-                        });
-                      },
-                    ),
-                  ],
-                ],
-              ),
-            )
-          else
-            for (var i = 0; i < visible.length; i++)
-              if (visible[i].local case final local?)
-                _TrackRow(
-                  index: widget.showControls ? start + i : i,
-                  track: local,
-                  current:
-                      'local:${local.id}' == widget.currentId ||
-                      local.id == widget.currentId,
-                  playing: widget.playing,
-                  onPlay: widget.onPlay,
-                  sourceBadge:
-                      showSourceBadges ? l10n.musicDeckSourceLocal : null,
-                )
-              else if (visible[i].online case final online?)
-                _DesktopOnlineTrackRow(
-                  index: widget.showControls ? start + i : i,
-                  track: online,
-                  current: _onlineTrackKey(online) == widget.currentId,
-                  playing: widget.playing,
-                  onPlay: () => widget.onPlayOnline?.call(online),
-                  sourceBadge: _musicPlatformBadgeLabel(l10n, online.platform),
-                ),
-          const SizedBox(height: 8),
-          Divider(height: 1, color: skin.line),
         ],
-        if (widget.hasMoreOnline && widget.onLoadMoreOnline != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: Center(
-              child: DesktopButton(
-                label: l10n.desktopMusicLoadMore,
-                variant: DesktopButtonVariant.soft,
-                busy: widget.loadingMoreOnline,
-                onPressed:
-                    widget.loadingMoreOnline ? null : widget.onLoadMoreOnline,
+      ),
+    ),
+    if (visible.isEmpty)
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 12),
+          child: Row(
+            children: [
+              Text(
+                l10n.desktopMusicNoTracks,
+                style: DesktopType.dense(
+                  tone.text3,
+                ).copyWith(shadows: tone.textShadows),
+              ),
+              if (search.text.isNotEmpty || favoritesOnly) ...[
+                const SizedBox(width: 12),
+                DesktopButton(
+                  label: l10n.desktopReaderClearFilters,
+                  variant: DesktopButtonVariant.ghost,
+                  onPressed: onClearFilters,
+                ),
+              ],
+            ],
+          ),
+        ),
+      )
+    else
+      SliverFixedExtentList.builder(
+        itemExtent: 58.0,
+        itemCount: visible.length,
+        itemBuilder: (context, i) {
+          final entry = visible[i];
+          if (entry.local case final local?) {
+            return _TrackRow(
+              index: start + i,
+              track: local,
+              current:
+                  'local:${local.id}' == currentId || local.id == currentId,
+              playing: playing,
+              onPlay: onPlay,
+              sourceBadge: showSourceBadges ? l10n.musicDeckSourceLocal : null,
+            );
+          }
+          final online = entry.online!;
+          return _DesktopOnlineTrackRow(
+            index: start + i,
+            track: online,
+            current: _onlineTrackKey(online) == currentId,
+            playing: playing,
+            onPlay: () => onPlayOnline?.call(online),
+            sourceBadge: _musicPlatformBadgeLabel(l10n, online.platform),
+          );
+        },
+      ),
+    SliverToBoxAdapter(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 8),
+          Divider(height: 1, color: tone.hairline),
+          if (hasMoreOnline && onLoadMoreOnline != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Center(
+                child: DesktopButton(
+                  label: l10n.desktopMusicLoadMore,
+                  variant: DesktopButtonVariant.soft,
+                  busy: loadingMoreOnline,
+                  onPressed: loadingMoreOnline ? null : onLoadMoreOnline,
+                ),
               ),
             ),
-          ),
-        if (widget.showControls && filtered.isNotEmpty)
-          DesktopPager(
-            page: page,
-            totalItems: filtered.length,
-            onPageChanged: (value) => setState(() => _page = value),
-            pageSize: _pageSize,
-            pageSizeOptions: const [20, 50, 100],
-            onPageSizeChanged:
-                (value) => setState(() {
-                  _pageSize = value;
-                  _page = 0;
-                }),
-          ),
-      ],
-    );
-  }
+          if (filtered.isNotEmpty)
+            DesktopPager(
+              page: clampedPage,
+              totalItems: filtered.length,
+              onPageChanged: onPageChanged,
+              pageSize: pageSize,
+              pageSizeOptions: const [20, 50, 100],
+              onPageSizeChanged: onPageSizeChanged,
+            ),
+        ],
+      ),
+    ),
+  ];
 }

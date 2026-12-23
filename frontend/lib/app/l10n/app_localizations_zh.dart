@@ -6610,7 +6610,88 @@ class AppLocalizationsZh extends AppLocalizations {
   String get readerFontSans => '黑体';
 
   @override
+  String get readerFontBook => '书刊';
+
+  @override
+  String get readerFontKai => '楷体';
+
+  @override
+  String get readerFontMono => '等宽';
+
+  @override
   String get readerFontSystem => '跟随系统';
+
+  @override
+  String get readerTypographyPreview => '排版预览';
+
+  @override
+  String get readerTypographyPreviewSample => '清晨微光穿过窗格，纸页间留白舒展，字行排布从容而清晰。';
+
+  @override
+  String get readerTypographyReset => '恢复默认';
+
+  @override
+  String get readerComicDirection => '阅读方向';
+
+  @override
+  String get readerComicCanvasTheme => '画布外观';
+
+  @override
+  String get readerComicThemeAuto => '跟随应用';
+
+  @override
+  String get readerComicThemeLight => '浅色纸底';
+
+  @override
+  String get readerComicThemeDark => '深色影院';
+
+  @override
+  String get readerComicDirectionLtr => '左 → 右';
+
+  @override
+  String get readerComicDirectionRtl => '右 → 左 · 日漫';
+
+  @override
+  String get readerComicDualPage => '双页跨页显示';
+
+  @override
+  String get readerComicDualPageHint => '宽屏并排显示两页，跨页宽图自动独占整屏';
+
+  @override
+  String get readerComicImageFit => '图片适应';
+
+  @override
+  String get readerComicFitContain => '适应屏幕';
+
+  @override
+  String get readerComicFitWidth => '适应宽度';
+
+  @override
+  String get readerComicFitHeight => '适应高度';
+
+  @override
+  String get readerComicFitOriginal => '原图';
+
+  @override
+  String get readerComicZoom => '画面缩放';
+
+  @override
+  String get readerComicZoomReset => '复位';
+
+  @override
+  String get readerComicZoomPagedOnly => '仅翻页模式可用';
+
+  @override
+  String get readerComicRotatePage => '旋转页面';
+
+  @override
+  String get readerComicSwipeHint => '双击画面可缩放，放大后拖动平移，轻点边缘或左右滑动翻页。';
+
+  @override
+  String get readerComicBookHint => '双页仿真翻页，拖动页角或左右滑动即可翻页。';
+
+  @override
+  String get readerComicScrollHint => '上下连续浏览漫画，轻点画面中央呼出或隐藏控制栏。';
 
   @override
   String get readerTheme => '主题';

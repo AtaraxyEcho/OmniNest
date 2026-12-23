@@ -14,6 +14,7 @@ import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
 import 'package:omninest/core/widgets/font_scale_control.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/user_avatar_menu.dart';
 import 'package:omninest/core/widgets/workbench_top_bar.dart';
@@ -158,16 +159,29 @@ class ReaderPageScaffold extends ConsumerStatefulWidget {
     if (MobileShellScope.isHosted(context)) {
       final shellInsets = MobileShellScope.overlayInsetsOf(context);
       final mediaPad = MediaQuery.paddingOf(context);
-      final width = MediaQuery.sizeOf(context).width;
-      final sidePad = width >= 700 ? 28.0 : 20.0;
+      final size = MediaQuery.sizeOf(context);
+      final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
+      final double sidePad;
+      if (isTablet) {
+        // 对齐 _MobileTopBar：扣去左轨后居中 1120px 宽列，再叠加 clamp(28, 4vw, 44) 内边距。
+        final railW =
+            (ResponsiveBreakpoints.showsTabletRail(size.width) ? 100.0 : 96.0) +
+            mediaPad.left;
+        final paneWidth = (size.width - railW).clamp(0.0, double.infinity);
+        final colPad = (size.width * 0.04).clamp(28.0, 44.0);
+        sidePad =
+            ((paneWidth - 1120.0) / 2.0).clamp(0.0, double.infinity) + colPad;
+      } else {
+        sidePad = 20.0;
+      }
       final topPad =
           shellInsets.top > 0
               ? MobileContentTopFade.scrollTopPadding(context, isHome: false)
               : 8.0;
       return EdgeInsets.fromLTRB(
-        sidePad + mediaPad.left,
+        isTablet ? sidePad : sidePad + mediaPad.left,
         topPad,
-        sidePad + mediaPad.right,
+        isTablet ? sidePad + mediaPad.right : sidePad + mediaPad.right,
         shellInsets.bottom > 0 ? shellInsets.bottom + 24 : 24,
       );
     }

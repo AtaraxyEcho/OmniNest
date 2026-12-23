@@ -267,7 +267,7 @@ class _BackdropBaseLayer extends StatelessWidget {
       top: -35,
       right: -35,
       bottom: -35,
-      child: layered,
+      child: RepaintBoundary(child: layered),
     );
   }
 }
@@ -313,19 +313,20 @@ class _MobileAuroraLayerState extends ConsumerState<_MobileAuroraLayer>
       right: 0,
       bottom: -60,
       height: 420,
-      child: RepaintBoundary(
-        child: IgnorePointer(
-          child: ExcludeSemantics(
-            child: AnimatedBuilder(
-              animation: _drift ?? const AlwaysStoppedAnimation<double>(0),
-              builder: (context, child) {
-                final phase = (_drift?.value ?? 0) * math.pi * 2;
-                final drift =
-                    MotionToken.prefersReduced(context)
-                        ? Offset.zero
-                        : Offset(math.sin(phase) * 12, math.cos(phase) * 8);
-                return Transform.translate(offset: drift, child: child);
-              },
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          child: AnimatedBuilder(
+            animation: _drift ?? const AlwaysStoppedAnimation<double>(0),
+            builder: (context, child) {
+              final phase = (_drift?.value ?? 0) * math.pi * 2;
+              final drift =
+                  MotionToken.prefersReduced(context)
+                      ? Offset.zero
+                      : Offset(math.sin(phase) * 12, math.cos(phase) * 8);
+              return Transform.translate(offset: drift, child: child);
+            },
+            // RepaintBoundary 置于平移子层内部，使 45σ 模糊只光栅化一次、漂移时纯平移合成。
+            child: RepaintBoundary(
               child: Opacity(
                 opacity: widget.intensity.clamp(0.0, 1.0),
                 alwaysIncludeSemantics: true,

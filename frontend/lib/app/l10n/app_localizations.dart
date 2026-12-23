@@ -12523,11 +12523,173 @@ abstract class AppLocalizations {
   /// **'Sans'**
   String get readerFontSans;
 
+  /// No description provided for @readerFontBook.
+  ///
+  /// In en, this message translates to:
+  /// **'Editorial'**
+  String get readerFontBook;
+
+  /// No description provided for @readerFontKai.
+  ///
+  /// In en, this message translates to:
+  /// **'Kai'**
+  String get readerFontKai;
+
+  /// No description provided for @readerFontMono.
+  ///
+  /// In en, this message translates to:
+  /// **'Mono'**
+  String get readerFontMono;
+
   /// No description provided for @readerFontSystem.
   ///
   /// In en, this message translates to:
   /// **'System'**
   String get readerFontSystem;
+
+  /// No description provided for @readerTypographyPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get readerTypographyPreview;
+
+  /// No description provided for @readerTypographyPreviewSample.
+  ///
+  /// In en, this message translates to:
+  /// **'Morning light crosses the page, margins breathe easily, and every line reads calm and clear.'**
+  String get readerTypographyPreviewSample;
+
+  /// No description provided for @readerTypographyReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get readerTypographyReset;
+
+  /// No description provided for @readerComicDirection.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading direction'**
+  String get readerComicDirection;
+
+  /// No description provided for @readerComicCanvasTheme.
+  ///
+  /// In en, this message translates to:
+  /// **'Canvas theme'**
+  String get readerComicCanvasTheme;
+
+  /// No description provided for @readerComicThemeAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get readerComicThemeAuto;
+
+  /// No description provided for @readerComicThemeLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get readerComicThemeLight;
+
+  /// No description provided for @readerComicThemeDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get readerComicThemeDark;
+
+  /// No description provided for @readerComicDirectionLtr.
+  ///
+  /// In en, this message translates to:
+  /// **'L → R'**
+  String get readerComicDirectionLtr;
+
+  /// No description provided for @readerComicDirectionRtl.
+  ///
+  /// In en, this message translates to:
+  /// **'R → L · Manga'**
+  String get readerComicDirectionRtl;
+
+  /// No description provided for @readerComicDualPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Double-page spread'**
+  String get readerComicDualPage;
+
+  /// No description provided for @readerComicDualPageHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Display two pages side by side; wide spreads fill the screen'**
+  String get readerComicDualPageHint;
+
+  /// No description provided for @readerComicImageFit.
+  ///
+  /// In en, this message translates to:
+  /// **'Image fit'**
+  String get readerComicImageFit;
+
+  /// No description provided for @readerComicFitContain.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit screen'**
+  String get readerComicFitContain;
+
+  /// No description provided for @readerComicFitWidth.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit width'**
+  String get readerComicFitWidth;
+
+  /// No description provided for @readerComicFitHeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit height'**
+  String get readerComicFitHeight;
+
+  /// No description provided for @readerComicFitOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Original'**
+  String get readerComicFitOriginal;
+
+  /// No description provided for @readerComicZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom'**
+  String get readerComicZoom;
+
+  /// No description provided for @readerComicZoomReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get readerComicZoomReset;
+
+  /// No description provided for @readerComicZoomPagedOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Paged modes only'**
+  String get readerComicZoomPagedOnly;
+
+  /// No description provided for @readerComicRotatePage.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotate page'**
+  String get readerComicRotatePage;
+
+  /// No description provided for @readerComicSwipeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Double-tap to zoom, drag to pan, swipe or tap the edges to turn.'**
+  String get readerComicSwipeHint;
+
+  /// No description provided for @readerComicBookHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-page spread. Drag a page corner or swipe to turn.'**
+  String get readerComicBookHint;
+
+  /// No description provided for @readerComicScrollHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Scroll continuously through pages. Tap the center to toggle controls.'**
+  String get readerComicScrollHint;
 
   /// No description provided for @readerTheme.
   ///

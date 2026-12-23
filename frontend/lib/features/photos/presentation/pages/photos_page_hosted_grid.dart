@@ -193,6 +193,7 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
           color: env.accent,
           onRefresh: () => notifier.refresh(),
           child: CustomScrollView(
+            scrollCacheExtent: const ScrollCacheExtent.pixels(700),
             physics:
                 _dragSelecting
                     ? const NeverScrollableScrollPhysics()
@@ -335,42 +336,60 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
                               ? (size.width * 0.036).clamp(24.0, 56.0)
                               : 20.0,
                     ),
-                    sliver: SliverToBoxAdapter(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(gridRadius),
-                        child: GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          padding: EdgeInsets.zero,
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: widget.crossAxisCount,
-                                mainAxisSpacing: spacing,
-                                crossAxisSpacing: spacing,
-                              ),
-                          itemCount: dayGroups[i].items.length,
-                          itemBuilder: (context, index) {
-                            final photo = dayGroups[i].items[index];
-                            final selected = selectedIds.contains(photo.id);
-                            return _HostedSquarePhotoTile(
-                              key: _keyFor(photo.id),
-                              photo: photo,
-                              isSelectionMode: isSelectionMode,
-                              isSelected: selected,
-                              onTap: () {
-                                if (isSelectionMode) {
-                                  notifier.togglePhotoSelection(photo.id);
-                                  OmniHaptic.select();
-                                } else {
-                                  widget.onOpenPhoto(photo);
-                                }
-                              },
-                              onLongPressStart:
-                                  () => _startDragSelect(photo, selectedIds),
-                            );
-                          },
-                        ),
+                    sliver: SliverGrid(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: widget.crossAxisCount,
+                        mainAxisSpacing: spacing,
+                        crossAxisSpacing: spacing,
                       ),
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final dayItems = dayGroups[i].items;
+                        final photo = dayItems[index];
+                        final selected = selectedIds.contains(photo.id);
+                        final total = dayItems.length;
+                        final cols = widget.crossAxisCount;
+                        final lastRow = (total - 1) ~/ cols;
+                        final row = index ~/ cols;
+                        final col = index % cols;
+                        final isTopLeft = index == 0;
+                        final isTopRight =
+                            index == cols - 1 ||
+                            (total < cols && index == total - 1);
+                        final isBottomLeft = row == lastRow && col == 0;
+                        final isBottomRight = index == total - 1;
+                        final tile = _HostedSquarePhotoTile(
+                          key: _keyFor(photo.id),
+                          photo: photo,
+                          isSelectionMode: isSelectionMode,
+                          isSelected: selected,
+                          onTap: () {
+                            if (isSelectionMode) {
+                              notifier.togglePhotoSelection(photo.id);
+                              OmniHaptic.select();
+                            } else {
+                              widget.onOpenPhoto(photo);
+                            }
+                          },
+                          onLongPressStart:
+                              () => _startDragSelect(photo, selectedIds),
+                        );
+                        if (!isTopLeft &&
+                            !isTopRight &&
+                            !isBottomLeft &&
+                            !isBottomRight) {
+                          return tile;
+                        }
+                        final corner = Radius.circular(gridRadius);
+                        return ClipRRect(
+                          borderRadius: BorderRadius.only(
+                            topLeft: isTopLeft ? corner : Radius.zero,
+                            topRight: isTopRight ? corner : Radius.zero,
+                            bottomLeft: isBottomLeft ? corner : Radius.zero,
+                            bottomRight: isBottomRight ? corner : Radius.zero,
+                          ),
+                          child: tile,
+                        );
+                      }, childCount: dayGroups[i].items.length),
                     ),
                   ),
                 ],

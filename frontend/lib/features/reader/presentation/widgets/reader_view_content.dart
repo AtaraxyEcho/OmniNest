@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/features/reader/reader_debug_log.dart';
 import 'package:omninest/features/reader/domain/reader_highlight_palette.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
@@ -218,7 +219,9 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
   String _lastSelectionRawText = '';
   Offset? _pointerDownPosition;
   DateTime? _pointerDownAt;
+  PointerDeviceKind? _lastPointerKind;
   bool _pointerMoved = false;
+  bool _pointerMovedBeforeLongPress = false;
   bool _selectionWasActiveOnPointerDown = false;
   bool _suppressNextContentTap = false;
   OverlayEntry? _mouseSelectionOverlay;
@@ -545,7 +548,9 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
     }
     _pointerDownPosition = event.position;
     _pointerDownAt = DateTime.now();
+    _lastPointerKind = event.kind;
     _pointerMoved = false;
+    _pointerMovedBeforeLongPress = false;
     _selectionWasActiveOnPointerDown = _selectedText.isNotEmpty;
     _suppressNextContentTap = false;
   }
@@ -557,6 +562,13 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
     }
     if ((event.position - pointerDownPosition).distance > 12) {
       _pointerMoved = true;
+      // 在长按阈值（420ms）之前已经发生超过 12px 位移（左右翻页或上下滚动），
+      // 标记为滑动手势，阻止后续误触长按批注。
+      if (_pointerDownAt != null &&
+          DateTime.now().difference(_pointerDownAt!) <
+              const Duration(milliseconds: 420)) {
+        _pointerMovedBeforeLongPress = true;
+      }
     }
   }
 
@@ -635,6 +647,7 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
     _pointerDownPosition = null;
     _pointerDownAt = null;
     _pointerMoved = false;
+    _pointerMovedBeforeLongPress = false;
     _selectionWasActiveOnPointerDown = false;
   }
 }

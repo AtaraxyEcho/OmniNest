@@ -11,6 +11,7 @@ import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_tab_transition.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
@@ -98,6 +99,7 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
 
   Widget _overview(AppLocalizations l10n, DesktopSkin skin) {
     final item = widget.item;
+    final tone = DesktopCanvasTextTone.of(context);
     final genres = item.genres ?? const <String>[];
     final description = (item.description ?? '').trim();
     // 样例始终把描述限制在三行，展开状态只作用于这段描述，不能把
@@ -123,7 +125,9 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
                   canExpandDescription && !_showFullDescription
                       ? TextOverflow.ellipsis
                       : TextOverflow.visible,
-              style: DesktopType.detailProse(skin.text2),
+              style: DesktopType.detailProse(
+                tone.text2,
+              ).copyWith(shadows: tone.textShadows),
             ),
           ),
         ),
@@ -133,6 +137,8 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
                 _showFullDescription
                     ? l10n.desktopMoviesShowLess
                     : l10n.desktopMoviesReadMore,
+            color: tone.onDarkBackdrop ? tone.accent : null,
+            shadows: tone.textShadows,
             trailing: false,
             onPressed:
                 () => setState(
@@ -182,30 +188,32 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
         children: [
           Text(
             l10n.desktopBookDetails.toUpperCase(),
-            style: DesktopType.eyebrow(skin.isDark ? skin.text3 : skin.text2),
+            style: DesktopType.eyebrow(
+              tone.text3,
+            ).copyWith(shadows: tone.textShadows),
           ),
           const SizedBox(height: 12),
-          _specRow(skin, l10n.desktopBookFormat, item.itemType),
-          _specRow(skin, l10n.desktopBookContent, item.contentKind),
+          _specRow(tone, l10n.desktopBookFormat, item.itemType),
+          _specRow(tone, l10n.desktopBookContent, item.contentKind),
           _specRow(
-            skin,
+            tone,
             l10n.desktopBookPublisher,
             (item.publisher ?? '').trim().isEmpty ? '—' : item.publisher!,
           ),
           _specRow(
-            skin,
+            tone,
             l10n.desktopBookLanguage,
             (item.language ?? '').trim().isEmpty ? '—' : item.language!,
           ),
           _specRow(
-            skin,
+            tone,
             l10n.desktopBookParsing,
             (item.importStatus ?? '').trim().isEmpty
                 ? (item.parseErrorCode ?? l10n.desktopBookReadable)
                 : item.importStatus!,
           ),
           _specRow(
-            skin,
+            tone,
             l10n.desktopBookAdded,
             item.createdAt == null ? '—' : _shortDate(item.createdAt!),
           ),
@@ -235,7 +243,7 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
     );
   }
 
-  Widget _specRow(DesktopSkin skin, String label, String value) {
+  Widget _specRow(DesktopCanvasTextTone tone, String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -243,14 +251,21 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
         children: [
           SizedBox(
             width: 96,
-            child: Text(label, style: DesktopType.caption(skin.text3)),
+            child: Text(
+              label,
+              style: DesktopType.caption(
+                tone.text3,
+              ).copyWith(shadows: tone.textShadows),
+            ),
           ),
           Expanded(
             child: Text(
               value,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: DesktopType.dense(skin.text),
+              style: DesktopType.dense(
+                tone.text,
+              ).copyWith(shadows: tone.textShadows),
             ),
           ),
         ],
@@ -282,24 +297,27 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
     if (widget.chapters.isEmpty) {
       return _placeholder(l10n.desktopBookNoChapters);
     }
-    return Container(
-      decoration: BoxDecoration(
-        color: skin.panel,
-        borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
-        border: Border.all(color: skin.line),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (var i = 0; i < widget.chapters.length; i++)
-            _ChapterRow(
-              chapter: widget.chapters[i],
-              index: i,
-              current: widget.chapters[i].id == widget.progress?.chapterId,
-              first: i == 0,
-              onTap: () => widget.onOpenChapter(widget.chapters[i]),
-            ),
-        ],
+    return DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Container(
+        decoration: BoxDecoration(
+          color: skin.panel,
+          borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
+          border: Border.all(color: skin.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (var i = 0; i < widget.chapters.length; i++)
+              _ChapterRow(
+                chapter: widget.chapters[i],
+                index: i,
+                current: widget.chapters[i].id == widget.progress?.chapterId,
+                first: i == 0,
+                onTap: () => widget.onOpenChapter(widget.chapters[i]),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -581,40 +599,60 @@ class _NoteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: BoxDecoration(
-        color: skin.panel,
-        borderRadius: BorderRadius.circular(DesktopMetrics.radius),
-        border: Border(left: BorderSide(color: color, width: 3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              if (bookmark) ...[
-                Icon(DesktopIcons.bookmark, size: 14, color: color),
-                const SizedBox(width: 6),
-              ],
-              Expanded(
-                child: Text(
-                  quote,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: DesktopType.body(skin.text),
-                ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: DesktopSurfaceContext(
+        onCardSurface: true,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(DesktopMetrics.radius),
+          child: ColoredBox(
+            color: skin.panel,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(width: 3, child: ColoredBox(color: color)),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(13, 12, 16, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              if (bookmark) ...[
+                                Icon(
+                                  DesktopIcons.bookmark,
+                                  size: 14,
+                                  color: color,
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              Expanded(
+                                child: Text(
+                                  quote,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: DesktopType.body(skin.text),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (note.trim().isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(note, style: DesktopType.dense(skin.text2)),
+                          ],
+                          const SizedBox(height: 6),
+                          Text(meta, style: DesktopType.caption(skin.text3)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-          if (note.trim().isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(note, style: DesktopType.dense(skin.text2)),
-          ],
-          const SizedBox(height: 6),
-          Text(meta, style: DesktopType.caption(skin.text3)),
-        ],
+        ),
       ),
     );
   }

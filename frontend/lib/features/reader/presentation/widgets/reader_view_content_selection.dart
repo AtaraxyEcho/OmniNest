@@ -21,8 +21,35 @@ extension _ReaderViewContentSelection on _ReaderViewContentState {
   }
 
   void _handleSelectionChanged(SelectedContent? selection) {
-    _lastSelectionRawText = selection?.plainText ?? '';
-    final selectedText = _lastSelectionRawText.trim();
+    final rawText = selection?.plainText ?? '';
+    final selectedText = rawText.trim();
+    // 移动端触控防误触守卫：批注/选字只允许由“单点静止长按（>= 420ms 且位移 <= 12px）”触发。
+    // 快速连点翻页触发的双击选词、或按住未满阈值即左右/上下滑动触发的误选一律立即撤回。
+    if (selectedText.isNotEmpty &&
+        !_selectionWasActiveOnPointerDown &&
+        _selectedText.isEmpty &&
+        _lastPointerKind == PointerDeviceKind.touch) {
+      final heldMs =
+          _pointerDownAt == null
+              ? 0
+              : DateTime.now().difference(_pointerDownAt!).inMilliseconds;
+      final isStationaryLongPress =
+          heldMs >= 420 && !_pointerMovedBeforeLongPress;
+      if (!isStationaryLongPress) {
+        _lastSelectionRawText = '';
+        _updateSelectionText('');
+        widget.onSelectionActive?.call(false);
+        scheduleMicrotask(() {
+          if (!mounted) return;
+          final region = _selectionAreaKey.currentState?.selectableRegion;
+          region?.hideToolbar();
+          region?.clearSelection();
+        });
+        return;
+      }
+      OmniHaptic.success();
+    }
+    _lastSelectionRawText = rawText;
     // 桌面端第一次点击会由 SelectableRegion 自己发出"选中已清空"的空事件。
     // 只接受非空事件会让 _selectedText 长期停在旧值，之后每一次单击都被
     // 当成"仅清除选中"消费掉，控制栏再也弹不出来。

@@ -61,8 +61,8 @@ class _MobileCoverPage extends StatelessWidget {
                         math.max(120.0, constraints.maxHeight - 28.0),
                       )
                       : math.min(
-                        360.0,
-                        math.max(200.0, constraints.maxHeight - 120.0),
+                        440.0,
+                        math.max(220.0, constraints.maxHeight - 96.0),
                       ))
                   .toDouble();
           return Center(
@@ -260,15 +260,13 @@ class _MobileLyricsPage extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final viewport = MediaQuery.sizeOf(context);
-        final wide =
-            constraints.maxWidth > constraints.maxHeight &&
-            ResponsiveBreakpoints.isTabletViewport(viewport);
-        // 严格对齐原型 `.np-lyr`：横屏或平板上歌词页仍是独立单列页（限宽 720px 居中），
-        // 不把封面并排塞进歌词页，封面页与歌词页始终保持左右滑动切换的两页结构。
-        if (wide) {
+        final isTablet = ResponsiveBreakpoints.isTabletViewport(viewport);
+        final landscape = constraints.maxWidth > constraints.maxHeight;
+        // 严格对齐原型 nowplaying.css:115-124 `.np-lyr`：平板竖屏限宽 640px、横屏限宽 720px 居中。
+        if (isTablet) {
           return Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
+              constraints: BoxConstraints(maxWidth: landscape ? 720 : 640),
               child: _buildNarrow(context),
             ),
           );

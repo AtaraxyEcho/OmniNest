@@ -26,6 +26,7 @@ import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/utils/route_exit.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_source_badge.dart';
 import 'package:omninest/features/video/presentation/widgets/subtitle_file_decoder.dart';
@@ -228,7 +229,11 @@ class _DesktopMovieDetailPageState
             const SizedBox(height: 40),
             Text(
               l10n.desktopMoviesMoreLikeThis,
-              style: DesktopType.sectionTitle(skin.text),
+              style: DesktopType.sectionTitle(
+                DesktopCanvasTextTone.of(context).text,
+              ).copyWith(
+                shadows: DesktopCanvasTextTone.of(context).textShadows,
+              ),
             ),
             const SizedBox(height: 18),
             _RelatedRail(items: related),
@@ -478,63 +483,97 @@ class _MetaStrip extends StatelessWidget {
       ),
     ];
     final radius = BorderRadius.circular(16);
+    final narrow = MediaQuery.sizeOf(context).width <= 1180;
+    Widget buildCell(
+      int i, {
+      required bool leftBorder,
+      required bool topBorder,
+    }) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        decoration: BoxDecoration(
+          border: Border(
+            left: leftBorder ? BorderSide(color: skin.line) : BorderSide.none,
+            top: topBorder ? BorderSide(color: skin.line) : BorderSide.none,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              cells[i].$1.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DesktopType.eyebrow(skin.text3),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              cells[i].$2,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DesktopType.sectionTitle(
+                skin.text,
+              ).copyWith(letterSpacing: -24 * 0.01),
+            ),
+            if (cells[i].$3.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                cells[i].$3,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: DesktopType.caption(skin.text3),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
     return DesktopGlassSurface(
       borderRadius: radius,
-      child: Container(
-        decoration: BoxDecoration(
-          color: skin.panel,
-          borderRadius: radius,
-          border: Border.all(color: skin.line),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Row(
-          children: [
-            for (var i = 0; i < cells.length; i++)
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 14,
-                  ),
-                  decoration: BoxDecoration(
-                    border:
-                        i == 0
-                            ? null
-                            : Border(left: BorderSide(color: skin.line)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
+      child: DesktopSurfaceContext(
+        onCardSurface: true,
+        child: Container(
+          decoration: BoxDecoration(
+            color: skin.panel,
+            borderRadius: radius,
+            border: Border.all(color: skin.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child:
+              narrow
+                  // 对齐原型 more.css:136：<=1180px 视口折为 3 列并保留第二行顶边分割线。
+                  ? LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cellWidth = constraints.maxWidth / 3;
+                      return Wrap(
+                        children: [
+                          for (var i = 0; i < cells.length; i++)
+                            SizedBox(
+                              width: cellWidth,
+                              child: buildCell(
+                                i,
+                                leftBorder: i % 3 != 0,
+                                topBorder: i >= 3,
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  )
+                  : Row(
                     children: [
-                      Text(
-                        cells[i].$1.toUpperCase(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DesktopType.eyebrow(skin.text3),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        cells[i].$2,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DesktopType.sectionTitle(
-                          skin.text,
-                        ).copyWith(letterSpacing: -24 * 0.01),
-                      ),
-                      if (cells[i].$3.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          cells[i].$3,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DesktopType.caption(skin.text3),
+                      for (var i = 0; i < cells.length; i++)
+                        Expanded(
+                          child: buildCell(
+                            i,
+                            leftBorder: i > 0,
+                            topBorder: false,
+                          ),
                         ),
-                      ],
                     ],
                   ),
-                ),
-              ),
-          ],
         ),
       ),
     );

@@ -293,23 +293,26 @@ class _Head extends StatelessWidget {
       actionsRightAlignedWhenWrapped: true,
       actions: [
         importAction,
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DesktopSeg<DesktopMoviesTab>(
-            options: desktopMoviesSegTabs,
-            value: tab,
-            labelOf:
-                (value) => switch (value) {
-                  DesktopMoviesTab.forYou => l10n.desktopForYou,
-                  DesktopMoviesTab.movies => l10n.videoSectionFilms,
-                  DesktopMoviesTab.series => l10n.videoSectionSeries,
-                  DesktopMoviesTab.anime => l10n.videoSectionAnime,
-                  DesktopMoviesTab.favorites => l10n.photosTabFavorites,
-                  DesktopMoviesTab.watchlist => l10n.desktopWatchlist,
-                  DesktopMoviesTab.history => l10n.desktopHistory,
-                  DesktopMoviesTab.continueWatching => l10n.desktopForYou,
-                },
-            onChanged: onChanged,
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DesktopSeg<DesktopMoviesTab>(
+              options: desktopMoviesSegTabs,
+              value: tab,
+              labelOf:
+                  (value) => switch (value) {
+                    DesktopMoviesTab.forYou => l10n.desktopForYou,
+                    DesktopMoviesTab.movies => l10n.videoSectionFilms,
+                    DesktopMoviesTab.series => l10n.videoSectionSeries,
+                    DesktopMoviesTab.anime => l10n.videoSectionAnime,
+                    DesktopMoviesTab.favorites => l10n.photosTabFavorites,
+                    DesktopMoviesTab.watchlist => l10n.desktopWatchlist,
+                    DesktopMoviesTab.history => l10n.desktopHistory,
+                    DesktopMoviesTab.continueWatching => l10n.desktopForYou,
+                  },
+              onChanged: onChanged,
+            ),
           ),
         ),
       ],

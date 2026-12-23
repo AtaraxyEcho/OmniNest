@@ -78,6 +78,7 @@ class _FileMobileHomeState extends ConsumerState<_FileMobileHome> {
           MobileContentTopFade(
             enabled: shellInsets.top > 0,
             child: CustomScrollView(
+              scrollCacheExtent: const ScrollCacheExtent.pixels(700),
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
               ),
@@ -85,12 +86,29 @@ class _FileMobileHomeState extends ConsumerState<_FileMobileHome> {
                 SliverPadding(
                   padding: () {
                     final size = MediaQuery.sizeOf(context);
+                    final mediaPad = MediaQuery.paddingOf(context);
                     final isTablet = ResponsiveBreakpoints.isTabletViewport(
                       size,
                     );
-                    final centered = (size.width - 1120.0) / 2.0;
+                    // 与 _MobileTopBar 共用同一套扣轨后 1120 宽居中与 clamp(28, 4vw, 44) 内边距。
+                    final railW =
+                        (ResponsiveBreakpoints.showsTabletRail(size.width)
+                            ? 100.0
+                            : 96.0) +
+                        mediaPad.left;
+                    final paneWidth = (size.width - railW).clamp(
+                      0.0,
+                      double.infinity,
+                    );
+                    final colPad = (size.width * 0.04).clamp(28.0, 44.0);
                     final hPad =
-                        isTablet ? (centered > 34.0 ? centered : 34.0) : 20.0;
+                        isTablet
+                            ? ((paneWidth - 1120.0) / 2.0).clamp(
+                                  0.0,
+                                  double.infinity,
+                                ) +
+                                colPad
+                            : 20.0;
                     final topPad =
                         shellInsets.top > 0
                             ? MobileContentTopFade.scrollTopPadding(
@@ -900,63 +918,60 @@ class _HomeInlineList {
               env,
               solidSurface: solid,
             );
+            // 平板文件双列卡片位于虚拟化滚动网格内，移除逐项 BackdropFilter 以避免一屏 16+ 次离屏模糊回读。
             return ClipRRect(
               borderRadius: BorderRadius.circular(20),
-              child: MobileEnvBlur(
-                sigma: 14,
-                child: DecoratedBox(
-                  decoration:
-                      crystal && !selected
-                          ? bv.l1CardDecoration(
-                            env,
-                            solidSurface: solid,
-                            borderRadius: BorderRadius.circular(20),
-                          )
-                          : BoxDecoration(
+              child: DecoratedBox(
+                decoration:
+                    crystal && !selected
+                        ? bv.l1CardDecoration(
+                          env,
+                          solidSurface: solid,
+                          borderRadius: BorderRadius.circular(20),
+                        )
+                        : BoxDecoration(
+                          color:
+                              selected
+                                  ? (crystal
+                                      ? MobileSurfaceTokens.crystalGlassFill
+                                      : env.line12)
+                                  : env.surfaceGlass,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
                             color:
                                 selected
                                     ? (crystal
-                                        ? MobileSurfaceTokens.crystalGlassFill
-                                        : env.line12)
-                                    : env.surfaceGlass,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color:
-                                  selected
-                                      ? (crystal
-                                          ? MobileSurfaceTokens
-                                              .crystalGlassBorder
-                                          : env.line15)
-                                      : env.line09,
-                              width: selected ? 1.5 : 1,
-                            ),
+                                        ? MobileSurfaceTokens.crystalGlassBorder
+                                        : env.line15)
+                                    : env.line09,
+                            width: selected ? 1.5 : 1,
                           ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: FileEnvRow(
-                      file: file,
-                      selected: selected,
-                      favorite: state.favoriteIdSet.contains(file.id),
-                      showBottomBorder: false,
-                      showSelectionFill: false,
-                      onLongPress:
-                          !state.isBusy
-                              ? () => controller.toggleSelection(file.id)
-                              : null,
-                      onMore:
-                          (!state.isBusy && !state.hasSelection)
-                              ? () => unawaited(
-                                _showMobileFileActions(
-                                  context,
-                                  ref: ref,
-                                  file: file,
-                                  controller: controller,
-                                  state: state,
-                                ),
-                              )
-                              : null,
-                      onTap: () => _activate(context, file),
-                    ),
+                        ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: FileEnvRow(
+                    file: file,
+                    selected: selected,
+                    favorite: state.favoriteIdSet.contains(file.id),
+                    showBottomBorder: false,
+                    showSelectionFill: false,
+                    onLongPress:
+                        !state.isBusy
+                            ? () => controller.toggleSelection(file.id)
+                            : null,
+                    onMore:
+                        (!state.isBusy && !state.hasSelection)
+                            ? () => unawaited(
+                              _showMobileFileActions(
+                                context,
+                                ref: ref,
+                                file: file,
+                                controller: controller,
+                                state: state,
+                              ),
+                            )
+                            : null,
+                    onTap: () => _activate(context, file),
                   ),
                 ),
               ),

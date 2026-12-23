@@ -18,7 +18,7 @@ class _OverviewState extends State<_Overview> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final scraped = !_notScraped(item);
     final synopsis =
         item.overview?.trim().isNotEmpty == true
@@ -33,14 +33,18 @@ class _OverviewState extends State<_Overview> {
       children: [
         Text(
           l10n.videoOverviewLabel.toUpperCase(),
-          style: DesktopType.eyebrow(skin.text3),
+          style: DesktopType.eyebrow(
+            tone.text3,
+          ).copyWith(shadows: tone.textShadows),
         ),
         const SizedBox(height: 8),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final style = DesktopType.detailProse(skin.text2);
+              final style = DesktopType.detailProse(
+                tone.text2,
+              ).copyWith(shadows: tone.textShadows);
               final painter = TextPainter(
                 text: TextSpan(text: synopsis, style: style),
                 maxLines: 3,
@@ -73,13 +77,15 @@ class _OverviewState extends State<_Overview> {
                           padding: const EdgeInsets.symmetric(vertical: 5),
                           minimumSize: Size.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          foregroundColor: skin.accent,
+                          foregroundColor: tone.accent,
                         ),
                         child: Text(
                           _expanded
                               ? l10n.desktopMoviesShowLess
                               : l10n.desktopMoviesReadMore,
-                          style: DesktopType.button(skin.accent),
+                          style: DesktopType.button(
+                            tone.accent,
+                          ).copyWith(shadows: tone.textShadows),
                         ),
                       ),
                     ),
@@ -92,7 +98,9 @@ class _OverviewState extends State<_Overview> {
         const SizedBox(height: 10),
         Text(
           l10n.desktopMoviesCastCrew.toUpperCase(),
-          style: DesktopType.eyebrow(skin.text3),
+          style: DesktopType.eyebrow(
+            tone.text3,
+          ).copyWith(shadows: tone.textShadows),
         ),
         const SizedBox(height: 10),
         _CastAndCrew(item: item),
@@ -162,11 +170,14 @@ class _CastAndCrew extends StatelessWidget {
         (writer.name, l10n.desktopMoviesWriter, true, writer.profilePath),
     ];
     if (cards.isEmpty) {
+      final tone = DesktopCanvasTextTone.of(context);
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Text(
           l10n.desktopMoviesNoCastCrew,
-          style: DesktopType.caption(DesktopSkin.of(context).text3),
+          style: DesktopType.caption(
+            tone.text3,
+          ).copyWith(shadows: tone.textShadows),
         ),
       );
     }
@@ -208,12 +219,12 @@ class _CastCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: skin.raise,
-        border: Border.all(color: skin.line),
+        color: tone.hoverFill.withValues(alpha: 0.65),
+        border: Border.all(color: tone.hairline),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -232,13 +243,13 @@ class _CastCard extends StatelessWidget {
                     shape: BoxShape.circle,
                     color:
                         card.$3
-                            ? skin.raise2
-                            : skin.accent.withValues(alpha: 0.16),
+                            ? tone.hoverFill
+                            : tone.accent.withValues(alpha: 0.18),
                   ),
                   child: Text(
                     _initials(card.$1),
                     style: DesktopType.caption(
-                      card.$3 ? skin.text2 : skin.accent,
+                      card.$3 ? tone.text2 : tone.accent,
                     ),
                   ),
                 ),
@@ -258,13 +269,17 @@ class _CastCard extends StatelessWidget {
                   card.$1,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: DesktopType.rowTitle(skin.text),
+                  style: DesktopType.rowTitle(
+                    tone.text,
+                  ).copyWith(shadows: tone.textShadows),
                 ),
                 Text(
                   card.$2,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: DesktopType.caption(skin.text3),
+                  style: DesktopType.caption(
+                    tone.text3,
+                  ).copyWith(shadows: tone.textShadows),
                 ),
               ],
             ),
@@ -328,6 +343,7 @@ class _MovieFilesTab extends ConsumerWidget {
             ],
           ),
       data: (result) {
+        final tone = DesktopCanvasTextTone.of(context);
         if (result.files.isEmpty) {
           return DesktopEmpty(
             icon: DesktopIcons.folder,
@@ -346,7 +362,9 @@ class _MovieFilesTab extends ConsumerWidget {
                   children: [
                     Text(
                       l10n.videoInfoStorageSource,
-                      style: DesktopType.caption(skin.text3),
+                      style: DesktopType.caption(
+                        tone.text3,
+                      ).copyWith(shadows: tone.textShadows),
                     ),
                     const SizedBox(width: 8),
                     MovieSourceBadge(storageSourceKind: item.storageSourceKind),
@@ -359,7 +377,7 @@ class _MovieFilesTab extends ConsumerWidget {
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: skin.line)),
+                  border: Border(top: BorderSide(color: tone.hairline)),
                 ),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
@@ -401,7 +419,9 @@ class _MovieFilesTab extends ConsumerWidget {
                           : result.transcodingEnabled
                           ? l10n.desktopMoviesTranscodingEnabledDescription
                           : l10n.desktopMoviesTranscodingDisabledDescription,
-                      style: DesktopType.caption(skin.text3),
+                      style: DesktopType.caption(
+                        tone.text3,
+                      ).copyWith(shadows: tone.textShadows),
                     );
                     if (constraints.maxWidth < 560) {
                       return Column(
@@ -409,7 +429,9 @@ class _MovieFilesTab extends ConsumerWidget {
                         children: [
                           Text(
                             actionTitle,
-                            style: DesktopType.rowTitle(skin.text),
+                            style: DesktopType.rowTitle(
+                              tone.text,
+                            ).copyWith(shadows: tone.textShadows),
                           ),
                           const SizedBox(height: 4),
                           description,
@@ -426,7 +448,9 @@ class _MovieFilesTab extends ConsumerWidget {
                             children: [
                               Text(
                                 actionTitle,
-                                style: DesktopType.rowTitle(skin.text),
+                                style: DesktopType.rowTitle(
+                                  tone.text,
+                                ).copyWith(shadows: tone.textShadows),
                               ),
                               const SizedBox(height: 4),
                               description,
@@ -457,7 +481,7 @@ class _MovieFileRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final resolution =
         file.resolutionWidth != null && file.resolutionHeight != null
             ? '${file.resolutionWidth}×${file.resolutionHeight}'
@@ -480,7 +504,9 @@ class _MovieFileRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 4),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: skin.line, width: first ? 0 : 1)),
+        border: Border(
+          top: BorderSide(color: tone.hairline, width: first ? 0 : 1),
+        ),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -488,17 +514,23 @@ class _MovieFileRow extends StatelessWidget {
             file.fileName,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: DesktopType.rowTitle(skin.text),
+            style: DesktopType.rowTitle(
+              tone.text,
+            ).copyWith(shadows: tone.textShadows),
           );
           final detail = Text(
             details,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: DesktopType.caption(skin.text3),
+            style: DesktopType.caption(
+              tone.text3,
+            ).copyWith(shadows: tone.textShadows),
           );
           final size = Text(
             formatFileSize(file.sizeBytes),
-            style: DesktopType.dense(skin.text2),
+            style: DesktopType.dense(
+              tone.text2,
+            ).copyWith(shadows: tone.textShadows),
           );
           if (constraints.maxWidth < 560) {
             return Column(
@@ -524,7 +556,7 @@ class _MovieFileRow extends StatelessWidget {
               size,
               if (file.primary) ...[
                 const SizedBox(width: 12),
-                DesktopChip(l10n.desktopMoviesPrimaryFile, tone: skin.accent),
+                DesktopChip(l10n.desktopMoviesPrimaryFile, tone: tone.accent),
               ],
             ],
           );
@@ -557,6 +589,7 @@ class _RelatedRail extends StatelessWidget {
                 .toInt();
         final cardWidth =
             (constraints.maxWidth - gap * (columns - 1)) / columns;
+        final tone = DesktopCanvasTextTone.of(context);
         return Wrap(
           spacing: gap,
           runSpacing: gap,
@@ -573,6 +606,7 @@ class _RelatedRail extends StatelessWidget {
                         aspectRatio: 2 / 3,
                         child: DesktopImage(
                           url: item.posterUrl,
+                          cacheWidth: 480,
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
@@ -581,9 +615,10 @@ class _RelatedRail extends StatelessWidget {
                         item.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: DesktopType.bodyStrong(
-                          DesktopSkin.of(context).text,
-                        ).copyWith(fontSize: DesktopType.sizeBodyPlus),
+                        style: DesktopType.bodyStrong(tone.text).copyWith(
+                          fontSize: DesktopType.sizeBodyPlus,
+                          shadows: tone.textShadows,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -598,8 +633,8 @@ class _RelatedRail extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: DesktopType.caption(
-                          DesktopSkin.of(context).text3,
-                        ),
+                          tone.text3,
+                        ).copyWith(shadows: tone.textShadows),
                       ),
                     ],
                   ),
@@ -620,7 +655,7 @@ class _SpecCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final resolution =
         item.resolutionWidth != null && item.resolutionHeight != null
             ? '${item.resolutionWidth}×${item.resolutionHeight}'
@@ -662,7 +697,9 @@ class _SpecCard extends ConsumerWidget {
       children: [
         Text(
           l10n.desktopBookDetails.toUpperCase(),
-          style: DesktopType.eyebrow(skin.text3),
+          style: DesktopType.eyebrow(
+            tone.text3,
+          ).copyWith(shadows: tone.textShadows),
         ),
         const SizedBox(height: 16),
         for (final row in rows)
@@ -673,7 +710,12 @@ class _SpecCard extends ConsumerWidget {
               children: [
                 SizedBox(
                   width: 140,
-                  child: Text(row.$1, style: DesktopType.dense(skin.text3)),
+                  child: Text(
+                    row.$1,
+                    style: DesktopType.dense(
+                      tone.text3,
+                    ).copyWith(shadows: tone.textShadows),
+                  ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -681,7 +723,9 @@ class _SpecCard extends ConsumerWidget {
                     row.$2,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: DesktopType.dense(skin.text),
+                    style: DesktopType.dense(
+                      tone.text,
+                    ).copyWith(shadows: tone.textShadows),
                   ),
                 ),
               ],

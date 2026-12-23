@@ -264,7 +264,7 @@ class _OmniAccountSheet extends ConsumerWidget {
             : const BorderRadius.vertical(top: Radius.circular(28));
     return Align(
       alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
-      heightFactor: isTablet ? null : 1.0,
+      heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: maxHeight,
@@ -300,10 +300,10 @@ class _OmniAccountSheet extends ConsumerWidget {
                 bottom: !isTablet,
                 child: SingleChildScrollView(
                   padding: EdgeInsets.fromLTRB(
-                    16,
-                    isTablet ? 18 : 10,
-                    16,
-                    isTablet ? 18 : 14,
+                    isTablet ? 26 : 16,
+                    isTablet ? 22 : 10,
+                    isTablet ? 26 : 16,
+                    isTablet ? 24 : 14,
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,

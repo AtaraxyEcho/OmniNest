@@ -27,13 +27,16 @@ class DesktopEyebrow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final onCard = DesktopSurfaceContext.isOnCardSurface(context);
+    final defaultColor =
+        onCard
+            ? (skin.isDark ? skin.text3 : skin.text2)
+            : DesktopCanvasTextTone.of(context).text3;
     return Padding(
       padding: padding ?? EdgeInsets.zero,
       child: Text(
         text.toUpperCase(),
-        style: DesktopType.eyebrow(
-          color ?? (skin.isDark ? skin.text3 : skin.text2),
-        ),
+        style: DesktopType.eyebrow(color ?? defaultColor),
       ),
     );
   }
@@ -300,27 +303,32 @@ class _DesktopSliverPageState extends State<DesktopSliverPage> {
               );
               // 桌面端由 OmniNestScrollBehavior 统一挂载单一 Scrollbar，
               // 避免嵌套双 Scrollbar 争抢点击与拖拽导致滚动条乱跳。
-              return CustomScrollView(
-                key: widget.scrollStorageKey,
-                controller: effectiveController,
-                primary: false,
-                slivers: [
-                  if (resolvedTopPadding > 0)
-                    SliverToBoxAdapter(
-                      child: SizedBox(height: resolvedTopPadding),
-                    ),
-                  for (final sliver in widget.slivers)
-                    sliver is DesktopStickySliver
-                        ? sliver
-                        : SliverPadding(
-                          padding: EdgeInsets.symmetric(horizontal: sideInset),
-                          sliver: sliver,
-                        ),
-                  if (resolvedBottomPadding > 0)
-                    SliverToBoxAdapter(
-                      child: SizedBox(height: resolvedBottomPadding),
-                    ),
-                ],
+              return RepaintBoundary(
+                child: CustomScrollView(
+                  key: widget.scrollStorageKey,
+                  controller: effectiveController,
+                  primary: false,
+                  scrollCacheExtent: const ScrollCacheExtent.pixels(700),
+                  slivers: [
+                    if (resolvedTopPadding > 0)
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: resolvedTopPadding),
+                      ),
+                    for (final sliver in widget.slivers)
+                      sliver is DesktopStickySliver
+                          ? sliver
+                          : SliverPadding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: sideInset,
+                            ),
+                            sliver: sliver,
+                          ),
+                    if (resolvedBottomPadding > 0)
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: resolvedBottomPadding),
+                      ),
+                  ],
+                ),
               );
             },
           ),
@@ -526,15 +534,41 @@ class _DesktopStickySliverDelegate extends SliverPersistentHeaderDelegate {
                             if (solidSurface) {
                               return barBox;
                             }
-                            return ClipRect(
-                              child: BackdropFilter.grouped(
-                                filterConfig: ImageFilterConfig(
-                                  desktopGlassFilter(
-                                    blur: 26 * t,
-                                    saturation: 1.0 + 0.4 * t,
-                                  ),
+                            // 吸顶条横跨滚动视口上方：改用恒定单 Pass blur(22) + Opacity 淡入，
+                            // 避免逐帧重建 ImageFilter.compose(blur+colorMatrix) 造成每帧双倍离屏模糊开销。
+                            final fullBarBox = DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: skin.bg.withValues(
+                                  alpha: skin.isDark ? 0.42 : 0.72,
                                 ),
-                                child: barBox,
+                                border: Border(
+                                  bottom: BorderSide(color: skin.line),
+                                ),
+                                boxShadow:
+                                    skin.isDark
+                                        ? [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.55,
+                                            ),
+                                            blurRadius: 20,
+                                            spreadRadius: -16,
+                                            offset: const Offset(0, 10),
+                                          ),
+                                        ]
+                                        : null,
+                              ),
+                            );
+                            return Opacity(
+                              opacity: t,
+                              alwaysIncludeSemantics: true,
+                              child: ClipRect(
+                                child: BackdropFilter.grouped(
+                                  filterConfig: ImageFilterConfig(
+                                    desktopGlassFilter(blur: 22),
+                                  ),
+                                  child: fullBarBox,
+                                ),
                               ),
                             );
                           },
@@ -548,9 +582,13 @@ class _DesktopStickySliverDelegate extends SliverPersistentHeaderDelegate {
                     alignment: Alignment.topLeft,
                     child: SingleChildScrollView(
                       physics: const NeverScrollableScrollPhysics(),
-                      child: _DesktopStickyStuckScope(
-                        onLightBar: stuck && !skin.isDark,
-                        child: content,
+                      child: DesktopSurfaceContext(
+                        // 吸顶条在浅/深主题各自铺设对应明暗磨砂底，内部控件锁定主题自身前景极性。
+                        onCardSurface: stuck,
+                        child: _DesktopStickyStuckScope(
+                          onLightBar: stuck && !skin.isDark,
+                          child: content,
+                        ),
                       ),
                     ),
                   ),
@@ -636,15 +674,30 @@ class DesktopPageHead extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (eyebrow != null)
-          Text(eyebrow!.toUpperCase(), style: DesktopType.eyebrow(tone.text3)),
+          Text(
+            eyebrow!.toUpperCase(),
+            style: DesktopType.eyebrow(
+              tone.text3,
+            ).copyWith(shadows: tone.textShadows),
+          ),
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Text(title, style: DesktopType.pageTitle(tone.text)),
+          child: Text(
+            title,
+            style: DesktopType.pageTitle(
+              tone.text,
+            ).copyWith(shadows: tone.textShadows),
+          ),
         ),
         if (subtitle != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text(subtitle!, style: DesktopType.body(tone.text2)),
+            child: Text(
+              subtitle!,
+              style: DesktopType.body(
+                tone.text2,
+              ).copyWith(shadows: tone.textShadows),
+            ),
           ),
       ],
     );
@@ -773,21 +826,23 @@ class DesktopSection extends StatelessWidget {
                                   tone.onDarkBackdrop
                                       ? tone.text3
                                       : (skin.isDark ? skin.text3 : skin.text2),
-                                ),
+                                ).copyWith(shadows: tone.textShadows),
                               ),
                             )
                             : Text(
                               eyebrow!.toUpperCase(),
-                              style: DesktopType.eyebrow(tone.text3),
+                              style: DesktopType.eyebrow(
+                                tone.text3,
+                              ).copyWith(shadows: tone.textShadows),
                             ),
                       Padding(
                         padding: EdgeInsets.only(top: quiet ? 0 : 2),
                         child: Text(
                           title,
-                          style:
-                              quiet
+                          style: (quiet
                                   ? DesktopType.quietSectionTitle(tone.text)
-                                  : DesktopType.sectionTitle(tone.text),
+                                  : DesktopType.sectionTitle(tone.text))
+                              .copyWith(shadows: tone.textShadows),
                         ),
                       ),
                     ],
@@ -802,6 +857,7 @@ class DesktopSection extends StatelessWidget {
                         tone.onDarkBackdrop
                             ? (quiet ? tone.text2 : tone.accent)
                             : null,
+                    shadows: tone.textShadows,
                   ),
               ],
             ),
@@ -842,6 +898,7 @@ class DesktopLink extends StatelessWidget {
     this.trailing = true,
     this.quiet = false,
     this.color,
+    this.shadows,
     super.key,
   });
 
@@ -851,6 +908,7 @@ class DesktopLink extends StatelessWidget {
   final bool trailing;
   final bool quiet;
   final Color? color;
+  final List<Shadow>? shadows;
 
   @override
   Widget build(BuildContext context) {
@@ -879,10 +937,10 @@ class DesktopLink extends StatelessWidget {
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style:
-                            quiet
+                        style: (quiet
                                 ? DesktopType.quietLink(fg)
-                                : DesktopType.link(fg),
+                                : DesktopType.link(fg))
+                            .copyWith(shadows: shadows),
                       ),
                     ),
                     if (trailing)

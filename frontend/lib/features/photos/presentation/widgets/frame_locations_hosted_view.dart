@@ -669,11 +669,10 @@ class _PlacesSearchFieldState extends State<_PlacesSearchField> {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
-    return AnimatedContainer(
+    final field = AnimatedContainer(
       duration: MotionToken.reduced(context, MotionToken.normal),
       curve: Curves.easeOut,
       height: widget.isTablet ? 50 : 46,
-      constraints: widget.isTablet ? const BoxConstraints(maxWidth: 560) : null,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
         color: env.line07,
@@ -733,6 +732,17 @@ class _PlacesSearchFieldState extends State<_PlacesSearchField> {
               padding: EdgeInsets.zero,
             ),
         ],
+      ),
+    );
+    if (!widget.isTablet) {
+      return field;
+    }
+    // ListView 会给子项强行传入紧宽度，用 Align + ConstrainedBox 让 560px 上限真正生效。
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: field,
       ),
     );
   }

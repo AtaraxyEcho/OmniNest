@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:omninest/app/desktop/desktop_ambient_hints.dart';
+import 'package:omninest/app/desktop_smooth_scroll.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
@@ -202,6 +203,10 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
 
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
+        if (notification.depth != 0 ||
+            notification is! ScrollUpdateNotification) {
+          return false;
+        }
         if (_view == _ReaderView.bookshelf &&
             notification.metrics.extentAfter < 360 &&
             bookshelfState?.hasMore == true &&
@@ -223,7 +228,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
         scrollStorageKey: const PageStorageKey<String>('desktop-reader-scroll'),
         topPadding: DesktopMetrics.pageTopPaddingCompact,
         slivers: [
-          SliverToBoxAdapter(
+          DesktopStickySliver(
             child: DesktopPageHead(
               eyebrow:
                   l10n
@@ -301,23 +306,22 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                     }),
               ),
             ),
-            SliverToBoxAdapter(
-              child: _ReaderLibraryBody(
-                query: libraryQuery,
-                loadingMore:
-                    _view == _ReaderView.bookshelf
-                        ? bookshelfState?.loadingMore ?? false
-                        : center?.itemsLoadingMore ?? false,
-                grid: _libraryGrid,
-                bookshelf: _view == _ReaderView.bookshelf,
-                bookshelfEmpty:
-                    _view == _ReaderView.bookshelf &&
-                    (bookshelfState?.totalElements ?? 0) == 0,
-                foldSeries: _librarySearch.text.trim().isEmpty,
-                onBrowse: () => setState(() => _view = _ReaderView.library),
-                onOpen: _openBook,
-                onRead: (item) => unawaited(_openContinueReading(item)),
-              ),
+            ..._buildReaderLibrarySlivers(
+              context: context,
+              query: libraryQuery,
+              loadingMore:
+                  _view == _ReaderView.bookshelf
+                      ? bookshelfState?.loadingMore ?? false
+                      : center?.itemsLoadingMore ?? false,
+              grid: _libraryGrid,
+              bookshelf: _view == _ReaderView.bookshelf,
+              bookshelfEmpty:
+                  _view == _ReaderView.bookshelf &&
+                  (bookshelfState?.totalElements ?? 0) == 0,
+              foldSeries: _librarySearch.text.trim().isEmpty,
+              onBrowse: () => setState(() => _view = _ReaderView.library),
+              onOpen: _openBook,
+              onRead: (item) => unawaited(_openContinueReading(item)),
             ),
           ] else ...[
             SliverToBoxAdapter(
@@ -337,21 +341,20 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                         streakDays: readingStats?.currentStreak,
                         dailyReading: dashboard.overview.dailyReading,
                         columns: constraints.maxWidth >= 860 ? 4 : 2,
-                        panelWidth: constraints.maxWidth,
                       );
                       if (current == null) {
                         return insights;
                       }
-                      final resume = _ContinueCard(
-                        item: current,
-                        onContinue: _openContinueReading,
-                        onOpen: _openBook,
-                      );
                       if (constraints.maxWidth < 900) {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            resume,
+                            _ContinueCard(
+                              item: current,
+                              availableWidth: constraints.maxWidth,
+                              onContinue: _openContinueReading,
+                              onOpen: _openBook,
+                            ),
                             const SizedBox(height: 24),
                             insights,
                           ],
@@ -361,7 +364,11 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                         320.0,
                         (constraints.maxWidth - 24) / 2.5,
                       );
-                      final insightColumns = insightWidth - 56 >= 860 ? 4 : 2;
+                      final resumeWidth = math.max(
+                        0.0,
+                        constraints.maxWidth - 24 - insightWidth,
+                      );
+                      final insightColumns = insightWidth - 58 >= 860 ? 4 : 2;
                       final alignedInsights = _InsightRow(
                         books: books.length,
                         comics: comics.length,
@@ -373,13 +380,19 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                         streakDays: readingStats?.currentStreak,
                         dailyReading: dashboard.overview.dailyReading,
                         columns: insightColumns,
-                        panelWidth: insightWidth,
                       );
                       return IntrinsicHeight(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Expanded(child: resume),
+                            Expanded(
+                              child: _ContinueCard(
+                                item: current,
+                                availableWidth: resumeWidth,
+                                onContinue: _openContinueReading,
+                                onOpen: _openBook,
+                              ),
+                            ),
                             const SizedBox(width: 24),
                             SizedBox(
                               width: insightWidth,
@@ -702,27 +715,29 @@ class _Shelf extends StatelessWidget {
         final width = (constraints.maxWidth - (columns - 1) * 26) / columns;
         // 对齐原型 Reader.tsx:75-84：Overview 书架轨（限定条数）使用单行横滚而非折成多行。
         if (maxItems != null) {
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < visibleGroups.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 26),
-                  SizedBox(
-                    width: target,
-                    child: DesktopStagger(
-                      index: i,
-                      child: _BookCard(
-                        item: visibleGroups[i].item,
-                        volumeCount: visibleGroups[i].volumes.length,
-                        onTap: () => onOpen(visibleGroups[i].item),
-                        onRead: () => onRead(visibleGroups[i].item),
+          return DesktopHorizontalDragScope(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < visibleGroups.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 26),
+                    SizedBox(
+                      width: target,
+                      child: DesktopStagger(
+                        index: i,
+                        child: _BookCard(
+                          item: visibleGroups[i].item,
+                          volumeCount: visibleGroups[i].volumes.length,
+                          onTap: () => onOpen(visibleGroups[i].item),
+                          onRead: () => onRead(visibleGroups[i].item),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           );
         }

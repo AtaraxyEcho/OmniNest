@@ -87,22 +87,21 @@ class BookDetailFold extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Container(
-                  width: 32,
-                  height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: env.surfaceTint,
-                    shape: BoxShape.circle,
-                  ),
-                  child: AnimatedRotation(
-                    turns: open ? 0.25 : 0,
-                    duration: MotionToken.reduced(context, MotionToken.modePop),
-                    curve: MotionToken.curve,
-                    child: OmniIcon(
-                      icon: OmniIcons.chevron,
-                      size: 16,
-                      color: env.inkMuted,
+                SizedBox.square(
+                  dimension: 32,
+                  child: Center(
+                    child: AnimatedRotation(
+                      turns: open ? 0.25 : 0,
+                      duration: MotionToken.reduced(
+                        context,
+                        MotionToken.modePop,
+                      ),
+                      curve: MotionToken.curve,
+                      child: OmniIcon(
+                        icon: OmniIcons.chevron,
+                        size: 18,
+                        color: env.inkMuted,
+                      ),
                     ),
                   ),
                 ),

@@ -171,32 +171,34 @@ class _BookDetailAmbientBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     final env = context.env;
     if (item.hasCover) {
-      return IgnorePointer(
-        child: ClipRect(
-          child: Opacity(
-            opacity: env.brightness == Brightness.light ? 0.20 : 0.34,
-            alwaysIncludeSemantics: true,
-            child: ImageFiltered(
-              imageFilter: ImageFilter.blur(
-                sigmaX: 32,
-                sigmaY: 32,
-                tileMode: TileMode.clamp,
-              ),
-              child: ShaderMask(
-                shaderCallback:
-                    (rect) => const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.black, Colors.transparent],
-                      stops: [0.25, 1.0],
-                    ).createShader(rect),
-                blendMode: BlendMode.dstIn,
-                child: AuthCoverImage(
-                  itemId: item.id,
-                  coverUrl: item.coverUrl,
-                  thumbnailWidth: 320,
-                  fit: BoxFit.cover,
-                  fallback: const SizedBox.shrink(),
+      return RepaintBoundary(
+        child: IgnorePointer(
+          child: ClipRect(
+            child: Opacity(
+              opacity: env.brightness == Brightness.light ? 0.20 : 0.34,
+              alwaysIncludeSemantics: true,
+              child: ImageFiltered(
+                imageFilter: ImageFilter.blur(
+                  sigmaX: 32,
+                  sigmaY: 32,
+                  tileMode: TileMode.clamp,
+                ),
+                child: ShaderMask(
+                  shaderCallback:
+                      (rect) => const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.black, Colors.transparent],
+                        stops: [0.25, 1.0],
+                      ).createShader(rect),
+                  blendMode: BlendMode.dstIn,
+                  child: AuthCoverImage(
+                    itemId: item.id,
+                    coverUrl: item.coverUrl,
+                    thumbnailWidth: 320,
+                    fit: BoxFit.cover,
+                    fallback: const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),
@@ -343,7 +345,7 @@ class _BookProgress extends StatelessWidget {
     final env = context.env;
     final pct = (percent.clamp(0.0, 1.0) * 100).round();
     return Container(
-      margin: const EdgeInsets.only(bottom: 20),
+      margin: const EdgeInsets.only(top: 14, bottom: 20),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: env.surfaceTint,
@@ -609,14 +611,12 @@ class _BookNotesPreview extends ConsumerWidget {
     required this.item,
     required this.chapters,
     required this.onJump,
-    this.showAll = false,
   });
 
   final String itemId;
   final ReaderItem item;
   final List<ReaderChapter> chapters;
   final void Function(String chapterId, int charOffset) onJump;
-  final bool showAll;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -628,9 +628,7 @@ class _BookNotesPreview extends ConsumerWidget {
     final chapterTitles = <String, String>{
       for (final chapter in chapters) chapter.id: chapter.title,
     };
-    final preview = (showAll ? annotations : annotations.take(3)).toList(
-      growable: false,
-    );
+    final preview = annotations.take(3).toList(growable: false);
     return Padding(
       padding: const EdgeInsets.only(bottom: 22),
       child: Column(

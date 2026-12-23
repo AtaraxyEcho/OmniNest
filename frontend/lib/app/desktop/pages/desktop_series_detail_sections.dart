@@ -9,7 +9,7 @@ class _OverviewTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final series = detail.series;
     final synopsis =
         series.overview?.trim().isNotEmpty == true
@@ -34,7 +34,9 @@ class _OverviewTab extends StatelessWidget {
       children: [
         Text(
           l10n.videoOverview.toUpperCase(),
-          style: DesktopType.eyebrow(skin.text3),
+          style: DesktopType.eyebrow(
+            tone.text3,
+          ).copyWith(shadows: tone.textShadows),
         ),
         const SizedBox(height: 8),
         _SeriesSynopsis(text: synopsis),
@@ -49,7 +51,9 @@ class _OverviewTab extends StatelessWidget {
           const SizedBox(height: 24),
           Text(
             l10n.desktopMoviesCastCrew.toUpperCase(),
-            style: DesktopType.eyebrow(skin.text3),
+            style: DesktopType.eyebrow(
+              tone.text3,
+            ).copyWith(shadows: tone.textShadows),
           ),
           const SizedBox(height: 12),
           Wrap(spacing: 12, runSpacing: 12, children: credits),
@@ -125,12 +129,14 @@ class _SeriesSynopsisState extends State<_SeriesSynopsis> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 560),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final style = DesktopType.detailProse(skin.text2);
+          final style = DesktopType.detailProse(
+            tone.text2,
+          ).copyWith(shadows: tone.textShadows);
           final painter = TextPainter(
             text: TextSpan(text: widget.text, style: style),
             maxLines: 3,
@@ -158,13 +164,15 @@ class _SeriesSynopsisState extends State<_SeriesSynopsis> {
                       padding: const EdgeInsets.symmetric(vertical: 5),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      foregroundColor: skin.accent,
+                      foregroundColor: tone.accent,
                     ),
                     child: Text(
                       _expanded
                           ? l10n.desktopMoviesShowLess
                           : l10n.desktopMoviesReadMore,
-                      style: DesktopType.button(skin.accent),
+                      style: DesktopType.button(
+                        tone.accent,
+                      ).copyWith(shadows: tone.textShadows),
                     ),
                   ),
                 ),
@@ -545,7 +553,7 @@ class _PersonTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     return SizedBox(
       width: 220,
       child: Row(
@@ -570,13 +578,17 @@ class _PersonTile extends StatelessWidget {
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: DesktopType.denseStrong(skin.text),
+                  style: DesktopType.denseStrong(
+                    tone.text,
+                  ).copyWith(shadows: tone.textShadows),
                 ),
                 Text(
                   role,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: DesktopType.caption(skin.text3),
+                  style: DesktopType.caption(
+                    tone.text3,
+                  ).copyWith(shadows: tone.textShadows),
                 ),
               ],
             ),
@@ -609,6 +621,7 @@ class _RelatedSeriesRail extends StatelessWidget {
                 .toInt();
         final cardWidth =
             (constraints.maxWidth - gap * (columns - 1)) / columns;
+        final tone = DesktopCanvasTextTone.of(context);
         return Wrap(
           spacing: gap,
           runSpacing: gap,
@@ -636,9 +649,10 @@ class _RelatedSeriesRail extends StatelessWidget {
                         series.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: DesktopType.bodyStrong(
-                          DesktopSkin.of(context).text,
-                        ).copyWith(fontSize: DesktopType.sizeBodyPlus),
+                        style: DesktopType.bodyStrong(tone.text).copyWith(
+                          fontSize: DesktopType.sizeBodyPlus,
+                          shadows: tone.textShadows,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -646,8 +660,8 @@ class _RelatedSeriesRail extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: DesktopType.caption(
-                          DesktopSkin.of(context).text3,
-                        ),
+                          tone.text3,
+                        ).copyWith(shadows: tone.textShadows),
                       ),
                     ],
                   ),

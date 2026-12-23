@@ -14,12 +14,13 @@ class DesktopTiltHoverScope extends InheritedWidget {
 
   final bool hovered;
 
-  static bool of(BuildContext context) {
+  static bool? maybeOf(BuildContext context) {
     return context
-            .dependOnInheritedWidgetOfExactType<DesktopTiltHoverScope>()
-            ?.hovered ??
-        false;
+        .dependOnInheritedWidgetOfExactType<DesktopTiltHoverScope>()
+        ?.hovered;
   }
+
+  static bool of(BuildContext context) => maybeOf(context) ?? false;
 
   @override
   bool updateShouldNotify(DesktopTiltHoverScope oldWidget) =>
@@ -57,19 +58,29 @@ class DesktopTilt extends StatefulWidget {
 }
 
 class _DesktopTiltState extends State<DesktopTilt> {
-  Offset _fraction = const Offset(0.5, 0.5);
+  final ValueNotifier<Offset> _fraction = ValueNotifier<Offset>(
+    const Offset(0.5, 0.5),
+  );
   bool _hovered = false;
+
+  @override
+  void dispose() {
+    _fraction.dispose();
+    super.dispose();
+  }
 
   void _update(Offset local, Size size) {
     if (size.width <= 0 || size.height <= 0) {
       return;
     }
-    setState(() {
-      _fraction = Offset(
-        (local.dx / size.width).clamp(0.0, 1.0),
-        (local.dy / size.height).clamp(0.0, 1.0),
-      );
-    });
+    final next = Offset(
+      (local.dx / size.width).clamp(0.0, 1.0),
+      (local.dy / size.height).clamp(0.0, 1.0),
+    );
+    if ((_fraction.value - next).distanceSquared < 1e-4) {
+      return;
+    }
+    _fraction.value = next;
   }
 
   void _setHovered(bool value) {
@@ -79,7 +90,7 @@ class _DesktopTiltState extends State<DesktopTilt> {
     setState(() {
       _hovered = value;
       if (!value) {
-        _fraction = const Offset(0.5, 0.5);
+        _fraction.value = const Offset(0.5, 0.5);
       }
     });
     widget.onHoverChanged?.call(value);
@@ -89,22 +100,76 @@ class _DesktopTiltState extends State<DesktopTilt> {
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
     final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    // 样例 `ui.tsx:102-103`：`px = (x / w) - 0.5`（[-0.5, +0.5]），乘以 maxDegrees 即 ±max/2。
-    final px = _fraction.dx - 0.5;
-    final py = _fraction.dy - 0.5;
     final maxRadians = widget.maxDegrees * 3.1415926535 / 180;
-    final targetTilt =
-        _hovered && !reduced
-            ? Offset(-py * maxRadians, px * maxRadians)
-            : Offset.zero;
     final duration = DesktopMotion.of(context, DesktopMotion.lift);
     final radius = BorderRadius.circular(widget.radius);
+
+    final liftedBody = AnimatedContainer(
+      duration: duration,
+      curve: DesktopMotion.ease,
+      transform: Matrix4.translationValues(
+        0,
+        _hovered && !reduced ? -widget.lift : 0,
+        0,
+      ),
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow:
+            _hovered
+                ? [
+                  BoxShadow(
+                    color:
+                        skin.isDark
+                            ? Colors.black.withValues(alpha: 0.55)
+                            : const Color(0x66283730),
+                    blurRadius: skin.isDark ? 34 : 30,
+                    offset: Offset(0, skin.isDark ? 18 : 16),
+                    spreadRadius: skin.isDark ? -18 : -16,
+                  ),
+                ]
+                : null,
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            DesktopTiltHoverScope(
+              hovered: _hovered && !reduced,
+              child: widget.child,
+            ),
+            if (widget.showAccentRing)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: AnimatedContainer(
+                    duration: DesktopMotion.of(context, DesktopMotion.soft),
+                    curve: DesktopMotion.ease,
+                    decoration: BoxDecoration(
+                      borderRadius: radius,
+                      border: Border.all(
+                        color:
+                            _hovered
+                                ? skin.accentWash(0.70)
+                                : Colors.transparent,
+                        width: DesktopMetrics.hairlineStrong,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => _setHovered(true),
       onExit: (_) => _setHovered(false),
       onHover: (event) {
+        if (!_hovered || reduced) {
+          return;
+        }
         final box = context.findRenderObject();
         if (box is RenderBox) {
           _update(event.localPosition, box.size);
@@ -115,82 +180,36 @@ class _DesktopTiltState extends State<DesktopTilt> {
         onSecondaryTap: widget.onSecondaryTap,
         onSecondaryTapDown: widget.onSecondaryTapDown,
         child: RepaintBoundary(
-          child: TweenAnimationBuilder<Offset>(
-            tween: Tween<Offset>(end: targetTilt),
-            duration: duration,
-            curve: DesktopMotion.ease,
-            builder: (context, tilt, child) {
-              final matrix =
-                  Matrix4.identity()
-                    ..setEntry(3, 2, 1 / 900)
-                    ..rotateX(tilt.dx)
-                    ..rotateY(tilt.dy);
-              return Transform(
-                alignment: Alignment.center,
-                transform: matrix,
+          // 鼠标微移仅更新 ValueNotifier 驱动的 3D 矩阵，避免重建整张卡片与图片子树。
+          child: ValueListenableBuilder<Offset>(
+            valueListenable: _fraction,
+            builder: (context, fraction, child) {
+              final px = fraction.dx - 0.5;
+              final py = fraction.dy - 0.5;
+              final targetTilt =
+                  _hovered && !reduced
+                      ? Offset(-py * maxRadians, px * maxRadians)
+                      : Offset.zero;
+              return TweenAnimationBuilder<Offset>(
+                tween: Tween<Offset>(end: targetTilt),
+                duration: duration,
+                curve: DesktopMotion.ease,
+                builder: (context, tilt, inner) {
+                  final matrix =
+                      Matrix4.identity()
+                        ..setEntry(3, 2, 1 / 900)
+                        ..rotateX(tilt.dx)
+                        ..rotateY(tilt.dy);
+                  return Transform(
+                    alignment: Alignment.center,
+                    transform: matrix,
+                    child: inner,
+                  );
+                },
                 child: child,
               );
             },
-            child: AnimatedContainer(
-              duration: duration,
-              curve: DesktopMotion.ease,
-              transform: Matrix4.translationValues(
-                0,
-                _hovered && !reduced ? -widget.lift : 0,
-                0,
-              ),
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                boxShadow:
-                    _hovered
-                        ? [
-                          BoxShadow(
-                            color:
-                                skin.isDark
-                                    ? Colors.black.withValues(alpha: 0.55)
-                                    : const Color(0x66283730),
-                            blurRadius: skin.isDark ? 34 : 30,
-                            offset: Offset(0, skin.isDark ? 18 : 16),
-                            spreadRadius: skin.isDark ? -18 : -16,
-                          ),
-                        ]
-                        : null,
-              ),
-              child: ClipRRect(
-                borderRadius: radius,
-                child: Stack(
-                  fit: StackFit.passthrough,
-                  children: [
-                    DesktopTiltHoverScope(
-                      hovered: _hovered && !reduced,
-                      child: widget.child,
-                    ),
-                    if (widget.showAccentRing)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: AnimatedContainer(
-                            duration: DesktopMotion.of(
-                              context,
-                              DesktopMotion.soft,
-                            ),
-                            curve: DesktopMotion.ease,
-                            decoration: BoxDecoration(
-                              borderRadius: radius,
-                              border: Border.all(
-                                color:
-                                    _hovered
-                                        ? skin.accentWash(0.70)
-                                        : Colors.transparent,
-                                width: DesktopMetrics.hairlineStrong,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+            child: liftedBody,
           ),
         ),
       ),

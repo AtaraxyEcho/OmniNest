@@ -178,6 +178,8 @@ abstract final class DesktopPalette {
   static const Color danger = Color(0xFFC9534B);
   static const Color liked = Color(0xFFE0777A);
   static const Color likedImmersive = Color(0xFFFF6B8B);
+  static const Color photoHeart = Color(0xFFFF3B52);
+  static const Color photoHeartBg = Color(0x520C0E10);
 
   // ── 文件类别色（样例 desktop.css `.fi`）───────────────────────────
   static const Color kindFolder = Color(0xFFD6A67A);

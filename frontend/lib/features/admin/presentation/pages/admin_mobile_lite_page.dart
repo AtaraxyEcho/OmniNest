@@ -141,24 +141,35 @@ class _AdminMobileLitePageState extends ConsumerState<AdminMobileLitePage> {
                           SliverToBoxAdapter(
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-                              child: _AdminNeutralSeg<_AdminLiteTab>(
-                                values: _AdminLiteTab.values,
-                                selected: _tab,
-                                labelBuilder:
-                                    (tab) => switch (tab) {
-                                      _AdminLiteTab.overview =>
-                                        l10n.filesInspectorTabOverview,
-                                      _AdminLiteTab.tasks =>
-                                        l10n.adminModuleTask,
-                                      _AdminLiteTab.security =>
-                                        l10n.profileGroupSecurity,
-                                      _AdminLiteTab.config =>
-                                        l10n.adminConfigCenter,
+                              child: Align(
+                                alignment:
+                                    isTablet
+                                        ? Alignment.centerLeft
+                                        : Alignment.center,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: isTablet ? 520 : double.infinity,
+                                  ),
+                                  child: _AdminNeutralSeg<_AdminLiteTab>(
+                                    values: _AdminLiteTab.values,
+                                    selected: _tab,
+                                    labelBuilder:
+                                        (tab) => switch (tab) {
+                                          _AdminLiteTab.overview =>
+                                            l10n.filesInspectorTabOverview,
+                                          _AdminLiteTab.tasks =>
+                                            l10n.adminModuleTask,
+                                          _AdminLiteTab.security =>
+                                            l10n.profileGroupSecurity,
+                                          _AdminLiteTab.config =>
+                                            l10n.adminConfigCenter,
+                                        },
+                                    onSelected: (next) {
+                                      OmniHaptic.tap();
+                                      setState(() => _tab = next);
                                     },
-                                onSelected: (next) {
-                                  OmniHaptic.tap();
-                                  setState(() => _tab = next);
-                                },
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -493,7 +504,7 @@ class _AdminNeutralSeg<T> extends StatelessWidget {
       decoration: BoxDecoration(
         color:
             solidSurface
-                ? env.sheetSolid
+                ? env.segmentBg
                 : (isLight ? env.ink.withValues(alpha: 0.06) : env.surfaceTint),
         borderRadius: BorderRadius.circular(13),
         border: solidSurface ? Border.all(color: env.line12) : null,
@@ -521,12 +532,31 @@ class _AdminNeutralSeg<T> extends StatelessWidget {
                       decoration: BoxDecoration(
                         color:
                             on
-                                ? (isLight ? env.sheetSolid : env.line15)
+                                ? (solidSurface
+                                    ? (isLight
+                                        ? MobileSurfaceTokens
+                                            .segSelectedLightSolid
+                                        : MobileSurfaceTokens
+                                            .segSelectedDarkSolid)
+                                    : (isLight
+                                        ? MobileSurfaceTokens
+                                            .segSelectedLightGlass
+                                        : env.line15))
                                 : Colors.transparent,
                         borderRadius: BorderRadius.circular(10),
                         border:
                             on && !solidSurface
                                 ? Border.all(color: env.line10)
+                                : null,
+                        boxShadow:
+                            on && solidSurface
+                                ? [
+                                  BoxShadow(
+                                    color: env.elevShadow,
+                                    offset: const Offset(0, 1),
+                                    blurRadius: 3,
+                                  ),
+                                ]
                                 : null,
                       ),
                       child: Text(

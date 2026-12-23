@@ -138,13 +138,12 @@ class _AppBackdropVideoViewState extends ConsumerState<AppBackdropVideoView>
         // 的透明度 1,避免露出垫底层造成默认壁纸/黑屏闪帧。
         final hasController = session.controller != null;
         final visible = hasController && session.ready && session.renderable;
-        final keepMountedOpacity = hasController && (visible || session.ready);
         if (!hasController) {
           return const SizedBox.shrink();
         }
         return RepaintBoundary(
           child: AnimatedOpacity(
-            opacity: keepMountedOpacity ? 1 : 0,
+            opacity: visible ? 1 : 0,
             duration: MotionToken.reduced(
               context,
               const Duration(milliseconds: 80),
@@ -154,6 +153,7 @@ class _AppBackdropVideoViewState extends ConsumerState<AppBackdropVideoView>
             child: Video(
               key: ValueKey(session.controller),
               controller: session.controller!,
+              fill: Colors.transparent,
               fit: widget.fit,
               controls: NoVideoControls,
               wakelock: false,

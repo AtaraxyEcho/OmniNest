@@ -6,6 +6,37 @@ const _accelerateFlipDuration = Duration(milliseconds: 120);
 /// Cover/Fade 模式手势拖动与翻页动画（v8：0.0 平滑起跳 + easeOutCubic + RTL 与缩放拖拽保护 + 加速收尾）。
 extension _ReaderPageViewCustom on _ReaderPageViewState {
   Widget _buildCustomMode() {
+    final content = _buildAnimationContent();
+    // 触控设备非选字状态下向 Flutter 手势竞技场注册水平拖拽识别器：
+    // 一旦手指开始左右滑动，竞技场主动否决 SelectionArea 的长按识别器，
+    // 确保水平滑动翻页绝不与批注选字打架（桌面鼠标保留中段划选）。
+    final arenaGuardedContent =
+        widget.dragEnabled && !widget.selectionActive
+            ? RawGestureDetector(
+              behavior: HitTestBehavior.translucent,
+              gestures: <Type, GestureRecognizerFactory>{
+                HorizontalDragGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      HorizontalDragGestureRecognizer
+                    >(
+                      () => HorizontalDragGestureRecognizer(
+                        supportedDevices: const <PointerDeviceKind>{
+                          PointerDeviceKind.touch,
+                          PointerDeviceKind.stylus,
+                          PointerDeviceKind.trackpad,
+                        },
+                      ),
+                      (instance) {
+                        instance
+                          ..onStart = (_) {}
+                          ..onUpdate = (_) {}
+                          ..onEnd = (_) {};
+                      },
+                    ),
+              },
+              child: content,
+            )
+            : content;
     return MouseRegion(
       cursor:
           _isDragging ? SystemMouseCursors.grabbing : SystemMouseCursors.basic,
@@ -16,20 +47,25 @@ extension _ReaderPageViewCustom on _ReaderPageViewState {
         onPointerUp: _onPointerUp,
         onPointerCancel: _onPointerCancel,
         onPointerSignal: _onPointerSignal,
-        child: _buildAnimationContent(),
+        child: arenaGuardedContent,
       ),
     );
   }
 
-  void _onDragStart(DragStartDetails details) {
+  void _onDragStart(DragStartDetails details, {double initialDeltaX = 0}) {
     if (!widget.dragEnabled ||
         ReaderInteractionGate.blocksInput(_blockReason)) {
       return;
     }
     final w = context.size?.width ?? 1;
     final h = context.size?.height ?? 1;
-    final dragFromRight = details.localPosition.dx >= w * 0.5;
-    final wantForward = widget.reverse ? !dragFromRight : dragFromRight;
+    // 优先以真实滑动方向（左滑前进 / 右滑后退）判定翻页方向；
+    // 无位移初值时回退按起手左右半屏判定（兼容键盘/边缘试探）。
+    final dragTowardNext =
+        initialDeltaX != 0
+            ? initialDeltaX < 0
+            : details.localPosition.dx >= w * 0.5;
+    final wantForward = widget.reverse ? !dragTowardNext : dragTowardNext;
 
     // 边界预检：在末页向前或首页向后时直接拒绝启动拖拽，不残留任何状态。
     if (wantForward &&
@@ -72,7 +108,10 @@ extension _ReaderPageViewCustom on _ReaderPageViewState {
     // 严禁中途修改 _isForward：始终按锁定方向计算单向有效位移。
     final dist = lockedDir == CurlDirection.next ? -_totalDeltaX : _totalDeltaX;
     final leafWidth = widget.spread ? w / 2.0 : w;
-    final dragSpan = math.max(120.0, leafWidth * 1.35);
+    final dragSpan =
+        widget.turnMode == PageTurnMode.fade
+            ? math.max(120.0, leafWidth * 0.90)
+            : math.max(120.0, leafWidth * 1.35);
 
     if (dist <= 0) {
       _flipProgress = 0.0;

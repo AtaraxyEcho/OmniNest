@@ -75,12 +75,12 @@ class LibrarySegmentBar extends StatelessWidget {
     final idleInk =
         crystal ? MobileSurfaceTokens.crystalGlassMuted : env.inkMuted;
 
-    // 对齐原型 polish.css:231-232 `.omninest :is(.rl-seg, .lb .mx-tabs, .mu .mx-tabs, .mph-segs) { width: 100%; }`：
-    // 4 项分段等分铺满可用宽度（不再左对齐缩成窄条）。
+    // 手机端对齐 polish.css:231-232 等分铺满；平板端对齐 tablet.css:12-13
+    // `.mx-tabs { width: fit-content }` 紧凑自适应宽度（min-height: 44, padding-inline: 20）。
     final isTablet = ResponsiveBreakpoints.isTabletViewport(
       MediaQuery.sizeOf(context),
     );
-    return ClipRRect(
+    final bar = ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: MobileEnvBlur(
         sigma: 22,
@@ -94,7 +94,7 @@ class LibrarySegmentBar extends StatelessWidget {
             builder: (context, constraints) {
               final count = labels.length;
               final equalWidth =
-                  constraints.maxWidth.isFinite && count > 0
+                  !isTablet && constraints.maxWidth.isFinite && count > 0
                       ? ((constraints.maxWidth - 8 - (count - 1) * 4) / count)
                           .clamp(0.0, double.infinity)
                       : null;
@@ -108,8 +108,8 @@ class LibrarySegmentBar extends StatelessWidget {
                 equalSegmentWidth: equalWidth,
                 gap: 4,
                 segmentHeight: isTablet ? 44 : 40,
-                minimumSegmentWidth: isTablet ? 78 : 66,
-                labelPadding: isTablet ? 12 : 6,
+                minimumSegmentWidth: isTablet ? 88 : 66,
+                labelPadding: isTablet ? 20 : 6,
                 labelSize:
                     isTablet
                         ? AppTypography.labelMedium
@@ -155,6 +155,10 @@ class LibrarySegmentBar extends StatelessWidget {
         ),
       ),
     );
+    if (!isTablet) {
+      return bar;
+    }
+    return Align(alignment: Alignment.centerLeft, child: bar);
   }
 }
 
@@ -582,33 +586,27 @@ class LibraryPosterCard extends StatelessWidget {
                     Positioned(
                       top: 8,
                       left: 8,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: MobileEnvBlur(
-                          sigma: 10,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 3,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: LibrarySpaceColors.panelScrim,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: MobileEnvPalette.dark.ink.withValues(
+                              alpha: 0.16,
                             ),
-                            decoration: BoxDecoration(
-                              color: LibrarySpaceColors.panelScrim,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: MobileEnvPalette.dark.ink.withValues(
-                                  alpha: 0.16,
-                                ),
-                              ),
-                            ),
-                            child: Text(
-                              badgeLabel!.toUpperCase(),
-                              style: TextStyle(
-                                color: MobileEnvPalette.dark.ink,
-                                fontSize: AppTypography.labelNano,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.0,
-                              ),
-                            ),
+                          ),
+                        ),
+                        child: Text(
+                          badgeLabel!.toUpperCase(),
+                          style: TextStyle(
+                            color: MobileEnvPalette.dark.ink,
+                            fontSize: AppTypography.labelNano,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.0,
                           ),
                         ),
                       ),

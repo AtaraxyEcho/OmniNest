@@ -32,7 +32,11 @@ extension _ReaderPageViewSlide on _ReaderPageViewState {
               PointerDeviceKind.stylus,
             };
     return MouseRegion(
-      onEnter: (_) => _updateState(() => _slideStageHovered = true),
+      onEnter: (event) {
+        if (event.kind == PointerDeviceKind.mouse) {
+          _updateState(() => _slideStageHovered = true);
+        }
+      },
       onExit: (_) => _updateState(() => _slideStageHovered = false),
       child: Stack(
         children: [
@@ -49,6 +53,7 @@ extension _ReaderPageViewSlide on _ReaderPageViewState {
                 itemCount: effectiveCount,
                 physics:
                     (!widget.dragEnabled ||
+                            widget.selectionActive ||
                             ReaderInteractionGate.locksScroll(_blockReason))
                         ? const NeverScrollableScrollPhysics()
                         : const PageScrollPhysics(),
@@ -156,6 +161,8 @@ extension _ReaderPageViewSlide on _ReaderPageViewState {
     if (!_primaryPointerDown) return;
     _pointerKind = event.kind;
     _pointerDownPosition = event.localPosition;
+    _pointerDownAt = DateTime.now();
+    _selectionWasActiveOnPointerDown = widget.selectionActive;
     _pointerMoved = false;
     final tracker = VelocityTracker.withKind(event.kind);
     // 起始点也入队：样本数不足两点时 VelocityTracker 只能给出零速度，
@@ -177,19 +184,24 @@ extension _ReaderPageViewSlide on _ReaderPageViewState {
         !widget.selectionActive &&
         delta.dx.abs() > 4.0 &&
         delta.dx.abs() > delta.dy.abs() * 0.45) {
-      // Book 模式的拖拽从页边开始，正文中段仍然留给文字选择；
-      // 当 fullSurfaceDrag 开启（漫画等无选字场景）时解除边缘限制，允许中段自然拖拽掀页。
+      // 桌面鼠标保留 22% 页边起拖以把中段留给鼠标划选；
+      // 触控设备（手机/平板）解除边缘限制，全屏任意位置左右滑动即可顺畅翻页，
+      // 批注改由静止长按触发，彻底杜绝中段滑不动与误选冲突。
       final width = context.size?.width ?? 1;
       final startX = _pointerDownPosition!.dx;
-      final edgeRatio = _pointerKind == PointerDeviceKind.mouse ? 0.22 : 0.30;
+      final isTouchLike = _pointerKind != PointerDeviceKind.mouse;
       final edgeStart =
+          isTouchLike ||
           widget.fullSurfaceDrag ||
           width <= 1 ||
-          startX < width * edgeRatio ||
-          startX > width * (1.0 - edgeRatio);
+          startX < width * 0.22 ||
+          startX > width * 0.78;
       if (!edgeStart) return;
       if (!_isDragging) {
-        _onDragStart(DragStartDetails(localPosition: _pointerDownPosition!));
+        _onDragStart(
+          DragStartDetails(localPosition: _pointerDownPosition!),
+          initialDeltaX: delta.dx,
+        );
       }
       // 关键修复：传入 primaryDelta 时 delta 另一轴必须严格为 0.0，
       // 彻底根除 DragUpdateDetails 断言异常吞帧导致的拖不动与翻页卡死！
@@ -210,7 +222,14 @@ extension _ReaderPageViewSlide on _ReaderPageViewState {
     if (!_primaryPointerDown || _pointerDownPosition == null) return;
     _primaryPointerDown = false;
     final startPos = _pointerDownPosition!;
+    final pressDuration =
+        _pointerDownAt == null
+            ? Duration.zero
+            : DateTime.now().difference(_pointerDownAt!);
+    final hadSelection = _selectionWasActiveOnPointerDown;
     _pointerDownPosition = null;
+    _pointerDownAt = null;
+    _selectionWasActiveOnPointerDown = false;
     _pointerKind = null;
 
     if (_isDragging) {
@@ -230,7 +249,7 @@ extension _ReaderPageViewSlide on _ReaderPageViewState {
 
     // 拖动过长则不算点击，交给 PageView 处理
     if (_pointerMoved) {
-      if (!widget.dragEnabled) return;
+      if (!widget.dragEnabled || widget.selectionActive) return;
       final deltaX = event.localPosition.dx - startPos.dx;
       if (deltaX.abs() >= 48) {
         final swipeForward = widget.reverse ? deltaX > 0 : deltaX < 0;
@@ -253,15 +272,24 @@ extension _ReaderPageViewSlide on _ReaderPageViewState {
       return;
     }
 
+    // 静止长按（> 350ms）属于选字/批注手势：抬手绝不触发左右热区翻页或清除刚刚建立的选区。
+    if (pressDuration > _ReaderPageViewState._tapMaxDuration) {
+      return;
+    }
+    // 本次按压过程中刚刚建立了新选区：保持选区与批注工具条，不得清除或翻页。
+    if (!hadSelection && widget.selectionActive) {
+      return;
+    }
+    // 已有选区时的任意轻点：仅退出选区（一次轻点一个动作），绝不同时翻页或弹控制栏。
+    if (hadSelection || widget.selectionActive) {
+      widget.onClearSelection?.call();
+      return;
+    }
+
     final w = context.size?.width ?? 1;
     final x = startPos.dx;
     final leftBound = w * _ReaderPageViewState._leftZoneRatio;
     final rightBound = w * (1 - _ReaderPageViewState._rightZoneRatio);
-
-    if (widget.selectionActive) {
-      widget.onClearSelection?.call();
-      if (x >= leftBound && x <= rightBound) return;
-    }
 
     // 点击翻页固定采用优雅下角斜卷预设 CurlGrabConfig.defaultNext（slant: -0.26），
     // 不再传 tapFy，杜绝点击页面中部出现僵硬竖直折痕；RTL 自动翻转左右热区。
@@ -294,6 +322,8 @@ extension _ReaderPageViewSlide on _ReaderPageViewState {
     _velocityTracker = null;
     _primaryPointerDown = false;
     _pointerDownPosition = null;
+    _pointerDownAt = null;
+    _selectionWasActiveOnPointerDown = false;
     _pointerMoved = false;
     _pointerKind = null;
     if (!_isDragging) return;

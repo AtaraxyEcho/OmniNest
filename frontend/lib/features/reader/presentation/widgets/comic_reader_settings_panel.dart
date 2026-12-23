@@ -16,8 +16,9 @@ import 'package:omninest/platform/platform_capabilities.dart';
 
 part 'comic_reader_settings_panel_label.dart';
 
-/// 漫画阅读器的显示设置面板（对齐统一磨砂抽屉样式，支持背景主题 4 色卡、亮度、护眼暖色、
-/// 自动夜间、漫画缩放、单页旋转 90°、三模式、RTL、单/双页与图片适应模式）。
+/// 漫画阅读器显示设置面板：采用与电子书 `Aa` 抽屉同源的编辑感卡片与凹槽浮起分段语言，
+/// 按「画布外观 → 阅读与方向 → 画面适配与操控 → 视觉舒适与控制」四区紧凑编排，
+/// 完整支持浅色纸底 / 深色影院 / 跟随应用三档独立外观与移动/桌面全能力。
 class ComicReaderSettingsPanel extends ConsumerWidget {
   const ComicReaderSettingsPanel({
     required this.displaySettings,
@@ -25,6 +26,7 @@ class ComicReaderSettingsPanel extends ConsumerWidget {
     required this.onChanged,
     required this.volumeKeyPaging,
     required this.onVolumeKeyPagingChanged,
+    this.palette,
     this.pageModeEnabled,
     this.mobile = false,
     this.effectiveRtl,
@@ -39,6 +41,7 @@ class ComicReaderSettingsPanel extends ConsumerWidget {
 
   final ComicReaderDisplaySettings displaySettings;
   final ReaderViewSettings themeSettings;
+  final ReaderReadingPalette? palette;
   final ValueChanged<ComicReaderDisplaySettings> onChanged;
   final bool volumeKeyPaging;
   final ValueChanged<bool> onVolumeKeyPagingChanged;
@@ -62,8 +65,6 @@ class ComicReaderSettingsPanel extends ConsumerWidget {
   final int? quarterTurns;
   final VoidCallback? onRotatePage;
 
-  /// 统一合并保存入口：优先走宿主 `ComicReaderViewState.savePreferencePatch`
-  /// 以合并防抖中的显示设置，彻底消除主题/亮度/暖色与显示设置并发写盘竞态。
   Future<void> _savePreferencePatch(
     WidgetRef ref,
     ComicReaderViewState? hostState,
@@ -90,38 +91,35 @@ class ComicReaderSettingsPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final size = MediaQuery.sizeOf(context);
     final shortSide = size.width < size.height ? size.width : size.height;
-    // 手机短横屏隐藏「仿真书」模式，仅平板短边 >= 700 或宽桌面 >= 900 开放仿真翻页。
-    final isWide =
-        !(size.height <= 480 && size.width > size.height) &&
-        (shortSide >= 700 || size.width >= 900);
-    final inDarkGlass = ReaderPanelSurfaceScope.isDarkGlass(context);
-    final fg =
-        inDarkGlass
-            ? ReaderReadingPalette.desktopPopoverOnSurface
-            : themeSettings.onSurfaceColor;
-    final muted =
-        inDarkGlass
-            ? ReaderReadingPalette.desktopPopoverMuted
-            : themeSettings.onSurfaceVariantColor;
+    final isShortPhoneLandscape =
+        size.height <= 480 && size.width > size.height;
+    final supportsSpread =
+        !isShortPhoneLandscape && (shortSide >= 700 || size.width >= 900);
+
+    final activePalette = palette ?? themeSettings.palette;
+    final colors = ReaderPanelColors.resolve(context, activePalette);
+    final isLightPanel =
+        !colors.isDarkGlass && activePalette.surface.computeLuminance() > 0.35;
     final showPageMode = pageModeEnabled ?? supportsPageMode;
     final isRtl = effectiveRtl ?? displaySettings.rtlOverride ?? false;
     final isPaged = displaySettings.readingMode != 'scroll';
-    final viewport = MediaQuery.sizeOf(context);
+    final effectiveMode =
+        !supportsSpread && displaySettings.readingMode == 'book'
+            ? 'page'
+            : displaySettings.readingMode;
     final effectiveDualPage = displaySettings.resolveDualPage(
-      viewportWidth: viewport.width,
-      viewportHeight: viewport.height,
+      viewportWidth: size.width,
+      viewportHeight: size.height,
     );
 
     final prefsMap = ref.watch(readerPreferencesProvider).asData?.value;
-    final activeSettings =
+    final comfortSettings =
         prefsMap != null && prefsMap.isNotEmpty
             ? ReaderViewSettings.fromJson(prefsMap)
             : themeSettings;
     final hostState = context.findAncestorStateOfType<ComicReaderViewState>();
-    // Book 与 Swipe 翻页模式均支持缩放，仅 Scroll 模式置灰。
     final effectiveZoom =
         isPaged ? (zoomScale ?? hostState?.currentZoomScale ?? 1.0) : 1.0;
     final handleZoomOut = isPaged ? (onZoomOut ?? hostState?.zoomOut) : null;
@@ -134,510 +132,555 @@ class ComicReaderSettingsPanel extends ConsumerWidget {
 
     final sliderTheme = SliderThemeData(
       trackHeight: 4,
-      activeTrackColor: activeSettings.accentColor,
-      inactiveTrackColor: fg.withValues(alpha: 0.18),
-      thumbColor: activeSettings.accentColor,
-      overlayColor: activeSettings.accentColor.withValues(alpha: 0.18),
+      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+      overlayShape: const RoundSliderOverlayShape(overlayRadius: 15),
+      activeTrackColor: colors.accent,
+      inactiveTrackColor: colors.onSurface.withValues(alpha: 0.14),
+      thumbColor: colors.accent,
+      overlayColor: colors.accent.withValues(alpha: 0.18),
       activeTickMarkColor: Colors.transparent,
       inactiveTickMarkColor: Colors.transparent,
     );
 
-    final themeChoices = <(ReaderReadingPalette, String)>[
-      (ReaderReadingPalette.light, isZh ? '纸白' : 'Paper'),
-      (ReaderReadingPalette.eyeCare, isZh ? '暖黄' : 'Sepia'),
-      (ReaderReadingPalette.dusk, isZh ? '暮色' : 'Dusk'),
-      (ReaderReadingPalette.dark, isZh ? '夜间' : 'Night'),
-    ];
+    final gestureHint =
+        effectiveMode == 'book'
+            ? l10n.readerComicBookHint
+            : isPaged
+            ? l10n.readerComicSwipeHint
+            : l10n.readerComicScrollHint;
 
-    return ListView(
-      shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-      children: [
-        if (!mobile) ...[
-          // 1. 背景主题 4 色卡（Paper / Sepia / Dusk / Night）
-          _SectionLabel(label: l10n.readerTheme, color: muted),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              for (var i = 0; i < themeChoices.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                Expanded(
-                  child: _ThemeSwatchCard(
-                    palette: themeChoices[i].$1,
-                    label: themeChoices[i].$2,
-                    selected: activeSettings.paletteId == themeChoices[i].$1.id,
-                    accent: activeSettings.accentColor,
-                    foreground: fg,
-                    onTap: () {
-                      final palette = themeChoices[i].$1;
-                      unawaited(
-                        _savePreferencePatch(ref, hostState, {
-                          'paletteId': palette.id,
-                          'themeIndex': ReaderReadingPalette.legacyIndexFromId(
-                            palette.id,
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        2,
+        20,
+        16 + MediaQuery.paddingOf(context).bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // ── 1. 画布外观（3 格视觉预览卡：跟随应用 / 浅色纸底 / 深色影院） ──
+          _ComicSection(
+            first: true,
+            colors: colors,
+            label: l10n.readerComicCanvasTheme,
+            value: switch (displaySettings.canvasTheme) {
+              'light' => l10n.readerComicThemeLight,
+              'dark' => l10n.readerComicThemeDark,
+              _ => l10n.readerComicThemeAuto,
+            },
+            child: _CanvasThemePicker(
+              selectedId: displaySettings.canvasTheme,
+              colors: colors,
+              onSelected:
+                  (id) => onChanged(displaySettings.copyWith(canvasTheme: id)),
+            ),
+          ),
+
+          // ── 2. 阅读模式与方向 ──
+          _ComicSection(
+            colors: colors,
+            label: l10n.readerReadingMode,
+            value:
+                isRtl
+                    ? l10n.readerComicDirectionRtl
+                    : l10n.readerComicDirectionLtr,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (showPageMode) ...[
+                  _ComicSegmented<String>(
+                    value: effectiveMode,
+                    colors: colors,
+                    isLightPanel: isLightPanel,
+                    options: [
+                      if (supportsSpread)
+                        (
+                          'book',
+                          l10n.readerModeBook,
+                          Icons.auto_stories_outlined,
+                        ),
+                      ('page', l10n.readerModeSwipe, Icons.swap_horiz_rounded),
+                      (
+                        'scroll',
+                        l10n.readerModeScroll,
+                        Icons.view_stream_outlined,
+                      ),
+                    ],
+                    onSelected:
+                        (m) =>
+                            onChanged(displaySettings.copyWith(readingMode: m)),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                _ComicSegmented<bool>(
+                  value: isRtl,
+                  colors: colors,
+                  isLightPanel: isLightPanel,
+                  options: [
+                    (false, l10n.readerComicDirectionLtr, null),
+                    (true, l10n.readerComicDirectionRtl, null),
+                  ],
+                  onSelected:
+                      (rtl) =>
+                          onChanged(displaySettings.copyWith(rtlOverride: rtl)),
+                ),
+                if (showPageMode && isPaged && supportsSpread) ...[
+                  const SizedBox(height: 10),
+                  _ToggleRow(
+                    icon: Icons.menu_book_outlined,
+                    title: l10n.readerComicDualPage,
+                    subtitle: l10n.readerComicDualPageHint,
+                    value: effectiveDualPage,
+                    colors: colors,
+                    settings: themeSettings,
+                    mobile: mobile,
+                    onChanged:
+                        (value) => onChanged(
+                          displaySettings.copyWith(
+                            dualPage: value,
+                            dualPageOverride: value,
                           ),
+                        ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+
+          // ── 3. 画面适配与操控（4 档适应 + 缩放与旋转并排） ──
+          _ComicSection(
+            colors: colors,
+            label:
+                isPaged
+                    ? l10n.readerComicImageFit
+                    : l10n.readerComicPageGap(displaySettings.pageGap.round()),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (showPageMode && isPaged) ...[
+                  // 对齐原型 comic.css:144-148 `.cmx-fit-grid`：2×2 网格让 4 档适配文案
+                  // 在 352-360dp 平板侧栏内始终完整显示不截断。
+                  _ComicFitGrid(
+                    value: displaySettings.imageFit,
+                    colors: colors,
+                    isLightPanel: isLightPanel,
+                    options: [
+                      ('contain', l10n.readerComicFitContain),
+                      ('fitWidth', l10n.readerComicFitWidth),
+                      ('fitHeight', l10n.readerComicFitHeight),
+                      ('original', l10n.readerComicFitOriginal),
+                    ],
+                    onSelected:
+                        (fit) =>
+                            onChanged(displaySettings.copyWith(imageFit: fit)),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: _ZoomStepperCard(
+                          zoomScale: effectiveZoom,
+                          colors: colors,
+                          isLightPanel: isLightPanel,
+                          onZoomOut: handleZoomOut,
+                          onResetZoom: handleResetZoom,
+                          onZoomIn: handleZoomIn,
+                        ),
+                      ),
+                      if (handleRotatePage != null) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: _RotateActionCard(
+                            title: l10n.readerComicRotatePage,
+                            turns: effectiveTurns,
+                            colors: colors,
+                            onTap: handleRotatePage,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ] else ...[
+                  if (supportsSpread) ...[
+                    _ToggleRow(
+                      icon: Icons.fit_screen_outlined,
+                      title: l10n.readerComicFullWidth,
+                      subtitle: l10n.readerComicFullWidthHint,
+                      value: displaySettings.fullWidth,
+                      colors: colors,
+                      settings: themeSettings,
+                      mobile: mobile,
+                      onChanged:
+                          (value) => onChanged(
+                            displaySettings.copyWith(fullWidth: value),
+                          ),
+                    ),
+                    if (!displaySettings.fullWidth) ...[
+                      const SizedBox(height: 8),
+                      _CompactSliderRow(
+                        icon: Icons.width_normal_rounded,
+                        label: l10n.readerComicContentWidth(
+                          displaySettings.contentWidth.round(),
+                        ),
+                        valueLabel: '${displaySettings.contentWidth.round()}px',
+                        value: displaySettings.contentWidth,
+                        min: 480,
+                        max: 1440,
+                        divisions: 12,
+                        sliderTheme: sliderTheme,
+                        colors: colors,
+                        onChanged:
+                            (v) => onChanged(
+                              displaySettings.copyWith(contentWidth: v),
+                            ),
+                      ),
+                    ],
+                    const SizedBox(height: 6),
+                  ],
+                  _CompactSliderRow(
+                    icon: Icons.view_day_outlined,
+                    label: l10n.readerComicPageGap(
+                      displaySettings.pageGap.round(),
+                    ),
+                    valueLabel: '${displaySettings.pageGap.round()}px',
+                    value: displaySettings.pageGap,
+                    min: 0,
+                    max: 24,
+                    divisions: 12,
+                    sliderTheme: sliderTheme,
+                    colors: colors,
+                    onChanged:
+                        (v) => onChanged(displaySettings.copyWith(pageGap: v)),
+                  ),
+                  if (handleRotatePage != null) ...[
+                    const SizedBox(height: 8),
+                    _RotateActionCard(
+                      title: l10n.readerComicRotatePage,
+                      turns: effectiveTurns,
+                      colors: colors,
+                      onTap: handleRotatePage,
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+
+          // ── 4. 视觉舒适与控制 ──
+          _ComicSection(
+            colors: colors,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _CompactSliderRow(
+                  icon: Icons.light_mode_outlined,
+                  label: l10n.readerBrightness,
+                  valueLabel: '${comfortSettings.brightness}%',
+                  value: comfortSettings.brightness.clamp(30, 100).toDouble(),
+                  min: 30,
+                  max: 100,
+                  divisions: 14,
+                  sliderTheme: sliderTheme,
+                  colors: colors,
+                  onChanged:
+                      (v) => unawaited(
+                        _savePreferencePatch(ref, hostState, {
+                          'brightness': v.round(),
                         }),
-                      );
-                    },
+                      ),
+                ),
+                const SizedBox(height: 6),
+                _CompactSliderRow(
+                  icon: Icons.wb_twilight_rounded,
+                  label: l10n.readerWarmth,
+                  valueLabel: '${comfortSettings.warmth}%',
+                  value: comfortSettings.warmth.clamp(0, 60).toDouble(),
+                  min: 0,
+                  max: 60,
+                  divisions: 12,
+                  sliderTheme: sliderTheme,
+                  colors: colors,
+                  onChanged:
+                      (v) => unawaited(
+                        _savePreferencePatch(ref, hostState, {
+                          'warmth': v.round(),
+                        }),
+                      ),
+                ),
+                if (PlatformCapabilities.current()
+                    .supportsVolumeKeyPageTurn) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Divider(height: 1, color: colors.line),
+                  ),
+                  _ToggleRow(
+                    icon: Icons.volume_up_rounded,
+                    title: l10n.readerVolumeKeyPaging,
+                    value: volumeKeyPaging,
+                    colors: colors,
+                    settings: themeSettings,
+                    mobile: mobile,
+                    onChanged: onVolumeKeyPagingChanged,
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.cardSurface,
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(color: colors.line),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Icon(
+                          Icons.touch_app_outlined,
+                          size: 14,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          gestureHint,
+                          style: TextStyle(
+                            color: colors.onSurfaceVariant,
+                            fontSize: AppTypography.labelSmall,
+                            height: 1.38,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
-            ],
-          ),
-          const SizedBox(height: 18),
-
-          // 2. 亮度（30–100%）
-          _SliderHeader(
-            label: l10n.readerBrightness,
-            valueLabel: '${activeSettings.brightness}%',
-            color: muted,
-            accent: activeSettings.accentColor,
-          ),
-          SliderTheme(
-            data: sliderTheme,
-            child: AppSlider(
-              value: activeSettings.brightness.clamp(30, 100).toDouble(),
-              min: 30,
-              max: 100,
-              divisions: 14,
-              onChanged:
-                  (v) => unawaited(
-                    _savePreferencePatch(ref, hostState, {
-                      'brightness': v.round(),
-                    }),
-                  ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // 3. 护眼暖色（0–60%）
-          _SliderHeader(
-            label: l10n.readerWarmth,
-            valueLabel: '${activeSettings.warmth}%',
-            color: muted,
-            accent: activeSettings.accentColor,
-          ),
-          SliderTheme(
-            data: sliderTheme,
-            child: AppSlider(
-              value: activeSettings.warmth.clamp(0, 60).toDouble(),
-              min: 0,
-              max: 60,
-              divisions: 12,
-              onChanged:
-                  (v) => unawaited(
-                    _savePreferencePatch(ref, hostState, {'warmth': v.round()}),
-                  ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // 4. 自动夜间开关
-          _ToggleRow(
-            title: l10n.readerAutoNight,
-            subtitle: l10n.readerAutoNightHint,
-            value: activeSettings.autoNight,
-            foreground: fg,
-            muted: muted,
-            settings: activeSettings,
-            mobile: mobile,
-            onChanged:
-                (v) => unawaited(
-                  _savePreferencePatch(ref, hostState, {'autoNight': v}),
-                ),
-          ),
-          const SizedBox(height: 18),
-
-          // 5. 漫画 Zoom（- / 100% / +；Book 与 Swipe 模式均可用，仅 Scroll 模式置灰）
-          Row(
-            children: [
-              Expanded(
-                child: _SectionLabel(
-                  label: isZh ? '画面缩放' : 'Zoom',
-                  color: muted,
-                ),
-              ),
-              if (!isPaged)
-                Text(
-                  isZh ? '仅翻页模式可用' : 'Paged modes only',
-                  style: TextStyle(
-                    color: muted.withValues(alpha: 0.78),
-                    fontSize: AppTypography.labelMicro,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Opacity(
-            opacity: isPaged ? 1.0 : 0.45,
-            alwaysIncludeSemantics: true,
-            child: IgnorePointer(
-              ignoring: !isPaged,
-              child: _ZoomControlRow(
-                zoomScale: effectiveZoom,
-                foreground: fg,
-                accent: activeSettings.accentColor,
-                onZoomOut: handleZoomOut,
-                onResetZoom: handleResetZoom,
-                onZoomIn: handleZoomIn,
-              ),
-            ),
-          ),
-          if (handleRotatePage != null) ...[
-            const SizedBox(height: 14),
-            _ActionRow(
-              title: isZh ? '旋转当前页 90°' : 'Rotate Current Page 90°',
-              badge: '${effectiveTurns * 90}°',
-              icon: Icons.rotate_right_rounded,
-              foreground: fg,
-              muted: muted,
-              accent: activeSettings.accentColor,
-              highlighted: effectiveTurns != 0,
-              onTap: handleRotatePage,
-            ),
-          ],
-          const SizedBox(height: 20),
-        ],
-
-        if (showPageMode) ...[
-          _SectionLabel(label: l10n.readerReadingMode, color: muted),
-          const SizedBox(height: 10),
-          _SegmentedPill<String>(
-            value:
-                !isWide && displaySettings.readingMode == 'book'
-                    ? 'page'
-                    : displaySettings.readingMode,
-            accent: activeSettings.accentColor,
-            foreground: fg,
-            options: [
-              if (isWide)
-                ('book', l10n.readerModeBook, Icons.auto_stories_outlined),
-              ('page', l10n.readerModeSwipe, Icons.swap_horiz_rounded),
-              ('scroll', l10n.readerModeScroll, Icons.view_stream_outlined),
-            ],
-            onSelected:
-                (m) => onChanged(displaySettings.copyWith(readingMode: m)),
-          ),
-          const SizedBox(height: 20),
-        ],
-        _ToggleRow(
-          title: isZh ? '日漫方向（从右向左）' : 'Right-to-Left (Manga)',
-          subtitle:
-              isZh
-                  ? '翻转左右翻页热区、3D 翻页与底栏进度方向'
-                  : 'Reverse tap zones, page curl, and progress bar',
-          value: isRtl,
-          foreground: fg,
-          muted: muted,
-          settings: activeSettings,
-          mobile: mobile,
-          onChanged:
-              (value) =>
-                  onChanged(displaySettings.copyWith(rtlOverride: value)),
-        ),
-        if (showPageMode && isPaged) ...[
-          const SizedBox(height: 16),
-          // 单/双页跨页切换（显式覆写 dualPageOverride）
-          _ToggleRow(
-            title: isZh ? '双页跨页显示' : 'Dual-Page Spread',
-            subtitle:
-                isZh
-                    ? '宽屏并排显示两页，跨页宽图自动独占整屏'
-                    : 'Show two pages side by side; wide spreads fill screen',
-            value: effectiveDualPage,
-            foreground: fg,
-            muted: muted,
-            settings: activeSettings,
-            mobile: mobile,
-            onChanged:
-                (value) => onChanged(
-                  displaySettings.copyWith(
-                    dualPage: value,
-                    dualPageOverride: value,
-                  ),
-                ),
-          ),
-          const SizedBox(height: 20),
-          // 图片适应模式
-          _SectionLabel(label: isZh ? '图片适应模式' : 'Image Fit', color: muted),
-          const SizedBox(height: 10),
-          _SegmentedPill<String>(
-            value: displaySettings.imageFit,
-            accent: activeSettings.accentColor,
-            foreground: fg,
-            options: [
-              (
-                'contain',
-                isZh ? '适应屏幕' : 'Fit Screen',
-                Icons.fit_screen_outlined,
-              ),
-              (
-                'fitWidth',
-                isZh ? '适应宽度' : 'Fit Width',
-                Icons.swap_horiz_rounded,
-              ),
-              (
-                'fitHeight',
-                isZh ? '适应高度' : 'Fit Height',
-                Icons.swap_vert_rounded,
-              ),
-            ],
-            onSelected:
-                (fit) => onChanged(displaySettings.copyWith(imageFit: fit)),
-          ),
-        ],
-        if (!isPaged) ...[
-          const SizedBox(height: 18),
-          _ToggleRow(
-            title: l10n.readerComicFullWidth,
-            subtitle: l10n.readerComicFullWidthHint,
-            value: displaySettings.fullWidth,
-            foreground: fg,
-            muted: muted,
-            settings: activeSettings,
-            mobile: mobile,
-            onChanged:
-                (value) =>
-                    onChanged(displaySettings.copyWith(fullWidth: value)),
-          ),
-          if (!displaySettings.fullWidth) ...[
-            const SizedBox(height: 16),
-            _SectionLabel(
-              label: l10n.readerComicContentWidth(
-                displaySettings.contentWidth.round(),
-              ),
-              color: muted,
-            ),
-            SliderTheme(
-              data: sliderTheme,
-              child: AppSlider(
-                value: displaySettings.contentWidth,
-                min: 480,
-                max: 1440,
-                divisions: 12,
-                onChanged:
-                    (value) => onChanged(
-                      displaySettings.copyWith(contentWidth: value),
-                    ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          _SectionLabel(
-            label: l10n.readerComicPageGap(displaySettings.pageGap.round()),
-            color: muted,
-          ),
-          SliderTheme(
-            data: sliderTheme,
-            child: AppSlider(
-              value: displaySettings.pageGap,
-              min: 0,
-              max: 24,
-              divisions: 12,
-              onChanged:
-                  (value) =>
-                      onChanged(displaySettings.copyWith(pageGap: value)),
             ),
           ),
         ],
-        // 音量键翻页依赖原生按键拦截，仅具备该能力的平台提供设置项。
-        if (PlatformCapabilities.current().supportsVolumeKeyPageTurn) ...[
-          const SizedBox(height: 18),
-          _ToggleRow(
-            title: l10n.readerVolumeKeyPaging,
-            value: volumeKeyPaging,
-            foreground: fg,
-            muted: muted,
-            settings: activeSettings,
-            mobile: mobile,
-            onChanged: onVolumeKeyPagingChanged,
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _ActionRow extends StatelessWidget {
-  const _ActionRow({
-    required this.title,
-    required this.badge,
-    required this.icon,
-    required this.foreground,
-    required this.muted,
-    required this.accent,
-    required this.highlighted,
-    required this.onTap,
-  });
-
-  final String title;
-  final String badge;
-  final IconData icon;
-  final Color foreground;
-  final Color muted;
-  final Color accent;
-  final bool highlighted;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(
-          color:
-              highlighted
-                  ? accent.withValues(alpha: 0.14)
-                  : foreground.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(
-            color:
-                highlighted
-                    ? accent.withValues(alpha: 0.36)
-                    : foreground.withValues(alpha: 0.10),
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, size: 18, color: highlighted ? accent : foreground),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                title,
-                style: TextStyle(
-                  color: foreground,
-                  fontSize: AppTypography.bodyMedium,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-            Text(
-              badge,
-              style: TextStyle(
-                color: highlighted ? accent : muted,
-                fontSize: AppTypography.bodySmall,
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
 }
 
-class _ThemeSwatchCard extends StatelessWidget {
-  const _ThemeSwatchCard({
-    required this.palette,
-    required this.label,
-    required this.selected,
-    required this.accent,
-    required this.foreground,
-    required this.onTap,
+class _ComicSection extends StatelessWidget {
+  const _ComicSection({
+    required this.colors,
+    required this.child,
+    this.label,
+    this.value,
+    this.first = false,
   });
 
-  final ReaderReadingPalette palette;
-  final String label;
-  final bool selected;
-  final Color accent;
-  final Color foreground;
-  final VoidCallback onTap;
+  final ReaderPanelColors colors;
+  final Widget child;
+  final String? label;
+  final String? value;
+  final bool first;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+    return Container(
+      decoration:
+          first
+              ? null
+              : BoxDecoration(
+                border: Border(top: BorderSide(color: colors.line)),
+              ),
+      padding: EdgeInsets.fromLTRB(0, first ? 4 : 11, 0, 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AnimatedContainer(
-            duration: MotionToken.reduced(context, MotionToken.fast),
-            height: 36,
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: selected ? accent : foreground.withValues(alpha: 0.16),
-                width: selected ? 2 : 1,
+          if (label != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label!,
+                      style: TextStyle(
+                        color: colors.onSurface,
+                        fontSize: AppTypography.labelSmall,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (value != null)
+                    Text(
+                      value!,
+                      style: TextStyle(
+                        color: colors.accent,
+                        fontSize: AppTypography.labelMicro,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                ],
               ),
             ),
-            child: Center(
-              child: Text(
-                'Aa',
-                style: TextStyle(
-                  color: palette.onSurface,
-                  fontSize: AppTypography.bodySmall,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: selected ? accent : foreground.withValues(alpha: 0.72),
-              fontSize: AppTypography.labelMicro,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            ),
-          ),
+          child,
         ],
       ),
     );
   }
 }
 
-class _SliderHeader extends StatelessWidget {
-  const _SliderHeader({
-    required this.label,
-    required this.valueLabel,
-    required this.color,
-    required this.accent,
+/// 同源电子书 `Aa` 抽屉的高级凹槽浮起分段条（告别廉价荧光色块）。
+class _ComicSegmented<T> extends StatelessWidget {
+  const _ComicSegmented({
+    required this.value,
+    required this.colors,
+    required this.isLightPanel,
+    required this.options,
+    required this.onSelected,
+    this.dense = false,
   });
 
-  final String label;
-  final String valueLabel;
-  final Color color;
-  final Color accent;
+  final T value;
+  final ReaderPanelColors colors;
+  final bool isLightPanel;
+  final List<(T, String, IconData?)> options;
+  final ValueChanged<T> onSelected;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(child: _SectionLabel(label: label, color: color)),
-        Text(
-          valueLabel,
-          style: TextStyle(
-            color: accent,
-            fontSize: AppTypography.bodySmall,
-            fontWeight: FontWeight.w600,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: colors.controlFill,
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < options.length; i++) ...[
+            if (i > 0) const SizedBox(width: 3),
+            Expanded(
+              child: _ComicSegmentItem(
+                label: options[i].$2,
+                icon: options[i].$3,
+                selected: value == options[i].$1,
+                colors: colors,
+                isLightPanel: isLightPanel,
+                dense: dense,
+                onTap: () => onSelected(options[i].$1),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
 
-class _ZoomControlRow extends StatelessWidget {
-  const _ZoomControlRow({
+class _ComicSegmentItem extends StatelessWidget {
+  const _ComicSegmentItem({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.colors,
+    required this.isLightPanel,
+    required this.dense,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData? icon;
+  final bool selected;
+  final ReaderPanelColors colors;
+  final bool isLightPanel;
+  final bool dense;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: label,
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: AnimatedContainer(
+          duration: MotionToken.reduced(context, MotionToken.fast),
+          constraints: const BoxConstraints(minHeight: 35),
+          padding: EdgeInsets.symmetric(horizontal: dense ? 4 : 8, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? colors.controlActiveFill : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: selected ? Border.all(color: colors.line) : null,
+            boxShadow:
+                selected && isLightPanel
+                    ? [
+                      BoxShadow(
+                        color: colors.onSurface.withValues(alpha: 0.06),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                    : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 14,
+                  color: selected ? colors.accent : colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color:
+                        selected ? colors.onSurface : colors.onSurfaceVariant,
+                    fontSize:
+                        dense
+                            ? AppTypography.labelNano
+                            : AppTypography.labelMicro,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ZoomStepperCard extends StatelessWidget {
+  const _ZoomStepperCard({
     required this.zoomScale,
-    required this.foreground,
-    required this.accent,
+    required this.colors,
+    required this.isLightPanel,
     required this.onZoomOut,
     required this.onResetZoom,
     required this.onZoomIn,
   });
 
   final double zoomScale;
-  final Color foreground;
-  final Color accent;
+  final ReaderPanelColors colors;
+  final bool isLightPanel;
   final VoidCallback? onZoomOut;
   final VoidCallback? onResetZoom;
   final VoidCallback? onZoomIn;
@@ -646,41 +689,46 @@ class _ZoomControlRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final percent = (zoomScale * 100).round();
     final enabled = onZoomIn != null && onZoomOut != null;
+    final zoomed = zoomScale > 1.02;
     return Container(
+      height: 40,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: foreground.withValues(alpha: 0.07),
+        color: colors.controlFill,
         borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: foreground.withValues(alpha: 0.10)),
       ),
       child: Row(
         children: [
-          Expanded(
-            child: _ZoomActionButton(
-              icon: Icons.remove_rounded,
-              foreground: foreground,
-              onTap: enabled && zoomScale > 1.01 ? onZoomOut : null,
-            ),
+          _StepperIconBtn(
+            icon: Icons.remove_rounded,
+            color: colors.onSurface,
+            onTap: enabled && zoomScale > 1.01 ? onZoomOut : null,
           ),
           Expanded(
-            flex: 2,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: enabled ? onResetZoom : null,
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 7),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color:
-                      zoomScale > 1.02
-                          ? accent.withValues(alpha: 0.22)
-                          : Colors.transparent,
+                  color: zoomed ? colors.controlActiveFill : Colors.transparent,
                   borderRadius: BorderRadius.circular(8),
+                  border: zoomed ? Border.all(color: colors.line) : null,
+                  boxShadow:
+                      zoomed && isLightPanel
+                          ? [
+                            BoxShadow(
+                              color: colors.onSurface.withValues(alpha: 0.05),
+                              blurRadius: 4,
+                              offset: const Offset(0, 1),
+                            ),
+                          ]
+                          : null,
                 ),
                 child: Text(
                   '$percent%',
                   style: TextStyle(
-                    color: zoomScale > 1.02 ? accent : foreground,
+                    color: zoomed ? colors.accent : colors.onSurface,
                     fontSize: AppTypography.bodySmall,
                     fontWeight: FontWeight.w600,
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -689,12 +737,10 @@ class _ZoomControlRow extends StatelessWidget {
               ),
             ),
           ),
-          Expanded(
-            child: _ZoomActionButton(
-              icon: Icons.add_rounded,
-              foreground: foreground,
-              onTap: enabled && zoomScale < 3.95 ? onZoomIn : null,
-            ),
+          _StepperIconBtn(
+            icon: Icons.add_rounded,
+            color: colors.onSurface,
+            onTap: enabled && zoomScale < 3.95 ? onZoomIn : null,
           ),
         ],
       ),
@@ -702,15 +748,15 @@ class _ZoomControlRow extends StatelessWidget {
   }
 }
 
-class _ZoomActionButton extends StatelessWidget {
-  const _ZoomActionButton({
+class _StepperIconBtn extends StatelessWidget {
+  const _StepperIconBtn({
     required this.icon,
-    required this.foreground,
+    required this.color,
     required this.onTap,
   });
 
   final IconData icon;
-  final Color foreground;
+  final Color color;
   final VoidCallback? onTap;
 
   @override
@@ -718,39 +764,174 @@ class _ZoomActionButton extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 7),
-        alignment: Alignment.center,
+      child: SizedBox(
+        width: 34,
+        height: 34,
         child: Icon(
           icon,
           size: 16,
           color:
               onTap == null
-                  ? foreground.withValues(alpha: 0.30)
-                  : foreground.withValues(alpha: 0.88),
+                  ? color.withValues(alpha: 0.28)
+                  : color.withValues(alpha: 0.86),
         ),
       ),
     );
   }
 }
 
+class _RotateActionCard extends StatelessWidget {
+  const _RotateActionCard({
+    required this.title,
+    required this.turns,
+    required this.colors,
+    required this.onTap,
+  });
+
+  final String title;
+  final int turns;
+  final ReaderPanelColors colors;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = turns != 0;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: MotionToken.reduced(context, MotionToken.fast),
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: active ? colors.accentSoft : colors.controlFill,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(
+            color:
+                active
+                    ? colors.accent.withValues(alpha: 0.45)
+                    : Colors.transparent,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.rotate_right_rounded,
+              size: 16,
+              color: active ? colors.accent : colors.onSurface,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                active ? '${turns * 90}°' : title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: active ? colors.accent : colors.onSurface,
+                  fontSize: AppTypography.labelMicro,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactSliderRow extends StatelessWidget {
+  const _CompactSliderRow({
+    required this.icon,
+    required this.label,
+    required this.valueLabel,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.divisions,
+    required this.sliderTheme,
+    required this.colors,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String label;
+  final String valueLabel;
+  final double value;
+  final double min;
+  final double max;
+  final int divisions;
+  final SliderThemeData sliderTheme;
+  final ReaderPanelColors colors;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 15, color: colors.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: colors.onSurface,
+                  fontSize: AppTypography.labelSmall,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Text(
+              valueLabel,
+              style: TextStyle(
+                color: colors.accent,
+                fontSize: AppTypography.labelMicro,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        SizedBox(
+          height: 32,
+          child: SliderTheme(
+            data: sliderTheme,
+            child: AppSlider(
+              value: value.clamp(min, max),
+              min: min,
+              max: max,
+              divisions: divisions,
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _ToggleRow extends StatelessWidget {
   const _ToggleRow({
+    required this.icon,
     required this.title,
     required this.value,
-    required this.foreground,
-    required this.muted,
+    required this.colors,
     required this.settings,
     required this.mobile,
     required this.onChanged,
     this.subtitle,
   });
 
+  final IconData icon;
   final String title;
   final String? subtitle;
   final bool value;
-  final Color foreground;
-  final Color muted;
+  final ReaderPanelColors colors;
   final ReaderViewSettings settings;
   final bool mobile;
   final ValueChanged<bool> onChanged;
@@ -760,123 +941,161 @@ class _ToggleRow extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => onChanged(!value),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: AppTypography.bodyMedium,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 2),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: colors.onSurfaceVariant),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    subtitle!,
+                    title,
                     style: TextStyle(
-                      color: muted,
-                      fontSize: AppTypography.bodySmall,
+                      color: colors.onSurface,
+                      fontSize: AppTypography.bodyMedium,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: AppTypography.labelSmall,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          ReaderToggleSwitch(
-            settings: settings,
-            mobile: mobile,
-            value: value,
-            onChanged: onChanged,
-          ),
-        ],
+            const SizedBox(width: 12),
+            ReaderToggleSwitch(
+              settings: settings,
+              mobile: mobile,
+              value: value,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _SegmentedPill<T> extends StatelessWidget {
-  const _SegmentedPill({
+/// 2×2 画面适配网格（原型 comic.css:144-148 `.cmx-fit-grid`），
+/// 避免 4 项中文/英文适配标签在 352–360dp 侧栏单行挤压省略。
+class _ComicFitGrid extends StatelessWidget {
+  const _ComicFitGrid({
     required this.value,
-    required this.accent,
-    required this.foreground,
+    required this.colors,
+    required this.isLightPanel,
     required this.options,
     required this.onSelected,
   });
 
-  final T value;
-  final Color accent;
-  final Color foreground;
-  final List<(T, String, IconData)> options;
-  final ValueChanged<T> onSelected;
+  final String value;
+  final ReaderPanelColors colors;
+  final bool isLightPanel;
+  final List<(String, String)> options;
+  final ValueChanged<String> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: foreground.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: foreground.withValues(alpha: 0.10)),
-      ),
-      child: Row(
-        children: [
-          for (final (id, label, icon) in options)
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSelected(id),
-                child: AnimatedContainer(
-                  duration: MotionToken.reduced(context, MotionToken.fast),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color:
-                        value == id
-                            ? accent.withValues(alpha: 0.22)
-                            : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        icon,
-                        size: 14,
-                        color:
-                            value == id
-                                ? accent
-                                : foreground.withValues(alpha: 0.72),
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color:
-                                value == id
-                                    ? foreground
-                                    : foreground.withValues(alpha: 0.72),
-                            fontSize: AppTypography.bodySmall,
-                            fontWeight:
-                                value == id ? FontWeight.w600 : FontWeight.w400,
+    final trackFill =
+        isLightPanel
+            ? colors.onSurface.withValues(alpha: 0.065)
+            : Colors.white.withValues(alpha: 0.06);
+    final activeFill =
+        isLightPanel
+            ? colors.cardSurface
+            : Colors.white.withValues(alpha: 0.16);
+    final activeBorder =
+        isLightPanel
+            ? colors.accent.withValues(alpha: 0.55)
+            : Colors.white.withValues(alpha: 0.22);
+
+    Widget buildCell((String, String) item) {
+      final (id, label) = item;
+      final selected = value == id;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: label,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onSelected(id),
+            child: AnimatedContainer(
+              duration: MotionToken.reduced(context, MotionToken.fast),
+              curve: MotionToken.curve,
+              height: 36,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                color: selected ? activeFill : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: selected ? activeBorder : Colors.transparent,
+                ),
+                boxShadow:
+                    selected && isLightPanel
+                        ? [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.07),
+                            blurRadius: 4,
+                            offset: const Offset(0, 1),
                           ),
-                        ),
-                      ),
-                    ],
-                  ),
+                        ]
+                        : null,
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color:
+                      selected
+                          ? (isLightPanel ? colors.accent : colors.onSurface)
+                          : colors.onSurfaceVariant,
+                  fontSize: AppTypography.labelSmall,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 ),
               ),
             ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: trackFill,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: colors.line),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              buildCell(options[0]),
+              const SizedBox(width: 4),
+              buildCell(options[1]),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              buildCell(options[2]),
+              const SizedBox(width: 4),
+              buildCell(options[3]),
+            ],
+          ),
         ],
       ),
     );

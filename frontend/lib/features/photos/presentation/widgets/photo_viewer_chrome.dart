@@ -541,6 +541,12 @@ class PhotoViewerHostedHeader extends StatelessWidget {
         title: title,
         subtitle: subtitle,
         backTooltip: l10n.coreClose,
+        // 对齐原型 photos.css:201：平板大图查看器顶栏贴近左右 28dp 边沿，
+        // 避免 MobileModuleHeader 默认 650px 窄栏把关闭与幻灯片按钮挤到画面中间。
+        horizontalPadding:
+            ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))
+                ? 28.0
+                : 14.0,
         onBack: onBack,
         actions: [
           MobileGlassIconButton(

@@ -101,7 +101,7 @@ class _ReaderMobileCatalogViewState
   final Set<String> _selectedIds = <String>{};
   bool _selecting = false;
   bool _batchBusy = false;
-  bool _scrolled = false;
+  final ValueNotifier<double> _scrollProgress = ValueNotifier<double>(0.0);
 
   @override
   void initState() {
@@ -120,7 +120,7 @@ class _ReaderMobileCatalogViewState
     if (oldWidget.isShelfPage != widget.isShelfPage) {
       _selecting = false;
       _selectedIds.clear();
-      _scrolled = false;
+      _scrollProgress.value = 0.0;
       if (_scrollController.hasClients) {
         _scrollController.jumpTo(0);
       }
@@ -132,15 +132,20 @@ class _ReaderMobileCatalogViewState
     _scrollController
       ..removeListener(_onScroll)
       ..dispose();
+    _scrollProgress.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
   void _onScroll() {
     if (!_scrollController.hasClients) return;
-    final next = _scrollController.offset > 4;
-    if (next != _scrolled) {
-      setState(() => _scrolled = next);
+    final next = MobileScrolledBarChrome.ramp(
+      _scrollController.offset,
+      start: 0,
+      end: 40,
+    );
+    if ((next - _scrollProgress.value).abs() > 0.002) {
+      _scrollProgress.value = next;
     }
   }
 
@@ -413,6 +418,8 @@ class _ReaderMobileCatalogViewState
                                   Expanded(
                                     child: CustomScrollView(
                                       controller: _scrollController,
+                                      scrollCacheExtent:
+                                          const ScrollCacheExtent.pixels(700),
                                       physics:
                                           const AlwaysScrollableScrollPhysics(
                                             parent: BouncingScrollPhysics(),
@@ -439,6 +446,8 @@ class _ReaderMobileCatalogViewState
                               )
                               : CustomScrollView(
                                 controller: _scrollController,
+                                scrollCacheExtent:
+                                    const ScrollCacheExtent.pixels(700),
                                 physics: const AlwaysScrollableScrollPhysics(
                                   parent: BouncingScrollPhysics(),
                                 ),
@@ -468,12 +477,17 @@ class _ReaderMobileCatalogViewState
                   top: 0,
                   left: 0,
                   right: 0,
-                  child: ReaderDetailHeader(
-                    title: widget.title,
-                    scrolled: _scrolled,
-                    solidSurface: solidSurface,
-                    onBack: widget.onBack,
-                    actions: [widget.headerAction],
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _scrollProgress,
+                    builder:
+                        (context, progress, _) => ReaderDetailHeader(
+                          title: widget.title,
+                          scrolled: progress > 0.05,
+                          scrollProgress: progress,
+                          solidSurface: solidSurface,
+                          onBack: widget.onBack,
+                          actions: [widget.headerAction],
+                        ),
                   ),
                 ),
                 if (_selecting)
@@ -871,39 +885,48 @@ class _ReaderMobileCatalogViewState
         ),
       );
     } else if (layout == ReaderShelfLayout.grid) {
-      // 手机 3 列、平板 5 列，封面 2:3 + 底部两行书名 + 单行作者。
+      // 按实际列宽动态推导主轴高度（2:3 封面 + 64dp 两行书名与作者槽），
+      // 杜绝平板横屏 8 列固定 aspectRatio 0.51 下的底部 RenderFlex 溢出。
       slivers.add(
-        SliverGrid(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: 14,
-            mainAxisSpacing: 18,
-            childAspectRatio: 0.51,
-          ),
-          delegate: SliverChildBuilderDelegate((context, index) {
-            final group = displayGroups[index];
-            final item = group.item;
-            final groupSelected = group.volumes.every(
-              (v) => _selectedIds.contains(v.id),
+        SliverLayoutBuilder(
+          builder: (context, constraints) {
+            final crossAxisExtent = constraints.crossAxisExtent;
+            final tileWidth = ((crossAxisExtent - (columns - 1) * 14) / columns)
+                .clamp(72.0, double.infinity);
+            final mainAxisExtent = tileWidth * 1.5 + 64;
+            return SliverGrid(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                crossAxisSpacing: 14,
+                mainAxisSpacing: 18,
+                mainAxisExtent: mainAxisExtent,
+              ),
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final group = displayGroups[index];
+                final item = group.item;
+                final groupSelected = group.volumes.every(
+                  (v) => _selectedIds.contains(v.id),
+                );
+                return ReaderMobileCoverTile(
+                  item: item,
+                  volumeCount: group.volumes.length,
+                  isShelfPage: widget.isShelfPage,
+                  selecting: _selecting,
+                  selected: groupSelected,
+                  onTap:
+                      _selecting
+                          ? () => _toggleGroupSelection(group)
+                          : () => widget.onOpenItem(item),
+                  onLongPress:
+                      _selecting ? () {} : () => unawaited(_showItemMenu(item)),
+                  onToggleBookshelf:
+                      widget.isShelfPage
+                          ? null
+                          : () => unawaited(widget.onToggleBookshelf(item)),
+                );
+              }, childCount: displayGroups.length),
             );
-            return ReaderMobileCoverTile(
-              item: item,
-              volumeCount: group.volumes.length,
-              isShelfPage: widget.isShelfPage,
-              selecting: _selecting,
-              selected: groupSelected,
-              onTap:
-                  _selecting
-                      ? () => _toggleGroupSelection(group)
-                      : () => widget.onOpenItem(item),
-              onLongPress:
-                  _selecting ? () {} : () => unawaited(_showItemMenu(item)),
-              onToggleBookshelf:
-                  widget.isShelfPage
-                      ? null
-                      : () => unawaited(widget.onToggleBookshelf(item)),
-            );
-          }, childCount: displayGroups.length),
+          },
         ),
       );
     } else {

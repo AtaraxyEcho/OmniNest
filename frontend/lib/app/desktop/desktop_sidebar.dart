@@ -706,6 +706,18 @@ class _SidebarItem extends StatelessWidget {
                                                 child: DesktopKbd(
                                                   shortcut!,
                                                   compact: true,
+                                                  textColor:
+                                                      chrome.useGlass
+                                                          ? chrome.text3
+                                                          : null,
+                                                  backgroundColor:
+                                                      chrome.useGlass
+                                                          ? chrome.raise
+                                                          : null,
+                                                  borderColor:
+                                                      chrome.useGlass
+                                                          ? chrome.line2
+                                                          : null,
                                                 ),
                                               ),
                                             ],

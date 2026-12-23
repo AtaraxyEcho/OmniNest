@@ -170,6 +170,7 @@ class _ArtistCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final title = artist?.name ?? name ?? '';
     final count = artist?.trackCount ?? trackCount ?? 0;
     return DesktopHover(
@@ -254,12 +255,16 @@ class _ArtistCard extends ConsumerWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: DesktopType.bodyStrong(skin.text),
+                    style: DesktopType.bodyStrong(
+                      tone.text,
+                    ).copyWith(shadows: tone.textShadows),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     l10n.musicDeckTrackCount(count),
-                    style: DesktopType.caption(skin.text3),
+                    style: DesktopType.caption(
+                      tone.text3,
+                    ).copyWith(shadows: tone.textShadows),
                   ),
                 ],
               ),
@@ -269,38 +274,84 @@ class _ArtistCard extends ConsumerWidget {
   }
 }
 
-class _ArtistDetail extends ConsumerStatefulWidget {
-  const _ArtistDetail({
+List<Widget> _buildArtistDetailSlivers({
+  required BuildContext context,
+  required MusicArtist artist,
+  required List<MusicTrack> tracks,
+  required String? currentId,
+  required bool playing,
+  required bool loadingMore,
+  required VoidCallback onBack,
+  required VoidCallback onPlay,
+  required VoidCallback onShuffle,
+  required VoidCallback onAddToQueue,
+  required ValueChanged<MusicTrack> onTrackPlay,
+  required ValueChanged<MusicAlbum> onOpenAlbum,
+}) {
+  final l10n = AppLocalizations.of(context);
+  return <Widget>[
+    SliverToBoxAdapter(
+      child: _ArtistDetailHeader(
+        artist: artist,
+        hasTracks: tracks.isNotEmpty,
+        onBack: onBack,
+        onPlay: onPlay,
+        onShuffle: onShuffle,
+        onAddToQueue: onAddToQueue,
+        onOpenAlbum: onOpenAlbum,
+      ),
+    ),
+    if (tracks.isEmpty)
+      SliverToBoxAdapter(
+        child: DesktopEmpty(
+          icon: DesktopIcons.music,
+          message: l10n.desktopMusicNoTracks,
+          large: true,
+        ),
+      )
+    else
+      ..._buildTrackSlivers(
+        context: context,
+        tracks: tracks,
+        currentId: currentId,
+        playing: playing,
+        onPlay: onTrackPlay,
+      ),
+    if (loadingMore)
+      const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 18),
+          child: Center(child: DesktopSpinner(size: 20)),
+        ),
+      ),
+  ];
+}
+
+class _ArtistDetailHeader extends ConsumerStatefulWidget {
+  const _ArtistDetailHeader({
     required this.artist,
-    required this.tracks,
-    required this.currentId,
-    required this.playing,
-    required this.loadingMore,
+    required this.hasTracks,
     required this.onBack,
     required this.onPlay,
     required this.onShuffle,
     required this.onAddToQueue,
-    required this.onTrackPlay,
     required this.onOpenAlbum,
   });
 
   final MusicArtist artist;
-  final List<MusicTrack> tracks;
-  final String? currentId;
-  final bool playing;
-  final bool loadingMore;
+  final bool hasTracks;
   final VoidCallback onBack;
   final VoidCallback onPlay;
   final VoidCallback onShuffle;
   final VoidCallback onAddToQueue;
-  final ValueChanged<MusicTrack> onTrackPlay;
   final ValueChanged<MusicAlbum> onOpenAlbum;
 
   @override
-  ConsumerState<_ArtistDetail> createState() => _ArtistDetailState();
+  ConsumerState<_ArtistDetailHeader> createState() =>
+      _ArtistDetailHeaderState();
 }
 
-class _ArtistDetailState extends ConsumerState<_ArtistDetail> {
+class _ArtistDetailHeaderState extends ConsumerState<_ArtistDetailHeader> {
   @override
   void initState() {
     super.initState();
@@ -318,7 +369,7 @@ class _ArtistDetailState extends ConsumerState<_ArtistDetail> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final albumsState = ref.watch(musicArtistAlbumsControllerProvider);
     final albums = albumsState.albumsByArtist[widget.artist.id];
     final loadingAlbums = albumsState.loadingArtistIds.contains(
@@ -330,6 +381,8 @@ class _ArtistDetailState extends ConsumerState<_ArtistDetail> {
         DesktopLink(
           label: l10n.musicNavArtists,
           icon: DesktopIcons.left,
+          color: tone.onDarkBackdrop ? tone.accent : null,
+          shadows: tone.textShadows,
           onPressed: widget.onBack,
         ),
         const SizedBox(height: 20),
@@ -347,6 +400,8 @@ class _ArtistDetailState extends ConsumerState<_ArtistDetail> {
                     kind: DesktopCoverKind.music,
                     fallbackIcon: DesktopIcons.user,
                     cacheKey: 'desktop-artist-detail-${widget.artist.id}',
+                    cacheWidth: 380,
+                    cacheHeight: 380,
                     iconSize: 36,
                   ),
                 ),
@@ -357,16 +412,16 @@ class _ArtistDetailState extends ConsumerState<_ArtistDetail> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  DesktopEyebrow(l10n.musicNavArtists),
+                  DesktopEyebrow(l10n.musicNavArtists, color: tone.text3),
                   const SizedBox(height: 8),
                   Text(
                     widget.artist.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: DesktopType.displayXl(
-                      skin.text,
+                      tone.text,
                       MediaQuery.sizeOf(context).width,
-                    ),
+                    ).copyWith(shadows: tone.textShadows),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -374,7 +429,9 @@ class _ArtistDetailState extends ConsumerState<_ArtistDetail> {
                       widget.artist.trackCount,
                       widget.artist.albumCount,
                     ),
-                    style: DesktopType.body(skin.text2),
+                    style: DesktopType.body(
+                      tone.text2,
+                    ).copyWith(shadows: tone.textShadows),
                   ),
                   const SizedBox(height: 18),
                   Wrap(
@@ -385,21 +442,20 @@ class _ArtistDetailState extends ConsumerState<_ArtistDetail> {
                         label: l10n.musicPlay,
                         icon: DesktopIcons.play,
                         variant: DesktopButtonVariant.primary,
-                        onPressed: widget.tracks.isEmpty ? null : widget.onPlay,
+                        onPressed: widget.hasTracks ? widget.onPlay : null,
                       ),
                       DesktopButton(
                         label: l10n.musicShuffle,
                         icon: DesktopIcons.shuffle,
                         variant: DesktopButtonVariant.soft,
-                        onPressed:
-                            widget.tracks.isEmpty ? null : widget.onShuffle,
+                        onPressed: widget.hasTracks ? widget.onShuffle : null,
                       ),
                       DesktopButton(
                         label: l10n.musicAddToQueue,
                         icon: DesktopIcons.queue,
                         variant: DesktopButtonVariant.ghost,
                         onPressed:
-                            widget.tracks.isEmpty ? null : widget.onAddToQueue,
+                            widget.hasTracks ? widget.onAddToQueue : null,
                       ),
                     ],
                   ),
@@ -436,24 +492,6 @@ class _ArtistDetailState extends ConsumerState<_ArtistDetail> {
             ),
           ),
         const SizedBox(height: 28),
-        if (widget.tracks.isEmpty)
-          DesktopEmpty(
-            icon: DesktopIcons.music,
-            message: l10n.desktopMusicNoTracks,
-            large: true,
-          )
-        else
-          _TrackRows(
-            tracks: widget.tracks,
-            currentId: widget.currentId,
-            playing: widget.playing,
-            onPlay: widget.onTrackPlay,
-          ),
-        if (widget.loadingMore)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 18),
-            child: Center(child: DesktopSpinner(size: 20)),
-          ),
       ],
     );
   }
@@ -495,13 +533,19 @@ class _DailyRecommendationView extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      DesktopEyebrow(l10n.musicDailyRecommendationSection),
+                      DesktopEyebrow(
+                        l10n.musicDailyRecommendationSection,
+                        color: DesktopCanvasTextTone.of(context).text3,
+                      ),
                       const SizedBox(height: 8),
                       Text(
                         l10n.musicDailyRecommendationTitle,
                         style: DesktopType.displayXl(
-                          DesktopSkin.of(context).text,
+                          DesktopCanvasTextTone.of(context).text,
                           MediaQuery.sizeOf(context).width,
+                        ).copyWith(
+                          shadows:
+                              DesktopCanvasTextTone.of(context).textShadows,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -509,7 +553,12 @@ class _DailyRecommendationView extends ConsumerWidget {
                         l10n.musicDailyRecommendationTrackCount(
                           value.tracks.length,
                         ),
-                        style: DesktopType.body(DesktopSkin.of(context).text2),
+                        style: DesktopType.body(
+                          DesktopCanvasTextTone.of(context).text2,
+                        ).copyWith(
+                          shadows:
+                              DesktopCanvasTextTone.of(context).textShadows,
+                        ),
                       ),
                     ],
                   ),
@@ -582,19 +631,30 @@ class _HistoryView extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      DesktopEyebrow(l10n.musicDeckRecent),
+                      DesktopEyebrow(
+                        l10n.musicDeckRecent,
+                        color: DesktopCanvasTextTone.of(context).text3,
+                      ),
                       const SizedBox(height: 8),
                       Text(
                         l10n.musicHistoryTitle,
                         style: DesktopType.displayXl(
-                          DesktopSkin.of(context).text,
+                          DesktopCanvasTextTone.of(context).text,
                           MediaQuery.sizeOf(context).width,
+                        ).copyWith(
+                          shadows:
+                              DesktopCanvasTextTone.of(context).textShadows,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         l10n.musicDeckTrackCount(state.totalElements),
-                        style: DesktopType.body(DesktopSkin.of(context).text2),
+                        style: DesktopType.body(
+                          DesktopCanvasTextTone.of(context).text2,
+                        ).copyWith(
+                          shadows:
+                              DesktopCanvasTextTone.of(context).textShadows,
+                        ),
                       ),
                     ],
                   ),
@@ -618,7 +678,11 @@ class _HistoryView extends ConsumerWidget {
                 padding: const EdgeInsets.only(top: 8, bottom: 8),
                 child: Text(
                   _historyDayLabel(context, group),
-                  style: DesktopType.sectionTitle(DesktopSkin.of(context).text),
+                  style: DesktopType.sectionTitle(
+                    DesktopCanvasTextTone.of(context).text,
+                  ).copyWith(
+                    shadows: DesktopCanvasTextTone.of(context).textShadows,
+                  ),
                 ),
               ),
               for (final entry in group.entries)
@@ -686,6 +750,7 @@ class _HistoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final local = entry.playedAt.toLocal();
     final time =
         '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
@@ -702,7 +767,7 @@ class _HistoryRow extends StatelessWidget {
                     current
                         ? skin.accentWash(0.10)
                         : hovered
-                        ? skin.raise
+                        ? tone.hoverFill
                         : Colors.transparent,
                 borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
               ),
@@ -733,25 +798,32 @@ class _HistoryRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: DesktopType.rowTitle(
-                            current ? skin.accent : skin.text,
-                          ),
+                            current ? tone.accent : tone.text,
+                          ).copyWith(shadows: tone.textShadows),
                         ),
                         Text(
                           entry.artistName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: DesktopType.caption(skin.text3),
+                          style: DesktopType.caption(
+                            tone.text3,
+                          ).copyWith(shadows: tone.textShadows),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(width: 12),
                   if (current && playing)
-                    Icon(DesktopIcons.pause, size: 15, color: skin.accent),
+                    Icon(DesktopIcons.pause, size: 15, color: tone.accent),
                   const SizedBox(width: 12),
                   SizedBox(
                     width: 52,
-                    child: Text(time, style: DesktopType.caption(skin.text3)),
+                    child: Text(
+                      time,
+                      style: DesktopType.caption(
+                        tone.text3,
+                      ).copyWith(shadows: tone.textShadows),
+                    ),
                   ),
                 ],
               ),

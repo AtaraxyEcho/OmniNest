@@ -17,6 +17,8 @@ class ComicReaderTopBar extends StatelessWidget {
     required this.onShowShortcuts,
     this.onSwitchReadingMode,
     this.visible = true,
+    this.isLightCanvas = false,
+    this.isRtl = false,
     this.bookTitle,
     this.pageSubtitle,
     this.readingMode,
@@ -42,6 +44,12 @@ class ComicReaderTopBar extends StatelessWidget {
 
   /// 控件条显隐：子树常驻语义树，隐藏时仅淡出并屏蔽指针。
   final bool visible;
+
+  /// 漫画画布是否为浅色纸底模式（控制顶栏渐变、状态栏文字极性与图标墨色）。
+  final bool isLightCanvas;
+
+  /// 当前是否启用日漫从右向左阅读方向（在紧凑顶栏展示轻量徽标）。
+  final bool isRtl;
 
   /// 漫画正式书名（`item.title`）；缺省时回退 `catalogTitle`。
   final String? bookTitle;
@@ -84,13 +92,20 @@ class ComicReaderTopBar extends StatelessWidget {
             ? bookTitle!.trim()
             : catalogTitle;
     final effectiveMode = readingMode ?? (isPageMode ? 'page' : 'scroll');
-    // 原型 comic.css:2-6：漫画阅读器恒为影院暗色桌面，顶栏恒用白色系墨色与深色渐变，不受纸感/浅色阅读主题干扰。
-    const bookMode = true;
-    final foreground = settings.bookDeskTextColor;
-    final muted = settings.bookDeskTextColor.withValues(alpha: 0.62);
+    final lightPalette = ReaderReadingPalette.comicLight;
+    final bookMode = !isLightCanvas;
+    final foreground =
+        isLightCanvas ? lightPalette.onSurface : settings.bookDeskTextColor;
+    final muted =
+        isLightCanvas
+            ? lightPalette.onSurfaceVariant
+            : settings.bookDeskTextColor.withValues(alpha: 0.62);
+    final accentInk =
+        isLightCanvas ? lightPalette.accent : ReaderReadingPalette.dark.accent;
 
     final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
-    const overlayStyle = SystemUiOverlayStyle.light;
+    final overlayStyle =
+        isLightCanvas ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light;
     return Positioned(
       top: 0,
       left: 0,
@@ -135,11 +150,19 @@ class ComicReaderTopBar extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.black.withValues(alpha: 0.82),
-                            Colors.black.withValues(alpha: 0),
-                          ],
-                          stops: const [0.58, 1],
+                          colors:
+                              isLightCanvas
+                                  ? [
+                                    lightPalette.surface.withValues(
+                                      alpha: 0.96,
+                                    ),
+                                    lightPalette.surface.withValues(alpha: 0),
+                                  ]
+                                  : [
+                                    Colors.black.withValues(alpha: 0.80),
+                                    Colors.black.withValues(alpha: 0),
+                                  ],
+                          stops: const [0.60, 1],
                         ),
                       ),
                       child: SafeArea(
@@ -160,15 +183,43 @@ class ComicReaderTopBar extends StatelessWidget {
                             final iconOnlyModes = constraints.maxWidth < 960;
 
                             if (compact) {
-                              final btnBg = foreground.withValues(alpha: 0.08);
-                              final btnBorder = foreground.withValues(
-                                alpha: 0.14,
-                              );
+                              final btnBg =
+                                  isLightCanvas
+                                      ? lightPalette.elevated
+                                      : Colors.white.withValues(alpha: 0.14);
+                              final btnBorder =
+                                  isLightCanvas
+                                      ? lightPalette.line
+                                      : Colors.white.withValues(alpha: 0.22);
+                              final activeFill =
+                                  isLightCanvas ? foreground : Colors.white;
+                              final activeFg =
+                                  isLightCanvas
+                                      ? lightPalette.elevated
+                                      : ReaderReadingPalette.onAccentInk;
+                              final isTabletBar = constraints.maxWidth >= 700;
+                              final hasBookmarkAction =
+                                  onToggleBookmark != null;
+                              final hasContentsAction = isTabletBar;
+                              final btnDim = isTabletBar ? 44.0 : 40.0;
+                              final backDim = isTabletBar ? 44.0 : 42.0;
+                              final actionCount =
+                                  1 +
+                                  (hasBookmarkAction ? 1 : 0) +
+                                  (hasContentsAction ? 1 : 0);
+                              final rightInset = actionCount * (btnDim + 8) + 8;
+                              final subtitleLine =
+                                  pageSubtitle != null &&
+                                          pageSubtitle!.isNotEmpty
+                                      ? (isRtl
+                                          ? '$pageSubtitle · R→L'
+                                          : pageSubtitle!)
+                                      : null;
                               return SizedBox(
                                 height: 64,
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: isTabletBar ? 24 : 14,
                                   ),
                                   child: Stack(
                                     alignment: Alignment.center,
@@ -179,6 +230,8 @@ class ComicReaderTopBar extends StatelessWidget {
                                           message: l10n.coreBack,
                                           child: Material(
                                             color: btnBg,
+                                            elevation: isLightCanvas ? 1.5 : 0,
+                                            shadowColor: lightPalette.shadow,
                                             shape: CircleBorder(
                                               side: BorderSide(
                                                 color: btnBorder,
@@ -188,7 +241,7 @@ class ComicReaderTopBar extends StatelessWidget {
                                             child: InkWell(
                                               onTap: onBack,
                                               child: SizedBox.square(
-                                                dimension: 42,
+                                                dimension: backDim,
                                                 child: Icon(
                                                   Icons.chevron_left_rounded,
                                                   size: 24,
@@ -200,8 +253,9 @@ class ComicReaderTopBar extends StatelessWidget {
                                         ),
                                       ),
                                       Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 54,
+                                        padding: EdgeInsets.only(
+                                          left: backDim + 12,
+                                          right: rightInset,
                                         ),
                                         child: Column(
                                           mainAxisAlignment:
@@ -225,15 +279,15 @@ class ComicReaderTopBar extends StatelessWidget {
                                                 height: 1.2,
                                               ),
                                             ),
-                                            if (pageSubtitle != null &&
-                                                pageSubtitle!.isNotEmpty)
+                                            if (subtitleLine != null)
                                               Text(
-                                                pageSubtitle!,
+                                                subtitleLine,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 textAlign: TextAlign.center,
                                                 style: TextStyle(
-                                                  color: muted,
+                                                  color:
+                                                      isRtl ? accentInk : muted,
                                                   fontSize:
                                                       AppTypography.labelMicro,
                                                   height: 1.3,
@@ -247,30 +301,155 @@ class ComicReaderTopBar extends StatelessWidget {
                                       ),
                                       Align(
                                         alignment: Alignment.centerRight,
-                                        child: Tooltip(
-                                          message: l10n.readerSettingsTitle,
-                                          child: Material(
-                                            color: btnBg,
-                                            shape: CircleBorder(
-                                              side: BorderSide(
-                                                color: btnBorder,
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (hasContentsAction) ...[
+                                              Tooltip(
+                                                message:
+                                                    l10n.readerTableOfContents,
+                                                child: Material(
+                                                  color:
+                                                      activePanel ==
+                                                              ReaderPanelType
+                                                                  .contents
+                                                          ? activeFill
+                                                          : btnBg,
+                                                  elevation:
+                                                      isLightCanvas ? 1.5 : 0,
+                                                  shadowColor:
+                                                      lightPalette.shadow,
+                                                  shape: CircleBorder(
+                                                    side: BorderSide(
+                                                      color:
+                                                          activePanel ==
+                                                                  ReaderPanelType
+                                                                      .contents
+                                                              ? Colors
+                                                                  .transparent
+                                                              : btnBorder,
+                                                    ),
+                                                  ),
+                                                  clipBehavior: Clip.antiAlias,
+                                                  child: InkWell(
+                                                    onTap: onShowContents,
+                                                    child: SizedBox.square(
+                                                      dimension: btnDim,
+                                                      child: Center(
+                                                        child: OmniIcon(
+                                                          icon: OmniIcons.list,
+                                                          size: 18,
+                                                          color:
+                                                              activePanel ==
+                                                                      ReaderPanelType
+                                                                          .contents
+                                                                  ? activeFg
+                                                                  : foreground,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
                                               ),
-                                            ),
-                                            clipBehavior: Clip.antiAlias,
-                                            child: InkWell(
-                                              onTap: onShowSettings,
-                                              child: SizedBox.square(
-                                                dimension: 42,
-                                                child: Center(
-                                                  child: OmniIcon(
-                                                    icon: OmniIcons.type,
-                                                    size: 18,
-                                                    color: foreground,
+                                              const SizedBox(width: 8),
+                                            ],
+                                            if (hasBookmarkAction) ...[
+                                              Tooltip(
+                                                message:
+                                                    isBookmarked
+                                                        ? l10n
+                                                            .readerRemoveBookmark
+                                                        : l10n
+                                                            .readerAddBookmark,
+                                                child: Material(
+                                                  color:
+                                                      isBookmarked
+                                                          ? activeFill
+                                                          : btnBg,
+                                                  elevation:
+                                                      isLightCanvas ? 1.5 : 0,
+                                                  shadowColor:
+                                                      lightPalette.shadow,
+                                                  shape: CircleBorder(
+                                                    side: BorderSide(
+                                                      color:
+                                                          isBookmarked
+                                                              ? Colors
+                                                                  .transparent
+                                                              : btnBorder,
+                                                    ),
+                                                  ),
+                                                  clipBehavior: Clip.antiAlias,
+                                                  child: InkWell(
+                                                    onTap: onToggleBookmark,
+                                                    onLongPress:
+                                                        onShowBookmarks,
+                                                    child: SizedBox.square(
+                                                      dimension: btnDim,
+                                                      child: Center(
+                                                        child: OmniIcon(
+                                                          icon:
+                                                              OmniIcons
+                                                                  .bookmark,
+                                                          size: 18,
+                                                          filled: isBookmarked,
+                                                          color:
+                                                              isBookmarked
+                                                                  ? activeFg
+                                                                  : foreground,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                            ],
+                                            Tooltip(
+                                              message: l10n.readerSettingsTitle,
+                                              child: Material(
+                                                color:
+                                                    activePanel ==
+                                                            ReaderPanelType
+                                                                .settings
+                                                        ? activeFill
+                                                        : btnBg,
+                                                elevation:
+                                                    isLightCanvas ? 1.5 : 0,
+                                                shadowColor:
+                                                    lightPalette.shadow,
+                                                shape: CircleBorder(
+                                                  side: BorderSide(
+                                                    color:
+                                                        activePanel ==
+                                                                ReaderPanelType
+                                                                    .settings
+                                                            ? Colors.transparent
+                                                            : btnBorder,
+                                                  ),
+                                                ),
+                                                clipBehavior: Clip.antiAlias,
+                                                child: InkWell(
+                                                  onTap: onShowSettings,
+                                                  child: SizedBox.square(
+                                                    dimension: btnDim,
+                                                    child: Center(
+                                                      child: OmniIcon(
+                                                        icon: OmniIcons.type,
+                                                        size: 18,
+                                                        color:
+                                                            activePanel ==
+                                                                    ReaderPanelType
+                                                                        .settings
+                                                                ? activeFg
+                                                                : foreground,
+                                                      ),
+                                                    ),
                                                   ),
                                                 ),
                                               ),
                                             ),
-                                          ),
+                                          ],
                                         ),
                                       ),
                                     ],

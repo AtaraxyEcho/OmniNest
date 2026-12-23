@@ -345,7 +345,7 @@ class _Transport extends StatelessWidget {
                     ],
                   );
                 }
-                if (constraints.maxWidth < 860) {
+                if (constraints.maxWidth < 980) {
                   return Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [controlsRow, volumeCluster],

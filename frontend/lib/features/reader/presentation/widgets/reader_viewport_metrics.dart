@@ -139,8 +139,9 @@ class ReaderViewportMetrics {
   }
 
   static Size _resolveSpreadFrame(Size viewport) {
-    // 对齐原型 BookFlip.tsx:48-49：竖屏平板自适应展宽比例（1.02..1.42），上限 940px，避免双页压扁。
-    final horizontalPad = viewport.width >= 960 ? 120.0 : 32.0;
+    // 对齐原型 bookflip.css:3,45：双侧至少保留 62dp（总计 124dp），
+    // 确保 48×48 悬浮翻页箭头完全落在书页外侧，不在平板竖屏压住正文。
+    final horizontalPad = viewport.width >= 960 ? 128.0 : 124.0;
     final maxW = math.max(320.0, viewport.width - horizontalPad);
     final maxH = math.max(320.0, viewport.height - 120.0);
     final ratio = (maxW / maxH).clamp(1.02, 1.42);

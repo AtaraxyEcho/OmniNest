@@ -20,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'package:omninest/app/desktop/desktop_ambient_hints.dart';
+import 'package:omninest/app/desktop_smooth_scroll.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_keyboard_scope.dart';
 import 'package:omninest/app/desktop/desktop_import_filter.dart'
@@ -34,6 +35,7 @@ import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
@@ -54,6 +56,7 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
+import 'package:omninest/core/utils/image_decode_width.dart';
 import 'package:omninest/features/files/media_import_ui.dart'
     show MediaImportButton, MediaImportButtonState, MediaImportCompletionState;
 import 'package:omninest/features/files/application/file_browser_controller.dart';
@@ -257,6 +260,9 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
             _tab != DesktopPhotosTab.favorites)) {
       return;
     }
+    // 优先做纯数值距离判定，滚出底部 600px 阈值前零 Provider 查询与时间戳分配。
+    if (_photosScrollController.position.extentAfter > 600) return;
+
     final favorites = _tab == DesktopPhotosTab.favorites;
     final page =
         ref
@@ -271,7 +277,6 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
         now.difference(lastAttempt) < _loadMoreThrottle) {
       return;
     }
-    if (_photosScrollController.position.extentAfter > 600) return;
 
     _lastLoadMoreAttemptAt = now;
     setState(() => _loadingMorePhotos = true);
@@ -374,8 +379,10 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
       children: [
         Positioned.fill(
           child: NotificationListener<ScrollMetricsNotification>(
-            onNotification: (_) {
-              _checkForMorePhotosAfterFrame();
+            onNotification: (notification) {
+              if (notification.depth == 0) {
+                _checkForMorePhotosAfterFrame();
+              }
               return false;
             },
             child: DesktopSliverPage(
@@ -561,6 +568,8 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                           source: PhotoBrowseSource.library,
                         ),
                     onToggleSelect: _toggleSelect,
+                    onToggleFavorite:
+                        (photo) => unawaited(_toggleSingleFavorite(photo)),
                     onSecondaryTap:
                         (photo, groupPhotos, globalPos) =>
                             _openPhotoContextMenu(
@@ -637,6 +646,8 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                             source: PhotoBrowseSource.favorites,
                           ),
                       onToggleSelect: _toggleSelect,
+                      onToggleFavorite:
+                          (photo) => unawaited(_toggleSingleFavorite(photo)),
                       onSecondaryTap:
                           (photo, favoritePhotos, globalPos) =>
                               _openPhotoContextMenu(
@@ -687,6 +698,9 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                                       photos,
                                       PhotoBrowseSource.locations,
                                     ),
+                                onToggleFavorite:
+                                    (photo) =>
+                                        unawaited(_toggleSingleFavorite(photo)),
                               ),
                             ),
                       DesktopPhotosTab.favorites =>

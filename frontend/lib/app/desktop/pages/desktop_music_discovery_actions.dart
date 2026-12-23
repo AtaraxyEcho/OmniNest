@@ -2,6 +2,7 @@ part of 'desktop_music_page.dart';
 
 extension _DesktopMusicDiscovery on _DesktopMusicPageState {
   Future<void> _openArtist(MusicArtist artist) async {
+    _setSelectedOnlinePlaylist(null);
     final l10n = AppLocalizations.of(context);
     try {
       await ref.read(musicCenterControllerProvider.notifier).openArtist(artist);

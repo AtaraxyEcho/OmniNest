@@ -1,7 +1,5 @@
 part of 'book_detail_space.dart';
 
-enum _BookDetailTab { about, chapters, notes }
-
 /// 漫画系列卷（原型 `.rd-block.rd-vols`）：系列名 + 卷卡横排。
 class _ComicSeriesVolumes extends StatelessWidget {
   const _ComicSeriesVolumes({required this.items, required this.currentId});
@@ -248,87 +246,6 @@ class _BookRelatedRail extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// 平板横屏右侧页签（原型 `.rd-tabs`）。
-class _BookDetailTabs extends StatelessWidget {
-  const _BookDetailTabs({
-    required this.selected,
-    required this.showNotes,
-    required this.comic,
-    required this.onSelected,
-  });
-
-  final _BookDetailTab selected;
-  final bool showNotes;
-  final bool comic;
-  final ValueChanged<_BookDetailTab> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final env = context.env;
-    final tabs = <(_BookDetailTab, String)>[
-      (_BookDetailTab.about, l10n.bookDetailAbout),
-      (
-        _BookDetailTab.chapters,
-        comic ? l10n.readerComicVolumesAndPages : l10n.bookDetailChapters,
-      ),
-      if (showNotes) (_BookDetailTab.notes, l10n.bookDetailNotesTitle),
-    ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-      child: Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: env.surfaceTint,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: env.line09),
-        ),
-        child: Row(
-          children: [
-            for (final (tab, label) in tabs)
-              Expanded(
-                child: Semantics(
-                  selected: selected == tab,
-                  button: true,
-                  child: InkWell(
-                    onTap: () => onSelected(tab),
-                    borderRadius: BorderRadius.circular(10),
-                    child: AnimatedContainer(
-                      duration: MotionToken.reduced(context, MotionToken.fast),
-                      constraints: const BoxConstraints(minHeight: 40),
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      decoration: BoxDecoration(
-                        color:
-                            selected == tab
-                                ? env.segmentActiveBg
-                                : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: selected == tab ? env.ink : env.inkMuted,
-                          fontSize: AppTypography.bodyMedium,
-                          fontWeight:
-                              selected == tab
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }

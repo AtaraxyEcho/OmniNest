@@ -299,7 +299,7 @@ class _SortRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final l10n = AppLocalizations.of(context);
     final labels = <_MoviesSort, String>{
       _MoviesSort.recent: l10n.desktopSortRecent,
@@ -310,7 +310,7 @@ class _SortRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 18),
       child: Row(
         children: [
-          Icon(DesktopIcons.sort, size: 15, color: skin.text3),
+          Icon(DesktopIcons.sort, size: 15, color: tone.text3),
           const SizedBox(width: 6),
           for (final value in _MoviesSort.values) ...[
             DesktopChipButton(
@@ -381,21 +381,17 @@ class _DarkFrostedRatingChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(DesktopMetrics.radiusPill);
-    return DesktopGlassSurface(
-      borderRadius: radius,
-      blur: 10,
-      saturation: 1.2,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.42),
-          borderRadius: radius,
-          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-        ),
-        child: Text(
-          '★ ${rating.toStringAsFixed(1)}',
-          style: DesktopType.chip(Colors.white),
-        ),
+    // 海报评分角标位于高频滚动网格内，改用半透明暗底胶囊避免每张海报并发挂载 BackdropFilter。
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.68),
+        borderRadius: radius,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: Text(
+        '★ ${rating.toStringAsFixed(1)}',
+        style: DesktopType.chip(Colors.white),
       ),
     );
   }

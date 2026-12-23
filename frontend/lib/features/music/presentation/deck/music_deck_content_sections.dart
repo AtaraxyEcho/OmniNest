@@ -1123,9 +1123,12 @@ class _HostedMusicNowHero extends ConsumerWidget {
     );
     final photo = applyMobileEnvAccent(MobileEnvPalette.dark, appearanceAccent);
     final isLight = env.brightness == Brightness.light;
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
+    final cardRadius = isTablet ? 32.0 : 28.0;
+    final cardHeight = isTablet ? 236.0 : 176.0;
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(cardRadius),
         boxShadow: [
           BoxShadow(
             color:
@@ -1137,13 +1140,13 @@ class _HostedMusicNowHero extends ConsumerWidget {
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(cardRadius),
         child: Material(
           color: photo.stage,
           child: InkWell(
             onTap: onTap,
             child: SizedBox(
-              height: 176,
+              height: cardHeight,
               child: Stack(
                 children: [
                   // 对齐原型 `music.css:20` `.mu-now-bg`：四边溢出 20dp 防止 blur 边角衰暗，

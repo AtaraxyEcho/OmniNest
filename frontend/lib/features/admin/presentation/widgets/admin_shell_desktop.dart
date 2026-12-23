@@ -69,12 +69,15 @@ class _DesktopAdminShell extends ConsumerWidget {
                             runSpacing: 6,
                             children: [
                               for (final item in primary)
-                                SizedBox(
-                                  width: 148,
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minWidth: 112,
+                                  ),
                                   child: _DesktopAdminNavItem(
                                     section: item,
                                     label: _sectionGroupLabel(l10n, item.group),
                                     selected: item.group == section.group,
+                                    compactPill: true,
                                     badgeCount:
                                         item.group ==
                                                 AdminSectionGroup.operations
@@ -152,6 +155,7 @@ class _DesktopAdminNavItem extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.badgeCount = 0,
+    this.compactPill = false,
   });
 
   final AdminSection section;
@@ -159,14 +163,24 @@ class _DesktopAdminNavItem extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final int badgeCount;
+  final bool compactPill;
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final solid = LowPerfScope.isSolidSurface(context);
+    final backdropActive =
+        !solid && DesktopShellScope.isBackdropActive(context);
     final overDarkBd =
-        !solid &&
+        backdropActive &&
         DesktopShellScope.isLightOnDarkBackdrop(
+          context,
+          isDarkTheme: skin.isDark,
+        );
+    final overBrightBd =
+        backdropActive &&
+        !DesktopShellScope.resolvedBackdropInkIsLight(
           context,
           isDarkTheme: skin.isDark,
         );
@@ -175,12 +189,16 @@ class _DesktopAdminNavItem extends StatelessWidget {
             ? (selected
                 ? skin.brightAccent
                 : DesktopPalette.wallpaperControlInkMuted)
+            : overBrightBd
+            ? (selected ? tone.accent : tone.text2)
             : (selected ? skin.accent : skin.text2);
     final navTextColor =
         overDarkBd
             ? (selected
                 ? DesktopPalette.wallpaperControlInk
                 : DesktopPalette.wallpaperControlInkMuted)
+            : overBrightBd
+            ? (selected ? tone.text : tone.text2)
             : (selected ? skin.text : skin.text2);
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
@@ -205,6 +223,12 @@ class _DesktopAdminNavItem extends StatelessWidget {
                                 : hovered
                                 ? DesktopPalette.wallpaperControlGlassBottom
                                 : Colors.transparent)
+                            : overBrightBd
+                            ? (selected
+                                ? DesktopPalette.brightWallpaperControlGlass
+                                : hovered
+                                ? tone.hoverFill
+                                : Colors.transparent)
                             : (selected
                                 ? skin.raise2
                                 : hovered
@@ -213,25 +237,39 @@ class _DesktopAdminNavItem extends StatelessWidget {
                     borderRadius: BorderRadius.circular(
                       DesktopMetrics.radiusButton,
                     ),
-                    border:
-                        overDarkBd && selected
-                            ? Border.all(
-                              color: DesktopPalette.wallpaperControlBorder,
-                            )
-                            : null,
+                    border: Border.all(
+                      color:
+                          overDarkBd && selected
+                              ? DesktopPalette.wallpaperControlBorder
+                              : overBrightBd && selected
+                              ? DesktopPalette.brightWallpaperControlBorder
+                              : Colors.transparent,
+                    ),
                   ),
                   child: Row(
+                    mainAxisSize:
+                        compactPill ? MainAxisSize.min : MainAxisSize.max,
                     children: [
                       Icon(_iconFor(section), size: 16, color: navIconColor),
                       const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DesktopType.bodyStrong(navTextColor),
+                      if (compactPill)
+                        Flexible(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DesktopType.bodyStrong(navTextColor),
+                          ),
+                        )
+                      else
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DesktopType.bodyStrong(navTextColor),
+                          ),
                         ),
-                      ),
                       if (badgeCount > 0) ...[
                         const SizedBox(width: 6),
                         Container(

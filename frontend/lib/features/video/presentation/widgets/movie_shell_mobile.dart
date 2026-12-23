@@ -162,6 +162,16 @@ class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
         body: Builder(
           builder: (context) {
             final l10n = AppLocalizations.of(context);
+            final mediaSize = MediaQuery.sizeOf(context);
+            final isTablet = ResponsiveBreakpoints.isTabletViewport(mediaSize);
+            final baseTabletPad = (mediaSize.width * 0.04).clamp(24.0, 52.0);
+            final centeredPad = (mediaSize.width - 1320.0) / 2.0;
+            final movieHorizPad =
+                isTablet
+                    ? (centeredPad > baseTabletPad
+                        ? centeredPad
+                        : baseTabletPad)
+                    : 20.0;
             final content = MobileOverlayScaffold(
               title:
                   _isMainSection
@@ -173,6 +183,7 @@ class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
                     (widget.counts[MovieSection.anime] ?? 0),
                 widget.counts[MovieSection.continueWatching] ?? 0,
               ),
+              headerHorizontalPadding: isTablet ? movieHorizPad : 14.0,
               onBack: () => _handleBack(context),
               scrollResetKey: widget.section,
               actions: [
@@ -263,117 +274,145 @@ class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
                                 child:
                                     _searchOpen
                                         ? Padding(
-                                          padding: const EdgeInsets.fromLTRB(
-                                            20,
+                                          padding: EdgeInsets.fromLTRB(
+                                            movieHorizPad,
                                             4,
-                                            20,
+                                            movieHorizPad,
                                             6,
                                           ),
-                                          child: Container(
-                                            height: 44,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 14,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: context.env.surfaceTint,
-                                              borderRadius:
-                                                  BorderRadius.circular(14),
-                                              border: Border.all(
-                                                color:
-                                                    _searchFocusNode.hasFocus
-                                                        ? context.env.accent
-                                                        : context.env.line12,
+                                          child: Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: ConstrainedBox(
+                                              // 对齐原型 tablet.css:15：平板影视搜索栏限宽 520px。
+                                              constraints: BoxConstraints(
+                                                maxWidth:
+                                                    MediaQuery.sizeOf(
+                                                              context,
+                                                            ).shortestSide >=
+                                                            700
+                                                        ? 520
+                                                        : double.infinity,
                                               ),
-                                            ),
-                                            child: Row(
-                                              children: [
-                                                Expanded(
-                                                  child: TextField(
-                                                    controller:
-                                                        _searchController,
-                                                    focusNode: _searchFocusNode,
-                                                    textAlignVertical:
-                                                        TextAlignVertical
-                                                            .center,
-                                                    style: TextStyle(
-                                                      color: context.env.ink,
-                                                      fontSize:
-                                                          AppTypography
-                                                              .bodyMedium,
+                                              child: Container(
+                                                height: 44,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 14,
                                                     ),
-                                                    decoration: InputDecoration(
-                                                      isCollapsed: true,
-                                                      isDense: true,
-                                                      constraints:
-                                                          const BoxConstraints(),
-                                                      filled: false,
-                                                      fillColor:
-                                                          Colors.transparent,
-                                                      contentPadding:
-                                                          EdgeInsets.zero,
-                                                      border: InputBorder.none,
-                                                      enabledBorder:
-                                                          InputBorder.none,
-                                                      focusedBorder:
-                                                          InputBorder.none,
-                                                      hintText:
-                                                          l10n.videoSearch,
-                                                      hintStyle: TextStyle(
-                                                        color:
-                                                            context
+                                                decoration: BoxDecoration(
+                                                  color:
+                                                      context.env.surfaceTint,
+                                                  borderRadius:
+                                                      BorderRadius.circular(14),
+                                                  border: Border.all(
+                                                    color:
+                                                        _searchFocusNode
+                                                                .hasFocus
+                                                            ? context.env.accent
+                                                            : context
                                                                 .env
-                                                                .inkMuted,
-                                                        fontSize:
-                                                            AppTypography
-                                                                .bodyMedium,
-                                                      ),
-                                                    ),
-                                                    onChanged: (value) {
-                                                      ref
-                                                          .read(
-                                                            movieCenterControllerProvider
-                                                                .notifier,
-                                                          )
-                                                          .setSearchQuery(
-                                                            value,
-                                                          );
-                                                      setState(() {});
-                                                    },
-                                                    onSubmitted:
-                                                        (_) =>
-                                                            _openGlobalSearch(),
+                                                                .line12,
                                                   ),
                                                 ),
-                                                if (_searchController
-                                                    .text
-                                                    .isNotEmpty)
-                                                  GestureDetector(
-                                                    onTap: () {
-                                                      _searchController.clear();
-                                                      ref
-                                                          .read(
-                                                            movieCenterControllerProvider
-                                                                .notifier,
-                                                          )
-                                                          .setSearchQuery('');
-                                                      setState(() {});
-                                                    },
-                                                    child: Padding(
-                                                      padding:
-                                                          const EdgeInsets.all(
-                                                            6,
+                                                child: Row(
+                                                  children: [
+                                                    Expanded(
+                                                      child: TextField(
+                                                        controller:
+                                                            _searchController,
+                                                        focusNode:
+                                                            _searchFocusNode,
+                                                        textAlignVertical:
+                                                            TextAlignVertical
+                                                                .center,
+                                                        style: TextStyle(
+                                                          color:
+                                                              context.env.ink,
+                                                          fontSize:
+                                                              AppTypography
+                                                                  .bodyMedium,
+                                                        ),
+                                                        decoration: InputDecoration(
+                                                          isCollapsed: true,
+                                                          isDense: true,
+                                                          constraints:
+                                                              const BoxConstraints(),
+                                                          filled: false,
+                                                          fillColor:
+                                                              Colors
+                                                                  .transparent,
+                                                          contentPadding:
+                                                              EdgeInsets.zero,
+                                                          border:
+                                                              InputBorder.none,
+                                                          enabledBorder:
+                                                              InputBorder.none,
+                                                          focusedBorder:
+                                                              InputBorder.none,
+                                                          hintText:
+                                                              l10n.videoSearch,
+                                                          hintStyle: TextStyle(
+                                                            color:
+                                                                context
+                                                                    .env
+                                                                    .inkMuted,
+                                                            fontSize:
+                                                                AppTypography
+                                                                    .bodyMedium,
                                                           ),
-                                                      child: OmniIcon(
-                                                        icon: OmniIcons.close,
-                                                        size: 14,
-                                                        color:
-                                                            context
-                                                                .env
-                                                                .inkMuted,
+                                                        ),
+                                                        onChanged: (value) {
+                                                          ref
+                                                              .read(
+                                                                movieCenterControllerProvider
+                                                                    .notifier,
+                                                              )
+                                                              .setSearchQuery(
+                                                                value,
+                                                              );
+                                                          setState(() {});
+                                                        },
+                                                        onSubmitted:
+                                                            (_) =>
+                                                                _openGlobalSearch(),
                                                       ),
                                                     ),
-                                                  ),
-                                              ],
+                                                    if (_searchController
+                                                        .text
+                                                        .isNotEmpty)
+                                                      GestureDetector(
+                                                        onTap: () {
+                                                          _searchController
+                                                              .clear();
+                                                          ref
+                                                              .read(
+                                                                movieCenterControllerProvider
+                                                                    .notifier,
+                                                              )
+                                                              .setSearchQuery(
+                                                                '',
+                                                              );
+                                                          setState(() {});
+                                                        },
+                                                        child: Padding(
+                                                          padding:
+                                                              const EdgeInsets.all(
+                                                                6,
+                                                              ),
+                                                          child: OmniIcon(
+                                                            icon:
+                                                                OmniIcons.close,
+                                                            size: 14,
+                                                            color:
+                                                                context
+                                                                    .env
+                                                                    .inkMuted,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                              ),
                                             ),
                                           ),
                                         )
@@ -442,10 +481,18 @@ class _MovieMobileSectionBar extends StatelessWidget {
         _MovieMobileShell.hostedSections.contains(section)
             ? section
             : _MovieMobileShell.hostedSections.first;
+    final mediaSize = MediaQuery.sizeOf(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(mediaSize);
+    final baseTabletPad = (mediaSize.width * 0.04).clamp(24.0, 52.0);
+    final centeredPad = (mediaSize.width - 1320.0) / 2.0;
+    final horizPad =
+        isTablet
+            ? (centeredPad > baseTabletPad ? centeredPad : baseTabletPad)
+            : 20.0;
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+        padding: EdgeInsets.fromLTRB(horizPad, 8, horizPad, 14),
         child: MobileSegmentedControl<MovieSection>(
           values: _MovieMobileShell.hostedSections,
           selected: effective,

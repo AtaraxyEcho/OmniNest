@@ -39,7 +39,6 @@ class _QuietShortcutsState extends State<_QuietShortcuts> {
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toString();
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
@@ -120,33 +119,49 @@ class _QuietShortcutsState extends State<_QuietShortcuts> {
           }
 
           if (twoCol) {
+            final hairline = DesktopCanvasTextTone.of(context).hairline;
+            final showHairlines = !widget.backdropActive;
             return Container(
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(color: skin.line),
-                  bottom: BorderSide(color: skin.line),
-                ),
-              ),
+              decoration:
+                  showHairlines
+                      ? BoxDecoration(
+                        border: Border(
+                          top: BorderSide(color: hairline),
+                          bottom: BorderSide(color: hairline),
+                        ),
+                      )
+                      : null,
               child: Column(
                 children: [
                   IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(child: buildCell(0, hasLeftBorder: true)),
+                        Expanded(
+                          child: buildCell(0, hasLeftBorder: showHairlines),
+                        ),
                         const SizedBox(width: 12),
-                        Expanded(child: buildCell(1, hasLeftBorder: true)),
+                        Expanded(
+                          child: buildCell(1, hasLeftBorder: showHairlines),
+                        ),
                       ],
                     ),
                   ),
-                  Container(height: 1, color: skin.line),
+                  if (showHairlines)
+                    Container(height: 1, color: hairline)
+                  else
+                    const SizedBox(height: 12),
                   IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(child: buildCell(2, hasLeftBorder: true)),
+                        Expanded(
+                          child: buildCell(2, hasLeftBorder: showHairlines),
+                        ),
                         const SizedBox(width: 12),
-                        Expanded(child: buildCell(3, hasLeftBorder: true)),
+                        Expanded(
+                          child: buildCell(3, hasLeftBorder: showHairlines),
+                        ),
                       ],
                     ),
                   ),
@@ -155,20 +170,25 @@ class _QuietShortcutsState extends State<_QuietShortcuts> {
             );
           }
 
+          final hairline = DesktopCanvasTextTone.of(context).hairline;
+          final showHairlines = !widget.backdropActive;
           return Container(
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: skin.line),
-                bottom: BorderSide(color: skin.line),
-              ),
-            ),
+            decoration:
+                showHairlines
+                    ? BoxDecoration(
+                      border: Border(
+                        top: BorderSide(color: hairline),
+                        bottom: BorderSide(color: hairline),
+                      ),
+                    )
+                    : null,
             child: IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (var i = 0; i < items.length; i++) ...[
                     if (i > 0) const SizedBox(width: 14),
-                    Expanded(child: buildCell(i, hasLeftBorder: true)),
+                    Expanded(child: buildCell(i, hasLeftBorder: showHairlines)),
                   ],
                 ],
               ),
@@ -449,7 +469,9 @@ class _QuietShortcutCellState extends State<_QuietShortcutCell> {
                 border: Border(
                   left:
                       widget.hasLeftBorder
-                          ? BorderSide(color: skin.line)
+                          ? BorderSide(
+                            color: DesktopCanvasTextTone.of(context).hairline,
+                          )
                           : BorderSide.none,
                 ),
                 boxShadow:

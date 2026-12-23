@@ -151,14 +151,15 @@ class AppBackdropHost extends ConsumerWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (policy.visible)
-          Positioned.fill(
-            key: const ValueKey<String>('omninest.backdrop.default'),
-            child: _DefaultAppBackdrop(
-              palette: envPalette,
-              solidSurface: solidSurface,
-            ),
+        // 底层中性舞台画布始终保底挂载，避免 policy.visible 短暂为 false 时
+        // 透明 Scaffold 露出纯黑帧缓冲。
+        Positioned.fill(
+          key: const ValueKey<String>('omninest.backdrop.default'),
+          child: _DefaultAppBackdrop(
+            palette: envPalette,
+            solidSurface: solidSurface,
           ),
+        ),
         Positioned.fill(
           key: const ValueKey<String>('omninest.backdrop.surface'),
           child: AnimatedOpacity(

@@ -5,7 +5,6 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
-import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
 
@@ -355,99 +354,97 @@ class FileEnvTile extends StatelessWidget {
       onTap: onTap,
       onDoubleTap: onDoubleTap,
       onLongPress: onLongPress,
+      // 文件网格卡片属于高频滚动重复项，使用半透玻璃色层与细描边，避免每卡独立 BackdropFilter 引发掉帧。
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
-        child: MobileEnvBlur(
-          sigma: 14,
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration:
-                crystal && !selected
-                    ? backdropVisual.l1CardDecoration(
-                      env,
-                      solidSurface: solid,
-                      borderRadius: BorderRadius.circular(16),
-                    )
-                    : BoxDecoration(
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration:
+              crystal && !selected
+                  ? backdropVisual.l1CardDecoration(
+                    env,
+                    solidSurface: solid,
+                    borderRadius: BorderRadius.circular(16),
+                  )
+                  : BoxDecoration(
+                    color:
+                        selected
+                            ? (crystal
+                                ? MobileSurfaceTokens.crystalGlassFill
+                                : env.line12)
+                            : (env.brightness == Brightness.light
+                                ? env.sheetSolid
+                                : env.surfaceTint),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
                       color:
                           selected
                               ? (crystal
-                                  ? MobileSurfaceTokens.crystalGlassFill
-                                  : env.line12)
-                              : (env.brightness == Brightness.light
-                                  ? env.sheetSolid
-                                  : env.surfaceTint),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color:
-                            selected
-                                ? (crystal
-                                    ? MobileSurfaceTokens.crystalGlassBorder
-                                    : env.line15)
-                                : env.line09,
-                      ),
+                                  ? MobileSurfaceTokens.crystalGlassBorder
+                                  : env.line15)
+                              : env.line09,
                     ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    FileEnvGlyph(file: file, selected: selected),
-                    const Spacer(),
-                    if (favorite)
-                      OmniIcon(
-                        icon: OmniIcons.heart,
-                        size: 15,
-                        color:
-                            crystal
-                                ? MobileEnvPalette.dark.accent
-                                : env.accentInk,
-                      ),
-                    if (onMore != null)
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onMore,
-                        child: SizedBox(
-                          width: 44,
-                          height: 44,
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: OmniIcon(
-                              icon: OmniIcons.more,
-                              size: 16,
-                              color: tileMuted,
-                            ),
+                  ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  FileEnvGlyph(file: file, selected: selected),
+                  const Spacer(),
+                  if (favorite)
+                    OmniIcon(
+                      icon: OmniIcons.heart,
+                      size: 15,
+                      color:
+                          crystal
+                              ? MobileEnvPalette.dark.accent
+                              : env.accentInk,
+                    ),
+                  if (onMore != null)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onMore,
+                      child: SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: OmniIcon(
+                            icon: OmniIcons.more,
+                            size: 16,
+                            color: tileMuted,
                           ),
                         ),
                       ),
-                  ],
+                    ),
+                ],
+              ),
+              const Spacer(),
+              Text(
+                file.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: tileInk,
+                  fontSize: AppTypography.bodySmall,
+                  fontWeight: FontWeight.w600,
                 ),
-                const Spacer(),
-                Text(
-                  file.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: tileInk,
-                    fontSize: AppTypography.bodySmall,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (sub != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      sub,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: tileMuted,
-                        fontSize: AppTypography.labelMicro,
-                      ),
+              ),
+              if (sub != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tileMuted,
+                      fontSize: AppTypography.labelMicro,
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       ),

@@ -1,50 +1,68 @@
 part of 'desktop_files_page.dart';
 
-/// 鼠标沿用桌面即时拖动，触控设备用长按启动，避免点选时误搬文件。
-class _AdaptiveFileDraggable extends StatefulWidget {
+/// 鼠标即时拖拽、触控长按拖拽的稳定单一 `Draggable`：
+/// 在单一手势识别器内按指针设备类型分流，避免悬停时切换 `LongPressDraggable` 与 `Draggable`
+/// 导致整行子树卸载重建闪烁，同时确保触控纵向拖动优先滚动列表而非误触发文件拖拽。
+class _AdaptiveFileDraggable extends Draggable<List<String>> {
   const _AdaptiveFileDraggable({
-    required this.data,
-    required this.feedback,
-    required this.childWhenDragging,
-    required this.child,
-  });
-
-  final List<String> data;
-  final Widget feedback;
-  final Widget childWhenDragging;
-  final Widget child;
+    required super.data,
+    required super.feedback,
+    required super.childWhenDragging,
+    required super.child,
+  }) : super(feedbackOffset: const Offset(10, 10));
 
   @override
-  State<_AdaptiveFileDraggable> createState() => _AdaptiveFileDraggableState();
+  MultiDragGestureRecognizer createRecognizer(
+    GestureMultiDragStartCallback onStart,
+  ) {
+    return _AdaptivePointerMultiDragRecognizer(
+      delay: DesktopMotion.longPressDrag,
+      debugOwner: this,
+      allowedButtonsFilter: allowedButtonsFilter,
+    )..onStart = onStart;
+  }
 }
 
-class _AdaptiveFileDraggableState extends State<_AdaptiveFileDraggable> {
-  bool _mouseHasHovered = false;
+class _AdaptivePointerMultiDragRecognizer
+    extends DelayedMultiDragGestureRecognizer {
+  _AdaptivePointerMultiDragRecognizer({
+    required super.delay,
+    super.debugOwner,
+    super.allowedButtonsFilter,
+  });
 
   @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      onHover: (_) {
-        if (!_mouseHasHovered) setState(() => _mouseHasHovered = true);
-      },
-      child:
-          _mouseHasHovered
-              ? Draggable<List<String>>(
-                data: widget.data,
-                feedbackOffset: const Offset(10, 10),
-                feedback: widget.feedback,
-                childWhenDragging: widget.childWhenDragging,
-                child: widget.child,
-              )
-              : LongPressDraggable<List<String>>(
-                data: widget.data,
-                delay: DesktopMotion.longPressDrag,
-                feedbackOffset: const Offset(10, 10),
-                feedback: widget.feedback,
-                childWhenDragging: widget.childWhenDragging,
-                child: widget.child,
-              ),
-    );
+  MultiDragPointerState createNewPointerState(PointerDownEvent event) {
+    if (event.kind == PointerDeviceKind.mouse) {
+      return _ImmediateMouseDragPointerState(
+        event.position,
+        event.kind,
+        gestureSettings,
+      );
+    }
+    return super.createNewPointerState(event);
+  }
+}
+
+class _ImmediateMouseDragPointerState extends MultiDragPointerState {
+  _ImmediateMouseDragPointerState(
+    super.initialPosition,
+    super.kind,
+    super.deviceGestureSettings,
+  );
+
+  @override
+  void checkForResolutionAfterMove() {
+    final delta = pendingDelta;
+    if (delta != null &&
+        delta.distance > computeHitSlop(kind, gestureSettings)) {
+      resolve(GestureDisposition.accepted);
+    }
+  }
+
+  @override
+  void accepted(GestureMultiDragStartCallback starter) {
+    starter(initialPosition);
   }
 }
 

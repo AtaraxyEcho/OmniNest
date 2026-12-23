@@ -196,11 +196,11 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
     const radius = 22.0;
     final BoxDecoration decoration;
     if (opaque) {
+      // 对齐原型 surface.css:154-156：实底模式保持纯中性底面，不混入封面环境色。
       decoration = BoxDecoration(
         color: MobileChromeTokens.surface(
           brightness: env.brightness,
           miniPlayer: true,
-          ambientTint: ambient,
         ),
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(
@@ -264,7 +264,7 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
 
     final bar = LayoutBuilder(
       builder: (context, constraints) {
-        final compactBar = constraints.maxWidth < 700;
+        final compactBar = constraints.maxWidth < 720;
         final hPadLeft = compactBar ? 10.0 : 14.0;
         final hPadRight = compactBar ? 12.0 : 16.0;
         final sectionGap = compactBar ? 8.0 : 14.0;
@@ -346,7 +346,7 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
                         ),
                       ),
                     ),
-                    if (canFavorite)
+                    if (canFavorite && !compactBar)
                       _BarIconButton(
                         tooltip: l10n.photosFavorite,
                         icon:
@@ -399,8 +399,8 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
                             unawaited(_run(controller.togglePlayback));
                           },
                           child: Container(
-                            width: 38,
-                            height: 38,
+                            width: compactBar ? 34 : 38,
+                            height: compactBar ? 34 : 38,
                             decoration: BoxDecoration(
                               color: playFill,
                               shape: BoxShape.circle,
@@ -409,7 +409,7 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
                               playing
                                   ? Icons.pause_rounded
                                   : Icons.play_arrow_rounded,
-                              size: 22,
+                              size: compactBar ? 20 : 22,
                               color: playFg,
                             ),
                           ),
@@ -431,16 +431,20 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
                     const SizedBox(height: 3),
                     Row(
                       children: [
-                        Text(
-                          _clock(displayPosition),
-                          style: TextStyle(
-                            color: muted,
-                            fontSize: AppTypography.labelSmall,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            shadows: textShadows,
+                        if (!compactBar) ...[
+                          Text(
+                            _clock(displayPosition),
+                            style: TextStyle(
+                              color: muted,
+                              fontSize: AppTypography.labelSmall,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                              shadows: textShadows,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
+                          const SizedBox(width: 8),
+                        ],
                         Expanded(
                           child: _TabletScrubBar(
                             progress: progress,
@@ -464,16 +468,20 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
                             },
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          _clock(effectiveDuration),
-                          style: TextStyle(
-                            color: muted,
-                            fontSize: AppTypography.labelSmall,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            shadows: textShadows,
+                        if (!compactBar) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            _clock(effectiveDuration),
+                            style: TextStyle(
+                              color: muted,
+                              fontSize: AppTypography.labelSmall,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                              shadows: textShadows,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ],

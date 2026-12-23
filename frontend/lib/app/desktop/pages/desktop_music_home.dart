@@ -12,7 +12,9 @@ class _Home extends StatelessWidget {
     required this.playing,
     required this.onSeeAlbums,
     required this.onOpenAlbum,
+    required this.onOpenPlaylist,
     required this.onPlayPlaylist,
+    required this.onOpenOnlinePlaylist,
     required this.onPlayOnlinePlaylist,
     required this.onPlayOnlineTracks,
     required this.onSeePlaylists,
@@ -33,7 +35,9 @@ class _Home extends StatelessWidget {
   final bool playing;
   final VoidCallback onSeeAlbums;
   final ValueChanged<MusicAlbum> onOpenAlbum;
+  final ValueChanged<MusicPlaylist> onOpenPlaylist;
   final ValueChanged<MusicPlaylist> onPlayPlaylist;
+  final ValueChanged<OnlinePlaylist> onOpenOnlinePlaylist;
   final ValueChanged<OnlinePlaylist> onPlayOnlinePlaylist;
   final ValueChanged<List<OnlineTrack>> onPlayOnlineTracks;
   final VoidCallback onSeePlaylists;
@@ -108,9 +112,11 @@ class _Home extends StatelessWidget {
           onAction: onSeePlaylists,
           child: _PlaylistRail(
             playlists: playlists.take(8).toList(growable: false),
+            onOpen: onOpenPlaylist,
             onPlay: onPlayPlaylist,
             onlinePlaylists: onlinePlaylists,
             onlineLibrary: onlineLibrary,
+            onOpenOnline: onOpenOnlinePlaylist,
             onPlayOnline: onPlayOnlinePlaylist,
           ),
         ),

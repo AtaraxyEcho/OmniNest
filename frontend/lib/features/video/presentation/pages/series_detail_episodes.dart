@@ -347,29 +347,45 @@ class _SeriesEpisodesTabState extends ConsumerState<_SeriesEpisodesTab> {
                       ? Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // 原型 `.mx-eptools { margin-top: 4px; gap: 10px }`。
+                          // 原型 `.mx-eptools { margin-top: 4px; gap: 10px }`，平板季选择器限宽 360px。
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: Row(
                               children: [
-                                Expanded(
-                                  child: _SeriesSeasonButton(
-                                    seasonNumber: activeSeason.seasonNumber,
-                                    watchedCount: seasonDone,
-                                    episodeCount: episodes.length,
-                                    interactive: seasons.length > 1,
-                                    onTap:
-                                        seasons.length > 1
-                                            ? () => unawaited(
-                                              _showSeasonPicker(
-                                                seasons,
-                                                activeSeason,
-                                                episodesBySeason,
-                                                historyByItem,
-                                                nextUpSeasonNumber,
-                                              ),
-                                            )
-                                            : null,
+                                Flexible(
+                                  fit:
+                                      MediaQuery.sizeOf(context).shortestSide >=
+                                              700
+                                          ? FlexFit.loose
+                                          : FlexFit.tight,
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth:
+                                          MediaQuery.sizeOf(
+                                                    context,
+                                                  ).shortestSide >=
+                                                  700
+                                              ? 360
+                                              : double.infinity,
+                                    ),
+                                    child: _SeriesSeasonButton(
+                                      seasonNumber: activeSeason.seasonNumber,
+                                      watchedCount: seasonDone,
+                                      episodeCount: episodes.length,
+                                      interactive: seasons.length > 1,
+                                      onTap:
+                                          seasons.length > 1
+                                              ? () => unawaited(
+                                                _showSeasonPicker(
+                                                  seasons,
+                                                  activeSeason,
+                                                  episodesBySeason,
+                                                  historyByItem,
+                                                  nextUpSeasonNumber,
+                                                ),
+                                              )
+                                              : null,
+                                    ),
                                   ),
                                 ),
                                 if (episodes.length > _pageSize) ...[
@@ -515,23 +531,19 @@ class _SeriesEpisodesFoldHeader extends StatelessWidget {
                     ],
                   ),
                 ),
-                // 原型 `.mx-chev`：32×32 r16 + tint .07 底，展开时转 90°。
-                AnimatedRotation(
-                  turns: open ? 0.25 : 0,
-                  duration: MotionToken.modePop,
-                  curve: MotionToken.easeOutMobile,
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: env.line07,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: OmniIcon(
-                      icon: OmniIcons.chevron,
-                      size: 18,
-                      color: env.inkMuted,
+                // 同步所有详情页折叠头：仅保留简洁旋转图标，移除冗余圆底按钮框。
+                SizedBox.square(
+                  dimension: 32,
+                  child: Center(
+                    child: AnimatedRotation(
+                      turns: open ? 0.25 : 0,
+                      duration: MotionToken.modePop,
+                      curve: MotionToken.easeOutMobile,
+                      child: OmniIcon(
+                        icon: OmniIcons.chevron,
+                        size: 18,
+                        color: env.inkMuted,
+                      ),
                     ),
                   ),
                 ),

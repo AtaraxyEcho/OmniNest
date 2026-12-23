@@ -31,7 +31,10 @@ TextStyle readerSpanStyle(ReaderInlineSpan span, ReaderViewSettings settings) {
   return TextStyle(
     fontFamily:
         span.isCode ? AppTypography.monoFamily : settings.resolvedFontFamily,
-    fontFamilyFallback: span.isCode ? AppTypography.monoFamilyFallback : null,
+    fontFamilyFallback:
+        span.isCode
+            ? AppTypography.monoFamilyFallback
+            : settings.resolvedFontFamilyFallback,
     fontSize: fontSize,
     height: settings.lineHeight,
     // 与 ReaderViewSettings.bodyStyle 同源：稿子 `.article-column > p` 的 .025em。

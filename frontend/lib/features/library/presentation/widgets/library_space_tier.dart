@@ -87,12 +87,13 @@ class LibrarySpaceTier {
 
   /// 按给定宽度解析档位；与 Widget 树无关，便于测试与 LayoutBuilder 复用。
   static LibrarySpaceTier resolveWidth(double width) {
+    final tabletColPad = (width * 0.04).clamp(28.0, 44.0);
     if (width >= ResponsiveBreakpoints.tabletRail) {
-      // 平板横屏（≥980）对齐首页与阅读空间的 1180 宽舞台与 34px 边距，避免在宽画布中退化为居中窄栏。
+      // 对齐原型 polish.css:198-215：平板横屏与顶栏共享 1120 宽舞台与 clamp(28, 4vw, 44) 内边距。
       return LibrarySpaceTier(
         width: width,
-        contentMaxWidth: 1180,
-        horizontalPadding: 34,
+        contentMaxWidth: 1120,
+        horizontalPadding: tabletColPad,
         featureHeight: 420,
         mosaicRowHeight: 140,
         posterWidth: 165,
@@ -101,11 +102,11 @@ class LibrarySpaceTier {
       );
     }
     if (width >= ResponsiveBreakpoints.tabletRailStart) {
-      // 平板竖屏（700-979）对齐 index.css `.content-scroll { max-width: 880px }`。
+      // 对齐原型 polish.css:198-215：平板竖屏与顶栏共享 1120 宽上限与 clamp(28, 4vw, 44) 内边距。
       return LibrarySpaceTier(
         width: width,
-        contentMaxWidth: 880,
-        horizontalPadding: MobileLayoutTokens.tabletHorizontalPadding,
+        contentMaxWidth: 1120,
+        horizontalPadding: tabletColPad,
         featureHeight: 370,
         mosaicRowHeight: 120,
         posterWidth: 165,

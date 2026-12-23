@@ -7,6 +7,7 @@ class _JustifiedPhotos extends StatefulWidget {
     required this.selection,
     required this.onActivate,
     required this.onToggleSelect,
+    this.onToggleFavorite,
     this.onSecondaryTap,
     this.orderContext,
     this.onOrderChanged,
@@ -20,6 +21,7 @@ class _JustifiedPhotos extends StatefulWidget {
   final Set<String> selection;
   final void Function(PhotoItem photo, List<PhotoItem> photos) onActivate;
   final ValueChanged<PhotoItem> onToggleSelect;
+  final ValueChanged<PhotoItem>? onToggleFavorite;
   final void Function(
     PhotoItem photo,
     List<PhotoItem> photos,

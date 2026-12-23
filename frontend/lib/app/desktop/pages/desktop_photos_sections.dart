@@ -26,42 +26,69 @@ class _TrashSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     final photos = state?.trashPhotos ?? const <PhotoItem>[];
     if (error != null) {
       return DesktopErrorView(message: error!, onRetry: onRetry);
     }
     final warnColor = Color.lerp(skin.accent, const Color(0xFFE0A458), 0.72)!;
+    final bannerRadius = BorderRadius.circular(DesktopMetrics.radius);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final bannerBox = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color:
+            backdropActive && !solidSurface
+                ? (skin.isDark
+                    ? DesktopPalette.stageBlack.withValues(alpha: 0.48)
+                    : Colors.white.withValues(alpha: 0.72))
+                : warnColor.withValues(alpha: 0.10),
+        borderRadius: bannerRadius,
+        border: Border.all(color: warnColor.withValues(alpha: 0.34)),
+      ),
+      child: DesktopSurfaceContext(
+        onCardSurface: backdropActive && !solidSurface,
+        child: Row(
+          children: [
+            Icon(DesktopIcons.info, size: 16, color: warnColor),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                l10n.photosTrashHint,
+                style: DesktopType.caption(
+                  backdropActive && !solidSurface ? skin.text2 : tone.text2,
+                ).copyWith(
+                  shadows:
+                      backdropActive && !solidSurface ? null : tone.textShadows,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            DesktopButton(
+              label: l10n.photosEmptyTrash,
+              icon: DesktopIcons.trash,
+              variant: DesktopButtonVariant.soft,
+              busy: purging,
+              onPressed: photos.isEmpty || purging ? null : onPurgeAll,
+            ),
+          ],
+        ),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          margin: const EdgeInsets.only(bottom: 18),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: warnColor.withValues(alpha: 0.10),
-            borderRadius: BorderRadius.circular(DesktopMetrics.radius),
-            border: Border.all(color: warnColor.withValues(alpha: 0.28)),
-          ),
-          child: Row(
-            children: [
-              Icon(DesktopIcons.info, size: 16, color: warnColor),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  l10n.photosTrashHint,
-                  style: DesktopType.caption(skin.text2),
-                ),
-              ),
-              const SizedBox(width: 12),
-              DesktopButton(
-                label: l10n.photosEmptyTrash,
-                icon: DesktopIcons.trash,
-                variant: DesktopButtonVariant.soft,
-                busy: purging,
-                onPressed: photos.isEmpty || purging ? null : onPurgeAll,
-              ),
-            ],
-          ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child:
+              backdropActive && !solidSurface
+                  ? DesktopGlassSurface(
+                    borderRadius: bannerRadius,
+                    blur: 18,
+                    child: bannerBox,
+                  )
+                  : bannerBox,
         ),
         DesktopSkeletonSwitcher(
           regionId: 'photos-trash',
@@ -206,7 +233,7 @@ class _TrashPhotoTile extends StatelessWidget {
                     ),
                   ),
                 ),
-                // 样例回收站左下常驻暗色毛玻璃 Restore 胶囊，不依赖悬停发现。
+                // 样例回收站左下常驻暗色胶囊，避免滚动列表内每张照片挂载 BackdropFilter 导致卡顿。
                 Positioned(
                   left: 10,
                   bottom: 10,
@@ -214,52 +241,32 @@ class _TrashPhotoTile extends StatelessWidget {
                     cursor: SystemMouseCursors.click,
                     child: GestureDetector(
                       onTap: onRestore,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: Builder(
-                          builder: (context) {
-                            final solid = LowPerfScope.disablesBlur(context);
-                            final pill = Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color:
-                                    solid
-                                        ? DesktopPalette.solidGlassFill
-                                        : Colors.black.withValues(alpha: 0.56),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.20),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    DesktopIcons.undo,
-                                    size: 13,
-                                    color: Colors.white,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    l10n.photosRestore,
-                                    style: DesktopType.caption(Colors.white),
-                                  ),
-                                ],
-                              ),
-                            );
-                            if (solid) {
-                              return pill;
-                            }
-                            return BackdropFilter.grouped(
-                              filterConfig: ImageFilterConfig(
-                                ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                              ),
-                              child: pill,
-                            );
-                          },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.68),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.20),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              DesktopIcons.undo,
+                              size: 13,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              l10n.photosRestore,
+                              style: DesktopType.caption(Colors.white),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -309,10 +316,15 @@ class _PlacesLoadingSkeleton extends StatelessWidget {
 }
 
 class _PlacesSection extends ConsumerStatefulWidget {
-  const _PlacesSection({required this.groups, required this.onOpen});
+  const _PlacesSection({
+    required this.groups,
+    required this.onOpen,
+    this.onToggleFavorite,
+  });
 
   final List<PhotoGroup> groups;
   final void Function(PhotoItem photo, List<PhotoItem> photos) onOpen;
+  final ValueChanged<PhotoItem>? onToggleFavorite;
 
   @override
   ConsumerState<_PlacesSection> createState() => _PlacesSectionState();
@@ -509,7 +521,7 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     if (widget.groups.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 54),
@@ -591,12 +603,16 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
         const SizedBox(height: 28),
         Text(
           sectionEyebrow.toUpperCase(),
-          style: DesktopType.eyebrow(skin.text3),
+          style: DesktopType.eyebrow(
+            tone.text3,
+          ).copyWith(shadows: tone.textShadows),
         ),
         const SizedBox(height: 4),
         Text(
           selectedName.isEmpty ? l10n.desktopPhotosLocation : selectedName,
-          style: DesktopType.sectionTitle(skin.text),
+          style: DesktopType.sectionTitle(
+            tone.text,
+          ).copyWith(shadows: tone.textShadows),
         ),
         const SizedBox(height: 16),
         DesktopSkeletonSwitcher(
@@ -630,6 +646,7 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
                             (photo, groupPhotos) =>
                                 widget.onOpen(photo, groupPhotos),
                         onToggleSelect: (_) {},
+                        onToggleFavorite: widget.onToggleFavorite,
                         showSelectionControls: false,
                       ),
                       if (_hasMore)
@@ -643,7 +660,9 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
                                   photos.length,
                                   displayCount,
                                 ),
-                                style: DesktopType.caption(skin.text3),
+                                style: DesktopType.caption(
+                                  tone.text3,
+                                ).copyWith(shadows: tone.textShadows),
                               ),
                               const SizedBox(width: 14),
                               DesktopButton(

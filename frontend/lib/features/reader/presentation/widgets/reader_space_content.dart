@@ -102,27 +102,40 @@ class ReaderSpaceContent extends StatelessWidget {
     final layoutSpec = ResponsiveBreakpoints.layoutSpecFor(
       MediaQuery.sizeOf(context),
     );
+    final splitTopRow =
+        layoutSpec.tablet && layoutSpec.landscape && featureItem != null;
     final insight = _InsightStrip(
       inProgress: insightInProgress,
       finished: insightFinished,
       onOpenStats: onOpenStats,
+      compactMargins: splitTopRow,
     );
     final feature =
         featureItem == null
             ? null
-            : _ContinueFeature(item: featureItem!, onResume: onResume);
+            : _ContinueFeature(
+              item: featureItem!,
+              onResume: onResume,
+              compactMargins: splitTopRow,
+            );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (layoutSpec.tablet && layoutSpec.landscape && feature != null)
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(flex: 17, child: feature),
-                const SizedBox(width: 14),
-                Expanded(flex: 10, child: insight),
-              ],
+        if (splitTopRow && feature != null)
+          Padding(
+            padding: const EdgeInsets.only(
+              top: ReaderSpaceMetrics.continueTopGap,
+              bottom: ReaderSpaceMetrics.continueBottomGap,
+            ),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(flex: 17, child: feature),
+                  const SizedBox(width: 14),
+                  Expanded(flex: 10, child: insight),
+                ],
+              ),
             ),
           )
         else ...[
@@ -310,10 +323,15 @@ class _SpaceSectionHeader extends StatelessWidget {
 
 /// 续读特写（样例 reader-continue）：纸封 + 拷贝列，gap 21 垂直居中。
 class _ContinueFeature extends StatelessWidget {
-  const _ContinueFeature({required this.item, required this.onResume});
+  const _ContinueFeature({
+    required this.item,
+    required this.onResume,
+    this.compactMargins = false,
+  });
 
   final ReaderItem item;
   final ValueChanged<ReaderItem> onResume;
+  final bool compactMargins;
 
   @override
   Widget build(BuildContext context) {
@@ -324,12 +342,15 @@ class _ContinueFeature extends StatelessWidget {
     final env = context.env;
     final hasCover = item.coverUrl?.isNotEmpty == true;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        0,
-        ReaderSpaceMetrics.continueTopGap,
-        0,
-        ReaderSpaceMetrics.continueBottomGap,
-      ),
+      padding:
+          compactMargins
+              ? EdgeInsets.zero
+              : const EdgeInsets.fromLTRB(
+                0,
+                ReaderSpaceMetrics.continueTopGap,
+                0,
+                ReaderSpaceMetrics.continueBottomGap,
+              ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(26),
         child: DecoratedBox(
@@ -656,10 +677,12 @@ class _InsightStrip extends StatelessWidget {
     required this.inProgress,
     required this.finished,
     this.onOpenStats,
+    this.compactMargins = false,
   });
 
   final int inProgress;
   final int finished;
+  final bool compactMargins;
 
   /// 点击整条进入阅读统计页；null 时不可点。
   final VoidCallback? onOpenStats;
@@ -687,9 +710,12 @@ class _InsightStrip extends StatelessWidget {
     final accentIconColor =
         crystal ? MobileEnvPalette.dark.accent : env.accentInk;
     return Padding(
-      padding: const EdgeInsets.only(
-        bottom: ReaderSpaceMetrics.insightBottomGap,
-      ),
+      padding:
+          compactMargins
+              ? EdgeInsets.zero
+              : const EdgeInsets.only(
+                bottom: ReaderSpaceMetrics.insightBottomGap,
+              ),
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),

@@ -545,61 +545,94 @@ class _MetaStrip extends StatelessWidget {
       (l10n.desktopBookFormat, item.itemType, item.contentKind),
     ];
     final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
+    final narrow = MediaQuery.sizeOf(context).width <= 1180;
+    Widget buildCell(
+      int i, {
+      required bool leftBorder,
+      required bool topBorder,
+    }) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        decoration: BoxDecoration(
+          border: Border(
+            left: leftBorder ? BorderSide(color: skin.line) : BorderSide.none,
+            top: topBorder ? BorderSide(color: skin.line) : BorderSide.none,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              cells[i].$1.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DesktopType.eyebrow(skin.text3),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              cells[i].$2,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DesktopType.sectionTitle(skin.text),
+            ),
+            if (cells[i].$3.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                cells[i].$3,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: DesktopType.caption(skin.text3),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
     return DesktopGlassSurface(
       borderRadius: radius,
-      child: Container(
-        decoration: BoxDecoration(
-          color: skin.panel,
-          borderRadius: radius,
-          border: Border.all(color: skin.line),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Row(
-          children: [
-            for (var i = 0; i < cells.length; i++)
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 14,
-                  ),
-                  decoration: BoxDecoration(
-                    border:
-                        i == 0
-                            ? null
-                            : Border(left: BorderSide(color: skin.line)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
+      child: DesktopSurfaceContext(
+        onCardSurface: true,
+        child: Container(
+          decoration: BoxDecoration(
+            color: skin.panel,
+            borderRadius: radius,
+            border: Border.all(color: skin.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child:
+              narrow
+                  ? LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cellWidth = constraints.maxWidth / 3;
+                      return Wrap(
+                        children: [
+                          for (var i = 0; i < cells.length; i++)
+                            SizedBox(
+                              width: cellWidth,
+                              child: buildCell(
+                                i,
+                                leftBorder: i % 3 != 0,
+                                topBorder: i >= 3,
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  )
+                  : Row(
                     children: [
-                      Text(
-                        cells[i].$1.toUpperCase(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DesktopType.eyebrow(skin.text3),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        cells[i].$2,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DesktopType.sectionTitle(skin.text),
-                      ),
-                      if (cells[i].$3.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          cells[i].$3,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DesktopType.caption(skin.text3),
+                      for (var i = 0; i < cells.length; i++)
+                        Expanded(
+                          child: buildCell(
+                            i,
+                            leftBorder: i > 0,
+                            topBorder: false,
+                          ),
                         ),
-                      ],
                     ],
                   ),
-                ),
-              ),
-          ],
         ),
       ),
     );
@@ -884,7 +917,7 @@ class _DesktopBookFavoriteButtonState
       icon: favorited ? DesktopIcons.heartFilled : DesktopIcons.heart,
       size: 40,
       iconSize: 18,
-      color: favorited ? skin.accent : skin.text2,
+      color: favorited ? skin.liked : skin.text2,
       tooltip: l10n.filesFavorites,
       onPressed: _busy ? null : () => unawaited(_toggle(favorited)),
     );

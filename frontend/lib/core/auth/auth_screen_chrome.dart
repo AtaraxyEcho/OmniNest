@@ -1,3 +1,5 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
@@ -5,7 +7,6 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
-import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/bundled_wallpaper_poster.dart';
 import 'package:omninest/core/widgets/mobile_login_brand_mark.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -422,94 +423,186 @@ class _AuthMobileFieldState extends State<AuthMobileField> {
     final env = context.env;
     final isLight = env.brightness == Brightness.light;
     final radius = BorderRadius.circular(widget.metrics.radius);
-    final border = OutlineInputBorder(
+    final baseBorder = _AuthHaloInputBorder(
       borderRadius: radius,
       borderSide: BorderSide(color: env.line10),
     );
     // 浅态输入域是 90% 纯白（`light.css:171`）；暗态沿用 7.5% 提亮叠加。
     final fill =
         isLight ? env.surfaceGlass : env.surfaceTint.withValues(alpha: 0.075);
-    // 聚焦光环：暗态是强调色 32%，浅态是深青 16%（`light.css:162-173`）。
-    final ringAlpha = isLight ? 0.16 : 0.32;
-    return AnimatedBuilder(
-      animation: _focusNode,
-      builder: (context, _) {
-        final focused = _focusNode.hasFocus;
-        return AnimatedContainer(
-          duration: MotionToken.reduced(context, MotionToken.fast),
-          curve: MotionToken.curve,
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            boxShadow:
-                focused
-                    ? <BoxShadow>[
-                      BoxShadow(
-                        color: env.accentInk.withValues(alpha: ringAlpha),
-                        spreadRadius: 3,
-                      ),
-                    ]
-                    : const <BoxShadow>[],
-          ),
-          child: TextFormField(
-            key: widget.fieldKey,
-            controller: widget.controller,
-            focusNode: _focusNode,
-            autofocus: widget.autofocus,
-            enabled: widget.enabled,
-            obscureText: widget.obscureText,
-            keyboardType: widget.keyboardType,
-            textInputAction: widget.textInputAction,
-            textCapitalization: widget.textCapitalization,
-            enableSuggestions: widget.enableSuggestions,
-            autocorrect: widget.autocorrect,
-            inputFormatters: widget.inputFormatters,
-            autofillHints: widget.autofillHints,
-            maxLength: widget.maxLength,
-            validator: widget.validator,
-            onChanged: widget.onChanged,
-            onFieldSubmitted: widget.onSubmitted,
-            style: TextStyle(
-              color: env.ink,
-              fontFamily: AppTypography.mobileFontFamily,
-              fontSize: widget.metrics.fontSize,
-            ),
-            decoration: InputDecoration(
-              hintText: widget.hintText,
-              hintStyle: TextStyle(color: env.white70.withValues(alpha: 0.6)),
-              filled: true,
-              fillColor: fill,
-              isDense: true,
-              constraints: BoxConstraints(minHeight: widget.metrics.height),
-              contentPadding: widget.metrics.contentPadding,
-              enabledBorder: border,
-              border: border,
-              focusedBorder: border.copyWith(
-                borderSide: BorderSide(color: env.accentInk),
-              ),
-              errorBorder: border.copyWith(
-                borderSide: BorderSide(color: env.statusDanger),
-              ),
-              focusedErrorBorder: border.copyWith(
-                borderSide: BorderSide(color: env.statusDanger),
-              ),
-              errorStyle: TextStyle(
-                color: env.statusDanger,
-                fontFamily: AppTypography.mobileFontFamily,
-                fontSize: AppTypography.labelSmall,
-                height: 1.4,
-              ),
-              counterText: '',
-              suffixIcon: widget.suffix,
-              suffixIconConstraints: const BoxConstraints(
-                minWidth: 40,
-                minHeight: 40,
-              ),
-            ),
-          ),
-        );
-      },
+    // 外环仅以描边形式绘于输入槽外缘，避免 `BoxShadow(spreadRadius)` 穿透半透明内底
+    // 且不会把下方的校验提示文字包进聚焦框里。
+    final focusHaloAlpha = isLight ? 0.16 : 0.24;
+    final errorHaloAlpha = isLight ? 0.16 : 0.22;
+    return TextFormField(
+      key: widget.fieldKey,
+      controller: widget.controller,
+      focusNode: _focusNode,
+      autofocus: widget.autofocus,
+      enabled: widget.enabled,
+      obscureText: widget.obscureText,
+      keyboardType: widget.keyboardType,
+      textInputAction: widget.textInputAction,
+      textCapitalization: widget.textCapitalization,
+      enableSuggestions: widget.enableSuggestions,
+      autocorrect: widget.autocorrect,
+      inputFormatters: widget.inputFormatters,
+      autofillHints: widget.autofillHints,
+      maxLength: widget.maxLength,
+      validator: widget.validator,
+      onChanged: widget.onChanged,
+      onFieldSubmitted: widget.onSubmitted,
+      style: TextStyle(
+        color: env.ink,
+        fontFamily: AppTypography.mobileFontFamily,
+        fontSize: widget.metrics.fontSize,
+      ),
+      decoration: InputDecoration(
+        hintText: widget.hintText,
+        hintStyle: TextStyle(color: env.white70.withValues(alpha: 0.6)),
+        filled: true,
+        fillColor: fill,
+        isDense: true,
+        constraints: BoxConstraints(minHeight: widget.metrics.height),
+        contentPadding: widget.metrics.contentPadding,
+        enabledBorder: baseBorder,
+        border: baseBorder,
+        focusedBorder: baseBorder.copyWith(
+          borderSide: BorderSide(color: env.accentInk, width: 1.25),
+          haloColor: env.accentInk.withValues(alpha: focusHaloAlpha),
+          haloWidth: 3,
+        ),
+        errorBorder: baseBorder.copyWith(
+          borderSide: BorderSide(color: env.statusDanger),
+        ),
+        focusedErrorBorder: baseBorder.copyWith(
+          borderSide: BorderSide(color: env.statusDanger, width: 1.25),
+          haloColor: env.statusDanger.withValues(alpha: errorHaloAlpha),
+          haloWidth: 3,
+        ),
+        errorStyle: TextStyle(
+          color: env.statusDanger,
+          fontFamily: AppTypography.mobileFontFamily,
+          fontSize: AppTypography.labelSmall,
+          height: 1.4,
+        ),
+        counterText: '',
+        suffixIcon: widget.suffix,
+        suffixIconConstraints: const BoxConstraints(
+          minWidth: 40,
+          minHeight: 40,
+        ),
+      ),
     );
   }
+}
+
+/// 仅在输入槽外缘绘制聚焦光环的圆角描边，避免渗透内部半透明底色或误包校验文案。
+class _AuthHaloInputBorder extends OutlineInputBorder {
+  const _AuthHaloInputBorder({
+    super.borderSide = const BorderSide(),
+    super.borderRadius = const BorderRadius.all(Radius.circular(4)),
+    this.haloColor,
+    this.haloWidth = 0,
+  });
+
+  final Color? haloColor;
+  final double haloWidth;
+
+  @override
+  _AuthHaloInputBorder copyWith({
+    BorderSide? borderSide,
+    BorderRadius? borderRadius,
+    double? gapPadding,
+    Color? haloColor,
+    double? haloWidth,
+  }) {
+    return _AuthHaloInputBorder(
+      borderSide: borderSide ?? this.borderSide,
+      borderRadius: borderRadius ?? this.borderRadius,
+      haloColor: haloColor ?? this.haloColor,
+      haloWidth: haloWidth ?? this.haloWidth,
+    );
+  }
+
+  @override
+  _AuthHaloInputBorder scale(double t) {
+    return _AuthHaloInputBorder(
+      borderSide: borderSide.scale(t),
+      borderRadius: borderRadius * t,
+      haloColor: haloColor,
+      haloWidth: haloWidth * t,
+    );
+  }
+
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) {
+    if (a is _AuthHaloInputBorder) {
+      return _AuthHaloInputBorder(
+        borderSide: BorderSide.lerp(a.borderSide, borderSide, t),
+        borderRadius: BorderRadius.lerp(a.borderRadius, borderRadius, t)!,
+        haloColor: Color.lerp(a.haloColor, haloColor, t),
+        haloWidth: lerpDouble(a.haloWidth, haloWidth, t) ?? haloWidth,
+      );
+    }
+    return super.lerpFrom(a, t);
+  }
+
+  @override
+  ShapeBorder? lerpTo(ShapeBorder? b, double t) {
+    if (b is _AuthHaloInputBorder) {
+      return _AuthHaloInputBorder(
+        borderSide: BorderSide.lerp(borderSide, b.borderSide, t),
+        borderRadius: BorderRadius.lerp(borderRadius, b.borderRadius, t)!,
+        haloColor: Color.lerp(haloColor, b.haloColor, t),
+        haloWidth: lerpDouble(haloWidth, b.haloWidth, t) ?? haloWidth,
+      );
+    }
+    return super.lerpTo(b, t);
+  }
+
+  @override
+  void paint(
+    Canvas canvas,
+    Rect rect, {
+    double? gapStart,
+    double gapExtent = 0.0,
+    double gapPercentage = 0.0,
+    TextDirection? textDirection,
+  }) {
+    if (haloColor != null && haloWidth > 0) {
+      final outerRRect = borderRadius
+          .resolve(textDirection)
+          .toRRect(rect)
+          .inflate(haloWidth / 2);
+      final haloPaint =
+          Paint()
+            ..color = haloColor!
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = haloWidth;
+      canvas.drawRRect(outerRRect, haloPaint);
+    }
+    super.paint(
+      canvas,
+      rect,
+      gapStart: gapStart,
+      gapExtent: gapExtent,
+      gapPercentage: gapPercentage,
+      textDirection: textDirection,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is _AuthHaloInputBorder &&
+        super == other &&
+        other.haloColor == haloColor &&
+        other.haloWidth == haloWidth;
+  }
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, haloColor, haloWidth);
 }
 
 /// 认证屏主行动钮（原型 `.login-enter`，`index.css:499, 991, 999`）。

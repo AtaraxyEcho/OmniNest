@@ -362,7 +362,7 @@ class _Workspace extends ConsumerWidget {
       children: [
         Column(
           children: [
-            DesktopTitleBar(path: path),
+            RepaintBoundary(child: DesktopTitleBar(path: path)),
             if (offline)
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -395,30 +395,33 @@ class _Workspace extends ConsumerWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  DesktopSidebar(path: path),
-                  // 对齐原型 DesktopApp.tsx:145-148 & playerctl.css:7-32：
-                  // `.playerbar` 归属 `.main-stage`，始终相对主内容区居中对齐，
-                  // 且窄窗或开启右侧详情坞时自动感知主区容器宽度紧凑收拢。
+                  RepaintBoundary(child: DesktopSidebar(path: path)),
+                  // 主舞台独立 BackdropGroup：将页面吸顶栏与底部播放岛的磨砂采样
+                  // 与外层静态顶栏/侧栏解耦，滚动主区时不再触发全窗级 BackdropGroup 重绘。
                   Expanded(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        _DesktopPageWidthBridge(
-                          child: _RouteEnter(
-                            path: path,
-                            suppressEnter: suppressRouteEnter,
-                            child: child,
+                    child: BackdropGroup(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _DesktopPageWidthBridge(
+                            child: _RouteEnter(
+                              path: path,
+                              suppressEnter: suppressRouteEnter,
+                              child: child,
+                            ),
                           ),
-                        ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: DesktopMetrics.playerBarBottomFor(
-                            MediaQuery.sizeOf(context).width,
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: DesktopMetrics.playerBarBottomFor(
+                              MediaQuery.sizeOf(context).width,
+                            ),
+                            child: const RepaintBoundary(
+                              child: DesktopPlayerBar(),
+                            ),
                           ),
-                          child: const DesktopPlayerBar(),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   const DesktopDock(),

@@ -10,6 +10,7 @@ class ComicReaderDisplaySettings {
     this.dualPageOverride,
     this.rtlOverride,
     this.imageFit = 'contain',
+    this.canvasTheme = 'auto',
   });
 
   factory ComicReaderDisplaySettings.fromPreferences(
@@ -36,9 +37,19 @@ class ComicReaderDisplaySettings {
             : (!pageGapCustomized && storedGap == 8.0 ? 0.0 : storedGap);
     final rawFit = preferences['comicImageFit']?.toString();
     final normalizedFit =
-        (rawFit == 'contain' || rawFit == 'fitWidth' || rawFit == 'fitHeight')
+        (rawFit == 'contain' ||
+                rawFit == 'fitWidth' ||
+                rawFit == 'fitHeight' ||
+                rawFit == 'original')
             ? rawFit!
             : 'contain';
+    final rawCanvasTheme = preferences['comicCanvasTheme']?.toString();
+    final normalizedCanvasTheme =
+        (rawCanvasTheme == 'auto' ||
+                rawCanvasTheme == 'light' ||
+                rawCanvasTheme == 'dark')
+            ? rawCanvasTheme!
+            : 'auto';
     final rawDualOverride = preferences['comicDualPageOverride'];
     final bool? dualPageOverride =
         rawDualOverride is bool ? rawDualOverride : null;
@@ -58,6 +69,7 @@ class ComicReaderDisplaySettings {
       dualPageOverride: dualPageOverride,
       rtlOverride: rtlOverride,
       imageFit: normalizedFit,
+      canvasTheme: normalizedCanvasTheme,
     );
   }
 
@@ -79,8 +91,20 @@ class ComicReaderDisplaySettings {
   /// 单本漫画阅读方向覆写（true = RTL 日漫右翻左，null = 跟随清单默认）。
   final bool? rtlOverride;
 
-  /// 图片适应模式：`contain`（适应屏幕）、`fitWidth`（适应宽度）、`fitHeight`（适应高度）。
+  /// 图片适应模式：`contain`（适应屏幕）、`fitWidth`（适应宽度）、`fitHeight`（适应高度）、`original`（原图）。
   final String imageFit;
+
+  /// 漫画独立画布外观：`auto`（跟随应用明暗）、`light`（浅色纸底）、`dark`（深色影院）。
+  final String canvasTheme;
+
+  /// 结合当前应用亮度解析漫画画布是否为浅色模式。
+  bool resolveIsLightCanvas(bool appIsLight) {
+    return switch (canvasTheme) {
+      'light' => true,
+      'dark' => false,
+      _ => appIsLight,
+    };
+  }
 
   /// 解析当前模式与视口宽度下是否实际启用双页跨页显示。
   bool resolveDualPage({
@@ -122,6 +146,7 @@ class ComicReaderDisplaySettings {
     bool? rtlOverride,
     bool clearRtlOverride = false,
     String? imageFit,
+    String? canvasTheme,
   }) {
     final nextDualOverride =
         clearDualPageOverride
@@ -137,6 +162,7 @@ class ComicReaderDisplaySettings {
       dualPageOverride: nextDualOverride,
       rtlOverride: clearRtlOverride ? null : (rtlOverride ?? this.rtlOverride),
       imageFit: imageFit ?? this.imageFit,
+      canvasTheme: canvasTheme ?? this.canvasTheme,
     );
   }
 
@@ -157,6 +183,7 @@ class ComicReaderDisplaySettings {
       'comicDualPage': dualPageOverride ?? dualPage,
       if (dualPageOverride != null) 'comicDualPageOverride': dualPageOverride,
       'comicImageFit': imageFit,
+      'comicCanvasTheme': canvasTheme,
       if (nextRtlMap.isNotEmpty) 'comicRtlByItem': nextRtlMap,
     };
   }

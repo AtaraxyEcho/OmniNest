@@ -123,7 +123,10 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
           ),
           spread: spread,
           paperEdgeColor: settings.paperEdgeColor,
-          deskColor: settings.bookDeskColor,
+          deskColor:
+              settings.usesBookDeskFor(viewportSize)
+                  ? settings.bookDeskColor
+                  : null,
           bookmarked: isBookmarked,
           // 仅对真正影响书页排版的字段求 hash，拖动外层亮度/暖色滑块不再误触发 Book 快照重抓。
           contentRevision: Object.hash(

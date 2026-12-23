@@ -74,7 +74,8 @@ class SamplePhotoMosaic extends StatelessWidget {
   }
 }
 
-/// 样例 .series-badge：左上角玻璃胶囊 mono 徽标（7px 语义档·字距 1）。
+/// 样例 .series-badge：左上角深半透胶囊 mono 徽标（7px 语义档·字距 1），
+/// 位于滚动网格每张海报上，避免嵌入 BackdropFilter 引发逐卡片 GPU 模糊回读。
 class SampleSeriesBadge extends StatelessWidget {
   const SampleSeriesBadge({required this.label, super.key});
 
@@ -82,28 +83,22 @@ class SampleSeriesBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(7),
-      child: MobileEnvBlur(
-        sigma: 8,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          decoration: BoxDecoration(
-            color: _onArtworkBadgeFill,
-            borderRadius: BorderRadius.circular(7),
-            // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
-            border: Border.all(color: _onArtworkHairline),
-          ),
-          child: Text(
-            label.toUpperCase(),
-            style: const TextStyle(
-              fontSize: AppTypography.labelFloor,
-              letterSpacing: 0.8,
-              fontWeight: FontWeight.w700,
-              // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
-              color: _onArtworkIcon,
-            ),
-          ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: _onArtworkBadgeFill,
+        borderRadius: BorderRadius.circular(7),
+        // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
+        border: Border.all(color: _onArtworkHairline),
+      ),
+      child: Text(
+        label.toUpperCase(),
+        style: const TextStyle(
+          fontSize: AppTypography.labelFloor,
+          letterSpacing: 0.8,
+          fontWeight: FontWeight.w700,
+          // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
+          color: _onArtworkIcon,
         ),
       ),
     );

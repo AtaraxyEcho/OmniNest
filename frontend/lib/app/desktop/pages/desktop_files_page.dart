@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -514,94 +515,83 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                         minHeightFactor: 0.24,
                       )
                       : grid
-                      ? SingleChildScrollView(
-                        child:
-                            items.isEmpty &&
-                                    (section != FileManagerSection.allFiles ||
-                                        draftFolderName == null)
-                                ? _FilesEmpty(
-                                  section: section,
-                                  shared: spaceType == 'SHARED',
-                                  filtered:
-                                      (state?.searchQuery.isNotEmpty ??
-                                          false) ||
-                                      state?.fileCategory !=
-                                          FileBrowserFileCategory.all,
-                                  onClear: () {
-                                    _search.clear();
-                                    controller.setSearchQuery('');
-                                    controller.setFileCategory(
+                      ? (items.isEmpty &&
+                              (section != FileManagerSection.allFiles ||
+                                  draftFolderName == null)
+                          ? SingleChildScrollView(
+                            child: _FilesEmpty(
+                              section: section,
+                              shared: spaceType == 'SHARED',
+                              filtered:
+                                  (state?.searchQuery.isNotEmpty ?? false) ||
+                                  state?.fileCategory !=
                                       FileBrowserFileCategory.all,
-                                    );
-                                  },
-                                )
-                                : _FileGrid(
-                                  items: items,
-                                  draftFolderName:
-                                      section == FileManagerSection.allFiles
-                                          ? draftFolderName
-                                          : null,
-                                  onDraftSubmit:
-                                      controller.commitFolderCreation,
-                                  onDraftCancel:
-                                      controller.cancelFolderCreation,
-                                  selected: selected,
-                                  draggable:
-                                      section != FileManagerSection.recycleBin,
-                                  externalHoverId: _externalHoverId,
-                                  folderKeyBuilder: _folderKey,
-                                  onDropFiles:
-                                      (ids, targetId) => unawaited(
-                                        controller.moveFilesTo(ids, targetId),
-                                      ),
-                                  onTap:
-                                      (node) => _activate(
-                                        controller,
-                                        node,
-                                        shared: spaceType == 'SHARED',
-                                      ),
-                                  onSelect:
-                                      (node) => _select(
-                                        controller,
-                                        node,
-                                        orderedItems: items,
-                                      ),
-                                  onToggleSelect:
-                                      (node) => _toggleSelect(controller, node),
-                                  onMenu:
-                                      (node, position) => _openRowMenu(
-                                        context,
-                                        controller,
-                                        state,
-                                        node,
-                                        position,
-                                      ),
-                                  onFavorite:
-                                      section ==
-                                                  FileManagerSection
-                                                      .recycleBin ||
-                                              spaceType == 'SHARED'
-                                          ? null
-                                          : (node) => unawaited(
-                                            node.favorited
-                                                ? controller.removeFavorite(
-                                                  node,
-                                                )
-                                                : controller.addFavorite(node),
-                                          ),
-                                  onShare:
-                                      section ==
-                                                  FileManagerSection
-                                                      .recycleBin ||
-                                              spaceType == 'SHARED'
-                                          ? null
-                                          : (node) => _showShareDialog(
-                                            context,
-                                            controller,
-                                            node,
-                                          ),
+                              onClear: () {
+                                _search.clear();
+                                controller.setSearchQuery('');
+                                controller.setFileCategory(
+                                  FileBrowserFileCategory.all,
+                                );
+                              },
+                            ),
+                          )
+                          : _FileGrid(
+                            items: items,
+                            draftFolderName:
+                                section == FileManagerSection.allFiles
+                                    ? draftFolderName
+                                    : null,
+                            onDraftSubmit: controller.commitFolderCreation,
+                            onDraftCancel: controller.cancelFolderCreation,
+                            selected: selected,
+                            draggable: section != FileManagerSection.recycleBin,
+                            externalHoverId: _externalHoverId,
+                            folderKeyBuilder: _folderKey,
+                            onDropFiles:
+                                (ids, targetId) => unawaited(
+                                  controller.moveFilesTo(ids, targetId),
                                 ),
-                      )
+                            onTap:
+                                (node) => _activate(
+                                  controller,
+                                  node,
+                                  shared: spaceType == 'SHARED',
+                                ),
+                            onSelect:
+                                (node) => _select(
+                                  controller,
+                                  node,
+                                  orderedItems: items,
+                                ),
+                            onToggleSelect:
+                                (node) => _toggleSelect(controller, node),
+                            onMenu:
+                                (node, position) => _openRowMenu(
+                                  context,
+                                  controller,
+                                  state,
+                                  node,
+                                  position,
+                                ),
+                            onFavorite:
+                                section == FileManagerSection.recycleBin ||
+                                        spaceType == 'SHARED'
+                                    ? null
+                                    : (node) => unawaited(
+                                      node.favorited
+                                          ? controller.removeFavorite(node)
+                                          : controller.addFavorite(node),
+                                    ),
+                            onShare:
+                                section == FileManagerSection.recycleBin ||
+                                        spaceType == 'SHARED'
+                                    ? null
+                                    : (node) => _showShareDialog(
+                                      context,
+                                      controller,
+                                      node,
+                                    ),
+                          ))
                       : CustomScrollView(
                         shrinkWrap: false,
                         slivers: [
@@ -630,27 +620,41 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                                     ),
                               ),
                             ),
-                          SliverList(
-                            delegate: SliverChildListDelegate([
-                              if (section == FileManagerSection.allFiles &&
-                                  draftFolderName != null)
-                                _DesktopDraftFolderRow(
-                                  defaultName: draftFolderName,
-                                  onSubmit: controller.commitFolderCreation,
-                                  onCancel: controller.cancelFolderCreation,
-                                ),
-                              ..._groupedRows(
-                                state,
-                                controller,
-                                items,
-                                selected,
+                          if (section == FileManagerSection.allFiles &&
+                              draftFolderName != null)
+                            SliverToBoxAdapter(
+                              child: _DesktopDraftFolderRow(
+                                defaultName: draftFolderName,
+                                onSubmit: controller.commitFolderCreation,
+                                onCancel: controller.cancelFolderCreation,
                               ),
-                              if (state != null &&
-                                  !isBusy &&
-                                  items.isEmpty &&
-                                  (section != FileManagerSection.allFiles ||
-                                      draftFolderName == null))
-                                _FilesEmpty(
+                            ),
+                          () {
+                            final entries = _buildFileRowEntries(
+                              state,
+                              items,
+                              selected,
+                            );
+                            if (state != null && entries.isNotEmpty) {
+                              return SliverList.builder(
+                                itemCount: entries.length,
+                                itemBuilder:
+                                    (context, index) => _buildFileRowWidget(
+                                      state: state,
+                                      controller: controller,
+                                      orderedItems: items,
+                                      selected: selected,
+                                      entry: entries[index],
+                                    ),
+                              );
+                            }
+                            if (state != null &&
+                                !isBusy &&
+                                items.isEmpty &&
+                                (section != FileManagerSection.allFiles ||
+                                    draftFolderName == null)) {
+                              return SliverToBoxAdapter(
+                                child: _FilesEmpty(
                                   section: section,
                                   shared: spaceType == 'SHARED',
                                   filtered:
@@ -665,8 +669,12 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                                     );
                                   },
                                 ),
-                            ]),
-                          ),
+                              );
+                            }
+                            return const SliverToBoxAdapter(
+                              child: SizedBox.shrink(),
+                            );
+                          }(),
                         ],
                       ),
             ),

@@ -65,8 +65,12 @@ class PhotoHostedToolbarRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
+    // 与下方 PhotoHostedPhotoGrid 对齐原型 photos.css:216 水平内边距。
+    final hPad = isTablet ? (size.width * 0.036).clamp(24.0, 56.0) : 20.0;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
+      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 10),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: minHeight),
         child: LayoutBuilder(

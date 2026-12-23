@@ -18,6 +18,7 @@ import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/mobile_sample_kit.dart';
 import 'package:omninest/features/library/presentation/widgets/library_space_prototype_cards.dart';
 import 'package:omninest/features/library/presentation/widgets/library_space_tier.dart';
@@ -930,8 +931,11 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage>
                 .take(isMoviesSegment ? 10 : 6)
                 .toList(growable: false);
             if (continueItems.isNotEmpty) {
+              final isTabletRail =
+                  MediaQuery.sizeOf(context).width >=
+                  ResponsiveBreakpoints.tabletRailStart;
               return LibraryRail(
-                height: 136,
+                height: isTabletRail ? 158 : 136,
                 children: [
                   for (final item in continueItems)
                     LibraryContinueWideCard(

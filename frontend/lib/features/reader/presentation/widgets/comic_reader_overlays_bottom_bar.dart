@@ -14,6 +14,7 @@ class ComicReaderBottomBar extends StatefulWidget {
     required this.onShowContents,
     this.onSwitchReadingMode,
     this.visible = true,
+    this.isLightCanvas = false,
     this.isRtl = false,
     this.isDualPage = false,
     this.visibleEndPageIndex,
@@ -37,6 +38,9 @@ class ComicReaderBottomBar extends StatefulWidget {
 
   /// 控件条显隐：子树常驻语义树，隐藏时仅淡出并屏蔽指针。
   final bool visible;
+
+  /// 漫画画布是否为浅色纸底模式（控制底栏渐变、按钮与进度文字极性）。
+  final bool isLightCanvas;
 
   /// RTL 日漫模式：自动反转进度条方向（`TextDirection.rtl`）。
   final bool isRtl;
@@ -85,8 +89,16 @@ class _ComicReaderBottomBarState extends State<ComicReaderBottomBar> {
     final totalPages = widget.totalPages;
     final maxPage = totalPages <= 1 ? 1.0 : (totalPages - 1).toDouble();
     final settings = widget.settings;
-    // 原型 comic.css:2-6：漫画阅读器底栏恒为暗影院渐变与白字，不受纸感/浅色阅读主题影响。
-    final textColor = settings.bookDeskTextColor.withValues(alpha: 0.82);
+    final lightPalette = ReaderReadingPalette.comicLight;
+    final isLightCanvas = widget.isLightCanvas;
+    final barForeground =
+        isLightCanvas ? lightPalette.onSurface : settings.bookDeskTextColor;
+    final textColor =
+        isLightCanvas
+            ? lightPalette.onSurfaceVariant
+            : settings.bookDeskTextColor.withValues(alpha: 0.82);
+    final barAccent =
+        isLightCanvas ? lightPalette.accent : ReaderReadingPalette.dark.accent;
     final isPreviewing = _previewPageIndex != null;
     final clampedRaw =
         (_previewPageIndex ?? widget.currentPageIndex)
@@ -160,10 +172,16 @@ class _ComicReaderBottomBarState extends State<ComicReaderBottomBar> {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.black.withValues(alpha: 0),
-                      Colors.black.withValues(alpha: 0.86),
-                    ],
+                    colors:
+                        isLightCanvas
+                            ? [
+                              lightPalette.surface.withValues(alpha: 0),
+                              lightPalette.surface.withValues(alpha: 0.96),
+                            ]
+                            : [
+                              Colors.black.withValues(alpha: 0),
+                              Colors.black.withValues(alpha: 0.86),
+                            ],
                     stops: const [0, 0.58],
                   ),
                 ),
@@ -298,6 +316,7 @@ class _ComicReaderBottomBarState extends State<ComicReaderBottomBar> {
                                             totalPages: totalPages,
                                             maxPage: maxPage,
                                             settings: settings,
+                                            isLightCanvas: isLightCanvas,
                                             onPreviewChanged:
                                                 _handlePreviewChanged,
                                             onSeek: widget.onSeek,
@@ -315,15 +334,16 @@ class _ComicReaderBottomBarState extends State<ComicReaderBottomBar> {
                                               vertical: 3,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: settings.accentColor
-                                                  .withValues(alpha: 0.16),
+                                              color: barAccent.withValues(
+                                                alpha: 0.16,
+                                              ),
                                               borderRadius:
                                                   BorderRadius.circular(8),
                                             ),
                                             child: Text(
                                               '${(widget.zoomScale * 100).round()}%',
                                               style: TextStyle(
-                                                color: settings.accentColor,
+                                                color: barAccent,
                                                 fontSize:
                                                     AppTypography.bodySmall,
                                                 fontWeight: FontWeight.w600,
@@ -385,9 +405,10 @@ class _ComicReaderBottomBarState extends State<ComicReaderBottomBar> {
                                   icon: Icons.toc_rounded,
                                   tooltip: l10n.readerTableOfContents,
                                   settings: settings,
+                                  isLightCanvas: isLightCanvas,
                                   onPressed: widget.onShowContents,
                                 ),
-                                const SizedBox(width: 4),
+                                const SizedBox(width: 6),
                                 Expanded(
                                   child: Directionality(
                                     textDirection:
@@ -399,17 +420,53 @@ class _ComicReaderBottomBarState extends State<ComicReaderBottomBar> {
                                       totalPages: totalPages,
                                       maxPage: maxPage,
                                       settings: settings,
+                                      isLightCanvas: isLightCanvas,
                                       onPreviewChanged: _handlePreviewChanged,
                                       onSeek: widget.onSeek,
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
+                                const SizedBox(width: 8),
+                                if (widget.zoomScale > 1.02 &&
+                                    widget.onResetZoom != null) ...[
+                                  GestureDetector(
+                                    onTap: widget.onResetZoom,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: barAccent.withValues(
+                                          alpha: 0.16,
+                                        ),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: barAccent.withValues(
+                                            alpha: 0.32,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '${(widget.zoomScale * 100).round()}%',
+                                        style: TextStyle(
+                                          color: barAccent,
+                                          fontSize: AppTypography.labelMicro,
+                                          fontWeight: FontWeight.w700,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
                                 Text(
                                   '$compactLabel · $percent%',
                                   maxLines: 1,
                                   style: TextStyle(
-                                    color: settings.bookDeskTextColor,
+                                    color: barForeground,
                                     fontSize: AppTypography.labelSmall,
                                     fontWeight: FontWeight.w700,
                                     fontFeatures: const [
@@ -441,6 +498,7 @@ class _ComicPageSlider extends StatefulWidget {
     required this.maxPage,
     required this.settings,
     required this.onSeek,
+    this.isLightCanvas = false,
     this.onPreviewChanged,
   });
 
@@ -448,6 +506,7 @@ class _ComicPageSlider extends StatefulWidget {
   final int totalPages;
   final double maxPage;
   final ReaderViewSettings settings;
+  final bool isLightCanvas;
   final ValueChanged<int> onSeek;
   final ValueChanged<int?>? onPreviewChanged;
 
@@ -460,21 +519,27 @@ class _ComicPageSliderState extends State<_ComicPageSlider> {
 
   @override
   Widget build(BuildContext context) {
+    final lightPalette = ReaderReadingPalette.comicLight;
+    final activeAccent =
+        widget.isLightCanvas
+            ? lightPalette.accent
+            : ReaderReadingPalette.dark.accent;
     final trackInactive =
-        widget.settings.usesBookDesk
-            ? widget.settings.bookDeskTextColor.withValues(alpha: 0.24)
-            : widget.settings.onSurfaceColor.withValues(alpha: 0.24);
+        widget.isLightCanvas
+            ? lightPalette.onSurface.withValues(alpha: 0.16)
+            : Colors.white.withValues(alpha: 0.28);
+    final thumbColor = widget.isLightCanvas ? activeAccent : Colors.white;
     return SizedBox(
       height: 28,
       child: SliderTheme(
         data: SliderThemeData(
-          trackHeight: 3,
-          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
-          overlayShape: const RoundSliderOverlayShape(overlayRadius: 11),
-          activeTrackColor: widget.settings.accentColor,
+          trackHeight: 3.5,
+          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.5),
+          overlayShape: const RoundSliderOverlayShape(overlayRadius: 13),
+          activeTrackColor: activeAccent,
           inactiveTrackColor: trackInactive,
-          thumbColor: widget.settings.accentColor,
-          overlayColor: widget.settings.accentColor.withValues(alpha: 0.18),
+          thumbColor: thumbColor,
+          overlayColor: activeAccent.withValues(alpha: 0.20),
           activeTickMarkColor: Colors.transparent,
           inactiveTickMarkColor: Colors.transparent,
         ),
@@ -514,6 +579,7 @@ class ComicPageIndicator extends StatelessWidget {
     required this.totalPages,
     this.visible = true,
     this.visibleEndPageIndex,
+    this.isLightCanvas = false,
     super.key,
   });
 
@@ -523,9 +589,11 @@ class ComicPageIndicator extends StatelessWidget {
   /// 页码显隐：与控件条互斥，子树常驻语义树。
   final bool visible;
   final int? visibleEndPageIndex;
+  final bool isLightCanvas;
 
   @override
   Widget build(BuildContext context) {
+    final lightPalette = ReaderReadingPalette.comicLight;
     final endIndex = math.max(
       currentPageIndex,
       visibleEndPageIndex ?? currentPageIndex,
@@ -548,9 +616,17 @@ class ComicPageIndicator extends StatelessWidget {
           child: Center(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.56),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-                borderRadius: BorderRadius.circular(8),
+                color:
+                    isLightCanvas
+                        ? lightPalette.elevated.withValues(alpha: 0.88)
+                        : Colors.black.withValues(alpha: 0.56),
+                border: Border.all(
+                  color:
+                      isLightCanvas
+                          ? lightPalette.line
+                          : Colors.white.withValues(alpha: 0.14),
+                ),
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -559,11 +635,12 @@ class ComicPageIndicator extends StatelessWidget {
                 ),
                 child: Text(
                   label,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color:
+                        isLightCanvas ? lightPalette.onSurface : Colors.white,
                     fontSize: AppTypography.bodySmall,
                     fontWeight: FontWeight.w700,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),

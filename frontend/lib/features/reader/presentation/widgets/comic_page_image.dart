@@ -281,9 +281,12 @@ class _ComicPageImageState extends ConsumerState<ComicPageImage> {
       _imageBytes!,
       fit: effectiveFit,
       alignment: widget.alignment,
-      width: double.infinity,
-      height: isContinuousDynamic ? null : double.infinity,
-      cacheWidth: cacheWidth,
+      width: effectiveFit == BoxFit.none ? null : double.infinity,
+      height:
+          (isContinuousDynamic || effectiveFit == BoxFit.none)
+              ? null
+              : double.infinity,
+      cacheWidth: effectiveFit == BoxFit.none ? null : cacheWidth,
       gaplessPlayback: true,
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
         // 首帧解码完成才是真实高度与真实像素尺寸的时刻：

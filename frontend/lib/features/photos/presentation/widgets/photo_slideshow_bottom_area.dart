@@ -57,80 +57,93 @@ class SlideshowBottomArea extends StatelessWidget {
                 24,
                 24 + MediaQuery.paddingOf(context).bottom,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    photo.title,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: AppTypography.headlineSmall,
-                      fontWeight: FontWeight.w300,
-                      letterSpacing: -0.01,
-                    ),
+              child: Center(
+                child: ConstrainedBox(
+                  // 对齐原型 photos.css:209：平板幻灯片底控条居中限宽 520px。
+                  constraints: BoxConstraints(
+                    maxWidth:
+                        MediaQuery.sizeOf(context).shortestSide >= 700
+                            ? 520
+                            : double.infinity,
                   ),
-                  Text(
-                    _metaLine(photo, preferZh),
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.45),
-                      fontSize: AppTypography.bodySmall,
-                      letterSpacing: 0.06,
-                      fontWeight: FontWeight.w300,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      IconButton(
-                        tooltip:
-                            isPlaying
-                                ? AppLocalizations.of(context).photosPause
-                                : AppLocalizations.of(context).photosPlay,
-                        onPressed: onTogglePlay,
-                        icon: Icon(
-                          isPlaying
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          color: Colors.white.withValues(alpha: 0.80),
-                          size: 22,
+                      Text(
+                        photo.title,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: AppTypography.headlineSmall,
+                          fontWeight: FontWeight.w300,
+                          letterSpacing: -0.01,
                         ),
                       ),
-                      SlideshowIntervalButton(
-                        intervalSeconds: intervalSeconds,
-                        onSelected: onIntervalSelected,
+                      Text(
+                        _metaLine(photo, preferZh),
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.45),
+                          fontSize: AppTypography.bodySmall,
+                          letterSpacing: 0.06,
+                          fontWeight: FontWeight.w300,
+                        ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(child: segments),
-                      const SizedBox(width: 12),
-                      TextButton(
-                        onPressed: onToggleThumbnails,
-                        child: Text(
-                          thumbnailsVisible
-                              ? AppLocalizations.of(context).photosStripHide
-                              : AppLocalizations.of(context).photosStripShow,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.50),
-                            fontSize: AppTypography.labelSmall,
-                            letterSpacing: 0.08,
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          IconButton(
+                            tooltip:
+                                isPlaying
+                                    ? AppLocalizations.of(context).photosPause
+                                    : AppLocalizations.of(context).photosPlay,
+                            onPressed: onTogglePlay,
+                            icon: Icon(
+                              isPlaying
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                              color: Colors.white.withValues(alpha: 0.80),
+                              size: 22,
+                            ),
                           ),
+                          SlideshowIntervalButton(
+                            intervalSeconds: intervalSeconds,
+                            onSelected: onIntervalSelected,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(child: segments),
+                          const SizedBox(width: 12),
+                          TextButton(
+                            onPressed: onToggleThumbnails,
+                            child: Text(
+                              thumbnailsVisible
+                                  ? AppLocalizations.of(context).photosStripHide
+                                  : AppLocalizations.of(
+                                    context,
+                                  ).photosStripShow,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.50),
+                                fontSize: AppTypography.labelSmall,
+                                letterSpacing: 0.08,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      AnimatedSize(
+                        duration: MotionToken.reduced(
+                          context,
+                          MotionToken.pageSwitch,
                         ),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.bottomCenter,
+                        child:
+                            thumbnailsVisible
+                                ? thumbnailStrip
+                                : const SizedBox.shrink(),
                       ),
                     ],
                   ),
-                  AnimatedSize(
-                    duration: MotionToken.reduced(
-                      context,
-                      MotionToken.pageSwitch,
-                    ),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.bottomCenter,
-                    child:
-                        thumbnailsVisible
-                            ? thumbnailStrip
-                            : const SizedBox.shrink(),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

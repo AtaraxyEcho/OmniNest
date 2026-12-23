@@ -7,6 +7,7 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
   Set<String> get _selection;
   void Function(PhotoItem photo, List<PhotoItem> photos) get _onActivate;
   ValueChanged<PhotoItem> get _onToggleSelect;
+  ValueChanged<PhotoItem>? get _onToggleFavorite => null;
   void Function(PhotoItem photo, List<PhotoItem> photos, Offset globalPosition)?
   get _onSecondaryTap;
   void Function(PhotoItem photo, List<PhotoItem> photos)? get _onInspect =>
@@ -198,10 +199,12 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
         localPosition.dy <= 36) {
       return;
     }
-    // 详情按钮位于右上角 top: 10, right: 10；按真实瓦片宽度排除右上角热区。
-    if (_onInspect != null &&
+    // 详情与收藏按钮位于右上角 top: 10, right: 10 / 42；排除右上角操作热区避免误触发拖拽。
+    final rightActionZoneWidth =
+        (_onInspect != null && _onToggleFavorite != null) ? 76.0 : 40.0;
+    if ((_onInspect != null || _onToggleFavorite != null) &&
         payload.tileWidth > 0 &&
-        localPosition.dx >= payload.tileWidth - 40 &&
+        localPosition.dx >= payload.tileWidth - rightActionZoneWidth &&
         localPosition.dy <= 40) {
       return;
     }

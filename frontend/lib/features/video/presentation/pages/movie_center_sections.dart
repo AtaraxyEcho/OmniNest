@@ -340,7 +340,11 @@ class _ContinueSection extends ConsumerWidget {
                       child: Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: context.env.surfaceTint,
+                          color:
+                              LowPerfScope.isSolidSurface(context) &&
+                                      context.env.brightness == Brightness.light
+                                  ? context.env.surfaceGlass
+                                  : context.env.surfaceTint,
                           borderRadius: BorderRadius.circular(24),
                           border: Border.all(color: context.env.line09),
                         ),
@@ -520,7 +524,7 @@ class _ContinueSection extends ConsumerWidget {
                   return const SliverToBoxAdapter(child: SizedBox.shrink());
                 }
                 return SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 0, 26),
+                  padding: EdgeInsets.fromLTRB(horizPad, 0, horizPad, 26),
                   sliver: SliverToBoxAdapter(
                     child: _hostedCategoryPosterRail(
                       context,
@@ -548,7 +552,7 @@ class _ContinueSection extends ConsumerWidget {
             ),
           if (state.tvSeries.isNotEmpty)
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 0, 26),
+              padding: EdgeInsets.fromLTRB(horizPad, 0, horizPad, 26),
               sliver: SliverToBoxAdapter(
                 child: _hostedCategoryPosterRail(
                   context,
@@ -581,7 +585,7 @@ class _ContinueSection extends ConsumerWidget {
             ),
           if (state.animeSeries.isNotEmpty)
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 0, 26),
+              padding: EdgeInsets.fromLTRB(horizPad, 0, horizPad, 26),
               sliver: SliverToBoxAdapter(
                 child: _hostedCategoryPosterRail(
                   context,

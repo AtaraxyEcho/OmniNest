@@ -241,10 +241,9 @@ void main() {
           ),
     );
 
-    // 折叠态只列前 5 行，其余要点「显示全部章节」才展开。
-    await scrollTo(tester, find.text('显示全部章节'));
+    // 目录展开态直接走虚拟化内滚列表，不再依赖底部「显示全部章节」按钮。
+    await scrollTo(tester, find.text('Chapter 0'));
     expect(find.text('Chapter 999'), findsNothing);
-    await tester.tap(find.text('显示全部章节'));
     await tester.pumpAndSettle();
 
     final builtRows =

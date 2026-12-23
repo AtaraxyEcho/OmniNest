@@ -82,11 +82,15 @@ class _NotificationMobileViewState
     final state = ref.watch(notificationControllerProvider);
     final unreadCount = ref.watch(unreadCountProvider);
     final canManage = ref.watch(userCapabilitiesProvider).canManageOwnActivity;
+    final viewportWidth = MediaQuery.sizeOf(context).width;
     final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
     final horizontalPad =
+        isTablet ? (viewportWidth * 0.04).clamp(28.0, 56.0) : 20.0;
+    final headerHorizontalPad =
         isTablet
-            ? (MediaQuery.sizeOf(context).width * 0.04).clamp(28.0, 56.0)
-            : 20.0;
+            ? (((viewportWidth - 1120.0) / 2.0).clamp(0.0, double.infinity) +
+                horizontalPad)
+            : 14.0;
     // 重进通知分支时节流刷新列表与未读数：此前该面既无下拉刷新也无
     // 进入刷新，通知只靠实时推送更新，从其他端产生的新通知要等下次全量拉取。
     return ModuleEntryRefreshListener(
@@ -103,6 +107,7 @@ class _NotificationMobileViewState
                 unreadCount > 0
                     ? l10n.notificationUnreadCount(unreadCount)
                     : l10n.notificationSubtitleAllRead,
+            headerHorizontalPadding: headerHorizontalPad,
             onBack:
                 () => context.canPop() ? context.pop() : context.go('/portal'),
             scrollResetKey: state.filter,
