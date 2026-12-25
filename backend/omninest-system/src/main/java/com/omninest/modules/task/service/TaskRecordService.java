@@ -445,12 +445,8 @@ public class TaskRecordService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void touchHeartbeat(UUID taskId) {
-        TaskRecord record = requireTask(taskId);
-        if (isTerminal(record)) {
-            return;
-        }
-        record.setHeartbeatAt(Instant.now());
-        taskRecordRepository.save(record);
+        // 走不递增 @Version 的定向 UPDATE，避免每 30s 保活提交与主线程 markCompleted/markFailed 发生乐观锁冲突。
+        taskRecordRepository.touchHeartbeatIfRunning(taskId, TaskStatus.RUNNING.getValue(), Instant.now());
     }
 
     /**

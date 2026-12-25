@@ -305,310 +305,335 @@ class _HostedPlacesBodyState extends ConsumerState<_HostedPlacesBody> {
         }
         return false;
       },
-      child: ListView(
-        key: ValueKey('places-scroll-$_activeKey'),
+      // 移除随 _activeKey 变化的 ValueKey（避免切换地点销毁重建 Hero/Globe/Chips 状态），
+      // 并以 CustomScrollView + SliverGrid 替代 shrinkWrap GridView 恢复虚拟化。
+      child: CustomScrollView(
         controller: _scrollController,
-        padding: EdgeInsets.fromLTRB(
-          isTablet ? (width * 0.036).clamp(24.0, 56.0) : 20,
-          4,
-          isTablet ? (width * 0.036).clamp(24.0, 56.0) : 20,
-          MediaQuery.paddingOf(context).bottom + 96,
-        ),
-        children: [
-          _PlacesHeroCard(
-            locations: widget.locations,
-            activeIndex: activeIndex < 0 ? 0 : activeIndex,
-            active: active,
-            cover: cover,
-            isTablet: isTablet,
-            isWideGlobe: isWideGlobe,
-            isPortraitTablet: isPortraitTablet,
-            visitSummary: visitSummary,
-            coordinateSummary: coordinateSummary,
-            globePins: enrichedPins,
-            onSelectLocation: (key) => _selectLocation(key),
-            onStep: _stepLocation,
-          ),
-          const SizedBox(height: 14),
-          _PlacesSearchField(
-            controller: _searchController,
-            isTablet: isTablet,
-            hintText: l10n.desktopPhotosSearchPlaces,
-            clearLabel: l10n.coreClear,
-            onChanged: () => setState(() {}),
-          ),
-          const SizedBox(height: 12),
-          if (filteredLocations.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Text(
-                '${l10n.desktopPhotosNoMatchingPlaces} “${_searchController.text.trim()}”',
-                style: TextStyle(
-                  fontSize: AppTypography.bodySmall,
-                  color: env.inkMuted,
-                ),
-              ),
-            )
-          else
-            _PlaceChipsBar(
-              locations: filteredLocations,
-              activeKey: active.name,
-              isTablet: isTablet,
-              onSelect: (key) => _selectLocation(key),
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              isTablet ? (width * 0.036).clamp(24.0, 56.0) : 20,
+              4,
+              isTablet ? (width * 0.036).clamp(24.0, 56.0) : 20,
+              0,
             ),
-          const SizedBox(height: 24),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      <String>[
-                        l10n.photosTagsPhotoCount(active.totalCount),
-                        if (visitRange != null) visitRange,
-                      ].join(' · ').toUpperCase(),
-                      style: TextStyle(
-                        fontSize: AppTypography.labelSmall,
-                        letterSpacing: 1.4,
-                        fontWeight: FontWeight.w700,
-                        color: env.accentInk,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      active.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AppTypography.serifFamily,
-                        fontFamilyFallback: AppTypography.serifFamilyFallback,
-                        fontSize: AppTypography.headlineSmall,
-                        height: 1.05,
-                        color: env.ink,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (activePhotos.isNotEmpty)
-                Material(
-                  color: env.line07,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: env.line09),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _PlacesHeroCard(
+                    locations: widget.locations,
+                    activeIndex: activeIndex < 0 ? 0 : activeIndex,
+                    active: active,
+                    cover: cover,
+                    isTablet: isTablet,
+                    isWideGlobe: isWideGlobe,
+                    isPortraitTablet: isPortraitTablet,
+                    visitSummary: visitSummary,
+                    coordinateSummary: coordinateSummary,
+                    globePins: enrichedPins,
+                    onSelectLocation: (key) => _selectLocation(key),
+                    onStep: _stepLocation,
                   ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () {
-                      ref
-                          .read(photoBrowseScopeProvider.notifier)
-                          .set(
-                            activePhotos,
-                            PhotoBrowseSource.locations,
-                            sourceKey: active.name,
-                          );
-                      unawaited(
-                        context.push(
-                          '/photos/slideshow',
-                          extra: {
-                            'photos': activePhotos,
-                            'initialIndex': 0,
-                            'initialPhotoId': activePhotos.first.id,
-                            'source': PhotoBrowseSource.locations,
-                            'sourceKey': active.name,
-                          },
+                  const SizedBox(height: 14),
+                  _PlacesSearchField(
+                    controller: _searchController,
+                    isTablet: isTablet,
+                    hintText: l10n.desktopPhotosSearchPlaces,
+                    clearLabel: l10n.coreClear,
+                    onChanged: () => setState(() {}),
+                  ),
+                  const SizedBox(height: 12),
+                  if (filteredLocations.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Text(
+                        '${l10n.desktopPhotosNoMatchingPlaces} “${_searchController.text.trim()}”',
+                        style: TextStyle(
+                          fontSize: AppTypography.bodySmall,
+                          color: env.inkMuted,
                         ),
-                      );
-                    },
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 38),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.play_arrow_rounded,
-                            size: 16,
-                            color: env.ink,
+                      ),
+                    )
+                  else
+                    _PlaceChipsBar(
+                      locations: filteredLocations,
+                      activeKey: active.name,
+                      isTablet: isTablet,
+                      onSelect: (key) => _selectLocation(key),
+                    ),
+                  const SizedBox(height: 24),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              <String>[
+                                l10n.photosTagsPhotoCount(active.totalCount),
+                                if (visitRange != null) visitRange,
+                              ].join(' · ').toUpperCase(),
+                              style: TextStyle(
+                                fontSize: AppTypography.labelSmall,
+                                letterSpacing: 1.4,
+                                fontWeight: FontWeight.w700,
+                                color: env.accentInk,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              active.displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppTypography.serifFamily,
+                                fontFamilyFallback:
+                                    AppTypography.serifFamilyFallback,
+                                fontSize: AppTypography.headlineSmall,
+                                height: 1.05,
+                                color: env.ink,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (activePhotos.isNotEmpty)
+                        Material(
+                          color: env.line07,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(color: env.line09),
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            l10n.photosPlacesSlideshow,
-                            style: TextStyle(
-                              fontSize: AppTypography.labelSmall,
-                              fontWeight: FontWeight.w600,
-                              color: env.ink,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () {
+                              ref
+                                  .read(photoBrowseScopeProvider.notifier)
+                                  .set(
+                                    activePhotos,
+                                    PhotoBrowseSource.locations,
+                                    sourceKey: active.name,
+                                  );
+                              unawaited(
+                                context.push(
+                                  '/photos/slideshow',
+                                  extra: {
+                                    'photos': activePhotos,
+                                    'initialIndex': 0,
+                                    'initialPhotoId': activePhotos.first.id,
+                                    'source': PhotoBrowseSource.locations,
+                                    'sourceKey': active.name,
+                                  },
+                                ),
+                              );
+                            },
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 38),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.play_arrow_rounded,
+                                    size: 16,
+                                    color: env.ink,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    l10n.photosPlacesSlideshow,
+                                    style: TextStyle(
+                                      fontSize: AppTypography.labelSmall,
+                                      fontWeight: FontWeight.w600,
+                                      color: env.ink,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ],
-                      ),
-                    ),
+                        ),
+                    ],
                   ),
-                ),
-            ],
+                  const SizedBox(height: 12),
+                ],
+              ),
+            ),
           ),
-          const SizedBox(height: 12),
           if (_loadingPlace && activePhotos.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 28),
-              child: Center(child: CircularProgressIndicator.adaptive()),
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 28),
+                child: Center(child: CircularProgressIndicator.adaptive()),
+              ),
             )
           else if (activePhotos.isNotEmpty) ...[
-            KeyedSubtree(
-              key: ValueKey('places-grid-${active.name}'),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(isTablet ? 18 : 14),
-                child: GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: EdgeInsets.zero,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: gridColumns,
-                    crossAxisSpacing: isTablet ? 4 : 3,
-                    mainAxisSpacing: isTablet ? 4 : 3,
-                  ),
-                  itemCount: activePhotos.length,
-                  itemBuilder: (tileContext, index) {
-                    final photo = activePhotos[index];
-                    return MobileStaggeredItem(
-                      index: index,
-                      child: PhotoTransitionSourceVisibility(
-                        photoId: photo.id,
-                        child: GestureDetector(
-                          onTap: () {
-                            if (photo.hasCover && !photo.isVideo) {
-                              PhotoTransitionRegistry.capture(
-                                context: tileContext,
-                                photoId: photo.id,
-                                imageUrl: photo.coverUrl!,
-                                cacheKey: photo.coverCacheKey,
-                                sourceRadius: 0,
-                              );
-                            }
-                            widget.onOpenPhoto(
-                              photo,
-                              activePhotos,
-                              active.name,
+            SliverPadding(
+              padding: EdgeInsets.symmetric(
+                horizontal: isTablet ? (width * 0.036).clamp(24.0, 56.0) : 20,
+              ),
+              sliver: SliverGrid(
+                key: ValueKey('places-grid-${active.name}'),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: gridColumns,
+                  crossAxisSpacing: isTablet ? 4 : 3,
+                  mainAxisSpacing: isTablet ? 4 : 3,
+                ),
+                delegate: SliverChildBuilderDelegate((tileContext, index) {
+                  final photo = activePhotos[index];
+                  return MobileStaggeredItem(
+                    index: index,
+                    child: PhotoTransitionSourceVisibility(
+                      photoId: photo.id,
+                      child: GestureDetector(
+                        onTap: () {
+                          if (photo.hasCover && !photo.isVideo) {
+                            PhotoTransitionRegistry.capture(
+                              context: tileContext,
+                              photoId: photo.id,
+                              imageUrl: photo.coverUrl!,
+                              cacheKey: photo.coverCacheKey,
+                              sourceRadius: 0,
                             );
-                          },
-                          child: ColoredBox(
-                            color: env.stageSolid,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                if (photo.hasCover)
-                                  PhotoThumbImage(
-                                    imageUrl: photo.coverUrl!,
-                                    cacheKey: photo.coverCacheKey,
-                                  )
-                                else
-                                  const ColoredBox(
-                                    color: FramePalette.placeholder,
-                                  ),
-                                if (photo.isVideo)
-                                  Positioned(
-                                    right: 6,
-                                    bottom: 6,
-                                    child: IgnorePointer(
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: Colors.black.withValues(
-                                            alpha: 0.45,
-                                          ),
-                                          shape: BoxShape.circle,
+                          }
+                          widget.onOpenPhoto(photo, activePhotos, active.name);
+                        },
+                        child: ColoredBox(
+                          color: env.stageSolid,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (photo.hasCover)
+                                PhotoThumbImage(
+                                  imageUrl: photo.coverUrl!,
+                                  cacheKey: photo.coverCacheKey,
+                                )
+                              else
+                                const ColoredBox(
+                                  color: FramePalette.placeholder,
+                                ),
+                              if (photo.isVideo)
+                                Positioned(
+                                  right: 6,
+                                  bottom: 6,
+                                  child: IgnorePointer(
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.45,
                                         ),
-                                        child: SizedBox.square(
-                                          dimension: 22,
-                                          child: Center(
-                                            child: OmniIcon(
-                                              icon: OmniIcons.play,
-                                              size: 11,
-                                              filled: true,
-                                              color: MobileEnvPalette.dark.ink,
-                                            ),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: SizedBox.square(
+                                        dimension: 22,
+                                        child: Center(
+                                          child: OmniIcon(
+                                            icon: OmniIcons.play,
+                                            size: 11,
+                                            filled: true,
+                                            color: MobileEnvPalette.dark.ink,
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                if (photo.favorite)
-                                  Positioned(
-                                    left: 6,
-                                    bottom: 6,
-                                    child: IgnorePointer(
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: Colors.black.withValues(
-                                            alpha: 0.4,
-                                          ),
+                                ),
+                              if (photo.favorite)
+                                Positioned(
+                                  left: 6,
+                                  bottom: 6,
+                                  child: IgnorePointer(
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: Colors.black.withValues(
+                                          alpha: 0.4,
                                         ),
-                                        child: SizedBox.square(
-                                          dimension: 20,
-                                          child: Center(
-                                            child: OmniIcon(
-                                              icon: OmniIcons.heart,
-                                              size: 11,
-                                              filled: true,
-                                              color:
-                                                  PhotosChromeColors.likedCoral,
-                                            ),
+                                      ),
+                                      child: SizedBox.square(
+                                        dimension: 20,
+                                        child: Center(
+                                          child: OmniIcon(
+                                            icon: OmniIcons.heart,
+                                            size: 11,
+                                            filled: true,
+                                            color:
+                                                PhotosChromeColors.likedCoral,
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                              ],
-                            ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  );
+                }, childCount: activePhotos.length),
               ),
             ),
             if (_loadingPlace)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Center(
-                  child: CircularProgressIndicator.adaptive(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(env.accent),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Center(
+                    child: CircularProgressIndicator.adaptive(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation<Color>(env.accent),
+                    ),
                   ),
                 ),
               ),
           ] else if (_loadErrorsByKey.containsKey(active.name)) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 24),
-              child: Center(
-                child: TextButton.icon(
-                  onPressed: () => _loadPlacePhotos(active.name),
-                  icon: const Icon(Icons.refresh_rounded),
-                  label: Text(l10n.coreRetry),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: Center(
+                  child: TextButton.icon(
+                    onPressed: () => _loadPlacePhotos(active.name),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: Text(l10n.coreRetry),
+                  ),
                 ),
               ),
             ),
           ],
-          const SizedBox(height: 26),
-          Text(
-            l10n.photosPlacesRouteTitle.toUpperCase(),
-            style: TextStyle(
-              fontSize: AppTypography.labelSmall,
-              letterSpacing: 1.5,
-              fontWeight: FontWeight.w700,
-              color: env.inkMuted,
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              isTablet ? (width * 0.036).clamp(24.0, 56.0) : 20,
+              26,
+              isTablet ? (width * 0.036).clamp(24.0, 56.0) : 20,
+              MediaQuery.paddingOf(context).bottom + 96,
             ),
-          ),
-          const SizedBox(height: 6),
-          _PlacesRouteGrid(
-            locations: routeLocations,
-            activeKey: active.name,
-            columns: routeColumns,
-            visitSummaries: routeVisitSummaries,
-            onSelect: (key) => _selectLocation(key, scrollToTop: true),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    l10n.photosPlacesRouteTitle.toUpperCase(),
+                    style: TextStyle(
+                      fontSize: AppTypography.labelSmall,
+                      letterSpacing: 1.5,
+                      fontWeight: FontWeight.w700,
+                      color: env.inkMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  _PlacesRouteGrid(
+                    locations: routeLocations,
+                    activeKey: active.name,
+                    columns: routeColumns,
+                    visitSummaries: routeVisitSummaries,
+                    onSelect: (key) => _selectLocation(key, scrollToTop: true),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -1110,34 +1135,29 @@ class _PlacesMetaPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(99),
-      child: MobileEnvBlur(
-        sigma: 10,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 30),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.5),
-            borderRadius: BorderRadius.circular(99),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+    // 滚动流与 3D 地球同屏期间去除小胶囊 BackdropFilter，改用高对比半透明黑底避免多层重模糊。
+    return Container(
+      constraints: const BoxConstraints(minHeight: 30),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: Colors.white.withValues(alpha: 0.80)),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: AppTypography.labelSmall,
+              fontFeatures: [FontFeature.tabularFigures()],
+              color: Colors.white,
+            ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 13, color: Colors.white.withValues(alpha: 0.80)),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: AppTypography.labelSmall,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                  color: Colors.white,
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }
@@ -1156,27 +1176,23 @@ class _HeroRoundButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final env = context.env;
     return Tooltip(
       message: tooltip,
-      child: ClipOval(
-        child: MobileEnvBlur(
-          sigma: 10,
-          child: Material(
-            color: Colors.black.withValues(alpha: 0.5),
-            shape: CircleBorder(side: BorderSide(color: env.line15)),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onTap,
-              child: SizedBox.square(
-                dimension: 40,
-                child: Icon(
-                  icon,
-                  size: 22,
-                  // polarity-stable
-                  color: Colors.white,
-                ),
-              ),
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.56),
+        shape: CircleBorder(
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.20)),
+        ),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: 40,
+            child: Icon(
+              icon,
+              size: 22,
+              // polarity-stable
+              color: Colors.white,
             ),
           ),
         ),
@@ -1304,8 +1320,9 @@ class _PlaceChip extends StatelessWidget {
     final env = context.env;
     final cover = entry.photos.firstOrNull;
     final coverUrl = cover?.coverUrl ?? cover?.sourceUrl;
-    final activeBg = env.ink;
-    final activeFg = env.stageSolid;
+    // 对齐原型 photos.css:113：选中城市胶囊使用强调色底 + 深字，而非反转墨色。
+    final activeBg = env.accent;
+    final activeFg = env.onAccentDeep;
     return Material(
       color: selected ? activeBg : env.surfaceTint,
       shape: RoundedRectangleBorder(

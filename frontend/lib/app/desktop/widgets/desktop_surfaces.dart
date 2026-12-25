@@ -18,25 +18,35 @@ part 'desktop_image.dart';
 
 /// 样例 `.eyebrow`：大写小字眉标。
 class DesktopEyebrow extends StatelessWidget {
-  const DesktopEyebrow(this.text, {this.color, this.padding, super.key});
+  const DesktopEyebrow(
+    this.text, {
+    this.color,
+    this.shadows,
+    this.padding,
+    super.key,
+  });
 
   final String text;
   final Color? color;
+  final List<Shadow>? shadows;
   final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
     final onCard = DesktopSurfaceContext.isOnCardSurface(context);
+    final tone = onCard ? null : DesktopCanvasTextTone.of(context);
     final defaultColor =
-        onCard
-            ? (skin.isDark ? skin.text3 : skin.text2)
-            : DesktopCanvasTextTone.of(context).text3;
+        onCard ? (skin.isDark ? skin.text3 : skin.text2) : tone!.text3;
+    final effectiveShadows =
+        shadows ?? (color == null ? tone?.textShadows : null);
     return Padding(
       padding: padding ?? EdgeInsets.zero,
       child: Text(
         text.toUpperCase(),
-        style: DesktopType.eyebrow(color ?? defaultColor),
+        style: DesktopType.eyebrow(
+          color ?? defaultColor,
+        ).copyWith(shadows: effectiveShadows),
       ),
     );
   }
@@ -219,6 +229,7 @@ class DesktopSliverPage extends StatefulWidget {
   const DesktopSliverPage({
     this.controller,
     this.scrollStorageKey,
+    this.maxWidth = DesktopMetrics.pageMaxWidth,
     this.topPadding = DesktopMetrics.pageTopPadding,
     this.bottomPadding = DesktopMetrics.playerBarClearance,
     required this.slivers,
@@ -227,6 +238,7 @@ class DesktopSliverPage extends StatefulWidget {
 
   final ScrollController? controller;
   final Key? scrollStorageKey;
+  final double maxWidth;
   final double topPadding;
   final double bottomPadding;
   final List<Widget> slivers;
@@ -270,7 +282,7 @@ class _DesktopSliverPageState extends State<DesktopSliverPage> {
     final windowWidth = MediaQuery.sizeOf(context).width;
     final targetMaxWidth = _desktopResolvedPageMaxWidth(
       context,
-      DesktopMetrics.pageMaxWidth,
+      widget.maxWidth,
     );
     final compactDensity = DesktopPageWidthScope.isCompactDensity(context);
     final resolvedTopPadding =
@@ -701,16 +713,6 @@ class DesktopPageHead extends StatelessWidget {
           ),
       ],
     );
-    // 样例 `.head-actions` 是不换行 flex；窄窗口只让整组动作换到标题下方。
-    final actionContent = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var index = 0; index < actions.length; index++) ...[
-          if (index > 0) const SizedBox(width: 10),
-          actions[index],
-        ],
-      ],
-    );
 
     return Padding(
       padding:
@@ -747,7 +749,16 @@ class DesktopPageHead extends StatelessWidget {
               children: [
                 heading,
                 const SizedBox(height: 14),
-                Align(alignment: Alignment.centerRight, child: actionContent),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: actions,
+                  ),
+                ),
               ],
             );
           }
@@ -757,7 +768,24 @@ class DesktopPageHead extends StatelessWidget {
             children: [
               Expanded(child: heading),
               const SizedBox(width: 20),
-              actionContent,
+              Flexible(
+                flex: 0,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: (constraints.maxWidth - 180).clamp(
+                      160.0,
+                      constraints.maxWidth,
+                    ),
+                  ),
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: actions,
+                  ),
+                ),
+              ),
             ],
           );
         },
@@ -789,7 +817,6 @@ class DesktopSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
     final tone = DesktopCanvasTextTone.of(context);
     final effectiveCompact =
         compact || DesktopPageWidthScope.isCompactDensity(context);
@@ -823,9 +850,7 @@ class DesktopSection extends StatelessWidget {
                               child: Text(
                                 eyebrow!.toUpperCase(),
                                 style: DesktopType.quietEyebrow(
-                                  tone.onDarkBackdrop
-                                      ? tone.text3
-                                      : (skin.isDark ? skin.text3 : skin.text2),
+                                  tone.text3,
                                 ).copyWith(shadows: tone.textShadows),
                               ),
                             )
@@ -853,10 +878,7 @@ class DesktopSection extends StatelessWidget {
                     label: actionLabel!,
                     onPressed: onAction,
                     quiet: quiet,
-                    color:
-                        tone.onDarkBackdrop
-                            ? (quiet ? tone.text2 : tone.accent)
-                            : null,
+                    color: quiet ? tone.text2 : tone.accent,
                     shadows: tone.textShadows,
                   ),
               ],
@@ -912,8 +934,10 @@ class DesktopLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    final fg = color ?? (quiet ? skin.text2 : skin.accent);
+    final tone = DesktopCanvasTextTone.of(context);
+    final fg = color ?? (quiet ? tone.text2 : tone.accent);
+    final effectiveShadows =
+        shadows ?? (color == null ? tone.textShadows : null);
     return DesktopHover(
       enabled: onPressed != null,
       builder:
@@ -940,7 +964,7 @@ class DesktopLink extends StatelessWidget {
                         style: (quiet
                                 ? DesktopType.quietLink(fg)
                                 : DesktopType.link(fg))
-                            .copyWith(shadows: shadows),
+                            .copyWith(shadows: effectiveShadows),
                       ),
                     ),
                     if (trailing)
@@ -1041,6 +1065,7 @@ class DesktopProgress extends StatelessWidget {
     this.label,
     this.large = false,
     this.color,
+    this.darkStage = false,
     super.key,
   });
 
@@ -1049,9 +1074,18 @@ class DesktopProgress extends StatelessWidget {
   final bool large;
   final Color? color;
 
+  /// 置于恒暗舞台（如影视详情 Hero）上时强制高对比亮轨与亮字。
+  final bool darkStage;
+
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final tone = darkStage ? null : DesktopCanvasTextTone.of(context);
+    final trackColor =
+        darkStage ? Colors.white.withValues(alpha: 0.22) : tone!.hairline;
+    final fillColor = color ?? (darkStage ? skin.brightAccent : tone!.accent);
+    final labelColor =
+        darkStage ? Colors.white.withValues(alpha: 0.82) : tone!.text3;
     final clamped = fraction.clamp(0.0, 1.0);
     final bar = ClipRRect(
       borderRadius: BorderRadius.circular(4),
@@ -1059,10 +1093,10 @@ class DesktopProgress extends StatelessWidget {
         height: large ? 6 : 4,
         child: Stack(
           children: [
-            ColoredBox(color: skin.raise3),
+            ColoredBox(color: trackColor),
             FractionallySizedBox(
               widthFactor: clamped,
-              child: ColoredBox(color: color ?? skin.accent),
+              child: ColoredBox(color: fillColor),
             ),
           ],
         ),
@@ -1079,7 +1113,12 @@ class DesktopProgress extends StatelessWidget {
         const SizedBox(height: 6),
         Align(
           alignment: Alignment.centerRight,
-          child: Text(label!, style: DesktopType.micro(skin.text3)),
+          child: Text(
+            label!,
+            style: DesktopType.micro(
+              labelColor,
+            ).copyWith(shadows: tone?.textShadows),
+          ),
         ),
       ],
     );

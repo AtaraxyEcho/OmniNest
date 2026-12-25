@@ -559,6 +559,7 @@ public class ExternalImportExecutionService {
 
             String sourceFs = externalStorageService.resolveFs(account);
             String sourcePath = normalizeRclonePath(task.getSourcePath());
+            externalStorageService.validateRemotePathSafety(account, sourcePath);
             String dstFs = "local:" + resolveContainerImportPath(task.getId());
             String group = "import-" + task.getId();
             markTransferring(task.getId());

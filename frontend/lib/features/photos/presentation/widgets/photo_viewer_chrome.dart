@@ -627,6 +627,14 @@ class PhotoViewerHostedActions extends StatelessWidget {
         compact: shortLandscape,
         onTap: onAddToAlbum,
       ),
+      if (!photo.isVideo)
+        _HostedViewerActionButton(
+          vector: OmniIcons.edit,
+          tooltip: l10n.photosEdit,
+          borderless: true,
+          compact: shortLandscape,
+          onTap: onEdit,
+        ),
       if (!photo.isVideo && onRotate != null)
         _HostedViewerActionButton(
           vector: OmniIcons.rotate,
@@ -705,9 +713,22 @@ class PhotoViewerHostedActions extends StatelessWidget {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: actions,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // 8 枚 48dp 按钮最小宽 384dp，在 360-390dp 竖屏手机上包一层水平滚动防溢出，
+              // 宽屏则以 minWidth 铺满保持均匀分布。
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: actions,
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),

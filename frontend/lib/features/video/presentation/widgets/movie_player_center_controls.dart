@@ -77,107 +77,129 @@ class MoviePlayerCenterControls extends StatelessWidget {
                     isMobile && isLandscape && vp.height <= 480;
                 final isTabletMobile =
                     isMobile && ResponsiveBreakpoints.isTabletViewport(vp);
-                // 对齐原型 media.css:123-126,149,274：所有次级居中按钮统一 52px、均匀 22px（横屏 40px），矮横屏主钮 62px。
-                final secondarySize = isTabletMobile ? 58.0 : 52.0;
-                final epIconSize = isTabletMobile ? 24.0 : 22.0;
-                final skipIconSize = isTabletMobile ? 28.0 : 26.0;
+                // 360dp 窄屏竖屏播剧集有 5 枚居中按钮：若维持 52px + 22px 间距总宽达 370dp 会直接溢出。
+                final compactFiveUp =
+                    isMobile &&
+                    showEpisodeNav &&
+                    !isLandscape &&
+                    vp.width < 400;
+                // 对齐原型 media.css:123-126,149,274：常规次级按钮 52px、均匀 22px（横屏 40px），矮横屏主钮 62px。
+                final secondarySize =
+                    isTabletMobile ? 58.0 : (compactFiveUp ? 46.0 : 52.0);
+                final epIconSize =
+                    isTabletMobile ? 24.0 : (compactFiveUp ? 20.0 : 22.0);
+                final skipIconSize =
+                    isTabletMobile ? 28.0 : (compactFiveUp ? 24.0 : 26.0);
                 final playSize =
                     isMobile
                         ? (isShortLandscape
                             ? 62.0
-                            : (isTabletMobile ? 84.0 : 74.0))
+                            : (isTabletMobile
+                                ? 84.0
+                                : (compactFiveUp ? 66.0 : 74.0)))
                         : 72.0;
                 final playIconSize =
                     isMobile
                         ? (isShortLandscape
                             ? 28.0
-                            : (isTabletMobile ? 38.0 : 34.0))
+                            : (isTabletMobile
+                                ? 38.0
+                                : (compactFiveUp ? 30.0 : 34.0)))
                         : 36.0;
                 final gap =
                     isMobile
-                        ? (isLandscape ? 40.0 : (isTabletMobile ? 28.0 : 22.0))
+                        ? (isLandscape
+                            ? 40.0
+                            : (isTabletMobile
+                                ? 28.0
+                                : (compactFiveUp ? 12.0 : 22.0)))
                         : 20.0;
 
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (isMobile && showEpisodeNav) ...[
+                return FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isMobile && showEpisodeNav) ...[
+                        circleWrap(
+                          MoviePlayerIconButton(
+                            glyph: MoviePlayerGlyphKind.skipPrev,
+                            tooltip:
+                                AppLocalizations.of(
+                                  context,
+                                ).videoPreviousEpisode,
+                            onPressed: onPreviousEpisode,
+                            size: secondarySize,
+                            iconSize: epIconSize,
+                          ),
+                          secondarySize,
+                        ),
+                        SizedBox(width: gap),
+                      ],
+                      if (isMobile) ...[
+                        circleWrap(
+                          MoviePlayerIconButton(
+                            // ±10s 用线性双三角快进/快退字形，秒数由读屏与 tooltip 承担。
+                            glyph: MoviePlayerGlyphKind.seekBack10,
+                            tooltip: AppLocalizations.of(
+                              context,
+                            ).videoSeekBackwardSeconds(10),
+                            onPressed: onSeekBackward,
+                            size: secondarySize,
+                            iconSize: skipIconSize,
+                          ),
+                          secondarySize,
+                        ),
+                        SizedBox(width: gap),
+                      ],
                       circleWrap(
                         MoviePlayerIconButton(
-                          glyph: MoviePlayerGlyphKind.skipPrev,
+                          glyph:
+                              isPlaying
+                                  ? MoviePlayerGlyphKind.pause
+                                  : MoviePlayerGlyphKind.play,
                           tooltip:
-                              AppLocalizations.of(context).videoPreviousEpisode,
-                          onPressed: onPreviousEpisode,
-                          size: secondarySize,
-                          iconSize: epIconSize,
+                              isPlaying
+                                  ? AppLocalizations.of(context).videoPause
+                                  : AppLocalizations.of(context).videoPlay,
+                          onPressed: onPlayPause,
+                          size: playSize,
+                          iconSize: playIconSize,
+                          filled: !isMobile,
                         ),
-                        secondarySize,
+                        playSize,
                       ),
-                      SizedBox(width: gap),
-                    ],
-                    if (isMobile) ...[
-                      circleWrap(
-                        MoviePlayerIconButton(
-                          // ±10s 用线性双三角快进/快退字形，秒数由读屏与 tooltip 承担。
-                          glyph: MoviePlayerGlyphKind.seekBack10,
-                          tooltip: AppLocalizations.of(
-                            context,
-                          ).videoSeekBackwardSeconds(10),
-                          onPressed: onSeekBackward,
-                          size: secondarySize,
-                          iconSize: skipIconSize,
+                      if (isMobile) ...[
+                        SizedBox(width: gap),
+                        circleWrap(
+                          MoviePlayerIconButton(
+                            glyph: MoviePlayerGlyphKind.seekForward10,
+                            tooltip: AppLocalizations.of(
+                              context,
+                            ).videoSeekForwardSeconds(10),
+                            onPressed: onSeekForward,
+                            size: secondarySize,
+                            iconSize: skipIconSize,
+                          ),
+                          secondarySize,
                         ),
-                        secondarySize,
-                      ),
-                      SizedBox(width: gap),
-                    ],
-                    circleWrap(
-                      MoviePlayerIconButton(
-                        glyph:
-                            isPlaying
-                                ? MoviePlayerGlyphKind.pause
-                                : MoviePlayerGlyphKind.play,
-                        tooltip:
-                            isPlaying
-                                ? AppLocalizations.of(context).videoPause
-                                : AppLocalizations.of(context).videoPlay,
-                        onPressed: onPlayPause,
-                        size: playSize,
-                        iconSize: playIconSize,
-                        filled: !isMobile,
-                      ),
-                      playSize,
-                    ),
-                    if (isMobile) ...[
-                      SizedBox(width: gap),
-                      circleWrap(
-                        MoviePlayerIconButton(
-                          glyph: MoviePlayerGlyphKind.seekForward10,
-                          tooltip: AppLocalizations.of(
-                            context,
-                          ).videoSeekForwardSeconds(10),
-                          onPressed: onSeekForward,
-                          size: secondarySize,
-                          iconSize: skipIconSize,
+                      ],
+                      if (isMobile && showEpisodeNav) ...[
+                        SizedBox(width: gap),
+                        circleWrap(
+                          MoviePlayerIconButton(
+                            glyph: MoviePlayerGlyphKind.skipNext,
+                            tooltip:
+                                AppLocalizations.of(context).videoNextEpisode,
+                            onPressed: onNextEpisode,
+                            size: secondarySize,
+                            iconSize: epIconSize,
+                          ),
+                          secondarySize,
                         ),
-                        secondarySize,
-                      ),
+                      ],
                     ],
-                    if (isMobile && showEpisodeNav) ...[
-                      SizedBox(width: gap),
-                      circleWrap(
-                        MoviePlayerIconButton(
-                          glyph: MoviePlayerGlyphKind.skipNext,
-                          tooltip:
-                              AppLocalizations.of(context).videoNextEpisode,
-                          onPressed: onNextEpisode,
-                          size: secondarySize,
-                          iconSize: epIconSize,
-                        ),
-                        secondarySize,
-                      ),
-                    ],
-                  ],
+                  ),
                 );
               },
             ),

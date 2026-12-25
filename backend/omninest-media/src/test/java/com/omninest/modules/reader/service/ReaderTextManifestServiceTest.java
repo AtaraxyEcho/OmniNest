@@ -80,6 +80,7 @@ class ReaderTextManifestServiceTest {
         service.replaceManifest(ITEM_ID, parsed);
 
         verify(chapterRepository).deleteByReaderItemId(ITEM_ID);
+        verify(chapterRepository).flush();
         ArgumentCaptor<List<ReaderTextChapter>> chapters = ArgumentCaptor.captor();
         verify(chapterRepository).saveAll(chapters.capture());
         assertThat(chapters.getValue()).singleElement().satisfies(chapter -> {

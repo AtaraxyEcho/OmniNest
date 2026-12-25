@@ -80,7 +80,7 @@ public class FileDownloadService {
                 !userId.equals(node.getOwnerUserId())
                         && !(node.getSpaceType() == SpaceType.SHARED && sharedDownloadAllowed));
         Set<UUID> recipientAccessible = needsRecipientCheck
-                ? shareRecipientAccessService.filterRecipientAccessible(userId, candidates)
+                ? shareRecipientAccessService.filterRecipientDownloadable(userId, candidates)
                 : Set.of();
         List<FileNode> nodes = candidates.stream()
                 .filter(node -> userId.equals(node.getOwnerUserId())
@@ -108,7 +108,7 @@ public class FileDownloadService {
         if (node.getSpaceType() == SpaceType.SHARED) {
             // 空间权限足够时不再多查分享接收关系；定向分享是空间外成员的显式补充授权。
             if (!sharedSpaceService.canDownload(userId)
-                    && !shareRecipientAccessService.canAccessRecipientNode(userId, node)) {
+                    && !shareRecipientAccessService.canDownloadRecipientNode(userId, node)) {
                 throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无下载权限");
             }
             requireFileNode(node);
@@ -116,7 +116,7 @@ public class FileDownloadService {
         }
         // 定向分享只落 share_links + file_share_recipients；节点 shared 标志与
         // file_node_permissions 是早期模型，不能再作为当前分享的授权依据。
-        if (!shareRecipientAccessService.canAccessRecipientNode(userId, node)) {
+        if (!shareRecipientAccessService.canDownloadRecipientNode(userId, node)) {
             throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无下载权限");
         }
         requireFileNode(node);
@@ -177,10 +177,10 @@ public class FileDownloadService {
         if (!node.getOwnerUserId().equals(userId)) {
             if (node.getSpaceType() == SpaceType.SHARED) {
                 if (!sharedSpaceService.canDownload(userId)
-                        && !shareRecipientAccessService.canAccessRecipientNode(userId, node)) {
+                        && !shareRecipientAccessService.canDownloadRecipientNode(userId, node)) {
                     throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无下载权限");
                 }
-            } else if (!shareRecipientAccessService.canAccessRecipientNode(userId, node)) {
+            } else if (!shareRecipientAccessService.canDownloadRecipientNode(userId, node)) {
                 // 非所有者、非共享空间且没有定向分享关系时按不存在处理，避免存在性探测。
                 throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在");
             }

@@ -40,8 +40,9 @@ class _CinemaPlaceholder extends StatelessWidget {
       height: height,
       margin: const EdgeInsets.only(bottom: 30),
       decoration: BoxDecoration(
-        color: skin.panel,
+        color: DesktopPalette.stageBlack,
         borderRadius: BorderRadius.circular(DesktopMetrics.radiusHero),
+        border: Border.all(color: skin.line2),
       ),
       child: Stack(
         children: [
@@ -53,8 +54,8 @@ class _CinemaPlaceholder extends StatelessWidget {
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
                   colors: [
-                    Colors.black.withValues(alpha: 0.56),
-                    Colors.black.withValues(alpha: 0.18),
+                    Colors.black.withValues(alpha: 0.62),
+                    Colors.black.withValues(alpha: 0.24),
                     Colors.transparent,
                   ],
                 ),
@@ -63,33 +64,45 @@ class _CinemaPlaceholder extends StatelessWidget {
           ),
           Positioned(
             left: (MediaQuery.sizeOf(context).width * 0.04).clamp(28.0, 64.0),
+            right: (MediaQuery.sizeOf(context).width * 0.04).clamp(28.0, 64.0),
             bottom: (MediaQuery.sizeOf(context).height * 0.06).clamp(
               34.0,
               66.0,
             ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(DesktopIcons.film, size: 24, color: skin.text3),
-                  const SizedBox(height: 16),
-                  Text(
-                    l10n.videoSeriesFeatured.toUpperCase(),
-                    style: DesktopType.eyebrow(skin.text3),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    l10n.desktopMoviesEmptyLibraryTitle,
-                    style: DesktopType.display(skin.text),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    l10n.desktopMoviesEmptyLibraryBody,
-                    style: DesktopType.body(skin.text2),
-                  ),
-                ],
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      DesktopIcons.film,
+                      size: 24,
+                      color: Colors.white.withValues(alpha: 0.72),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      l10n.videoSeriesFeatured.toUpperCase(),
+                      style: DesktopType.eyebrow(
+                        Colors.white.withValues(alpha: 0.72),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      l10n.desktopMoviesEmptyLibraryTitle,
+                      style: DesktopType.display(Colors.white),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      l10n.desktopMoviesEmptyLibraryBody,
+                      style: DesktopType.body(
+                        Colors.white.withValues(alpha: 0.82),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -280,11 +293,15 @@ class _CinemaState extends ConsumerState<_Cinema> {
                       ),
                       Positioned(
                         left: (size.width * 0.04).clamp(28.0, 64.0),
+                        right: (size.width * 0.04).clamp(28.0, 64.0),
                         bottom: (size.height * 0.06).clamp(34.0, 66.0),
-                        child: _CinemaCopy(
-                          key: ValueKey(_cinemaItemKey(active, _index)),
-                          item: active,
-                          progress: _progressFor(active),
+                        child: Align(
+                          alignment: Alignment.bottomLeft,
+                          child: _CinemaCopy(
+                            key: ValueKey(_cinemaItemKey(active, _index)),
+                            item: active,
+                            progress: _progressFor(active),
+                          ),
                         ),
                       ),
                       if (widget.items.length > 1)

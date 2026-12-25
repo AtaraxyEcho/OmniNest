@@ -12,7 +12,9 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/providers.dart';
 import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/space_selector_sheet.dart';
 import 'package:omninest/features/files/application/media_import_file_picker.dart';
@@ -379,25 +381,57 @@ class MediaImportButtonState extends ConsumerState<MediaImportButton> {
 
   Future<List<XFile>> _pickImportFiles(AppLocalizations l10n) async {
     if (widget.enableCamera && _cameraSupported) {
+      final ambience = MobileSheetAmbience.capture(context);
       final source = await showMobileModalSheet<String>(
         context: context,
         builder: (sheetContext) {
           return MobileSheetSemantics(
-            child: SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.photo_library_outlined),
-                    title: Text(l10n.importFiles),
-                    onTap: () => Navigator.of(sheetContext).pop('files'),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.photo_camera_outlined),
-                    title: Text(l10n.filesCameraTakePhoto),
-                    onTap: () => Navigator.of(sheetContext).pop('camera'),
-                  ),
-                ],
+            child: ambience.wrap(
+              Builder(
+                builder: (innerContext) {
+                  final env = innerContext.env;
+                  return ClipRRect(
+                    borderRadius: mobileSheetBorderRadius(innerContext),
+                    child: ColoredBox(
+                      color: env.sheetSolid,
+                      child: SafeArea(
+                        top: false,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ListTile(
+                              leading: OmniIcon(
+                                icon: OmniIcons.folder,
+                                size: 20,
+                                color: env.ink,
+                              ),
+                              title: Text(
+                                l10n.importFiles,
+                                style: TextStyle(color: env.ink),
+                              ),
+                              onTap:
+                                  () => Navigator.of(sheetContext).pop('files'),
+                            ),
+                            ListTile(
+                              leading: OmniIcon(
+                                icon: OmniIcons.image,
+                                size: 20,
+                                color: env.ink,
+                              ),
+                              title: Text(
+                                l10n.filesCameraTakePhoto,
+                                style: TextStyle(color: env.ink),
+                              ),
+                              onTap:
+                                  () =>
+                                      Navigator.of(sheetContext).pop('camera'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
           );
@@ -443,6 +477,7 @@ class MediaImportButtonState extends ConsumerState<MediaImportButton> {
     required AppLocalizations l10n,
   }) async {
     _routeClosing = false;
+    final ambience = MobileSheetAmbience.capture(context);
     final result = await showMobileModalSheet<MediaImportBatchResult>(
       context: context,
       isScrollControlled: true,
@@ -455,15 +490,33 @@ class MediaImportButtonState extends ConsumerState<MediaImportButton> {
           (sheetContext) => PopScope(
             canPop: false,
             child: MobileSheetSemantics(
-              child: _ImportProgressContent(
-                importService: importService,
-                files: files,
-                subsystemDirectory: widget.subsystemDirectory,
-                spaceType: spaceType,
-                reuseExistingFiles: widget.reuseExistingFiles,
-                l10n: l10n,
-                onComplete: (result) => _completeImport(sheetContext, result),
-                onClose: () => _closeProgressRoute(sheetContext),
+              child: ambience.wrap(
+                Builder(
+                  builder: (innerContext) {
+                    final env = innerContext.env;
+                    return ClipRRect(
+                      borderRadius: mobileSheetBorderRadius(innerContext),
+                      child: ColoredBox(
+                        color: env.sheetSolid,
+                        child: SafeArea(
+                          top: false,
+                          child: _ImportProgressContent(
+                            importService: importService,
+                            files: files,
+                            subsystemDirectory: widget.subsystemDirectory,
+                            spaceType: spaceType,
+                            reuseExistingFiles: widget.reuseExistingFiles,
+                            l10n: l10n,
+                            onComplete:
+                                (result) =>
+                                    _completeImport(sheetContext, result),
+                            onClose: () => _closeProgressRoute(sheetContext),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ),

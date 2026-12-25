@@ -73,7 +73,6 @@ class DesktopPager extends StatelessWidget {
     if (totalItems <= 0) {
       return const SizedBox.shrink();
     }
-    final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
     final safePageSize = pageSize > 0 ? pageSize : 10;
     final totalPages = math.max(
@@ -100,11 +99,12 @@ class DesktopPager extends StatelessWidget {
       effectiveSizeOptions.sort();
     }
 
+    final tone = DesktopCanvasTextTone.of(context);
     return Container(
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.fromLTRB(2, 14, 2, 16),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: skin.line)),
+        border: Border(top: BorderSide(color: tone.hairline)),
       ),
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
@@ -114,9 +114,10 @@ class DesktopPager extends StatelessWidget {
         children: [
           Text(
             summary,
-            style: DesktopType.caption(
-              skin.text3,
-            ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            style: DesktopType.caption(tone.text3).copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+              shadows: tone.textShadows,
+            ),
           ),
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -141,7 +142,12 @@ class DesktopPager extends StatelessWidget {
                   SizedBox(
                     width: 22,
                     child: Center(
-                      child: Text('…', style: DesktopType.caption(skin.text3)),
+                      child: Text(
+                        '…',
+                        style: DesktopType.caption(
+                          tone.text3,
+                        ).copyWith(shadows: tone.textShadows),
+                      ),
                     ),
                   )
                 else
@@ -179,7 +185,9 @@ class DesktopPager extends StatelessWidget {
               children: [
                 Text(
                   l10n.desktopPagerRows,
-                  style: DesktopType.caption(skin.text3),
+                  style: DesktopType.caption(
+                    tone.text3,
+                  ).copyWith(shadows: tone.textShadows),
                 ),
                 const SizedBox(width: 8),
                 DesktopSelect<int>(
@@ -222,6 +230,7 @@ class _PagerButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     Widget button = DesktopHover(
       enabled: enabled && !selected,
       builder:
@@ -243,8 +252,8 @@ class _PagerButton extends StatelessWidget {
                       selected
                           ? skin.accent
                           : hovered
-                          ? skin.raise2
-                          : skin.raise2.withValues(alpha: 0),
+                          ? tone.hoverFill
+                          : tone.hoverFill.withValues(alpha: 0),
                   borderRadius: BorderRadius.circular(
                     DesktopMetrics.radiusIconButton,
                   ),
@@ -258,8 +267,8 @@ class _PagerButton extends StatelessWidget {
                               selected
                                   ? skin.accentInk
                                   : hovered
-                                  ? skin.text
-                                  : skin.text2,
+                                  ? tone.text
+                                  : tone.text2,
                         )
                         : Text(
                           label ?? '',
@@ -267,13 +276,14 @@ class _PagerButton extends StatelessWidget {
                             selected
                                 ? skin.accentInk
                                 : hovered
-                                ? skin.text
-                                : skin.text2,
+                                ? tone.text
+                                : tone.text2,
                           ).copyWith(
                             fontSize: 12.5, // ignore: font_size_whitelist
                             fontWeight:
                                 selected ? FontWeight.w600 : FontWeight.w500,
                             fontFeatures: const [FontFeature.tabularFigures()],
+                            shadows: selected ? null : tone.textShadows,
                           ),
                         ),
               ),

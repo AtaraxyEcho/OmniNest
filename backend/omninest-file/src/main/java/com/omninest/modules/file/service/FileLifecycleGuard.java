@@ -67,6 +67,27 @@ public class FileLifecycleGuard {
     }
 
     /**
+     * 校验非所有者对网盘来源节点具备下载权限（供后台任务及跨模块下载守卫复用，避免伪造 RequestPrincipal）。
+     *
+     * @param userId 请求用户 ID
+     * @param fileNodeId 文件节点 ID
+     */
+    @Transactional(readOnly = true)
+    public void requireDownloadableByUser(UUID userId, UUID fileNodeId) {
+        FileNode node = requireActiveNode(fileNodeId);
+        if (node.getOwnerUserId().equals(userId)) {
+            return;
+        }
+        if (node.getSpaceType() == SpaceType.SHARED) {
+            if (!sharedSpaceService.canDownload(userId)) {
+                throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无下载权限");
+            }
+            return;
+        }
+        throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无下载权限");
+    }
+
+    /**
      * 非所有者读取节点的两种合法来源：共享空间成员，或节点被显式共享并授予查看权限。
      *
      * <p>共享空间按成员角色矩阵授权，判据与目录浏览同为 {@code CAN_BROWSE}：能列出

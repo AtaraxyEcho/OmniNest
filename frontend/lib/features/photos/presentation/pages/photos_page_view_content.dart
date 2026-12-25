@@ -415,8 +415,9 @@ class _ToolbarPillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
-    final activeBg = env.ink;
-    final activeFg = env.stageSolid;
+    // 对齐原型 photos.css:30：激活态工具按钮使用强调色实底 + 深字。
+    final activeBg = env.accent;
+    final activeFg = env.onAccentDeep;
     return Material(
       color: active ? activeBg : env.line07,
       shape: RoundedRectangleBorder(

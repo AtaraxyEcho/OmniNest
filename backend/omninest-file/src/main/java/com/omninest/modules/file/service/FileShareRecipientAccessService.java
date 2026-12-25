@@ -34,14 +34,59 @@ public class FileShareRecipientAccessService {
     private final FileShareRecipientRepository shareRecipientRepository;
 
     /**
-     * 过滤出当前用户可凭定向分享访问的节点。
+     * 过滤出当前用户可凭定向分享查看的节点（含只读分享，但排除已禁用、过期或达访问上限的分享）。
      *
      * @param userId 当前用户 ID
      * @param nodes 候选节点
-     * @return 可访问节点 ID
+     * @return 可查看节点 ID
      */
     @Transactional(readOnly = true)
     public Set<UUID> filterRecipientAccessible(UUID userId, Collection<FileNode> nodes) {
+        return filterRecipientNodes(userId, nodes, false);
+    }
+
+    /**
+     * 判断当前用户是否可凭定向分享查看单个节点。
+     *
+     * @param userId 当前用户 ID
+     * @param node 文件或文件夹节点
+     * @return 可查看时为 true
+     */
+    @Transactional(readOnly = true)
+    public boolean canAccessRecipientNode(UUID userId, FileNode node) {
+        return node != null && filterRecipientAccessible(userId, List.of(node)).contains(node.getId());
+    }
+
+    /**
+     * 过滤出当前用户可凭定向分享直接下载原始内容的节点。
+     * 严格排除 {@code allowDownloads=false}、已达 {@code maxAccessCount} 及带提取密码的分享。
+     *
+     * @param userId 当前用户 ID
+     * @param nodes 候选节点
+     * @return 可下载节点 ID
+     */
+    @Transactional(readOnly = true)
+    public Set<UUID> filterRecipientDownloadable(UUID userId, Collection<FileNode> nodes) {
+        return filterRecipientNodes(userId, nodes, true);
+    }
+
+    /**
+     * 判断当前用户是否可凭定向分享直接下载单个节点。
+     *
+     * @param userId 当前用户 ID
+     * @param node 文件或文件夹节点
+     * @return 允许下载时为 true
+     */
+    @Transactional(readOnly = true)
+    public boolean canDownloadRecipientNode(UUID userId, FileNode node) {
+        return node != null && filterRecipientDownloadable(userId, List.of(node)).contains(node.getId());
+    }
+
+    private Set<UUID> filterRecipientNodes(
+            UUID userId,
+            Collection<FileNode> nodes,
+            boolean requireDownloadPermission
+    ) {
         if (userId == null || nodes == null || nodes.isEmpty()) {
             return Set.of();
         }
@@ -56,30 +101,21 @@ public class FileShareRecipientAccessService {
         }
 
         Set<UUID> accessible = new LinkedHashSet<>();
-        addDirectFileShares(userId, candidatesById, accessible);
-        addAncestorFolderShares(userId, candidatesById, accessible);
+        addDirectFileShares(userId, candidatesById, accessible, requireDownloadPermission);
+        addAncestorFolderShares(userId, candidatesById, accessible, requireDownloadPermission);
         return accessible;
-    }
-
-    /**
-     * 判断当前用户是否可凭定向分享访问单个节点。
-     *
-     * @param userId 当前用户 ID
-     * @param node 文件或文件夹节点
-     * @return 可访问时为 true
-     */
-    @Transactional(readOnly = true)
-    public boolean canAccessRecipientNode(UUID userId, FileNode node) {
-        return node != null && filterRecipientAccessible(userId, List.of(node)).contains(node.getId());
     }
 
     private void addDirectFileShares(
             UUID userId,
             Map<UUID, FileNode> candidatesById,
-            Set<UUID> accessible
+            Set<UUID> accessible,
+            boolean requireDownloadPermission
     ) {
-        List<Object[]> pairs = shareRecipientRepository.findActiveFileSharePairs(
-                userId, new ArrayList<>(candidatesById.keySet()));
+        List<UUID> candidateIds = new ArrayList<>(candidatesById.keySet());
+        List<Object[]> pairs = requireDownloadPermission
+                ? shareRecipientRepository.findDownloadableFileSharePairs(userId, candidateIds)
+                : shareRecipientRepository.findActiveFileSharePairs(userId, candidateIds);
         for (Object[] pair : pairs) {
             UUID resourceId = (UUID) pair[0];
             UUID ownerUserId = (UUID) pair[1];
@@ -93,15 +129,20 @@ public class FileShareRecipientAccessService {
     private void addAncestorFolderShares(
             UUID userId,
             Map<UUID, FileNode> candidatesById,
-            Set<UUID> accessible
+            Set<UUID> accessible,
+            boolean requireDownloadPermission
     ) {
-        List<Object[]> roots = shareRecipientRepository.findActiveFolderShareRoots(
-                userId, SpaceType.PERSONAL);
+        List<Object[]> roots = requireDownloadPermission
+                ? shareRecipientRepository.findDownloadableFolderShareRoots(userId, SpaceType.PERSONAL)
+                : shareRecipientRepository.findActiveFolderShareRoots(userId, SpaceType.PERSONAL);
         Instant now = Instant.now();
         for (Object[] row : roots) {
             ShareLink link = (ShareLink) row[0];
             String rootPath = (String) row[1];
-            if (link == null || !isActive(link, now) || rootPath == null || rootPath.isBlank()) {
+            if (link == null
+                    || !isEligible(link, now, requireDownloadPermission)
+                    || rootPath == null
+                    || rootPath.isBlank()) {
                 continue;
             }
             for (Map.Entry<UUID, FileNode> entry : candidatesById.entrySet()) {
@@ -121,8 +162,24 @@ public class FileShareRecipientAccessService {
         }
     }
 
-    private boolean isActive(ShareLink link, Instant now) {
-        return link.getDisabledAt() == null
-                && (link.getExpiresAt() == null || link.getExpiresAt().isAfter(now));
+    private boolean isEligible(ShareLink link, Instant now, boolean requireDownloadPermission) {
+        if (link.getDisabledAt() != null) {
+            return false;
+        }
+        if (link.getExpiresAt() != null && !link.getExpiresAt().isAfter(now)) {
+            return false;
+        }
+        if (link.getMaxAccessCount() != null && link.getAccessCount() >= link.getMaxAccessCount()) {
+            return false;
+        }
+        if (requireDownloadPermission) {
+            if (!link.isAllowDownloads()) {
+                return false;
+            }
+            if (link.getPasswordHash() != null && !link.getPasswordHash().isBlank()) {
+                return false;
+            }
+        }
+        return true;
     }
 }

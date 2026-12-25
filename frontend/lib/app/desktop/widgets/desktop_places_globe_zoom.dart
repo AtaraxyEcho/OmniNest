@@ -55,7 +55,9 @@ class _GlobeControlBarState extends State<_GlobeControlBar> {
             : skin.text2;
     final glass2 =
         widget.heroTheme
-            ? (isDark ? Colors.white.withValues(alpha: 0.16) : Colors.white)
+            ? (isDark
+                ? Colors.white.withValues(alpha: 0.16)
+                : const Color(0x1A14201A))
             : skin.raise2;
     final line =
         widget.heroTheme

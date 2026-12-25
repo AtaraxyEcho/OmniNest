@@ -541,8 +541,9 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
       return false;
     }
     if (inChrome &&
-        key == LogicalKeyboardKey.slash &&
-        keyboard.isShiftPressed) {
+        (key == LogicalKeyboardKey.question ||
+            event.character == '?' ||
+            (key == LogicalKeyboardKey.slash && keyboard.isShiftPressed))) {
       shell.setShortcuts(true);
       return true;
     }

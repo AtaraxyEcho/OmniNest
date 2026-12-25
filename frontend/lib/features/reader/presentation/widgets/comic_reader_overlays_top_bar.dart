@@ -200,7 +200,10 @@ class ComicReaderTopBar extends StatelessWidget {
                               final isTabletBar = constraints.maxWidth >= 700;
                               final hasBookmarkAction =
                                   onToggleBookmark != null;
-                              final hasContentsAction = isTabletBar;
+                              // 对齐底栏 ReaderControlDensity.medium (>= 600dp 隐藏底栏目录钮)，
+                              // 600-699dp 横屏手机/折叠屏由顶栏承接目录入口，避免按钮真空。
+                              final hasContentsAction =
+                                  constraints.maxWidth >= 600;
                               final btnDim = isTabletBar ? 44.0 : 40.0;
                               final backDim = isTabletBar ? 44.0 : 42.0;
                               final actionCount =

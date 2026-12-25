@@ -496,7 +496,7 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
               );
             },
           ),
-          if (track != null)
+          if (track != null && center?.currentItem?.ref is LocalMusicRef)
             _NowPlayingGridTile(
               vector: OmniIcons.edit,
               label: l10n.musicLyricsSheetTitle,
@@ -527,7 +527,7 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
               unawaited(showMusicDeckQueue(sheetHostContext));
             },
           ),
-          if (track != null)
+          if (track != null && center?.currentItem?.ref is LocalMusicRef)
             _NowPlayingGridTile(
               vector: OmniIcons.heart,
               label: liked ? l10n.musicUnfavorite : l10n.musicFavorite,
@@ -666,9 +666,11 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
 
   Future<void> _shareTrack(BuildContext hostContext, MusicTrack track) async {
     final l10n = AppLocalizations.of(hostContext);
-    await Clipboard.setData(
-      ClipboardData(text: 'https://home.omninest.local/t/${track.id}'),
-    );
+    final summary =
+        track.artistName.trim().isEmpty
+            ? track.title
+            : '${track.title} — ${track.artistName}';
+    await Clipboard.setData(ClipboardData(text: summary));
     if (!hostContext.mounted) {
       return;
     }

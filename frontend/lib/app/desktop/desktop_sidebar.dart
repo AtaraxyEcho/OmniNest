@@ -386,23 +386,46 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                               unawaited(_persistPinnedOrder());
                             },
                             builder:
-                                (context, candidate, _) =>
-                                    LongPressDraggable<String>(
-                                      data: keyId,
-                                      feedback: Material(
+                                (
+                                  context,
+                                  candidate,
+                                  _,
+                                ) => LongPressDraggable<String>(
+                                  data: keyId,
+                                  feedback: Builder(
+                                    builder: (feedbackContext) {
+                                      final skin = DesktopSkin.of(
+                                        feedbackContext,
+                                      );
+                                      return Material(
                                         type: MaterialType.transparency,
-                                        child: SizedBox(
+                                        child: Container(
                                           width: expandedInnerWidth,
-                                          child: item,
+                                          decoration: BoxDecoration(
+                                            color: skin.pop,
+                                            borderRadius: BorderRadius.circular(
+                                              DesktopMetrics.radiusButton,
+                                            ),
+                                            border: Border.all(
+                                              color: skin.line2,
+                                            ),
+                                            boxShadow: skin.shadow,
+                                          ),
+                                          child: DesktopSurfaceContext(
+                                            onCardSurface: true,
+                                            child: item,
+                                          ),
                                         ),
-                                      ),
-                                      childWhenDragging: Opacity(
-                                        opacity: 0.35,
-                                        alwaysIncludeSemantics: true,
-                                        child: item,
-                                      ),
-                                      child: item,
-                                    ),
+                                      );
+                                    },
+                                  ),
+                                  childWhenDragging: Opacity(
+                                    opacity: 0.35,
+                                    alwaysIncludeSemantics: true,
+                                    child: item,
+                                  ),
+                                  child: item,
+                                ),
                           ),
                         );
                       },

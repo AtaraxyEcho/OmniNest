@@ -56,58 +56,61 @@ class _SeriesMetaStrip extends StatelessWidget {
     ];
     final radius = BorderRadius.circular(16);
     final narrow = MediaQuery.sizeOf(context).width <= 1180;
-    return DesktopGlassSurface(
-      borderRadius: radius,
-      child: DesktopSurfaceContext(
-        onCardSurface: true,
-        child: Container(
-          decoration: BoxDecoration(
-            color: skin.panel,
-            borderRadius: radius,
-            border: Border.all(color: skin.line),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child:
-              narrow
-                  // 对齐原型 more.css:136：<=1180px 视口折为 3 列，避免 5 列挤压。
-                  ? LayoutBuilder(
-                    builder: (context, constraints) {
-                      final cellWidth = constraints.maxWidth / 3;
-                      return Wrap(
-                        children: [
-                          for (var index = 0; index < cells.length; index++)
-                            SizedBox(
-                              width: cellWidth,
-                              child: _MetaStripCell(
-                                first: index % 3 == 0,
-                                topBorder: index >= 3,
-                                eyebrow: cells[index].$1.toUpperCase(),
-                                value: cells[index].$2,
-                                subtext: cells[index].$3,
-                                onTap: cells[index].$4,
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  )
-                  : Row(
-                    children: [
-                      for (var index = 0; index < cells.length; index++)
-                        Expanded(
-                          child: _MetaStripCell(
-                            first: index == 0,
-                            eyebrow: cells[index].$1.toUpperCase(),
-                            value: cells[index].$2,
-                            subtext: cells[index].$3,
-                            onTap: cells[index].$4,
-                          ),
-                        ),
-                    ],
-                  ),
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final stripCard = DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Container(
+        decoration: skin.cardDecorationFor(
+          solid: solidSurface,
+          backdropActive: backdropActive,
+          borderRadius: radius,
         ),
+        clipBehavior: Clip.antiAlias,
+        child:
+            narrow
+                // 对齐原型 more.css:136：<=1180px 视口折为 3 列，避免 5 列挤压。
+                ? LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cellWidth = constraints.maxWidth / 3;
+                    return Wrap(
+                      children: [
+                        for (var index = 0; index < cells.length; index++)
+                          SizedBox(
+                            width: cellWidth,
+                            child: _MetaStripCell(
+                              first: index % 3 == 0,
+                              topBorder: index >= 3,
+                              eyebrow: cells[index].$1.toUpperCase(),
+                              value: cells[index].$2,
+                              subtext: cells[index].$3,
+                              onTap: cells[index].$4,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                )
+                : Row(
+                  children: [
+                    for (var index = 0; index < cells.length; index++)
+                      Expanded(
+                        child: _MetaStripCell(
+                          first: index == 0,
+                          eyebrow: cells[index].$1.toUpperCase(),
+                          value: cells[index].$2,
+                          subtext: cells[index].$3,
+                          onTap: cells[index].$4,
+                        ),
+                      ),
+                  ],
+                ),
       ),
     );
+    if (backdropActive && !solidSurface) {
+      return DesktopGlassSurface(borderRadius: radius, child: stripCard);
+    }
+    return stripCard;
   }
 }
 
@@ -315,154 +318,165 @@ class _SeriesHeroState extends State<_SeriesHero> {
                     ),
                     Positioned(
                       left: leftInset,
+                      right: narrow ? leftInset : rightInset + posterWidth + 24,
                       bottom: bottomInset,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: copyMaxWidth),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                DesktopChip(
-                                  _seriesTypeLabel(series.seriesType, l10n),
-                                  solid: true,
-                                ),
-                                DesktopChip(series.year, tone: Colors.white),
-                                if (widget.onOpenEpisodes != null)
-                                  MouseRegion(
-                                    cursor: SystemMouseCursors.click,
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: widget.onOpenEpisodes,
-                                      child: DesktopChip(
-                                        l10n.desktopSeriesSeasonCount(
-                                          widget.seasons,
+                      child: Align(
+                        alignment: Alignment.bottomLeft,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: copyMaxWidth),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  DesktopChip(
+                                    _seriesTypeLabel(series.seriesType, l10n),
+                                    solid: true,
+                                  ),
+                                  DesktopChip(series.year, tone: Colors.white),
+                                  if (widget.onOpenEpisodes != null)
+                                    MouseRegion(
+                                      cursor: SystemMouseCursors.click,
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: widget.onOpenEpisodes,
+                                        child: DesktopChip(
+                                          l10n.desktopSeriesSeasonCount(
+                                            widget.seasons,
+                                          ),
+                                          tone: Colors.white,
                                         ),
-                                        tone: Colors.white,
                                       ),
+                                    )
+                                  else
+                                    DesktopChip(
+                                      l10n.desktopSeriesSeasonCount(
+                                        widget.seasons,
+                                      ),
+                                      tone: Colors.white,
                                     ),
-                                  )
-                                else
-                                  DesktopChip(
-                                    l10n.desktopSeriesSeasonCount(
-                                      widget.seasons,
+                                  if ((series.contentRating ?? '').isNotEmpty)
+                                    DesktopChip(
+                                      series.contentRating!,
+                                      tone: Colors.white,
                                     ),
-                                    tone: Colors.white,
-                                  ),
-                                if ((series.contentRating ?? '').isNotEmpty)
-                                  DesktopChip(
-                                    series.contentRating!,
-                                    tone: Colors.white,
-                                  ),
-                                if (series.rating != null)
-                                  DesktopChip(
-                                    '★ ${series.rating!.toStringAsFixed(1)}',
-                                    tone: skin.warm,
-                                  ),
-                                if (_seriesNotScraped(series))
-                                  DesktopChip(
-                                    l10n.desktopMoviesNotScraped,
-                                    tone: skin.warn,
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              series.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: DesktopType.displayXl(
-                                Colors.white,
-                                viewport.width,
+                                  if (series.rating != null)
+                                    DesktopChip(
+                                      '★ ${series.rating!.toStringAsFixed(1)}',
+                                      tone: skin.warm,
+                                    ),
+                                  if (_seriesNotScraped(series))
+                                    DesktopChip(
+                                      l10n.desktopMoviesNotScraped,
+                                      tone: skin.warn,
+                                    ),
+                                ],
                               ),
-                            ),
-                            if ((series.overview ?? '').trim().isNotEmpty) ...[
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 12),
                               Text(
-                                series.overview!.trim(),
+                                series.title,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: DesktopType.quote(
-                                  Colors.white.withValues(alpha: 0.82),
-                                ).copyWith(
-                                  fontSize: DesktopType.sizePanelTitle,
+                                style: DesktopType.displayXl(
+                                  Colors.white,
+                                  viewport.width,
                                 ),
                               ),
-                            ],
-                            const SizedBox(height: 6),
-                            Text(
-                              [
-                                series.year,
-                                if (series.genres.isNotEmpty)
-                                  series.genres.take(2).join(' · '),
-                              ].join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: DesktopType.body(
-                                Colors.white.withValues(alpha: 0.8),
-                              ),
-                            ),
-                            if (widget.resumeProgress > 0.02) ...[
-                              const SizedBox(height: 14),
-                              SizedBox(
-                                width: 360,
-                                child: DesktopProgress(
-                                  fraction: widget.resumeProgress,
-                                  large: true,
-                                  label:
-                                      '${(widget.resumeProgress * 100).round()}%',
-                                  color: skin.accent,
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 18),
-                            Wrap(
-                              spacing: 10,
-                              runSpacing: 8,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                DesktopButton(
-                                  label:
-                                      widget.resumeProgress > 0.02
-                                          ? l10n.videoHeroResume
-                                          : l10n.videoPlay,
-                                  icon: DesktopIcons.play,
-                                  variant: DesktopButtonVariant.primary,
-                                  large: true,
-                                  busy: widget.busy,
-                                  onPressed: widget.busy ? null : widget.onPlay,
-                                ),
-                                if (widget.resumeProgress > 0.02 &&
-                                    widget.onFromStart != null)
-                                  DesktopButton(
-                                    label: l10n.desktopMoviesFromStart,
-                                    variant: DesktopButtonVariant.glass,
-                                    large: true,
-                                    onPressed:
-                                        widget.busy ? null : widget.onFromStart,
+                              if ((series.overview ?? '')
+                                  .trim()
+                                  .isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  series.overview!.trim(),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: DesktopType.quote(
+                                    Colors.white.withValues(alpha: 0.82),
+                                  ).copyWith(
+                                    fontSize: DesktopType.sizePanelTitle,
                                   ),
-                                DesktopButton.iconOnly(
-                                  icon:
-                                      widget.favorite
-                                          ? DesktopIcons.heartFilled
-                                          : DesktopIcons.heart,
-                                  variant: DesktopButtonVariant.glass,
-                                  large: true,
-                                  active: widget.favorite,
-                                  foregroundOverride:
-                                      widget.favorite ? skin.liked : null,
-                                  tooltip: l10n.videoFavorite,
-                                  onPressed:
-                                      widget.busy
-                                          ? null
-                                          : widget.onToggleFavorite,
                                 ),
                               ],
-                            ),
-                          ],
+                              const SizedBox(height: 6),
+                              Text(
+                                [
+                                  series.year,
+                                  if (series.genres.isNotEmpty)
+                                    series.genres.take(2).join(' · '),
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: DesktopType.body(
+                                  Colors.white.withValues(alpha: 0.8),
+                                ),
+                              ),
+                              if (widget.resumeProgress > 0.02) ...[
+                                const SizedBox(height: 14),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 360,
+                                  ),
+                                  child: DesktopProgress(
+                                    fraction: widget.resumeProgress,
+                                    large: true,
+                                    darkStage: true,
+                                    label:
+                                        '${(widget.resumeProgress * 100).round()}%',
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 18),
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  DesktopButton(
+                                    label:
+                                        widget.resumeProgress > 0.02
+                                            ? l10n.videoHeroResume
+                                            : l10n.videoPlay,
+                                    icon: DesktopIcons.play,
+                                    variant: DesktopButtonVariant.primary,
+                                    large: true,
+                                    busy: widget.busy,
+                                    onPressed:
+                                        widget.busy ? null : widget.onPlay,
+                                  ),
+                                  if (widget.resumeProgress > 0.02 &&
+                                      widget.onFromStart != null)
+                                    DesktopButton(
+                                      label: l10n.desktopMoviesFromStart,
+                                      variant: DesktopButtonVariant.glass,
+                                      large: true,
+                                      onPressed:
+                                          widget.busy
+                                              ? null
+                                              : widget.onFromStart,
+                                    ),
+                                  DesktopButton.iconOnly(
+                                    icon:
+                                        widget.favorite
+                                            ? DesktopIcons.heartFilled
+                                            : DesktopIcons.heart,
+                                    variant: DesktopButtonVariant.glass,
+                                    large: true,
+                                    active: widget.favorite,
+                                    foregroundOverride:
+                                        widget.favorite ? skin.liked : null,
+                                    tooltip: l10n.videoFavorite,
+                                    onPressed:
+                                        widget.busy
+                                            ? null
+                                            : widget.onToggleFavorite,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

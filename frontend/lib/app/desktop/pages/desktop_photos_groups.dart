@@ -270,64 +270,81 @@ class _GroupHead extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        AnimatedOpacity(
-          opacity: hovered || selectionActive ? 1 : 0,
-          duration: DesktopMotion.fast,
-          alwaysIncludeSemantics: true,
-          child: AnimatedScale(
-            scale: hovered || selectionActive ? 1 : 0.8,
-            duration: DesktopMotion.soft,
-            child: IconButton(
-              onPressed: onToggleDay,
-              tooltip: selectionLabel,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 22, height: 22),
-              style: IconButton.styleFrom(
-                backgroundColor:
-                    allSelected
-                        ? skin.accent
-                        : partiallySelected
-                        ? skin.accentWash(0.3)
-                        : Colors.transparent,
-                foregroundColor:
-                    allSelected
-                        ? skin.accentInk
-                        : partiallySelected
-                        ? skin.accent
-                        : Colors.transparent,
-                side: BorderSide(
-                  color:
-                      allSelected || partiallySelected
-                          ? skin.accent
-                          : skin.text3,
-                  width: 1.8,
+        IgnorePointer(
+          ignoring: !(hovered || selectionActive),
+          child: AnimatedOpacity(
+            opacity: hovered || selectionActive ? 1 : 0,
+            duration: DesktopMotion.fast,
+            alwaysIncludeSemantics: true,
+            child: AnimatedScale(
+              scale: hovered || selectionActive ? 1 : 0.8,
+              duration: DesktopMotion.soft,
+              child: IconButton(
+                onPressed: onToggleDay,
+                tooltip: selectionLabel,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 22,
+                  height: 22,
                 ),
-                shape: const CircleBorder(),
+                style: IconButton.styleFrom(
+                  backgroundColor:
+                      allSelected
+                          ? skin.accent
+                          : partiallySelected
+                          ? skin.accentWash(0.3)
+                          : Colors.transparent,
+                  foregroundColor:
+                      allSelected
+                          ? skin.accentInk
+                          : partiallySelected
+                          ? tone.accent
+                          : Colors.transparent,
+                  side: BorderSide(
+                    color:
+                        allSelected || partiallySelected
+                            ? tone.accent
+                            : tone.text3,
+                    width: 1.8,
+                  ),
+                  shape: const CircleBorder(),
+                ),
+                icon: const Icon(DesktopIcons.check, size: 12),
               ),
-              icon: const Icon(DesktopIcons.check, size: 12),
             ),
           ),
         ),
         const SizedBox(width: 10),
-        Text(label, style: DesktopType.displaySm(tone.text)),
+        Text(
+          label,
+          style: DesktopType.displaySm(
+            tone.text,
+          ).copyWith(shadows: tone.textShadows),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
             selectedCount > 0
                 ? l10n.photosGroupSelectedCount(selectedCount, count)
                 : l10n.photosItemCount(count),
-            style: DesktopType.caption(tone.text3),
+            style: DesktopType.caption(
+              tone.text3,
+            ).copyWith(shadows: tone.textShadows),
           ),
         ),
         if (onReset != null) ...[
-          AnimatedOpacity(
-            opacity: hovered || selectionActive ? 1 : 0,
-            duration: DesktopMotion.fast,
-            alwaysIncludeSemantics: true,
-            child: DesktopLink(
-              label: l10n.desktopPhotosResetOrder,
-              color: tone.onDarkBackdrop ? tone.accent : null,
-              onPressed: onReset,
+          IgnorePointer(
+            ignoring: !(hovered || selectionActive),
+            child: AnimatedOpacity(
+              opacity: hovered || selectionActive ? 1 : 0,
+              duration: DesktopMotion.fast,
+              alwaysIncludeSemantics: true,
+              child: DesktopLink(
+                label: l10n.desktopPhotosResetOrder,
+                color: tone.accent,
+                shadows: tone.textShadows,
+                onPressed: onReset,
+              ),
             ),
           ),
           const SizedBox(width: 12),

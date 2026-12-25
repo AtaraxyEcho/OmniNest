@@ -31,6 +31,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import software.amazon.awssdk.services.s3.S3Client;
 
 /**
  * dev 与 prod Profile 共用的完整应用上下文冒烟测试基础设施。
@@ -84,6 +85,12 @@ abstract class ApplicationProfileContextSmokeSupport {
         @Primary
         MinioClient smokeTestMinioClient() {
             return mock(MinioClient.class);
+        }
+
+        @Bean
+        @Primary
+        S3Client smokeTestS3Client() {
+            return mock(S3Client.class);
         }
 
         @Bean

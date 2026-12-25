@@ -18,6 +18,7 @@ import com.omninest.modules.reader.repository.ReaderPageRepository;
 import com.omninest.modules.reader.repository.ReaderProgressRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -128,7 +129,7 @@ public class ReaderProgressService {
         if (readingMode == null || readingMode.isBlank()) {
             return "scroll";
         }
-        String normalized = readingMode.trim().toLowerCase(java.util.Locale.ROOT);
+        String normalized = readingMode.trim().toLowerCase(Locale.ROOT);
         if ("book".equals(normalized) || "flip".equals(normalized) || "swipe".equals(normalized)) {
             return "page";
         }
@@ -170,7 +171,7 @@ public class ReaderProgressService {
      * 将漫画页内偏移限制在 0 到 1 之间。
      */
     private Double clampIntraPageOffset(Double intraPageOffset) {
-        if (intraPageOffset == null) {
+        if (intraPageOffset == null || !Double.isFinite(intraPageOffset)) {
             return null;
         }
         return Math.max(0.0, Math.min(1.0, intraPageOffset));

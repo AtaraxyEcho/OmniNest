@@ -110,6 +110,14 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
     return AppLocalizations.of(context).videoOriginalAspectRatio;
   }
 
+  /// 剥离播放器底层错误中的 URL 查询串，防止播放令牌泄露至日志或界面。
+  static String _redactSignedUrls(String raw) {
+    return raw.replaceAllMapped(
+      RegExp(r'(https?://[^\s?]+)\?[^\s"\x27)]+'),
+      (match) => '${match.group(1)}?<redacted>',
+    );
+  }
+
   void _openIfNeeded(PlaybackPlan plan, {int? overrideResumeSeconds}) {
     _currentDurationSeconds = plan.durationSeconds;
     // 只在首次打开流时应用默认音频模式。切换音轨会把 _loadedUrl 置空，
@@ -187,15 +195,19 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
       if (!mounted || generation != _openGeneration) return;
       final trimmed = message.trim();
       if (trimmed.isEmpty) return;
-      devLog('[_openIfNeeded] 播放器流错误: $trimmed');
-      // 令牌/预签名地址过期（401/403）或外部源断链时，自动刷新一次播放计划原地续播。
+      // 脱敏签名查询参数，严禁将带 token/signature 的完整访问 URL 写入日志或暴露到界面。
+      final redacted = _redactSignedUrls(trimmed);
+      devLog('[_openIfNeeded] 播放器流错误: $redacted');
+      // 令牌/预签名地址过期（401/403）或 libmpv 仅上报 Failed to open 时，
+      // 自动刷新一次播放计划原地续播。
       final lower = trimmed.toLowerCase();
-      final looksExpired =
+      final shouldAutoRefresh =
           lower.contains('403') ||
           lower.contains('401') ||
           lower.contains('forbidden') ||
-          lower.contains('unauthorized');
-      if (looksExpired && !_autoRefreshTriedForCurrentUrl) {
+          lower.contains('unauthorized') ||
+          lower.contains('failed to open');
+      if (shouldAutoRefresh && !_autoRefreshTriedForCurrentUrl) {
         _autoRefreshTriedForCurrentUrl = true;
         final currentSec = _player.state.position.inSeconds;
         _pendingRetryResumeSeconds = currentSec > 0 ? currentSec : null;
@@ -203,9 +215,16 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
         _invalidatePlaybackPlan();
         return;
       }
+      final l10n = AppLocalizations.of(context);
+      final userMessage =
+          (lower.contains('failed to open') ||
+                  lower.contains('http://') ||
+                  lower.contains('https://'))
+              ? l10n.videoRequestFailed
+              : redacted;
       _updateState(() {
         _isBuffering = false;
-        _playbackError = trimmed;
+        _playbackError = userMessage;
         _showControls = true;
       });
     });

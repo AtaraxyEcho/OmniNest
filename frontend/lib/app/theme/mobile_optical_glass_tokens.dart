@@ -484,87 +484,96 @@ class MobileOpticalGlassTokens {
   }
 
   static final MobileOpticalGlassTokens light = MobileOpticalGlassTokens(
-    ink: const Color(0xFF1A1C1B),
-    inkVariant: const Color(0xFF424844),
+    ink: const Color(0xFF0F1411),
+    inkVariant: const Color(0xFF242D28),
     dockBody: const Color.fromRGBO(255, 255, 255, 0.09),
     dockSigma: 0.8,
     dockSaturation: 1.42,
     dockBrightness: 1.05,
+    // 对齐原型 refglass.css:30-45：克制顶缘高光（.52）、底缘冰蓝（.18）与侧缘（.24/.26），
+    // 消除浅色模式下过重的乳白色粗边。
     dockInner: [
       MobileInnerShadow(
-        Colors.white.withValues(alpha: 0.96),
+        Colors.white.withValues(alpha: 0.52),
         const Offset(0, 1.5),
         1,
       ),
-      MobileInnerShadow(
-        Colors.white.withValues(alpha: 0.86),
-        const Offset(0, -1.5),
+      const MobileInnerShadow(
+        Color.fromRGBO(180, 210, 255, 0.18),
+        Offset(0, -1.5),
         2,
       ),
       MobileInnerShadow(
-        Colors.white.withValues(alpha: 0.88),
+        Colors.white.withValues(alpha: 0.24),
         const Offset(2, 0),
         2.5,
       ),
       MobileInnerShadow(
-        Colors.white.withValues(alpha: 0.92),
+        Colors.white.withValues(alpha: 0.26),
         const Offset(-2, 0),
         2.5,
       ),
       MobileInnerShadow(
-        _lightPrismCool.withValues(alpha: 0.36),
+        _lightPrismCool.withValues(alpha: 0.22),
         const Offset(2.5, 0),
         5,
       ),
       MobileInnerShadow(
-        _lightPrismWarm.withValues(alpha: 0.30),
+        _lightPrismWarm.withValues(alpha: 0.18),
         const Offset(-2.5, 0),
         5,
       ),
       MobileInnerShadow(
-        _silver.withValues(alpha: 0.20),
+        _silver.withValues(alpha: 0.14),
         const Offset(0, 7),
         14,
       ),
       MobileInnerShadow(
-        _silver.withValues(alpha: 0.18),
+        _silver.withValues(alpha: 0.12),
         const Offset(0, -7),
         14,
       ),
     ],
     dockLiftedInner: [
       MobileInnerShadow(
-        Colors.white.withValues(alpha: 0.98),
+        Colors.white.withValues(alpha: 0.62),
         const Offset(0, 1.5),
         1,
       ),
-      MobileInnerShadow(
-        Colors.white.withValues(alpha: 0.88),
-        const Offset(0, -1.5),
+      const MobileInnerShadow(
+        Color.fromRGBO(180, 210, 255, 0.22),
+        Offset(0, -1.5),
         2,
       ),
       MobileInnerShadow(
-        Colors.white.withValues(alpha: 0.90),
+        Colors.white.withValues(alpha: 0.30),
         const Offset(2, 0),
         2.5,
       ),
       MobileInnerShadow(
-        Colors.white.withValues(alpha: 0.94),
+        Colors.white.withValues(alpha: 0.32),
         const Offset(-2, 0),
         2.5,
       ),
       MobileInnerShadow(
-        _silver.withValues(alpha: 0.24),
+        _silver.withValues(alpha: 0.18),
         const Offset(0, 8),
         16,
       ),
       MobileInnerShadow(
-        _silver.withValues(alpha: 0.22),
+        _silver.withValues(alpha: 0.16),
         const Offset(0, -8),
         16,
       ),
     ],
     dockOuter: [
+      // 补齐 FLUTTER-GLASS.md v2 / refglass.css 0.5px 浅色接触影环。
+      const BoxShadow(
+        color: Color.fromRGBO(15, 23, 42, 0.10),
+        offset: Offset.zero,
+        blurRadius: 0,
+        spreadRadius: 0.5,
+      ),
       BoxShadow(
         color: _slate.withValues(alpha: 0.16),
         offset: const Offset(0, 14),
@@ -733,47 +742,53 @@ class MobileOpticalGlassTokens {
     miniBrightness: 1.06,
     miniInner: [
       MobileInnerShadow(
-        Colors.white.withValues(alpha: 0.96),
+        Colors.white.withValues(alpha: 0.50),
         const Offset(0, 1.5),
         1,
       ),
-      MobileInnerShadow(
-        Colors.white.withValues(alpha: 0.86),
-        const Offset(0, -1.5),
+      const MobileInnerShadow(
+        Color.fromRGBO(180, 210, 255, 0.18),
+        Offset(0, -1.5),
         2,
       ),
       MobileInnerShadow(
-        Colors.white.withValues(alpha: 0.88),
+        Colors.white.withValues(alpha: 0.24),
         const Offset(2, 0),
         2.5,
       ),
       MobileInnerShadow(
-        Colors.white.withValues(alpha: 0.92),
+        Colors.white.withValues(alpha: 0.26),
         const Offset(-2, 0),
         2.5,
       ),
       MobileInnerShadow(
-        _lightPrismCool.withValues(alpha: 0.34),
+        _lightPrismCool.withValues(alpha: 0.22),
         const Offset(2.5, 0),
         5,
       ),
       MobileInnerShadow(
-        _lightPrismWarm.withValues(alpha: 0.28),
+        _lightPrismWarm.withValues(alpha: 0.18),
         const Offset(-2.5, 0),
         5,
       ),
       MobileInnerShadow(
-        _silver.withValues(alpha: 0.16),
+        _silver.withValues(alpha: 0.12),
         const Offset(0, 6),
         14,
       ),
       MobileInnerShadow(
-        _silver.withValues(alpha: 0.14),
+        _silver.withValues(alpha: 0.10),
         const Offset(0, -6),
         14,
       ),
     ],
     miniOuter: [
+      const BoxShadow(
+        color: Color.fromRGBO(15, 23, 42, 0.10),
+        offset: Offset.zero,
+        blurRadius: 0,
+        spreadRadius: 0.5,
+      ),
       BoxShadow(
         color: _slate.withValues(alpha: 0.14),
         offset: const Offset(0, 14),
@@ -788,6 +803,12 @@ class MobileOpticalGlassTokens {
       ),
     ],
     miniPressOuter: [
+      const BoxShadow(
+        color: Color.fromRGBO(15, 23, 42, 0.10),
+        offset: Offset.zero,
+        blurRadius: 0,
+        spreadRadius: 0.5,
+      ),
       BoxShadow(
         color: _slate.withValues(alpha: 0.14),
         offset: const Offset(0, 8),
@@ -839,8 +860,8 @@ class MobileOpticalGlassTokens {
   );
 
   static final MobileOpticalGlassTokens dark = MobileOpticalGlassTokens(
-    ink: const Color(0xFFF3F5F4),
-    inkVariant: const Color(0xFF9DA9A5),
+    ink: const Color(0xFFF6F7F5),
+    inkVariant: const Color(0xFFC2CECA),
     dockBody: const Color.fromRGBO(12, 16, 22, 0.26),
     dockSigma: 0.9,
     dockSaturation: 1.55,

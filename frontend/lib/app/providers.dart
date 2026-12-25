@@ -213,13 +213,22 @@ final localDatabaseInitProvider = Provider<LocalDatabase>((ref) {
 });
 
 /// 全局网络恢复监听器，用于重放离线同步队列。
+///
+/// 服务器地址尚未配置或冷启动仍在读取安全存储期间，仅监听网络在线态，
+/// 不构造依赖 `apiClientProvider` 的远端 API，待环境就绪后再随依赖重建启用队列重放。
 final connectivityListenerProvider = Provider<ConnectivityListener>((ref) {
+  final hasEnvironment = ref.watch(
+    appEnvironmentProvider.select((env) => env != null),
+  );
   final listener = ConnectivityListener(
     syncQueue: ref.watch(syncQueueProvider),
-    fileApi: ref.watch(fileApiProvider),
-    musicApi: ref.watch(globalMusicApiProvider),
-    musicProgressRepository: ref.watch(globalMusicProgressRepositoryProvider),
-    readerApi: ref.watch(globalReaderApiProvider),
+    fileApi: hasEnvironment ? ref.watch(fileApiProvider) : null,
+    musicApi: hasEnvironment ? ref.watch(globalMusicApiProvider) : null,
+    musicProgressRepository:
+        hasEnvironment
+            ? ref.watch(globalMusicProgressRepositoryProvider)
+            : null,
+    readerApi: hasEnvironment ? ref.watch(globalReaderApiProvider) : null,
   );
   listener.start();
   ref.onDispose(listener.stop);

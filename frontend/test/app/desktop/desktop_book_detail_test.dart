@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/desktop/pages/desktop_book_detail_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_book_metadata_dialog.dart';
+import 'package:omninest/app/desktop/pages/desktop_book_related_rail.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
@@ -246,9 +247,21 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));
+    await tester.scrollUntilVisible(
+      find.byType(DesktopBookRelatedRail),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump();
 
     expect(tester.takeException(), isNull);
-    expect(find.byType(DesktopReaderBookCover), findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: find.byType(DesktopBookRelatedRail),
+        matching: find.byType(DesktopReaderBookCover),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('A Small Weather'), findsWidgets);
   });
 

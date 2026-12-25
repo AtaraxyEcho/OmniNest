@@ -136,169 +136,175 @@ class _HeroState extends State<_Hero> {
                     ),
                     Positioned(
                       left: leftInset,
+                      right: narrow ? leftInset : rightInset + posterWidth + 24,
                       bottom: bottomInset,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: copyMaxWidth),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                if (item.resolutionHeight != null)
+                      child: Align(
+                        alignment: Alignment.bottomLeft,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: copyMaxWidth),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  if (item.resolutionHeight != null)
+                                    DesktopChip(
+                                      _qualityLabel(item, l10n),
+                                      solid: true,
+                                    ),
                                   DesktopChip(
-                                    _qualityLabel(item, l10n),
-                                    solid: true,
-                                  ),
-                                DesktopChip(
-                                  _kindLabel(item, l10n),
-                                  tone: Colors.white,
-                                ),
-                                if ((item.contentRating ?? '')
-                                    .trim()
-                                    .isNotEmpty)
-                                  DesktopChip(
-                                    item.contentRating!.trim(),
+                                    _kindLabel(item, l10n),
                                     tone: Colors.white,
                                   ),
-                                if (widget.watched)
-                                  DesktopChip(
-                                    l10n.videoWatched,
-                                    icon: DesktopIcons.check,
-                                    tone: Colors.white,
-                                  ),
-                                if (_notScraped(item))
-                                  DesktopChip(
-                                    l10n.desktopMoviesNotScraped,
-                                    tone: skin.warn,
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              item.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: DesktopType.displayXl(
-                                Colors.white,
-                                viewport.width,
+                                  if ((item.contentRating ?? '')
+                                      .trim()
+                                      .isNotEmpty)
+                                    DesktopChip(
+                                      item.contentRating!.trim(),
+                                      tone: Colors.white,
+                                    ),
+                                  if (widget.watched)
+                                    DesktopChip(
+                                      l10n.videoWatched,
+                                      icon: DesktopIcons.check,
+                                      tone: Colors.white,
+                                    ),
+                                  if (_notScraped(item))
+                                    DesktopChip(
+                                      l10n.desktopMoviesNotScraped,
+                                      tone: skin.warn,
+                                    ),
+                                ],
                               ),
-                            ),
-                            if ((item.tagline ?? '').trim().isNotEmpty) ...[
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 12),
                               Text(
-                                item.tagline!.trim(),
+                                item.title,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: DesktopType.quote(
-                                  Colors.white.withValues(alpha: 0.82),
-                                ).copyWith(
-                                  fontSize: DesktopType.sizePanelTitle,
+                                style: DesktopType.displayXl(
+                                  Colors.white,
+                                  viewport.width,
                                 ),
                               ),
-                            ],
-                            const SizedBox(height: 6),
-                            Text(
-                              [
-                                if (item.releaseDate != null)
-                                  '${item.releaseDate!.year}',
-                                _formatRuntime(item.runtimeSeconds),
-                                if (item.genres.isNotEmpty)
-                                  item.genres.take(2).join(' · '),
-                              ].where((part) => part.isNotEmpty).join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: DesktopType.body(
-                                Colors.white.withValues(alpha: 0.8),
-                              ),
-                            ),
-                            if (progress > 0.02) ...[
-                              const SizedBox(height: 14),
-                              SizedBox(
-                                width: 360,
-                                child: DesktopProgress(
-                                  fraction: progress,
-                                  large: true,
-                                  label:
-                                      '${(progress * 100).round()}% · ${l10n.videoHeroMinutesLeft(_remainingMinutes(item, progress))}',
-                                  color: skin.accent,
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 18),
-                            Wrap(
-                              spacing: 10,
-                              runSpacing: 8,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                DesktopButton(
-                                  label: resumeLabel,
-                                  icon: DesktopIcons.play,
-                                  variant: DesktopButtonVariant.primary,
-                                  large: true,
-                                  onPressed: widget.onPlay,
-                                ),
-                                if (progress > 0.02) ...[
-                                  DesktopButton(
-                                    label: l10n.desktopMoviesFromStart,
-                                    variant: DesktopButtonVariant.glass,
-                                    large: true,
-                                    onPressed: widget.onFromStart,
+                              if ((item.tagline ?? '').trim().isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  item.tagline!.trim(),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: DesktopType.quote(
+                                    Colors.white.withValues(alpha: 0.82),
+                                  ).copyWith(
+                                    fontSize: DesktopType.sizePanelTitle,
                                   ),
-                                ],
-                                DesktopButton.iconOnly(
-                                  icon:
-                                      widget.favorite
-                                          ? DesktopIcons.heartFilled
-                                          : DesktopIcons.heart,
-                                  variant: DesktopButtonVariant.glass,
-                                  large: true,
-                                  foregroundOverride:
-                                      widget.favorite
-                                          ? skin.liked
-                                          : DesktopSkin.of(context).onStage,
-                                  tooltip: l10n.videoFavorite,
-                                  onPressed:
-                                      widget.saving
-                                          ? null
-                                          : widget.onToggleFavorite,
-                                ),
-                                DesktopButton.iconOnly(
-                                  icon: DesktopIcons.check,
-                                  variant: DesktopButtonVariant.glass,
-                                  large: true,
-                                  active: widget.watched,
-                                  tooltip:
-                                      widget.watched
-                                          ? l10n.desktopMoviesMarkUnwatched
-                                          : l10n.desktopMoviesMarkWatched,
-                                  onPressed:
-                                      widget.engaging
-                                          ? null
-                                          : widget.onToggleWatched,
-                                ),
-                                DesktopButton.iconOnly(
-                                  icon:
-                                      widget.watchlisted
-                                          ? DesktopIcons.check
-                                          : DesktopIcons.plus,
-                                  variant: DesktopButtonVariant.glass,
-                                  large: true,
-                                  active: widget.watchlisted,
-                                  tooltip:
-                                      widget.watchlisted
-                                          ? l10n.desktopMoviesRemoveWatchlist
-                                          : l10n.desktopMoviesAddWatchlist,
-                                  onPressed:
-                                      widget.engaging
-                                          ? null
-                                          : widget.onToggleWatchlist,
                                 ),
                               ],
-                            ),
-                          ],
+                              const SizedBox(height: 6),
+                              Text(
+                                [
+                                  if (item.releaseDate != null)
+                                    '${item.releaseDate!.year}',
+                                  _formatRuntime(item.runtimeSeconds),
+                                  if (item.genres.isNotEmpty)
+                                    item.genres.take(2).join(' · '),
+                                ].where((part) => part.isNotEmpty).join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: DesktopType.body(
+                                  Colors.white.withValues(alpha: 0.8),
+                                ),
+                              ),
+                              if (progress > 0.02) ...[
+                                const SizedBox(height: 14),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 360,
+                                  ),
+                                  child: DesktopProgress(
+                                    fraction: progress,
+                                    large: true,
+                                    darkStage: true,
+                                    label:
+                                        '${(progress * 100).round()}% · ${l10n.videoHeroMinutesLeft(_remainingMinutes(item, progress))}',
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 18),
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  DesktopButton(
+                                    label: resumeLabel,
+                                    icon: DesktopIcons.play,
+                                    variant: DesktopButtonVariant.primary,
+                                    large: true,
+                                    onPressed: widget.onPlay,
+                                  ),
+                                  if (progress > 0.02) ...[
+                                    DesktopButton(
+                                      label: l10n.desktopMoviesFromStart,
+                                      variant: DesktopButtonVariant.glass,
+                                      large: true,
+                                      onPressed: widget.onFromStart,
+                                    ),
+                                  ],
+                                  DesktopButton.iconOnly(
+                                    icon:
+                                        widget.favorite
+                                            ? DesktopIcons.heartFilled
+                                            : DesktopIcons.heart,
+                                    variant: DesktopButtonVariant.glass,
+                                    large: true,
+                                    foregroundOverride:
+                                        widget.favorite
+                                            ? skin.liked
+                                            : DesktopSkin.of(context).onStage,
+                                    tooltip: l10n.videoFavorite,
+                                    onPressed:
+                                        widget.saving
+                                            ? null
+                                            : widget.onToggleFavorite,
+                                  ),
+                                  DesktopButton.iconOnly(
+                                    icon: DesktopIcons.check,
+                                    variant: DesktopButtonVariant.glass,
+                                    large: true,
+                                    active: widget.watched,
+                                    tooltip:
+                                        widget.watched
+                                            ? l10n.desktopMoviesMarkUnwatched
+                                            : l10n.desktopMoviesMarkWatched,
+                                    onPressed:
+                                        widget.engaging
+                                            ? null
+                                            : widget.onToggleWatched,
+                                  ),
+                                  DesktopButton.iconOnly(
+                                    icon:
+                                        widget.watchlisted
+                                            ? DesktopIcons.check
+                                            : DesktopIcons.plus,
+                                    variant: DesktopButtonVariant.glass,
+                                    large: true,
+                                    active: widget.watchlisted,
+                                    tooltip:
+                                        widget.watchlisted
+                                            ? l10n.desktopMoviesRemoveWatchlist
+                                            : l10n.desktopMoviesAddWatchlist,
+                                    onPressed:
+                                        widget.engaging
+                                            ? null
+                                            : widget.onToggleWatchlist,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

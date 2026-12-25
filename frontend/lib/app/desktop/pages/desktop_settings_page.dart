@@ -254,6 +254,7 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
                                     label: labels[section] ?? '',
                                     icon: icons[section]!,
                                     active: _section == section,
+                                    compactPill: true,
                                     liveDot:
                                         section ==
                                             DesktopSettingsSection.backdrop &&

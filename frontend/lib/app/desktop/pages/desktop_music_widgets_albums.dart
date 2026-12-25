@@ -163,6 +163,8 @@ class _AlbumCard extends ConsumerWidget {
                                     kind: DesktopCoverKind.music,
                                     fallbackIcon: DesktopIcons.music,
                                     cacheKey: 'desktop-album-${album.id}',
+                                    cacheWidth: 420,
+                                    cacheHeight: 420,
                                     iconSize: 28,
                                   ),
                                 ),

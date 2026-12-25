@@ -700,15 +700,22 @@ public class PhotoAdminService {
                 }
                 afterId = batch.get(batch.size() - 1);
             }
-            taskRecordService.updateProgress(taskId, 100);
-            taskRecordService.markCompleted(taskId, Map.of("regenerated", regenerated));
+            final int finalRegenerated = regenerated;
+            TransactionTemplate completionTx = transactionTemplate != null
+                    ? transactionTemplate
+                    : new TransactionTemplate(transactionManager);
+            // syncEventService.invalidate 要求 Propagation.MANDATORY，必须在事务内与任务终态一并提交。
+            completionTx.executeWithoutResult(status -> {
+                taskRecordService.updateProgress(taskId, 100);
+                taskRecordService.markCompleted(taskId, Map.of("regenerated", finalRegenerated));
+                syncEventService.invalidate(
+                        ownerUserId,
+                        SyncScope.PHOTOS,
+                        "PHOTO_LIBRARY",
+                        Map.of("source", "THUMBNAIL_REGENERATE", "regenerated", finalRegenerated)
+                );
+            });
             invalidateDashboardCache(ownerUserId);
-            syncEventService.invalidate(
-                    ownerUserId,
-                    SyncScope.PHOTOS,
-                    "PHOTO_LIBRARY",
-                    Map.of("source", "THUMBNAIL_REGENERATE", "regenerated", regenerated)
-            );
             log.info("缩略图重新生成完成: ownerUserId={}, total={}, regenerated={}", ownerUserId, total, regenerated);
         } catch (RuntimeException ex) {
             taskRecordService.markFailed(taskId, ex.getMessage(), ThrowableDescriber.describe(ex));

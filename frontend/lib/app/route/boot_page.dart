@@ -22,8 +22,19 @@ class _BootPageState extends State<BootPage>
   @override
   void initState() {
     super.initState();
-    _pulse = AnimationController(vsync: this, duration: MotionToken.stagger)
-      ..repeat(reverse: true);
+    _pulse = AnimationController(vsync: this, duration: MotionToken.stagger);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse
+        ..stop()
+        ..value = 1.0;
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
   }
 
   @override

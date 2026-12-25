@@ -251,18 +251,18 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
         ),
     ];
 
-    // 桌面端由 OmniNestScrollBehavior 统一挂载单一 Scrollbar，
-    // 不再外包第二层 Scrollbar，避免双滚动条在同一 ScrollController 上争抢点击/拖拽手势。
-    return SingleChildScrollView(
-      key: const PageStorageKey<String>('desktop-home-scroll'),
+    // 桌面端由 OmniNestScrollBehavior 统一挂载单一 Scrollbar，并切为 DesktopSliverPage
+    // 按分区 Sliver 懒加载，降低冷启动构建与滚动重排开销。
+    return DesktopSliverPage(
+      scrollStorageKey: const PageStorageKey<String>('desktop-home-scroll'),
       controller: _scroll,
-      child: DesktopPage(
-        topPadding:
-            compact
-                ? DesktopMetrics.pageTopPaddingCompact
-                : DesktopMetrics.pageTopPadding,
-        children: [
-          DesktopSkeletonSwitcher(
+      topPadding:
+          compact
+              ? DesktopMetrics.pageTopPaddingCompact
+              : DesktopMetrics.pageTopPadding,
+      slivers: [
+        SliverToBoxAdapter(
+          child: DesktopSkeletonSwitcher(
             regionId: 'home-trunk',
             hasData: !trunkLoading,
             loading: trunkLoading,
@@ -346,8 +346,10 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
               ],
             ),
           ),
-          const DesktopNewMoviesSection(),
-          _TwoColumns(
+        ),
+        const SliverToBoxAdapter(child: DesktopNewMoviesSection()),
+        SliverToBoxAdapter(
+          child: _TwoColumns(
             left: DesktopSection(
               quiet: true,
               eyebrow: l10n.desktopHomeQuietMadeForMoment,
@@ -365,8 +367,10 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
               child: const DesktopReadingCard(),
             ),
           ),
-          const DesktopHomeAlbumsSection(),
-          DesktopSection(
+        ),
+        const SliverToBoxAdapter(child: DesktopHomeAlbumsSection()),
+        SliverToBoxAdapter(
+          child: DesktopSection(
             quiet: true,
             eyebrow: l10n.desktopFreshArrivals,
             title: l10n.desktopRecentPhotos,
@@ -374,7 +378,9 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
             onAction: () => context.go(DesktopRoutes.photos),
             child: const DesktopPhotoStrip(),
           ),
-          _TwoColumns(
+        ),
+        SliverToBoxAdapter(
+          child: _TwoColumns(
             equal: true,
             left: DesktopSection(
               quiet: true,
@@ -394,8 +400,8 @@ class _DesktopHomePageState extends ConsumerState<DesktopHomePage> {
               child: const DesktopActivityTimeline(),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

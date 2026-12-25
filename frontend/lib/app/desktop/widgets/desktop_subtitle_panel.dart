@@ -10,6 +10,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/video/domain/movie_models.dart';
 
 /// 电影与剧集/番剧详情页共享字幕面板（限宽 760）。
@@ -42,7 +43,7 @@ class DesktopSubtitlePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
 
     return Align(
       alignment: Alignment.topLeft,
@@ -58,7 +59,9 @@ class DesktopSubtitlePanel extends StatelessWidget {
                       leading ??
                       Text(
                         l10n.desktopSubtitleCount(tracks.length),
-                        style: DesktopType.dense(skin.text2),
+                        style: DesktopType.dense(
+                          tone.text2,
+                        ).copyWith(shadows: tone.textShadows),
                       ),
                 ),
                 const SizedBox(width: 12),
@@ -145,99 +148,105 @@ class _DesktopSubtitleRow extends StatelessWidget {
             ? l10n.videoRedesignSubtitleEmbedded
             : l10n.videoRedesignSubtitleExternal;
 
-    return DesktopHover(
-      cursor: SystemMouseCursors.basic,
-      builder:
-          (context, hovered) => AnimatedContainer(
-            duration: DesktopMotion.of(
-              context,
-              const Duration(milliseconds: 140),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            decoration: BoxDecoration(
-              color: hovered ? skin.raise : skin.panel,
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: hovered ? skin.line2 : skin.line),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color:
-                        track.embedded
-                            ? skin.raise2
-                            : skin.accent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    DesktopIcons.captions,
-                    size: 16,
-                    color: track.embedded ? skin.text2 : skin.accent,
-                  ),
+    return DesktopSurfaceContext(
+      onCardSurface: true,
+      child: DesktopHover(
+        cursor: SystemMouseCursors.basic,
+        builder:
+            (context, hovered) => AnimatedContainer(
+              duration: DesktopMotion.of(
+                context,
+                const Duration(milliseconds: 140),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: Color.alphaBlend(
+                  hovered ? skin.raise2 : Colors.transparent,
+                  skin.panel,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        track.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DesktopType.rowTitle(skin.text),
-                      ),
-                      const SizedBox(height: 5),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          _SubtitleBadge(
-                            label: languageLabel,
-                            background: skin.raise2,
-                            foreground: skin.text2,
-                          ),
-                          _SubtitleBadge(
-                            label: formatLabel,
-                            background: skin.raise2,
-                            foreground: skin.text2,
-                            mono: true,
-                          ),
-                          _SubtitleBadge(
-                            label: sourceLabel,
-                            background:
-                                track.embedded
-                                    ? skin.raise2
-                                    : skin.accent.withValues(alpha: 0.14),
-                            foreground:
-                                track.embedded ? skin.text3 : skin.accent,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                if (!track.embedded) ...[
-                  const SizedBox(width: 10),
-                  if (deleting)
-                    const SizedBox.square(
-                      dimension: 28,
-                      child: Padding(
-                        padding: EdgeInsets.all(6),
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    )
-                  else
-                    DesktopIconButton(
-                      icon: DesktopIcons.trash,
-                      tooltip: l10n.videoDeleteSubtitleTooltip,
-                      onPressed: anyDeleting ? null : onDelete,
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: hovered ? skin.line2 : skin.line),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color:
+                          track.embedded
+                              ? skin.raise2
+                              : skin.accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
                     ),
+                    child: Icon(
+                      DesktopIcons.captions,
+                      size: 16,
+                      color: track.embedded ? skin.text2 : skin.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          track.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.rowTitle(skin.text),
+                        ),
+                        const SizedBox(height: 5),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            _SubtitleBadge(
+                              label: languageLabel,
+                              background: skin.raise2,
+                              foreground: skin.text2,
+                            ),
+                            _SubtitleBadge(
+                              label: formatLabel,
+                              background: skin.raise2,
+                              foreground: skin.text2,
+                              mono: true,
+                            ),
+                            _SubtitleBadge(
+                              label: sourceLabel,
+                              background:
+                                  track.embedded
+                                      ? skin.raise2
+                                      : skin.accent.withValues(alpha: 0.14),
+                              foreground:
+                                  track.embedded ? skin.text3 : skin.accent,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!track.embedded) ...[
+                    const SizedBox(width: 10),
+                    if (deleting)
+                      const SizedBox.square(
+                        dimension: 28,
+                        child: Padding(
+                          padding: EdgeInsets.all(6),
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    else
+                      DesktopIconButton(
+                        icon: DesktopIcons.trash,
+                        tooltip: l10n.videoDeleteSubtitleTooltip,
+                        onPressed: anyDeleting ? null : onDelete,
+                      ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
+      ),
     );
   }
 }

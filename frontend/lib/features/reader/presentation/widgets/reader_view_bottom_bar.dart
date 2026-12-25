@@ -5,6 +5,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/core/widgets/app_slider.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_control_layout.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 
 /// 阅读器底部导航、进度和工具控制栏。
@@ -411,6 +412,11 @@ class _ReaderProgressSliderState extends State<_ReaderProgressSlider> {
 
   @override
   Widget build(BuildContext context) {
+    final darkDesk = widget.settings.isDark || widget.settings.usesBookDesk;
+    final activeAccent =
+        darkDesk
+            ? ReaderReadingPalette.dark.accent
+            : widget.settings.accentColor;
     return SizedBox(
       height: 24,
       child: SliderTheme(
@@ -418,13 +424,13 @@ class _ReaderProgressSliderState extends State<_ReaderProgressSlider> {
           trackHeight: 3,
           thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
           overlayShape: const RoundSliderOverlayShape(overlayRadius: 11),
-          activeTrackColor: widget.settings.accentColor,
+          activeTrackColor: activeAccent,
           inactiveTrackColor:
-              widget.settings.isDark
+              darkDesk
                   ? Colors.white.withValues(alpha: 0.20)
                   : widget.settings.onSurfaceColor.withValues(alpha: 0.24),
-          thumbColor: widget.settings.accentColor,
-          overlayColor: widget.settings.accentColor.withValues(alpha: 0.16),
+          thumbColor: activeAccent,
+          overlayColor: activeAccent.withValues(alpha: 0.16),
           activeTickMarkColor: Colors.transparent,
           inactiveTickMarkColor: Colors.transparent,
         ),
@@ -634,6 +640,10 @@ class _ReaderSampleBottomBar extends StatelessWidget {
                             settings: settings,
                             progress: bar.progress,
                             trackColor: trackBg,
+                            fillColor:
+                                deskMode
+                                    ? ReaderReadingPalette.dark.accent
+                                    : null,
                           ),
                           // `.mr-sub`：书名，10px、60% 不透明、紧贴进度轨。
                           if (bar.bookTitle != null &&
@@ -674,11 +684,13 @@ class _ReaderSampleProgressTrack extends StatelessWidget {
     required this.settings,
     required this.progress,
     this.trackColor,
+    this.fillColor,
   });
 
   final ReaderViewSettings settings;
   final double progress;
   final Color? trackColor;
+  final Color? fillColor;
 
   @override
   Widget build(BuildContext context) {
@@ -696,7 +708,7 @@ class _ReaderSampleProgressTrack extends StatelessWidget {
               child: Container(
                 width: constraints.maxWidth * progress.clamp(0.0, 1.0),
                 decoration: BoxDecoration(
-                  color: settings.accentColor,
+                  color: fillColor ?? settings.accentColor,
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),

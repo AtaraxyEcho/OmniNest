@@ -46,48 +46,97 @@ class _HomeToolShortcutRow extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: env.surfaceTint,
+                  color:
+                      BackdropVisualScope.of(
+                            context,
+                          ).isLightGlassOverDarkWallpaper(
+                            env,
+                            solidSurface: LowPerfScope.isSolidSurface(context),
+                          )
+                          ? MobileEnvPalette.dark.line15
+                          : env.surfaceTint,
                   borderRadius: BorderRadius.circular(13),
                 ),
                 alignment: Alignment.center,
-                child: OmniIcon(icon: icon, size: 18, color: env.accentInk),
+                child: OmniIcon(
+                  icon: icon,
+                  size: 18,
+                  color:
+                      BackdropVisualScope.of(
+                            context,
+                          ).isLightGlassOverDarkWallpaper(
+                            env,
+                            solidSurface: LowPerfScope.isSolidSurface(context),
+                          )
+                          ? MobileEnvPalette.dark.accent
+                          : env.accentInk,
+                ),
               )
             else
-              OmniIcon(icon: icon, size: 18, color: env.accentInk),
+              OmniIcon(
+                icon: icon,
+                size: 18,
+                color:
+                    BackdropVisualScope.of(
+                          context,
+                        ).isLightGlassOverDarkWallpaper(
+                          env,
+                          solidSurface: LowPerfScope.isSolidSurface(context),
+                        )
+                        ? MobileEnvPalette.dark.accent
+                        : env.accentInk,
+              ),
             const SizedBox(width: 11),
             Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11, // ignore: font_size_whitelist
-                      fontWeight: FontWeight.w700,
-                      color: context.env.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    detail,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: AppTypography.labelMicro,
-                      color: context.env.inkMuted,
-                    ),
-                  ),
-                ],
+              child: Builder(
+                builder: (context) {
+                  final solidSurface = LowPerfScope.isSolidSurface(context);
+                  final backdropVisual = BackdropVisualScope.of(context);
+                  final titleInk = backdropVisual.l1CardInk(
+                    env,
+                    solidSurface: solidSurface,
+                  );
+                  final detailInk = backdropVisual.l1CardMutedInk(
+                    env,
+                    solidSurface: solidSurface,
+                  );
+                  return Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppTypography.bodyMedium,
+                          fontWeight: FontWeight.w600,
+                          color: titleInk,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppTypography.labelMicro,
+                          color: detailInk,
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
             const SizedBox(width: 11),
             OmniIcon(
               icon: OmniIcons.chevron,
               size: 16,
-              color: context.env.ink40,
+              color: BackdropVisualScope.of(context).l1CardMutedInk(
+                env,
+                solidSurface: LowPerfScope.isSolidSurface(context),
+              ),
             ),
           ],
         ),
@@ -115,6 +164,19 @@ class _InlineGoUpBar extends StatelessWidget {
       solidSurface: solidSurface,
     );
     final panelBorder = backdropVisual.workspaceSurfaceBorder(
+      env,
+      solidSurface: solidSurface,
+    );
+    final crystal = backdropVisual.isLightGlassOverDarkWallpaper(
+      env,
+      solidSurface: solidSurface,
+    );
+    final rootInk = crystal ? MobileEnvPalette.dark.accent : env.accentInk;
+    final crumbActiveInk = backdropVisual.l1CardInk(
+      env,
+      solidSurface: solidSurface,
+    );
+    final crumbMutedInk = backdropVisual.l1CardMutedInk(
       env,
       solidSurface: solidSurface,
     );
@@ -158,7 +220,7 @@ class _InlineGoUpBar extends StatelessWidget {
                         OmniIcon(
                           icon: OmniIcons.folder,
                           size: 14,
-                          color: env.accentInk,
+                          color: rootInk,
                         ),
                         const SizedBox(width: 5),
                         Text(
@@ -166,7 +228,7 @@ class _InlineGoUpBar extends StatelessWidget {
                           style: TextStyle(
                             fontSize: AppTypography.labelSmall,
                             fontWeight: FontWeight.w600,
-                            color: env.accentInk,
+                            color: rootInk,
                           ),
                         ),
                       ],
@@ -177,7 +239,7 @@ class _InlineGoUpBar extends StatelessWidget {
                   OmniIcon(
                     icon: OmniIcons.chevron,
                     size: 12,
-                    color: env.inkFaint,
+                    color: crumbMutedInk,
                   ),
                   InkWell(
                     onTap:
@@ -199,7 +261,9 @@ class _InlineGoUpBar extends StatelessWidget {
                                   ? FontWeight.w700
                                   : FontWeight.w500,
                           color:
-                              i == crumbs.length - 1 ? env.ink : env.inkMuted,
+                              i == crumbs.length - 1
+                                  ? crumbActiveInk
+                                  : crumbMutedInk,
                         ),
                       ),
                     ),

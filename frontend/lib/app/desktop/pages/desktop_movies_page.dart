@@ -671,10 +671,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                               }
                             }
                             : null,
-                    child:
-                        _tab == DesktopMoviesTab.continueWatching
-                            ? _WideGrid(items: continueWatching)
-                            : const SizedBox.shrink(),
+                    child: const SizedBox.shrink(),
                   )
                 else
                   Padding(
@@ -704,6 +701,10 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
             ],
           ),
         ),
+        if (!initialLoading &&
+            _tab == DesktopMoviesTab.continueWatching &&
+            continueWatching.isNotEmpty)
+          _WideSliverGrid(items: continueWatching),
         if (!initialLoading && _tab == DesktopMoviesTab.movies)
           _PosterSliverGrid(items: _sorted(movies)),
         if (!initialLoading &&

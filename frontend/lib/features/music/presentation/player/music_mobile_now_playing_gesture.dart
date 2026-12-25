@@ -142,26 +142,35 @@ class MusicMobileNowPlayingPullDetector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // allowDrag 为 false 时不注册垂直拖拽回调，避免空转 VerticalDragGestureRecognizer
+    // 在手势竞技场抢夺斜向 PageView 翻页手势。
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onVerticalDragStart:
-          (_) => pullController.handleDragStart(
-            context: context,
-            allowDrag: allowDrag,
-          ),
+          allowDrag
+              ? (_) => pullController.handleDragStart(
+                context: context,
+                allowDrag: allowDrag,
+              )
+              : null,
       onVerticalDragUpdate:
-          (details) => pullController.handleDragUpdate(
-            context: context,
-            details: details,
-            allowDrag: allowDrag,
-          ),
+          allowDrag
+              ? (details) => pullController.handleDragUpdate(
+                context: context,
+                details: details,
+                allowDrag: allowDrag,
+              )
+              : null,
       onVerticalDragEnd:
-          (details) => pullController.handleDragEnd(
-            context: context,
-            details: details,
-            allowDrag: allowDrag,
-          ),
-      onVerticalDragCancel: () => pullController.handleDragCancel(context),
+          allowDrag
+              ? (details) => pullController.handleDragEnd(
+                context: context,
+                details: details,
+                allowDrag: allowDrag,
+              )
+              : null,
+      onVerticalDragCancel:
+          allowDrag ? () => pullController.handleDragCancel(context) : null,
       child: child,
     );
   }

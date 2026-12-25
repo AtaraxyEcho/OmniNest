@@ -4,10 +4,16 @@ part of 'desktop_photos_page.dart';
 extension _PhotoAlbumPickerActions on _DesktopPhotosPageState {
   Future<void> _addSelectedToAlbum(void Function(VoidCallback) setState) async {
     final l10n = AppLocalizations.of(context);
-    final albums =
-        ref.read(photoAlbumsProvider).asData?.value ?? const <PhotoAlbum>[];
     final photoIds = _selection.toList(growable: false);
     if (photoIds.isEmpty) return;
+
+    // 首次从图库/收藏批量加入相册时 photoAlbumsProvider 可能尚未激活，先拉取一次避免列表为空。
+    final albums =
+        ref.read(photoAlbumsProvider).asData?.value ??
+        await ref
+            .read(photoAlbumsProvider.future)
+            .catchError((_) => const <PhotoAlbum>[]);
+    if (!mounted) return;
 
     // 样例点 Album 后先收起选中栏；取消抽屉也保持清空状态。
     setState(_selection.clear);

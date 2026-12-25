@@ -55,9 +55,14 @@ public class FileFavoriteService {
         if (favoriteNodeIds.isEmpty()) {
             return new PageImpl<>(List.of(), pageable, favoriteNodeIds.getTotalElements());
         }
+        boolean sharedVisible = sharedSpaceService.canBrowse(ownerUserId);
         Map<UUID, FileNode> nodesById = fileNodeRepository.findAllById(favoriteNodeIds.getContent())
                 .stream()
                 .filter(node -> !node.isDeleted())
+                // 共享文件移回个人空间或用户失去共享浏览权后，不得继续通过收藏列表泄露他人私有元数据。
+                .filter(node -> node.getSpaceType() == SpaceType.SHARED
+                        ? sharedVisible
+                        : ownerUserId.equals(node.getOwnerUserId()))
                 .collect(Collectors.toMap(FileNode::getId, node -> node, (left, right) -> left, LinkedHashMap::new));
         List<FileNode> nodes = favoriteNodeIds.getContent()
                 .stream()

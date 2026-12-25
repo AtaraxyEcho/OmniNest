@@ -187,14 +187,22 @@ class _FileRowState extends State<_FileRow> {
               actions.onToggleSelection!(file.id);
             }
             : null;
-    // 移动壳层：原型行皮肤（彩色类型图标 + 发丝线 + lime 选中），交互
-    // 语义与工位行完全一致（单击检视/双击打开/长按多选）。
+    // 移动壳层：原型行皮肤（彩色类型图标 + 发丝线 + lime 选中），
+    // 多选态单击切换勾选；常态下回收站项进入检视/操作，其余直接打开或预览。
     if (MobileShellScope.isHosted(context)) {
-      // 移动语义：单击直接打开/预览，长按进入多选，检视经行尾 more。
+      final VoidCallback? hostedTap =
+          selectionToggleable
+              ? () => actions.onToggleSelection!(file.id)
+              : widget.showingRecycleBin
+              ? (widget.enabled && actions.onInspect != null
+                  ? () => actions.onInspect!(file.id)
+                  : null)
+              : activate;
       return FileEnvRow(
         file: file,
         selected: widget.selected,
-        onTap: activate,
+        favorite: widget.favoriteIds.contains(file.id),
+        onTap: hostedTap,
         onLongPress: longPress,
         onMore:
             widget.enabled && actions.onInspect != null

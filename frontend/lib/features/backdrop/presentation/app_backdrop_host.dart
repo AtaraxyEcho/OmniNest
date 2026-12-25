@@ -106,11 +106,17 @@ class AppBackdropHost extends ConsumerWidget {
         mobileShell
             ? AppEnvironmentPresentation.of(policy.environmentMode)
             : null;
-    final tone =
+    final rawTone =
         enabled && mobileShell
             ? (ref.watch(appBackdropToneProvider).asData?.value ??
                 BackdropVisualTone.darkDefault)
             : BackdropVisualTone.darkDefault;
+    // 浅色非沉浸档（媒体库/阅读/文件）铺上纸色柔化洗层后实际画布为浅纸面，
+    // 统一上报 lightDefault，避免前景文字仍按原暗图翻成白字而撞白底。
+    final tone =
+        lightPolarity && policy.environmentMode != AppEnvironmentMode.immersive
+            ? BackdropVisualTone.lightDefault
+            : rawTone;
     final surfaceOpacity =
         enabled ? (presentation?.opacityFor(light: lightPolarity) ?? 1.0) : 0.0;
     final transitionDuration = MotionToken.reduced(
@@ -283,9 +289,9 @@ class _EnvironmentModeScrim extends StatelessWidget {
   Widget build(BuildContext context) {
     final env = palette;
     if (env != null && env.brightness == Brightness.light) {
-      // 浅色 + 亮顶壁纸（雪景/晴空/云雾山林）：仅叠极轻纸白边缘过渡（8%->4%->16%），不压白雾；
-      // 浅色 + 暗顶壁纸（Reze/夜景/默认暗图）：走极轻暗边缘护底（18%->6%->22%），壁纸完整清透。
-      if (!tone.isTopDark) {
+      // 浅色沉浸档（首页）随壁纸明暗自适应：暗壁纸叠轻暗护底保白字可读，亮壁纸叠轻纸洗层；
+      // 媒体/阅读/文件三档统一叠加逐级增强的 `#F4F5F1` 纸色洗层，兑现浅色安静工作面。
+      if (mode != AppEnvironmentMode.immersive || !tone.isTopDark) {
         return IgnorePointer(child: _LightEnvironmentWash(mode: mode));
       }
       final darkEdge = MobileEnvPalette.dark.stage;
@@ -296,9 +302,9 @@ class _EnvironmentModeScrim extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: <Color>[
-                darkEdge.withValues(alpha: 0.18),
-                darkEdge.withValues(alpha: 0.06),
                 darkEdge.withValues(alpha: 0.22),
+                darkEdge.withValues(alpha: 0.10),
+                darkEdge.withValues(alpha: 0.36),
               ],
               stops: const <double>[0.0, 0.45, 1.0],
             ),
@@ -306,12 +312,15 @@ class _EnvironmentModeScrim extends StatelessWidget {
         ),
       );
     }
-    // 深色模式：常规/暗壁纸仅留极轻边缘护底（14%->6%->22%）；
-    // 遇到纯白/雪景等高亮壁纸时温和补强压暗（34%->22%->38%），防止白字在亮图上丢失对比度。
+    // 深色模式按四档环境强度（对齐 `index.css:29-38`）压暗；高光壁纸在沉浸档适度补强。
     final shade = env?.stage ?? Colors.black;
-    final topAlpha = tone.isOverallBright ? 0.34 : 0.14;
-    final midAlpha = tone.isOverallBright ? 0.22 : 0.06;
-    final bottomAlpha = tone.isOverallBright ? 0.38 : 0.22;
+    final (topAlpha, midAlpha, bottomAlpha) = switch (mode) {
+      AppEnvironmentMode.immersive =>
+        tone.isOverallBright ? (0.34, 0.36, 0.88) : (0.08, 0.32, 0.88),
+      AppEnvironmentMode.ambient => (0.28, 0.56, 0.89),
+      AppEnvironmentMode.focus => (0.74, 0.78, 0.84),
+      AppEnvironmentMode.utility => (0.86, 0.91, 0.94),
+    };
     final scrim = DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -330,7 +339,7 @@ class _EnvironmentModeScrim extends StatelessWidget {
   }
 }
 
-/// 浅态极轻边缘护底：四空间统一保持壁纸完整清晰，仅在顶/底缘叠极淡纸色过渡。
+/// 浅态纸色洗层：按环境模式逐级柔化壁纸并过渡至 `#F4F5F1` 纸面画布。
 class _LightEnvironmentWash extends StatelessWidget {
   const _LightEnvironmentWash({required this.mode});
 
@@ -338,17 +347,24 @@ class _LightEnvironmentWash extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const DecoratedBox(
+    const paper = BackdropStageColors.lightPaperWash;
+    final (top, mid, bottom) = switch (mode) {
+      AppEnvironmentMode.immersive => (0.25, 0.45, 0.70),
+      AppEnvironmentMode.ambient => (0.58, 0.68, 0.80),
+      AppEnvironmentMode.focus => (0.76, 0.82, 0.88),
+      AppEnvironmentMode.utility => (0.86, 0.91, 0.95),
+    };
+    return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: <Color>[
-            BackdropStageColors.lightImmersiveStart,
-            BackdropStageColors.lightImmersiveMid,
-            BackdropStageColors.lightImmersiveEnd,
+            paper.withValues(alpha: top),
+            paper.withValues(alpha: mid),
+            paper.withValues(alpha: bottom),
           ],
-          stops: <double>[0.0, 0.45, 1.0],
+          stops: const <double>[0.0, 0.45, 1.0],
         ),
       ),
     );

@@ -605,16 +605,15 @@ class _SeriesIssueBanner extends ConsumerWidget {
             ? ref.watch(movieSeriesEpisodesProvider(series.id)).asData?.value ??
                 const <MovieVideoItem>[]
             : const <MovieVideoItem>[];
-    var allSubtitleListsLoaded = scraped && episodes.isNotEmpty;
-    var hasSubtitle = false;
-    for (final episode in episodes) {
-      final tracks = ref.watch(movieSubtitlesProvider(episode.id));
-      if (tracks.asData == null) {
-        allSubtitleListsLoaded = false;
-      } else if (tracks.asData!.value.isNotEmpty) {
-        hasSubtitle = true;
-      }
-    }
+    // 仅检查首集字幕状态避免 50-128 集长番进详情页瞬间并发 N 次字幕接口请求。
+    final sampleEpisode = episodes.isNotEmpty ? episodes.first : null;
+    final sampleTracks =
+        sampleEpisode == null
+            ? null
+            : ref.watch(movieSubtitlesProvider(sampleEpisode.id));
+    final allSubtitleListsLoaded =
+        scraped && sampleTracks != null && sampleTracks.asData != null;
+    final hasSubtitle = sampleTracks?.asData?.value.isNotEmpty == true;
 
     final String title;
     final String hint;

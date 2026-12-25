@@ -1,7 +1,9 @@
 part of 'desktop_dock.dart';
 
 class _QueueBody extends ConsumerStatefulWidget {
-  const _QueueBody();
+  const _QueueBody({required this.chrome});
+
+  final DesktopChromeGlassStyle chrome;
 
   @override
   ConsumerState<_QueueBody> createState() => _QueueBodyState();
@@ -34,8 +36,12 @@ class _QueueBodyState extends ConsumerState<_QueueBody> {
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
+    final chrome = widget.chrome;
     final l10n = AppLocalizations.of(context);
+    final dockShadows =
+        chrome.useGlass && chrome.lightInkOnDarkBackdrop
+            ? DesktopCanvasTextTone.of(context).textShadows
+            : null;
     final center = ref.watch(musicCenterControllerProvider).asData?.value;
     final queue = center?.playbackItems ?? const <MusicPlayableItem>[];
     final activeIndex = center?.playbackIndex ?? -1;
@@ -57,30 +63,39 @@ class _QueueBodyState extends ConsumerState<_QueueBody> {
       children: [
         Row(
           children: [
-            Expanded(child: DesktopEyebrow(l10n.desktopDockNowPlaying)),
-            DesktopLink(
-              label: l10n.desktopDockClear,
-              trailing: false,
-              onPressed: () async {
-                final confirmed = await showDesktopConfirm(
-                  context,
-                  title: l10n.musicQueueClear,
-                  message: l10n.desktopDockQueueClearConfirm,
-                  confirmLabel: l10n.desktopDockClear,
-                  cancelLabel: l10n.desktopCancel,
-                  destructive: true,
-                );
-                if (!confirmed || !context.mounted) {
-                  return;
-                }
-                controller.clearQueue();
-                showDesktopToast(
-                  context,
-                  l10n.desktopToastQueueCleared,
-                  icon: DesktopIcons.check,
-                );
-              },
+            Expanded(
+              child: DesktopEyebrow(
+                l10n.desktopDockNowPlaying,
+                color: chrome.text3,
+                shadows: dockShadows,
+              ),
             ),
+            if (queue.length > 1)
+              DesktopLink(
+                label: l10n.desktopDockClear,
+                color: chrome.accent,
+                shadows: dockShadows,
+                trailing: false,
+                onPressed: () async {
+                  final confirmed = await showDesktopConfirm(
+                    context,
+                    title: l10n.musicQueueClear,
+                    message: l10n.desktopDockQueueClearConfirm,
+                    confirmLabel: l10n.desktopDockClear,
+                    cancelLabel: l10n.desktopCancel,
+                    destructive: true,
+                  );
+                  if (!confirmed || !context.mounted) {
+                    return;
+                  }
+                  controller.clearQueue();
+                  showDesktopToast(
+                    context,
+                    l10n.desktopToastQueueCleared,
+                    icon: DesktopIcons.check,
+                  );
+                },
+              ),
           ],
         ),
         const SizedBox(height: 8),
@@ -108,7 +123,7 @@ class _QueueBodyState extends ConsumerState<_QueueBody> {
               final track = item.track;
               final isCurrent = index == activeIndex;
               final leaving = _leavingKeys.contains(item.ref.playableKey);
-              return ReorderableDragStartListener(
+              return ReorderableDelayedDragStartListener(
                 key: ValueKey('desktop-queue-$index-${item.ref.playableKey}'),
                 index: index,
                 child: IgnorePointer(
@@ -146,10 +161,12 @@ class _QueueBodyState extends ConsumerState<_QueueBody> {
                                 decoration: BoxDecoration(
                                   color:
                                       isCurrent
-                                          ? skin.accentWash(0.12)
+                                          ? chrome.accent.withValues(
+                                            alpha: 0.14,
+                                          )
                                           : hovered
-                                          ? skin.raise
-                                          : skin.raise.withValues(alpha: 0),
+                                          ? chrome.raise
+                                          : chrome.raise.withValues(alpha: 0),
                                   borderRadius: BorderRadius.circular(
                                     DesktopMetrics.radiusButton,
                                   ),
@@ -161,8 +178,10 @@ class _QueueBodyState extends ConsumerState<_QueueBody> {
                                       size: 14,
                                       color:
                                           hovered
-                                              ? skin.text3
-                                              : skin.text3.withValues(alpha: 0),
+                                              ? chrome.text3
+                                              : chrome.text3.withValues(
+                                                alpha: 0,
+                                              ),
                                     ),
                                     const SizedBox(width: 10),
                                     SizedBox(
@@ -192,28 +211,30 @@ class _QueueBodyState extends ConsumerState<_QueueBody> {
                                             overflow: TextOverflow.ellipsis,
                                             style: DesktopType.denseStrong(
                                               isCurrent
-                                                  ? skin.accent
-                                                  : skin.text,
-                                            ),
+                                                  ? chrome.accent
+                                                  : chrome.text,
+                                            ).copyWith(shadows: dockShadows),
                                           ),
                                           Text(
                                             track.artistName,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: DesktopType.caption(
-                                              skin.text3,
-                                            ),
+                                              chrome.text3,
+                                            ).copyWith(shadows: dockShadows),
                                           ),
                                         ],
                                       ),
                                     ),
                                     if (isCurrent)
                                       isPlaying
-                                          ? DesktopEqualizer(color: skin.accent)
+                                          ? DesktopEqualizer(
+                                            color: chrome.accent,
+                                          )
                                           : Icon(
                                             DesktopIcons.play,
                                             size: 13,
-                                            color: skin.accent,
+                                            color: chrome.accent,
                                           )
                                     else
                                       AnimatedOpacity(
@@ -225,6 +246,7 @@ class _QueueBodyState extends ConsumerState<_QueueBody> {
                                         alwaysIncludeSemantics: true,
                                         child: DesktopIconButton(
                                           icon: DesktopIcons.close,
+                                          color: chrome.text3,
                                           size:
                                               DesktopMetrics
                                                   .iconButtonSmallSize,
@@ -252,17 +274,23 @@ class _QueueBodyState extends ConsumerState<_QueueBody> {
         Center(
           child: Text(
             l10n.desktopQueueHint,
-            style: DesktopType.caption(skin.text3),
+            style: DesktopType.caption(
+              chrome.text3,
+            ).copyWith(shadows: dockShadows),
           ),
         ),
         const SizedBox(height: 6),
         Padding(
-          padding: const EdgeInsets.only(
-            bottom: DesktopMetrics.playerBarClearance,
+          padding: EdgeInsets.only(
+            bottom: DesktopMetrics.playerBarClearanceFor(
+              MediaQuery.sizeOf(context).width,
+            ),
           ),
           child: Center(
             child: DesktopLink(
               label: l10n.desktopOpenNowPlaying,
+              color: chrome.accent,
+              shadows: dockShadows,
               onPressed: () => desktopPush(context, DesktopRoutes.nowPlaying),
             ),
           ),

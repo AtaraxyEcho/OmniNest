@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
@@ -103,12 +104,8 @@ class _AdminDashboardPageState extends ConsumerState<AdminDashboardPage> {
         section: _section,
         onSectionChanged: _onSectionChanged,
         child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              AppLocalizations.of(context).adminSectionForbidden,
-              textAlign: TextAlign.center,
-            ),
+          child: DesktopEmpty(
+            message: AppLocalizations.of(context).adminSectionForbidden,
           ),
         ),
       );

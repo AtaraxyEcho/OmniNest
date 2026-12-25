@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -33,9 +34,9 @@ BackdropVisualTone sampleRgbaLuminance(Uint8List rgba, int width, int height) {
       if (a <= 0.01) {
         continue;
       }
-      final r = rgba[index] / 255.0;
-      final g = rgba[index + 1] / 255.0;
-      final b = rgba[index + 2] / 255.0;
+      final r = _linearizeSrgb(rgba[index] / 255.0);
+      final g = _linearizeSrgb(rgba[index + 1] / 255.0);
+      final b = _linearizeSrgb(rgba[index + 2] / 255.0);
       final luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       totalSum += luma;
       totalCount++;
@@ -61,6 +62,12 @@ BackdropVisualTone sampleRgbaLuminance(Uint8List rgba, int width, int height) {
     overallLuminance: overall,
     bottomLuminance: bottom,
   );
+}
+
+double _linearizeSrgb(double channel) {
+  return channel <= 0.03928
+      ? channel / 12.92
+      : math.pow((channel + 0.055) / 1.055, 2.4).toDouble();
 }
 
 /// 解析低分辨率缩略图（32×48）完成一次性明暗采样，视频壁纸仅采封面图不逐帧抖动。

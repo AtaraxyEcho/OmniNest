@@ -8,7 +8,9 @@ import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 
 /// 桌面下拉（样例 `Select.tsx`）：替代原生 `DropdownButton`，因为系统菜单
 /// 不认设计令牌。三档外观 field / small / pill；选项多于 12 个时自动带搜索，
@@ -201,6 +203,64 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                         widget.width != null ||
                         (widget.variant == DesktopSelectVariant.field &&
                             constraints.hasBoundedWidth);
+                    final onCard = DesktopSurfaceContext.isOnCardSurface(
+                      context,
+                    );
+                    final backdropActive = DesktopShellScope.isBackdropActive(
+                      context,
+                    );
+                    final solid = LowPerfScope.isSolidSurface(context);
+                    final bareWallpaper = !onCard && backdropActive;
+                    final solidOverBd = bareWallpaper && solid;
+                    final tone =
+                        bareWallpaper && !solid
+                            ? DesktopCanvasTextTone.of(context)
+                            : null;
+                    final bgColor =
+                        solidOverBd
+                            ? skin.panelSolid
+                            : tone != null
+                            ? (tone.onDarkBackdrop
+                                ? (hovered
+                                    ? DesktopPalette.wallpaperControlGlassHover
+                                    : DesktopPalette
+                                        .wallpaperControlGlassBottom)
+                                : (hovered
+                                    ? DesktopPalette.brightWallpaperControlHover
+                                    : DesktopPalette
+                                        .brightWallpaperControlGlass))
+                            : switch (widget.variant) {
+                              DesktopSelectVariant.field => skin.bg,
+                              DesktopSelectVariant.small => skin.raise,
+                              DesktopSelectVariant.pill =>
+                                hovered ? skin.raise2 : skin.raise,
+                            };
+                    final fgColor =
+                        tone != null
+                            ? (tone.onDarkBackdrop
+                                ? DesktopPalette.wallpaperControlInk
+                                : DesktopPalette.canvasDarkText)
+                            : skin.text;
+                    final mutedColor =
+                        tone != null
+                            ? (tone.onDarkBackdrop
+                                ? DesktopPalette.wallpaperControlInkMuted
+                                : DesktopPalette.canvasDarkText3)
+                            : skin.text3;
+                    final iconColor =
+                        tone != null
+                            ? (tone.onDarkBackdrop
+                                ? DesktopPalette.wallpaperControlInkMuted
+                                : DesktopPalette.canvasDarkText2)
+                            : skin.text2;
+                    final accentColor =
+                        tone != null ? tone.accent : skin.accent;
+                    final idleBorder =
+                        tone != null
+                            ? (tone.onDarkBackdrop
+                                ? DesktopPalette.wallpaperControlBorder
+                                : DesktopPalette.brightWallpaperControlBorder)
+                            : skin.line2;
                     return AnimatedContainer(
                       duration: DesktopMotion.of(context, DesktopMotion.fast),
                       curve: Curves.easeOut,
@@ -215,19 +275,14 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                         right: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: switch (widget.variant) {
-                          DesktopSelectVariant.field => skin.bg,
-                          DesktopSelectVariant.small => skin.raise,
-                          DesktopSelectVariant.pill =>
-                            hovered ? skin.raise2 : skin.raise,
-                        },
+                        color: bgColor,
                         borderRadius: BorderRadius.circular(radius),
                         boxShadow:
                             focused &&
                                     widget.variant != DesktopSelectVariant.pill
                                 ? [
                                   BoxShadow(
-                                    color: skin.accent.withValues(alpha: 0.18),
+                                    color: accentColor.withValues(alpha: 0.18),
                                     blurRadius: 0,
                                     spreadRadius: 4,
                                   ),
@@ -238,12 +293,12 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                               widget.invalid
                                   ? DesktopPalette.bad
                                   : _open
-                                  ? skin.accent
+                                  ? accentColor
                                   : hovered &&
                                       widget.variant !=
                                           DesktopSelectVariant.pill
-                                  ? Color.lerp(skin.line2, skin.accent, 0.4)!
-                                  : skin.line2,
+                                  ? Color.lerp(idleBorder, accentColor, 0.4)!
+                                  : idleBorder,
                         ),
                       ),
                       child: Row(
@@ -251,7 +306,7 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                             fillWidth ? MainAxisSize.max : MainAxisSize.min,
                         children: [
                           if (widget.icon != null) ...[
-                            Icon(widget.icon, size: 15, color: skin.text2),
+                            Icon(widget.icon, size: 15, color: iconColor),
                             const SizedBox(width: 8),
                           ],
                           if (!fillWidth)
@@ -263,7 +318,7 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                                 softWrap: false,
                                 overflow: TextOverflow.ellipsis,
                                 style: DesktopType.dense(
-                                  current == null ? skin.text3 : skin.text,
+                                  current == null ? mutedColor : fgColor,
                                 ).copyWith(
                                   leadingDistribution:
                                       TextLeadingDistribution.even,
@@ -277,7 +332,7 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: DesktopType.dense(
-                                  current == null ? skin.text3 : skin.text,
+                                  current == null ? mutedColor : fgColor,
                                 ).copyWith(
                                   leadingDistribution:
                                       TextLeadingDistribution.even,
@@ -292,7 +347,7 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                             child: Icon(
                               DesktopIcons.chevDown,
                               size: 14,
-                              color: _open ? skin.accent : skin.text3,
+                              color: _open ? accentColor : mutedColor,
                             ),
                           ),
                         ],
@@ -369,7 +424,10 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                     ],
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: _panel(skin),
+                  child: DesktopSurfaceContext(
+                    onCardSurface: true,
+                    child: _panel(skin),
+                  ),
                 ),
               ),
             ),

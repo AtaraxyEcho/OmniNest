@@ -72,6 +72,8 @@ class _SeriesUpNextCard extends ConsumerWidget {
                         MoviePosterImage(
                           imageUrl: target.backdropUrl ?? target.posterUrl,
                           cacheKey: 'series-up-next:${target.id}',
+                          cacheWidth: 400,
+                          cacheHeight: 240,
                           fallback: ColoredBox(
                             color: env.surfaceRaised,
                             child: Center(

@@ -666,43 +666,67 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                       onOrderChanged: _savePhotoOrder,
                     ),
                   ],
-                ] else
+                ] else if (_tab == DesktopPhotosTab.places)
+                  locationGroupsAsync!.hasError && !locationGroupsAsync.hasValue
+                      ? SliverToBoxAdapter(
+                        child: DesktopErrorView(
+                          message: errorReason(
+                            locationGroupsAsync.error!,
+                            l10n,
+                          ),
+                          onRetry:
+                              () => ref.invalidate(photoLocationGroupsProvider),
+                        ),
+                      )
+                      : !locationGroupsAsync.hasValue
+                      ? const SliverToBoxAdapter(
+                        child: _PlacesLoadingSkeleton(),
+                      )
+                      : _PlacesSection(
+                        groups:
+                            locationGroupsAsync.asData?.value ??
+                            const <PhotoGroup>[],
+                        onOpen:
+                            (photo, photos) => _openPhoto(
+                              photo,
+                              photos,
+                              PhotoBrowseSource.locations,
+                            ),
+                        onToggleFavorite:
+                            (photo) => unawaited(_toggleSingleFavorite(photo)),
+                      )
+                else if (_tab == DesktopPhotosTab.albums &&
+                    _selectedAlbumId != null &&
+                    !(albums == null && albumsAsync!.hasError))
+                  _DesktopAlbumDetail(
+                    albumId: _selectedAlbumId!,
+                    onBack: () => setState(() => _selectedAlbumId = null),
+                    onShare: _shareAlbum,
+                    onDelete: _deleteAlbum,
+                    onOpenPhoto: _openAlbumPhoto,
+                    onOrderChanged: _savePhotoOrder,
+                  )
+                else if (_tab == DesktopPhotosTab.trash)
+                  _TrashSection(
+                    state: photoCenterAsync?.asData?.value,
+                    loading:
+                        photoCenterAsync?.isLoading == true ||
+                        photoCenterAsync?.asData?.value.isLoadingTrash == true,
+                    error:
+                        photoCenterAsync?.hasError == true &&
+                                !photoCenterAsync!.hasValue
+                            ? errorReason(photoCenterAsync.error!, l10n)
+                            : null,
+                    onRetry:
+                        () => ref.invalidate(photoCenterControllerProvider),
+                    onRestore: _restorePhoto,
+                    onPurge: _confirmPurgePhoto,
+                    purging: _purgingTrash,
+                    onPurgeAll: _confirmPurgeAllTrash,
+                  )
+                else
                   SliverToBoxAdapter(
                     child: switch (_tab) {
-                      DesktopPhotosTab.library => const SizedBox.shrink(),
-                      DesktopPhotosTab.places =>
-                        locationGroupsAsync!.hasError &&
-                                !locationGroupsAsync.hasValue
-                            ? DesktopErrorView(
-                              message: errorReason(
-                                locationGroupsAsync.error!,
-                                l10n,
-                              ),
-                              onRetry:
-                                  () => ref.invalidate(
-                                    photoLocationGroupsProvider,
-                                  ),
-                            )
-                            : DesktopSkeletonSwitcher(
-                              regionId: 'photos-places',
-                              hasData: locationGroupsAsync.hasValue,
-                              loading: !locationGroupsAsync.hasValue,
-                              skeleton: const _PlacesLoadingSkeleton(),
-                              child: _PlacesSection(
-                                groups:
-                                    locationGroupsAsync.asData?.value ??
-                                    const <PhotoGroup>[],
-                                onOpen:
-                                    (photo, photos) => _openPhoto(
-                                      photo,
-                                      photos,
-                                      PhotoBrowseSource.locations,
-                                    ),
-                                onToggleFavorite:
-                                    (photo) =>
-                                        unawaited(_toggleSingleFavorite(photo)),
-                              ),
-                            ),
                       DesktopPhotosTab.favorites =>
                         favoritesAsync!.hasError
                             ? DesktopErrorView(
@@ -721,40 +745,13 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                               onRetry:
                                   () => ref.invalidate(photoAlbumsProvider),
                             )
-                            : _selectedAlbumId == null
-                            ? _AlbumShelf(
+                            : _AlbumShelf(
                               albums: albums ?? const <PhotoAlbum>[],
                               loading: albums == null && albumsAsync!.isLoading,
                               onOpen: _openAlbum,
                               onCreate: _createAlbum,
-                            )
-                            : _DesktopAlbumDetail(
-                              albumId: _selectedAlbumId!,
-                              onBack:
-                                  () => setState(() => _selectedAlbumId = null),
-                              onShare: _shareAlbum,
-                              onDelete: _deleteAlbum,
-                              onOpenPhoto: _openAlbumPhoto,
-                              onOrderChanged: _savePhotoOrder,
                             ),
-                      DesktopPhotosTab.trash => _TrashSection(
-                        state: photoCenterAsync?.asData?.value,
-                        loading:
-                            photoCenterAsync?.isLoading == true ||
-                            photoCenterAsync?.asData?.value.isLoadingTrash ==
-                                true,
-                        error:
-                            photoCenterAsync?.hasError == true &&
-                                    !photoCenterAsync!.hasValue
-                                ? errorReason(photoCenterAsync.error!, l10n)
-                                : null,
-                        onRetry:
-                            () => ref.invalidate(photoCenterControllerProvider),
-                        onRestore: _restorePhoto,
-                        onPurge: _confirmPurgePhoto,
-                        purging: _purgingTrash,
-                        onPurgeAll: _confirmPurgeAllTrash,
-                      ),
+                      _ => const SizedBox.shrink(),
                     },
                   ),
                 if (_loadingMorePhotos)
@@ -774,7 +771,9 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
         Positioned(
           left: 0,
           right: 0,
-          bottom: DesktopMetrics.playerBarClearance,
+          bottom: DesktopMetrics.playerBarClearanceFor(
+            MediaQuery.sizeOf(context).width,
+          ),
           child: _PhotoSelectionOverlay(
             count: _selection.length,
             busy: _selectionBusy,

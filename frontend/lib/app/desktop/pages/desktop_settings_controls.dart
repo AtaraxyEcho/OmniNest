@@ -7,6 +7,7 @@ class _NavRow extends StatelessWidget {
     required this.active,
     required this.onTap,
     this.liveDot = false,
+    this.compactPill = false,
   });
 
   final String label;
@@ -14,6 +15,7 @@ class _NavRow extends StatelessWidget {
   final bool active;
   final VoidCallback onTap;
   final bool liveDot;
+  final bool compactPill;
 
   @override
   Widget build(BuildContext context) {
@@ -21,16 +23,31 @@ class _NavRow extends StatelessWidget {
     final tone = DesktopCanvasTextTone.of(context);
     final solidSurface = LowPerfScope.isSolidSurface(context);
     final backdropActive = DesktopShellScope.isBackdropActive(context);
-    final chrome = DesktopChromeGlassStyle.resolve(
-      context,
-      solidSurface: solidSurface,
-      backdropActive: backdropActive,
-    );
-    final useLens = active && chrome.activeItemGradient != null;
+    final solidOverBd = solidSurface && backdropActive;
+    final glassOverBd = !solidSurface && backdropActive;
+    final overDarkBd = glassOverBd && tone.onDarkBackdrop;
+    final overBrightBd = glassOverBd && !tone.onDarkBackdrop;
     final fg =
+        solidOverBd
+            ? (active ? skin.text : skin.text2)
+            : glassOverBd
+            ? (active ? tone.text : tone.text2)
+            : (active ? skin.text : skin.text2);
+    final iconColor =
         active
-            ? chrome.activeItemForeground
-            : (backdropActive && !solidSurface ? tone.text2 : chrome.text2);
+            ? (solidOverBd
+                ? skin.accent
+                : glassOverBd
+                ? tone.accent
+                : skin.accent)
+            : fg;
+    final shadows = glassOverBd ? tone.textShadows : null;
+    final labelText = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: DesktopType.bodyStrong(fg).copyWith(shadows: shadows),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: DesktopFocusOutline(
@@ -47,20 +64,37 @@ class _NavRow extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
                     color:
-                        useLens
-                            ? null
-                            : active
-                            ? chrome.raise2
-                            : hovered
-                            ? (backdropActive && !solidSurface
+                        solidOverBd
+                            ? (active
+                                ? skin.panelSolid
+                                : hovered
+                                ? skin.panelSolid.withValues(alpha: 0.92)
+                                : skin.panelSolid.withValues(alpha: 0.78))
+                            : overDarkBd
+                            ? (active
+                                ? DesktopPalette.wallpaperControlGlassTop
+                                : hovered
+                                ? DesktopPalette.wallpaperControlGlassBottom
+                                : Colors.transparent)
+                            : overBrightBd
+                            ? (active
+                                ? DesktopPalette.brightWallpaperControlGlass
+                                : hovered
                                 ? tone.hoverFill
-                                : chrome.raise)
-                            : chrome.raise.withValues(alpha: 0),
-                    gradient: useLens ? chrome.activeItemGradient : null,
+                                : Colors.transparent)
+                            : (active
+                                ? skin.raise2
+                                : hovered
+                                ? skin.raise
+                                : skin.raise.withValues(alpha: 0)),
                     border: Border.all(
                       color:
-                          useLens && chrome.activeItemBorder != null
-                              ? chrome.activeItemBorder!
+                          solidOverBd
+                              ? (active ? skin.line2 : skin.line)
+                              : overDarkBd && active
+                              ? DesktopPalette.wallpaperControlBorder
+                              : overBrightBd && active
+                              ? DesktopPalette.brightWallpaperControlBorder
                               : Colors.transparent,
                     ),
                     borderRadius: BorderRadius.circular(
@@ -68,23 +102,15 @@ class _NavRow extends StatelessWidget {
                     ),
                   ),
                   child: Row(
+                    mainAxisSize:
+                        compactPill ? MainAxisSize.min : MainAxisSize.max,
                     children: [
-                      Icon(
-                        icon,
-                        size: 16,
-                        color: active ? (useLens ? fg : chrome.accent) : fg,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DesktopType.bodyStrong(
-                            active ? (useLens ? fg : chrome.text) : fg,
-                          ),
-                        ),
-                      ),
+                      Icon(icon, size: 16, color: iconColor),
+                      const SizedBox(width: 10),
+                      if (compactPill)
+                        Flexible(child: labelText)
+                      else
+                        Expanded(child: labelText),
                       if (liveDot) ...[
                         const SizedBox(width: 6),
                         Container(

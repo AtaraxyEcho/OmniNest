@@ -633,6 +633,16 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
             if (!mounted) return;
             annotationHandler?.annotate(text, start, end, context);
           },
+          onAnnotateInline: (text, start, end, note) {
+            if (!mounted) return;
+            annotationHandler?.annotateInline(
+              selectedText: text,
+              startOffset: start,
+              endOffset: end,
+              note: note,
+              context: context,
+            );
+          },
           onRemoveHighlight: (a) {
             if (!mounted) return;
             annotationHandler?.delete(a, context);

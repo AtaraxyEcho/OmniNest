@@ -114,12 +114,21 @@ public class AdminActorGuard {
         if (actor.getId().equals(target.getId())) {
             return;
         }
-        Set<String> targetRoles = AuthUserMapper.roleCodes(target);
-        if (!targetRoles.contains(Roles.ADMIN) && !targetRoles.contains(Roles.SUPER_ADMIN)) {
+        if (isSuperAdmin(actor)) {
             return;
         }
-        if (!isSuperAdmin(actor)) {
+        Set<String> targetRoles = AuthUserMapper.roleCodes(target);
+        if (targetRoles.contains(Roles.ADMIN) || targetRoles.contains(Roles.SUPER_ADMIN)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "仅超级管理员可" + action);
+        }
+        // 自定义高权角色账户同样受保护：禁止低权子管理员借改密/解绑 2FA 接管拥有管理权限或超己权限范围的账号。
+        Set<String> targetPermissions = AuthUserMapper.permissionCodes(target);
+        if (!targetPermissions.isEmpty()) {
+            boolean hasAdminPermission = targetPermissions.stream().anyMatch(ADMIN_MANAGE_PERMISSIONS::contains);
+            Set<String> actorPermissions = AuthUserMapper.permissionCodes(actor);
+            if (hasAdminPermission || !actorPermissions.containsAll(targetPermissions)) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "仅超级管理员可" + action);
+            }
         }
     }
 

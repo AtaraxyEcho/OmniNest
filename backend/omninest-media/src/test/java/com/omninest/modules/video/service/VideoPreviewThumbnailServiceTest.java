@@ -113,7 +113,18 @@ class VideoPreviewThumbnailServiceTest {
         assertThat(ssIndex).isGreaterThan(0);
         assertThat(inputIndex).isGreaterThan(ssIndex);
         assertThat(cmd.get(ssIndex + 1)).isEqualTo("42");
+        assertThat(cmd).containsSequence("-f", "matroska");
         assertThat(cmd).containsSequence("-update", "1", "-f", "image2");
+    }
+
+    @Test
+    void rejectsPlaylistOrUnprobedContainerWithoutRunningFfmpeg() throws Exception {
+        when(ffmpegRuntime.isDisabled()).thenReturn(false);
+        MediaVideoItem hlsItem = videoItem(180);
+        hlsItem.setContainerFormat("hls,applehttp");
+
+        assertThat(service.loadOrExtractFrame(hlsItem, 10)).isEmpty();
+        verify(processExecutor, never()).execute(anyList(), any());
     }
 
     @Test
@@ -150,6 +161,7 @@ class VideoPreviewThumbnailServiceTest {
         item.setId(UUID.fromString("10000000-0000-0000-0000-000000000001"));
         item.setOwnerUserId(UUID.fromString("20000000-0000-0000-0000-000000000002"));
         item.setFileNodeId(UUID.fromString("30000000-0000-0000-0000-000000000003"));
+        item.setContainerFormat("matroska,webm");
         item.setDurationSeconds(durationSeconds);
         return item;
     }

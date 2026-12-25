@@ -273,6 +273,8 @@ class _PosterCardState extends ConsumerState<_PosterCard> {
                 kind: DesktopCoverKind.network,
                 fallbackIcon: DesktopIcons.film,
                 cacheKey: 'desktop-poster-${item.id}',
+                cacheWidth: 420,
+                cacheHeight: 630,
               ),
               DesktopHoverPreview(
                 active: _hovered,
@@ -369,10 +371,7 @@ class _PosterRail extends StatelessWidget {
           itemBuilder:
               (context, index) => SizedBox(
                 width: cardWidth,
-                child: DesktopStagger(
-                  index: index,
-                  child: _PosterCard(item: items[index]),
-                ),
+                child: RepaintBoundary(child: _PosterCard(item: items[index])),
               ),
         ),
       ),
@@ -399,8 +398,7 @@ class _SeriesRail extends StatelessWidget {
           itemBuilder:
               (context, index) => SizedBox(
                 width: cardWidth,
-                child: DesktopStagger(
-                  index: index,
+                child: RepaintBoundary(
                   child: _SeriesPoster(series: items[index]),
                 ),
               ),
@@ -518,6 +516,8 @@ class _SeriesPosterState extends ConsumerState<_SeriesPoster> {
                 kind: DesktopCoverKind.network,
                 fallbackIcon: DesktopIcons.film,
                 cacheKey: 'desktop-series-${series.id}',
+                cacheWidth: 420,
+                cacheHeight: 630,
               ),
               DesktopHoverPreview(
                 active: _hovered,
@@ -595,10 +595,7 @@ class _WideRail extends StatelessWidget {
               (context, index) => SizedBox(
                 // 对齐原型 desktop.css:310 `.poster.wide` 380px 宽。
                 width: 380,
-                child: DesktopStagger(
-                  index: index,
-                  child: _WideCard(item: items[index]),
-                ),
+                child: RepaintBoundary(child: _WideCard(item: items[index])),
               ),
         ),
       ),
@@ -674,24 +671,24 @@ class _WideCardState extends ConsumerState<_WideCard> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final item = widget.item;
-    final center = ref.watch(movieCenterControllerProvider).asData?.value;
-    double? rating;
-    if (center != null) {
-      for (final movie in center.movies) {
-        if (movie.id == item.id) {
-          rating = movie.rating;
-          break;
+    final rating = ref.watch(
+      movieCenterControllerProvider.select((async) {
+        final center = async.asData?.value;
+        if (center == null) return null;
+        for (final movie in center.movies) {
+          if (movie.id == item.id) return movie.rating;
         }
-      }
-      if (rating == null && item.seriesId != null) {
-        for (final s in [...center.tvSeries, ...center.animeSeries]) {
-          if (s.id == item.seriesId) {
-            rating = s.rating;
-            break;
+        if (item.seriesId != null) {
+          for (final s in center.tvSeries) {
+            if (s.id == item.seriesId) return s.rating;
+          }
+          for (final s in center.animeSeries) {
+            if (s.id == item.seriesId) return s.rating;
           }
         }
-      }
-    }
+        return null;
+      }),
+    );
     final episodeTag =
         item.seasonNumber != null && item.episodeNumber != null
             ? 'S${item.seasonNumber}E${item.episodeNumber}'
@@ -726,6 +723,8 @@ class _WideCardState extends ConsumerState<_WideCard> {
                 kind: DesktopCoverKind.network,
                 fallbackIcon: DesktopIcons.film,
                 cacheKey: 'desktop-continue-${item.id}',
+                cacheWidth: 760,
+                cacheHeight: 428,
               ),
               DesktopHoverPreview(
                 active: _hovered,

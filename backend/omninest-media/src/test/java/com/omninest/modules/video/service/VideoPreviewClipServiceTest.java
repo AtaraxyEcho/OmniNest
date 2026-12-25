@@ -120,10 +120,23 @@ class VideoPreviewClipServiceTest {
         // 3 段输入必须逐个带 -protocol_whitelist，防止后续输入绕过协议限制。
         long whitelistCount = cmd.stream().filter("-protocol_whitelist"::equals).count();
         long inputCount = cmd.stream().filter("-i"::equals).count();
+        long demuxerCount = cmd.stream().filter("-f"::equals).count();
         assertThat(inputCount).isEqualTo(3);
         assertThat(whitelistCount).isEqualTo(3);
+        assertThat(demuxerCount).isEqualTo(3);
         assertThat(cmd).containsSequence("-c:v", "libwebp_anim");
         assertThat(cmd).contains("-filter_complex");
+    }
+
+    @Test
+    void rejectsPlaylistContainerWithoutRunningFfmpeg() throws Exception {
+        when(ffmpegRuntime.supportsAnimatedWebp()).thenReturn(true);
+        VideoPreviewClipService service = newService(1024 * 1024);
+        MediaVideoItem hlsItem = videoItem(9, 120);
+        hlsItem.setContainerFormat("hls");
+
+        assertThat(service.generateClipNow(hlsItem, 120)).isFalse();
+        verify(processExecutor, never()).execute(anyList(), any());
     }
 
     @Test
@@ -186,6 +199,7 @@ class VideoPreviewClipServiceTest {
         item.setId(UUID.fromString(String.format("10000000-0000-0000-0000-%012d", seed)));
         item.setOwnerUserId(UUID.fromString("20000000-0000-0000-0000-000000000001"));
         item.setFileNodeId(UUID.fromString(String.format("30000000-0000-0000-0000-%012d", seed)));
+        item.setContainerFormat("matroska,webm");
         item.setDurationSeconds(durationSeconds);
         return item;
     }

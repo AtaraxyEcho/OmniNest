@@ -162,6 +162,11 @@ class _DesktopSmoothWheelScopeState extends State<DesktopSmoothWheelScope>
     position.correctPixels(prePixels);
 
     final sameTargetPosition = identical(_activePosition, position);
+    if (!sameTargetPosition && _activePosition != null) {
+      // 跨滚动区切换目标前必须先结束旧 ScrollPosition 的 DragScrollActivity，
+      // 避免把新滚动区的偏移量错误喂给旧拖拽手柄并造成状态泄漏。
+      _cancelSmooth();
+    }
     final hasResidualTarget = sameTargetPosition && _targetPixels != null;
     // 滚动中途反向拨动滚轮时，立即丢弃旧方向残余目标并从当前像素起算，防止画面继续沿反方向滑行。
     final residualDelta = hasResidualTarget ? _targetPixels! - prePixels : 0.0;

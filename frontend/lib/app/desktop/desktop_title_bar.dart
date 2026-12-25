@@ -10,6 +10,7 @@ import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
+import 'package:omninest/app/desktop/widgets/desktop_popovers.dart';
 import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
@@ -218,13 +219,18 @@ class DesktopTitleBar extends ConsumerWidget {
       ),
     );
 
+    final themedBar = DesktopSurfaceContext(
+      onCardSurface: !chrome.lightInkOnDarkBackdrop,
+      child: bar,
+    );
+
     return !chrome.useGlass
-        ? bar
+        ? themedBar
         : DesktopGlassSurface(
           borderRadius: BorderRadius.zero,
           blur: chrome.blur,
           saturation: chrome.saturation,
-          child: bar,
+          child: themedBar,
         );
   }
 }
@@ -333,6 +339,7 @@ class _TitleBarRight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final anchors = DesktopPanelAnchorScope.maybeOf(context);
     final showWinControls =
         isDesktopPlatform && defaultTargetPlatform != TargetPlatform.macOS;
     final gap = hideSecondaryButtons ? 0.0 : 7.0;
@@ -355,34 +362,49 @@ class _TitleBarRight extends StatelessWidget {
           if (!hideSecondaryButtons) ...[
             if (!hideTasks) ...[
               SizedBox(width: gap),
-              DesktopIconButton(
-                icon: DesktopIcons.tasks,
-                iconSize: 17,
-                color: btnColor,
-                tooltip: l10n.desktopBackgroundTasks,
-                active: activePanel == DesktopPanel.tasks,
-                badge: running,
-                badgeColor: running > 0 ? skin.warm : null,
-                onPressed: onToggleTasks,
+              KeyedSubtree(
+                key: anchors?.keyFor(DesktopPanel.tasks),
+                child: DesktopIconButton(
+                  icon: DesktopIcons.tasks,
+                  iconSize: 17,
+                  color:
+                      activePanel == DesktopPanel.tasks
+                          ? chrome.accent
+                          : btnColor,
+                  tooltip: l10n.desktopBackgroundTasks,
+                  active: activePanel == DesktopPanel.tasks,
+                  badge: running,
+                  badgeColor: running > 0 ? skin.warm : null,
+                  onPressed: onToggleTasks,
+                ),
               ),
             ],
             SizedBox(width: gap),
-            DesktopIconButton(
-              icon: DesktopIcons.bell,
-              iconSize: 17,
-              color: btnColor,
-              tooltip: l10n.desktopNotifications,
-              active: activePanel == DesktopPanel.notifications,
-              badge: unread,
-              onPressed: onToggleNotifications,
+            KeyedSubtree(
+              key: anchors?.keyFor(DesktopPanel.notifications),
+              child: DesktopIconButton(
+                icon: DesktopIcons.bell,
+                iconSize: 17,
+                color:
+                    activePanel == DesktopPanel.notifications
+                        ? chrome.accent
+                        : btnColor,
+                tooltip: l10n.desktopNotifications,
+                active: activePanel == DesktopPanel.notifications,
+                badge: unread,
+                onPressed: onToggleNotifications,
+              ),
             ),
           ],
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: _AvatarButton(
-              key: const ValueKey<String>('desktop-account-button'),
-              active: activePanel == DesktopPanel.account,
-              onTap: onToggleAccount,
+            child: KeyedSubtree(
+              key: anchors?.keyFor(DesktopPanel.account),
+              child: _AvatarButton(
+                key: const ValueKey<String>('desktop-account-button'),
+                active: activePanel == DesktopPanel.account,
+                onTap: onToggleAccount,
+              ),
             ),
           ),
           if (showWinControls) ...[

@@ -31,6 +31,7 @@ public class MediaPlaybackTokenService {
     private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final String TOKEN_VERSION = "v2";
     private static final String PURPOSE_PLAYBACK = "PLAYBACK";
+    private static final String PURPOSE_SUBTITLE = "SUBTITLE";
     private static final String PURPOSE_PREVIEW = "PREVIEW";
     private static final String PURPOSE_ASSET = "ASSET";
     private static final String KEY_INFO = "omninest-media-playback-v1";
@@ -77,6 +78,11 @@ public class MediaPlaybackTokenService {
         return issue(requesterUserId, "VIDEO_ITEM", videoItemId, PURPOSE_ASSET, ASSET_TOKEN_TTL);
     }
 
+    /** 签发仅用于字幕读取的短期媒体令牌，不可用于拉取原片或转码视频流。 */
+    public IssuedMediaToken issueSubtitle(UUID requesterUserId, UUID videoItemId) {
+        return issue(requesterUserId, "VIDEO_ITEM", videoItemId, PURPOSE_SUBTITLE, playbackTokenTtl);
+    }
+
     /** 签发仅用于预览抽帧/动图的短期媒体令牌，不可用于拉取完整原始视频流。 */
     public IssuedMediaToken issuePreview(UUID requesterUserId, UUID videoItemId) {
         return issue(requesterUserId, "VIDEO_ITEM", videoItemId, PURPOSE_PREVIEW, ASSET_TOKEN_TTL);
@@ -110,19 +116,29 @@ public class MediaPlaybackTokenService {
         return new IssuedMediaToken(token, expiresAt);
     }
 
-    /** 校验令牌是否属于目标影片（允许 PLAYBACK 与 PREVIEW 令牌访问预览抽帧/动图，拒绝 ASSET 海报令牌）。 */
-    public MediaGrant requirePreviewGrant(String token, UUID videoItemId) {
+    /** 校验令牌是否允许读取字幕（仅接受 PLAYBACK 与 SUBTITLE 令牌，拒绝 ASSET/PREVIEW 令牌）。 */
+    public MediaGrant requireSubtitleGrant(String token, UUID videoItemId) {
         MediaGrant grant = validateGrant(token, "VIDEO_ITEM", videoItemId, null);
-        if (grant == null || PURPOSE_ASSET.equals(grant.purpose())) {
+        if (grant == null
+                || (!PURPOSE_PLAYBACK.equals(grant.purpose()) && !PURPOSE_SUBTITLE.equals(grant.purpose()))) {
             throw invalidToken();
         }
         return grant;
     }
 
-    /** 校验令牌是否允许读取目标影片派生资源（允许 ASSET 与 PLAYBACK 令牌，拒绝 PREVIEW 令牌）。 */
+    /** 校验令牌是否属于目标影片（允许 PLAYBACK 与 PREVIEW 令牌访问预览抽帧/动图，拒绝 ASSET/SUBTITLE 令牌）。 */
+    public MediaGrant requirePreviewGrant(String token, UUID videoItemId) {
+        MediaGrant grant = validateGrant(token, "VIDEO_ITEM", videoItemId, null);
+        if (grant == null || PURPOSE_ASSET.equals(grant.purpose()) || PURPOSE_SUBTITLE.equals(grant.purpose())) {
+            throw invalidToken();
+        }
+        return grant;
+    }
+
+    /** 校验令牌是否允许读取目标影片派生资源（允许 ASSET 与 PLAYBACK 令牌，拒绝 PREVIEW/SUBTITLE 令牌）。 */
     public MediaGrant requireAssetGrant(String token, UUID videoItemId) {
         MediaGrant grant = validateGrant(token, "VIDEO_ITEM", videoItemId, null);
-        if (grant == null || PURPOSE_PREVIEW.equals(grant.purpose())) {
+        if (grant == null || PURPOSE_PREVIEW.equals(grant.purpose()) || PURPOSE_SUBTITLE.equals(grant.purpose())) {
             throw invalidToken();
         }
         return grant;

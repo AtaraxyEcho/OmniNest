@@ -746,6 +746,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           child: ComicReaderPage(
             itemId: state.pathParameters['itemId']!,
             initialCatalogNodeId: state.uri.queryParameters['catalogNodeId'],
+            initialPageId: state.uri.queryParameters['pageId'],
             fromStart: state.uri.queryParameters['fromStart'] == '1',
           ),
         ),

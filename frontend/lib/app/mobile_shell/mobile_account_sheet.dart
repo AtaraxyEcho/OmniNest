@@ -369,6 +369,7 @@ class _AccountSheetHeader extends StatelessWidget {
               l10n.accountSheetTitle,
               style: TextStyle(
                 fontFamily: AppTypography.serifFamily,
+                fontFamilyFallback: AppTypography.serifFamilyFallback,
                 color: context.env.ink,
                 // ignore: font_size_whitelist
                 fontSize: isTablet ? 28 : 24,
@@ -607,8 +608,86 @@ class _AccountQuickSegmentedRow<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final env = context.env;
     final solidSurface = LowPerfScope.isSolidSurface(context);
-    final narrow = MediaQuery.sizeOf(context).width <= 380;
+    final width = MediaQuery.sizeOf(context).width;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final narrow = width <= 380;
+    final stackVertical = narrow && textScale > 1.25;
     final pillHorizontalPadding = narrow ? 9.0 : 12.0;
+    final labelHeader = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        OmniIcon(icon: icon, size: 18, color: env.accentInk),
+        const SizedBox(width: 9),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: env.ink,
+              fontSize: AppTypography.bodyMedium,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+    final segmentedControl = DecoratedBox(
+      decoration: BoxDecoration(
+        color: solidSurface ? env.segmentBg : env.line07,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var index = 0; index < items.length; index++) ...[
+              if (index > 0) const SizedBox(width: 2),
+              MobilePressable(
+                semanticLabel: items[index].$2,
+                pressedScale: 0.96,
+                onTap: () => onSelected(items[index].$1),
+                child: AnimatedContainer(
+                  duration: MotionToken.reduced(context, MotionToken.fast),
+                  curve: MotionToken.easeOutMobile,
+                  constraints: const BoxConstraints(minHeight: 32),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: pillHorizontalPadding,
+                    vertical: 6,
+                  ),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color:
+                        current == items[index].$1
+                            ? (LowPerfScope.isSolidSurface(context)
+                                ? (env.brightness == Brightness.light
+                                    ? MobileSurfaceTokens.segSelectedLightSolid
+                                    : MobileSurfaceTokens.segSelectedDarkSolid)
+                                : (env.brightness == Brightness.light
+                                    ? MobileSurfaceTokens.segSelectedLightGlass
+                                    : MobileSurfaceTokens.segSelectedDarkGlass))
+                            : Colors.transparent,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(
+                    items[index].$2,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color:
+                          current == items[index].$1 ? env.ink : env.inkMuted,
+                      fontSize: AppTypography.bodySmall,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
     // 对齐原型 `index.css:927-932` & `surface.css:129-134`：
     // Solid 模式下卡片用 surfaceRaised（暗 #242426 / 浅 #FFFFFF），轨道用 segmentBg（暗 #121214 / 浅 #E5E5EA）。
     return Container(
@@ -619,98 +698,30 @@ class _AccountQuickSegmentedRow<T> extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: solidSurface ? env.line09 : env.line07),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                OmniIcon(icon: icon, size: 18, color: env.accentInk),
-                const SizedBox(width: 9),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: env.ink,
-                      fontSize: AppTypography.bodyMedium,
-                      fontWeight: FontWeight.w600,
+      child:
+          stackVertical
+              ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  labelHeader,
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: segmentedControl,
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: solidSurface ? env.segmentBg : env.line07,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(3),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+                ],
+              )
+              : Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  for (var index = 0; index < items.length; index++) ...[
-                    if (index > 0) const SizedBox(width: 2),
-                    MobilePressable(
-                      semanticLabel: items[index].$2,
-                      pressedScale: 0.96,
-                      onTap: () => onSelected(items[index].$1),
-                      child: AnimatedContainer(
-                        duration: MotionToken.reduced(
-                          context,
-                          MotionToken.fast,
-                        ),
-                        curve: MotionToken.easeOutMobile,
-                        constraints: const BoxConstraints(minHeight: 32),
-                        height: 32,
-                        padding: EdgeInsets.symmetric(
-                          horizontal: pillHorizontalPadding,
-                        ),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color:
-                              current == items[index].$1
-                                  ? (LowPerfScope.isSolidSurface(context)
-                                      ? (env.brightness == Brightness.light
-                                          ? MobileSurfaceTokens
-                                              .segSelectedLightSolid
-                                          : MobileSurfaceTokens
-                                              .segSelectedDarkSolid)
-                                      : (env.brightness == Brightness.light
-                                          ? MobileSurfaceTokens
-                                              .segSelectedLightGlass
-                                          : MobileSurfaceTokens
-                                              .segSelectedDarkGlass))
-                                  : Colors.transparent,
-                          borderRadius: BorderRadius.circular(9),
-                        ),
-                        child: Text(
-                          items[index].$2,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color:
-                                current == items[index].$1
-                                    ? env.ink
-                                    : env.inkMuted,
-                            fontSize: AppTypography.bodySmall,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  Expanded(child: labelHeader),
+                  const SizedBox(width: 12),
+                  segmentedControl,
                 ],
               ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -756,18 +767,22 @@ class _AccountStatusRow extends ConsumerWidget {
             decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
           ),
           const SizedBox(width: 7),
-          Text(
-            statusLabel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: env.ink,
-              fontSize: AppTypography.labelMicro,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            flex: 3,
+            child: Text(
+              statusLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: env.ink,
+                fontSize: AppTypography.labelMicro,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
+            flex: 2,
             child: Text(
               online
                   ? l10n.accountStatusSyncNote

@@ -161,45 +161,35 @@ class _MoviePlayerGlyphPainter extends CustomPainter {
 
       case MoviePlayerGlyphKind.seekBack10:
       case MoviePlayerGlyphKind.seekForward10:
+        // 对齐原型 EXTENSION-NOTES.md / Movies.tsx:439：±10s 使用线性双三角快进/快退字形。
         final forward = kind == MoviePlayerGlyphKind.seekForward10;
-        final rect = Rect.fromCircle(
-          center: const Offset(12, 12.5),
-          radius: 7.4,
-        );
-        canvas.drawArc(
-          rect,
-          forward ? -math.pi * 0.65 : -math.pi * 0.35,
-          forward ? math.pi * 1.55 : -math.pi * 1.55,
-          false,
-          stroke,
-        );
-        final head = Path();
+        final tri1 = Path();
+        final tri2 = Path();
         if (forward) {
-          head
-            ..moveTo(15.6, 4.4)
-            ..lineTo(18.6, 6.2)
-            ..lineTo(15.6, 8.6);
+          tri1
+            ..moveTo(4.2, 6.2)
+            ..lineTo(12.2, 12.0)
+            ..lineTo(4.2, 17.8)
+            ..close();
+          tri2
+            ..moveTo(12.4, 6.2)
+            ..lineTo(20.4, 12.0)
+            ..lineTo(12.4, 17.8)
+            ..close();
         } else {
-          head
-            ..moveTo(8.4, 4.4)
-            ..lineTo(5.4, 6.2)
-            ..lineTo(8.4, 8.6);
+          tri1
+            ..moveTo(19.8, 6.2)
+            ..lineTo(11.8, 12.0)
+            ..lineTo(19.8, 17.8)
+            ..close();
+          tri2
+            ..moveTo(11.6, 6.2)
+            ..lineTo(3.6, 12.0)
+            ..lineTo(11.6, 17.8)
+            ..close();
         }
-        canvas.drawPath(head, stroke);
-        final tp = TextPainter(
-          text: TextSpan(
-            text: '10',
-            style: TextStyle(
-              color: color,
-              // ignore: font_size_whitelist
-              fontSize: 7.6,
-              fontWeight: FontWeight.w800,
-              height: 1.0,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tp.paint(canvas, Offset(12 - tp.width / 2, 13.0 - tp.height / 2));
+        canvas.drawPath(tri1, stroke);
+        canvas.drawPath(tri2, stroke);
 
       case MoviePlayerGlyphKind.volumeHigh:
       case MoviePlayerGlyphKind.volumeLow:

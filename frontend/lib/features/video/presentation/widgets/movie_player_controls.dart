@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
@@ -124,9 +125,13 @@ class SpeedButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.videoColors;
     final env = context.env;
+    final desktopSkin = DesktopSkin.maybeOf(context);
     final isNonDefault = (speed - 1.0).abs() > 0.01;
-    // 对齐原型 media.css:138-140 `.mxp-chip.on`：保持暗玻璃底，仅字色切强调色。
-    final fg = isNonDefault ? env.accent : colors.playerControlForeground;
+    // 对齐原型 media.css:138-140 `.mxp-chip.on`：恒暗视频舞台保持亮强调色。
+    final fg =
+        isNonDefault
+            ? (desktopSkin?.brightAccent ?? env.accent)
+            : colors.playerControlForeground;
     final bg = Colors.black.withValues(alpha: 0.32);
     return Tooltip(
       message: AppLocalizations.of(context).videoPlaybackSpeed,

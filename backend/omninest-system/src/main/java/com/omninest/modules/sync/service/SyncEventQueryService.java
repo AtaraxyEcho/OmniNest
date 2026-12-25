@@ -104,7 +104,8 @@ public class SyncEventQueryService {
     }
 
     private long latestCursor() {
-        return syncEventRepository.findLatestSequenceNo();
+        // 全表过期清理后 max(sequenceNo) 退回 0，必须以 retentionFloor 保底，防止 floor > latest 引发无限全量重同步死循环。
+        return Math.max(syncEventRepository.findLatestSequenceNo(), retentionFloor());
     }
 
     private long retentionFloor() {

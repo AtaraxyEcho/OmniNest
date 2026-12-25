@@ -4,9 +4,12 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -96,8 +99,13 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   Timer? _feedbackTimer;
   final MoviePlayerCommandGate _playPauseGate = MoviePlayerCommandGate();
   bool _playPausePending = false;
-  bool _controlPanelOpen = false;
-  _PlayerFeedback? _feedback;
+
+  /// 使用引用计数替代布尔标记，避免设置弹窗切到子面板（字幕/音轨/信息）时
+  /// 旧弹窗退场回调清零状态导致控件在子面板开启期间自动隐藏。
+  int _openPanelCount = 0;
+  bool get _controlPanelOpen => _openPanelCount > 0;
+  final ValueNotifier<_PlayerFeedback?> _feedbackNotifier =
+      ValueNotifier<_PlayerFeedback?>(null);
   _FlashCue? _flash;
   Timer? _flashTimer;
   double _playbackSpeed = 1.0;
@@ -276,6 +284,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     _completedSub?.cancel();
     _autoplayTimer?.cancel();
     _activeCueIndex.dispose();
+    _feedbackNotifier.dispose();
     _bufferProgress.dispose();
     _polledPosition.dispose();
     _volumeListenable.dispose();
@@ -333,22 +342,10 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     SystemChrome.setPreferredOrientations(const <DeviceOrientation>[]);
   }
 
-  @override
-  void didChangeMetrics() {
-    super.didChangeMetrics();
-    if (!mounted || _orientationLock == null) {
-      return;
-    }
-    // 收敛模型：设备物理方向追上手动选择即交还系统自由旋转。
-    final view = View.of(context);
-    final landscape = view.physicalSize.width > view.physicalSize.height;
-    if (landscape == _orientationLock) {
-      setState(() => _orientationLock = null);
-      SystemChrome.setPreferredOrientations(const <DeviceOrientation>[]);
-    }
-  }
-
   /// 当前生效方向：手动锁优先，否则跟随视口宽高。
+  ///
+  /// 手动方向锁不通过 `didChangeMetrics` 自动清空（窗口物理尺寸反映的是强制布局方向而非重力传感器），
+  /// 保持至用户再次点击旋转按钮或退出播放器释放。
   bool get _effectiveLandscape {
     final size = MediaQuery.sizeOf(context);
     return _orientationLock ?? size.width > size.height;
@@ -425,54 +422,71 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     final item =
         ref.watch(movieDetailProvider(widget.videoItemId)).asData?.value;
     final navigation = _watchEpisodeNavigation(item);
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: plan.when(
-              data: (value) {
-                return _buildPlayer(
-                  value,
-                  isFullscreen: isFullscreen,
-                  title:
-                      item?.title ?? AppLocalizations.of(context).videoUnknown,
-                  subtitle: _topBarSubtitle(item, plan: value),
-                  previousEpisode: navigation.previous,
-                  nextEpisode: navigation.next,
-                  currentItem: item,
-                );
-              },
-              error: (error, stackTrace) {
-                devLog('[_build] 播放计划加载失败: $error');
-                return AppErrorView(
-                  message: movieErrorMessage(
-                    error,
-                    AppLocalizations.of(context),
-                  ),
-                  onRetry: _invalidatePlaybackPlan,
-                );
-              },
-              loading: () => const AppLoading(),
+    // 视频播放舞台恒为纯黑，浅色主题下若直接透传浅色 MobileEnvPalette 会让进度条与
+    // 字幕高亮使用深森林绿（对比度 ~2.1:1）；此处固定为深色极性并保留用户强调色。
+    final userAccent = ref.watch(
+      desktopAppearanceProvider.select((value) => value.accent),
+    );
+    final darkEnv = MobileEnvPalette.resolveFor(
+      brightness: Brightness.dark,
+      accent: userAccent,
+      solidSurface: LowPerfScope.isSolidSurface(context),
+    );
+    // 同步切换完整暗色 ThemeData（brightness/colorScheme/textTheme），避免浅色模式下
+    // AppErrorView、自动连播按钮等原生 Material 控件在纯黑背景上渲染深色文字导致隐形。
+    final playerTheme = OmniNestTheme.dark().withEnvPalette(darkEnv);
+    return Theme(
+      data: playerTheme,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: plan.when(
+                data: (value) {
+                  return _buildPlayer(
+                    value,
+                    isFullscreen: isFullscreen,
+                    title:
+                        item?.title ??
+                        AppLocalizations.of(context).videoUnknown,
+                    subtitle: _topBarSubtitle(item, plan: value),
+                    previousEpisode: navigation.previous,
+                    nextEpisode: navigation.next,
+                    currentItem: item,
+                  );
+                },
+                error: (error, stackTrace) {
+                  devLog('[_build] 播放计划加载失败: $error');
+                  return AppErrorView(
+                    message: movieErrorMessage(
+                      error,
+                      AppLocalizations.of(context),
+                    ),
+                    onRetry: _invalidatePlaybackPlan,
+                  );
+                },
+                loading: () => const AppLoading(),
+              ),
             ),
-          ),
-          if (plan is AsyncLoading<PlaybackPlan> ||
-              plan is AsyncError<PlaybackPlan>)
-            MoviePlayerFallbackBackButton(
-              tooltip: AppLocalizations.of(context).coreBack,
-              onPressed: () => unawaited(_exitPlayer()),
-            ),
-        ],
+            if (plan is AsyncLoading<PlaybackPlan> ||
+                plan is AsyncError<PlaybackPlan>)
+              MoviePlayerFallbackBackButton(
+                tooltip: AppLocalizations.of(context).coreBack,
+                onPressed: () => unawaited(_exitPlayer()),
+              ),
+          ],
+        ),
       ),
     );
   }
 
-  /// 对齐原型 `Movies.tsx:374`：移动平台、托管壳层或视口 <1200dp 均走触控播放器样式，
-  /// 不再用 `isMobilePlatform` 一刀切屏蔽平板或移动 Web。
+  /// 移动平台、移动端壳层或非桌面平台窄视口（< 700dp）走触控播放器样式；
+  /// Windows/macOS/Linux 桌面窗口无论缩窄到何种尺寸均保持桌面播控壳层（窄宽仅由底栏隐藏音量条）。
   bool _useMobilePlayerChrome(BuildContext context) {
     return isMobilePlatform ||
         MobileShellScope.isHosted(context) ||
-        MediaQuery.sizeOf(context).width < 1200;
+        (!isDesktopPlatform && MediaQuery.sizeOf(context).width < 700);
   }
 
   Widget _buildPlayer(
@@ -832,6 +846,12 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                                     ),
                                   ),
                                 FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor:
+                                        MobileEnvPalette.dark.accent,
+                                    foregroundColor:
+                                        MobileEnvPalette.dark.onAccent,
+                                  ),
                                   onPressed: () {
                                     // 记录当前播放位置并强制刷新播放计划，避免重试继续复用已过期的令牌或预签名地址。
                                     final currentSec =

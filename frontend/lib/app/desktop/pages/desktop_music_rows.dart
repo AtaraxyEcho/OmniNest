@@ -205,7 +205,7 @@ List<Widget> _buildTrackSlivers({
         itemCount: tracks.length,
         itemBuilder: (context, i) {
           final track = tracks[i];
-          return ReorderableDragStartListener(
+          return ReorderableDelayedDragStartListener(
             key: ValueKey<String>('desktop-pl-track-${track.id}-$i'),
             index: i,
             child: _TrackRow(
@@ -215,6 +215,7 @@ List<Widget> _buildTrackSlivers({
               playing: playing,
               onPlay: onPlay,
               onRemoveFromPlaylist: onRemoveFromPlaylist,
+              draggableToQueue: false,
             ),
           );
         },
@@ -319,6 +320,7 @@ class _TrackRow extends ConsumerStatefulWidget {
     required this.onPlay,
     this.sourceBadge,
     this.onRemoveFromPlaylist,
+    this.draggableToQueue = true,
   });
 
   final int index;
@@ -328,6 +330,7 @@ class _TrackRow extends ConsumerStatefulWidget {
   final ValueChanged<MusicTrack> onPlay;
   final String? sourceBadge;
   final ValueChanged<MusicTrack>? onRemoveFromPlaylist;
+  final bool draggableToQueue;
 
   @override
   ConsumerState<_TrackRow> createState() => _TrackRowState();
@@ -580,7 +583,7 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
     final l10n = AppLocalizations.of(context);
     final track = widget.track;
     final duration = track.durationSeconds;
-    return RepaintBoundary(
+    final rowContent = RepaintBoundary(
       child: MouseRegion(
         onEnter: (_) {
           if (!_hovered && !DesktopScrollMotion.isWheelScrolling) {
@@ -785,6 +788,77 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
           ),
         ),
       ),
+    );
+    if (!widget.draggableToQueue) {
+      return rowContent;
+    }
+    return LongPressDraggable<List<MusicPlayableItem>>(
+      delay: DesktopMotion.photoReorderHold,
+      data: <MusicPlayableItem>[MusicPlayableItem.local(track)],
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: Material(
+        color: Colors.transparent,
+        child: Container(
+          width: 248,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: skin.pop,
+            borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
+            border: Border.all(color: skin.accent),
+            boxShadow: skin.shadow,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 32,
+                height: 32,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: DesktopCover(
+                    url: track.coverUrl ?? track.coverThumbUrl,
+                    kind: DesktopCoverKind.music,
+                    fallbackIcon: DesktopIcons.music,
+                    cacheKey: 'desktop-track-${track.id}',
+                    cacheWidth: 64,
+                    cacheHeight: 64,
+                    iconSize: 13,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DesktopType.denseStrong(skin.text),
+                    ),
+                    Text(
+                      track.artistName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DesktopType.caption(skin.text3),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(DesktopIcons.queue, size: 14, color: skin.accent),
+            ],
+          ),
+        ),
+      ),
+      childWhenDragging: Opacity(
+        opacity: 0.45,
+        alwaysIncludeSemantics: true,
+        child: rowContent,
+      ),
+      child: rowContent,
     );
   }
 }

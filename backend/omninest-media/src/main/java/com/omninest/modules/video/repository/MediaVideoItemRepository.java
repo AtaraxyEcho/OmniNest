@@ -86,7 +86,9 @@ public interface MediaVideoItemRepository extends JpaRepository<MediaVideoItem, 
               and file.deleted = false
               and (:metadataStatus is null or i.metadataStatus = :metadataStatus)
               and (:titlePattern is null
-                   or lower(coalesce(movie.title, episode.title, file.name)) like :titlePattern escape '\\')
+                   or lower(movie.title) like :titlePattern escape '\\'
+                   or lower(episode.title) like :titlePattern escape '\\'
+                   or lower(file.name) like :titlePattern escape '\\')
               and ((i.librarySourceId is null
                      and (i.ownerUserId = :requesterUserId
                           or (:sharedSpaceReadable = true and file.spaceType = :sharedSpaceType)))

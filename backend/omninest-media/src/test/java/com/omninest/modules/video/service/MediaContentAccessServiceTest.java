@@ -170,6 +170,43 @@ class MediaContentAccessServiceTest {
         assertThat(content.mimeType()).isEqualTo("video/webm");
     }
 
+    @Test
+    void previewTokenAllowedForPreviewAccessButRejectedForPlaybackStream() {
+        MediaPlaybackTokenService realTokenService =
+                new MediaPlaybackTokenService("preview-token-test-secret-key-32bytes");
+        MediaContentAccessService realService = new MediaContentAccessService(
+                videoItemRepository,
+                seriesRepository,
+                movieRepository,
+                libraryAccessService,
+                fileContentAccessService,
+                fileLifecycleGuard,
+                realTokenService,
+                contentAssetRepository
+        );
+        MediaVideoItem item = item();
+        when(videoItemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
+
+        String previewToken = realTokenService.issuePreview(USER_ID, ITEM_ID).token();
+        String playbackToken = realTokenService.issue(USER_ID, ITEM_ID).token();
+        String assetToken = realTokenService.issueAsset(USER_ID, ITEM_ID).token();
+
+        var previewAccess = realService.requirePreviewTokenVideoAccess(previewToken, ITEM_ID);
+        assertThat(previewAccess.item()).isSameAs(item);
+        assertThat(previewAccess.requesterUserId()).isEqualTo(USER_ID);
+
+        var playbackPreviewAccess = realService.requirePreviewTokenVideoAccess(playbackToken, ITEM_ID);
+        assertThat(playbackPreviewAccess.item()).isSameAs(item);
+
+        assertThatThrownBy(() -> realService.requirePreviewTokenVideoAccess(assetToken, ITEM_ID))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.errorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+
+        assertThatThrownBy(() -> realService.requireTokenVideoAccess(previewToken, ITEM_ID))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.errorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+    }
+
     private MediaVideoItem item() {
         MediaVideoItem item = new MediaVideoItem();
         item.setId(ITEM_ID);

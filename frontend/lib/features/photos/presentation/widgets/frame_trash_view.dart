@@ -470,47 +470,42 @@ class _HostedTrashTile extends StatelessWidget {
               left: 6,
               right: 6,
               bottom: 6,
-              child: ClipRRect(
+              child: Material(
+                // 回收站每格禁止套 BackdropFilter（每帧 15-25 层模糊）；改半透明深底提升滚动帧率。
+                color: env.stage.withValues(alpha: 0.78),
                 borderRadius: BorderRadius.circular(10),
-                child: MobileEnvBlur(
-                  sigma: 10,
-                  child: Material(
-                    color: env.stage.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(10),
-                    child: InkWell(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: onRestore,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(10),
-                      onTap: onRestore,
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 32),
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: env.line15),
+                      border: Border.all(color: env.line15),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        OmniIcon(
+                          icon: OmniIcons.undo,
+                          size: 13,
+                          color: env.ink,
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            OmniIcon(
-                              icon: OmniIcons.undo,
-                              size: 13,
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            restoreLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
                               color: env.ink,
+                              fontSize: AppTypography.labelMicro,
+                              fontWeight: FontWeight.w600,
                             ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                restoreLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: env.ink,
-                                  fontSize: AppTypography.labelMicro,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ),

@@ -37,7 +37,9 @@ public class ExternalImportTaskStatusService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void markFailed(UUID importTaskId, String errorSummary) {
+        // 同时兼容调用方传入 storage_import_tasks.id（执行侧）与 sys_tasks.id（DLQ/恢复收敛侧）。
         importTaskRepository.findById(importTaskId)
+                .or(() -> importTaskRepository.findByTaskId(importTaskId))
                 .filter(task -> !ImportTaskStatus.CANCELLED.getValue().equals(task.getStatus()))
                 .filter(task -> !ImportTaskStatus.FAILED.getValue().equals(task.getStatus()))
                 .ifPresent(task -> fail(task, errorSummary));

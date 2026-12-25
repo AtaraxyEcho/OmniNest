@@ -81,6 +81,14 @@ class _DesktopSegState<T> extends State<DesktopSeg<T>> {
           context,
           isDarkTheme: skin.isDark,
         );
+    final darkOnDarkBd =
+        !solid &&
+        backdropActive &&
+        skin.isDark &&
+        DesktopShellScope.resolvedBackdropInkIsLight(
+          context,
+          isDarkTheme: true,
+        );
     final overBrightBd =
         !solid &&
         backdropActive &&
@@ -88,7 +96,7 @@ class _DesktopSegState<T> extends State<DesktopSeg<T>> {
           context,
           isDarkTheme: skin.isDark,
         );
-    final solidOverBd = solid && backdropActive && !skin.isDark;
+    final solidOverBd = solid && backdropActive;
     final vertical = widget.small ? 4.0 : 6.0;
     final horizontal = widget.small ? 11.0 : 14.0;
     return Container(
@@ -97,6 +105,8 @@ class _DesktopSegState<T> extends State<DesktopSeg<T>> {
         color:
             overDarkBd
                 ? DesktopPalette.wallpaperControlGlassBottom
+                : darkOnDarkBd
+                ? DesktopPalette.wallpaperControlSolidFill
                 : overBrightBd
                 ? DesktopPalette.brightWallpaperControlGlass
                 : solidOverBd
@@ -105,7 +115,7 @@ class _DesktopSegState<T> extends State<DesktopSeg<T>> {
         borderRadius: BorderRadius.circular(11),
         border: Border.all(
           color:
-              overDarkBd
+              overDarkBd || darkOnDarkBd
                   ? DesktopPalette.wallpaperControlBorder
                   : overBrightBd
                   ? DesktopPalette.brightWallpaperControlBorder

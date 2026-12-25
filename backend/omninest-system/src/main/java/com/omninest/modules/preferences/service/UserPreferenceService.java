@@ -173,6 +173,10 @@ public class UserPreferenceService implements UserPreferenceQuery {
         if (baseVersion != null) {
             throw versionConflict(scope, null, null);
         }
+        // 限制单用户偏好作用域总数，阻断任意随机 scope 无限创建绕过存储配额耗尽数据库磁盘。
+        if (userPreferenceRepository.countByOwnerUserId(ownerUserId) >= 64L) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "用户偏好作用域数量已达上限");
+        }
         Map<String, Object> preferences = new LinkedHashMap<>(changes);
         removeKeys.forEach(preferences::remove);
         validatePreferencesSize(preferences);

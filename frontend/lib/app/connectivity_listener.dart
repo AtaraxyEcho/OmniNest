@@ -16,9 +16,9 @@ import 'package:omninest/core/log/dev_log.dart';
 class ConnectivityListener {
   ConnectivityListener({
     required SyncQueue syncQueue,
-    required FileApi fileApi,
-    required MusicApi musicApi,
-    required MusicProgressRepository musicProgressRepository,
+    FileApi? fileApi,
+    MusicApi? musicApi,
+    MusicProgressRepository? musicProgressRepository,
     ReaderApi? readerApi,
   }) : _syncQueue = syncQueue,
        _fileApi = fileApi,
@@ -27,9 +27,9 @@ class ConnectivityListener {
        _readerApi = readerApi;
 
   final SyncQueue _syncQueue;
-  final FileApi _fileApi;
-  final MusicApi _musicApi;
-  final MusicProgressRepository _musicProgressRepository;
+  final FileApi? _fileApi;
+  final MusicApi? _musicApi;
+  final MusicProgressRepository? _musicProgressRepository;
   final ReaderApi? _readerApi;
   StreamSubscription<List<ConnectivityResult>>? _subscription;
   Timer? _replayTimer;
@@ -112,6 +112,12 @@ class ConnectivityListener {
     if (_replaying) {
       return;
     }
+    if (_fileApi == null &&
+        _musicApi == null &&
+        _musicProgressRepository == null &&
+        _readerApi == null) {
+      return;
+    }
     _replaying = true;
     var failures = 0;
     try {
@@ -166,22 +172,22 @@ class ConnectivityListener {
   Future<void> _dispatch(SyncOperation op) async {
     final payload = jsonDecode(op.payload) as Map<String, dynamic>;
     if (op.type.startsWith(MusicProgressRepository.operationPrefix)) {
-      await _musicProgressRepository.syncPayload(payload);
+      await _musicProgressRepository?.syncPayload(payload);
       return;
     }
     switch (op.type) {
       case 'file.favorite':
         final fileId = payload['fileId'] as String? ?? '';
         if (fileId.isEmpty) return;
-        await _fileApi.addFavorite(fileId);
+        await _fileApi?.addFavorite(fileId);
       case 'file.unfavorite':
         final fileId = payload['fileId'] as String? ?? '';
         if (fileId.isEmpty) return;
-        await _fileApi.removeFavorite(fileId);
+        await _fileApi?.removeFavorite(fileId);
       case 'music.play_history':
         final trackId = payload['trackId'] as String? ?? '';
         if (trackId.isEmpty) return;
-        await _musicApi.recordPlayHistory(trackId);
+        await _musicApi?.recordPlayHistory(trackId);
       default:
         break;
     }

@@ -360,8 +360,10 @@ public class MoviePlaybackService {
         if (videoPreviewThumbnailService == null) {
             return Optional.empty();
         }
+        // 悬停预览清单签发的是用途受限的 PREVIEW 令牌（同时兼容播放器进度条的 PLAYBACK 令牌），
+        // 必须走预览授权入口，不能走拒绝 PREVIEW 的完整流播放校验。
         MediaContentAccessService.TokenVideoAccess access =
-                mediaContentAccessService.requireTokenVideoAccess(token, videoItemId);
+                mediaContentAccessService.requirePreviewTokenVideoAccess(token, videoItemId);
         // 门禁 4：外部引用视频禁止后端 ffmpeg 抽帧。
         if (mediaContentAccessService.isExternalReferenceVideo(access.item())) {
             return Optional.empty();
@@ -377,7 +379,7 @@ public class MoviePlaybackService {
             return Optional.empty();
         }
         MediaContentAccessService.TokenVideoAccess access =
-                mediaContentAccessService.requireTokenVideoAccess(token, videoItemId);
+                mediaContentAccessService.requirePreviewTokenVideoAccess(token, videoItemId);
         // 门禁 4：外部引用视频禁止触发远程预览动图生成。
         if (mediaContentAccessService.isExternalReferenceVideo(access.item())) {
             return Optional.empty();
@@ -530,7 +532,7 @@ public class MoviePlaybackService {
      */
     public MediaPlaybackTokenService.MediaGrant requireSubtitleTrackByToken(
             String token, UUID videoItemId, UUID subtitleId) {
-        UUID requesterUserId = mediaContentAccessService.resolvePlaybackRequester(token, videoItemId);
+        UUID requesterUserId = mediaContentAccessService.resolveSubtitleRequester(token, videoItemId);
         MediaSubtitleTrack track = subtitleTrackRepository.findById(subtitleId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "字幕轨道不存在"));
         if (!videoItemId.equals(track.getVideoItemId())) {

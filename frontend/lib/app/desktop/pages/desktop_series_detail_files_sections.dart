@@ -113,29 +113,36 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
         ref.watch(authSessionProvider).value?.user?.permissions ??
         const <String>{};
     return state.when(
-      loading: () => const DesktopSkeletonRows(count: 4, avatar: false),
+      loading:
+          () => const SliverToBoxAdapter(
+            child: DesktopSkeletonRows(count: 4, avatar: false),
+          ),
       error:
-          (error, _) => Text(
-            failureToast(l10n, l10n.desktopSeriesFiles, error),
-            style: DesktopType.caption(skin.bad),
+          (error, _) => SliverToBoxAdapter(
+            child: Text(
+              failureToast(l10n, l10n.desktopSeriesFiles, error),
+              style: DesktopType.caption(skin.bad),
+            ),
           ),
       data: (episodes) {
         if (episodes.isEmpty) {
-          return DesktopEmpty(
-            icon: DesktopIcons.folder,
-            message: l10n.desktopSeriesFilesEmpty,
-            actionLabel: null,
+          return SliverToBoxAdapter(
+            child: DesktopEmpty(
+              icon: DesktopIcons.folder,
+              message: l10n.desktopSeriesFilesEmpty,
+              actionLabel: null,
+            ),
           );
         }
-        return Align(
-          alignment: Alignment.topLeft,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 860),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < episodes.length; i++)
-                  Padding(
+        return SliverList.builder(
+          itemCount: episodes.length,
+          itemBuilder: (context, i) {
+            return RepaintBoundary(
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 860),
+                  child: Padding(
                     padding: EdgeInsets.only(
                       bottom: i == episodes.length - 1 ? 0 : 8,
                     ),
@@ -150,9 +157,10 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                       onPromote: () => unawaited(_promoteEpisode(episodes[i])),
                     ),
                   ),
-              ],
-            ),
-          ),
+                ),
+              ),
+            );
+          },
         );
       },
     );

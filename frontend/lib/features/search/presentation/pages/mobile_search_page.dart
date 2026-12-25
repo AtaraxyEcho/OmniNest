@@ -126,74 +126,81 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
     return Scaffold(
       backgroundColor: Colors.transparent,
       resizeToAvoidBottomInset: true,
-      body: MobileEnvBlur(
-        sigma: 34,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ColoredBox(color: overlayColor),
-            BackdropVisualScope(
-              data: BackdropVisualData.inactive,
-              child: SafeArea(
-                bottom: false,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _SearchHeader(
-                      controller: _controller,
-                      focusNode: _focusNode,
-                      onClose: () => context.pop(),
-                      onChanged: (value) {
-                        if (_showCommands && value.isNotEmpty) {
-                          setState(() => _showCommands = false);
-                        }
-                        ref
-                            .read(searchQueryProvider.notifier)
-                            .updateQuery(value);
-                      },
-                      onSubmitted: (_) => _commitRecent(_controller.text),
-                      onCleared: () {
-                        _controller.clear();
-                        ref.read(searchQueryProvider.notifier).clear();
-                      },
-                    ),
-                    Expanded(
-                      child: MobileConstrainedContent(
-                        maxWidth:
-                            MediaQuery.sizeOf(context).width >=
-                                    ResponsiveBreakpoints.tabletRail
-                                ? 760.0
-                                : ResponsiveBreakpoints.moduleMainMaxWidth,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (hasQuery)
-                              _ScopePillBar(
-                                selected: selectedScope,
-                                onScopeSelected: (scope) {
-                                  ref
-                                      .read(
-                                        scopedSearchSelectionProvider.notifier,
-                                      )
-                                      .select(scope);
-                                },
-                              ),
-                            Expanded(
-                              child:
-                                  hasQuery
-                                      ? _buildResults(l10n, results)
-                                      : _buildIdle(l10n),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // 将全屏 sigma=34 背景模糊独立置于底层 RepaintBoundary，避免输入框光标闪烁、
+          // 键盘高度变化与结果列表滚动每帧触发全屏重糊（对齐 MobilePageSurface）。
+          Positioned.fill(
+            child: IgnorePointer(
+              child: RepaintBoundary(
+                child: MobileEnvBlur(
+                  sigma: 34,
+                  saturation: 1.65,
+                  child: ColoredBox(color: overlayColor),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+          BackdropVisualScope(
+            data: BackdropVisualData.inactive,
+            child: SafeArea(
+              bottom: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SearchHeader(
+                    controller: _controller,
+                    focusNode: _focusNode,
+                    onClose: () => context.pop(),
+                    onChanged: (value) {
+                      if (_showCommands && value.isNotEmpty) {
+                        setState(() => _showCommands = false);
+                      }
+                      ref.read(searchQueryProvider.notifier).updateQuery(value);
+                    },
+                    onSubmitted: (_) => _commitRecent(_controller.text),
+                    onCleared: () {
+                      _controller.clear();
+                      ref.read(searchQueryProvider.notifier).clear();
+                    },
+                  ),
+                  Expanded(
+                    child: MobileConstrainedContent(
+                      maxWidth:
+                          MediaQuery.sizeOf(context).width >=
+                                  ResponsiveBreakpoints.tabletRail
+                              ? 760.0
+                              : ResponsiveBreakpoints.moduleMainMaxWidth,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (hasQuery)
+                            _ScopePillBar(
+                              selected: selectedScope,
+                              onScopeSelected: (scope) {
+                                ref
+                                    .read(
+                                      scopedSearchSelectionProvider.notifier,
+                                    )
+                                    .select(scope);
+                              },
+                            ),
+                          Expanded(
+                            child:
+                                hasQuery
+                                    ? _buildResults(l10n, results)
+                                    : _buildIdle(l10n),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -202,8 +209,9 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
     final recent = ref.watch(recentSearchQueriesProvider);
     final commandRows =
         _showCommands ? _commandsSection(l10n, '') : const <Widget>[];
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+      padding: EdgeInsets.fromLTRB(20, 24, 20, 24 + bottomSafe),
       children: [
         _Eyebrow(l10n.searchScopesTitle.toUpperCase()),
         const SizedBox(height: 13),
@@ -348,42 +356,74 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
           ),
       data: (batch) {
         final items = batch.results;
-        final unavailable = batch.groups.where((group) => group.unavailable);
+        final unavailable = batch.groups
+            .where((group) => group.unavailable)
+            .toList(growable: false);
+        final isEmpty =
+            items.isEmpty && commandRows.isEmpty && unavailable.isEmpty;
+        final headerCount = 1 + commandRows.length + (isEmpty ? 1 : 0);
+        final totalCount = headerCount + items.length + unavailable.length;
         return InfiniteScrollTrigger(
           enabled: batch.hasMore,
           onLoadMore: () => ref.read(scopedSearchProvider.notifier).loadMore(),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-            children: [
-              _Eyebrow(
-                l10n.searchResultCount(items.length + commandRows.length),
-              ),
-              if (commandRows.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                ...commandRows,
-                const SizedBox(height: 8),
-              ] else
-                const SizedBox(height: 13),
-              if (items.isEmpty && commandRows.isEmpty && unavailable.isEmpty)
-                Padding(
+          // 改用 ListView.builder 虚拟化搜索结果，避免分页追加全量重建。
+          child: ListView.builder(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              8,
+              20,
+              24 + MediaQuery.paddingOf(context).bottom,
+            ),
+            itemCount: totalCount,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Padding(
+                  padding: EdgeInsets.only(
+                    bottom: commandRows.isNotEmpty ? 8 : 13,
+                  ),
+                  child: _Eyebrow(
+                    l10n.searchResultCount(items.length + commandRows.length),
+                  ),
+                );
+              }
+              var cursor = index - 1;
+              if (cursor < commandRows.length) {
+                final row = commandRows[cursor];
+                if (cursor == commandRows.length - 1) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: row,
+                  );
+                }
+                return row;
+              }
+              cursor -= commandRows.length;
+              if (isEmpty && cursor == 0) {
+                return Padding(
                   padding: const EdgeInsets.only(top: 48),
                   child: EnvEmptyState(
                     icon: OmniIcons.search,
                     title: l10n.searchEmptyTitle,
                     message: l10n.searchEmptyMessage,
                   ),
-                ),
-              for (final item in items)
-                _SearchResultRow(
+                );
+              }
+              if (isEmpty) {
+                cursor -= 1;
+              }
+              if (cursor < items.length) {
+                final item = items[cursor];
+                return _SearchResultRow(
                   result: item,
                   onTap: () => _openRoute(item.detailRoute),
-                ),
-              for (final group in unavailable)
-                _UnavailableScopeRow(
-                  label: _scopeLabelOf(l10n, group.scope),
-                  message: l10n.searchLoadFailed,
-                ),
-            ],
+                );
+              }
+              final group = unavailable[cursor - items.length];
+              return _UnavailableScopeRow(
+                label: _scopeLabelOf(l10n, group.scope),
+                message: l10n.searchLoadFailed,
+              );
+            },
           ),
         );
       },

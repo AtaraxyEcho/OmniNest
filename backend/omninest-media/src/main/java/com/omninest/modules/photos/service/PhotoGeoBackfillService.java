@@ -98,7 +98,7 @@ public class PhotoGeoBackfillService {
         }
         state.put(KEY_TOTAL, total);
         Instant cursorCreatedAt = instant(state);
-        UUID cursorId = uuid(state.get(KEY_CURSOR_ID));
+        UUID cursorId = cursorId(state);
 
         while (true) {
             if (taskRecordService.isCancelled(taskId)) {
@@ -108,8 +108,15 @@ public class PhotoGeoBackfillService {
             }
             final Instant batchCursorCreatedAt = cursorCreatedAt;
             final UUID batchCursorId = cursorId;
+            // 1. 仅读取待处理批次，不在数据库事务内执行外网 Nominatim 限流等待与 HTTP 请求。
+            List<GeocodeBackfillRow> rows = photoItemRepository.findGeocodeBackfillBatch(
+                    batchCursorCreatedAt, batchCursorId, batchSize);
+            if (rows.isEmpty()) {
+                break;
+            }
+            GeocodeBatchComputation computed = computeGeocodeBatch(pinned, rows, batchCursorCreatedAt, batchCursorId);
             BackfillBatchOutcome outcome = transactionTemplate.execute(status ->
-                    processBatch(taskId, pinned, batchSize, batchCursorCreatedAt, batchCursorId, state));
+                    persistGeocodeBatch(taskId, computed, state));
             if (outcome == null || outcome.rowCount() == 0) {
                 break;
             }
@@ -140,21 +147,14 @@ public class PhotoGeoBackfillService {
     }
 
     /**
-     * 处理单批：读取、逆地理编码、条件更新与游标推进在同一事务内，
-     * 保证"照片更新成功 = 游标前进"。
+     * 事务外执行逆地理编码（可能触发 Nominatim 限流与 HTTP 请求），避免长耗时外呼占用数据库连接池。
      */
-    private BackfillBatchOutcome processBatch(
-            UUID taskId,
+    private GeocodeBatchComputation computeGeocodeBatch(
             GeoCitySnapshot pinned,
-            int batchSize,
+            List<GeocodeBackfillRow> rows,
             Instant cursorCreatedAt,
-            UUID cursorId,
-            Map<String, Object> state) {
-        List<GeocodeBackfillRow> rows =
-                photoItemRepository.findGeocodeBackfillBatch(cursorCreatedAt, cursorId, batchSize);
-        if (rows.isEmpty()) {
-            return new BackfillBatchOutcome(0, 0, 0, 0, 0, cursorCreatedAt, cursorId);
-        }
+            UUID cursorId
+    ) {
         long skippedDistance = 0;
         long failed = 0;
         Instant lastCreatedAt = cursorCreatedAt;
@@ -167,42 +167,71 @@ public class PhotoGeoBackfillService {
                 Map<String, Object> geoInfo =
                         photoGeoService.reverseGeocode(pinned, row.getGpsLatitude(), row.getGpsLongitude());
                 if (geoInfo.isEmpty()) {
-                    // 含无索引、超距离与非法坐标：均不填充地名，仅推进游标。
                     skippedDistance++;
                     continue;
                 }
                 idsByLocation.computeIfAbsent(JsonSupport.toJson(geoInfo), key -> new ArrayList<>())
                         .add(row.getId());
             } catch (RuntimeException rowEx) {
-                // 单张失败不阻塞整批，仅计数。
                 failed++;
                 log.warn("单张照片位置回填失败: photoId={}, error={}", row.getId(), rowEx.getMessage());
             }
         }
+        return new GeocodeBatchComputation(rows.size(), skippedDistance, failed, lastCreatedAt, lastId, idsByLocation);
+    }
+
+    /**
+     * 短事务内批量写回照片位置并同步推进游标，保证“照片更新成功 = 游标前进”。
+     */
+    private BackfillBatchOutcome persistGeocodeBatch(
+            UUID taskId,
+            GeocodeBatchComputation computed,
+            Map<String, Object> state
+    ) {
         long updated = 0;
         long skippedExisting = 0;
         Instant now = Instant.now();
-        for (Map.Entry<String, List<UUID>> entry : idsByLocation.entrySet()) {
+        for (Map.Entry<String, List<UUID>> entry : computed.idsByLocation().entrySet()) {
             List<UUID> ids = entry.getValue();
             int affected = photoItemRepository.updateGeocodeLocationBatchIfAbsent(
                     ids, entry.getKey(), now);
             updated += affected;
-            // 查询与写入之间照片已被其他写入填充或删除，保持不覆盖原则。
             skippedExisting += ids.size() - affected;
         }
         state.put(KEY_UPDATED, longValue(state.get(KEY_UPDATED)) + updated);
         state.put(KEY_SKIPPED_EXISTING, longValue(state.get(KEY_SKIPPED_EXISTING)) + skippedExisting);
-        state.put(KEY_SKIPPED_DISTANCE, longValue(state.get(KEY_SKIPPED_DISTANCE)) + skippedDistance);
-        state.put(KEY_FAILED, longValue(state.get(KEY_FAILED)) + failed);
-        state.put(KEY_PROCESSED, longValue(state.get(KEY_PROCESSED)) + rows.size());
+        state.put(KEY_SKIPPED_DISTANCE, longValue(state.get(KEY_SKIPPED_DISTANCE)) + computed.skippedDistance());
+        state.put(KEY_FAILED, longValue(state.get(KEY_FAILED)) + computed.failed());
+        state.put(KEY_PROCESSED, longValue(state.get(KEY_PROCESSED)) + computed.rowCount());
         Map<String, Object> resultState = new LinkedHashMap<>(state);
         resultState.put(KEY_CURSOR, Map.of(
-                KEY_CURSOR_CREATED_AT, lastCreatedAt == null ? "" : lastCreatedAt.toString(),
-                KEY_CURSOR_ID, lastId == null ? "" : lastId.toString()));
-        // 游标与照片更新同事务持久化；事务回滚时游标一并回滚。
+                KEY_CURSOR_CREATED_AT, computed.lastCreatedAt() == null ? "" : computed.lastCreatedAt().toString(),
+                KEY_CURSOR_ID, computed.lastId() == null ? "" : computed.lastId().toString()));
         taskRecordService.updateResult(taskId, resultState);
-        return new BackfillBatchOutcome(rows.size(), updated, skippedExisting, skippedDistance, failed,
-                lastCreatedAt, lastId);
+        return new BackfillBatchOutcome(
+                computed.rowCount(), updated, skippedExisting, computed.skippedDistance(), computed.failed(),
+                computed.lastCreatedAt(), computed.lastId());
+    }
+
+    private UUID cursorId(Map<String, Object> state) {
+        Object cursor = state.get(KEY_CURSOR);
+        if (cursor instanceof Map<?, ?> map) {
+            UUID nested = uuid(map.get(KEY_CURSOR_ID));
+            if (nested != null) {
+                return nested;
+            }
+        }
+        return uuid(state.get(KEY_CURSOR_ID));
+    }
+
+    private record GeocodeBatchComputation(
+            int rowCount,
+            long skippedDistance,
+            long failed,
+            Instant lastCreatedAt,
+            UUID lastId,
+            Map<String, List<UUID>> idsByLocation
+    ) {
     }
 
     private int payloadBatchSize(Map<String, Object> payload) {

@@ -25,10 +25,8 @@ class _PosterSliverGrid extends StatelessWidget {
             ),
             itemCount: items.length,
             itemBuilder:
-                (context, index) => DesktopStagger(
-                  index: index < 12 ? index : 0,
-                  child: _PosterCard(item: items[index]),
-                ),
+                (context, index) =>
+                    RepaintBoundary(child: _PosterCard(item: items[index])),
           ),
         );
       },
@@ -60,10 +58,8 @@ class _SeriesSliverGrid extends StatelessWidget {
             ),
             itemCount: items.length,
             itemBuilder:
-                (context, index) => DesktopStagger(
-                  index: index < 12 ? index : 0,
-                  child: _SeriesPoster(series: items[index]),
-                ),
+                (context, index) =>
+                    RepaintBoundary(child: _SeriesPoster(series: items[index])),
           ),
         );
       },
@@ -95,8 +91,7 @@ class _HistorySliverGrid extends StatelessWidget {
             ),
             itemCount: entries.length,
             itemBuilder:
-                (context, index) => DesktopStagger(
-                  index: index < 12 ? index : 0,
+                (context, index) => RepaintBoundary(
                   child: _HistoryPoster(entry: entries[index]),
                 ),
           ),

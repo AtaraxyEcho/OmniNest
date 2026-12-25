@@ -357,98 +357,100 @@ class _Workspace extends ConsumerWidget {
     final offline = ref.watch(
       appOnlineStatusProvider.select((async) => async.asData?.value == false),
     );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Column(
-          children: [
-            RepaintBoundary(child: DesktopTitleBar(path: path)),
-            if (offline)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Color.lerp(skin.bg, skin.warm, 0.22),
-                  border: Border(
-                    bottom: BorderSide(
-                      color: skin.warm.withValues(alpha: 0.40),
-                    ),
+    return DesktopPanelAnchorHost(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Column(
+            children: [
+              RepaintBoundary(child: DesktopTitleBar(path: path)),
+              if (offline)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
                   ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(DesktopIcons.wifi, size: 14, color: skin.text),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        l10n.desktopOfflineBar,
-                        style: DesktopType.secondary(skin.text),
+                  decoration: BoxDecoration(
+                    color: Color.lerp(skin.bg, skin.warm, 0.22),
+                    border: Border(
+                      bottom: BorderSide(
+                        color: skin.warm.withValues(alpha: 0.40),
                       ),
                     ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(DesktopIcons.wifi, size: 14, color: skin.text),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          l10n.desktopOfflineBar,
+                          style: DesktopType.secondary(skin.text),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    RepaintBoundary(child: DesktopSidebar(path: path)),
+                    // 主舞台独立 BackdropGroup：将页面吸顶栏与底部播放岛的磨砂采样
+                    // 与外层静态顶栏/侧栏解耦，滚动主区时不再触发全窗级 BackdropGroup 重绘。
+                    Expanded(
+                      child: BackdropGroup(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            _DesktopPageWidthBridge(
+                              child: _RouteEnter(
+                                path: path,
+                                suppressEnter: suppressRouteEnter,
+                                child: child,
+                              ),
+                            ),
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: DesktopMetrics.playerBarBottomFor(
+                                MediaQuery.sizeOf(context).width,
+                              ),
+                              child: const RepaintBoundary(
+                                child: DesktopPlayerBar(),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const DesktopDock(),
                   ],
                 ),
               ),
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  RepaintBoundary(child: DesktopSidebar(path: path)),
-                  // 主舞台独立 BackdropGroup：将页面吸顶栏与底部播放岛的磨砂采样
-                  // 与外层静态顶栏/侧栏解耦，滚动主区时不再触发全窗级 BackdropGroup 重绘。
-                  Expanded(
-                    child: BackdropGroup(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          _DesktopPageWidthBridge(
-                            child: _RouteEnter(
-                              path: path,
-                              suppressEnter: suppressRouteEnter,
-                              child: child,
-                            ),
-                          ),
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: DesktopMetrics.playerBarBottomFor(
-                              MediaQuery.sizeOf(context).width,
-                            ),
-                            child: const RepaintBoundary(
-                              child: DesktopPlayerBar(),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const DesktopDock(),
-                ],
-              ),
+            ],
+          ),
+          const DesktopPanelLayer(),
+          const DesktopContextMenu(),
+          // 保持 DesktopPresence 常驻，关闭时按 motion.css:71 走 pop-out（-6px scale .95）。
+          Positioned.fill(
+            child: DesktopPresence(
+              show: commandPaletteOpen,
+              pop: true,
+              alignment: Alignment.topCenter,
+              child: const Stack(children: [DesktopCommandPalette()]),
             ),
-          ],
-        ),
-        const DesktopPanelLayer(),
-        const DesktopContextMenu(),
-        // 保持 DesktopPresence 常驻，关闭时按 motion.css:71 走 pop-out（-6px scale .95）。
-        Positioned.fill(
-          child: DesktopPresence(
-            show: commandPaletteOpen,
-            pop: true,
-            alignment: Alignment.topCenter,
-            child: const Stack(children: [DesktopCommandPalette()]),
           ),
-        ),
-        Positioned.fill(
-          child: DesktopPresence(
-            show: shortcutsOpen,
-            pop: true,
-            child: const Stack(children: [DesktopShortcutsSheet()]),
+          Positioned.fill(
+            child: DesktopPresence(
+              show: shortcutsOpen,
+              pop: true,
+              child: const Stack(children: [DesktopShortcutsSheet()]),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

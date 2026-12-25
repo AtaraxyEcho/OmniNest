@@ -60,55 +60,63 @@ class _HomeAlbumCard extends StatelessWidget {
     final skin = DesktopSkin.of(context);
     final tone = DesktopCanvasTextTone.of(context);
     final l10n = AppLocalizations.of(context);
-    return DesktopHover(
-      builder:
-          (context, hovered) => GestureDetector(
-            onTap:
-                () => desktopPush(
-                  context,
-                  DesktopRoutes.photoAlbumDetail(album.id),
-                ),
-            behavior: HitTestBehavior.opaque,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AspectRatio(
-                  aspectRatio: 4 / 3,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: skin.raise2,
-                        border: Border.all(
-                          color: hovered ? skin.line2 : skin.line,
+    return RepaintBoundary(
+      child: DesktopHover(
+        builder:
+            (context, hovered) => GestureDetector(
+              onTap:
+                  () => desktopPush(
+                    context,
+                    DesktopRoutes.photoAlbumDetail(album.id),
+                  ),
+              behavior: HitTestBehavior.opaque,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AspectRatio(
+                    aspectRatio: 4 / 3,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: skin.raise2,
+                          border: Border.all(
+                            color: hovered ? tone.text3 : tone.hairline,
+                          ),
                         ),
-                      ),
-                      child: DesktopCover(
-                        url: album.coverUrl,
-                        kind: DesktopCoverKind.network,
-                        fallbackIcon: DesktopIcons.image,
-                        cacheKey: 'desktop-home-album-${album.id}',
+                        child: DesktopCover(
+                          url: album.coverUrl,
+                          kind: DesktopCoverKind.network,
+                          fallbackIcon: DesktopIcons.image,
+                          cacheKey: 'desktop-home-album-${album.id}',
+                          cacheWidth: 480,
+                          cacheHeight: 360,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  album.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DesktopType.rowTitle(tone.text),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  l10n.desktopStatItems(album.photoCount),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DesktopType.caption(tone.text3),
-                ),
-              ],
+                  const SizedBox(height: 8),
+                  Text(
+                    album.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: DesktopType.rowTitle(
+                      tone.text,
+                    ).copyWith(shadows: tone.textShadows),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    l10n.desktopStatItems(album.photoCount),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: DesktopType.caption(
+                      tone.text3,
+                    ).copyWith(shadows: tone.textShadows),
+                  ),
+                ],
+              ),
             ),
-          ),
+      ),
     );
   }
 }

@@ -12,13 +12,15 @@ class _SeriesOverviewSeasonJumpBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           l10n.desktopSeriesSeasonCountLabel.toUpperCase(),
-          style: DesktopType.eyebrow(skin.text3),
+          style: DesktopType.eyebrow(
+            tone.text3,
+          ).copyWith(shadows: tone.textShadows),
         ),
         const SizedBox(height: 10),
         Wrap(
@@ -354,265 +356,273 @@ class _EpisodeRow extends StatelessWidget {
             : 0.0;
     final runtime = episode.runtimeText.trim();
 
-    return DesktopHover(
-      enabled: episode.available,
-      builder:
-          (context, hovered) => GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: episode.available ? onPlay : null,
-            child: AnimatedContainer(
-              duration: DesktopMotion.of(
-                context,
-                const Duration(milliseconds: 140),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                // 与实底混合后再做 Color.lerp，避免透明混色穿过中间亮度段造成闪烁。
-                color:
-                    isResumeTarget
-                        ? Color.alphaBlend(
-                          skin.accent.withValues(alpha: hovered ? 0.14 : 0.09),
-                          skin.panel,
-                        )
-                        : Color.alphaBlend(
-                          hovered ? skin.raise2 : Colors.transparent,
-                          skin.panel,
-                        ),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
+    return DesktopSurfaceContext(
+      onCardSurface: true,
+      child: DesktopHover(
+        enabled: episode.available,
+        builder:
+            (context, hovered) => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: episode.available ? onPlay : null,
+              child: AnimatedContainer(
+                duration: DesktopMotion.of(
+                  context,
+                  const Duration(milliseconds: 140),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  // 与实底混合后再做 Color.lerp，避免透明混色穿过中间亮度段造成闪烁。
                   color:
                       isResumeTarget
-                          ? skin.accent.withValues(alpha: 0.45)
-                          : hovered
-                          ? skin.line2
-                          : skin.line,
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 28,
-                    child: Text(
-                      '${episode.episodeNumber ?? 0}'.padLeft(2, '0'),
-                      textAlign: TextAlign.center,
-                      style: DesktopType.numeric(
-                        isResumeTarget ? skin.accent : skin.text3,
-                      ).copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 136,
-                    height: 76,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(9),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          DesktopCover(
-                            url:
-                                episode.backdropImageUrl ??
-                                episode.posterImageUrl,
-                            fallbackIcon: DesktopIcons.film,
-                            cacheKey: 'desktop-episode:${episode.id}',
+                          ? Color.alphaBlend(
+                            skin.accent.withValues(
+                              alpha: hovered ? 0.14 : 0.09,
+                            ),
+                            skin.panel,
+                          )
+                          : Color.alphaBlend(
+                            hovered ? skin.raise2 : Colors.transparent,
+                            skin.panel,
                           ),
-                          IgnorePointer(
-                            child: AnimatedOpacity(
-                              opacity: hovered && episode.available ? 1 : 0,
-                              duration: DesktopMotion.of(
-                                context,
-                                const Duration(milliseconds: 140),
-                              ),
-                              alwaysIncludeSemantics: true,
-                              child: ColoredBox(
-                                color: const Color(0x7A000000),
-                                child: Center(
-                                  child: Container(
-                                    width: 32,
-                                    height: 32,
-                                    decoration: const BoxDecoration(
-                                      color: Color(0xE6FFFFFF),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(
-                                      DesktopIcons.play,
-                                      size: 18,
-                                      color: Color(0xFF141414),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color:
+                        isResumeTarget
+                            ? skin.accent.withValues(alpha: 0.45)
+                            : hovered
+                            ? skin.line2
+                            : skin.line,
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 28,
+                      child: Text(
+                        '${episode.episodeNumber ?? 0}'.padLeft(2, '0'),
+                        textAlign: TextAlign.center,
+                        style: DesktopType.numeric(
+                          isResumeTarget ? skin.accent : skin.text3,
+                        ).copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 136,
+                      height: 76,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(9),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            DesktopCover(
+                              url:
+                                  episode.backdropImageUrl ??
+                                  episode.posterImageUrl,
+                              fallbackIcon: DesktopIcons.film,
+                              cacheKey: 'desktop-episode:${episode.id}',
+                            ),
+                            IgnorePointer(
+                              child: AnimatedOpacity(
+                                opacity: hovered && episode.available ? 1 : 0,
+                                duration: DesktopMotion.of(
+                                  context,
+                                  const Duration(milliseconds: 140),
+                                ),
+                                alwaysIncludeSemantics: true,
+                                child: ColoredBox(
+                                  color: const Color(0x7A000000),
+                                  child: Center(
+                                    child: Container(
+                                      width: 32,
+                                      height: 32,
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xE6FFFFFF),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        DesktopIcons.play,
+                                        size: 18,
+                                        color: Color(0xFF141414),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                          if (progress > 0 && !watched)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: Container(
-                                height: 3,
-                                color: const Color(0x66000000),
-                                alignment: Alignment.centerLeft,
-                                child: FractionallySizedBox(
-                                  widthFactor: progress,
-                                  child: Container(color: skin.accent),
+                            if (progress > 0 && !watched)
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                child: Container(
+                                  height: 3,
+                                  color: const Color(0x66000000),
+                                  alignment: Alignment.centerLeft,
+                                  child: FractionallySizedBox(
+                                    widthFactor: progress,
+                                    child: Container(color: skin.accent),
+                                  ),
                                 ),
                               ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  episode.cleanEpisodeTitle ??
+                                      (episode.episodeNumber != null
+                                          ? l10n.videoEpisodeLabel(
+                                            episode.episodeNumber!,
+                                          )
+                                          : episode.title),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: DesktopType.rowTitle(skin.text),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: skin.raise2,
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: Text(
+                                  l10n.videoEpisodeShortLabel(
+                                    episode.seasonNumber ?? 0,
+                                    episode.episodeNumber ?? 0,
+                                  ),
+                                  style: DesktopType.mono(
+                                    skin.text2,
+                                  ).copyWith(fontSize: DesktopType.sizeCaption),
+                                ),
+                              ),
+                              if (runtime.isNotEmpty) ...[
+                                const SizedBox(width: 8),
+                                Text(
+                                  runtime,
+                                  style: DesktopType.numeric(skin.text3),
+                                ),
+                              ],
+                            ],
+                          ),
+                          if (episode.overview?.trim().isNotEmpty == true) ...[
+                            const SizedBox(height: 5),
+                            Text(
+                              episode.overview!.trim(),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.caption(
+                                skin.text3,
+                              ).copyWith(height: 1.45),
                             ),
+                          ],
+                          if (!episode.available) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              l10n.videoEpisodeSourceUnavailable,
+                              style: DesktopType.caption(skin.bad),
+                            ),
+                          ],
                         ],
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(width: 12),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                episode.cleanEpisodeTitle ??
-                                    (episode.episodeNumber != null
-                                        ? l10n.videoEpisodeLabel(
-                                          episode.episodeNumber!,
-                                        )
-                                        : episode.title),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DesktopType.rowTitle(skin.text),
+                        if (isResumeTarget)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: skin.accent.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: skin.accent.withValues(alpha: 0.4),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: skin.raise2,
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              child: Text(
-                                l10n.videoEpisodeShortLabel(
-                                  episode.seasonNumber ?? 0,
-                                  episode.episodeNumber ?? 0,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  DesktopIcons.play,
+                                  size: 13,
+                                  color: skin.accent,
                                 ),
-                                style: DesktopType.mono(
-                                  skin.text2,
-                                ).copyWith(fontSize: DesktopType.sizeCaption),
+                                const SizedBox(width: 4),
+                                Text(
+                                  l10n.desktopSeriesContinue,
+                                  style: DesktopType.micro(
+                                    skin.accent,
+                                  ).copyWith(fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (watched)
+                          Tooltip(
+                            message: l10n.desktopSeriesWatched,
+                            child: Container(
+                              width: 24,
+                              height: 24,
+                              decoration: BoxDecoration(
+                                color: skin.ok.withValues(alpha: 0.14),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                DesktopIcons.check,
+                                size: 14,
+                                color: skin.ok,
                               ),
                             ),
-                            if (runtime.isNotEmpty) ...[
-                              const SizedBox(width: 8),
-                              Text(
-                                runtime,
-                                style: DesktopType.numeric(skin.text3),
-                              ),
-                            ],
-                          ],
-                        ),
-                        if (episode.overview?.trim().isNotEmpty == true) ...[
-                          const SizedBox(height: 5),
-                          Text(
-                            episode.overview!.trim(),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.caption(
-                              skin.text3,
-                            ).copyWith(height: 1.45),
                           ),
-                        ],
-                        if (!episode.available) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            l10n.videoEpisodeSourceUnavailable,
-                            style: DesktopType.caption(skin.bad),
+                        const SizedBox(width: 6),
+                        if (busy)
+                          const SizedBox.square(
+                            dimension: 24,
+                            child: Padding(
+                              padding: EdgeInsets.all(4),
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        else ...[
+                          DesktopIconButton(
+                            icon: DesktopIcons.retry,
+                            tooltip: l10n.desktopMoviesReprobe,
+                            onPressed: anyBusy ? null : onProbe,
+                          ),
+                          DesktopIconButton(
+                            icon: DesktopIcons.download,
+                            tooltip: l10n.desktopSeriesExportEpisodeNfo,
+                            onPressed: anyBusy ? null : onExportNfo,
                           ),
                         ],
                       ],
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (isResumeTarget)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: skin.accent.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: skin.accent.withValues(alpha: 0.4),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                DesktopIcons.play,
-                                size: 13,
-                                color: skin.accent,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                l10n.desktopSeriesContinue,
-                                style: DesktopType.micro(
-                                  skin.accent,
-                                ).copyWith(fontWeight: FontWeight.w600),
-                              ),
-                            ],
-                          ),
-                        )
-                      else if (watched)
-                        Tooltip(
-                          message: l10n.desktopSeriesWatched,
-                          child: Container(
-                            width: 24,
-                            height: 24,
-                            decoration: BoxDecoration(
-                              color: skin.ok.withValues(alpha: 0.14),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              DesktopIcons.check,
-                              size: 14,
-                              color: skin.ok,
-                            ),
-                          ),
-                        ),
-                      const SizedBox(width: 6),
-                      if (busy)
-                        const SizedBox.square(
-                          dimension: 24,
-                          child: Padding(
-                            padding: EdgeInsets.all(4),
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        )
-                      else ...[
-                        DesktopIconButton(
-                          icon: DesktopIcons.retry,
-                          tooltip: l10n.desktopMoviesReprobe,
-                          onPressed: anyBusy ? null : onProbe,
-                        ),
-                        DesktopIconButton(
-                          icon: DesktopIcons.download,
-                          tooltip: l10n.desktopSeriesExportEpisodeNfo,
-                          onPressed: anyBusy ? null : onExportNfo,
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
+      ),
     );
   }
 }

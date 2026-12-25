@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessagePostProcessor;
 import org.springframework.amqp.core.ReturnedMessage;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -72,13 +73,17 @@ class RabbitTaskDispatchPublisherTest {
     void deadLetterRedactsSensitivePayloadFields() {
         ArgumentCaptor<Object> payloadCaptor = ArgumentCaptor.forClass(Object.class);
         doAnswer(invocation -> {
-            CorrelationData correlationData = invocation.getArgument(3);
+            MessagePostProcessor postProcessor = invocation.getArgument(3);
+            Message probe = postProcessor.postProcessMessage(new Message(new byte[0]));
+            assertThat(probe.getMessageProperties().getHeaders().get("taskId")).isEqualTo(TASK_ID.toString());
+            CorrelationData correlationData = invocation.getArgument(4);
             correlationData.getFuture().complete(new CorrelationData.Confirm(true, null));
             return null;
         }).when(rabbitTemplate).convertAndSend(
                 ArgumentMatchers.eq(QueueNames.DEAD_LETTER_EXCHANGE),
                 ArgumentMatchers.eq(QueueNames.DEAD_LETTER_ROUTING_KEY),
                 payloadCaptor.capture(),
+                ArgumentMatchers.any(MessagePostProcessor.class),
                 ArgumentMatchers.any(CorrelationData.class)
         );
 
@@ -100,7 +105,10 @@ class RabbitTaskDispatchPublisherTest {
 
     private void completeConfirm(boolean ack, boolean returned) {
         doAnswer(invocation -> {
-            CorrelationData correlationData = invocation.getArgument(3);
+            MessagePostProcessor postProcessor = invocation.getArgument(3);
+            Message probe = postProcessor.postProcessMessage(new Message(new byte[0]));
+            assertThat(probe.getMessageProperties().getHeaders().get("taskId")).isEqualTo(TASK_ID.toString());
+            CorrelationData correlationData = invocation.getArgument(4);
             if (returned) {
                 correlationData.setReturned(new ReturnedMessage(
                         new Message("body".getBytes(StandardCharsets.UTF_8)),
@@ -116,6 +124,7 @@ class RabbitTaskDispatchPublisherTest {
                 ArgumentMatchers.anyString(),
                 ArgumentMatchers.anyString(),
                 ArgumentMatchers.any(Object.class),
+                ArgumentMatchers.any(MessagePostProcessor.class),
                 ArgumentMatchers.any(CorrelationData.class)
         );
     }

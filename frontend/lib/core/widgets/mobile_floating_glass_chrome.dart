@@ -170,7 +170,11 @@ class _MobileFloatingGlassChromeState extends State<MobileFloatingGlassChrome> {
         radius: radius,
         surfaceColor: fallback.solidFill,
         borderColor: fallback.solidBorder,
-        shadows: const <BoxShadow>[],
+        // 对齐 FLUTTER-GLASS.md §5：低性能/高对比降级态保留外投影以维持浮层层级感。
+        shadows: MobileChromeTokens.shadows(
+          brightness: env.brightness,
+          miniPlayer: widget.miniPlayer,
+        ),
       );
     }
 

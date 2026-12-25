@@ -171,7 +171,7 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
                     if (hosted) ...[
                       Text(
                         (sourceLabel.isEmpty
-                                ? AppLocalizations.of(context).musicQueueTitle
+                                ? AppLocalizations.of(context).musicPlayNext
                                 : sourceLabel)
                             .toUpperCase(),
                         maxLines: 1,
@@ -521,20 +521,34 @@ class _MusicQueueRow extends StatelessWidget {
                           ),
                         ),
                       ),
-                    // 原型 `.np-q-row`：行尾为移除按钮（×），同时支持拖拽排序。
+                    // 下一首播放（当前曲置灰）+ 44dp 可达拖拽手柄 + 移除按钮（×）。
+                    if (!selected && onPlayNext != null)
+                      IconButton(
+                        tooltip: l10n.musicPlayNext,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onPlayNext,
+                        icon: OmniIcon(
+                          icon: OmniIcons.queue,
+                          size: 17,
+                          color: muted,
+                        ),
+                      ),
                     ReorderableDragStartListener(
                       index: index,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: OmniIcon(
-                          icon: OmniIcons.list,
-                          size: 15,
-                          color: muted,
+                      child: SizedBox(
+                        width: 40,
+                        height: 44,
+                        child: Center(
+                          child: OmniIcon(
+                            icon: OmniIcons.list,
+                            size: 16,
+                            color: muted,
+                          ),
                         ),
                       ),
                     ),
                     IconButton(
-                      tooltip: l10n.musicClose,
+                      tooltip: l10n.coreDelete,
                       visualDensity: VisualDensity.compact,
                       onPressed: onDismissed,
                       icon: OmniIcon(

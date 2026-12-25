@@ -77,9 +77,9 @@ mixin ReaderViewPageSettingsMixin on ConsumerState<ReaderViewPage> {
     });
   }
 
-  /// 视口尺寸变化回调。
+  /// 视口尺寸变化回调：翻页与滚动模式均需按新列宽重算并保持阅读锚点。
   void onViewportChanged(Size newSize) {
-    if (contentLoader == null || !isPageMode) return;
+    if (contentLoader == null) return;
     repaginateForViewportChange(newSize);
   }
 

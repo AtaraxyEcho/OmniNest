@@ -34,6 +34,20 @@ class _FileMobileHomeState extends ConsumerState<_FileMobileHome> {
   String _searchQuery = '';
 
   @override
+  void didUpdateWidget(covariant _FileMobileHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 对齐原型 Files.tsx:66：切换分区、空间或目录层级时清空搜索词，避免残留旧筛选结果。
+    if (oldWidget.state.section != widget.state.section ||
+        oldWidget.state.spaceType != widget.state.spaceType ||
+        oldWidget.state.parentId != widget.state.parentId) {
+      if (_searchQuery.isNotEmpty || _searchController.text.isNotEmpty) {
+        _searchController.clear();
+        _searchQuery = '';
+      }
+    }
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -56,20 +70,36 @@ class _FileMobileHomeState extends ConsumerState<_FileMobileHome> {
             ? shellInsets.bottom
             : MediaQuery.paddingOf(context).bottom;
     final double bottomReserve =
-        state.hasSelection ? baseBottom + 84.0 : baseBottom + 24.0;
+        state.hasSelection
+            ? baseBottom +
+                (MediaQuery.sizeOf(context).width < 430 ? 116.0 : 84.0)
+            : baseBottom + 24.0;
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         if (notification.depth != 0 ||
             notification.metrics.axis != Axis.vertical ||
-            (state.section != FileManagerSection.allFiles &&
-                state.section != FileManagerSection.sharedSpace) ||
             notification.metrics.extentAfter >= 420 ||
-            state.isBusy ||
-            state.filePage + 1 >= state.fileTotalPages) {
+            state.isBusy) {
+          return false;
+        }
+        final VoidCallback? loadMore = switch (state.section) {
+          FileManagerSection.allFiles || FileManagerSection.sharedSpace
+              when state.filePage + 1 < state.fileTotalPages =>
+            () => unawaited(controller.loadMoreFiles()),
+          FileManagerSection.recent when state.recentMeta.hasMore =>
+            () => unawaited(controller.loadMoreRecentFiles()),
+          FileManagerSection.favorites when state.favoritesMeta.hasMore =>
+            () => unawaited(controller.loadMoreFavoriteFiles()),
+          FileManagerSection.recycleBin when state.recycleMeta.hasMore =>
+            () => unawaited(controller.loadMoreRecycleBin()),
+          _ => null,
+        };
+        if (loadMore == null) {
           return false;
         }
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          unawaited(controller.loadMoreFiles());
+          if (!mounted) return;
+          loadMore();
         });
         return false;
       },
@@ -77,109 +107,118 @@ class _FileMobileHomeState extends ConsumerState<_FileMobileHome> {
         children: [
           MobileContentTopFade(
             enabled: shellInsets.top > 0,
-            child: CustomScrollView(
-              scrollCacheExtent: const ScrollCacheExtent.pixels(700),
-              physics: const AlwaysScrollableScrollPhysics(
-                parent: BouncingScrollPhysics(),
-              ),
-              slivers: [
-                SliverPadding(
-                  padding: () {
-                    final size = MediaQuery.sizeOf(context);
-                    final mediaPad = MediaQuery.paddingOf(context);
-                    final isTablet = ResponsiveBreakpoints.isTabletViewport(
-                      size,
-                    );
-                    // 与 _MobileTopBar 共用同一套扣轨后 1120 宽居中与 clamp(28, 4vw, 44) 内边距。
-                    final railW =
-                        (ResponsiveBreakpoints.showsTabletRail(size.width)
-                            ? 100.0
-                            : 96.0) +
-                        mediaPad.left;
-                    final paneWidth = (size.width - railW).clamp(
-                      0.0,
-                      double.infinity,
-                    );
-                    final colPad = (size.width * 0.04).clamp(28.0, 44.0);
-                    final hPad =
-                        isTablet
-                            ? ((paneWidth - 1120.0) / 2.0).clamp(
-                                  0.0,
-                                  double.infinity,
-                                ) +
-                                colPad
-                            : 20.0;
-                    final topPad =
-                        shellInsets.top > 0
-                            ? MobileContentTopFade.scrollTopPadding(
-                              context,
-                              isHome: false,
-                            )
-                            : 12.0;
-                    return EdgeInsets.fromLTRB(
-                      hPad,
-                      topPad,
-                      hPad,
-                      bottomReserve,
-                    );
-                  }(),
-                  sliver: SliverMainAxisGroup(
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: MobilePageScrollHead(
-                          title: AppLocalizations.of(context).mobileNavFiles,
-                          subtitle:
-                              AppLocalizations.of(
+            child: RefreshIndicator(
+              edgeOffset: shellInsets.top > 0 ? shellInsets.top : 0,
+              onRefresh:
+                  () => _runFileAction(
+                    context,
+                    () =>
+                        controller.loadSection(state.section, background: true),
+                  ),
+              child: CustomScrollView(
+                scrollCacheExtent: const ScrollCacheExtent.pixels(700),
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
+                slivers: [
+                  SliverPadding(
+                    padding: () {
+                      final size = MediaQuery.sizeOf(context);
+                      final mediaPad = MediaQuery.paddingOf(context);
+                      final isTablet = ResponsiveBreakpoints.isTabletViewport(
+                        size,
+                      );
+                      // 与 _MobileTopBar 共用同一套扣轨后 1120 宽居中与 clamp(28, 4vw, 44) 内边距。
+                      final railW =
+                          (ResponsiveBreakpoints.showsTabletRail(size.width)
+                              ? 100.0
+                              : 96.0) +
+                          mediaPad.left;
+                      final paneWidth = (size.width - railW).clamp(
+                        0.0,
+                        double.infinity,
+                      );
+                      final colPad = (size.width * 0.04).clamp(28.0, 44.0);
+                      final hPad =
+                          isTablet
+                              ? ((paneWidth - 1120.0) / 2.0).clamp(
+                                    0.0,
+                                    double.infinity,
+                                  ) +
+                                  colPad
+                              : 20.0;
+                      final topPad =
+                          shellInsets.top > 0
+                              ? MobileContentTopFade.scrollTopPadding(
                                 context,
-                              ).mobileSpaceFilesSubtitle,
-                        ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: _HomeStorageStrip(
-                          stats: state.storageStats,
-                          onTap:
-                              () => onOpenSection(
-                                FileManagerSection.storageStats,
-                              ),
-                        ),
-                      ),
-                      const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                      SliverToBoxAdapter(
-                        child: _HomeToolbar(
-                          state: state,
-                          controller: controller,
-                          searchController: _searchController,
-                          searchQuery: _searchQuery,
-                          onSearchChanged: (value) {
-                            setState(() => _searchQuery = value);
-                          },
-                          onOpenSection: onOpenSection,
-                          onSelectSection: onSelectSection,
-                          onEnterWorkspace: onEnterWorkspace,
-                        ),
-                      ),
-                      if (inFolder) ...[
-                        const SliverToBoxAdapter(child: SizedBox(height: 6)),
+                                isHome: false,
+                              )
+                              : 12.0;
+                      return EdgeInsets.fromLTRB(
+                        hPad,
+                        topPad,
+                        hPad,
+                        bottomReserve,
+                      );
+                    }(),
+                    sliver: SliverMainAxisGroup(
+                      slivers: [
                         SliverToBoxAdapter(
-                          child: _InlineGoUpBar(
-                            state: state,
-                            controller: controller,
+                          child: MobilePageScrollHead(
+                            title: AppLocalizations.of(context).mobileNavFiles,
+                            subtitle:
+                                AppLocalizations.of(
+                                  context,
+                                ).mobileSpaceFilesSubtitle,
                           ),
                         ),
+                        SliverToBoxAdapter(
+                          child: _HomeStorageStrip(
+                            stats: state.storageStats,
+                            onTap:
+                                () => onOpenSection(
+                                  FileManagerSection.storageStats,
+                                ),
+                          ),
+                        ),
+                        const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                        SliverToBoxAdapter(
+                          child: _HomeToolbar(
+                            state: state,
+                            controller: controller,
+                            searchController: _searchController,
+                            searchQuery: _searchQuery,
+                            onSearchChanged: (value) {
+                              setState(() => _searchQuery = value);
+                            },
+                            onOpenSection: onOpenSection,
+                            onSelectSection: onSelectSection,
+                            onEnterWorkspace: onEnterWorkspace,
+                          ),
+                        ),
+                        if (inFolder) ...[
+                          const SliverToBoxAdapter(child: SizedBox(height: 6)),
+                          SliverToBoxAdapter(
+                            child: _InlineGoUpBar(
+                              state: state,
+                              controller: controller,
+                            ),
+                          ),
+                        ],
+                        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                        ..._HomeInlineList(
+                          state: state,
+                          controller: controller,
+                          ref: ref,
+                          searchQuery: _searchQuery,
+                          onEnterWorkspace: onEnterWorkspace,
+                          onOpenSection: onOpenSection,
+                        ).slivers(context),
                       ],
-                      const SliverToBoxAdapter(child: SizedBox(height: 8)),
-                      ..._HomeInlineList(
-                        state: state,
-                        controller: controller,
-                        ref: ref,
-                        searchQuery: _searchQuery,
-                        onEnterWorkspace: onEnterWorkspace,
-                        onOpenSection: onOpenSection,
-                      ).slivers(context),
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           if (state.hasSelection)
@@ -1048,7 +1087,16 @@ class _HomeInlineList {
   }
 
   List<Widget> _shareLinkSlivers(BuildContext context) {
-    final visible = state.shareScopeAll ? state.shareLinks : state.myShares;
+    final raw = state.shareScopeAll ? state.shareLinks : state.myShares;
+    final query = searchQuery.trim().toLowerCase();
+    final visible =
+        query.isEmpty
+            ? raw
+            : raw
+                .where(
+                  (link) => link.resourceName.toLowerCase().contains(query),
+                )
+                .toList(growable: false);
     if (visible.isEmpty) {
       return _emptySliver(context);
     }
@@ -1071,13 +1119,19 @@ class _HomeInlineList {
           );
         }, childCount: visible.length),
       ),
-      if (state.sharesMeta.totalElements > visible.length)
+      if (query.isEmpty && state.sharesMeta.totalElements > visible.length)
         _viewAllSliver(context, FileManagerSection.myShares),
     ];
   }
 
   List<Widget> _sharedWithMeSlivers(BuildContext context) {
-    final visible = state.sharedWithMe;
+    final query = searchQuery.trim().toLowerCase();
+    final visible =
+        query.isEmpty
+            ? state.sharedWithMe
+            : state.sharedWithMe
+                .where((item) => item.file.name.toLowerCase().contains(query))
+                .toList(growable: false);
     if (visible.isEmpty) {
       return _emptySliver(context);
     }
@@ -1100,7 +1154,8 @@ class _HomeInlineList {
           );
         }, childCount: visible.length),
       ),
-      if (state.sharedWithMeMeta.totalElements > visible.length)
+      if (query.isEmpty &&
+          state.sharedWithMeMeta.totalElements > visible.length)
         _viewAllSliver(context, FileManagerSection.sharedWithMe),
     ];
   }
@@ -1146,6 +1201,19 @@ class _HomeInlineList {
   void _activate(BuildContext context, FileNode file) {
     if (state.hasSelection) {
       controller.toggleSelection(file.id);
+      return;
+    }
+    // 回收站已删除条目不得尝试打开目录或预览，改为弹出恢复/彻底删除操作抽屉。
+    if (state.section == FileManagerSection.recycleBin) {
+      unawaited(
+        _showMobileFileActions(
+          context,
+          ref: ref,
+          file: file,
+          controller: controller,
+          state: state,
+        ),
+      );
       return;
     }
     if (file.isFolder) {
@@ -1375,14 +1443,34 @@ class _HomeSharedSpaceHeader extends StatelessWidget {
               capacity,
               usage.fileCount,
             );
+    final env = context.env;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropVisual = BackdropVisualScope.of(context);
+    final crystal = backdropVisual.isLightGlassOverDarkWallpaper(
+      env,
+      solidSurface: solidSurface,
+    );
+    final titleInk = backdropVisual.l1CardInk(env, solidSurface: solidSurface);
+    final subInk = backdropVisual.l1CardMutedInk(
+      env,
+      solidSurface: solidSurface,
+    );
+    final accentIcon = crystal ? MobileEnvPalette.dark.accent : env.accentInk;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: context.env.accent.withValues(alpha: 0.09),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: context.env.accent.withValues(alpha: 0.22)),
-        ),
+        decoration:
+            crystal
+                ? backdropVisual.l1CardDecoration(
+                  env,
+                  solidSurface: solidSurface,
+                  borderRadius: BorderRadius.circular(18),
+                )
+                : BoxDecoration(
+                  color: env.accent.withValues(alpha: 0.09),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: env.accent.withValues(alpha: 0.22)),
+                ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
@@ -1391,14 +1479,15 @@ class _HomeSharedSpaceHeader extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: context.env.surfaceTint,
+                  color:
+                      crystal ? MobileEnvPalette.dark.line15 : env.surfaceTint,
                   borderRadius: BorderRadius.circular(13),
                 ),
                 child: Center(
                   child: OmniIcon(
                     icon: OmniIcons.users,
                     size: 20,
-                    color: context.env.accentInk,
+                    color: accentIcon,
                   ),
                 ),
               ),
@@ -1410,7 +1499,7 @@ class _HomeSharedSpaceHeader extends StatelessWidget {
                     Text(
                       l10n.filesSharedSpaceInfoTitle,
                       style: TextStyle(
-                        color: context.env.ink,
+                        color: titleInk,
                         fontSize: AppTypography.bodyMedium,
                         fontWeight: FontWeight.w700,
                       ),
@@ -1421,7 +1510,7 @@ class _HomeSharedSpaceHeader extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.env.inkMuted,
+                        color: subInk,
                         fontSize: AppTypography.labelSmall,
                       ),
                     ),

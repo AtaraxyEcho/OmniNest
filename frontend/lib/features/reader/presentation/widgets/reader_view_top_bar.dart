@@ -6,6 +6,7 @@ import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_control_layout.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_panel_coordinator.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_desktop_top_bar.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 import 'package:omninest/platform/platform_capabilities.dart';
 
@@ -396,6 +397,7 @@ class _ReaderSampleTopBar extends StatelessWidget {
                       icon: OmniIcons.arrow,
                       tooltip: l10n.coreBack,
                       settings: bar.settings,
+                      deskMode: deskMode,
                       onTap: bar.onBack,
                     ),
                   ),
@@ -409,6 +411,7 @@ class _ReaderSampleTopBar extends StatelessWidget {
                     icon: OmniIcons.list,
                     tooltip: l10n.readerTableOfContents,
                     settings: bar.settings,
+                    deskMode: deskMode,
                     active: bar.activePanel == ReaderPanelType.contents,
                     onTap: bar.onShowContents!,
                   ),
@@ -418,6 +421,7 @@ class _ReaderSampleTopBar extends StatelessWidget {
                     icon: OmniIcons.bookmark,
                     tooltip: l10n.readerAnnotations,
                     settings: bar.settings,
+                    deskMode: deskMode,
                     active: bar.activePanel == ReaderPanelType.annotations,
                     badgeCount: bar.annotationBadgeCount,
                     onTap: bar.onShowAnnotations!,
@@ -430,6 +434,7 @@ class _ReaderSampleTopBar extends StatelessWidget {
                     labelText: 'Aa',
                     tooltip: l10n.readerSettingsTitle,
                     settings: bar.settings,
+                    deskMode: deskMode,
                     active: bar.activePanel == ReaderPanelType.settings,
                     onTap: bar.onShowSettings!,
                   ),
@@ -454,6 +459,7 @@ class _ReaderGlassCircleButton extends StatelessWidget {
     this.labelText,
     this.active = false,
     this.badgeCount = 0,
+    this.deskMode = false,
   });
 
   final OmniIconsData icon;
@@ -466,8 +472,29 @@ class _ReaderGlassCircleButton extends StatelessWidget {
   final bool active;
   final int badgeCount;
 
+  /// 仿真书桌暗色背景模式：顶栏按钮同步切为暗透玻璃与高对比浅字。
+  final bool deskMode;
+
   @override
   Widget build(BuildContext context) {
+    final resolvedAccent =
+        deskMode ? ReaderReadingPalette.dark.accent : settings.accentColor;
+    final resolvedInk =
+        deskMode ? settings.bookDeskTextColor : settings.onSurfaceColor;
+    final resolvedBg =
+        active
+            ? resolvedAccent.withValues(alpha: 0.18)
+            : (deskMode
+                ? Colors.white.withValues(alpha: 0.12)
+                : settings.elevatedColor.withValues(alpha: 0.72));
+    final resolvedBorder =
+        active
+            ? resolvedAccent
+            : (deskMode
+                ? Colors.white.withValues(alpha: 0.22)
+                : settings.lineColor);
+    final badgeFg =
+        deskMode ? ReaderReadingPalette.onAccentInk : settings.elevatedColor;
     return Tooltip(
       message: tooltip,
       child: Semantics(
@@ -502,14 +529,9 @@ class _ReaderGlassCircleButton extends StatelessWidget {
                   decoration: BoxDecoration(
                     // 稿子是 44 舱 + color-mix(--page-elevated 72%) + --line 描边；
                     // 舱体留在 48：返回与更多都是逃生/工具控件，触控下限不许压到 44。
-                    color:
-                        active
-                            ? settings.accentColor.withValues(alpha: 0.16)
-                            : settings.elevatedColor.withValues(alpha: 0.72),
+                    color: resolvedBg,
                     shape: BoxShape.circle,
-                    border: Border.all(
-                      color: active ? settings.accentColor : settings.lineColor,
-                    ),
+                    border: Border.all(color: resolvedBorder),
                   ),
                   child: Stack(
                     alignment: Alignment.center,
@@ -518,10 +540,7 @@ class _ReaderGlassCircleButton extends StatelessWidget {
                         Text(
                           labelText!,
                           style: TextStyle(
-                            color:
-                                active
-                                    ? settings.accentColor
-                                    : settings.onSurfaceColor,
+                            color: active ? resolvedAccent : resolvedInk,
                             fontFamily: AppTypography.serifFamily,
                             fontFamilyFallback:
                                 AppTypography.serifFamilyFallback,
@@ -534,10 +553,7 @@ class _ReaderGlassCircleButton extends StatelessWidget {
                         OmniIcon(
                           icon: icon,
                           size: 22,
-                          color:
-                              active
-                                  ? settings.accentColor
-                                  : settings.onSurfaceColor,
+                          color: active ? resolvedAccent : resolvedInk,
                         ),
                       if (badgeCount > 0)
                         Positioned(
@@ -549,13 +565,13 @@ class _ReaderGlassCircleButton extends StatelessWidget {
                               vertical: 1,
                             ),
                             decoration: BoxDecoration(
-                              color: settings.accentColor,
+                              color: resolvedAccent,
                               borderRadius: BorderRadius.circular(7),
                             ),
                             child: Text(
                               badgeCount > 99 ? '99+' : '$badgeCount',
                               style: TextStyle(
-                                color: settings.elevatedColor,
+                                color: badgeFg,
                                 fontSize: AppTypography.labelNano,
                                 fontWeight: FontWeight.w700,
                                 height: 1.1,

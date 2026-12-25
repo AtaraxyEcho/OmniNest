@@ -62,38 +62,48 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: DesktopSeg<int>(
-            options: const [0, 1, 2, 3],
-            value: _tab,
-            labelOf:
-                (value) => switch (value) {
-                  0 => l10n.readerDetailInfo,
-                  1 => l10n.readerDetailChapters,
-                  2 => l10n.readerNavNotes,
-                  _ => l10n.desktopBookActivity,
-                },
-            onChanged: (value) => setState(() => _tab = value),
-          ),
+    final tabBar = Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: DesktopSeg<int>(
+          options: const [0, 1, 2, 3],
+          value: _tab,
+          labelOf:
+              (value) => switch (value) {
+                0 => l10n.readerDetailInfo,
+                1 => l10n.readerDetailChapters,
+                2 => l10n.readerNavNotes,
+                _ => l10n.desktopBookActivity,
+              },
+          onChanged: (value) => setState(() => _tab = value),
         ),
-        const SizedBox(height: 20),
-        DesktopTabTransition(
-          tabIndex: _tab,
-          child: KeyedSubtree(
-            key: ValueKey<int>(_tab),
-            child: switch (_tab) {
-              0 => _overview(l10n, skin),
-              1 => _chapters(l10n, skin),
-              2 => _notes(l10n, skin),
-              _ => _activity(l10n, skin),
-            },
+      ),
+    );
+    if (_tab == 1 && widget.chapters.isNotEmpty) {
+      return _chaptersSliver(skin, tabBar);
+    }
+    if (_tab == 2) {
+      return _notesSliver(l10n, skin, tabBar);
+    }
+    return SliverToBoxAdapter(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          tabBar,
+          DesktopTabTransition(
+            tabIndex: _tab,
+            child: KeyedSubtree(
+              key: ValueKey<int>(_tab),
+              child: switch (_tab) {
+                0 => _overview(l10n, skin),
+                1 => _chaptersEmptyOrError(l10n),
+                _ => _activity(l10n, skin),
+              },
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -222,9 +232,9 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        // 原型在 1180px 以下才把 bp-grid 堆成单列；900px 会让中等桌面窗
-        // 的说明和详情卡过早改成纵向，导致与样例的 1.3fr/1fr 网格脱节。
-        if (constraints.maxWidth < 1180) {
+        // DesktopBookDetailPage 页面最大宽 1080px，按容器实际宽 < 720 折为单列，
+        // 让 1080p/1440p 视口正常呈现原型 1.35fr / 0.9fr 双栏布局。
+        if (constraints.maxWidth < 720) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [about, const SizedBox(height: 20), spec],
@@ -273,7 +283,7 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
     );
   }
 
-  Widget _chapters(AppLocalizations l10n, DesktopSkin skin) {
+  Widget _chaptersEmptyOrError(AppLocalizations l10n) {
     if (widget.chaptersLoading && widget.chapters.isEmpty) {
       return const DesktopSkeletonRows(count: 6, avatar: false);
     }
@@ -294,35 +304,57 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
         ],
       );
     }
-    if (widget.chapters.isEmpty) {
-      return _placeholder(l10n.desktopBookNoChapters);
-    }
-    return DesktopSurfaceContext(
-      onCardSurface: true,
-      child: Container(
-        decoration: BoxDecoration(
-          color: skin.panel,
-          borderRadius: BorderRadius.circular(DesktopMetrics.radiusCard),
-          border: Border.all(color: skin.line),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            for (var i = 0; i < widget.chapters.length; i++)
-              _ChapterRow(
+    return _placeholder(l10n.desktopBookNoChapters);
+  }
+
+  /// 长篇目录走 `SliverList.builder` 按需构建，避免数百至上千章一次性挂载卡顿。
+  Widget _chaptersSliver(DesktopSkin skin, Widget tabBar) {
+    const r = Radius.circular(DesktopMetrics.radiusCard);
+    final count = widget.chapters.length;
+    return SliverList.builder(
+      itemCount: count + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return tabBar;
+        }
+        final i = index - 1;
+        final isFirst = i == 0;
+        final isLast = i == count - 1;
+        final borderRadius = BorderRadius.vertical(
+          top: isFirst ? r : Radius.zero,
+          bottom: isLast ? r : Radius.zero,
+        );
+        return RepaintBoundary(
+          child: DesktopSurfaceContext(
+            onCardSurface: true,
+            child: Container(
+              decoration: BoxDecoration(
+                color: skin.panel,
+                borderRadius: borderRadius,
+                border: Border(
+                  left: BorderSide(color: skin.line),
+                  right: BorderSide(color: skin.line),
+                  top: isFirst ? BorderSide(color: skin.line) : BorderSide.none,
+                  bottom:
+                      isLast ? BorderSide(color: skin.line) : BorderSide.none,
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: _ChapterRow(
                 chapter: widget.chapters[i],
                 index: i,
                 current: widget.chapters[i].id == widget.progress?.chapterId,
-                first: i == 0,
+                first: isFirst,
                 onTap: () => widget.onOpenChapter(widget.chapters[i]),
               ),
-          ],
-        ),
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 
-  Widget _notes(AppLocalizations l10n, DesktopSkin skin) {
+  Widget _notesSliver(AppLocalizations l10n, DesktopSkin skin, Widget tabBar) {
     final annotations = ref.watch(
       readerItemAnnotationsProvider(widget.item.id),
     );
@@ -331,30 +363,53 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
         annotations.isLoading && !annotations.hasValue ||
         bookmarks.isLoading && !bookmarks.hasValue;
     if (loading) {
-      return const DesktopSkeletonRows(count: 3, avatar: false);
+      return SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            tabBar,
+            const DesktopSkeletonRows(count: 3, avatar: false),
+          ],
+        ),
+      );
     }
     final marks = annotations.asData?.value ?? const <ReaderAnnotation>[];
     final saved = bookmarks.asData?.value ?? const <ReaderBookmark>[];
     if (marks.isEmpty && saved.isEmpty) {
-      return _placeholder(l10n.desktopBookNoNotes);
+      return SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [tabBar, _placeholder(l10n.desktopBookNoNotes)],
+        ),
+      );
     }
     final chapterTitles = <String, String>{
       for (final chapter in widget.chapters) chapter.id: chapter.title,
     };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final mark in marks)
-          _NoteCard(
-            quote: mark.highlightText ?? '',
-            note: mark.note ?? '',
-            meta:
-                '${(mark.chapterId != null ? chapterTitles[mark.chapterId!] : null) ?? l10n.desktopBookHighlight}'
-                '${mark.createdAt == null ? '' : ' · ${_shortDate(mark.createdAt!)}'}',
-            color: _parseColor(mark.color),
-          ),
-        for (final bookmark in saved)
-          _NoteCard(
+    final total = marks.length + saved.length;
+    return SliverList.builder(
+      itemCount: total + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return tabBar;
+        }
+        final i = index - 1;
+        if (i < marks.length) {
+          final mark = marks[i];
+          return RepaintBoundary(
+            child: _NoteCard(
+              quote: mark.highlightText ?? '',
+              note: mark.note ?? '',
+              meta:
+                  '${(mark.chapterId != null ? chapterTitles[mark.chapterId!] : null) ?? l10n.desktopBookHighlight}'
+                  '${mark.createdAt == null ? '' : ' · ${_shortDate(mark.createdAt!)}'}',
+              color: _parseColor(mark.color),
+            ),
+          );
+        }
+        final bookmark = saved[i - marks.length];
+        return RepaintBoundary(
+          child: _NoteCard(
             quote: bookmark.chapterTitle ?? l10n.desktopBookBookmark,
             note: bookmark.note ?? '',
             meta:
@@ -363,7 +418,8 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
             color: skin.warm,
             bookmark: true,
           ),
-      ],
+        );
+      },
     );
   }
 

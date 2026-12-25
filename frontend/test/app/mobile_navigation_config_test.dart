@@ -44,9 +44,10 @@ void main() {
       );
       expect(filesPolicy.environmentMode, AppEnvironmentMode.utility);
       expect(filesPolicy.visible, isTrue);
-      // 环境档位全部静态化或连续化由档位决定，但一律可见（共享身份）。
+      // 媒体空间（ambient）保留柔和背景动效，专注/工具档（focus/utility）静态化。
+      expect(libraryPolicy.playbackMode, AppBackdropPlaybackMode.continuous);
+      expect(libraryPolicy.motionAllowed, isTrue);
       for (final branch in <int>[
-        MobileNavigationConfig.libraryBranch,
         MobileNavigationConfig.readerBranch,
         MobileNavigationConfig.filesBranch,
       ]) {

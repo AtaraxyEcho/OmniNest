@@ -77,6 +77,9 @@ class MusicLyricsSheet extends ConsumerStatefulWidget {
 
 class _MusicLyricsSheetState extends ConsumerState<MusicLyricsSheet> {
   late List<String> _lines;
+
+  /// 保留上传的原始带时间戳 LRC/YRC/ELRC 文本，避免保存时剥离时间戳导致同步歌词失效。
+  late String _rawBody;
   String? _fileName;
   bool _changed = false;
   bool _saving = false;
@@ -84,7 +87,8 @@ class _MusicLyricsSheetState extends ConsumerState<MusicLyricsSheet> {
   @override
   void initState() {
     super.initState();
-    _lines = stripLrcTimestamps(widget.track.lyricsRaw ?? '');
+    _rawBody = widget.track.lyricsRaw ?? '';
+    _lines = stripLrcTimestamps(_rawBody);
   }
 
   Future<void> _pickFile() async {
@@ -120,6 +124,7 @@ class _MusicLyricsSheetState extends ConsumerState<MusicLyricsSheet> {
         return;
       }
       setState(() {
+        _rawBody = body;
         _lines = lines;
         _fileName = file.name;
         _changed = true;
@@ -137,6 +142,7 @@ class _MusicLyricsSheetState extends ConsumerState<MusicLyricsSheet> {
 
   void _removeLyrics() {
     setState(() {
+      _rawBody = '';
       _lines = <String>[];
       _fileName = null;
       _changed = true;
@@ -156,7 +162,7 @@ class _MusicLyricsSheetState extends ConsumerState<MusicLyricsSheet> {
             // title 是必填项：沿用当前曲名，避免编辑歌词时把它清空。
             trackId: widget.track.id,
             title: widget.track.title,
-            lyricsRaw: _lines.join('\n'),
+            lyricsRaw: _lines.isEmpty ? '' : _rawBody,
           );
       if (!mounted) return;
       showOmniFeedback(

@@ -29,6 +29,7 @@ import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/tasks/application/task_controller.dart';
@@ -229,95 +230,115 @@ class _DesktopSeriesDetailPageState
           (_SeriesTab.files, l10n.desktopSeriesFiles),
           (_SeriesTab.subtitles, l10n.desktopSeriesSubtitles),
         ];
-        return SingleChildScrollView(
-          child: DesktopPage(
-            maxWidth: DesktopMetrics.filmDetailMaxWidthFor(
-              MediaQuery.sizeOf(context).width,
+        return DesktopSliverPage(
+          maxWidth: DesktopMetrics.filmDetailMaxWidthFor(
+            MediaQuery.sizeOf(context).width,
+          ),
+          topPadding: DesktopMetrics.pageTopPaddingCompact,
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 6),
+                  _SeriesHero(
+                    series: series,
+                    seasons: detail.seasons.length,
+                    favorite: favorite,
+                    busy: _playing || _savingFavorite,
+                    resumeProgress: resumeProgress,
+                    onBack:
+                        () => exitDetailRoute(context, fallbackRoute: '/video'),
+                    onOpenEpisodes: () => _openEpisodes(),
+                    onPlay: _play,
+                    onFromStart:
+                        activeResume == null
+                            ? null
+                            : () => desktopPush(
+                              context,
+                              DesktopRoutes.moviePlay(
+                                activeResume!.id,
+                                fromStart: true,
+                              ),
+                            ),
+                    onToggleFavorite: () => _toggleFavorite(favorite),
+                  ),
+                  const SizedBox(height: 22),
+                  _SeriesMetaStrip(
+                    series: series,
+                    seasons: detail.seasons,
+                    onOpenEpisodes: () => _openEpisodes(),
+                  ),
+                  const SizedBox(height: 22),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: DesktopSeg<_SeriesTab>(
+                      options: tabs.map((entry) => entry.$1).toList(),
+                      value: _tab,
+                      labelOf:
+                          (tab) =>
+                              tabs.firstWhere((entry) => entry.$1 == tab).$2,
+                      onChanged: (value) => setState(() => _tab = value),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
+              ),
             ),
-            topPadding: DesktopMetrics.pageTopPaddingCompact,
-            children: [
-              const SizedBox(height: 6),
-              _SeriesHero(
-                series: series,
-                seasons: detail.seasons.length,
-                favorite: favorite,
-                busy: _playing || _savingFavorite,
-                resumeProgress: resumeProgress,
-                onBack: () => exitDetailRoute(context, fallbackRoute: '/video'),
-                onOpenEpisodes: () => _openEpisodes(),
-                onPlay: _play,
-                onFromStart:
-                    activeResume == null
-                        ? null
-                        : () => desktopPush(
-                          context,
-                          DesktopRoutes.moviePlay(
-                            activeResume!.id,
-                            fromStart: true,
-                          ),
-                        ),
-                onToggleFavorite: () => _toggleFavorite(favorite),
-              ),
-              const SizedBox(height: 22),
-              _SeriesMetaStrip(
-                series: series,
-                seasons: detail.seasons,
-                onOpenEpisodes: () => _openEpisodes(),
-              ),
-              const SizedBox(height: 22),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: DesktopSeg<_SeriesTab>(
-                  options: tabs.map((entry) => entry.$1).toList(),
-                  value: _tab,
-                  labelOf:
-                      (tab) => tabs.firstWhere((entry) => entry.$1 == tab).$2,
-                  onChanged: (value) => setState(() => _tab = value),
-                ),
-              ),
-              const SizedBox(height: 20),
-              DesktopTabTransition(
-                tabIndex: _tab.index,
-                child: KeyedSubtree(
-                  key: ValueKey(_tab),
-                  child: switch (_tab) {
-                    _SeriesTab.overview => _OverviewTab(
-                      detail: detail,
-                      onSelectSeason:
-                          (seasonNumber) =>
-                              _openEpisodes(seasonNumber: seasonNumber),
-                    ),
-                    _SeriesTab.episodes => _EpisodesTab(
-                      detail: detail,
-                      selectedSeasonNumber: _selectedSeasonNumber,
-                      focusEpisodeId: _focusEpisodeId,
-                      onSelectSeason:
-                          (seasonNumber) => setState(() {
-                            _selectedSeasonNumber = seasonNumber;
-                            _focusEpisodeId = null;
-                          }),
-                      onPlay: (episode) => _playEpisode(episode.id),
-                    ),
-                    _SeriesTab.files => _FilesTab(seriesId: series.id),
-                    _SeriesTab.subtitles => _SubtitlesTab(seriesId: series.id),
-                  },
-                ),
-              ),
-              if (related.isNotEmpty) ...[
-                const SizedBox(height: 40),
-                Text(
-                  l10n.desktopMoviesMoreLikeThis,
-                  style: DesktopType.sectionTitle(
-                    DesktopCanvasTextTone.of(context).text,
-                  ).copyWith(
-                    shadows: DesktopCanvasTextTone.of(context).textShadows,
+            if (_tab == _SeriesTab.files)
+              _FilesTab(seriesId: series.id)
+            else
+              SliverToBoxAdapter(
+                child: DesktopTabTransition(
+                  tabIndex: _tab.index,
+                  child: KeyedSubtree(
+                    key: ValueKey(_tab),
+                    child: switch (_tab) {
+                      _SeriesTab.overview => _OverviewTab(
+                        detail: detail,
+                        onSelectSeason:
+                            (seasonNumber) =>
+                                _openEpisodes(seasonNumber: seasonNumber),
+                      ),
+                      _SeriesTab.episodes => _EpisodesTab(
+                        detail: detail,
+                        selectedSeasonNumber: _selectedSeasonNumber,
+                        focusEpisodeId: _focusEpisodeId,
+                        onSelectSeason:
+                            (seasonNumber) => setState(() {
+                              _selectedSeasonNumber = seasonNumber;
+                              _focusEpisodeId = null;
+                            }),
+                        onPlay: (episode) => _playEpisode(episode.id),
+                      ),
+                      _SeriesTab.subtitles => _SubtitlesTab(
+                        seriesId: series.id,
+                      ),
+                      _SeriesTab.files => const SizedBox.shrink(),
+                    },
                   ),
                 ),
-                const SizedBox(height: 18),
-                _RelatedSeriesRail(items: related),
-              ],
-            ],
-          ),
+              ),
+            if (related.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 40),
+                    Text(
+                      l10n.desktopMoviesMoreLikeThis,
+                      style: DesktopType.sectionTitle(
+                        DesktopCanvasTextTone.of(context).text,
+                      ).copyWith(
+                        shadows: DesktopCanvasTextTone.of(context).textShadows,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    _RelatedSeriesRail(items: related),
+                  ],
+                ),
+              ),
+          ],
         );
       },
     );

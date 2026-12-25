@@ -322,14 +322,28 @@ class _DailyRecommendationSection extends ConsumerWidget {
             ? null
             : () =>
                 onOpenCollection(DailyRecommendationMusicDeckCollection(value));
+    final hosted = MobileShellScope.isHosted(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionTitle(
-          title: l10n.musicDailyRecommendationSection,
-          actionLabel: onOpenAll == null ? null : l10n.musicViewAllSimple,
-          onAction: onOpenAll,
-        ),
+        if (hosted)
+          _MusicSectionHeader(
+            eyebrow: l10n.musicDailyRecommendationTitle,
+            title: l10n.musicDailyRecommendationSection,
+            action:
+                onOpenAll == null
+                    ? null
+                    : _MusicSectionAction(
+                      label: l10n.musicViewAllSimple,
+                      onTap: onOpenAll,
+                    ),
+          )
+        else
+          _SectionTitle(
+            title: l10n.musicDailyRecommendationSection,
+            actionLabel: onOpenAll == null ? null : l10n.musicViewAllSimple,
+            onAction: onOpenAll,
+          ),
         const SizedBox(height: 12),
         recommendation.when(
           data: (value) {
@@ -374,13 +388,21 @@ class _DailyRecommendationSection extends ConsumerWidget {
                       '${value.platform}:daily:${value.recommendationDate.toIso8601String()}:${playableItems[index].playableKey}',
                   title: playableItems[index].track.title,
                   subtitle: playableItems[index].track.artistName,
-                  imageUrl: playableItems[index].track.listCoverUrl,
+                  imageUrl:
+                      playableItems[index].track.listCoverUrl ??
+                      playableItems[index].track.coverUrl,
                   platform: platform,
                   overlayPlatformBadge: true,
-                  onTap:
-                      () => ref
+                  onTap: () {
+                    unawaited(
+                      ref
                           .read(musicCenterControllerProvider.notifier)
                           .playItems(playableItems, startIndex: index),
+                    );
+                    if (hosted) {
+                      unawaited(context.push('/music/now-playing'));
+                    }
+                  },
                 ),
             ];
             return MusicDeckCoverShelf(items: items);
@@ -643,6 +665,8 @@ class _LibraryContent extends ConsumerWidget {
         onEnqueue: _enqueueTrackHandler(context, ref),
         onAddToPlaylist: _addToPlaylistHandler(context, ref),
         sources: sources,
+        onReachEnd: tracksList.onReachEnd,
+        footer: tracksList.footer,
       );
     }
     return Column(

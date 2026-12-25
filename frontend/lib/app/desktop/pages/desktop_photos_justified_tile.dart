@@ -177,38 +177,13 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
     );
   }
 
-  Widget _buildBoxJustified(BuildContext context) {
-    final photos = _resolveOrderedPhotos();
-    final isReordering = _draggedPhotoId != null;
-    final selectionActive = _selection.isNotEmpty || _selectionMode;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        if (photos.length == 1) {
-          return _soloLayout(context, photos.first, width, selectionActive);
-        }
-        final rows = _layout(width, photos);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final row in rows)
-              _buildJustifiedRow(
-                context,
-                row,
-                photos,
-                rowWidth: width,
-                isReordering: isReordering,
-                selectionActive: selectionActive,
-              ),
-          ],
-        );
-      },
-    );
-  }
-
-  /// 按行虚拟化 Sliver 构建：通过 [SliverLayoutBuilder] + [SliverList.builder]
-  /// 仅实例化视口及缓存区内的行，显著降低百张以上照片的首屏构建与滚动开销。
-  Widget _buildSliverJustified(BuildContext context) {
+  /// 按行虚拟化 Sliver 构建：通过 [SliverLayoutBuilder] + [SliverFixedExtentList.builder] /
+  /// [SliverList.builder] 仅实例化视口及缓存区内的行，显著降低百张以上照片的首屏构建与滚动开销。
+  Widget _buildSliverJustified(
+    BuildContext context, {
+    Widget? header,
+    Widget? footer,
+  }) {
     final photos = _resolveOrderedPhotos();
     final isReordering = _draggedPhotoId != null;
     final selectionActive = _selection.isNotEmpty || _selectionMode;
@@ -216,7 +191,18 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
       builder: (context, constraints) {
         final width = constraints.crossAxisExtent;
         if (photos.isEmpty) {
-          return const SliverToBoxAdapter(child: SizedBox.shrink());
+          if (header == null && footer == null) {
+            return const SliverToBoxAdapter(child: SizedBox.shrink());
+          }
+          return SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (header != null) header,
+                if (footer != null) footer,
+              ],
+            ),
+          );
         }
         if (photos.length == 1) {
           final solo = _soloLayout(
@@ -225,23 +211,60 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
             width,
             selectionActive,
           );
+          final wrappedSolo =
+              _onRowHoverEnter == null && _onRowHoverExit == null
+                  ? solo
+                  : MouseRegion(
+                    cursor: SystemMouseCursors.basic,
+                    onEnter: (_) => _onRowHoverEnter?.call(),
+                    onExit: (_) => _onRowHoverExit?.call(),
+                    child: solo,
+                  );
+          if (header == null && footer == null) {
+            return SliverToBoxAdapter(child: wrappedSolo);
+          }
           return SliverToBoxAdapter(
-            child:
-                _onRowHoverEnter == null && _onRowHoverExit == null
-                    ? solo
-                    : MouseRegion(
-                      cursor: SystemMouseCursors.basic,
-                      onEnter: (_) => _onRowHoverEnter?.call(),
-                      onExit: (_) => _onRowHoverExit?.call(),
-                      child: solo,
-                    ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (header != null) header,
+                wrappedSolo,
+                if (footer != null) footer,
+              ],
+            ),
           );
         }
         final rows = _layout(width, photos);
-        return SliverFixedExtentList.builder(
-          itemExtent: _targetHeight + 8.0,
-          itemCount: rows.length,
-          itemBuilder: (context, rowIndex) {
+        if (header == null && footer == null) {
+          return SliverFixedExtentList.builder(
+            itemExtent: _targetHeight + 8.0,
+            itemCount: rows.length,
+            itemBuilder: (context, rowIndex) {
+              return _buildJustifiedRow(
+                context,
+                rows[rowIndex],
+                photos,
+                rowWidth: width,
+                isReordering: isReordering,
+                selectionActive: selectionActive,
+              );
+            },
+          );
+        }
+        final hasHeader = header != null;
+        final hasFooter = footer != null;
+        final totalCount =
+            rows.length + (hasHeader ? 1 : 0) + (hasFooter ? 1 : 0);
+        return SliverList.builder(
+          itemCount: totalCount,
+          itemBuilder: (context, index) {
+            if (hasHeader && index == 0) {
+              return header;
+            }
+            final rowIndex = hasHeader ? index - 1 : index;
+            if (rowIndex >= rows.length) {
+              return footer!;
+            }
             return _buildJustifiedRow(
               context,
               rows[rowIndex],
@@ -344,92 +367,6 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
   }
 }
 
-class _JustifiedPhotosState extends State<_JustifiedPhotos>
-    with
-        TickerProviderStateMixin,
-        _JustifiedPhotosStateMixin<_JustifiedPhotos> {
-  @override
-  List<PhotoItem> get _photos => widget.photos;
-  @override
-  double get _targetHeight => widget.targetHeight;
-  @override
-  Set<String> get _selection => widget.selection;
-  @override
-  void Function(PhotoItem photo, List<PhotoItem> photos) get _onActivate =>
-      widget.onActivate;
-  @override
-  ValueChanged<PhotoItem> get _onToggleSelect => widget.onToggleSelect;
-  @override
-  ValueChanged<PhotoItem>? get _onToggleFavorite => widget.onToggleFavorite;
-  @override
-  void Function(PhotoItem photo, List<PhotoItem> photos, Offset globalPosition)?
-  get _onSecondaryTap => widget.onSecondaryTap;
-  @override
-  void Function(PhotoItem photo, List<PhotoItem> photos)? get _onInspect =>
-      null;
-  @override
-  bool get _selectionMode => false;
-  @override
-  String? get _orderContext => widget.orderContext;
-  @override
-  _PhotoOrderChanged? get _onOrderChanged => widget.onOrderChanged;
-  @override
-  bool get _showCaption => widget.showCaption;
-  @override
-  bool get _showFavorite => widget.showFavorite;
-  @override
-  bool get _showSelectionControls => widget.showSelectionControls;
-
-  @override
-  Widget build(BuildContext context) => _buildBoxJustified(context);
-}
-
-/// 按行 Sliver 虚拟化的 Justified 照片流，供 [SliverMainAxisGroup] 按日分组消费。
-class _SliverJustifiedPhotos extends StatefulWidget {
-  const _SliverJustifiedPhotos({
-    super.key,
-    required this.photos,
-    required this.targetHeight,
-    required this.selection,
-    required this.onActivate,
-    required this.onToggleSelect,
-    this.onToggleFavorite,
-    this.onSecondaryTap,
-    this.onInspect,
-    this.selectionMode = false,
-    this.orderContext,
-    this.onOrderChanged,
-    this.onRowHoverEnter,
-    this.onRowHoverExit,
-  });
-  final List<PhotoItem> photos;
-  final double targetHeight;
-  final Set<String> selection;
-  final void Function(PhotoItem photo, List<PhotoItem> photos) onActivate;
-  final ValueChanged<PhotoItem> onToggleSelect;
-  final ValueChanged<PhotoItem>? onToggleFavorite;
-  final void Function(
-    PhotoItem photo,
-    List<PhotoItem> photos,
-    Offset globalPosition,
-  )?
-  onSecondaryTap;
-  final void Function(PhotoItem photo, List<PhotoItem> photos)? onInspect;
-  final bool selectionMode;
-  final String? orderContext;
-  final _PhotoOrderChanged? onOrderChanged;
-
-  /// 日分组与 Justified 流共用同一套磁贴开关，当前仅此一处消费，故不再从构造参数透传。
-  final bool showCaption = true;
-  final bool showFavorite = true;
-  final bool showSelectionControls = true;
-  final VoidCallback? onRowHoverEnter;
-  final VoidCallback? onRowHoverExit;
-
-  @override
-  State<_SliverJustifiedPhotos> createState() => _SliverJustifiedPhotosState();
-}
-
 class _SliverJustifiedPhotosState extends State<_SliverJustifiedPhotos>
     with
         TickerProviderStateMixin,
@@ -471,5 +408,9 @@ class _SliverJustifiedPhotosState extends State<_SliverJustifiedPhotos>
   VoidCallback? get _onRowHoverExit => widget.onRowHoverExit;
 
   @override
-  Widget build(BuildContext context) => _buildSliverJustified(context);
+  Widget build(BuildContext context) => _buildSliverJustified(
+    context,
+    header: widget.header,
+    footer: widget.footer,
+  );
 }

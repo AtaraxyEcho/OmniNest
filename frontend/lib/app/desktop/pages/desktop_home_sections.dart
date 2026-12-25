@@ -243,10 +243,7 @@ class DesktopNewMoviesSection extends ConsumerWidget {
           itemBuilder:
               (_, i) => SizedBox(
                 width: 260,
-                child: DesktopStagger(
-                  index: i,
-                  child: _FreshCard(item: fresh[i]),
-                ),
+                child: RepaintBoundary(child: _FreshCard(item: fresh[i])),
               ),
         ),
       );
@@ -527,6 +524,10 @@ class _WideCard extends StatelessWidget {
                       DesktopCover(
                         url: imageUrl,
                         fallbackIcon: DesktopIcons.film,
+                        cacheKey:
+                            'desktop-home-wide-${videoItemId ?? seriesId ?? title}',
+                        cacheWidth: 720,
+                        cacheHeight: 405,
                         iconSize: 32,
                       ),
                       if (videoItemId != null || seriesId != null)

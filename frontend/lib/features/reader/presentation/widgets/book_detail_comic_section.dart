@@ -8,6 +8,121 @@ import 'package:omninest/features/reader/domain/comic_models.dart';
 import 'package:omninest/features/reader/domain/comic_navigation.dart';
 import 'package:omninest/features/reader/presentation/widgets/book_detail_fold.dart';
 import 'package:omninest/features/reader/presentation/widgets/comic_catalog_tree.dart';
+import 'package:omninest/features/reader/presentation/widgets/comic_page_image.dart';
+
+/// 漫画详情页面缩略图跳转条（对齐原型 `READER-PLAN.md:59` / `.rd-thumbs`）：
+/// 按需虚拟化加载页面缩略图，高亮当前阅读页并支持一键跳页。
+class BookDetailComicPageStrip extends StatelessWidget {
+  const BookDetailComicPageStrip({
+    required this.manifest,
+    required this.currentPageId,
+    super.key,
+  });
+
+  final ComicManifest manifest;
+  final String? currentPageId;
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = manifest.pages;
+    if (pages.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final env = context.env;
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.readerDetailPlates.toUpperCase(),
+                  style: TextStyle(
+                    color: env.eyebrowInk,
+                    fontSize: AppTypography.labelMicro,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+              ),
+              Text(
+                l10n.readerPageCount(pages.length),
+                style: TextStyle(
+                  color: env.inkMuted,
+                  fontSize: AppTypography.labelSmall,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 108,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: pages.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final page = pages[index];
+                final isCurrent =
+                    currentPageId != null && page.id == currentPageId;
+                return MobilePressable(
+                  semanticLabel: '${index + 1}',
+                  pressedScale: 0.96,
+                  onTap:
+                      () => context.push(
+                        comicReaderRoute(manifest.itemId, pageId: page.id),
+                      ),
+                  child: SizedBox(
+                    width: 68,
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: isCurrent ? env.accent : env.line13,
+                                width: isCurrent ? 2 : 1,
+                              ),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: ComicPageImage(
+                                page: page,
+                                itemId: manifest.itemId,
+                                surfaceColor: env.surfaceTint,
+                                layout: ComicPageImageLayout.paged,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${index + 1}',
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: isCurrent ? env.accent : env.inkMuted,
+                            fontSize: AppTypography.labelNano,
+                            fontWeight:
+                                isCurrent ? FontWeight.w700 : FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// 漫画目录折叠块（原型 `.rd-block.rd-toc` 的漫画形态）。
 ///

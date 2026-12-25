@@ -81,9 +81,12 @@ public class ExternalMediaPromotionService {
             throw new BusinessException(ErrorCode.CONFLICT, "该影片已位于 OmniNest 本地或受管存储中");
         }
         String effectiveMode = resolveEffectiveMode(requesterUserId, item, requestedMode);
-        if (MODE_PERSONAL_COPY.equals(effectiveMode)
-                && (grantedAuthorities == null || !grantedAuthorities.contains(Permissions.FILE_WRITE))) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "缺少个人网盘写入权限（file:write），无法另存到个人网盘");
+        if (MODE_PERSONAL_COPY.equals(effectiveMode)) {
+            if (grantedAuthorities == null || !grantedAuthorities.contains(Permissions.FILE_WRITE)) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "缺少个人网盘写入权限（file:write），无法另存到个人网盘");
+            }
+            // 非本地媒体库共享视频另存个人网盘等价于下载原片，必须校验 CAN_DOWNLOAD。
+            mediaContentAccessService.requireDownloadableVideo(requesterUserId, item);
         }
         TaskRecord active = taskRecordService.findActiveResourceTask(
                         MODE_IN_PLACE.equals(effectiveMode) ? item.getOwnerUserId() : requesterUserId,
@@ -161,6 +164,7 @@ public class ExternalMediaPromotionService {
                             percent -> taskRecordService.updateExecution(event.taskId(), "PROMOTING", percent)
                     );
                 } else {
+                    mediaContentAccessService.requireDownloadableVideo(event.requesterUserId(), item);
                     result = fileExternalPromotionService.copyToPersonalDrive(
                             event.taskId(),
                             event.requesterUserId(),

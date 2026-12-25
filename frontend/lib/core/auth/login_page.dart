@@ -147,18 +147,25 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ),
           );
         }
-        return Scaffold(
+        final scaffold = Scaffold(
           backgroundColor:
               mobileForm ? palette.stage : rootTheme.scaffoldBackgroundColor,
           body:
               mobileForm
                   ? mode.isTabletLandscape
-                      ? Theme(data: shellTheme, child: content)
-                      : _LoginPhotoBackdrop(
-                        child: Theme(data: shellTheme, child: content),
-                      )
+                      ? content
+                      : _LoginPhotoBackdrop(child: content)
                   : content,
         );
+        if (mobileForm) {
+          // Theme 与 MobileEnvironmentScope 必须包在 _LoginPhotoBackdrop 外层，
+          // 否则浅色模式下 authShadeColor 读不到浅色 MobileEnvPalette 而回退深色遮罩。
+          return Theme(
+            data: shellTheme,
+            child: MobileEnvironmentScope(child: scaffold),
+          );
+        }
+        return scaffold;
       },
     );
   }
@@ -359,6 +366,18 @@ class _LoginFormCard extends StatelessWidget {
         maxLength: _loginPasswordMaxLength,
         autofillHints: const [AutofillHints.password],
         onSubmitted: (_) => onSubmit(),
+        suffix: IconButton(
+          tooltip:
+              obscurePassword ? l10n.loginShowPassword : l10n.loginHidePassword,
+          onPressed: onTogglePassword,
+          icon: Icon(
+            obscurePassword
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined,
+            size: 18,
+            color: context.env.inkMuted,
+          ),
+        ),
         validator: (value) {
           if (value == null || value.isEmpty) {
             return l10n.loginPasswordHint;

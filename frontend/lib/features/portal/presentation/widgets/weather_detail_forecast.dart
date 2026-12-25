@@ -152,10 +152,13 @@ class _ForecastRow extends StatelessWidget {
               ],
             ),
           ),
-          SizedBox(
-            width: 34,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 34),
             child: Text(
               '${formatWeatherTempValue(day.tempMax, fahrenheit: fahrenheit)}°',
+              maxLines: 1,
+              softWrap: false,
+              textAlign: TextAlign.end,
               style: TextStyle(
                 color: context.env.ink,
                 fontSize: AppTypography.bodySmall,
@@ -163,10 +166,14 @@ class _ForecastRow extends StatelessWidget {
               ),
             ),
           ),
-          SizedBox(
-            width: 28,
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 28),
             child: Text(
               '${formatWeatherTempValue(day.tempMin, fahrenheit: fahrenheit)}°',
+              maxLines: 1,
+              softWrap: false,
+              textAlign: TextAlign.end,
               style: TextStyle(
                 color: context.env.microLabelInk,
                 fontSize: AppTypography.labelSmall,

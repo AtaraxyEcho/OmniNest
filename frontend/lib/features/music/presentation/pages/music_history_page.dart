@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/music_backdrop_theme.dart';
@@ -328,97 +329,100 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
     final l10n = AppLocalizations.of(context);
     final hosted = MobileShellScope.isHosted(context);
 
-    final rows = <Widget>[
-      for (final group in state.groups) ...[
-        if (hosted)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 2),
-            child: MobileEnvSectionHeader(title: _dayLabel(context, group)),
-          )
-        else
-          Padding(
+    final flatItems = <Object>[
+      for (final group in state.groups) ...[group, ...group.entries],
+    ];
+    final hasFooter = state.loadingMore || state.hasMore;
+    // 使用 ListView.builder 虚拟化历史条目，避免长历史列表一次性构建全部行。
+    return ListView.builder(
+      controller: _scrollController,
+      padding: EdgeInsets.only(
+        top: widget.topPadding,
+        bottom: hosted ? 96 + MediaQuery.paddingOf(context).bottom : 48,
+      ),
+      itemCount: flatItems.length + (hasFooter ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (hasFooter && index == flatItems.length) {
+          if (state.loadingMore) {
+            return Padding(
+              padding: EdgeInsets.symmetric(vertical: hosted ? 20 : 16),
+              child: Center(
+                child: SizedBox.square(
+                  dimension: hosted ? 22 : 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: hosted ? context.env.inkMuted : null,
+                  ),
+                ),
+              ),
+            );
+          }
+          return Padding(
+            padding: EdgeInsets.symmetric(vertical: hosted ? 16 : 8),
+            child: Center(
+              child: TextButton(
+                onPressed:
+                    () =>
+                        ref
+                            .read(musicHistoryControllerProvider.notifier)
+                            .loadMore(),
+                style:
+                    hosted
+                        ? TextButton.styleFrom(
+                          foregroundColor: context.env.inkMuted,
+                          minimumSize: const Size(0, 38),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        )
+                        : null,
+                child: Text(l10n.musicHistoryLoadMore),
+              ),
+            ),
+          );
+        }
+        final item = flatItems[index];
+        if (item is MusicHistoryDayGroup) {
+          if (hosted) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 2),
+              child: MobileEnvSectionHeader(title: _dayLabel(context, item)),
+            );
+          }
+          return Padding(
             padding: const EdgeInsets.fromLTRB(24, 18, 24, 6),
             child: Text(
-              _dayLabel(context, group),
+              _dayLabel(context, item),
               style: TextStyle(
                 color: context.musicColors.onSurface,
                 fontSize: AppTypography.titleMedium,
                 fontWeight: FontWeight.w700,
               ),
             ),
-          ),
-        for (final entry in group.entries)
-          if (hosted)
-            SampleSerifRow(
-              number: _historyEntryTime(entry),
-              title: entry.title,
-              subtitle: entry.artistName,
-              onTap: () => _playEntry(context, ref, entry),
-              trailing: IconButton(
-                tooltip: l10n.coreMore,
-                visualDensity: VisualDensity.compact,
-                onPressed: () => unawaited(_openHostedEntryActions(entry)),
-                icon: OmniIcon(
-                  icon: OmniIcons.more,
-                  size: 19,
-                  color: context.env.inkFaint,
-                ),
-              ),
-            )
-          else
-            _HistoryRow(
-              entry: entry,
-              onPlay: () => _playEntry(context, ref, entry),
-            ),
-      ],
-    ];
-    if (state.loadingMore) {
-      rows.add(
-        Padding(
-          padding: EdgeInsets.symmetric(vertical: hosted ? 20 : 16),
-          child: Center(
-            child: SizedBox.square(
-              dimension: hosted ? 22 : 18,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: hosted ? context.env.inkMuted : null,
+          );
+        }
+        final entry = item as MusicPlayHistoryEntry;
+        if (hosted) {
+          return SampleSerifRow(
+            number: _historyEntryTime(entry),
+            title: entry.title,
+            subtitle: entry.artistName,
+            onTap: () => _playEntry(context, ref, entry),
+            trailing: IconButton(
+              tooltip: l10n.coreMore,
+              visualDensity: VisualDensity.compact,
+              onPressed: () => unawaited(_openHostedEntryActions(entry)),
+              icon: OmniIcon(
+                icon: OmniIcons.more,
+                size: 19,
+                color: context.env.inkFaint,
               ),
             ),
-          ),
-        ),
-      );
-    } else if (state.hasMore) {
-      rows.add(
-        Padding(
-          padding: EdgeInsets.symmetric(vertical: hosted ? 16 : 8),
-          child: Center(
-            child: TextButton(
-              onPressed:
-                  () =>
-                      ref
-                          .read(musicHistoryControllerProvider.notifier)
-                          .loadMore(),
-              style:
-                  hosted
-                      ? TextButton.styleFrom(
-                        foregroundColor: context.env.inkMuted,
-                        minimumSize: const Size(0, 38),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      )
-                      : null,
-              child: Text(l10n.musicHistoryLoadMore),
-            ),
-          ),
-        ),
-      );
-    }
-    return ListView(
-      controller: _scrollController,
-      padding: EdgeInsets.only(
-        top: widget.topPadding,
-        bottom: hosted ? 96 : 48,
-      ),
-      children: rows,
+          );
+        }
+        return _HistoryRow(
+          entry: entry,
+          onPlay: () => _playEntry(context, ref, entry),
+        );
+      },
     );
   }
 
@@ -514,6 +518,9 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
       return;
     }
     ref.read(musicCenterControllerProvider.notifier).playTrack(track);
+    if (MobileShellScope.isHosted(context)) {
+      context.push('/music/now-playing');
+    }
   }
 
   void _playEntry(
@@ -521,6 +528,7 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
     WidgetRef ref,
     MusicPlayHistoryEntry entry,
   ) {
+    final hosted = MobileShellScope.isHosted(context);
     final key = entry.playableKey;
     if (key.startsWith('local:')) {
       final trackId = key.substring('local:'.length);
@@ -529,6 +537,9 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
       if (track != null) {
         if (context.mounted) {
           ref.read(musicCenterControllerProvider.notifier).playTrack(track);
+          if (hosted) {
+            context.push('/music/now-playing');
+          }
         }
         return;
       }
@@ -549,6 +560,9 @@ class _HistoryListState extends ConsumerState<_HistoryList> {
         coverUrl: entry.coverUrl ?? '',
       );
       ref.read(musicCenterControllerProvider.notifier).playOnlineTrack(online);
+      if (hosted) {
+        context.push('/music/now-playing');
+      }
     }
   }
 }

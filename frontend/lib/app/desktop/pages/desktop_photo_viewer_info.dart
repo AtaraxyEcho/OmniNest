@@ -38,9 +38,9 @@ class _InfoPanel extends ConsumerWidget {
             : '—';
     // 样例 `.vw-info`：浮在舞台上的圆角暗色毛玻璃卡，顶栏之下（top 76）、胶片条之上
     // （bottom 96），宽 min(330, 100% - 32)，不挤压画面。
-    final solidSurface = ref.watch(
-      desktopAppearanceProvider.select((v) => v.mobileChromeSolid),
-    );
+    final solidSurface =
+        LowPerfScope.isSolidSurface(context) ||
+        LowPerfScope.disablesBlur(context);
     final panelWidth = math.min(330.0, MediaQuery.sizeOf(context).width - 32);
     final radius = BorderRadius.circular(DesktopMetrics.radiusLarge);
     final panelBox = Container(

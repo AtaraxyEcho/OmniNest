@@ -24,6 +24,7 @@ import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
@@ -530,52 +531,55 @@ class _MetaStrip extends StatelessWidget {
       );
     }
 
-    return DesktopGlassSurface(
-      borderRadius: radius,
-      child: DesktopSurfaceContext(
-        onCardSurface: true,
-        child: Container(
-          decoration: BoxDecoration(
-            color: skin.panel,
-            borderRadius: radius,
-            border: Border.all(color: skin.line),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child:
-              narrow
-                  // 对齐原型 more.css:136：<=1180px 视口折为 3 列并保留第二行顶边分割线。
-                  ? LayoutBuilder(
-                    builder: (context, constraints) {
-                      final cellWidth = constraints.maxWidth / 3;
-                      return Wrap(
-                        children: [
-                          for (var i = 0; i < cells.length; i++)
-                            SizedBox(
-                              width: cellWidth,
-                              child: buildCell(
-                                i,
-                                leftBorder: i % 3 != 0,
-                                topBorder: i >= 3,
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  )
-                  : Row(
-                    children: [
-                      for (var i = 0; i < cells.length; i++)
-                        Expanded(
-                          child: buildCell(
-                            i,
-                            leftBorder: i > 0,
-                            topBorder: false,
-                          ),
-                        ),
-                    ],
-                  ),
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final stripCard = DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Container(
+        decoration: skin.cardDecorationFor(
+          solid: solidSurface,
+          backdropActive: backdropActive,
+          borderRadius: radius,
         ),
+        clipBehavior: Clip.antiAlias,
+        child:
+            narrow
+                // 对齐原型 more.css:136：<=1180px 视口折为 3 列并保留第二行顶边分割线。
+                ? LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cellWidth = constraints.maxWidth / 3;
+                    return Wrap(
+                      children: [
+                        for (var i = 0; i < cells.length; i++)
+                          SizedBox(
+                            width: cellWidth,
+                            child: buildCell(
+                              i,
+                              leftBorder: i % 3 != 0,
+                              topBorder: i >= 3,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                )
+                : Row(
+                  children: [
+                    for (var i = 0; i < cells.length; i++)
+                      Expanded(
+                        child: buildCell(
+                          i,
+                          leftBorder: i > 0,
+                          topBorder: false,
+                        ),
+                      ),
+                  ],
+                ),
       ),
     );
+    if (backdropActive && !solidSurface) {
+      return DesktopGlassSurface(borderRadius: radius, child: stripCard);
+    }
+    return stripCard;
   }
 }

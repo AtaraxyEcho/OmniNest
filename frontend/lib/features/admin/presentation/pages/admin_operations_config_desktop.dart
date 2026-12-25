@@ -145,12 +145,8 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
         all
             .where((item) => _modifiedFromDefault(item) || _isDirty(item))
             .length;
-    final lightOnDark = DesktopShellScope.isLightOnDarkBackdrop(
-      context,
-      isDarkTheme: skin.isDark,
-    );
-    final groupHeaderInk =
-        lightOnDark ? DesktopPalette.wallpaperControlInkMuted : skin.text3;
+    final tone = DesktopCanvasTextTone.of(context);
+    final groupHeaderInk = tone.text3;
     final parameterList =
         _group == '_HISTORY'
             ? _historyCard(l10n, skin)
@@ -161,28 +157,53 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
                   _emptyState(l10n, skin)
                 else
                   for (final entry in groups.entries)
-                    if ((_group == 'ALL' || entry.key == _group) &&
-                        entry.value.any(_passesFilter)) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
-                        child: Row(
+                    if (_group == 'ALL' || entry.key == _group) ...[
+                      () {
+                        final matched =
+                            entry.value.where(_passesFilter).toList();
+                        if (matched.isEmpty) return const SizedBox.shrink();
+                        // 按分组共用单张 DesktopCard（内部分隔线平铺配置行），
+                        // 避免 40-60 条配置各挂独立 BackdropFilter 造成滚动严重卡顿。
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Icon(
-                              _configGroupIcon(entry.value.first.category),
-                              size: 14,
-                              color: groupHeaderInk,
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    _configGroupIcon(
+                                      entry.value.first.category,
+                                    ),
+                                    size: 14,
+                                    color: groupHeaderInk,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    entry.key.toUpperCase(),
+                                    style: DesktopType.eyebrow(
+                                      groupHeaderInk,
+                                    ).copyWith(shadows: tone.textShadows),
+                                  ),
+                                ],
+                              ),
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              entry.key.toUpperCase(),
-                              style: DesktopType.eyebrow(groupHeaderInk),
+                            DesktopCard(
+                              padding: EdgeInsets.zero,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (var i = 0; i < matched.length; i++) ...[
+                                    if (i > 0)
+                                      Divider(height: 1, color: skin.line),
+                                    _row(context, l10n, skin, matched[i], all),
+                                  ],
+                                ],
+                              ),
                             ),
                           ],
-                        ),
-                      ),
-                      for (final item in entry.value)
-                        if (_passesFilter(item))
-                          _row(context, l10n, skin, item, all),
+                        );
+                      }(),
                     ],
               ],
             );
@@ -304,7 +325,7 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          _railButton(l10n.desktopFilterAll, 'ALL', all.length),
+          _chipButton(l10n.desktopFilterAll, all.length, value: 'ALL'),
           for (final name in names) ...[
             const SizedBox(width: 6),
             _chipButton(
@@ -314,7 +335,11 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
             ),
           ],
           const SizedBox(width: 6),
-          _railButton(l10n.desktopConfigHistory, '_HISTORY', _history.length),
+          _chipButton(
+            l10n.desktopConfigHistory,
+            _history.length,
+            value: '_HISTORY',
+          ),
         ],
       ),
     );
@@ -499,31 +524,41 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
   }) {
     final skin = DesktopSkin.of(context);
     final active = _group == value;
-    final lightOnDark = DesktopShellScope.isLightOnDarkBackdrop(
-      context,
-      isDarkTheme: skin.isDark,
-    );
+    final solid = LowPerfScope.isSolidSurface(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final solidOverBd = solid && backdropActive;
+    final tone = DesktopCanvasTextTone.of(context);
+    final useWallpaperTone = backdropActive && !solidOverBd;
     final activeBg =
-        lightOnDark ? DesktopPalette.wallpaperControlGlassTop : skin.raise2;
+        solidOverBd
+            ? skin.panelSolid
+            : useWallpaperTone && tone.onDarkBackdrop
+            ? DesktopPalette.wallpaperControlGlassTop
+            : useWallpaperTone
+            ? DesktopPalette.brightWallpaperControlGlass
+            : skin.raise2;
     final hoverBg =
-        lightOnDark ? DesktopPalette.wallpaperControlGlassHover : skin.raise;
+        solidOverBd
+            ? skin.panelSolid.withValues(alpha: 0.92)
+            : useWallpaperTone
+            ? tone.hoverFill
+            : skin.raise;
+    final idleBg =
+        solidOverBd
+            ? skin.panelSolid.withValues(alpha: 0.78)
+            : skin.raise.withValues(alpha: 0);
     final iconColor =
         active
-            ? (lightOnDark ? skin.brightAccent : skin.accent)
-            : (lightOnDark
-                ? DesktopPalette.wallpaperControlInkMuted
-                : skin.text3);
-    final countColor =
-        lightOnDark ? DesktopPalette.wallpaperControlInkMuted : skin.text3;
+            ? (useWallpaperTone ? tone.accent : skin.accent)
+            : (useWallpaperTone ? tone.text3 : skin.text3);
+    final countColor = useWallpaperTone ? tone.text3 : skin.text3;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: DesktopHover(
         builder: (context, hovered) {
           final labelColor =
-              lightOnDark
-                  ? (active || hovered
-                      ? DesktopPalette.wallpaperControlInk
-                      : DesktopPalette.wallpaperControlInkMuted)
+              useWallpaperTone
+                  ? (active || hovered ? tone.text : tone.text2)
                   : (active || hovered ? skin.text : skin.text2);
           return GestureDetector(
             onTap: () => setState(() => _group = value),
@@ -539,11 +574,16 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
                         ? activeBg
                         : hovered
                         ? hoverBg
-                        : skin.raise.withValues(alpha: 0),
+                        : idleBg,
                 border:
-                    active && lightOnDark
+                    solidOverBd
+                        ? Border.all(color: active ? skin.line2 : skin.line)
+                        : active && useWallpaperTone
                         ? Border.all(
-                          color: DesktopPalette.wallpaperControlBorder,
+                          color:
+                              tone.onDarkBackdrop
+                                  ? DesktopPalette.wallpaperControlBorder
+                                  : tone.hairline,
                         )
                         : null,
                 borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
@@ -571,10 +611,16 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
                       overflow: TextOverflow.ellipsis,
                       style: DesktopType.dense(labelColor).copyWith(
                         fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                        shadows: useWallpaperTone ? tone.textShadows : null,
                       ),
                     ),
                   ),
-                  Text('$count', style: DesktopType.nano(countColor)),
+                  Text(
+                    '$count',
+                    style: DesktopType.nano(countColor).copyWith(
+                      shadows: useWallpaperTone ? tone.textShadows : null,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -584,11 +630,17 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
     );
   }
 
-  Widget _chipButton(String label, int count, {bool dirty = false}) {
+  Widget _chipButton(
+    String label,
+    int count, {
+    String? value,
+    bool dirty = false,
+  }) {
+    final target = value ?? label;
     return DesktopChipButton(
       label: dirty ? '$label · $count •' : '$label · $count',
-      selected: _group == label,
-      onTap: () => setState(() => _group = label),
+      selected: _group == target,
+      onTap: () => setState(() => _group = target),
     );
   }
 
@@ -609,8 +661,15 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
         canEdit &&
         entry.modifiedFromDefault &&
         !_isSensitiveConfigEntry(entry);
-    final cardBody = DesktopCard(
+    final rowContent = Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      decoration:
+          dirty
+              ? BoxDecoration(
+                color: skin.warm.withValues(alpha: 0.08),
+                border: Border(left: BorderSide(color: skin.warm, width: 3)),
+              )
+              : null,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -692,30 +751,11 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
         ],
       ),
     );
-    final rowWidget = Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child:
-          dirty
-              ? DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(
-                    DesktopMetrics.radiusCard,
-                  ),
-                  border: Border.all(
-                    color: skin.warm.withValues(alpha: 0.72),
-                    width: 1.5,
-                  ),
-                ),
-                child: cardBody,
-              )
-              : cardBody,
-    );
-    if (!parentDisabled) return rowWidget;
+    if (!parentDisabled) return rowContent;
     return Opacity(
       opacity: 0.52,
       alwaysIncludeSemantics: true,
-      child: rowWidget,
+      child: rowContent,
     );
   }
 

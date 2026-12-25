@@ -746,6 +746,10 @@ class _SpatialFocusCard extends ConsumerWidget {
         squareArt: true,
         actionIcon: OmniIcons.play,
         actionLabel: l10n.corePlay,
+        onAction:
+            () => unawaited(
+              ref.read(portalMusicActionsProvider).playTrackById(featured.id),
+            ),
         onTap: () => context.push('/music'),
       );
     } else {
@@ -783,9 +787,15 @@ class _SpatialFocusCard extends ConsumerWidget {
     );
   }
 
-  /// 原型焦点卡眉标是写死的 `CONTINUE YOUR EVENING`（词条「继续你的夜晚」），
-  /// 不随时段变化；这里的时段分支是早期自行发挥，按原型收敛为固定值。
+  /// 按当前时段切换眉标（早/午/晚），与上方问候语保持一致，避免早午间出现「继续你的夜晚」。
   String _dayPartEyebrow(AppLocalizations l10n) {
+    final hour = DateTime.now().hour;
+    if (hour >= 5 && hour < 12) {
+      return l10n.spatialFocusMorning;
+    }
+    if (hour >= 12 && hour < 18) {
+      return l10n.spatialFocusAfternoon;
+    }
     return l10n.spatialFocusEvening;
   }
 }
@@ -1009,7 +1019,7 @@ class _SpatialFocusTile extends StatelessWidget {
       onTap: onTap,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(22),
-        child: MobileEnvBlur(sigma: 24, child: innerCard),
+        child: innerCard,
       ),
     );
   }

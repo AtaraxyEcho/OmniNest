@@ -246,7 +246,7 @@ class _MergedMobileSettingsSheetState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          l10n.videoPlaybackSettings.toUpperCase(),
+                          l10n.videoPlay.toUpperCase(),
                           style: TextStyle(
                             color: sheetPalette.inkMuted,
                             fontSize: AppTypography.labelNano,
@@ -320,31 +320,27 @@ class _MergedMobileSettingsSheetState
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         sectionTitle(l10n.videoAspectRatio),
-                        Row(
+                        // 360dp 窄屏 5 枚比例钮挤单行会截断文字，改 3 列网格保持宽敞可读。
+                        GridView.count(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          crossAxisCount: 3,
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                          childAspectRatio: 2.3,
                           children: [
-                            for (
-                              var i = 0;
-                              i < widget.aspectOptions.length;
-                              i++
-                            ) ...[
-                              if (i > 0) const SizedBox(width: 8),
-                              Expanded(
-                                child: gridButton(
-                                  label: widget.aspectOptions[i].label,
-                                  selected: _isAspectSelected(
-                                    widget.aspectOptions[i],
-                                  ),
-                                  onTap: () {
-                                    final option = widget.aspectOptions[i];
-                                    setState(() {
-                                      _ratio = option.ratio;
-                                      _fill = option.isFill;
-                                    });
-                                    widget.onSelectAspectRatio(option);
-                                  },
-                                ),
+                            for (final option in widget.aspectOptions)
+                              gridButton(
+                                label: option.label,
+                                selected: _isAspectSelected(option),
+                                onTap: () {
+                                  setState(() {
+                                    _ratio = option.ratio;
+                                    _fill = option.isFill;
+                                  });
+                                  widget.onSelectAspectRatio(option);
+                                },
                               ),
-                            ],
                           ],
                         ),
                       ],

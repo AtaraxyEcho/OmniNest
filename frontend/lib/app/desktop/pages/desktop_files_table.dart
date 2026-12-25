@@ -13,6 +13,7 @@ class _FilesToolbar extends StatelessWidget {
     required this.onNewFolder,
     required this.onUpload,
     required this.onEmptyRecycle,
+    this.onOpenRailDrawer,
   });
 
   final FileBrowserController controller;
@@ -28,6 +29,7 @@ class _FilesToolbar extends StatelessWidget {
   final VoidCallback onNewFolder;
   final VoidCallback onUpload;
   final VoidCallback onEmptyRecycle;
+  final VoidCallback? onOpenRailDrawer;
 
   bool get _nodeSection => switch (section) {
     FileManagerSection.allFiles ||
@@ -55,6 +57,16 @@ class _FilesToolbar extends StatelessWidget {
       children: [
         Row(
           children: [
+            if (onOpenRailDrawer != null) ...[
+              DesktopIconButton(
+                icon: DesktopIcons.sidebar,
+                size: 32,
+                iconSize: 16,
+                tooltip: l10n.desktopNavFiles,
+                onPressed: onOpenRailDrawer,
+              ),
+              const SizedBox(width: 6),
+            ],
             Expanded(
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -631,6 +643,13 @@ abstract final class _FileColumns {
 
   /// 行内动作列。
   static const double actions = 108;
+  static const double actionsCompact = 78;
+
+  static bool showAccess(double width) => width >= 780;
+  static bool showModified(double width) => width >= 640;
+  static bool showSize(double width) => width >= 520;
+  static double actionsWidth(double width) =>
+      width >= 520 ? actions : actionsCompact;
 }
 
 /// 三态全选复选框（未选 / 半选 / 全选）。
@@ -790,39 +809,54 @@ class _FileTableHead extends StatelessWidget {
                 ? null
                 : Border(bottom: BorderSide(color: skin.line2)),
       ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: _FileColumns.tick,
-            child: Center(
-              child: _TriStateSelectionTick(
-                allSelected: allSelected,
-                someSelected: someSelected,
-                onTap: onToggleSelectAll,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final w = constraints.maxWidth;
+          final showAccess = _FileColumns.showAccess(w);
+          final showModified = _FileColumns.showModified(w);
+          final showSize = _FileColumns.showSize(w);
+          final actionsW = _FileColumns.actionsWidth(w);
+          return Row(
+            children: [
+              SizedBox(
+                width: _FileColumns.tick,
+                child: Center(
+                  child: _TriStateSelectionTick(
+                    allSelected: allSelected,
+                    someSelected: someSelected,
+                    onTap: onToggleSelectAll,
+                  ),
+                ),
               ),
-            ),
-          ),
-          const SizedBox(width: _FileColumns.gap),
-          const SizedBox(width: _FileColumns.icon),
-          const SizedBox(width: _FileColumns.gap),
-          cell(l10n.desktopColTitle, FileBrowserSortBy.name, flex: 5),
-          const SizedBox(width: _FileColumns.gap),
-          cell(
-            l10n.desktopFilesModified,
-            FileBrowserSortBy.updatedAt,
-            width: _FileColumns.modified,
-          ),
-          const SizedBox(width: _FileColumns.gap),
-          cell(
-            l10n.desktopFilesSize,
-            FileBrowserSortBy.size,
-            width: _FileColumns.size,
-            align: TextAlign.right,
-          ),
-          const SizedBox(width: _FileColumns.gap),
-          cell(l10n.filesAccess, null, width: _FileColumns.access),
-          const SizedBox(width: _FileColumns.actions),
-        ],
+              const SizedBox(width: _FileColumns.gap),
+              const SizedBox(width: _FileColumns.icon),
+              const SizedBox(width: _FileColumns.gap),
+              cell(l10n.desktopColTitle, FileBrowserSortBy.name, flex: 5),
+              if (showModified) ...[
+                const SizedBox(width: _FileColumns.gap),
+                cell(
+                  l10n.desktopFilesModified,
+                  FileBrowserSortBy.updatedAt,
+                  width: _FileColumns.modified,
+                ),
+              ],
+              if (showSize) ...[
+                const SizedBox(width: _FileColumns.gap),
+                cell(
+                  l10n.desktopFilesSize,
+                  FileBrowserSortBy.size,
+                  width: _FileColumns.size,
+                  align: TextAlign.right,
+                ),
+              ],
+              if (showAccess) ...[
+                const SizedBox(width: _FileColumns.gap),
+                cell(l10n.filesAccess, null, width: _FileColumns.access),
+              ],
+              SizedBox(width: actionsW),
+            ],
+          );
+        },
       ),
     );
     // 壁纸态下外层文件区卡片已包有 DesktopGlassSurface，表头跳过二层嵌套 BackdropFilter 避免滚动双模糊。

@@ -138,92 +138,109 @@ class _SpatialShortcutGrid extends ConsumerWidget {
                     semanticLabel:
                         '${shortcuts[index].label} '
                         '${shortcuts[index].count ?? '—'}',
-                    onTap: () => context.go(shortcuts[index].route),
+                    onTap: () {
+                      final route = shortcuts[index].route;
+                      // /reader 属于壳内分支走 go；影视/音乐/照片属于壳外全屏模块页，
+                      // 必须 push 以保留壳层状态与返回首页路径。
+                      if (route == '/reader') {
+                        context.go(route);
+                      } else {
+                        unawaited(context.push(route));
+                      }
+                    },
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(19),
-                      child: MobileEnvBlur(
-                        sigma: 14,
-                        child: Container(
-                          padding:
-                              compactLandscape
-                                  ? const EdgeInsets.fromLTRB(4, 10, 4, 8)
-                                  : const EdgeInsets.fromLTRB(6, 12, 6, 10),
-                          decoration:
-                              crystal
-                                  ? backdropVisual.l1CardDecoration(
-                                    env,
-                                    solidSurface: solidSurface,
-                                    borderRadius: BorderRadius.circular(19),
-                                  )
-                                  : BoxDecoration(
-                                    color:
-                                        solidSurface
-                                            ? env.surfaceGlass
-                                            : isLight
-                                            ? env.surfaceGlass
-                                            : env.stage.withValues(alpha: 0.56),
-                                    borderRadius: BorderRadius.circular(19),
-                                    border: Border.all(
-                                      color:
-                                          solidSurface
-                                              ? env.line09
-                                              : env.line10,
-                                    ),
-                                  ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Container(
-                                width: compactLandscape ? 28 : 32,
-                                height: compactLandscape ? 28 : 32,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
+                      child: Container(
+                        padding:
+                            compactLandscape
+                                ? const EdgeInsets.fromLTRB(4, 10, 4, 8)
+                                : const EdgeInsets.fromLTRB(6, 12, 6, 10),
+                        decoration:
+                            crystal
+                                ? backdropVisual.l1CardDecoration(
+                                  env,
+                                  solidSurface: solidSurface,
+                                  borderRadius: BorderRadius.circular(19),
+                                )
+                                : BoxDecoration(
                                   color:
-                                      crystal
-                                          ? MobileSurfaceTokens.crystalGlassFill
-                                          : env.line09,
-                                  borderRadius: BorderRadius.circular(
-                                    compactLandscape ? 9 : 11,
+                                      solidSurface
+                                          ? env.surfaceGlass
+                                          : isLight
+                                          ? env.surfaceGlass
+                                          : env.stage.withValues(alpha: 0.56),
+                                  borderRadius: BorderRadius.circular(19),
+                                  border: Border.all(
+                                    color:
+                                        solidSurface ? env.line09 : env.line10,
                                   ),
                                 ),
-                                child: OmniIcon(
-                                  icon: shortcuts[index].icon,
-                                  size: compactLandscape ? 15 : 17,
-                                  color: cardInk,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: compactLandscape ? 28 : 32,
+                              height: compactLandscape ? 28 : 32,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color:
+                                    crystal
+                                        ? MobileSurfaceTokens.crystalGlassFill
+                                        : env.line09,
+                                borderRadius: BorderRadius.circular(
+                                  compactLandscape ? 9 : 11,
                                 ),
                               ),
-                              SizedBox(height: compactLandscape ? 3 : 6),
+                              child: OmniIcon(
+                                icon: shortcuts[index].icon,
+                                size: compactLandscape ? 15 : 17,
+                                color: cardInk,
+                              ),
+                            ),
+                            SizedBox(height: compactLandscape ? 3 : 6),
+                            Text(
+                              shortcuts[index].label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: cardMuted,
+                                fontSize: AppTypography.labelSmall,
+                                fontWeight: FontWeight.w500,
+                                height: 1.2,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              shortcuts[index].count == null
+                                  ? '—'
+                                  : numberFormat.format(shortcuts[index].count),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: cardInk,
+                                // ignore: font_size_whitelist
+                                fontSize: compactLandscape ? 18 : 15,
+                                fontWeight: FontWeight.w500,
+                                height: 1.15,
+                              ),
+                            ),
+                            if (!compactLandscape &&
+                                (shortcuts[index].detail?.isNotEmpty ??
+                                    false)) ...[
+                              const SizedBox(height: 2),
                               Text(
-                                shortcuts[index].label,
+                                shortcuts[index].detail!,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: cardMuted,
-                                  fontSize: AppTypography.labelSmall,
-                                  fontWeight: FontWeight.w500,
-                                  height: 1.2,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                shortcuts[index].count == null
-                                    ? '—'
-                                    : numberFormat.format(
-                                      shortcuts[index].count,
-                                    ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: cardInk,
-                                  // ignore: font_size_whitelist
-                                  fontSize: compactLandscape ? 18 : 15,
-                                  fontWeight: FontWeight.w500,
+                                  fontSize: AppTypography.labelNano,
                                   height: 1.15,
                                 ),
                               ),
                             ],
-                          ),
+                          ],
                         ),
                       ),
                     ),
@@ -267,8 +284,13 @@ class _SpatialContinueSections extends ConsumerWidget {
           builder: (context) {
             final size = MediaQuery.sizeOf(context);
             final isTablet = size.width >= 700 && size.height > 480;
+            final baseHeight = isTablet ? 168.0 : 134.0;
+            final scaledHeight = math.max(
+              baseHeight,
+              MobileLayoutTokens.scaleHeight(context, isTablet ? 156.0 : 124.0),
+            );
             return SampleRail(
-              height: isTablet ? 168 : 134,
+              height: scaledHeight,
               children: [
                 for (final item in movies)
                   SampleWideCard(

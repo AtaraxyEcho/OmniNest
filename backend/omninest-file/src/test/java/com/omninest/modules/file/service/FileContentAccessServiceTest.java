@@ -79,7 +79,7 @@ class FileContentAccessServiceTest {
         grant(MEMBER_ID, SpaceType.PERSONAL);
         when(fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(FILE_ID, OWNER_ID))
                 .thenReturn(Optional.of(node));
-        when(shareRecipientAccessService.canAccessRecipientNode(MEMBER_ID, node)).thenReturn(false);
+        when(shareRecipientAccessService.canDownloadRecipientNode(MEMBER_ID, node)).thenReturn(false);
 
         assertThatThrownBy(() -> service.openPublicLocalResource("token"))
                 .isInstanceOf(BusinessException.class)

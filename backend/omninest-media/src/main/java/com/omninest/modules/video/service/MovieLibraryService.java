@@ -639,13 +639,13 @@ public class MovieLibraryService {
 
     /**
      * 手动更新系列标题与简介。
+     * 不加外层事务：MovieMetadataWriteService 需在事务外执行 MinIO 海报读取与派生写入。
      *
      * @param ownerUserId 当前用户 ID
      * @param seriesId 系列 ID
      * @param request 更新请求
      * @return 更新后的系列
      */
-    @Transactional(rollbackFor = Exception.class)
     public MovieSeriesDto updateSeriesMetadata(
             UUID ownerUserId,
             UUID seriesId,
@@ -720,7 +720,7 @@ public class MovieLibraryService {
         return videoItemDtoConverter.toVideoDto(ownerUserId, item);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    /** 不加外层事务：避免把 MovieMetadataWriteService 的 MinIO 海报读写包进数据库连接。 */
     public MovieVideoItemDto updateMetadata(UUID ownerUserId, UUID videoItemId, MovieMetadataUpdateRequest request) {
         MediaVideoItem item = metadataWriteService.updateMetadata(ownerUserId, videoItemId, request);
         return videoItemDtoConverter.toVideoDto(ownerUserId, item);

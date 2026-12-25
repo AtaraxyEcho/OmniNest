@@ -18,6 +18,7 @@ import 'package:omninest/features/video/presentation/widgets/redesign/movie_rede
 
 import 'package:omninest/features/video/presentation/widgets/movie_feedback.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
@@ -32,7 +33,8 @@ class CollectionsSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final palette = context.movieRedesign;
-    final canvasTone = DesktopCanvasTextTone.of(context);
+    final desktopHosted = DesktopShellScope.isHosted(context);
+    final canvasTone = desktopHosted ? DesktopCanvasTextTone.of(context) : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -61,13 +63,12 @@ class CollectionsSection extends ConsumerWidget {
                     ),
                     child: Text(
                       '+ ${l10n.videoNewCollection}',
-                      style: context.movieRedesignText.mono(
-                        size: 12,
-                        color:
-                            canvasTone.onDarkBackdrop
-                                ? canvasTone.accent
-                                : palette.primary,
-                      ),
+                      style: context.movieRedesignText
+                          .mono(
+                            size: 12,
+                            color: canvasTone?.accent ?? palette.primary,
+                          )
+                          .copyWith(shadows: canvasTone?.textShadows),
                     ),
                   ),
                 ),

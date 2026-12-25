@@ -35,7 +35,7 @@ class DesktopErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
     return ConstrainedBox(
       constraints: BoxConstraints(
         minHeight: MediaQuery.sizeOf(context).height * minHeightFactor,
@@ -49,9 +49,10 @@ class DesktopErrorView extends StatelessWidget {
               child: Text(
                 message,
                 textAlign: TextAlign.center,
-                style: DesktopType.medium(
-                  skin.text2,
-                ).copyWith(fontWeight: FontWeight.w600),
+                style: DesktopType.medium(tone.text2).copyWith(
+                  fontWeight: FontWeight.w600,
+                  shadows: tone.textShadows,
+                ),
               ),
             ),
             if (onRetry != null || onBack != null) ...[

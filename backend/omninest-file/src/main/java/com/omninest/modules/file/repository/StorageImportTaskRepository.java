@@ -14,5 +14,7 @@ public interface StorageImportTaskRepository extends JpaRepository<StorageImport
 
     Optional<StorageImportTask> findByIdAndOwnerUserId(UUID id, UUID ownerUserId);
 
+    Optional<StorageImportTask> findByTaskId(UUID taskId);
+
     List<StorageImportTask> findByStatusIn(List<String> statuses);
 }

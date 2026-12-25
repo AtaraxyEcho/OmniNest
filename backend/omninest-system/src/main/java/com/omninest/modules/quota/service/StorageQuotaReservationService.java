@@ -105,11 +105,17 @@ public class StorageQuotaReservationService {
                 }
                 return existing.getId();
             }
+            if (!userId.equals(existing.getOwnerUserId())) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "配额预留归属用户不一致");
+            }
             long additionalBytes = bytes - coveredBytes;
             boolean quotaApplied;
             if (heldBytes > 0L && existing.isQuotaApplied()) {
-                // 续用中的预留必须同样占用额度，否则结算时扣减的 reserved_bytes 大于实际占用。
-                reserveAgainstAccount(requireAccount(userId), additionalBytes);
+                // 续用中的受控预留必须同步增加 auth_users.reserved_bytes（即便期间配额变为无限制），
+                // 否则 settlement 时扣减的 reserved_bytes 大于账户实际预留而永久失败。
+                if (!userStorageCommand.tryReserveStorage(existing.getOwnerUserId(), additionalBytes)) {
+                    throw new BusinessException(ErrorCode.FILE_QUOTA_EXCEEDED, "存储配额不足");
+                }
                 quotaApplied = true;
             } else if (heldBytes > 0L) {
                 // 不受配额约束的来源始终按实际用量记账，扩容时保持同一口径。

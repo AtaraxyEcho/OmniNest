@@ -5,6 +5,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 对象存储访问端口。
@@ -166,6 +167,24 @@ public interface ObjectStorageClient {
     }
 
     /**
+     * 复制对象并以 REPLACE 元数据指令写入目标 Content-Type，同时通过 ETag 锁定源对象版本。
+     * 当隔离对象在安全扫描完成后被预签名 URL 并发覆写时，对象存储原子拒绝复制，阻断 TOCTOU 绕过。
+     *
+     * @param source 源对象键
+     * @param target 目标对象键
+     * @param contentType 目标 Content-Type
+     * @param expectedSourceETag 扫描时记录的源对象 ETag；为 null 或空白时不加条件头
+     */
+    default void copyObject(
+            ObjectStorageKey source,
+            ObjectStorageKey target,
+            String contentType,
+            String expectedSourceETag
+    ) {
+        copyObject(source, target, contentType);
+    }
+
+    /**
      * 获取对象输入流。
      *
      * @param key 对象存储键
@@ -201,6 +220,16 @@ public interface ObjectStorageClient {
      * @return 对象存在时返回字节数；对象不存在时返回 -1
      */
     long objectSize(ObjectStorageKey key);
+
+    /**
+     * 读取对象当前 ETag（供安全扫描后在复制阶段通过 CopySourceIfMatch 锁定已检版本）。
+     *
+     * @param key 对象存储键
+     * @return 对象存在且返回 ETag 时有值；对象不存在或实现不支持时为空
+     */
+    default Optional<String> objectETag(ObjectStorageKey key) {
+        return Optional.empty();
+    }
 
     /**
      * 删除对象。

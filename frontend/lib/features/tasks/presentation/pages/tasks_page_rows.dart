@@ -287,18 +287,44 @@ class MobileTaskRow extends StatelessWidget {
                     color: env.ink,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitleText,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppTypography.labelSmall,
-                    color:
-                        task.errorMessage?.trim().isNotEmpty == true
-                            ? env.statusDanger
-                            : env.inkMuted,
-                  ),
+                const SizedBox(height: 3),
+                // 对齐原型 Tasks.tsx:22-27：状态胶囊下放至次行，避免窄屏大字号下与重试/关闭钮争抢标题宽度。
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tone.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        status,
+                        style: TextStyle(
+                          fontSize: AppTypography.labelNano,
+                          fontWeight: FontWeight.w700,
+                          color: tone,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      subtitleText,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: AppTypography.labelSmall,
+                        color:
+                            task.errorMessage?.trim().isNotEmpty == true
+                                ? env.statusDanger
+                                : env.inkMuted,
+                      ),
+                    ),
+                  ],
                 ),
                 if (task.isRunning) ...[
                   const SizedBox(height: 6),
@@ -329,22 +355,6 @@ class MobileTaskRow extends StatelessWidget {
                   ),
                 ],
               ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: tone.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              status,
-              style: TextStyle(
-                fontSize: AppTypography.labelSmall,
-                fontWeight: FontWeight.w700,
-                color: tone,
-              ),
             ),
           ),
           if (task.canRetry) ...[

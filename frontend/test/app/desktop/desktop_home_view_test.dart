@@ -77,25 +77,43 @@ void main() {
   testWidgets('首页按样例铺开六个分区，数据全部来自模块门面', (tester) async {
     await pumpHome(tester);
 
+    // 首屏可见：Hero、Quiet Space 四格模块台账与继续观看。
     expect(find.text('Continue watching'), findsOneWidget);
-    expect(find.text('Made for this moment'), findsOneWidget);
-    expect(find.text('Currently reading'), findsOneWidget);
-    expect(find.text('Recent photos'), findsOneWidget);
-    expect(find.text('Recent files'), findsOneWidget);
-    expect(find.text('Activity'), findsOneWidget);
-
-    // 真实种子而不是演示占位。
     expect(find.text('Aperture'), findsWidgets);
-    expect(find.text('The Quiet Arrival'), findsWidgets);
-    expect(find.text('Evening Drift'), findsWidgets);
-    expect(find.text('Field notes.pdf'), findsOneWidget);
-    expect(find.text('Import finished'), findsOneWidget);
-    // Quiet Space 四格模块台账：按模块汇总真实数据。
     expect(find.text('MOVIES'), findsOneWidget);
     expect(find.text('MUSIC'), findsOneWidget);
     expect(find.text('PHOTOS'), findsOneWidget);
     expect(find.text('READER'), findsOneWidget);
     expect(find.textContaining('today'), findsOneWidget);
+
+    // DesktopSliverPage 懒挂载下方分区：逐段滚动核对各模块门面真实数据。
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Currently reading'),
+      400,
+      scrollable: scrollable,
+    );
+    expect(find.text('Made for this moment'), findsOneWidget);
+    expect(find.text('Currently reading'), findsOneWidget);
+    expect(find.text('The Quiet Arrival'), findsWidgets);
+    expect(find.text('Evening Drift'), findsWidgets);
+
+    await tester.scrollUntilVisible(
+      find.text('Recent photos'),
+      400,
+      scrollable: scrollable,
+    );
+    expect(find.text('Recent photos'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Activity'),
+      400,
+      scrollable: scrollable,
+    );
+    expect(find.text('Recent files'), findsOneWidget);
+    expect(find.text('Activity'), findsOneWidget);
+    expect(find.text('Field notes.pdf'), findsOneWidget);
+    expect(find.text('Import finished'), findsOneWidget);
   });
 
   testWidgets('首页四模块入口悬停时仅高亮当前格文字图标与箭头，无顶部横条且其余格退暗', (tester) async {
@@ -160,6 +178,11 @@ void main() {
   testWidgets('1280 宽下两栏叠成单列，卡片不溢出', (tester) async {
     await pumpHome(tester, viewport: const Size(1280, 900));
 
+    await tester.scrollUntilVisible(
+      find.text('Currently reading'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(tester.takeException(), isNull);
     expect(find.text('Currently reading'), findsOneWidget);
   });
@@ -204,10 +227,29 @@ void main() {
       find.text('Nothing in progress. Open Movies to start something.'),
       findsOneWidget,
     );
-    expect(find.text('No photos yet.'), findsOneWidget);
-    expect(find.text('Nothing on the shelf yet.'), findsOneWidget);
-    expect(find.text('No recent files.'), findsOneWidget);
     expect(find.byIcon(DesktopIcons.film), findsWidgets);
+
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Nothing on the shelf yet.'),
+      400,
+      scrollable: scrollable,
+    );
+    expect(find.text('Nothing on the shelf yet.'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('No photos yet.'),
+      400,
+      scrollable: scrollable,
+    );
+    expect(find.text('No photos yet.'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('No recent files.'),
+      400,
+      scrollable: scrollable,
+    );
+    expect(find.text('No recent files.'), findsOneWidget);
   });
 }
 

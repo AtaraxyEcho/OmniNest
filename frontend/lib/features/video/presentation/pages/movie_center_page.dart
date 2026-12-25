@@ -318,13 +318,20 @@ class _MovieContent extends ConsumerWidget {
       MovieSection.continueWatching => _ContinueSection(state: state),
       MovieSection.favorites => _FavoritesSection(state: state),
       MovieSection.watchlist => _HostedWatchlistSection(state: state),
-      MovieSection.history =>
-        MobileShellScope.isHosted(context)
+      MovieSection.history => () {
+        final query = state.searchQuery.trim().toLowerCase();
+        final filteredHistory =
+            query.isEmpty
+                ? state.watchHistory
+                : state.watchHistory
+                    .where((item) => item.title.toLowerCase().contains(query))
+                    .toList(growable: false);
+        return MobileShellScope.isHosted(context)
             ? Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
               child: HostedHistorySection(
-                items: state.watchHistory,
-                hasMore: state.historyPaging.hasMore,
+                items: filteredHistory,
+                hasMore: query.isEmpty && state.historyPaging.hasMore,
                 isLoadingMore: state.historyPaging.isLoadingMore,
                 onLoadMore: () => historyController.loadMoreHistory(),
                 onDelete: onHistoryDelete,
@@ -332,13 +339,14 @@ class _MovieContent extends ConsumerWidget {
               ),
             )
             : HistorySection(
-              items: state.watchHistory,
-              hasMore: state.historyPaging.hasMore,
+              items: filteredHistory,
+              hasMore: query.isEmpty && state.historyPaging.hasMore,
               isLoadingMore: state.historyPaging.isLoadingMore,
               onLoadMore: () => historyController.loadMoreHistory(),
               onDelete: onHistoryDelete,
               onClearAll: onHistoryClear,
-            ),
+            );
+      }(),
       MovieSection.management => const MovieAdminSection(),
     };
   }
@@ -502,11 +510,10 @@ class _MovieLibrarySectionState extends ConsumerState<_MovieLibrarySection> {
     super.dispose();
   }
 
-  void _onScroll() {
-    if (!mounted || !_scrollController.hasClients || _requestingNextPage) {
+  void _maybeLoadNextPage(ScrollMetrics position) {
+    if (!mounted || _requestingNextPage) {
       return;
     }
-    final position = _scrollController.position;
     if (position.maxScrollExtent - position.pixels > 720) {
       return;
     }
@@ -532,6 +539,13 @@ class _MovieLibrarySectionState extends ConsumerState<_MovieLibrarySection> {
       }
       unawaited(_loadNextPage());
     });
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) {
+      return;
+    }
+    _maybeLoadNextPage(_scrollController.position);
   }
 
   Future<void> _loadNextPage() async {
@@ -580,135 +594,143 @@ class _MovieLibrarySectionState extends ConsumerState<_MovieLibrarySection> {
       MovieRedesignChip(value: 'releaseDate', label: l10n.videoYear),
       MovieRedesignChip(value: 'title', label: l10n.videoSortTitle),
     ];
-    return CustomScrollView(
-      controller: _scrollController,
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: BouncingScrollPhysics(),
-      ),
-      slivers: [
-        // 托管态不渲染档内标题栏：样例影视视图把计数放在模块头副题，
-        // 分段条已在壳层与内容之间，段内再出一条同名标题即重复。
-        if (!hosted)
-          SliverPadding(
-            padding: const EdgeInsets.only(top: 4),
-            sliver: SliverToBoxAdapter(
-              child: MovieRedesignSectionHeader(
-                title: l10n.videoMovieLibrary,
-                subtitleEn: l10n.videoRedesignSubMovies,
-                count: filteredItems.isEmpty ? null : filteredItems.length,
-                subtitle: l10n.videoMovieLibrarySubtitle,
+    // 移动端托管在 NestedScrollView 内时必须继承 PrimaryScrollController 以协调顶栏滚动；
+    // 通过 NotificationListener 统一触发触底分页，避免自建 controller 打断嵌套联动。
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (hosted && notification.metrics.axis == Axis.vertical) {
+          _maybeLoadNextPage(notification.metrics);
+        }
+        return false;
+      },
+      child: CustomScrollView(
+        controller: hosted ? null : _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        slivers: [
+          // 托管态不渲染档内标题栏：样例影视视图把计数放在模块头副题，
+          // 分段条已在壳层与内容之间，段内再出一条同名标题即重复。
+          if (!hosted)
+            SliverPadding(
+              padding: const EdgeInsets.only(top: 4),
+              sliver: SliverToBoxAdapter(
+                child: MovieRedesignSectionHeader(
+                  title: l10n.videoMovieLibrary,
+                  subtitleEn: l10n.videoRedesignSubMovies,
+                  count: filteredItems.isEmpty ? null : filteredItems.length,
+                  subtitle: l10n.videoMovieLibrarySubtitle,
+                ),
               ),
             ),
-          ),
-        if (!hosted && state.continueWatching.isNotEmpty)
-          SliverPadding(
-            padding: EdgeInsets.zero,
-            sliver: SliverToBoxAdapter(
-              child: _sharedContinueStrip(context, ref, state),
+          if (!hosted && state.continueWatching.isNotEmpty)
+            SliverPadding(
+              padding: EdgeInsets.zero,
+              sliver: SliverToBoxAdapter(
+                child: _sharedContinueStrip(context, ref, state),
+              ),
             ),
-          ),
-        SliverPadding(
-          // 样例 `.chip-row` 外边距 2px 0 14px，且整行坐在
-          // `.module-overlay > main` 的 20px 页边距内（index.css:490）：
-          // 此前只给上下，首枚胶囊贴住屏幕左缘、状态筛选钮贴住右缘。
-          // 工位排序条保持原内衬。
-          padding:
-              hosted
-                  ? const EdgeInsets.fromLTRB(20, 2, 20, 14)
-                  : const EdgeInsets.only(bottom: 16),
-          sliver: SliverToBoxAdapter(
-            child:
-                hosted
-                    ? MovieRedesignMobileChips(
-                      sortBy: state.sortBy,
-                      onSortBy: controller.setSort,
-                      favoritesOnly: _favoritesOnly,
-                      onFavoritesOnly: (value) {
-                        setState(() => _favoritesOnly = value);
-                        if (value) {
-                          // 收藏分区可能从未加载过：先取首屏，否则网格为空且
-                          // 续页门闩永远为 false。
-                          unawaited(controller.ensureFavoritesLoaded());
-                        }
-                      },
-                      filter: state.filter,
-                      onFilter: controller.setFilter,
-                    )
-                    : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        MovieRedesignFilterSortBar(
-                          filters: filters,
-                          filterValue: state.filter.name,
-                          onFilter: (value) {
-                            controller.setFilter(
-                              MovieLibraryFilter.values.firstWhere(
-                                (f) => f.name == value,
-                              ),
-                            );
-                          },
-                          sorts: sorts,
-                          sortValue: state.sortBy.name,
-                          onSort: (value) {
-                            controller.setSort(
-                              MovieSortBy.values.firstWhere(
-                                (s) => s.name == value,
-                              ),
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-          ),
-        ),
-        if (hosted && _favoritesOnly)
-          _hostedFilmRows(filteredItems)
-        else if (filteredItems.isEmpty)
           SliverPadding(
-            padding: EdgeInsets.zero,
+            // 样例 `.chip-row` 外边距 2px 0 14px，且整行坐在
+            // `.module-overlay > main` 的 20px 页边距内（index.css:490）：
+            // 此前只给上下，首枚胶囊贴住屏幕左缘、状态筛选钮贴住右缘。
+            // 工位排序条保持原内衬。
+            padding:
+                hosted
+                    ? const EdgeInsets.fromLTRB(20, 2, 20, 14)
+                    : const EdgeInsets.only(bottom: 16),
             sliver: SliverToBoxAdapter(
               child:
                   hosted
-                      // 托管态空态走样例 .empty-action 玻璃族。
-                      ? EnvEmptyState(
-                        icon: OmniIcons.film,
-                        title: l10n.videoRedesignNoMatches,
-                        message: l10n.videoRedesignAdjustFilters,
+                      ? MovieRedesignMobileChips(
+                        sortBy: state.sortBy,
+                        onSortBy: controller.setSort,
+                        favoritesOnly: _favoritesOnly,
+                        onFavoritesOnly: (value) {
+                          setState(() => _favoritesOnly = value);
+                          if (value) {
+                            // 收藏分区可能从未加载过：先取首屏，否则网格为空且
+                            // 续页门闩永远为 false。
+                            unawaited(controller.ensureFavoritesLoaded());
+                          }
+                        },
+                        filter: state.filter,
+                        onFilter: controller.setFilter,
                       )
-                      : MovieRedesignEmptyState(
-                        icon: Icons.movie_outlined,
-                        title: l10n.videoRedesignNoMatches,
-                        subtitle: l10n.videoRedesignAdjustFilters,
+                      : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          MovieRedesignFilterSortBar(
+                            filters: filters,
+                            filterValue: state.filter.name,
+                            onFilter: (value) {
+                              controller.setFilter(
+                                MovieLibraryFilter.values.firstWhere(
+                                  (f) => f.name == value,
+                                ),
+                              );
+                            },
+                            sorts: sorts,
+                            sortValue: state.sortBy.name,
+                            onSort: (value) {
+                              controller.setSort(
+                                MovieSortBy.values.firstWhere(
+                                  (s) => s.name == value,
+                                ),
+                              );
+                            },
+                          ),
+                        ],
                       ),
             ),
-          )
-        else if (hosted)
-          _hostedFilmRows(filteredItems)
-        else
+          ),
+          if (filteredItems.isEmpty)
+            SliverPadding(
+              padding: EdgeInsets.zero,
+              sliver: SliverToBoxAdapter(
+                child:
+                    hosted
+                        // 托管态空态走样例 .empty-action 玻璃族。
+                        ? EnvEmptyState(
+                          icon: OmniIcons.film,
+                          title: l10n.videoRedesignNoMatches,
+                          message: l10n.videoRedesignAdjustFilters,
+                        )
+                        : MovieRedesignEmptyState(
+                          icon: Icons.movie_outlined,
+                          title: l10n.videoRedesignNoMatches,
+                          subtitle: l10n.videoRedesignAdjustFilters,
+                        ),
+              ),
+            )
+          else if (hosted)
+            _hostedFilmRows(filteredItems)
+          else
+            SliverPadding(
+              padding: EdgeInsets.zero,
+              sliver: MovieRedesignPosterSliverGrid(
+                items: [
+                  for (final item in filteredItems)
+                    _movieCard(context, ref, item),
+                ],
+              ),
+            ),
           SliverPadding(
-            padding: EdgeInsets.zero,
-            sliver: MovieRedesignPosterSliverGrid(
-              items: [
-                for (final item in filteredItems)
-                  _movieCard(context, ref, item),
-              ],
+            padding: const EdgeInsets.fromLTRB(0, 24, 0, 48),
+            sliver: SliverToBoxAdapter(
+              child: Center(
+                child:
+                    loadingMore
+                        ? const SizedBox.square(
+                          dimension: 24,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                        : const SizedBox.shrink(),
+              ),
             ),
           ),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(0, 24, 0, 48),
-          sliver: SliverToBoxAdapter(
-            child: Center(
-              child:
-                  loadingMore
-                      ? const SizedBox.square(
-                        dimension: 24,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                      : const SizedBox.shrink(),
-            ),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -188,44 +188,53 @@ class DesktopListeningRow extends ConsumerWidget {
                                                         DesktopIcons.music,
                                                     cacheKey:
                                                         'desktop-home-${track.id}',
+                                                    cacheWidth: 360,
+                                                    cacheHeight: 360,
                                                   ),
                                                 ),
                                                 Positioned(
                                                   right: 8,
                                                   bottom: 8,
-                                                  child: AnimatedOpacity(
-                                                    duration: DesktopMotion.of(
-                                                      context,
-                                                      DesktopMotion.fast,
-                                                    ),
-                                                    opacity: hovered ? 1 : 0,
-                                                    alwaysIncludeSemantics:
-                                                        true,
-                                                    child: AnimatedScale(
+                                                  child: IgnorePointer(
+                                                    ignoring: !hovered,
+                                                    child: AnimatedOpacity(
                                                       duration:
                                                           DesktopMotion.of(
                                                             context,
-                                                            DesktopMotion.soft,
+                                                            DesktopMotion.fast,
                                                           ),
-                                                      curve:
-                                                          DesktopMotion.spring,
-                                                      scale:
-                                                          hovered ? 1.0 : 0.8,
-                                                      child: Container(
-                                                        width: 34,
-                                                        height: 34,
-                                                        decoration:
-                                                            BoxDecoration(
-                                                              color:
-                                                                  skin.accent,
-                                                              shape:
-                                                                  BoxShape
-                                                                      .circle,
+                                                      opacity: hovered ? 1 : 0,
+                                                      alwaysIncludeSemantics:
+                                                          true,
+                                                      child: AnimatedScale(
+                                                        duration:
+                                                            DesktopMotion.of(
+                                                              context,
+                                                              DesktopMotion
+                                                                  .soft,
                                                             ),
-                                                        child: Icon(
-                                                          DesktopIcons.play,
-                                                          size: 15,
-                                                          color: skin.accentInk,
+                                                        curve:
+                                                            DesktopMotion
+                                                                .spring,
+                                                        scale:
+                                                            hovered ? 1.0 : 0.8,
+                                                        child: Container(
+                                                          width: 34,
+                                                          height: 34,
+                                                          decoration:
+                                                              BoxDecoration(
+                                                                color:
+                                                                    skin.accent,
+                                                                shape:
+                                                                    BoxShape
+                                                                        .circle,
+                                                              ),
+                                                          child: Icon(
+                                                            DesktopIcons.play,
+                                                            size: 15,
+                                                            color:
+                                                                skin.accentInk,
+                                                          ),
                                                         ),
                                                       ),
                                                     ),
@@ -243,7 +252,10 @@ class DesktopListeningRow extends ConsumerWidget {
                                         overflow: TextOverflow.ellipsis,
                                         style: DesktopType.quietLink(
                                           tone.text,
-                                        ).copyWith(fontWeight: FontWeight.w500),
+                                        ).copyWith(
+                                          fontWeight: FontWeight.w500,
+                                          shadows: tone.textShadows,
+                                        ),
                                       ),
                                       Text(
                                         track.artistName,
@@ -251,7 +263,7 @@ class DesktopListeningRow extends ConsumerWidget {
                                         overflow: TextOverflow.ellipsis,
                                         style: DesktopType.quietMicro(
                                           tone.text3,
-                                        ),
+                                        ).copyWith(shadows: tone.textShadows),
                                       ),
                                     ],
                                   ),

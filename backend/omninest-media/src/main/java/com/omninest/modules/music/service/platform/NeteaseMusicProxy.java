@@ -580,7 +580,7 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
             String qrUrl = createData.path("qrurl").asString(null);
             String qrImageBase64 = createData.path("qrimg").asString(null);
 
-            log.info("网易云QR登录会话已创建: unikey={}", unikey);
+            log.info("网易云QR登录会话已创建");
             return new QrLoginSession(unikey, qrUrl, qrImageBase64);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -804,7 +804,10 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
     private NeteaseApiResponse toApiResponse(HttpResponse<InputStream> response) throws IOException {
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             try (InputStream ignored = response.body()) {
-                log.warn("网易云API请求失败: status={}, uri={}", response.statusCode(), response.uri());
+                // 仅记录路径而不记录查询串，避免 /login/qr/create 与 /login/qr/check 的 key=unikey 凭据泄露进日志。
+                log.warn("网易云API请求失败: status={}, path={}",
+                        response.statusCode(),
+                        response.uri() == null ? "" : response.uri().getPath());
             }
             return new NeteaseApiResponse(null, "");
         }

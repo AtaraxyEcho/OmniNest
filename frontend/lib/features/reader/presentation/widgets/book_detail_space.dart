@@ -419,25 +419,37 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
                 ? _ComicSeriesVolumes(items: seriesItems, currentId: item.id)
                 : const SizedBox.shrink();
         final catalogBlock =
-            isComic && manifest != null && manifest.catalog.isNotEmpty
+            isComic &&
+                    manifest != null &&
+                    (manifest.catalog.isNotEmpty || manifest.pages.isNotEmpty)
                 ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (manifest.pages.isNotEmpty)
+                      BookDetailComicPageStrip(
+                        manifest: manifest,
+                        currentPageId: detail.progress?.pageId,
+                      ),
                     if (manifest.sources.isNotEmpty)
                       BookDetailComicSources(
                         sources: manifest.sources,
                         onRetry: widget.onRetryComicSource,
                         onDelete: widget.onDeleteComicSource,
                       ),
-                    BookDetailComicCatalog(
-                      manifest: manifest,
-                      currentPageId: detail.progress?.pageId,
-                      eyebrow: _catalogEyebrow(item),
-                      heading:
-                          isComic
-                              ? AppLocalizations.of(context).readerDetailPlates
-                              : AppLocalizations.of(context).bookDetailChapters,
-                    ),
+                    if (manifest.catalog.isNotEmpty)
+                      BookDetailComicCatalog(
+                        manifest: manifest,
+                        currentPageId: detail.progress?.pageId,
+                        eyebrow: _catalogEyebrow(item),
+                        heading:
+                            isComic
+                                ? AppLocalizations.of(
+                                  context,
+                                ).readerDetailPlates
+                                : AppLocalizations.of(
+                                  context,
+                                ).bookDetailChapters,
+                      ),
                   ],
                 )
                 : const SizedBox.shrink();
@@ -596,7 +608,7 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
                     portraitHorizontalPad + portraitSafe.left,
                     portraitSafe.top + 68,
                     portraitHorizontalPad + portraitSafe.right,
-                    30,
+                    30 + portraitSafe.bottom,
                   ),
                   sliver: SliverList(
                     delegate: SliverChildListDelegate([

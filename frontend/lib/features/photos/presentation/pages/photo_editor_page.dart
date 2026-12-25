@@ -3,8 +3,11 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/navigation/navigation_extensions.dart';
@@ -28,6 +31,17 @@ class PhotoEditorPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final photoAsync = ref.watch(photoDetailProvider(photoId));
+    // 图片编辑器为暗色沉浸场景（与查看器一致）：强制暗色 MobileEnvPalette 并保留用户强调色，
+    // 消除浅色模式下白字状态栏叠加 #F2F2F7 画布的极性冲突。
+    final appearanceAccent = ref.watch(
+      desktopAppearanceProvider.select((value) => value.accent),
+    );
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final darkEnv = MobileEnvPalette.resolveFor(
+      brightness: Brightness.dark,
+      accent: appearanceAccent,
+      solidSurface: solidSurface,
+    );
     return photoAsync.when(
       data:
           (photo) =>
@@ -36,20 +50,23 @@ class PhotoEditorPage extends ConsumerWidget {
                   // 避免路由透明背景把 Portal 背景从底栏空隙露出来。
                   ? AnnotatedRegion<SystemUiOverlayStyle>(
                     value: SystemUiOverlayStyle.light,
-                    child: Scaffold(
-                      backgroundColor: Colors.black,
-                      body: ProImageEditor.network(
-                        photo.sourceUrl ?? photo.coverUrl!,
-                        configs: buildPhotoEditorConfigs(
-                          AppLocalizations.of(context),
-                          context.env,
-                        ),
-                        callbacks: ProImageEditorCallbacks(
-                          onImageEditingComplete: (bytes) async {
-                            await _saveEditedImage(context, ref, bytes);
-                          },
-                          onCloseEditor:
-                              (_) => context.popOrGo('/photos/$photoId'),
+                    child: Theme(
+                      data: OmniNestTheme.dark().withEnvPalette(darkEnv),
+                      child: Scaffold(
+                        backgroundColor: Colors.black,
+                        body: ProImageEditor.network(
+                          photo.sourceUrl ?? photo.coverUrl!,
+                          configs: buildPhotoEditorConfigs(
+                            AppLocalizations.of(context),
+                            darkEnv,
+                          ),
+                          callbacks: ProImageEditorCallbacks(
+                            onImageEditingComplete: (bytes) async {
+                              await _saveEditedImage(context, ref, bytes);
+                            },
+                            onCloseEditor:
+                                (_) => context.popOrGo('/photos/$photoId'),
+                          ),
                         ),
                       ),
                     ),

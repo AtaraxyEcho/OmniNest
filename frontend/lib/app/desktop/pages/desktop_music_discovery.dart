@@ -213,6 +213,8 @@ class _ArtistCard extends ConsumerWidget {
                               kind: DesktopCoverKind.music,
                               fallbackIcon: DesktopIcons.user,
                               cacheKey: 'desktop-artist-${artist?.id ?? title}',
+                              cacheWidth: 420,
+                              cacheHeight: 420,
                               iconSize: 30,
                             ),
                           ),
@@ -220,28 +222,31 @@ class _ArtistCard extends ConsumerWidget {
                         Positioned(
                           right: 10,
                           bottom: 10,
-                          child: AnimatedOpacity(
-                            duration: DesktopMotion.of(
-                              context,
-                              DesktopMotion.fast,
-                            ),
-                            opacity: hovered || (current && playing) ? 1 : 0,
-                            alwaysIncludeSemantics: true,
-                            child: GestureDetector(
-                              onTap: onPlay,
-                              child: Container(
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  color: skin.accent,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(
-                                  current && playing
-                                      ? DesktopIcons.pause
-                                      : DesktopIcons.play,
-                                  size: 17,
-                                  color: skin.accentInk,
+                          child: IgnorePointer(
+                            ignoring: !(hovered || (current && playing)),
+                            child: AnimatedOpacity(
+                              duration: DesktopMotion.of(
+                                context,
+                                DesktopMotion.fast,
+                              ),
+                              opacity: hovered || (current && playing) ? 1 : 0,
+                              alwaysIncludeSemantics: true,
+                              child: GestureDetector(
+                                onTap: onPlay,
+                                child: Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    color: skin.accent,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    current && playing
+                                        ? DesktopIcons.pause
+                                        : DesktopIcons.play,
+                                    size: 17,
+                                    color: skin.accentInk,
+                                  ),
                                 ),
                               ),
                             ),
@@ -383,6 +388,7 @@ class _ArtistDetailHeaderState extends ConsumerState<_ArtistDetailHeader> {
           icon: DesktopIcons.left,
           color: tone.onDarkBackdrop ? tone.accent : null,
           shadows: tone.textShadows,
+          trailing: false,
           onPressed: widget.onBack,
         ),
         const SizedBox(height: 20),

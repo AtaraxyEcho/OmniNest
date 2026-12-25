@@ -504,12 +504,12 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
                       colors:
                           isDark
                               ? [
-                                const Color(0xFF12181E).withValues(alpha: 0.54),
-                                bg.withValues(alpha: 0.44),
+                                const Color(0xFF12181E).withValues(alpha: 0.28),
+                                bg.withValues(alpha: 0.16),
                               ]
                               : [
-                                Colors.white.withValues(alpha: 0.64),
-                                bg.withValues(alpha: 0.46),
+                                Colors.white.withValues(alpha: 0.26),
+                                bg.withValues(alpha: 0.14),
                               ],
                     )
                     : null,
@@ -520,7 +520,7 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
                     borderRadius: radius,
                     border: Border.all(
                       color: Colors.white.withValues(
-                        alpha: isDark ? 0.14 : 0.54,
+                        alpha: isDark ? 0.14 : 0.42,
                       ),
                     ),
                   )
@@ -558,15 +558,17 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
                             child: Opacity(
                               opacity:
                                   useGlassHero
-                                      ? (isDark ? 0.30 : 0.26)
+                                      ? (isDark ? 0.22 : 0.18)
                                       : (isDark ? 0.55 : 0.45),
                               alwaysIncludeSemantics: true,
                               child: Transform.scale(
-                                scale: 1.15,
+                                scale: 1.12,
                                 child: ImageFiltered(
                                   imageFilter: ImageFilter.blur(
-                                    sigmaX: isDark ? 24 : 16,
-                                    sigmaY: isDark ? 24 : 16,
+                                    sigmaX:
+                                        useGlassHero ? 8 : (isDark ? 24 : 16),
+                                    sigmaY:
+                                        useGlassHero ? 8 : (isDark ? 24 : 16),
                                     tileMode: TileMode.clamp,
                                   ),
                                   child: DesktopImage(
@@ -592,7 +594,7 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
                           radius: 0.95,
                           colors: [
                             bg.withValues(alpha: 0.0),
-                            bg.withValues(alpha: useGlassHero ? 0.34 : 0.58),
+                            bg.withValues(alpha: useGlassHero ? 0.18 : 0.58),
                           ],
                         ),
                       ),
@@ -610,17 +612,17 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
                             bg.withValues(
                               alpha:
                                   useGlassHero
-                                      ? (isDark ? 0.42 : 0.56)
+                                      ? (isDark ? 0.36 : 0.44)
                                       : (isDark ? 0.62 : 0.90),
                             ),
                             bg.withValues(
                               alpha:
                                   useGlassHero
-                                      ? (isDark ? 0.0 : 0.14)
+                                      ? (isDark ? 0.0 : 0.06)
                                       : (isDark ? 0.0 : 0.35),
                             ),
                           ],
-                          stops: const [0.0, 0.72],
+                          stops: const [0.0, 0.68],
                         ),
                       ),
                     ),
@@ -655,17 +657,15 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
           ),
         );
 
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            boxShadow: isDark ? null : skin.shadow,
-          ),
+        return DesktopOutsetShadow(
+          borderRadius: radius,
+          shadows: isDark ? const <BoxShadow>[] : skin.shadow,
           child:
               useGlassHero
                   ? DesktopGlassSurface(
                     borderRadius: radius,
-                    blur: 24,
-                    saturation: isDark ? 1.38 : 1.36,
+                    blur: 10,
+                    saturation: isDark ? 1.20 : 1.18,
                     child: heroCard,
                   )
                   : ClipRRect(borderRadius: radius, child: heroCard),

@@ -98,6 +98,9 @@ public class FileNodeSupport {
         if (SourceType.EXTERNAL.getValue().equals(node.getSourceType())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "远程只读影视库文件不支持该文件操作");
         }
+        if (SourceType.isHiddenFromFileManager(node.getSourceType())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "系统派生文件不支持该文件操作");
+        }
     }
 
     /**

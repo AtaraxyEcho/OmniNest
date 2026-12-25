@@ -5,6 +5,7 @@ import com.omninest.common.error.BusinessException;
 import com.omninest.common.util.LikePatterns;
 import com.omninest.modules.file.domain.FileNode;
 import com.omninest.modules.file.domain.NodeType;
+import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.repository.FileNodeRepository;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,9 @@ class FileNodeLookupSupport {
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "父级文件夹不存在"));
         if (!NodeType.FOLDER.getValue().equals(parent.getNodeType())) {
             throw new BusinessException(ErrorCode.FILE_PATH_INVALID, "父级节点不是文件夹");
+        }
+        if (parent.getSpaceType() != SpaceType.PERSONAL) {
+            throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "父级文件夹不存在");
         }
         return parent;
     }

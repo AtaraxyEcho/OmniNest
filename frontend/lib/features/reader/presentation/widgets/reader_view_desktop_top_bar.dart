@@ -229,7 +229,10 @@ class ReaderDesktopTopBar extends StatelessWidget {
                                   vertical: 1,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: settings.accentColor,
+                                  color:
+                                      bookMode || settings.isDark
+                                          ? ReaderReadingPalette.dark.accent
+                                          : settings.accentColor,
                                   borderRadius: BorderRadius.circular(99),
                                 ),
                                 child: Text(
@@ -237,8 +240,11 @@ class ReaderDesktopTopBar extends StatelessWidget {
                                       ? '99+'
                                       : '$annotationBadgeCount',
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: ReaderReadingPalette.onAccentInk,
+                                  style: TextStyle(
+                                    color:
+                                        bookMode || settings.isDark
+                                            ? ReaderReadingPalette.onAccentInk
+                                            : Colors.white,
                                     fontSize: 10, // ignore: font_size_whitelist
                                     fontWeight: FontWeight.w700,
                                     height: 1.15,

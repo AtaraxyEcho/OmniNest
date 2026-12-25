@@ -208,7 +208,12 @@ class _PmSecuritySectionState extends ConsumerState<_PmSecuritySection> {
         !sameAsCurrent &&
         next == confirm;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        8,
+        20,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         MobileSettingsGroupCard(
           title: l10n.profileRowChangePassword,

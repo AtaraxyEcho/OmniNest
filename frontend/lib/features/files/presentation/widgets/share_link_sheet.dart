@@ -235,7 +235,12 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
         type: MaterialType.transparency,
         clipBehavior: Clip.antiAlias,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            20 + (widget.embedded ? 0.0 : MediaQuery.paddingOf(context).bottom),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,

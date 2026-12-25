@@ -113,8 +113,11 @@ void main() {
     expect(find.byType(DesktopPlayerBar), findsNothing);
   });
 
-  testWidgets('ShellRoute 内 push 影视/剧集/书籍详情时左侧导航栏自动收缩，退出后恢复', (tester) async {
-    tester.view.physicalSize = kDesktopViewport;
+  testWidgets('窄桌面视口下 ShellRoute 内 push 影视/剧集/书籍详情时左侧导航栏自动收缩，退出后恢复', (
+    tester,
+  ) async {
+    // 对齐原型 DesktopApp.tsx:56-96：视口宽 < 1240px（且 > 1180px 保持 204px 常规侧栏）时进入详情页自动折叠，退出后恢复。
+    tester.view.physicalSize = const Size(1220, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);

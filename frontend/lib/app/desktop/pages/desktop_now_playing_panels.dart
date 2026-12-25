@@ -6,6 +6,7 @@ class _SidePanel extends ConsumerWidget {
     required this.title,
     required this.artist,
     required this.album,
+    this.compactArtUrl,
     required this.duration,
     required this.format,
     required this.bitrate,
@@ -32,6 +33,7 @@ class _SidePanel extends ConsumerWidget {
   final String title;
   final String artist;
   final String album;
+  final String? compactArtUrl;
   final Duration duration;
   final String? format;
   final int? bitrate;
@@ -73,8 +75,26 @@ class _SidePanel extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Flexible(
-              fit: FlexFit.loose,
+            if (compactArtUrl != null) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox(
+                  width: 64,
+                  height: 64,
+                  child: DesktopCover(
+                    url: compactArtUrl!.isEmpty ? null : compactArtUrl,
+                    kind: DesktopCoverKind.music,
+                    fallbackIcon: DesktopIcons.music,
+                    cacheKey: 'desktop-np-compact-${track.id}',
+                    cacheWidth: 128,
+                    cacheHeight: 128,
+                    iconSize: 22,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+            ],
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -130,7 +150,10 @@ class _SidePanel extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 18),
-        Row(
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             DesktopSeg<int>(
               options: const [0, 1, 2],
@@ -144,14 +167,12 @@ class _SidePanel extends ConsumerWidget {
               small: true,
               onChanged: onTab,
             ),
-            if (tab == 0 && hasTranslation) ...[
-              const SizedBox(width: 10),
+            if (tab == 0 && hasTranslation)
               _TranslationToggleChip(
                 active: showTranslation,
                 accent: skin.accent,
                 onTap: onToggleTranslation,
               ),
-            ],
           ],
         ),
         const SizedBox(height: 14),

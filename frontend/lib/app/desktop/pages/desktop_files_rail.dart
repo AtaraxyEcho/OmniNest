@@ -243,7 +243,10 @@ class _FilesRailState extends State<_FilesRail> {
             if (shared && state?.sharedSpaceUsage != null)
               _RailSharedStorageCard(usage: state!.sharedSpaceUsage!)
             else if (widget.stats != null)
-              _RailStorageCard(stats: widget.stats!)
+              _RailStorageCard(
+                stats: widget.stats!,
+                onTap: () => widget.onSection(FileManagerSection.storageStats),
+              )
             else if (state == null)
               const _RailStorageSkeleton(),
           ],

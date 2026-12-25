@@ -323,39 +323,45 @@ class _StatCard extends StatelessWidget {
             ),
           ),
           SizedBox(height: hosted ? 8 : 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Flexible(
-                child: Text(
+          // 360-375dp 窄屏 4 卡单行净宽仅 ~50dp，用 FittedBox 自适应缩放避免大号数字截断成 "1..."。
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
                   value,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: ink,
-                    fontSize: AppTypography.headlineLarge,
+                    fontSize:
+                        hosted
+                            ? AppTypography.headlineSmall
+                            : AppTypography.headlineLarge,
                     height: 1,
                     fontFamily: kReaderSerifFamily,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-              ),
-              if (unit.isNotEmpty) ...[
-                const SizedBox(width: 4),
-                Text(
-                  unit,
-                  style: TextStyle(
-                    color: muted,
-                    fontSize:
-                        hosted
-                            ? AppTypography.labelNano
-                            : AppTypography.labelSmall,
-                    height: 1.2,
+                if (unit.isNotEmpty) ...[
+                  const SizedBox(width: 4),
+                  Text(
+                    unit,
+                    style: TextStyle(
+                      color: muted,
+                      fontSize:
+                          hosted
+                              ? AppTypography.labelNano
+                              : AppTypography.labelSmall,
+                      height: 1.2,
+                    ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ],
       ),

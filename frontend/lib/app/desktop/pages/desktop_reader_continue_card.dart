@@ -21,20 +21,20 @@ class _ContinueCard extends StatelessWidget {
     final skin = DesktopSkin.of(context);
     final solidSurface = LowPerfScope.isSolidSurface(context);
     final backdropActive = DesktopShellScope.isBackdropActive(context);
-    final useLightGlass = !solidSurface && !skin.isDark && backdropActive;
+    final useGlass = !solidSurface && backdropActive;
     final progress = normalizeReaderProgressPercent(item.progressPercent);
     final radius = BorderRadius.circular(DesktopMetrics.radiusHero);
     final startTone = Color.lerp(skin.panelSolid, skin.accent, 0.14)!;
     final card = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
-        boxShadow: useLightGlass ? null : skin.shadow,
+        boxShadow: useGlass ? null : skin.shadow,
       ),
       child: ClipRRect(
         borderRadius: radius,
         child: Container(
           decoration:
-              useLightGlass
+              useGlass
                   ? skin.cardDecorationFor(
                     solid: false,
                     backdropActive: true,
@@ -270,11 +270,11 @@ class _ContinueCard extends StatelessWidget {
         ),
       ),
     );
-    return useLightGlass
+    return useGlass
         ? DesktopGlassSurface(
           borderRadius: radius,
           blur: 24,
-          saturation: 1.3,
+          saturation: skin.isDark ? 1.24 : 1.3,
           child: card,
         )
         : card;

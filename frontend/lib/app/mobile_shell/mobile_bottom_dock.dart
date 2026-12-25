@@ -36,12 +36,16 @@ class MobileBottomDock extends StatefulWidget {
     required this.selectedIndex,
     required this.onSelected,
     this.solidChrome = false,
+    this.allowLift = true,
     super.key,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final bool solidChrome;
+
+  /// 对齐 FLUTTER-GLASS.md v2：当上方存在迷你播放器时底栏禁止抬升，避免顶撞播放器边缘。
+  final bool allowLift;
 
   @override
   State<MobileBottomDock> createState() => _MobileBottomDockState();
@@ -411,7 +415,7 @@ class _MobileBottomDockState extends State<MobileBottomDock>
     _glideHoldTimer?.cancel();
     setState(() {
       _dragging = true;
-      _lifted = true;
+      _lifted = widget.allowLift;
       _pressing = false;
       _gliding = false;
       _hotIndex = widget.selectedIndex;
@@ -664,7 +668,7 @@ class _MobileBottomDockState extends State<MobileBottomDock>
             onPointerUp: (_) => _clearPress(),
             onPointerCancel: (_) => _clearPress(),
             child: AnimatedScale(
-              scale: _lifted ? 1.018 : 1.0,
+              scale: (_lifted && widget.allowLift) ? 1.018 : 1.0,
               duration: MotionToken.reduced(
                 context,
                 MotionToken.opticalDockLift,
@@ -677,7 +681,7 @@ class _MobileBottomDockState extends State<MobileBottomDock>
                     child: MobileFloatingGlassChrome(
                       borderRadius: 999,
                       solid: widget.solidChrome,
-                      lifted: _lifted,
+                      lifted: _lifted && widget.allowLift,
                       // 最新版样例明暗两态 `.optical-glass` 统一挂 10dp 窄边缘 SDF 折射。
                       refract: !opaque,
                       child: const SizedBox.expand(),

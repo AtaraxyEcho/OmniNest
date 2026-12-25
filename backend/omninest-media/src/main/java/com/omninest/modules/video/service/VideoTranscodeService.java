@@ -163,6 +163,7 @@ public class VideoTranscodeService {
         try {
             staged = stageLocalInput(ownerUserId, fileNodeId, internalUrl);
             String localInput = staged != null ? staged.toAbsolutePath().toString() : internalUrl;
+            rejectUnsafeLocalInput(staged, localInput);
             List<ExtractedSubtitle> extracted = new ArrayList<>(streamIndexes.size());
             for (int streamIndex : streamIndexes) {
                 try {
@@ -241,6 +242,7 @@ public class VideoTranscodeService {
         try {
             staged = stageLocalInput(ownerUserId, fileNodeId, internalUrl);
             String localInput = staged != null ? staged.toAbsolutePath().toString() : internalUrl;
+            rejectUnsafeLocalInput(staged, localInput);
             return executeLocalTranscode(localInput, videoItemId, ext, ffmpegArgs, logLabel);
         } catch (IOException exception) {
             throw new BusinessException(ErrorCode.MEDIA_TRANSCODE_FAILED,
@@ -305,6 +307,22 @@ public class VideoTranscodeService {
             deleteQuietly(staged);
             throw exception;
         }
+    }
+
+    private void rejectUnsafeLocalInput(Path staged, String localInput) throws IOException {
+        Path file = staged;
+        if (file == null && localInput != null && !localInput.isBlank() && !isHttpInput(localInput)) {
+            file = Path.of(localInput);
+        }
+        if (file == null || !Files.isRegularFile(file)) {
+            return;
+        }
+        byte[] buffer = new byte[VideoLiveInputFormats.HEADER_SNIFF_BYTES];
+        int read;
+        try (InputStream in = Files.newInputStream(file)) {
+            read = in.read(buffer);
+        }
+        VideoLiveInputFormats.rejectPlaylistHeader(buffer, read);
     }
 
     private boolean isHttpInput(String input) {

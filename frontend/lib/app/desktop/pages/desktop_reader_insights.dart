@@ -37,70 +37,74 @@ class _InsightRow extends StatelessWidget {
     // 卡片是面板内的 raise 小格（12/14、14 圆角、无描边），不是四张
     // 各自独立的 panel 卡；面板下半部是 14 天柱图与日期轴。
     final radius = BorderRadius.circular(DesktopMetrics.radiusHero);
-    return DesktopGlassSurface(
-      borderRadius: radius,
-      blur: 20,
-      saturation: 1.25,
-      child: DesktopSurfaceContext(
-        onCardSurface: true,
-        child: Container(
-          clipBehavior: Clip.antiAlias,
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 26),
-          decoration: skin.cardDecorationFor(
-            solid: solidSurface,
-            backdropActive: backdropActive,
-            borderRadius: radius,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 使用纯 Row/Expanded 栅格，避免在 IntrinsicHeight 内嵌套 LayoutBuilder 触发布局断言。
-              Builder(
-                builder: (context) {
-                  const spacing = 10.0;
-                  final cols = columns <= 0 ? 2 : columns;
-                  final rows = <Widget>[];
-                  for (var start = 0; start < cards.length; start += cols) {
-                    final rowCards = cards.skip(start).take(cols).toList();
-                    if (rows.isNotEmpty) {
-                      rows.add(const SizedBox(height: spacing));
-                    }
-                    rows.add(
-                      Row(
-                        children: [
-                          for (var j = 0; j < cols; j++) ...[
-                            if (j > 0) const SizedBox(width: spacing),
-                            Expanded(
-                              child:
-                                  j < rowCards.length
-                                      ? DesktopStagger(
-                                        index: start + j,
-                                        child: _InsightCard(
-                                          label: rowCards[j].$1,
-                                          value: rowCards[j].$2,
-                                          subtitle: rowCards[j].$3,
-                                        ),
-                                      )
-                                      : const SizedBox.shrink(),
-                            ),
-                          ],
-                        ],
-                      ),
-                    );
+    final panelCard = DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 26),
+        decoration: skin.cardDecorationFor(
+          solid: solidSurface,
+          backdropActive: backdropActive,
+          borderRadius: radius,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 使用纯 Row/Expanded 栅格，避免在 IntrinsicHeight 内嵌套 LayoutBuilder 触发布局断言。
+            Builder(
+              builder: (context) {
+                const spacing = 10.0;
+                final cols = columns <= 0 ? 2 : columns;
+                final rows = <Widget>[];
+                for (var start = 0; start < cards.length; start += cols) {
+                  final rowCards = cards.skip(start).take(cols).toList();
+                  if (rows.isNotEmpty) {
+                    rows.add(const SizedBox(height: spacing));
                   }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: rows,
+                  rows.add(
+                    Row(
+                      children: [
+                        for (var j = 0; j < cols; j++) ...[
+                          if (j > 0) const SizedBox(width: spacing),
+                          Expanded(
+                            child:
+                                j < rowCards.length
+                                    ? DesktopStagger(
+                                      index: start + j,
+                                      child: _InsightCard(
+                                        label: rowCards[j].$1,
+                                        value: rowCards[j].$2,
+                                        subtitle: rowCards[j].$3,
+                                      ),
+                                    )
+                                    : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ],
+                    ),
                   );
-                },
-              ),
-              const SizedBox(height: 20),
-              _ReadingBars(days: dailyReading),
-            ],
-          ),
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: rows,
+                );
+              },
+            ),
+            const SizedBox(height: 20),
+            _ReadingBars(days: dailyReading),
+          ],
         ),
       ),
     );
+    if (backdropActive && !solidSurface) {
+      return DesktopGlassSurface(
+        borderRadius: radius,
+        blur: 20,
+        saturation: 1.25,
+        child: panelCard,
+      );
+    }
+    return panelCard;
   }
 }
 
@@ -202,11 +206,26 @@ class _InsightCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: DesktopType.micro(skin.text3)),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: DesktopType.micro(skin.text3),
+          ),
           const SizedBox(height: 6),
-          Text(value, style: DesktopType.readerStatValue(skin.text)),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: DesktopType.readerStatValue(skin.text),
+          ),
           const SizedBox(height: 4),
-          Text(subtitle, style: DesktopType.micro(skin.text3)),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: DesktopType.micro(skin.text3),
+          ),
         ],
       ),
     );

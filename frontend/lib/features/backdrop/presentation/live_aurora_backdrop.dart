@@ -20,16 +20,30 @@ class LiveAuroraBackdrop extends StatefulWidget {
 }
 
 class _LiveAuroraBackdropState extends State<LiveAuroraBackdrop>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _controller;
+  bool _appVisible = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = AnimationController(
       vsync: this,
       duration: MotionToken.ambientDrift,
     );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final visible = state == AppLifecycleState.resumed;
+    if (visible == _appVisible) {
+      return;
+    }
+    _appVisible = visible;
+    if (mounted) {
+      _syncPlayback();
+    }
   }
 
   @override
@@ -48,6 +62,7 @@ class _LiveAuroraBackdropState extends State<LiveAuroraBackdrop>
 
   void _syncPlayback() {
     final shouldPause =
+        !_appVisible ||
         widget.paused ||
         LowPerfScope.isLowPerf(context) ||
         MotionToken.prefersReduced(context);
@@ -64,6 +79,7 @@ class _LiveAuroraBackdropState extends State<LiveAuroraBackdrop>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
   }

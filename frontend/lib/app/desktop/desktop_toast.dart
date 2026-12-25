@@ -163,11 +163,11 @@ class DesktopToasts extends ConsumerWidget {
     if (toasts.isEmpty) {
       return const SizedBox.shrink();
     }
+    final viewportWidth = MediaQuery.sizeOf(context).width;
     return Positioned(
       left: 0,
       right: 0,
-      bottom:
-          DesktopMetrics.playerBarBottom + DesktopMetrics.playerBarHeight + 10,
+      bottom: DesktopMetrics.playerBarClearanceFor(viewportWidth) - 6,
       child: Semantics(
         liveRegion: true,
         child: Center(

@@ -168,10 +168,14 @@ class _QuietIntro extends StatelessWidget {
     final tone = DesktopCanvasTextTone.of(context, topZone: true);
     final l10n = AppLocalizations.of(context);
     final width = MediaQuery.sizeOf(context).width;
-    final heroStyle = DesktopType.quietHeroTitle(tone.text, width);
+    final heroStyle = DesktopType.quietHeroTitle(
+      tone.text,
+      width,
+    ).copyWith(shadows: tone.textShadows);
     final accentStyle = heroStyle.copyWith(
       color: tone.accent,
       fontStyle: FontStyle.italic,
+      shadows: tone.textShadows,
     );
 
     return Column(
@@ -180,7 +184,9 @@ class _QuietIntro extends StatelessWidget {
       children: [
         Text(
           dateLabel.toUpperCase(),
-          style: DesktopType.quietEyebrow(tone.text3),
+          style: DesktopType.quietEyebrow(
+            tone.text3,
+          ).copyWith(shadows: tone.textShadows),
         ),
         SizedBox(height: narrow ? 15 : 23),
         Text.rich(
@@ -198,7 +204,9 @@ class _QuietIntro extends StatelessWidget {
         // 样例 quiet.css:51 `.quiet-intro p`：12px / line-height 1.9。
         Text(
           l10n.desktopHomeQuietSubtitle,
-          style: DesktopType.caption(tone.text2).copyWith(height: 1.9),
+          style: DesktopType.caption(
+            tone.text2,
+          ).copyWith(height: 1.9, shadows: tone.textShadows),
         ),
         const SizedBox(height: 24),
         if (contentFailed)
@@ -360,31 +368,35 @@ class _QuietResumeButtonState extends State<_QuietResumeButton> {
                           ),
                         ),
                         const SizedBox(width: 13),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 220),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              // 样例 quiet.css:162-163：主标题 12px w600，副标题 10px text3。
-                              Text(
-                                widget.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DesktopType.caption(skin.text).copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.25,
-                                  letterSpacing: -0.06,
+                        Flexible(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 220),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // 样例 quiet.css:162-163：主标题 12px w600，副标题 10px text3。
+                                Text(
+                                  widget.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: DesktopType.caption(
+                                    skin.text,
+                                  ).copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.25,
+                                    letterSpacing: -0.06,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                widget.subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DesktopType.quietMicro(skin.text3),
-                              ),
-                            ],
+                                const SizedBox(height: 2),
+                                Text(
+                                  widget.subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: DesktopType.quietMicro(skin.text3),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                         const SizedBox(width: 12),

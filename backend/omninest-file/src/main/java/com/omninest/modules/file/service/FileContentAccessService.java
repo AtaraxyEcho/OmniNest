@@ -155,7 +155,7 @@ public class FileContentAccessService {
             if (sharedSpaceService.canDownload(requesterUserId)) {
                 return;
             }
-        } else if (shareRecipientAccessService.canAccessRecipientNode(requesterUserId, node)) {
+        } else if (shareRecipientAccessService.canDownloadRecipientNode(requesterUserId, node)) {
             return;
         }
         throw new BusinessException(ErrorCode.FORBIDDEN, "本地媒体访问授权已失效");

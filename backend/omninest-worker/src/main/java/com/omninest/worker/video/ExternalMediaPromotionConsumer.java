@@ -1,6 +1,7 @@
 package com.omninest.worker.video;
 
 import com.omninest.common.messaging.QueueNames;
+import com.omninest.modules.task.service.TaskFailureRetryService;
 import com.omninest.modules.video.event.ExternalMediaPromotionRequestedEvent;
 import com.omninest.modules.video.service.ExternalMediaPromotionService;
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Component;
 public class ExternalMediaPromotionConsumer {
 
     private final ExternalMediaPromotionService promotionService;
+    private final TaskFailureRetryService taskFailureRetryService;
 
     @RabbitListener(
             queues = QueueNames.EXTERNAL_MEDIA_PROMOTE_QUEUE,
@@ -35,15 +37,30 @@ public class ExternalMediaPromotionConsumer {
             Channel channel
     ) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.warn("收到空或缺少 taskId 的外部影视复制消息，直接拒绝进入死信");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到外部影视复制任务: taskId={}, videoItemId={}, mode={}",
                     event.taskId(), event.videoItemId(), event.mode());
             promotionService.executePromotion(event);
-            channel.basicAck(deliveryTag, false);
         } catch (Throwable exception) {
-            log.warn("外部影视复制任务执行失败: taskId={}, videoItemId={}, message={}",
-                    event.taskId(), event.videoItemId(), exception.getMessage());
-            channel.basicNack(deliveryTag, false, false);
+            try {
+                taskFailureRetryService.handleFailure(
+                        event.taskId(),
+                        QueueNames.EXTERNAL_MEDIA_PROMOTE_ROUTING_KEY,
+                        event,
+                        exception
+                );
+                channel.basicAck(deliveryTag, false);
+            } catch (RuntimeException retryException) {
+                log.error("外部影视复制任务失败裁决持久化异常: taskId={}", event.taskId(), retryException);
+                channel.basicNack(deliveryTag, false, false);
+            }
+            return;
         }
+        channel.basicAck(deliveryTag, false);
     }
 }

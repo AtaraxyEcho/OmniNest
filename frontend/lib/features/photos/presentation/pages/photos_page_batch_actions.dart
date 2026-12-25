@@ -588,40 +588,37 @@ class _BatchActionBar extends StatelessWidget {
               destructive: true,
             );
     if (confirmed && context.mounted) {
+      // movePhotosToTrash 会立即关闭多选态并卸载 _BatchActionBar：
+      // 提前持有 notifier 与根导航上下文，避免 await 后或点击撤销时因当前条卸载而静默跳过。
+      final notifier = ref.read(photoCenterControllerProvider.notifier);
+      final rootContext = Navigator.of(context, rootNavigator: true).context;
+      final movedText = l10n.photosTrashMoved;
+      final undoLabel = l10n.photosEditorUndo;
+      final deleteFailedTitle = l10n.photosDeleteFailed;
       try {
-        await ref
-            .read(photoCenterControllerProvider.notifier)
-            .movePhotosToTrash(photoIds);
-        if (context.mounted) {
-          final l10n = AppLocalizations.of(context);
+        await notifier.movePhotosToTrash(photoIds);
+        if (rootContext.mounted) {
           showOmniFeedback(
-            context,
-            l10n.photosTrashMoved,
+            rootContext,
+            movedText,
             severity: OmniFeedbackSeverity.success,
-            actionLabel: l10n.photosEditorUndo,
+            actionLabel: undoLabel,
             // 原型 Photos.tsx:93 的 Undo：把刚移入回收站的条目逐个还原，
             // 移入本身不弹二次确认，撤销才是唯一的回退路径。
             onAction: () async {
-              if (!context.mounted) {
-                return;
-              }
-              final notifier = ref.read(photoCenterControllerProvider.notifier);
               for (final id in photoIds) {
                 await notifier.restorePhotoFromTrash(id);
-                if (!context.mounted) {
-                  return;
-                }
               }
             },
           );
         }
       } on Exception catch (error) {
-        if (context.mounted) {
+        if (rootContext.mounted) {
           showOmniFeedback(
-            context,
+            rootContext,
             failureToast(
-              AppLocalizations.of(context),
-              AppLocalizations.of(context).photosDeleteFailed,
+              AppLocalizations.of(rootContext),
+              deleteFailedTitle,
               error,
             ),
             severity: OmniFeedbackSeverity.error,

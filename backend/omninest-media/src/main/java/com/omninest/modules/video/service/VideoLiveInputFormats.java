@@ -2,6 +2,7 @@ package com.omninest.modules.video.service;
 
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -51,7 +52,57 @@ final class VideoLiveInputFormats {
             "hls", "applehttp", "dash", "concat", "image2", "image2pipe", "ffconcat"
     );
 
+    static final int HEADER_SNIFF_BYTES = 512;
+
+    /**
+     * 文本播放列表与拼接脚本魔数特征：禁止送入本地 ffprobe/ffmpeg 自动探测，
+     * 避免恶意伪装成 .mp4/.mkv 的文件触发 file:// 或远程协议 SSRF/LFI。
+     */
+    private static final Set<String> FORBIDDEN_PLAYLIST_PREFIXES = Set.of(
+            "#extm3u",
+            "#ext-x-",
+            "ffconcat",
+            "<mpd",
+            "<?xml",
+            "<!doctype",
+            "[playlist]"
+    );
+
     private VideoLiveInputFormats() {
+    }
+
+    /**
+     * 校验输入文件头部字节，拒绝伪装成视频的播放列表或外部引用脚本进入 ffprobe/ffmpeg。
+     * 保持纯字节输入，避免在非允许列表类中引入 java.nio.file.Path/Files。
+     *
+     * @param buffer 文件头部字节缓冲
+     * @param read 实际读取字节数
+     */
+    static void rejectPlaylistHeader(byte[] buffer, int read) {
+        if (buffer == null || read <= 0) {
+            return;
+        }
+        String head = new String(buffer, 0, Math.min(read, buffer.length), StandardCharsets.UTF_8)
+                .replace("\uFEFF", "")
+                .trim()
+                .toLowerCase(Locale.ROOT);
+        for (String prefix : FORBIDDEN_PLAYLIST_PREFIXES) {
+            if (head.startsWith(prefix)) {
+                throw new BusinessException(
+                        ErrorCode.MEDIA_FORMAT_UNSUPPORTED,
+                        "拒绝将播放列表或外部引用脚本作为视频输入处理"
+                );
+            }
+        }
+        if (head.contains("ffconcat version")
+                || head.contains("#ext-x-media")
+                || head.contains("#extinf:")
+                || (head.contains("file '") && head.contains("file://"))) {
+            throw new BusinessException(
+                    ErrorCode.MEDIA_FORMAT_UNSUPPORTED,
+                    "拒绝将播放列表或外部引用脚本作为视频输入处理"
+            );
+        }
     }
 
     /**

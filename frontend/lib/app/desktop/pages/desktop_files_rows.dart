@@ -135,186 +135,213 @@ class _FileRow extends StatelessWidget {
                                         : skin.line.withValues(alpha: 0),
                               ),
                     ),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: _FileColumns.tick,
-                          child: GestureDetector(
-                            onTap: onToggleSelect ?? onTap,
-                            behavior: HitTestBehavior.opaque,
-                            child: Center(
-                              child: _SelectionTick(selected: selected),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final w = constraints.maxWidth;
+                        final showAccess = _FileColumns.showAccess(w);
+                        final showModified = _FileColumns.showModified(w);
+                        final showSize = _FileColumns.showSize(w);
+                        final actionsW = _FileColumns.actionsWidth(w);
+                        return Row(
+                          children: [
+                            SizedBox(
+                              width: _FileColumns.tick,
+                              child: GestureDetector(
+                                onTap: onToggleSelect ?? onTap,
+                                behavior: HitTestBehavior.opaque,
+                                child: Center(
+                                  child: _SelectionTick(selected: selected),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: _FileColumns.gap),
-                        SizedBox(
-                          width: _FileColumns.icon,
-                          child: Center(child: _FileIconPlate(node: node)),
-                        ),
-                        const SizedBox(width: _FileColumns.gap),
-                        Expanded(
-                          flex: 5,
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  if (renaming &&
-                                      onCommitRename != null &&
-                                      onCancelRename != null)
-                                    Expanded(
-                                      child: _InlineFileNameEditor(
-                                        initialName: node.name,
-                                        isFolder: node.isFolder,
-                                        onCommit: onCommitRename!,
-                                        onCancel: onCancelRename!,
-                                      ),
-                                    )
-                                  else
-                                    Flexible(
-                                      child: Text(
-                                        node.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: DesktopType.rowTitle(skin.text),
-                                      ),
-                                    ),
-                                  if (!renaming && node.favorited) ...[
-                                    const SizedBox(width: 6),
-                                    Icon(
-                                      DesktopIcons.starFilled,
-                                      size: 11,
-                                      color: skin.warm,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                _fileSubtitle(l10n, node),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DesktopType.caption(secondaryTextColor),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: _FileColumns.gap),
-                        SizedBox(
-                          width: _FileColumns.modified,
-                          child: Text(
-                            _formatModified(context, node.updatedAt),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.secondary(skin.text3),
-                          ),
-                        ),
-                        const SizedBox(width: _FileColumns.gap),
-                        SizedBox(
-                          width: _FileColumns.size,
-                          child: Text(
-                            node.isFolder
-                                ? '—'
-                                : formatFileSize(node.sizeBytes),
-                            textAlign: TextAlign.right,
-                            style: DesktopType.secondary(skin.text3),
-                          ),
-                        ),
-                        const SizedBox(width: _FileColumns.gap),
-                        SizedBox(
-                          width: _FileColumns.access,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: _AccessTag(
-                              label:
-                                  recycle
-                                      ? l10n.desktopFilesRecycle
-                                      : node.spaceType == SpaceType.shared
-                                      ? node.uploaderName?.trim().isNotEmpty ==
-                                              true
-                                          ? node.uploaderName!.trim()
-                                          : l10n.desktopFilesSharedBadge
-                                      : l10n.desktopFilesPrivate,
-                              // 共享空间的 Access 列对应原型中的成员标签；共享链接
-                              // 仍由后端的共享信息使用强调色，这里不把空间位置误当链接。
-                              accent: false,
+                            const SizedBox(width: _FileColumns.gap),
+                            SizedBox(
+                              width: _FileColumns.icon,
+                              child: Center(child: _FileIconPlate(node: node)),
                             ),
-                          ),
-                        ),
-                        SizedBox(
-                          width: _FileColumns.actions,
-                          // 样例 `.ra{opacity:0}`：行内动作平时不显示，悬停或选中
-                          // 才浮现；控件仍在原位可点，不引起列宽跳动。
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: AnimatedOpacity(
-                              duration: DesktopMotion.of(
-                                context,
-                                DesktopMotion.fast,
-                              ),
-                              opacity: hovered || selected ? 1 : 0,
-                              alwaysIncludeSemantics: true,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
+                            const SizedBox(width: _FileColumns.gap),
+                            Expanded(
+                              flex: 5,
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  if (onFavorite != null)
-                                    DesktopIconButton(
-                                      icon:
-                                          node.favorited
-                                              ? DesktopIcons.starFilled
-                                              : DesktopIcons.star,
-                                      size: 24,
-                                      iconSize: 14,
-                                      color:
-                                          node.favorited
-                                              ? skin.warm
-                                              : skin.text2,
-                                      tooltip:
-                                          node.favorited
-                                              ? l10n.filesRemoveFavorite
-                                              : l10n.filesAddFavorite,
-                                      onPressed: onFavorite,
-                                    ),
-                                  if (onShare != null)
-                                    DesktopIconButton(
-                                      icon: DesktopIcons.share,
-                                      size: 24,
-                                      iconSize: 14,
-                                      tooltip: l10n.filesShare,
-                                      onPressed: onShare,
-                                    ),
-                                  Builder(
-                                    builder:
-                                        (buttonContext) => DesktopIconButton(
-                                          icon: DesktopIcons.more,
-                                          size: 26,
-                                          iconSize: 14,
-                                          tooltip: l10n.filesOpenFileMenu,
-                                          onPressed: () {
-                                            final box =
-                                                buttonContext.findRenderObject()
-                                                    as RenderBox?;
-                                            final origin =
-                                                box == null
-                                                    ? Offset.zero
-                                                    : box.localToGlobal(
-                                                      Offset(
-                                                        0,
-                                                        box.size.height,
-                                                      ),
-                                                    );
-                                            onMenu(origin);
-                                          },
+                                  Row(
+                                    children: [
+                                      if (renaming &&
+                                          onCommitRename != null &&
+                                          onCancelRename != null)
+                                        Expanded(
+                                          child: _InlineFileNameEditor(
+                                            initialName: node.name,
+                                            isFolder: node.isFolder,
+                                            onCommit: onCommitRename!,
+                                            onCancel: onCancelRename!,
+                                          ),
+                                        )
+                                      else
+                                        Flexible(
+                                          child: Text(
+                                            node.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: DesktopType.rowTitle(
+                                              skin.text,
+                                            ),
+                                          ),
                                         ),
+                                      if (!renaming && node.favorited) ...[
+                                        const SizedBox(width: 6),
+                                        Icon(
+                                          DesktopIcons.starFilled,
+                                          size: 11,
+                                          color: skin.warm,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _fileSubtitle(l10n, node),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: DesktopType.caption(
+                                      secondaryTextColor,
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
-                          ),
-                        ),
-                      ],
+                            if (showModified) ...[
+                              const SizedBox(width: _FileColumns.gap),
+                              SizedBox(
+                                width: _FileColumns.modified,
+                                child: Text(
+                                  _formatModified(context, node.updatedAt),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: DesktopType.secondary(skin.text3),
+                                ),
+                              ),
+                            ],
+                            if (showSize) ...[
+                              const SizedBox(width: _FileColumns.gap),
+                              SizedBox(
+                                width: _FileColumns.size,
+                                child: Text(
+                                  node.isFolder
+                                      ? '—'
+                                      : formatFileSize(node.sizeBytes),
+                                  textAlign: TextAlign.right,
+                                  style: DesktopType.secondary(skin.text3),
+                                ),
+                              ),
+                            ],
+                            if (showAccess) ...[
+                              const SizedBox(width: _FileColumns.gap),
+                              SizedBox(
+                                width: _FileColumns.access,
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: _AccessTag(
+                                    label:
+                                        recycle
+                                            ? l10n.desktopFilesRecycle
+                                            : node.spaceType == SpaceType.shared
+                                            ? node.uploaderName
+                                                        ?.trim()
+                                                        .isNotEmpty ==
+                                                    true
+                                                ? node.uploaderName!.trim()
+                                                : l10n.desktopFilesSharedBadge
+                                            : l10n.desktopFilesPrivate,
+                                    // 共享空间的 Access 列对应原型中的成员标签；共享链接
+                                    // 仍由后端的共享信息使用强调色，这里不把空间位置误当链接。
+                                    accent: false,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            SizedBox(
+                              width: actionsW,
+                              // 样例 `.ra{opacity:0}`：行内动作平时不显示，悬停或选中
+                              // 才浮现；未显影时屏蔽指针，防止透明误触。
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: IgnorePointer(
+                                  ignoring: !(hovered || selected),
+                                  child: AnimatedOpacity(
+                                    duration: DesktopMotion.of(
+                                      context,
+                                      DesktopMotion.fast,
+                                    ),
+                                    opacity: hovered || selected ? 1 : 0,
+                                    alwaysIncludeSemantics: true,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (onFavorite != null)
+                                          DesktopIconButton(
+                                            icon:
+                                                node.favorited
+                                                    ? DesktopIcons.starFilled
+                                                    : DesktopIcons.star,
+                                            size: 24,
+                                            iconSize: 14,
+                                            color:
+                                                node.favorited
+                                                    ? skin.warm
+                                                    : skin.text2,
+                                            tooltip:
+                                                node.favorited
+                                                    ? l10n.filesRemoveFavorite
+                                                    : l10n.filesAddFavorite,
+                                            onPressed: onFavorite,
+                                          ),
+                                        if (onShare != null)
+                                          DesktopIconButton(
+                                            icon: DesktopIcons.share,
+                                            size: 24,
+                                            iconSize: 14,
+                                            tooltip: l10n.filesShare,
+                                            onPressed: onShare,
+                                          ),
+                                        Builder(
+                                          builder:
+                                              (
+                                                buttonContext,
+                                              ) => DesktopIconButton(
+                                                icon: DesktopIcons.more,
+                                                size: 26,
+                                                iconSize: 14,
+                                                tooltip: l10n.filesOpenFileMenu,
+                                                onPressed: () {
+                                                  final box =
+                                                      buttonContext
+                                                              .findRenderObject()
+                                                          as RenderBox?;
+                                                  final origin =
+                                                      box == null
+                                                          ? Offset.zero
+                                                          : box.localToGlobal(
+                                                            Offset(
+                                                              0,
+                                                              box.size.height,
+                                                            ),
+                                                          );
+                                                  onMenu(origin);
+                                                },
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                   if (!skin.isDark)

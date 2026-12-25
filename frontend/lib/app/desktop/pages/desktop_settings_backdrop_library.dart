@@ -80,7 +80,11 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
               style: DesktopType.caption(skin.text3),
             ),
           ),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
             children: [
               DesktopSeg<_BackdropFilterKind>(
                 options: _BackdropFilterKind.values,
@@ -99,23 +103,16 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
                     },
                 onChanged: (value) => setState(() => _filter = value),
               ),
-              const Spacer(),
-              SizedBox(
-                width: 120,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: pct,
-                    minHeight: 4,
-                    backgroundColor: skin.raise3,
-                    valueColor: AlwaysStoppedAnimation<Color>(skin.accent),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(width: 120, child: DesktopProgress(fraction: pct)),
+                  const SizedBox(width: 10),
+                  Text(
+                    l10n.desktopBackdropQuotaUsed(formatFileSize(used), '1 GB'),
+                    style: DesktopType.caption(skin.text3),
                   ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                l10n.desktopBackdropQuotaUsed(formatFileSize(used), '1 GB'),
-                style: DesktopType.caption(skin.text3),
+                ],
               ),
             ],
           ),
@@ -602,35 +599,38 @@ class _BackdropTile extends StatelessWidget {
                           Positioned(
                             right: 6,
                             top: 6,
-                            child: AnimatedOpacity(
-                              duration: DesktopMotion.of(
-                                context,
-                                DesktopMotion.fast,
-                              ),
-                              alwaysIncludeSemantics: true,
-                              opacity:
-                                  hovered
-                                      ? 1.0
-                                      : removable
-                                      ? 0.72
-                                      : 0.0,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _BackdropOverlayIcon(
-                                    icon: DesktopIcons.eye,
-                                    tooltip: l10n.desktopBackdropPreview,
-                                    onPressed: onPreview,
-                                  ),
-                                  if (removable) ...[
-                                    const SizedBox(width: 4),
+                            child: IgnorePointer(
+                              ignoring: !hovered && !removable,
+                              child: AnimatedOpacity(
+                                duration: DesktopMotion.of(
+                                  context,
+                                  DesktopMotion.fast,
+                                ),
+                                alwaysIncludeSemantics: true,
+                                opacity:
+                                    hovered
+                                        ? 1.0
+                                        : removable
+                                        ? 0.72
+                                        : 0.0,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
                                     _BackdropOverlayIcon(
-                                      icon: DesktopIcons.trash,
-                                      tooltip: l10n.portalLocalBackdropRemove,
-                                      onPressed: onRemove,
+                                      icon: DesktopIcons.eye,
+                                      tooltip: l10n.desktopBackdropPreview,
+                                      onPressed: onPreview,
                                     ),
+                                    if (removable) ...[
+                                      const SizedBox(width: 4),
+                                      _BackdropOverlayIcon(
+                                        icon: DesktopIcons.trash,
+                                        tooltip: l10n.portalLocalBackdropRemove,
+                                        onPressed: onRemove,
+                                      ),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
                             ),
                           ),

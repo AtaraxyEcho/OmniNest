@@ -239,48 +239,57 @@ class _PmStorageDistribution extends StatelessWidget {
         else
           Padding(
             padding: const EdgeInsets.only(top: 14),
-            child: Wrap(
-              spacing: 16,
-              runSpacing: 10,
-              children: [
-                for (final row in rows)
-                  SizedBox(
-                    width: 140,
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: row.color,
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            row.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: AppTypography.labelMicro,
-                              color: context.env.inkMuted,
+            // 360dp 窄屏用动态 2 列宽度，避免固定 140dp 导致 140+16+140>288 折成单列。
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final itemWidth = ((constraints.maxWidth - 16) / 2).clamp(
+                  110.0,
+                  220.0,
+                );
+                return Wrap(
+                  spacing: 16,
+                  runSpacing: 10,
+                  children: [
+                    for (final row in rows)
+                      SizedBox(
+                        width: itemWidth,
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: row.color,
+                                borderRadius: BorderRadius.circular(3),
+                              ),
                             ),
-                          ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                row.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: AppTypography.labelMicro,
+                                  color: context.env.inkMuted,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              formatFileSize(row.bytes),
+                              style: TextStyle(
+                                fontSize: AppTypography.labelMicro,
+                                fontWeight: FontWeight.w600,
+                                color: context.env.ink,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          formatFileSize(row.bytes),
-                          style: TextStyle(
-                            fontSize: AppTypography.labelMicro,
-                            fontWeight: FontWeight.w600,
-                            color: context.env.ink,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
+                      ),
+                  ],
+                );
+              },
             ),
           ),
       ],
@@ -341,7 +350,12 @@ class _PmServicesSection extends ConsumerWidget {
             ? scanDetail
             : '$trackCount ${l10n.desktopMusicTracks} · $scanDetail';
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        8,
+        20,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         _PmGroupLabel(l10n.desktopConnectedServices),
         MobileSettingsGroupCard(
@@ -565,7 +579,12 @@ class _PmAboutSectionState extends ConsumerState<_PmAboutSection> {
       if (host?.isNotEmpty == true) host!,
     ].join(' · ');
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        12,
+        20,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         // 对齐原型 Settings.tsx:279-290 `.m-about`：单张居中卡片 + 28px Serif 标题 + 紧凑居中按钮。
         MobileSettingsGroupCard(

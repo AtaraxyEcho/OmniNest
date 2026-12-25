@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
@@ -33,6 +34,8 @@ class MusicHostedLibraryTracksView extends ConsumerStatefulWidget {
     required this.onDelete,
     required this.onEnqueue,
     required this.onAddToPlaylist,
+    this.onReachEnd,
+    this.footer,
     super.key,
   });
 
@@ -46,6 +49,8 @@ class MusicHostedLibraryTracksView extends ConsumerStatefulWidget {
   final ValueChanged<MusicPlayableItem>? onDelete;
   final ValueChanged<MusicPlayableItem>? onEnqueue;
   final ValueChanged<MusicPlayableItem>? onAddToPlaylist;
+  final VoidCallback? onReachEnd;
+  final Widget? footer;
 
   @override
   ConsumerState<MusicHostedLibraryTracksView> createState() =>
@@ -160,231 +165,250 @@ class _MusicHostedLibraryTracksViewState
       (_TrackSourceFilter.netease, isZh ? '网易云' : 'NetEase', onlineCount),
     ];
 
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 96),
-      children: [
-        widget.header,
-        const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: ConstrainedBox(
-            // 对齐原型 tablet.css:186：平板曲库搜索框限宽 560px，不横向拉满整行。
-            constraints: BoxConstraints(
-              maxWidth:
-                  MediaQuery.sizeOf(context).shortestSide >= 700
-                      ? 560
-                      : double.infinity,
-            ),
-            child: Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color:
-                    env.brightness == Brightness.light
-                        ? env.sheetSolid
-                        : env.surfaceTint,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: env.line10),
+    // 使用 MusicDeckTrackList 原生 Sliver 虚拟化与分页回调，避免外层非虚拟化 ListView 破坏分页。
+    return MusicDeckTrackList(
+      items: visible,
+      scrollable: true,
+      currentPlayableKey: widget.center.currentItem?.playableKey,
+      isPlaying: widget.center.isPlaying,
+      onReachEnd: widget.onReachEnd,
+      footer: widget.footer,
+      headerSlivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              widget.header,
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  // 对齐原型 tablet.css:186：平板曲库搜索框限宽 560px，不横向拉满整行。
+                  constraints: BoxConstraints(
+                    maxWidth:
+                        MediaQuery.sizeOf(context).shortestSide >= 700
+                            ? 560
+                            : double.infinity,
+                  ),
+                  child: Container(
+                    height: 44,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color:
+                          env.brightness == Brightness.light
+                              ? env.sheetSolid
+                              : env.surfaceTint,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: env.line10),
+                    ),
+                    child: Row(
+                      children: [
+                        OmniIcon(
+                          icon: OmniIcons.search,
+                          size: 17,
+                          color: env.inkMuted,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _queryController,
+                            onChanged: (v) => setState(() => _query = v),
+                            textAlignVertical: TextAlignVertical.center,
+                            style: TextStyle(
+                              color: env.ink,
+                              fontSize: AppTypography.bodyMedium,
+                            ),
+                            decoration: InputDecoration(
+                              isCollapsed: true,
+                              isDense: true,
+                              constraints: const BoxConstraints(),
+                              filled: false,
+                              fillColor: Colors.transparent,
+                              contentPadding: EdgeInsets.zero,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              hintText:
+                                  isZh
+                                      ? '筛选歌曲、艺术家或专辑…'
+                                      : 'Filter tracks, artists…',
+                              hintStyle: TextStyle(
+                                color: env.inkMuted,
+                                fontSize: AppTypography.bodySmall,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_query.isNotEmpty)
+                          GestureDetector(
+                            onTap: () {
+                              _queryController.clear();
+                              setState(() => _query = '');
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: OmniIcon(
+                                icon: OmniIcons.close,
+                                size: 14,
+                                color: env.inkMuted,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              child: Row(
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 36,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.zero,
+                  itemCount: chips.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) {
+                    final (filter, label, count) = chips[index];
+                    final active = _filter == filter;
+                    final chipFg = active ? env.onAccent : env.inkMuted;
+                    return MobilePressable(
+                      semanticLabel: '$label $count',
+                      onTap: () => setState(() => _filter = filter),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: active ? env.accent : env.surfaceTint,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: active ? env.accent : env.line09,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              label,
+                              style: TextStyle(
+                                color: chipFg,
+                                fontSize: AppTypography.labelSmall,
+                                fontWeight:
+                                    active ? FontWeight.w600 : FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              '$count',
+                              style: TextStyle(
+                                color: chipFg.withValues(alpha: 0.62),
+                                fontSize: AppTypography.labelSmall,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
                 children: [
-                  OmniIcon(
-                    icon: OmniIcons.search,
-                    size: 17,
-                    color: env.inkMuted,
+                  Text(
+                    l10n.musicDeckTrackCount(visible.length),
+                    style: TextStyle(
+                      color: env.inkMuted,
+                      fontSize: AppTypography.labelSmall,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _queryController,
-                      onChanged: (v) => setState(() => _query = v),
-                      textAlignVertical: TextAlignVertical.center,
-                      style: TextStyle(
-                        color: env.ink,
-                        fontSize: AppTypography.bodyMedium,
+                  const Spacer(),
+                  MobilePressable(
+                    semanticLabel: _sortLabel(isZh),
+                    onTap: () => unawaited(_openSortSheet(context, isZh)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 6,
                       ),
-                      decoration: InputDecoration(
-                        isCollapsed: true,
-                        isDense: true,
-                        constraints: const BoxConstraints(),
-                        filled: false,
-                        fillColor: Colors.transparent,
-                        contentPadding: EdgeInsets.zero,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        hintText:
-                            isZh ? '筛选歌曲、艺术家或专辑…' : 'Filter tracks, artists…',
-                        hintStyle: TextStyle(
-                          color: env.inkMuted,
-                          fontSize: AppTypography.bodySmall,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          OmniIcon(
+                            icon: OmniIcons.list,
+                            size: 14,
+                            color: env.ink,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            _sortLabel(isZh),
+                            style: TextStyle(
+                              color: env.ink,
+                              fontSize: AppTypography.labelSmall,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  if (_query.isNotEmpty)
-                    GestureDetector(
-                      onTap: () {
-                        _queryController.clear();
-                        setState(() => _query = '');
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: OmniIcon(
-                          icon: OmniIcons.close,
-                          size: 14,
-                          color: env.inkMuted,
-                        ),
-                      ),
-                    ),
                 ],
               ),
-            ),
+              const SizedBox(height: 8),
+            ],
           ),
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 36,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.zero,
-            itemCount: chips.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final (filter, label, count) = chips[index];
-              final active = _filter == filter;
-              final chipFg = active ? env.stageSolid : env.inkMuted;
-              return MobilePressable(
-                semanticLabel: '$label $count',
-                onTap: () => setState(() => _filter = filter),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: active ? env.ink : env.surfaceTint,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: active ? env.ink : env.line09),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        label,
-                        style: TextStyle(
-                          color: chipFg,
-                          fontSize: AppTypography.labelSmall,
-                          fontWeight:
-                              active ? FontWeight.w600 : FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        '$count',
-                        style: TextStyle(
-                          color: chipFg.withValues(alpha: 0.62),
-                          fontSize: AppTypography.labelSmall,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Text(
-              l10n.musicDeckTrackCount(visible.length),
-              style: TextStyle(
-                color: env.inkMuted,
-                fontSize: AppTypography.labelSmall,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const Spacer(),
-            MobilePressable(
-              semanticLabel: _sortLabel(isZh),
-              onTap: () => unawaited(_openSortSheet(context, isZh)),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    OmniIcon(icon: OmniIcons.list, size: 14, color: env.ink),
-                    const SizedBox(width: 5),
-                    Text(
-                      _sortLabel(isZh),
-                      style: TextStyle(
-                        color: env.ink,
-                        fontSize: AppTypography.labelSmall,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        MusicDeckTrackList(
-          items: visible,
-          scrollable: false,
-          currentPlayableKey: widget.center.currentItem?.playableKey,
-          isPlaying: widget.center.isPlaying,
-          selectedIds:
-              widget.selection.selectionMode
-                  ? widget.selection.selectedIds
-                  : null,
-          onLongPress:
-              widget.selection.selectionMode
-                  ? null
-                  : (item) => ref
-                      .read(musicSelectionControllerProvider.notifier)
-                      .enterSelectionMode(item.track.id),
-          onPlay: (index) {
-            if (widget.selection.selectionMode) {
-              ref
-                  .read(musicSelectionControllerProvider.notifier)
-                  .toggle(visible[index].track.id);
-              return;
-            }
-            ref
-                .read(musicCenterControllerProvider.notifier)
-                .playItems(
-                  visible,
-                  startIndex: index,
-                  source: MusicQueueSource(
-                    kind: MusicQueueSourceKind.library,
-                    platforms:
-                        widget.sources.map((item) => item.apiValue).toList(),
-                  ),
-                );
-          },
-          onToggleFavorite: widget.onToggleFavorite,
-          onDelete: widget.onDelete,
-          onEnqueue: widget.onEnqueue,
-          onAddToPlaylist: widget.onAddToPlaylist,
-          onMore:
-              (item) => unawaited(
-                showMusicHostedTrackActionsSheet(
-                  context,
-                  ref,
-                  item: item,
-                  center: widget.center,
-                  onOpenCollection: widget.onOpenCollection,
-                  onDelete:
-                      item.ref is LocalMusicRef && widget.onDelete != null
-                          ? () => widget.onDelete!(item)
-                          : null,
-                ),
-              ),
         ),
       ],
+      selectedIds:
+          widget.selection.selectionMode ? widget.selection.selectedIds : null,
+      onLongPress:
+          widget.selection.selectionMode
+              ? null
+              : (item) => ref
+                  .read(musicSelectionControllerProvider.notifier)
+                  .enterSelectionMode(item.track.id),
+      onPlay: (index) {
+        if (widget.selection.selectionMode) {
+          ref
+              .read(musicSelectionControllerProvider.notifier)
+              .toggle(visible[index].track.id);
+          return;
+        }
+        ref
+            .read(musicCenterControllerProvider.notifier)
+            .playItems(
+              visible,
+              startIndex: index,
+              source: MusicQueueSource(
+                kind: MusicQueueSourceKind.library,
+                platforms: widget.sources.map((item) => item.apiValue).toList(),
+              ),
+            );
+        // 音乐模块页在主壳层之外（无底部迷你播放器），点歌后直接拉起全屏播放页（对齐 Music.tsx:161-162）。
+        context.push('/music/now-playing');
+      },
+      onToggleFavorite: widget.onToggleFavorite,
+      onDelete: widget.onDelete,
+      onEnqueue: widget.onEnqueue,
+      onAddToPlaylist: widget.onAddToPlaylist,
+      onMore:
+          (item) => unawaited(
+            showMusicHostedTrackActionsSheet(
+              context,
+              ref,
+              item: item,
+              center: widget.center,
+              onOpenCollection: widget.onOpenCollection,
+              onDelete:
+                  item.ref is LocalMusicRef && widget.onDelete != null
+                      ? () => widget.onDelete!(item)
+                      : null,
+            ),
+          ),
     );
   }
 }

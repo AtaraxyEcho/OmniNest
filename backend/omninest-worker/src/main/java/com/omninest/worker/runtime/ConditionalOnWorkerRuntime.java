@@ -15,7 +15,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 @Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
-@ConditionalOnExpression("'${omninest.runtime.role:api}' == 'worker' || "
-        + "('${omninest.runtime.role:api}' == 'api' && ${omninest.runtime.embedded-worker-enabled:false})")
+@ConditionalOnExpression("'${omninest.runtime.role:api}'.trim().toLowerCase() == 'worker' || "
+        + "('${omninest.runtime.role:api}'.trim().toLowerCase() == 'api' && ${omninest.runtime.embedded-worker-enabled:false})")
 public @interface ConditionalOnWorkerRuntime {
 }

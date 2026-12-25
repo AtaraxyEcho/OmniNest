@@ -87,7 +87,6 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
     final dockOpen = ref.watch(desktopShellProvider.select((s) => s.dockOpen));
     final queueCount = ref.watch(
       musicCenterControllerProvider.select(
@@ -154,42 +153,90 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
                     );
                   },
                   child: DesktopSurfaceContext(
-                    onCardSurface: true,
-                    child: SizedBox(
-                      width: dockWidth,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    onCardSurface: !chrome.lightInkOnDarkBackdrop,
+                    child: DragTarget<List<MusicPlayableItem>>(
+                      onWillAcceptWithDetails:
+                          (details) => details.data.isNotEmpty,
+                      onAcceptWithDetails: (details) {
+                        ref
+                            .read(musicCenterControllerProvider.notifier)
+                            .enqueueItems(details.data, playNext: false);
+                        showDesktopToast(
+                          context,
+                          l10n.musicAddToQueue,
+                          icon: DesktopIcons.queue,
+                        );
+                      },
+                      builder: (context, candidateData, _) {
+                        final dropActive = candidateData.isNotEmpty;
+                        final dockTextShadows =
+                            chrome.useGlass && chrome.lightInkOnDarkBackdrop
+                                ? DesktopCanvasTextTone.of(context).textShadows
+                                : null;
+                        return AnimatedContainer(
+                          duration: DesktopMotion.of(
+                            context,
+                            DesktopMotion.fast,
+                          ),
+                          width: dockWidth,
+                          decoration:
+                              dropActive
+                                  ? BoxDecoration(
+                                    color: chrome.accent.withValues(
+                                      alpha: 0.12,
+                                    ),
+                                    border: Border.all(
+                                      color: chrome.accent,
+                                      width: 1.5,
+                                    ),
+                                  )
+                                  : null,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Row(
-                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Text(
-                                      l10n.desktopDockQueue,
-                                      style: DesktopType.panelTitle(skin.text),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          l10n.desktopDockQueue,
+                                          style: DesktopType.panelTitle(
+                                            chrome.text,
+                                          ).copyWith(shadows: dockTextShadows),
+                                        ),
+                                        if (queueCount > 0) ...[
+                                          const SizedBox(width: 8),
+                                          DesktopChip(
+                                            '$queueCount',
+                                            tone:
+                                                chrome.lightInkOnDarkBackdrop
+                                                    ? chrome.text2
+                                                    : null,
+                                          ),
+                                        ],
+                                      ],
                                     ),
-                                    if (queueCount > 0) ...[
-                                      const SizedBox(width: 8),
-                                      DesktopChip('$queueCount'),
-                                    ],
+                                    DesktopIconButton(
+                                      icon: DesktopIcons.close,
+                                      color: chrome.text2,
+                                      tooltip: l10n.desktopClosePanel,
+                                      onPressed:
+                                          () => controller.setDock(false),
+                                    ),
                                   ],
                                 ),
-                                DesktopIconButton(
-                                  icon: DesktopIcons.close,
-                                  tooltip: l10n.desktopClosePanel,
-                                  onPressed: () => controller.setDock(false),
-                                ),
+                                const SizedBox(height: 16),
+                                Expanded(child: _QueueBody(chrome: chrome)),
                               ],
                             ),
-                            const SizedBox(height: 16),
-                            const Expanded(child: _QueueBody()),
-                          ],
-                        ),
-                      ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -232,7 +279,7 @@ class _DesktopDockState extends ConsumerState<DesktopDock>
                     saturation: chrome.saturation,
                   ),
                 ),
-                child: innerContent,
+                child: RepaintBoundary(child: innerContent),
               )
               : innerContent,
     );

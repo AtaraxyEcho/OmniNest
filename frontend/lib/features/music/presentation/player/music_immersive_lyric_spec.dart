@@ -254,13 +254,25 @@ MusicLyricSpec resolveMusicLyricSpec(
   double px(double value) => value * scale;
   double pxInactive(double value) => value * scale * inactiveRatio;
   double pxActive(double value) => value * scale * activeRatio;
+  final resolvedFontSize = pxInactive(isCenter ? 14 : 18);
+  final resolvedActiveFontSize = pxActive(isCenter ? 18 : 44);
+  // 移动端原型歌词将非激活/激活主字号统一覆写为 30px，若沿用桌面 (12, 16) × (inactiveRatio, activeRatio)
+  // 会导致非激活翻译 20px 而激活行翻译骤缩至 10.9px；移动样式改为按实际主字号比例计算。
+  final resolvedTranslationFontSize =
+      mobilePrototypeStyle
+          ? resolvedFontSize * 0.56
+          : pxInactive(isCenter ? 11 : 12);
+  final resolvedActiveTranslationFontSize =
+      mobilePrototypeStyle
+          ? resolvedActiveFontSize * 0.56
+          : pxActive(isCenter ? 12 : 16);
   return MusicLyricSpec(
-    fontSize: pxInactive(isCenter ? 14 : 18),
-    activeFontSize: pxActive(isCenter ? 18 : 44),
+    fontSize: resolvedFontSize,
+    activeFontSize: resolvedActiveFontSize,
     lineHeight: isCenter ? 20 / 14 : 26 / 18,
     activeLineHeight: isCenter ? 26 / 18 : 52 / 44,
-    translationFontSize: pxInactive(isCenter ? 11 : 12),
-    activeTranslationFontSize: pxActive(isCenter ? 12 : 16),
+    translationFontSize: resolvedTranslationFontSize,
+    activeTranslationFontSize: resolvedActiveTranslationFontSize,
     translationLineHeight: isCenter ? 14 / 11 : 18 / 12,
     activeTranslationLineHeight: isCenter ? 18 / 12 : 24 / 16,
     translationGap: px(isCenter ? 2 : 4),

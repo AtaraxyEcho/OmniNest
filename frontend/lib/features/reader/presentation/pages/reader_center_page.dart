@@ -76,12 +76,17 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
     await ref.read(readerCenterControllerProvider.notifier).refresh();
   }
 
+  // 托管移动端「书库」维护独立的本地筛选视图态，避免与「书架」共用 readerBookshelfViewProvider 互相污染。
+  ReaderBookshelfViewState _hostedLibraryView =
+      const ReaderBookshelfViewState();
+
   void _resetHostedLibraryFilters() {
     ref.read(readerCenterControllerProvider.notifier).resetLibraryFilters();
-    final view = ref.read(readerBookshelfViewProvider.notifier);
-    unawaited(view.setSearch(''));
-    unawaited(view.setType(null));
-    unawaited(view.setGenre(null));
+    if (mounted) {
+      setState(() => _hostedLibraryView = const ReaderBookshelfViewState());
+    } else {
+      _hostedLibraryView = const ReaderBookshelfViewState();
+    }
   }
 
   void _openHostedLibrary() {
@@ -203,11 +208,8 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
   Widget _buildHostedLibraryPage(AsyncValue<ReaderCenterState> stateAsync) {
     final l10n = AppLocalizations.of(context);
     final data = stateAsync.asData?.value;
-    final libraryView =
-        ref.watch(readerBookshelfViewProvider).asData?.value ??
-        const ReaderBookshelfViewState();
+    final libraryView = _hostedLibraryView;
     final layout = libraryView.layout ?? ReaderShelfLayout.grid;
-    final viewController = ref.read(readerBookshelfViewProvider.notifier);
     final allItems = data?.items ?? const <ReaderItem>[];
     final filtered = filterReaderBookshelf(allItems, libraryView);
     if (data != null) {
@@ -263,31 +265,49 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
       onBack: _returnToHostedOverview,
       onRefresh: _onRefresh,
       onSearch: (value) {
-        unawaited(viewController.setSearch(value));
-        ref.read(readerCenterControllerProvider.notifier).setSearchQuery(value);
-      },
-      onStatus: (value) => unawaited(viewController.setStatus(value)),
-      onType: (value) {
-        unawaited(viewController.setType(value));
-        ref.read(readerCenterControllerProvider.notifier).selectLibrarySegment(
-          switch (value) {
-            'BOOKS' => ReaderLibrarySegment.books,
-            'COMICS' => ReaderLibrarySegment.comics,
-            _ => ReaderLibrarySegment.all,
-          },
+        setState(
+          () => _hostedLibraryView = _hostedLibraryView.copyWith(search: value),
         );
       },
-      onGenre: (value) => unawaited(viewController.setGenre(value)),
-      onSort: (value) => unawaited(viewController.setSort(value)),
+      onStatus: (value) {
+        setState(
+          () => _hostedLibraryView = _hostedLibraryView.copyWith(status: value),
+        );
+      },
+      onType: (value) {
+        setState(
+          () =>
+              _hostedLibraryView = _hostedLibraryView.copyWith(
+                type: value,
+                clearType: value == null,
+              ),
+        );
+      },
+      onGenre: (value) {
+        setState(
+          () =>
+              _hostedLibraryView = _hostedLibraryView.copyWith(
+                genre: value,
+                clearGenre: value == null,
+              ),
+        );
+      },
+      onSort: (value) {
+        setState(
+          () => _hostedLibraryView = _hostedLibraryView.copyWith(sort: value),
+        );
+      },
       onSelectLayout: (target) {
         if (target != layout) {
-          unawaited(viewController.toggleLayout(layout));
+          setState(
+            () =>
+                _hostedLibraryView = _hostedLibraryView.copyWith(
+                  layout: target,
+                ),
+          );
         }
       },
-      onClearFilters: () {
-        _resetHostedLibraryFilters();
-        unawaited(viewController.setStatus(ReaderShelfStatus.all));
-      },
+      onClearFilters: _resetHostedLibraryFilters,
       onOpenItem: _onOpenItem,
       onToggleBookshelf: _onToggleBookshelf,
       onMarkReadSingle: (item) => markItemStatus(item, read: true),

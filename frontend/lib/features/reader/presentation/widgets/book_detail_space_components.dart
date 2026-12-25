@@ -287,10 +287,13 @@ class _BookChips extends StatelessWidget {
         labels.add(l10n.bookDetailChapterCount(chapterCount));
       }
     }
+    final isLight = env.brightness == Brightness.light;
     final statusColor =
         isCompleted || progress >= 0.90
-            ? ReaderSpaceColors.statusFinished
-            : env.accentInk;
+            ? (isLight ? env.accentInk : ReaderSpaceColors.statusFinished)
+            : progress > 0
+            ? env.accentInk
+            : env.inkMuted;
     final statusLabel =
         isCompleted || progress >= 0.90
             ? l10n.readerStatsCompleted

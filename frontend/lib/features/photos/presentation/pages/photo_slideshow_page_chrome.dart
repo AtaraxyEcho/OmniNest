@@ -32,6 +32,7 @@ extension _PhotoSlideshowPageChrome on _PhotoSlideshowPageState {
                 leavingFrame: _leavingFrame,
                 enteringFrame: _currentFrame,
                 intervalSeconds: _intervalSeconds,
+                isPlaying: _isPlaying,
               ),
             ],
           ),
@@ -44,7 +45,10 @@ extension _PhotoSlideshowPageChrome on _PhotoSlideshowPageState {
           visible: showControls,
           showInfo: _showInfo,
           showShare: _showShare,
-          onClose: () => Navigator.of(context).maybePop(),
+          onClose:
+              () => Navigator.of(
+                context,
+              ).maybePop(<String, String>{'photoId': photo.id}),
           onToggleFavorite: () => _toggleFavorite(photo),
           onToggleShare:
               () => _updateState(() {
@@ -175,6 +179,7 @@ extension _PhotoSlideshowPageChrome on _PhotoSlideshowPageState {
                 leavingFrame: _leavingFrame,
                 enteringFrame: _currentFrame,
                 intervalSeconds: _intervalSeconds,
+                isPlaying: _isPlaying,
               ),
             ],
           ),

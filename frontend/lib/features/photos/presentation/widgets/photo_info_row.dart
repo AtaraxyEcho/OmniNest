@@ -151,9 +151,12 @@ List<PhotoInfoEntry> buildPhotoInfoEntries(
   add(l10n.photosResolution, photo.resolutionDisplay);
   if (photo.dateTaken != null) {
     final d = photo.dateTaken!;
+    // 对齐原型 PhotoViewer.tsx:179：展示完整拍摄日期与时分（YYYY-MM-DD HH:mm）。
+    final hh = d.hour.toString().padLeft(2, '0');
+    final mm = d.minute.toString().padLeft(2, '0');
     add(
       l10n.photosDateTaken,
-      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}',
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')} $hh:$mm',
     );
   }
   add(l10n.photosBrand, photo.cameraMake);

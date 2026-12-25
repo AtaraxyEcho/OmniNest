@@ -1,11 +1,14 @@
 package com.omninest.common.storage;
 
+import com.omninest.common.enums.ErrorCode;
+import com.omninest.common.error.BusinessException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URL;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -314,14 +317,37 @@ public class MinioObjectStorageClient implements ObjectStorageClient {
      */
     @Override
     public void copyObject(ObjectStorageKey source, ObjectStorageKey target, String contentType) {
-        s3Client.copyObject(CopyObjectRequest.builder()
+        copyObject(source, target, contentType, null);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void copyObject(
+            ObjectStorageKey source,
+            ObjectStorageKey target,
+            String contentType,
+            String expectedSourceETag
+    ) {
+        CopyObjectRequest.Builder builder = CopyObjectRequest.builder()
                 .sourceBucket(source.bucket())
                 .sourceKey(source.objectKey())
                 .destinationBucket(target.bucket())
                 .destinationKey(target.objectKey())
                 .metadataDirective(MetadataDirective.REPLACE)
-                .contentType(contentType)
-                .build());
+                .contentType(contentType);
+        if (expectedSourceETag != null && !expectedSourceETag.isBlank()) {
+            builder.copySourceIfMatch(expectedSourceETag);
+        }
+        try {
+            s3Client.copyObject(builder.build());
+        } catch (S3Exception exception) {
+            if (exception.statusCode() == 412) {
+                throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "源文件在安全扫描后发生变更，已拒绝入库");
+            }
+            throw exception;
+        }
     }
 
     /**
@@ -369,6 +395,25 @@ public class MinioObjectStorageClient implements ObjectStorageClient {
         } catch (S3Exception exception) {
             if (exception.statusCode() == 404) {
                 return -1L;
+            }
+            throw exception;
+        }
+    }
+
+    @Override
+    public Optional<String> objectETag(ObjectStorageKey key) {
+        try {
+            HeadObjectResponse response = s3Client.headObject(HeadObjectRequest.builder()
+                    .bucket(key.bucket())
+                    .key(key.objectKey())
+                    .build());
+            String eTag = response.eTag();
+            return eTag == null || eTag.isBlank() ? Optional.empty() : Optional.of(eTag);
+        } catch (NoSuchKeyException exception) {
+            return Optional.empty();
+        } catch (S3Exception exception) {
+            if (exception.statusCode() == 404) {
+                return Optional.empty();
             }
             throw exception;
         }

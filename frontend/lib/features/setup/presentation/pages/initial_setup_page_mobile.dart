@@ -215,8 +215,9 @@ extension _InitialSetupMobileForm on _InitialSetupPageState {
       ),
     );
     if (mode.isTabletLandscape) {
+      // AuthSplitLayout 内部已提供纵向滚动，此处直接传入表单卡片避免嵌套双层滚动。
       return AuthSplitLayout(
-        form: SingleChildScrollView(
+        form: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
           child: card,
         ),

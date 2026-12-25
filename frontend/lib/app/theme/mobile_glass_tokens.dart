@@ -87,6 +87,7 @@ class MobileGlassTokens {
       spreadRadius: -12,
     ),
     landscapeRailIdleInk: const Color(0xFF1F2A24),
-    landscapeRailActiveInk: const Color(0xFF172014),
+    // 浅色横屏窄轨激活块为深色强调色，图标需用纯白以达到 WCAG AA 对比度。
+    landscapeRailActiveInk: const Color(0xFFFFFFFF),
   );
 }

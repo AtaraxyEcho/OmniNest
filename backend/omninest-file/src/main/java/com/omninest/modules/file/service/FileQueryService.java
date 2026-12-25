@@ -609,6 +609,8 @@ public class FileQueryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public List<BatchItemResult> batchMoveNodes(UUID ownerUserId, List<UUID> fileIds, UUID targetParentId) {
+        // 与单节点 moveNode 保持一致的目录树咨询锁，防止并发批量移动形成目录环。
+        fileNodeRepository.lockDirectoryTree(ownerUserId, SpaceType.PERSONAL);
         FileNode targetParent = lookup.resolveParent(ownerUserId, targetParentId);
         List<BatchItemResult> results = new ArrayList<>();
         Map<UUID, FileNode> nodesById = fileNodeRepository
@@ -675,6 +677,9 @@ public class FileQueryService {
         }
         if (SourceType.EXTERNAL.getValue().equals(node.getSourceType())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "远程只读影视库文件不能通过文件管理器修改");
+        }
+        if (SourceType.isHiddenFromFileManager(node.getSourceType())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "系统派生文件不能通过文件管理器修改");
         }
     }
 

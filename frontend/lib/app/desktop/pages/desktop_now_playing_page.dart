@@ -417,6 +417,13 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
                                             title: track.title,
                                             artist: track.artistName,
                                             album: track.albumTitle,
+                                            compactArtUrl:
+                                                MediaQuery.sizeOf(
+                                                          context,
+                                                        ).width <=
+                                                        1000
+                                                    ? (cover ?? '')
+                                                    : null,
                                             duration: duration,
                                             format: track.format,
                                             bitrate: track.bitrate,

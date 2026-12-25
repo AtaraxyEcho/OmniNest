@@ -70,7 +70,7 @@ class FileDownloadServiceTest {
                 .thenReturn(Optional.empty());
         when(fileNodeRepository.findByIdAndDeletedFalse(FILE_ID)).thenReturn(Optional.of(shared));
         when(sharedSpaceService.canDownload(USER_ID)).thenReturn(false);
-        when(shareRecipientAccessService.canAccessRecipientNode(USER_ID, shared)).thenReturn(false);
+        when(shareRecipientAccessService.canDownloadRecipientNode(USER_ID, shared)).thenReturn(false);
 
         assertThatThrownBy(() -> service.createDownloadUrl(REQUESTER, FILE_ID))
                 .isInstanceOf(BusinessException.class)
@@ -105,7 +105,7 @@ class FileDownloadServiceTest {
                 privateOtherId, NodeType.FILE.getValue(), SpaceType.PERSONAL, UUID.randomUUID());
         when(fileNodeRepository.findAllById(any())).thenReturn(List.of(owned, shared, privateOther));
         when(sharedSpaceService.canDownload(USER_ID)).thenReturn(true);
-        when(shareRecipientAccessService.filterRecipientAccessible(USER_ID, List.of(owned, shared, privateOther)))
+        when(shareRecipientAccessService.filterRecipientDownloadable(USER_ID, List.of(owned, shared, privateOther)))
                 .thenReturn(Set.of());
         when(fileContentAccessService.createDownloadUrls(USER_ID, List.of(owned, shared)))
                 .thenReturn(Map.of(ownedId, URL, sharedId, URL));
@@ -126,7 +126,7 @@ class FileDownloadServiceTest {
                 recipientFileId, NodeType.FILE.getValue(), SpaceType.PERSONAL, UUID.randomUUID());
         List<FileNode> candidates = List.of(owned, recipientFile);
         when(fileNodeRepository.findAllById(any())).thenReturn(candidates);
-        when(shareRecipientAccessService.filterRecipientAccessible(USER_ID, candidates))
+        when(shareRecipientAccessService.filterRecipientDownloadable(USER_ID, candidates))
                 .thenReturn(Set.of(recipientFileId));
         when(fileContentAccessService.createDownloadUrls(USER_ID, candidates))
                 .thenReturn(Map.of(ownedId, URL, recipientFileId, URL));
@@ -142,7 +142,7 @@ class FileDownloadServiceTest {
     void recipientCanDownloadDirectlySharedPersonalFile() {
         FileNode personal = file(SpaceType.PERSONAL, UUID.randomUUID());
         when(fileNodeRepository.findByIdAndDeletedFalse(FILE_ID)).thenReturn(Optional.of(personal));
-        when(shareRecipientAccessService.canAccessRecipientNode(USER_ID, personal)).thenReturn(true);
+        when(shareRecipientAccessService.canDownloadRecipientNode(USER_ID, personal)).thenReturn(true);
         when(fileContentAccessService.createDownloadUrl(personal, USER_ID)).thenReturn(URL);
 
         FileDownloadUrlDto result = service.createDownloadUrlForShared(REQUESTER, FILE_ID);
@@ -155,7 +155,7 @@ class FileDownloadServiceTest {
     void nonRecipientCannotDownloadPersonalShare() {
         FileNode personal = file(SpaceType.PERSONAL, UUID.randomUUID());
         when(fileNodeRepository.findByIdAndDeletedFalse(FILE_ID)).thenReturn(Optional.of(personal));
-        when(shareRecipientAccessService.canAccessRecipientNode(USER_ID, personal)).thenReturn(false);
+        when(shareRecipientAccessService.canDownloadRecipientNode(USER_ID, personal)).thenReturn(false);
 
         assertThatThrownBy(() -> service.createDownloadUrlForShared(REQUESTER, FILE_ID))
                 .isInstanceOf(BusinessException.class)
@@ -171,7 +171,7 @@ class FileDownloadServiceTest {
         when(fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(FILE_ID, USER_ID))
                 .thenReturn(Optional.empty());
         when(fileNodeRepository.findByIdAndDeletedFalse(FILE_ID)).thenReturn(Optional.of(personal));
-        when(shareRecipientAccessService.canAccessRecipientNode(USER_ID, personal)).thenReturn(true);
+        when(shareRecipientAccessService.canDownloadRecipientNode(USER_ID, personal)).thenReturn(true);
         when(fileContentAccessService.createDownloadUrl(personal, USER_ID)).thenReturn(URL);
 
         FileDownloadUrlDto result = service.createDownloadUrl(REQUESTER, FILE_ID);

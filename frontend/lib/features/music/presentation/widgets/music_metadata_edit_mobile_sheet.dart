@@ -230,21 +230,41 @@ class _MobileMetadataEditFormState
       text: track.manualCoverUrl ?? track.coverUrl ?? '',
     );
     _lyricsController = TextEditingController(text: track.lyricsRaw ?? '');
+    for (final controller in _allControllers) {
+      controller.addListener(_onFieldChanged);
+    }
     if (track.lyricsRaw?.isNotEmpty != true) {
       _lyricsLoading = true;
       unawaited(_loadTrackDetail());
     }
   }
 
+  List<TextEditingController> get _allControllers => <TextEditingController>[
+    _titleController,
+    _artistController,
+    _albumController,
+    _genreController,
+    _coverUrlController,
+    _lyricsController,
+  ];
+
+  void _onFieldChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   Future<void> _loadTrackDetail() async {
     try {
-      await ref
+      final fetched = await ref
           .read(musicCenterControllerProvider.notifier)
           .ensureTrackDetail(widget.track.id);
       if (!mounted || _lyricsEdited) {
         return;
       }
+      // 优先使用 ensureTrackDetail 直接返回的详情，避免第 1 页外曲目在 center.tracks 里查不到而歌词留空。
       final lyrics =
+          fetched?.lyricsRaw ??
           ref
               .read(musicCenterControllerProvider)
               .asData
@@ -268,12 +288,10 @@ class _MobileMetadataEditFormState
 
   @override
   void dispose() {
-    _titleController.dispose();
-    _artistController.dispose();
-    _albumController.dispose();
-    _genreController.dispose();
-    _coverUrlController.dispose();
-    _lyricsController.dispose();
+    for (final controller in _allControllers) {
+      controller.removeListener(_onFieldChanged);
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -558,7 +576,11 @@ class _MobileMetadataEditFormState
                   enabled: !_saving && !_lyricsLoading,
                   maxLines: 5,
                   minLines: 3,
-                  onChanged: (_) => _lyricsEdited = true,
+                  onChanged: (_) {
+                    if (!_lyricsEdited) {
+                      setState(() => _lyricsEdited = true);
+                    }
+                  },
                 ),
                 const SizedBox(height: 12),
                 // 对齐原型 MetaSheets.tsx:160-169：展示只读音频文件规格信息。

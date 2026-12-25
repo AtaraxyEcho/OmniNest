@@ -445,14 +445,19 @@ public class RabbitMqConfig {
             public Object fromMessage(Message message) throws MessageConversionException {
                 byte[] body = message.getBody();
                 if (body == null || body.length == 0) {
-                    return null;
+                    throw new MessageConversionException("RabbitMQ 消息体为空");
                 }
                 validateMessageSize(body);
                 Type targetType = message.getMessageProperties().getInferredArgumentType();
-                if (targetType == null || Object.class.equals(targetType)) {
-                    return JsonSupport.fromJson(body, Object.class);
+                try {
+                    if (targetType == null || Object.class.equals(targetType)) {
+                        return JsonSupport.fromJson(body, Object.class);
+                    }
+                    return JsonSupport.fromJson(body, targetType);
+                } catch (RuntimeException exception) {
+                    // 包装为 Spring AMQP MessageConversionException，确保坏消息被识别为致命转换错误而非无限卡死。
+                    throw new MessageConversionException("RabbitMQ 消息 JSON 反序列化失败", exception);
                 }
-                return JsonSupport.fromJson(body, targetType);
             }
         };
     }

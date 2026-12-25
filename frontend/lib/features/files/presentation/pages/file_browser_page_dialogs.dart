@@ -250,13 +250,190 @@ Future<void> _showMoveDialog({
   });
 }
 
-/// 文件版本历史对话框：列表 + 恢复。
+/// 文件版本历史对话框：列表 + 恢复（移动端托管形态采用底部抽屉，桌面沿用工位对话框）。
 Future<void> _showVersionsDialog({
   required BuildContext context,
   required FileBrowserController controller,
   required FileNode file,
 }) async {
   final l10n = AppLocalizations.of(context);
+  if (MobileShellScope.isHosted(context)) {
+    final ambience = MobileSheetAmbience.capture(context);
+    final env = context.env;
+    await showMobileModalSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.72;
+        return MobileSheetSemantics(
+          child: ambience.wrap(
+            ClipRRect(
+              borderRadius: mobileSheetBorderRadius(sheetContext),
+              child: ColoredBox(
+                color: env.sheetSolid,
+                child: SafeArea(
+                  top: false,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: maxHeight),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const MobileSheetDragHandle(),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 4, 12, 12),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  l10n.filesVersionsTitle,
+                                  style: TextStyle(
+                                    color: env.ink,
+                                    fontSize: AppTypography.titleMedium,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                onPressed:
+                                    () => Navigator.of(sheetContext).pop(),
+                                icon: OmniIcon(
+                                  icon: OmniIcons.close,
+                                  size: 18,
+                                  color: env.inkMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Divider(height: 1, color: env.line09),
+                        Flexible(
+                          child: FutureBuilder<List<FileVersion>>(
+                            future: controller.listFileVersions(file.id),
+                            builder: (context, snapshot) {
+                              if (snapshot.connectionState !=
+                                  ConnectionState.done) {
+                                return const Padding(
+                                  padding: EdgeInsets.all(32),
+                                  child: AppLoading(),
+                                );
+                              }
+                              final versions =
+                                  snapshot.data ?? const <FileVersion>[];
+                              if (versions.isEmpty) {
+                                return Padding(
+                                  padding: const EdgeInsets.all(28),
+                                  child: Center(
+                                    child: Text(
+                                      l10n.filesVersionsEmpty,
+                                      style: TextStyle(color: env.inkMuted),
+                                    ),
+                                  ),
+                                );
+                              }
+                              return ListView.separated(
+                                shrinkWrap: true,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                itemCount: versions.length,
+                                separatorBuilder:
+                                    (_, _) => Divider(
+                                      height: 1,
+                                      indent: 20,
+                                      endIndent: 20,
+                                      color: env.line07,
+                                    ),
+                                itemBuilder: (context, index) {
+                                  final version = versions[index];
+                                  final subtitle = [
+                                    if (version.createdAt != null)
+                                      version.createdAt!
+                                          .toIso8601String()
+                                          .substring(0, 19),
+                                    if (version.remark != null &&
+                                        version.remark!.isNotEmpty)
+                                      version.remark!,
+                                  ].join(' · ');
+                                  return ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 20,
+                                      vertical: 4,
+                                    ),
+                                    title: Text(
+                                      version.isCurrent
+                                          ? '#${version.versionNo} · ${l10n.filesVersionsCurrent}'
+                                          : '#${version.versionNo} · ${version.changeType}',
+                                      style: TextStyle(
+                                        color: env.ink,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    subtitle:
+                                        subtitle.isEmpty
+                                            ? null
+                                            : Text(
+                                              subtitle,
+                                              style: TextStyle(
+                                                color: env.inkMuted,
+                                              ),
+                                            ),
+                                    trailing:
+                                        version.isCurrent || version.id.isEmpty
+                                            ? null
+                                            : TextButton(
+                                              onPressed: () async {
+                                                final navigator = Navigator.of(
+                                                  sheetContext,
+                                                );
+                                                final ok = await _runFileAction(
+                                                  context,
+                                                  () async {
+                                                    await controller
+                                                        .restoreFileVersion(
+                                                          file,
+                                                          version.id,
+                                                        );
+                                                  },
+                                                );
+                                                if (!ok) return;
+                                                if (context.mounted) {
+                                                  showOmniFeedback(
+                                                    context,
+                                                    l10n.filesVersionsRestored,
+                                                    severity:
+                                                        OmniFeedbackSeverity
+                                                            .success,
+                                                  );
+                                                }
+                                                navigator.pop();
+                                              },
+                                              child: Text(
+                                                l10n.filesVersionsRestore,
+                                                style: TextStyle(
+                                                  color: env.accentInk,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    return;
+  }
   await showFilesDialog<void>(
     context: context,
     builder: (ctx) {

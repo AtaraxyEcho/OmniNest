@@ -51,7 +51,8 @@ public class ReaderTextManifestService {
      */
     @Transactional(rollbackFor = Exception.class)
     public List<UUID> replaceManifest(UUID itemId, ParsedTextBook parsedBook) {
-        ReaderItem item = itemRepository.findById(itemId)
+        ReaderItem item = itemRepository.findByIdForUpdate(itemId)
+                .or(() -> itemRepository.findById(itemId))
                 .orElseThrow(() -> new BusinessException(ErrorCode.BOOK_NOT_FOUND, "阅读条目不存在"));
         if (!"TEXT".equalsIgnoreCase(item.getContentKind())) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "漫画条目不能写入文本章节清单");
@@ -62,6 +63,8 @@ public class ReaderTextManifestService {
                 .filter(Objects::nonNull)
                 .toList();
         chapterRepository.deleteByReaderItemId(itemId);
+        // Hibernate 默认 INSERT 先于 DELETE 刷库，若不立即 flush 会必然触发 uniq_reader_text_chapters_item_index 23505 冲突。
+        chapterRepository.flush();
         chapterRepository.saveAll(parsedBook.chapters().stream()
                 .map(draft -> toEntity(itemId, draft))
                 .toList());

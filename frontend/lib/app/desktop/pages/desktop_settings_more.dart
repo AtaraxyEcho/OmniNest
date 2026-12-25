@@ -537,8 +537,8 @@ class _PasswordStrengthMeter extends StatelessWidget {
           ),
         ],
         const SizedBox(width: 8),
-        SizedBox(
-          width: 56,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 64),
           child: Text(label, style: DesktopType.caption(skin.text3)),
         ),
       ],
@@ -638,7 +638,10 @@ Future<void> _disconnectMusic(BuildContext context, WidgetRef ref) async {
           width: 440,
           eyebrow: l10n.musicPlatformLoginTitle,
           title: l10n.musicPlatformLogoutConfirmTitle,
-          content: Text(l10n.musicPlatformLogoutConfirmMessage),
+          content: Text(
+            l10n.musicPlatformLogoutConfirmMessage,
+            style: DesktopType.dense(DesktopSkin.of(dialogContext).text2),
+          ),
           actions: [
             DesktopButton(
               label: l10n.filesCancel,
@@ -686,7 +689,10 @@ Future<void> _startMusicScan(BuildContext context, WidgetRef ref) async {
           width: 440,
           eyebrow: l10n.musicPlatformLoginTitle,
           title: l10n.musicStartScan,
-          content: Text(l10n.musicScanStartConfirmMessage),
+          content: Text(
+            l10n.musicScanStartConfirmMessage,
+            style: DesktopType.dense(DesktopSkin.of(dialogContext).text2),
+          ),
           actions: [
             DesktopButton(
               label: l10n.filesCancel,

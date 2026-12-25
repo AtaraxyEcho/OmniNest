@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/environment.dart';
 import 'package:omninest/app/environment_providers.dart';
+import 'package:omninest/app/providers.dart';
 import 'package:omninest/core/server/server_config.dart';
 import 'package:omninest/core/server/server_config_controller.dart';
 import 'package:omninest/core/server/server_config_store_base.dart';
@@ -52,7 +53,8 @@ void main() {
     expect(container.read(appEnvironmentProvider), same(preset));
   });
 
-  test('自定义与预置均无时为未配置', () {
+  test('自定义与预置均无时为未配置，且 connectivityListenerProvider 不抛错', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
     final empty = ProviderContainer(
       overrides: [
         serverConfigStoreProvider.overrideWithValue(MemoryServerConfigStore()),
@@ -62,6 +64,7 @@ void main() {
     addTearDown(empty.dispose);
 
     expect(empty.read(appEnvironmentProvider), isNull);
+    expect(() => empty.read(connectivityListenerProvider), returnsNormally);
   });
 
   test('存储中已有自定义时启动即优先生效', () async {

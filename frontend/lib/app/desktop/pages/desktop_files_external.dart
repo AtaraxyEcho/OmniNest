@@ -19,46 +19,55 @@ class _ExternalSection extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final accounts =
         state?.externalAccounts ?? const <ExternalStorageAccount>[];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // 卡片顶栏已展示「外部存储」主标题，内容区只保留右对齐的新增动作，避免双标题叠放。
-        Align(
-          alignment: Alignment.centerRight,
-          child: DesktopButton(
-            label: l10n.filesAddExternalStorage,
-            icon: DesktopIcons.plus,
-            variant: DesktopButtonVariant.soft,
-            onPressed: () => unawaited(_showExternalAccountDialog(context)),
-          ),
-        ),
-        const SizedBox(height: 14),
-        if (accounts.isEmpty)
-          DesktopEmpty(
-            icon: DesktopIcons.server,
-            message: l10n.filesExternalEmptyMessage,
-            actionLabel: l10n.filesAddExternalStorage,
-            onAction: () => unawaited(_showExternalAccountDialog(context)),
-          )
-        else
-          Wrap(
-            spacing: 14,
-            runSpacing: 14,
+    final browsing = state?.externalBrowseAccountId != null;
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (var i = 0; i < accounts.length; i++)
-                DesktopStagger(
-                  index: i,
-                  child: SizedBox(
-                    width: 370,
-                    child: _accountCard(context, accounts[i]),
-                  ),
+              // 卡片顶栏已展示「外部存储」主标题，内容区只保留右对齐的新增动作，避免双标题叠放。
+              Align(
+                alignment: Alignment.centerRight,
+                child: DesktopButton(
+                  label: l10n.filesAddExternalStorage,
+                  icon: DesktopIcons.plus,
+                  variant: DesktopButtonVariant.soft,
+                  onPressed:
+                      () => unawaited(_showExternalAccountDialog(context)),
                 ),
+              ),
+              const SizedBox(height: 14),
+              if (accounts.isEmpty)
+                DesktopEmpty(
+                  icon: DesktopIcons.server,
+                  message: l10n.filesExternalEmptyMessage,
+                  actionLabel: l10n.filesAddExternalStorage,
+                  onAction:
+                      () => unawaited(_showExternalAccountDialog(context)),
+                )
+              else
+                Wrap(
+                  spacing: 14,
+                  runSpacing: 14,
+                  children: [
+                    for (var i = 0; i < accounts.length; i++)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 370),
+                        child: _accountCard(context, accounts[i]),
+                      ),
+                  ],
+                ),
+              if (browsing) const SizedBox(height: 18),
             ],
           ),
-        if (state?.externalBrowseAccountId != null) ...[
-          const SizedBox(height: 18),
-          _ExternalBrowsePanel(state: state!, controller: controller),
-        ],
+        ),
+        if (browsing)
+          ..._buildExternalBrowseSlivers(
+            context: context,
+            state: state!,
+            controller: controller,
+          ),
       ],
     );
   }
@@ -176,275 +185,26 @@ class _ExternalSection extends ConsumerWidget {
   }
 }
 
-class _ExternalBrowsePanel extends StatelessWidget {
-  const _ExternalBrowsePanel({required this.state, required this.controller});
+/// 外部存储目录浏览面板 Sliver 列表：长目录项由 `SliverList.builder` 虚拟化构建，
+/// 同时通过顶/中/底三段边框保持完整的卡片外壳。
+List<Widget> _buildExternalBrowseSlivers({
+  required BuildContext context,
+  required FileBrowserState state,
+  required FileBrowserController controller,
+}) {
+  final l10n = AppLocalizations.of(context);
+  final skin = DesktopSkin.of(context);
+  final accountId = state.externalBrowseAccountId!;
+  final path = state.externalBrowsePath ?? '/';
+  final enabled = !state.isBusy;
+  final segments = path.split('/').where((part) => part.isNotEmpty).toList();
+  final radius = Radius.circular(DesktopMetrics.radius);
+  final showRows =
+      !state.isExternalBrowseLoading &&
+      state.externalBrowseError == null &&
+      state.externalFiles.isNotEmpty;
 
-  final FileBrowserState state;
-  final FileBrowserController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
-    final accountId = state.externalBrowseAccountId!;
-    final path = state.externalBrowsePath ?? '/';
-    final enabled = !state.isBusy;
-    final segments = path.split('/').where((part) => part.isNotEmpty).toList();
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: skin.raise,
-        borderRadius: BorderRadius.circular(DesktopMetrics.radius),
-        border: Border.all(color: skin.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(DesktopIcons.folder, size: 18, color: skin.accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _breadcrumb(context, '/', '/', enabled),
-                      for (var i = 0; i < segments.length; i++) ...[
-                        Text('/', style: DesktopType.caption(skin.text3)),
-                        _breadcrumb(
-                          context,
-                          segments[i],
-                          '/${segments.take(i + 1).join('/')}',
-                          enabled,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              DesktopIconButton(
-                icon: DesktopIcons.close,
-                size: 26,
-                iconSize: 14,
-                tooltip: l10n.filesCloseBrowse,
-                onPressed: controller.closeExternalBrowse,
-              ),
-            ],
-          ),
-          if (state.externalSpace case final space?) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: skin.raise2,
-                borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    l10n.externalStorageSpace,
-                    style: DesktopType.caption(skin.text2),
-                  ),
-                  const SizedBox(height: 8),
-                  LinearProgressIndicator(
-                    value: space.usagePercent,
-                    minHeight: 5,
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    l10n.externalSpaceUsedOf(
-                      formatFileSize(space.usedBytes),
-                      formatFileSize(space.totalBytes),
-                    ),
-                    style: DesktopType.caption(skin.text3),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          if (state.isExternalBrowseLoading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 42),
-              child: DesktopSkeletonRows(count: 3),
-            )
-          else if (state.externalBrowseError case final message?)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 28),
-              child: Column(
-                children: [
-                  Icon(
-                    DesktopIcons.info,
-                    color: DesktopPalette.danger,
-                    size: 26,
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: DesktopType.body(skin.text2),
-                  ),
-                  const SizedBox(height: 12),
-                  DesktopButton(
-                    label: l10n.coreRetry,
-                    icon: DesktopIcons.retry,
-                    onPressed:
-                        () => unawaited(
-                          _runExternalAction(
-                            context,
-                            l10n.coreRetry,
-                            () => controller.browseExternalStorage(
-                              accountId,
-                              path: path,
-                            ),
-                          ),
-                        ),
-                  ),
-                ],
-              ),
-            )
-          else if (state.externalFiles.isEmpty)
-            DesktopEmpty(
-              icon: DesktopIcons.folder,
-              message: l10n.filesDirectoryEmpty,
-              actionLabel: null,
-            )
-          else
-            for (final item in state.externalFiles)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: skin.line)),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      item.isDir ? DesktopIcons.folder : DesktopIcons.file,
-                      size: 17,
-                      color: skin.text3,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.rowTitle(skin.text),
-                          ),
-                          if (!item.isDir) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              formatFileSize(item.sizeBytes),
-                              style: DesktopType.caption(skin.text3),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (item.isDir)
-                      DesktopIconButton(
-                        icon: DesktopIcons.chevron,
-                        size: 28,
-                        iconSize: 15,
-                        tooltip: l10n.filesEnterFolder,
-                        onPressed:
-                            enabled
-                                ? () => unawaited(
-                                  _runExternalAction(
-                                    context,
-                                    l10n.filesEnterFolder,
-                                    () => controller.browseExternalSubdirectory(
-                                      accountId,
-                                      item.path,
-                                    ),
-                                  ),
-                                )
-                                : null,
-                      )
-                    else
-                      DesktopButton(
-                        label: l10n.filesPreview,
-                        icon: DesktopIcons.eye,
-                        variant: DesktopButtonVariant.ghost,
-                        onPressed:
-                            enabled
-                                ? () => unawaited(
-                                  _previewExternalItem(
-                                    context,
-                                    accountId,
-                                    item,
-                                  ),
-                                )
-                                : null,
-                      ),
-                    const SizedBox(width: 6),
-                    DesktopButton(
-                      label:
-                          item.isDir
-                              ? l10n.filesImportFolder
-                              : l10n.filesImportFile,
-                      icon: DesktopIcons.download,
-                      onPressed:
-                          enabled
-                              ? () => unawaited(
-                                _importExternalItem(
-                                  context,
-                                  controller,
-                                  accountId,
-                                  item,
-                                ),
-                              )
-                              : null,
-                    ),
-                  ],
-                ),
-              ),
-          DesktopPager(
-            page: state.externalMeta.page,
-            pageSize: state.externalMeta.size,
-            totalItems: state.externalMeta.totalElements,
-            onPageChanged:
-                (page) => unawaited(
-                  _runExternalAction(
-                    context,
-                    l10n.filesBrowseRemote,
-                    () => controller.browseExternalStorage(
-                      accountId,
-                      path: path,
-                      page: page,
-                    ),
-                  ),
-                ),
-            onPageSizeChanged:
-                (size) => unawaited(
-                  _runExternalAction(
-                    context,
-                    l10n.filesBrowseRemote,
-                    () => controller.browseExternalStorage(
-                      accountId,
-                      path: path,
-                      page: 0,
-                      size: size,
-                    ),
-                  ),
-                ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _breadcrumb(
-    BuildContext context,
-    String label,
-    String path,
-    bool enabled,
-  ) => DesktopButton(
+  Widget breadcrumb(String label, String targetPath) => DesktopButton(
     label: label,
     variant: DesktopButtonVariant.ghost,
     onPressed:
@@ -454,13 +214,290 @@ class _ExternalBrowsePanel extends StatelessWidget {
                 context,
                 label,
                 () => controller.browseExternalSubdirectory(
-                  state.externalBrowseAccountId!,
-                  path,
+                  accountId,
+                  targetPath,
                 ),
               ),
             )
             : null,
   );
+
+  return [
+    SliverToBoxAdapter(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        decoration: BoxDecoration(
+          color: skin.raise,
+          borderRadius: BorderRadius.vertical(top: radius),
+          border: Border(
+            top: BorderSide(color: skin.line),
+            left: BorderSide(color: skin.line),
+            right: BorderSide(color: skin.line),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(DesktopIcons.folder, size: 18, color: skin.accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        breadcrumb('/', '/'),
+                        for (var i = 0; i < segments.length; i++) ...[
+                          Text('/', style: DesktopType.caption(skin.text3)),
+                          breadcrumb(
+                            segments[i],
+                            '/${segments.take(i + 1).join('/')}',
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                DesktopIconButton(
+                  icon: DesktopIcons.close,
+                  size: 26,
+                  iconSize: 14,
+                  tooltip: l10n.filesCloseBrowse,
+                  onPressed: controller.closeExternalBrowse,
+                ),
+              ],
+            ),
+            if (state.externalSpace case final space?) ...[
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: skin.raise2,
+                  borderRadius: BorderRadius.circular(
+                    DesktopMetrics.radiusSmall,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      l10n.externalStorageSpace,
+                      style: DesktopType.caption(skin.text2),
+                    ),
+                    const SizedBox(height: 8),
+                    DesktopProgress(fraction: space.usagePercent),
+                    const SizedBox(height: 7),
+                    Text(
+                      l10n.externalSpaceUsedOf(
+                        formatFileSize(space.usedBytes),
+                        formatFileSize(space.totalBytes),
+                      ),
+                      style: DesktopType.caption(skin.text3),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (state.isExternalBrowseLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 42),
+                child: DesktopSkeletonRows(count: 3),
+              )
+            else if (state.externalBrowseError case final message?)
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 28),
+                child: Column(
+                  children: [
+                    Icon(
+                      DesktopIcons.info,
+                      color: DesktopPalette.danger,
+                      size: 26,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: DesktopType.body(skin.text2),
+                    ),
+                    const SizedBox(height: 12),
+                    DesktopButton(
+                      label: l10n.coreRetry,
+                      icon: DesktopIcons.retry,
+                      onPressed:
+                          () => unawaited(
+                            _runExternalAction(
+                              context,
+                              l10n.coreRetry,
+                              () => controller.browseExternalStorage(
+                                accountId,
+                                path: path,
+                              ),
+                            ),
+                          ),
+                    ),
+                  ],
+                ),
+              )
+            else if (state.externalFiles.isEmpty)
+              DesktopEmpty(
+                icon: DesktopIcons.folder,
+                message: l10n.filesDirectoryEmpty,
+                actionLabel: null,
+              ),
+          ],
+        ),
+      ),
+    ),
+    if (showRows)
+      SliverList.builder(
+        itemCount: state.externalFiles.length,
+        itemBuilder: (context, index) {
+          final item = state.externalFiles[index];
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              color: skin.raise,
+              border: Border(
+                left: BorderSide(color: skin.line),
+                right: BorderSide(color: skin.line),
+              ),
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: skin.line)),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    item.isDir ? DesktopIcons.folder : DesktopIcons.file,
+                    size: 17,
+                    color: skin.text3,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.rowTitle(skin.text),
+                        ),
+                        if (!item.isDir) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            formatFileSize(item.sizeBytes),
+                            style: DesktopType.caption(skin.text3),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (item.isDir)
+                    DesktopIconButton(
+                      icon: DesktopIcons.chevron,
+                      size: 28,
+                      iconSize: 15,
+                      tooltip: l10n.filesEnterFolder,
+                      onPressed:
+                          enabled
+                              ? () => unawaited(
+                                _runExternalAction(
+                                  context,
+                                  l10n.filesEnterFolder,
+                                  () => controller.browseExternalSubdirectory(
+                                    accountId,
+                                    item.path,
+                                  ),
+                                ),
+                              )
+                              : null,
+                    )
+                  else
+                    DesktopButton(
+                      label: l10n.filesPreview,
+                      icon: DesktopIcons.eye,
+                      variant: DesktopButtonVariant.ghost,
+                      onPressed:
+                          enabled
+                              ? () => unawaited(
+                                _previewExternalItem(context, accountId, item),
+                              )
+                              : null,
+                    ),
+                  const SizedBox(width: 6),
+                  DesktopButton(
+                    label:
+                        item.isDir
+                            ? l10n.filesImportFolder
+                            : l10n.filesImportFile,
+                    icon: DesktopIcons.download,
+                    onPressed:
+                        enabled
+                            ? () => unawaited(
+                              _importExternalItem(
+                                context,
+                                controller,
+                                accountId,
+                                item,
+                              ),
+                            )
+                            : null,
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    SliverToBoxAdapter(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+        decoration: BoxDecoration(
+          color: skin.raise,
+          borderRadius: BorderRadius.vertical(bottom: radius),
+          border: Border(
+            left: BorderSide(color: skin.line),
+            right: BorderSide(color: skin.line),
+            bottom: BorderSide(color: skin.line),
+          ),
+        ),
+        child: DesktopPager(
+          page: state.externalMeta.page,
+          pageSize: state.externalMeta.size,
+          totalItems: state.externalMeta.totalElements,
+          onPageChanged:
+              (page) => unawaited(
+                _runExternalAction(
+                  context,
+                  l10n.filesBrowseRemote,
+                  () => controller.browseExternalStorage(
+                    accountId,
+                    path: path,
+                    page: page,
+                  ),
+                ),
+              ),
+          onPageSizeChanged:
+              (size) => unawaited(
+                _runExternalAction(
+                  context,
+                  l10n.filesBrowseRemote,
+                  () => controller.browseExternalStorage(
+                    accountId,
+                    path: path,
+                    page: 0,
+                    size: size,
+                  ),
+                ),
+              ),
+        ),
+      ),
+    ),
+  ];
 }
 
 class _ImportSpaceDialog extends StatefulWidget {

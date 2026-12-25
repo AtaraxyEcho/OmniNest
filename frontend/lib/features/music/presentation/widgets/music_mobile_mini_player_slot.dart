@@ -78,8 +78,23 @@ class _MusicMobileMiniPlayerSlotState
   StreamSubscription<Duration>? _durationSubscription;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
+  // 播控进度仅驱动底缘 2.5px 进度条，禁止 8Hz setState 重建整块 BackdropFilter 玻璃。
+  final ValueNotifier<double> _progress = ValueNotifier<double>(0.0);
   DateTime _lastPaint = DateTime.fromMillisecondsSinceEpoch(0);
   bool _syncScheduled = false;
+
+  void _updateProgressValue() {
+    final next =
+        _duration.inMilliseconds <= 0
+            ? 0.0
+            : (_position.inMilliseconds / _duration.inMilliseconds).clamp(
+              0.0,
+              1.0,
+            );
+    if (_progress.value != next) {
+      _progress.value = next;
+    }
+  }
 
   @override
   void initState() {
@@ -105,6 +120,7 @@ class _MusicMobileMiniPlayerSlotState
       ..removeListener(_onSwipeTick)
       ..dispose();
     _swipeVisual.dispose();
+    _progress.dispose();
     super.dispose();
   }
 
@@ -286,13 +302,6 @@ class _MusicMobileMiniPlayerSlotState
       solid: widget.solidChrome,
     );
     final playing = center?.isPlaying == true;
-    final progress =
-        _duration.inMilliseconds <= 0
-            ? 0.0
-            : (_position.inMilliseconds / _duration.inMilliseconds).clamp(
-              0.0,
-              1.0,
-            );
     // 样例按曲目给 `--player-ambient`：这里取后端回填的曲目色相，缺省回落主题强调色。
     final ambient = trackHueColor(track.hue, env.accent);
 
@@ -483,8 +492,8 @@ class _MusicMobileMiniPlayerSlotState
                   solid: widget.solidChrome,
                   miniPlayer: true,
                   lifted: _pressing,
-                  // 最新版样例明暗两态 `.mini-player-glass` 统一挂 10dp 窄边缘 SDF 折射。
-                  refract: !widget.solidChrome,
+                  // 仅在非低性能、非高对比且非实底时挂载 SDF 折射着色器，避免低性能态空载 shader。
+                  refract: !opaque,
                   ambientTint: ambient,
                   child: Stack(
                     children: [
@@ -558,10 +567,15 @@ class _MusicMobileMiniPlayerSlotState
                         // 样例把进度轨改成被动指示：`pointer-events: none` + `aria-hidden`。
                         child: ExcludeSemantics(
                           child: IgnorePointer(
-                            child: _OpticalProgressTrack(
-                              value: progress,
-                              trackColors: tokens.progressTrackColors,
-                              fillColors: tokens.progressFillColors,
+                            child: ValueListenableBuilder<double>(
+                              valueListenable: _progress,
+                              builder:
+                                  (context, progressValue, _) =>
+                                      _OpticalProgressTrack(
+                                        value: progressValue,
+                                        trackColors: tokens.progressTrackColors,
+                                        fillColors: tokens.progressFillColors,
+                                      ),
                             ),
                           ),
                         ),
@@ -612,19 +626,24 @@ class _MusicMobileMiniPlayerSlotState
   void _bindPlayer(MusicAudioPlayback player) {
     _position = player.state.position;
     _duration = player.state.duration;
+    _updateProgressValue();
     _positionSubscription = player.stream.position.listen((position) {
       final now = DateTime.now();
       if (now.difference(_lastPaint) < const Duration(milliseconds: 120)) {
         return;
       }
       _lastPaint = now;
+      _position = position;
       if (mounted) {
-        setState(() => _position = position);
+        _updateProgressValue();
       }
     });
     _durationSubscription = player.stream.duration.listen((duration) {
-      if (mounted && duration != _duration) {
-        setState(() => _duration = duration);
+      if (duration != _duration) {
+        _duration = duration;
+        if (mounted) {
+          _updateProgressValue();
+        }
       }
     });
   }

@@ -88,6 +88,7 @@ class DesktopButton extends StatelessWidget {
     this.foregroundOverride,
     this.busy = false,
     this.tooltip,
+    this.topZone = false,
     super.key,
   });
 
@@ -99,6 +100,7 @@ class DesktopButton extends StatelessWidget {
     this.active = false,
     this.foregroundOverride,
     this.tooltip,
+    this.topZone = false,
     super.key,
   }) : label = null,
        fullWidth = false,
@@ -114,6 +116,7 @@ class DesktopButton extends StatelessWidget {
   final Color? foregroundOverride;
   final bool busy;
   final String? tooltip;
+  final bool topZone;
 
   @override
   Widget build(BuildContext context) {
@@ -128,6 +131,16 @@ class DesktopButton extends StatelessWidget {
         DesktopShellScope.isLightOnDarkBackdrop(
           context,
           isDarkTheme: skin.isDark,
+          topZone: topZone,
+        );
+    final darkOnDarkBd =
+        !solid &&
+        backdropActive &&
+        skin.isDark &&
+        DesktopShellScope.resolvedBackdropInkIsLight(
+          context,
+          isDarkTheme: true,
+          topZone: topZone,
         );
     final overBrightBd =
         !solid &&
@@ -135,8 +148,9 @@ class DesktopButton extends StatelessWidget {
         !DesktopShellScope.resolvedBackdropInkIsLight(
           context,
           isDarkTheme: skin.isDark,
+          topZone: topZone,
         );
-    final solidOverBd = solid && backdropActive && !skin.isDark;
+    final solidOverBd = solid && backdropActive;
     final enabled = onPressed != null && !busy;
     final height =
         large ? DesktopMetrics.buttonLargeHeight : DesktopMetrics.buttonHeight;
@@ -154,6 +168,13 @@ class DesktopButton extends StatelessWidget {
             ? (
               DesktopPalette.wallpaperControlGlassTop,
               DesktopPalette.wallpaperControlGlassHover,
+              DesktopPalette.wallpaperControlInk,
+              DesktopPalette.wallpaperControlBorder,
+            )
+            : darkOnDarkBd
+            ? (
+              DesktopPalette.wallpaperControlSolidFill,
+              DesktopPalette.wallpaperControlSolidHover,
               DesktopPalette.wallpaperControlInk,
               DesktopPalette.wallpaperControlBorder,
             )
@@ -530,12 +551,13 @@ class DesktopChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    final seed = tone ?? skin.text2;
+    final canvasTone = DesktopCanvasTextTone.of(context);
+    final seed = tone ?? canvasTone.text2;
     final background =
         solid
             ? (tone ?? skin.accent)
             : tone == null
-            ? skin.raise2
+            ? canvasTone.hoverFill
             : seed.withValues(alpha: 0.16);
     final foreground =
         solid
@@ -543,7 +565,7 @@ class DesktopChip extends StatelessWidget {
                 ? skin.accentInk
                 : skin.onStage)
             : tone == null
-            ? skin.text2
+            ? canvasTone.text2
             : seed;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
@@ -555,7 +577,9 @@ class DesktopChip extends StatelessWidget {
                 ? null
                 : Border.all(
                   color:
-                      tone == null ? skin.line : seed.withValues(alpha: 0.30),
+                      tone == null
+                          ? canvasTone.hairline
+                          : seed.withValues(alpha: 0.30),
                 ),
       ),
       child: Row(
@@ -567,9 +591,10 @@ class DesktopChip extends StatelessWidget {
           ],
           Text(
             label,
-            style: DesktopType.chip(
-              foreground,
-            ).copyWith(fontWeight: solid ? FontWeight.w600 : FontWeight.w500),
+            style: DesktopType.chip(foreground).copyWith(
+              fontWeight: solid ? FontWeight.w600 : FontWeight.w500,
+              shadows: solid || tone != null ? null : canvasTone.textShadows,
+            ),
           ),
         ],
       ),
@@ -613,6 +638,14 @@ class DesktopChipButton extends StatelessWidget {
           context,
           isDarkTheme: skin.isDark,
         );
+    final darkOnDarkBd =
+        !solid &&
+        backdropActive &&
+        skin.isDark &&
+        DesktopShellScope.resolvedBackdropInkIsLight(
+          context,
+          isDarkTheme: true,
+        );
     final overBrightBd =
         !solid &&
         backdropActive &&
@@ -620,11 +653,11 @@ class DesktopChipButton extends StatelessWidget {
           context,
           isDarkTheme: skin.isDark,
         );
-    final solidOverBd = solid && backdropActive && !skin.isDark;
+    final solidOverBd = solid && backdropActive;
     final borderColor =
         selected
             ? (soft ? skin.accentWash(0.45) : skin.accent)
-            : overDarkBd
+            : overDarkBd || darkOnDarkBd
             ? DesktopPalette.wallpaperControlBorder
             : overBrightBd
             ? DesktopPalette.brightWallpaperControlBorder
@@ -632,6 +665,8 @@ class DesktopChipButton extends StatelessWidget {
     final idleFill =
         overDarkBd
             ? DesktopPalette.wallpaperControlGlassBottom
+            : darkOnDarkBd
+            ? DesktopPalette.wallpaperControlSolidFill
             : overBrightBd
             ? DesktopPalette.brightWallpaperControlGlass
             : solidOverBd
@@ -640,6 +675,8 @@ class DesktopChipButton extends StatelessWidget {
     final hoverFill =
         overDarkBd
             ? DesktopPalette.wallpaperControlGlassHover
+            : darkOnDarkBd
+            ? DesktopPalette.wallpaperControlSolidHover
             : overBrightBd
             ? DesktopPalette.brightWallpaperControlHover
             : skin.raise2;

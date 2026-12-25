@@ -109,15 +109,15 @@ void main() {
     });
   });
 
-  testWidgets('移动壳层阅读路由不再强加环境模糊，仅响应用户自设模糊', (tester) async {
+  testWidgets('移动壳层阅读路由按 focus 档位叠加环境模糊（sigma 28）', (tester) async {
     await _withTargetPlatform(TargetPlatform.android, () async {
       await _pumpReaderBackdrop(tester, viewport: const Size(390, 844));
 
       final surface = tester.widget<AppBackdropSurface>(
         find.byType(AppBackdropSurface),
       );
-      expect(surface.environmentBlurSigma, 0);
-      expect(find.byType(ImageFiltered), findsNothing);
+      expect(surface.environmentBlurSigma, 28);
+      expect(find.byType(ImageFiltered), findsOneWidget);
     });
   });
 

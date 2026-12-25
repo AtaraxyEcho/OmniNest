@@ -320,6 +320,138 @@ class _ContinueSection extends ConsumerWidget {
                       ),
                     ),
               );
+      final searchQuery = state.searchQuery.trim();
+      if (searchQuery.isNotEmpty) {
+        final matchedMovies = state.filteredMovies;
+        final matchedSeries = state.filteredSeries;
+        final matchedAnime = state.filteredAnimeSeries;
+        final hasAnyMatch =
+            matchedMovies.isNotEmpty ||
+            matchedSeries.isNotEmpty ||
+            matchedAnime.isNotEmpty;
+        return CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          slivers: [
+            if (!hasAnyMatch)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(horizPad, 24, horizPad, 24),
+                sliver: SliverToBoxAdapter(
+                  child: EnvEmptyState(
+                    icon: OmniIcons.search,
+                    title: l10n.videoNoMediaItems,
+                    message: l10n.videoRedesignNoHistoryHint,
+                  ),
+                ),
+              ),
+            if (matchedMovies.isNotEmpty)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(horizPad, 4, 0, 24),
+                sliver: SliverToBoxAdapter(
+                  child: _hostedCategoryPosterRail(
+                    context,
+                    eyebrow: l10n.videoRedesignSubMovies,
+                    title: l10n.videoSectionFilms,
+                    actionLabel: l10n.portalMobileViewAll,
+                    headerRightPadding: horizPad,
+                    onSeeAll:
+                        () => ref
+                            .read(movieCenterControllerProvider.notifier)
+                            .selectSection(MovieSection.movies),
+                    cards: [
+                      for (final item in matchedMovies.take(12))
+                        SamplePosterCard(
+                          imageUrl: item.posterUrl,
+                          title: item.title,
+                          subtitle: _movieCardSubtitle(item),
+                          onTap: () => context.push(movieDetailRoute(item)),
+                          onPlay: () => context.push(moviePlayRoute(item.id)),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            if (matchedSeries.isNotEmpty)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(horizPad, 0, 0, 24),
+                sliver: SliverToBoxAdapter(
+                  child: _hostedCategoryPosterRail(
+                    context,
+                    eyebrow: l10n.videoRedesignSubTvShows,
+                    title: l10n.videoSectionSeries,
+                    actionLabel: l10n.portalMobileViewAll,
+                    headerRightPadding: horizPad,
+                    onSeeAll:
+                        () => ref
+                            .read(movieCenterControllerProvider.notifier)
+                            .selectSection(MovieSection.tvShows),
+                    cards: [
+                      for (final entry in matchedSeries.take(12))
+                        SamplePosterCard(
+                          imageUrl: entry.posterUrl,
+                          title: entry.title,
+                          subtitle: entry.year,
+                          badge: SampleSeriesBadge(
+                            label: l10n.videoSectionSeries,
+                          ),
+                          onTap:
+                              () => context.push(
+                                movieSeriesDetailRoute(entry.id),
+                              ),
+                          onPlay:
+                              () => context.push(
+                                movieSeriesDetailRoute(entry.id),
+                              ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            if (matchedAnime.isNotEmpty)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(horizPad, 0, 0, 24),
+                sliver: SliverToBoxAdapter(
+                  child: _hostedCategoryPosterRail(
+                    context,
+                    eyebrow: l10n.videoRedesignSubAnime,
+                    title: l10n.videoSectionAnime,
+                    actionLabel: l10n.portalMobileViewAll,
+                    headerRightPadding: horizPad,
+                    onSeeAll:
+                        () => ref
+                            .read(movieCenterControllerProvider.notifier)
+                            .selectSection(MovieSection.anime),
+                    cards: [
+                      for (final entry in matchedAnime.take(12))
+                        SamplePosterCard(
+                          imageUrl: entry.posterUrl,
+                          title: entry.title,
+                          subtitle: entry.year,
+                          badge: SampleSeriesBadge(
+                            label: l10n.videoSectionAnime,
+                          ),
+                          onTap:
+                              () => context.push(
+                                movieSeriesDetailRoute(entry.id),
+                              ),
+                          onPlay:
+                              () => context.push(
+                                movieSeriesDetailRoute(entry.id),
+                              ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            SliverPadding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.paddingOf(context).bottom + 24,
+              ),
+            ),
+          ],
+        );
+      }
       return CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
@@ -524,13 +656,14 @@ class _ContinueSection extends ConsumerWidget {
                   return const SliverToBoxAdapter(child: SizedBox.shrink());
                 }
                 return SliverPadding(
-                  padding: EdgeInsets.fromLTRB(horizPad, 0, horizPad, 26),
+                  padding: EdgeInsets.fromLTRB(horizPad, 0, 0, 26),
                   sliver: SliverToBoxAdapter(
                     child: _hostedCategoryPosterRail(
                       context,
                       eyebrow: l10n.videoRedesignSubMovies,
                       title: l10n.videoSectionFilms,
                       actionLabel: l10n.portalMobileViewAll,
+                      headerRightPadding: horizPad,
                       onSeeAll:
                           () => ref
                               .read(movieCenterControllerProvider.notifier)
@@ -552,13 +685,14 @@ class _ContinueSection extends ConsumerWidget {
             ),
           if (state.tvSeries.isNotEmpty)
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(horizPad, 0, horizPad, 26),
+              padding: EdgeInsets.fromLTRB(horizPad, 0, 0, 26),
               sliver: SliverToBoxAdapter(
                 child: _hostedCategoryPosterRail(
                   context,
                   eyebrow: l10n.videoRedesignSubTvShows,
                   title: l10n.videoSectionSeries,
                   actionLabel: l10n.portalMobileViewAll,
+                  headerRightPadding: horizPad,
                   onSeeAll:
                       () => ref
                           .read(movieCenterControllerProvider.notifier)
@@ -585,13 +719,14 @@ class _ContinueSection extends ConsumerWidget {
             ),
           if (state.animeSeries.isNotEmpty)
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(horizPad, 0, horizPad, 26),
+              padding: EdgeInsets.fromLTRB(horizPad, 0, 0, 26),
               sliver: SliverToBoxAdapter(
                 child: _hostedCategoryPosterRail(
                   context,
                   eyebrow: l10n.videoRedesignSubAnime,
                   title: l10n.videoSectionAnime,
                   actionLabel: l10n.portalMobileViewAll,
+                  headerRightPadding: horizPad,
                   onSeeAll:
                       () => ref
                           .read(movieCenterControllerProvider.notifier)

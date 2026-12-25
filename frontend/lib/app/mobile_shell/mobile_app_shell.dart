@@ -169,12 +169,22 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
           valueListenable: _miniPlayerVisible,
           builder: (context, miniVisible, child) {
             final double bottomOverlay;
-            if (selectionActive || subpageActive) {
+            if (subpageActive) {
               bottomOverlay = bottomSafe;
+            } else if (selectionActive) {
+              // 对齐原型 EXTENSION-NOTES.md：文件多选态保留迷你播放器，仅隐藏底栏；
+              // 批量条读取 bottomOverlay 自动上移至迷你播放器上方避让。
+              bottomOverlay =
+                  math.max(bottomSafe, MobileLayoutTokens.bottomStackPadding) +
+                  (miniVisible ? miniHeight : 0.0);
             } else if (!useRail) {
+              // 对齐 MobileBottomDock 底部边距（max(12, bottomSafe) + 16），避免内容区少预留 12-16dp。
+              final dockBottomReserve =
+                  math.max(12.0, bottomSafe) +
+                  MobileLayoutTokens.bottomStackPadding;
               bottomOverlay =
                   navHeight +
-                  math.max(bottomSafe, MobileLayoutTokens.bottomStackPadding) +
+                  dockBottomReserve +
                   (miniVisible ? miniHeight : 0.0);
             } else {
               bottomOverlay =
@@ -199,14 +209,25 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
           ),
         );
         final backdropVisual = BackdropVisualScope.of(context);
-        // 四空间顶栏均遵循原型 `polish.css:93-99` 永久透明无框，状态栏极性始终随顶部壁纸明暗自适应。
+        // 四空间顶栏均遵循原型 `polish.css:93-99` 永久透明无框，状态栏与底部手势条极性均随壁纸明暗自适应，
+        // 同时显式保留 Edge-to-Edge 透明系统导航栏，避免覆盖根部 app.dart 的配置。
         final useLightStatusBar = backdropVisual.shouldUseLightInkOnTop(
+          envPalette,
+        );
+        final useLightNavBar = backdropVisual.shouldUseLightInkOnBottom(
           envPalette,
         );
         final statusBarStyle = (useLightStatusBar
                 ? SystemUiOverlayStyle.light
                 : SystemUiOverlayStyle.dark)
-            .copyWith(statusBarColor: Colors.transparent);
+            .copyWith(
+              statusBarColor: Colors.transparent,
+              systemNavigationBarColor: Colors.transparent,
+              systemNavigationBarDividerColor: Colors.transparent,
+              systemNavigationBarContrastEnforced: false,
+              systemNavigationBarIconBrightness:
+                  useLightNavBar ? Brightness.light : Brightness.dark,
+            );
         final content = AnnotatedRegion<SystemUiOverlayStyle>(
           value: statusBarStyle,
           child: AnimatedTheme(
@@ -220,11 +241,19 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
           ),
         );
         final router = GoRouter.of(context);
+        final atPortalRoot =
+            branch == MobileNavigationConfig.portalBranch &&
+            !selectionActive &&
+            !subpageActive;
         return PopScope<Object?>(
-          // 已有路由页或弹层时先交给 Navigator 退栈；只有主空间根页才由壳层兜底。
-          canPop: router.canPop(),
+          // 已有路由页、弹层或已位于首页根节点时交由系统/Navigator 正常退栈或退回桌面；
+          // 仅非首页主空间或存在多选/内嵌子页时由壳层消费返回键。
+          canPop: router.canPop() || atPortalRoot,
           onPopInvokedWithResult: (didPop, _) {
             if (didPop || !mounted || router.canPop()) {
+              return;
+            }
+            if (handleMobileShellBranchBack(ref, branch)) {
               return;
             }
             if (widget.navigationShell.currentIndex !=
@@ -276,7 +305,7 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
               homeCompactNotifier: _homeCompact,
             ),
           ),
-        if (!selectionActive && !subpageActive)
+        if (!subpageActive)
           Positioned(
             left: 0,
             right: 0,
@@ -284,23 +313,40 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // 对齐原型 foundation.css:303-324：手机端首页始终保留悬浮迷你播放器
+                // 对齐原型 foundation.css:303-324：手机端首页与文件多选态均保留悬浮迷你播放器
                 // （仅平板在焦点播放卡可见时隐藏），并避免滚动临界点 0ms 硬切闪烁。
-                MusicMobileMiniPlayerSlot(
-                  onOpenPlayer: _openNowPlaying,
-                  solidChrome: solidChrome,
-                  maxWidth: miniMaxWidth,
-                  onVisibilityChanged: (visible) {
-                    if (_miniPlayerVisible.value != visible) {
-                      _miniPlayerVisible.value = visible;
-                    }
-                  },
+                Padding(
+                  padding: EdgeInsets.only(
+                    bottom:
+                        selectionActive
+                            ? math.max(
+                              MediaQuery.paddingOf(context).bottom,
+                              MobileLayoutTokens.bottomStackPadding,
+                            )
+                            : 0.0,
+                  ),
+                  child: MusicMobileMiniPlayerSlot(
+                    onOpenPlayer: _openNowPlaying,
+                    solidChrome: solidChrome,
+                    maxWidth: miniMaxWidth,
+                    onVisibilityChanged: (visible) {
+                      if (_miniPlayerVisible.value != visible) {
+                        _miniPlayerVisible.value = visible;
+                      }
+                    },
+                  ),
                 ),
-                MobileBottomDock(
-                  selectedIndex: _destinationIndex,
-                  solidChrome: solidChrome,
-                  onSelected: _selectDestination,
-                ),
+                if (!selectionActive)
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _miniPlayerVisible,
+                    builder:
+                        (context, miniVisible, _) => MobileBottomDock(
+                          selectedIndex: _destinationIndex,
+                          solidChrome: solidChrome,
+                          allowLift: !miniVisible,
+                          onSelected: _selectDestination,
+                        ),
+                  ),
               ],
             ),
           ),
@@ -666,21 +712,16 @@ class _GlassCircleButton extends StatelessWidget {
         semanticLabel: tooltip,
         pressedScale: 0.90,
         onTap: onTap,
-        child: ClipOval(
-          child: MobileEnvBlur(
-            sigma: 16,
-            child: Container(
-              width: dimension,
-              height: dimension,
-              decoration: BoxDecoration(
-                color: fill,
-                shape: BoxShape.circle,
-                border: Border.all(color: borderColor),
-              ),
-              child: Center(
-                child: OmniIcon(icon: icon, size: iconSize, color: glyphColor),
-              ),
-            ),
+        child: Container(
+          width: dimension,
+          height: dimension,
+          decoration: BoxDecoration(
+            color: fill,
+            shape: BoxShape.circle,
+            border: Border.all(color: borderColor),
+          ),
+          child: Center(
+            child: OmniIcon(icon: icon, size: iconSize, color: glyphColor),
           ),
         ),
       ),

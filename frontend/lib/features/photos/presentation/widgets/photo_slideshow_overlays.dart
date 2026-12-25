@@ -124,6 +124,7 @@ class SlideshowSlideLayers extends StatelessWidget {
     this.leavingFrame,
     this.enteringFrame,
     this.intervalSeconds = 5,
+    this.isPlaying = true,
     super.key,
   });
 
@@ -132,6 +133,7 @@ class SlideshowSlideLayers extends StatelessWidget {
   final SlideFrame? leavingFrame;
   final SlideFrame? enteringFrame;
   final int intervalSeconds;
+  final bool isPlaying;
 
   @override
   Widget build(BuildContext context) {
@@ -154,6 +156,7 @@ class SlideshowSlideLayers extends StatelessWidget {
                     image: leaving.image,
                     opacity: (1 - t).clamp(0.0, 1.0),
                     intervalSeconds: intervalSeconds,
+                    isPlaying: isPlaying,
                   ),
                 ),
               ),
@@ -166,6 +169,7 @@ class SlideshowSlideLayers extends StatelessWidget {
                 // 否则首图与切换完成后都会以 opacity 0 渲染成黑屏。
                 opacity: transitioning ? t.clamp(0.0, 1.0) : 1.0,
                 intervalSeconds: intervalSeconds,
+                isPlaying: isPlaying,
               ),
             ),
           ],
@@ -182,12 +186,14 @@ class _KenBurnsSlideLayer extends StatefulWidget {
     required this.image,
     required this.opacity,
     this.intervalSeconds = 5,
+    this.isPlaying = true,
   });
 
   final String photoId;
   final ui.Image? image;
   final double opacity;
   final int intervalSeconds;
+  final bool isPlaying;
 
   @override
   State<_KenBurnsSlideLayer> createState() => _KenBurnsSlideLayerState();
@@ -208,17 +214,28 @@ class _KenBurnsSlideLayerState extends State<_KenBurnsSlideLayer>
   );
   bool _disableAnimations = false;
 
+  void _syncKenBurnsPlayback() {
+    if (_disableAnimations) {
+      _controller.stop();
+      _controller.value = 0;
+      return;
+    }
+    if (!widget.isPlaying) {
+      if (_controller.isAnimating) {
+        _controller.stop();
+      }
+      return;
+    }
+    if (!_controller.isAnimating && !_controller.isCompleted) {
+      _controller.forward();
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final disabled = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    _disableAnimations = disabled;
-    if (disabled) {
-      _controller.stop();
-      _controller.value = 0;
-    } else if (!_controller.isAnimating && !_controller.isCompleted) {
-      _controller.forward();
-    }
+    _disableAnimations = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _syncKenBurnsPlayback();
   }
 
   @override
@@ -226,16 +243,22 @@ class _KenBurnsSlideLayerState extends State<_KenBurnsSlideLayer>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.intervalSeconds != widget.intervalSeconds) {
       _controller.duration = _kenBurnsDuration;
-      if (!_disableAnimations && _controller.isAnimating) {
+      if (!_disableAnimations && widget.isPlaying && _controller.isAnimating) {
         _controller.forward(from: _controller.value);
       }
     }
     if (oldWidget.photoId != widget.photoId) {
       if (_disableAnimations) {
         _controller.value = 0;
-      } else {
+      } else if (widget.isPlaying) {
         _controller.forward(from: 0);
+      } else {
+        _controller.value = 0;
       }
+      return;
+    }
+    if (oldWidget.isPlaying != widget.isPlaying) {
+      _syncKenBurnsPlayback();
     }
   }
 

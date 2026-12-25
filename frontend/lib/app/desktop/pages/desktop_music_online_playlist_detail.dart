@@ -240,7 +240,7 @@ extension _DesktopMusicOnlinePlaylistActions on _DesktopMusicPageState {
     );
     showDesktopToast(
       context,
-      AppLocalizations.of(context).musicPlayNextAdded,
+      AppLocalizations.of(context).musicAddToQueue,
       icon: DesktopIcons.queue,
     );
   }

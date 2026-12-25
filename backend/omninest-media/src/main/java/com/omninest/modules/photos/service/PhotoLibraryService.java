@@ -396,11 +396,11 @@ public class PhotoLibraryService {
 
     /**
      * 清空回收站：对回收站内全部照片创建一个批量永久删除任务。
+     * 不加外层事务：FileDeletionService 内部使用 REQUIRES_NEW 并获取 Redis 分布式锁，外层事务会导致双连接占池死锁。
      *
      * @param ownerUserId 当前用户 ID
      * @return 永久删除任务 ID
      */
-    @Transactional(rollbackFor = Exception.class)
     public UUID purgeTrash(UUID ownerUserId) {
         List<UUID> taskIds = purgeTrashInBatches(ownerUserId, Instant.now());
         if (taskIds.isEmpty()) {
@@ -474,11 +474,11 @@ public class PhotoLibraryService {
 
     /**
      * 清理指定用户回收站中超过保留期的照片（调度入口）。
+     * 不加外层事务，避免包裹 FileDeletionService 的 REQUIRES_NEW 批处理占满连接池。
      *
      * @param ownerUserId 用户 ID
      * @param cutoff 保留期截止时间
      */
-    @Transactional(rollbackFor = Exception.class)
     public void purgeExpiredTrashForOwner(UUID ownerUserId, Instant cutoff) {
         List<UUID> taskIds = purgeTrashInBatches(ownerUserId, cutoff);
         if (taskIds.isEmpty()) {

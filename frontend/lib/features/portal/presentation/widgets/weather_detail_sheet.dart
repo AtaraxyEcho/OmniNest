@@ -565,22 +565,32 @@ class _WeatherSceneBackdrop extends ConsumerWidget {
         (MediaQuery.sizeOf(context).width *
                 MediaQuery.devicePixelRatioOf(context))
             .round();
-    final sceneUrl =
-        asset?.isVideo == true
-            ? (asset?.thumbnailPath?.isNotEmpty == true
-                ? asset!.thumbnailPath
-                : null)
-            : asset?.path;
     final bundled = BundledWallpaperPoster(cacheWidth: cacheWidth);
-    final rawScene =
-        sceneUrl == null || sceneUrl.isEmpty
-            ? bundled
-            : Image.network(
-              sceneUrl,
-              cacheWidth: cacheWidth,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => bundled,
-            );
+    final Widget rawScene;
+    if (asset == null) {
+      rawScene = bundled;
+    } else if (asset.mediaType == AppBackdropMediaType.live) {
+      rawScene = const LiveAuroraBackdrop(paused: true);
+    } else if (asset.isBundled) {
+      rawScene = bundled;
+    } else {
+      final sceneUrl =
+          asset.isVideo
+              ? (asset.thumbnailPath?.isNotEmpty == true
+                  ? asset.thumbnailPath
+                  : null)
+              : asset.path;
+      rawScene =
+          sceneUrl == null || sceneUrl.isEmpty
+              ? bundled
+              : AppBackdropImage(
+                url: sceneUrl,
+                cacheKey: 'weather-backdrop:${asset.id}',
+                fit: BoxFit.cover,
+                maxDecodeWidth: cacheWidth,
+                fallbackAsset: bundledDefaultWallpaperAssetPath,
+              );
+    }
     final isDark = context.env.brightness == Brightness.dark;
     // 浅色态保持原图饱和与满不透明度，避免顶部壁纸蒙灰（light.css:47）。
     final tonedScene =
@@ -620,10 +630,13 @@ class _WeatherSceneBackdrop extends ConsumerWidget {
                     : LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      stops: const [0.0, 0.52, 1.0],
+                      // 严格对齐原型 light.css:56-62：暗色遮罩保持至 70% 以上，
+                      // 覆盖体感温度与未来 5 小时两行白字，再柔和过渡到纸白底面。
+                      stops: const [0.0, 0.70, 0.88, 1.0],
                       colors: [
-                        Colors.black.withValues(alpha: 0.22),
-                        Colors.black.withValues(alpha: 0.56),
+                        Colors.black.withValues(alpha: 0.24),
+                        Colors.black.withValues(alpha: 0.64),
+                        Colors.black.withValues(alpha: 0.42),
                         context.env.sheetSolid,
                       ],
                     ),

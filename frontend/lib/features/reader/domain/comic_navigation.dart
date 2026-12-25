@@ -1,12 +1,22 @@
 import 'package:omninest/features/reader/domain/comic_models.dart';
 
 /// 漫画阅读页路由：条目与目录节点都可能含 `/`、`#`、`?`，必须统一编码。
-String comicReaderRoute(String itemId, {String? catalogNodeId}) {
+String comicReaderRoute(
+  String itemId, {
+  String? catalogNodeId,
+  String? pageId,
+}) {
   final base = '/reader/comics/${Uri.encodeComponent(itemId)}/read';
-  if (catalogNodeId == null || catalogNodeId.isEmpty) {
+  final params = <String>[
+    if (catalogNodeId != null && catalogNodeId.isNotEmpty)
+      'catalogNodeId=${Uri.encodeQueryComponent(catalogNodeId)}',
+    if (pageId != null && pageId.isNotEmpty)
+      'pageId=${Uri.encodeQueryComponent(pageId)}',
+  ];
+  if (params.isEmpty) {
     return base;
   }
-  return '$base?catalogNodeId=${Uri.encodeQueryComponent(catalogNodeId)}';
+  return '$base?${params.join('&')}';
 }
 
 /// 目录节点应落到的页索引。

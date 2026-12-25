@@ -26,29 +26,29 @@ class _TrashSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final tone = DesktopCanvasTextTone.of(context);
     final photos = state?.trashPhotos ?? const <PhotoItem>[];
     if (error != null) {
-      return DesktopErrorView(message: error!, onRetry: onRetry);
+      return SliverToBoxAdapter(
+        child: DesktopErrorView(message: error!, onRetry: onRetry),
+      );
     }
-    final warnColor = Color.lerp(skin.accent, const Color(0xFFE0A458), 0.72)!;
+    final warnColor = skin.warm;
     final bannerRadius = BorderRadius.circular(DesktopMetrics.radius);
     final backdropActive = DesktopShellScope.isBackdropActive(context);
     final solidSurface = LowPerfScope.isSolidSurface(context);
     final bannerBox = Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color:
-            backdropActive && !solidSurface
-                ? (skin.isDark
-                    ? DesktopPalette.stageBlack.withValues(alpha: 0.48)
-                    : Colors.white.withValues(alpha: 0.72))
-                : warnColor.withValues(alpha: 0.10),
-        borderRadius: bannerRadius,
-        border: Border.all(color: warnColor.withValues(alpha: 0.34)),
-      ),
+      decoration: skin
+          .cardDecorationFor(
+            solid: solidSurface,
+            backdropActive: backdropActive,
+            borderRadius: bannerRadius,
+          )
+          .copyWith(
+            border: Border.all(color: warnColor.withValues(alpha: 0.42)),
+          ),
       child: DesktopSurfaceContext(
-        onCardSurface: backdropActive && !solidSurface,
+        onCardSurface: true,
         child: Row(
           children: [
             Icon(DesktopIcons.info, size: 16, color: warnColor),
@@ -56,12 +56,7 @@ class _TrashSection extends StatelessWidget {
             Expanded(
               child: Text(
                 l10n.photosTrashHint,
-                style: DesktopType.caption(
-                  backdropActive && !solidSurface ? skin.text2 : tone.text2,
-                ).copyWith(
-                  shadows:
-                      backdropActive && !solidSurface ? null : tone.textShadows,
-                ),
+                style: DesktopType.caption(skin.text2),
               ),
             ),
             const SizedBox(width: 12),
@@ -76,77 +71,84 @@ class _TrashSection extends StatelessWidget {
         ),
       ),
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 18),
-          child:
-              backdropActive && !solidSurface
-                  ? DesktopGlassSurface(
-                    borderRadius: bannerRadius,
-                    blur: 18,
-                    child: bannerBox,
-                  )
-                  : bannerBox,
+    final bannerWidget = Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child:
+          backdropActive && !solidSurface
+              ? DesktopGlassSurface(
+                borderRadius: bannerRadius,
+                blur: 18,
+                child: bannerBox,
+              )
+              : bannerBox,
+    );
+    if (photos.isEmpty) {
+      return SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            bannerWidget,
+            DesktopSkeletonSwitcher(
+              regionId: 'photos-trash',
+              hasData: false,
+              loading: loading,
+              skeleton: const DesktopSkeletonPhotoGrid(
+                targetHeight: 200,
+                showGroupHeaders: false,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 54),
+                child: DesktopEmpty(
+                  icon: DesktopIcons.trash,
+                  message: l10n.photosTrashHint,
+                  actionLabel: null,
+                ),
+              ),
+            ),
+          ],
         ),
-        DesktopSkeletonSwitcher(
-          regionId: 'photos-trash',
-          hasData: photos.isNotEmpty,
-          loading: photos.isEmpty && loading,
-          skeleton: const DesktopSkeletonPhotoGrid(
-            targetHeight: 200,
-            showGroupHeaders: false,
-          ),
-          child:
-              photos.isEmpty
-                  ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 54),
-                    child: DesktopEmpty(
-                      icon: DesktopIcons.trash,
-                      message: l10n.photosTrashHint,
-                      actionLabel: null,
-                    ),
-                  )
-                  : LayoutBuilder(
-                    builder: (context, constraints) {
-                      const targetHeight = 200.0;
-                      const gap = 8.0;
-                      final rows = _layoutTrashRows(
-                        constraints.maxWidth,
-                        photos,
-                        targetHeight,
-                      );
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final row in rows)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: gap),
-                              child: Row(
-                                children: [
-                                  for (var i = 0; i < row.length; i++) ...[
-                                    if (i > 0) const SizedBox(width: gap),
-                                    Expanded(
-                                      flex: (row[i].ratio * 1000).round(),
-                                      child: _TrashPhotoTile(
-                                        photo: row[i].photo,
-                                        height: targetHeight,
-                                        onRestore:
-                                            () => onRestore(row[i].photo),
-                                        onPurge: () => onPurge(row[i].photo),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-        ),
-      ],
+      );
+    }
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        const targetHeight = 200.0;
+        const gap = 8.0;
+        final rows = _layoutTrashRows(
+          constraints.crossAxisExtent,
+          photos,
+          targetHeight,
+        );
+        return SliverList.builder(
+          itemCount: rows.length + 1,
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return bannerWidget;
+            }
+            final row = rows[index - 1];
+            return RepaintBoundary(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: gap),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < row.length; i++) ...[
+                      if (i > 0) const SizedBox(width: gap),
+                      Expanded(
+                        flex: (row[i].ratio * 1000).round(),
+                        child: _TrashPhotoTile(
+                          photo: row[i].photo,
+                          height: targetHeight,
+                          onRestore: () => onRestore(row[i].photo),
+                          onPurge: () => onPurge(row[i].photo),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -523,12 +525,14 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
     final l10n = AppLocalizations.of(context);
     final tone = DesktopCanvasTextTone.of(context);
     if (widget.groups.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 54),
-        child: DesktopEmpty(
-          icon: DesktopIcons.pin,
-          message: l10n.photosNoPlaces,
-          actionLabel: null,
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 54),
+          child: DesktopEmpty(
+            icon: DesktopIcons.pin,
+            message: l10n.photosNoPlaces,
+            actionLabel: null,
+          ),
         ),
       );
     }
@@ -586,7 +590,7 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
             : '${l10n.desktopPhotosPlaceCount(displayCount)} · '
                 '${tripSummary.rangeText}';
 
-    return Column(
+    final placesHeader = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _PlacesEditorialHero(
@@ -615,77 +619,80 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
           ).copyWith(shadows: tone.textShadows),
         ),
         const SizedBox(height: 16),
-        DesktopSkeletonSwitcher(
-          regionId: 'photos-places-grid-$selectedName',
-          hasData: hasLoadedLocationPage,
-          loading: locationPageLoading,
-          skeleton: const DesktopSkeletonPhotoGrid(
-            targetHeight: 180,
-            groups: 1,
-            rows: 2,
-            showGroupHeaders: false,
-          ),
-          child:
-              photos.isEmpty
-                  ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 40),
-                    child: DesktopEmpty(
-                      icon: DesktopIcons.image,
-                      message: l10n.photosNoPlaces,
-                      actionLabel: null,
-                    ),
-                  )
-                  : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _JustifiedPhotos(
-                        photos: photos,
-                        targetHeight: 180,
-                        selection: const <String>{},
-                        onActivate:
-                            (photo, groupPhotos) =>
-                                widget.onOpen(photo, groupPhotos),
-                        onToggleSelect: (_) {},
-                        onToggleFavorite: widget.onToggleFavorite,
-                        showSelectionControls: false,
-                      ),
-                      if (_hasMore)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(0, 22, 0, 6),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                l10n.desktopPhotosShowingCount(
-                                  photos.length,
-                                  displayCount,
-                                ),
-                                style: DesktopType.caption(
-                                  tone.text3,
-                                ).copyWith(shadows: tone.textShadows),
-                              ),
-                              const SizedBox(width: 14),
-                              DesktopButton(
-                                label: l10n.desktopPhotosShowMore,
-                                variant: DesktopButtonVariant.soft,
-                                busy: _loading,
-                                onPressed:
-                                    _loading
-                                        ? null
-                                        : () => unawaited(
-                                          _loadLocationPage(
-                                            selectedName,
-                                            reset: false,
-                                          ),
-                                        ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-        ),
       ],
+    );
+
+    if (locationPageLoading || photos.isEmpty) {
+      return SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            placesHeader,
+            DesktopSkeletonSwitcher(
+              regionId: 'photos-places-grid-$selectedName',
+              hasData: hasLoadedLocationPage,
+              loading: locationPageLoading,
+              skeleton: const DesktopSkeletonPhotoGrid(
+                targetHeight: 180,
+                groups: 1,
+                rows: 2,
+                showGroupHeaders: false,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 40),
+                child: DesktopEmpty(
+                  icon: DesktopIcons.image,
+                  message: l10n.photosNoPlaces,
+                  actionLabel: null,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final footer =
+        _hasMore
+            ? Padding(
+              padding: const EdgeInsets.fromLTRB(0, 22, 0, 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    l10n.desktopPhotosShowingCount(photos.length, displayCount),
+                    style: DesktopType.caption(
+                      tone.text3,
+                    ).copyWith(shadows: tone.textShadows),
+                  ),
+                  const SizedBox(width: 14),
+                  DesktopButton(
+                    label: l10n.desktopPhotosShowMore,
+                    variant: DesktopButtonVariant.soft,
+                    busy: _loading,
+                    onPressed:
+                        _loading
+                            ? null
+                            : () => unawaited(
+                              _loadLocationPage(selectedName, reset: false),
+                            ),
+                  ),
+                ],
+              ),
+            )
+            : null;
+
+    return _SliverJustifiedPhotos(
+      key: ValueKey<String>('photos-places-sliver-$selectedName'),
+      photos: photos,
+      targetHeight: 180,
+      selection: const <String>{},
+      onActivate: (photo, groupPhotos) => widget.onOpen(photo, groupPhotos),
+      onToggleSelect: (_) {},
+      onToggleFavorite: widget.onToggleFavorite,
+      showSelectionControls: false,
+      header: placesHeader,
+      footer: footer,
     );
   }
 }

@@ -9,7 +9,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 文本书籍章节清单仓储。
@@ -69,7 +68,6 @@ public interface ReaderTextChapterRepository extends JpaRepository<ReaderTextCha
      * @return 更新行数，0 表示清单已被重建
      */
     @Modifying
-    @Transactional
     @Query("update ReaderTextChapter c set c.contentFileNodeId = :fileNodeId, "
             + "c.version = c.version + 1 where c.id = :id and c.version = :expectedVersion")
     int updateContentFileNode(

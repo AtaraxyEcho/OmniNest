@@ -45,9 +45,23 @@ class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
       _MovieMobileShell.hostedSections.contains(widget.section);
 
   @override
+  void initState() {
+    super.initState();
+    _searchFocusNode.addListener(_onSearchFocusChanged);
+  }
+
+  void _onSearchFocusChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
-    _searchFocusNode.dispose();
+    _searchFocusNode
+      ..removeListener(_onSearchFocusChanged)
+      ..dispose();
     super.dispose();
   }
 
@@ -429,20 +443,15 @@ class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
                         ],
                     body:
                         _isMainSection
-                            ? (_searchController.text.trim().isNotEmpty &&
-                                    widget.section ==
-                                        MovieSection.continueWatching
-                                ? pageContentFor(MovieSection.movies)
-                                : MobileSegmentPager<MovieSection>(
-                                  sections: _MovieMobileShell.hostedSections,
-                                  current: widget.section,
-                                  onChanged:
-                                      (section) => widget.onSectionSelected
-                                          ?.call(section),
-                                  pageBuilder:
-                                      (context, section) =>
-                                          pageContentFor(section),
-                                ))
+                            ? MobileSegmentPager<MovieSection>(
+                              sections: _MovieMobileShell.hostedSections,
+                              current: widget.section,
+                              onChanged:
+                                  (section) =>
+                                      widget.onSectionSelected?.call(section),
+                              pageBuilder:
+                                  (context, section) => pageContentFor(section),
+                            )
                             : pageContentFor(widget.section),
                   ),
             );

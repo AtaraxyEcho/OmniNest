@@ -21,6 +21,7 @@ public final class ExternalStorageCredentialCodec {
             "pass",
             "password",
             "token",
+            "bearer_token",
             "access_token",
             "refresh_token",
             "client_secret"

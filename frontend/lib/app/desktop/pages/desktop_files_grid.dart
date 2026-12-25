@@ -354,19 +354,22 @@ class _FileTile extends StatelessWidget {
                         key: const ValueKey<String>('files-grid-tick'),
                         left: -6,
                         top: -8,
-                        child: AnimatedOpacity(
-                          duration: DesktopMotion.of(
-                            context,
-                            DesktopMotion.fast,
-                          ),
-                          opacity: hovered || selected ? 1 : 0,
-                          alwaysIncludeSemantics: true,
-                          child: GestureDetector(
-                            onTap: onToggleSelect,
-                            behavior: HitTestBehavior.opaque,
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: _SelectionTick(selected: selected),
+                        child: IgnorePointer(
+                          ignoring: !(hovered || selected),
+                          child: AnimatedOpacity(
+                            duration: DesktopMotion.of(
+                              context,
+                              DesktopMotion.fast,
+                            ),
+                            opacity: hovered || selected ? 1 : 0,
+                            alwaysIncludeSemantics: true,
+                            child: GestureDetector(
+                              onTap: onToggleSelect,
+                              behavior: HitTestBehavior.opaque,
+                              child: Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: _SelectionTick(selected: selected),
+                              ),
                             ),
                           ),
                         ),
@@ -375,58 +378,65 @@ class _FileTile extends StatelessWidget {
                       key: const ValueKey<String>('files-grid-actions'),
                       right: -6,
                       top: -8,
-                      child: AnimatedOpacity(
-                        duration: DesktopMotion.of(context, DesktopMotion.fast),
-                        opacity: hovered || selected ? 1 : 0,
-                        alwaysIncludeSemantics: true,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (onFavorite != null)
-                              DesktopIconButton(
-                                icon:
-                                    node.favorited
-                                        ? DesktopIcons.starFilled
-                                        : DesktopIcons.star,
-                                size: 24,
-                                iconSize: 14,
-                                color: node.favorited ? skin.warm : skin.text2,
-                                tooltip:
-                                    node.favorited
-                                        ? l10n.filesRemoveFavorite
-                                        : l10n.filesAddFavorite,
-                                onPressed: onFavorite,
+                      child: IgnorePointer(
+                        ignoring: !(hovered || selected),
+                        child: AnimatedOpacity(
+                          duration: DesktopMotion.of(
+                            context,
+                            DesktopMotion.fast,
+                          ),
+                          opacity: hovered || selected ? 1 : 0,
+                          alwaysIncludeSemantics: true,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (onFavorite != null)
+                                DesktopIconButton(
+                                  icon:
+                                      node.favorited
+                                          ? DesktopIcons.starFilled
+                                          : DesktopIcons.star,
+                                  size: 24,
+                                  iconSize: 14,
+                                  color:
+                                      node.favorited ? skin.warm : skin.text2,
+                                  tooltip:
+                                      node.favorited
+                                          ? l10n.filesRemoveFavorite
+                                          : l10n.filesAddFavorite,
+                                  onPressed: onFavorite,
+                                ),
+                              if (onShare != null)
+                                DesktopIconButton(
+                                  icon: DesktopIcons.share,
+                                  size: 24,
+                                  iconSize: 14,
+                                  tooltip: l10n.filesShare,
+                                  onPressed: onShare,
+                                ),
+                              Builder(
+                                builder:
+                                    (buttonContext) => DesktopIconButton(
+                                      icon: DesktopIcons.more,
+                                      size: 24,
+                                      iconSize: 14,
+                                      tooltip: l10n.filesOpenFileMenu,
+                                      onPressed: () {
+                                        final box =
+                                            buttonContext.findRenderObject()
+                                                as RenderBox?;
+                                        final origin =
+                                            box == null
+                                                ? Offset.zero
+                                                : box.localToGlobal(
+                                                  Offset(0, box.size.height),
+                                                );
+                                        onMenu(origin);
+                                      },
+                                    ),
                               ),
-                            if (onShare != null)
-                              DesktopIconButton(
-                                icon: DesktopIcons.share,
-                                size: 24,
-                                iconSize: 14,
-                                tooltip: l10n.filesShare,
-                                onPressed: onShare,
-                              ),
-                            Builder(
-                              builder:
-                                  (buttonContext) => DesktopIconButton(
-                                    icon: DesktopIcons.more,
-                                    size: 24,
-                                    iconSize: 14,
-                                    tooltip: l10n.filesOpenFileMenu,
-                                    onPressed: () {
-                                      final box =
-                                          buttonContext.findRenderObject()
-                                              as RenderBox?;
-                                      final origin =
-                                          box == null
-                                              ? Offset.zero
-                                              : box.localToGlobal(
-                                                Offset(0, box.size.height),
-                                              );
-                                      onMenu(origin);
-                                    },
-                                  ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),

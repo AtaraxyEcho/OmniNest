@@ -161,59 +161,61 @@ class HostedHistorySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.zero,
-      children: [
-        MobileEnvSectionHeader(
-          title: l10n.videoSectionHistory,
-          eyebrow: l10n.videoHistorySubtitle,
-          action:
-              onClearAll == null || items.isEmpty
-                  ? null
-                  : MobileEnvInlineIconButton(
-                    tooltip: l10n.videoClearHistory,
-                    vector: OmniIcons.trash,
-                    onTap: onClearAll!,
-                  ),
-        ),
-        if (items.isEmpty)
+    final bottomPad = 24.0 + MediaQuery.paddingOf(context).bottom;
+    if (items.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.only(bottom: bottomPad),
+        children: [
+          MobileEnvSectionHeader(
+            title: l10n.videoSectionHistory,
+            eyebrow: l10n.videoHistorySubtitle,
+          ),
           EnvEmptyState(
             icon: OmniIcons.film,
             title: l10n.videoNoWatchHistory,
             message: l10n.videoRedesignNoHistoryHint,
-          )
-        else
-          for (final item in items)
-            MobileFeatureListRow(
-              icon: OmniIcons.film,
-              neutralIcon: true,
-              title: item.title,
-              detail: _detailOf(context, item),
-              onTap:
-                  item.videoItemId.isEmpty
-                      ? null
-                      : () => context.push(
-                        movieDetailRouteFromIds(
-                          videoItemId: item.videoItemId,
-                          seriesId: item.seriesId,
-                          seasonNumber: item.seasonNumber,
-                          focusEpisode:
-                              item.seriesId != null &&
-                              item.seriesId!.isNotEmpty,
-                        ),
-                      ),
-              trailing:
-                  onDelete == null
-                      ? null
-                      : MobileEnvInlineIconButton(
-                        tooltip: l10n.coreDelete,
-                        vector: OmniIcons.close,
-                        onTap: () => onDelete!(item),
-                      ),
-            ),
-        if (hasMore && !isLoadingMore && onLoadMore != null)
-          Padding(
+          ),
+        ],
+      );
+    }
+    final hasFooter = isLoadingMore || (hasMore && onLoadMore != null);
+    // 使用 ListView.builder 虚拟化观看历史列表并补齐底部安全区。
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.only(bottom: bottomPad),
+      itemCount: 1 + items.length + (hasFooter ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return MobileEnvSectionHeader(
+            title: l10n.videoSectionHistory,
+            eyebrow: l10n.videoHistorySubtitle,
+            action:
+                onClearAll == null
+                    ? null
+                    : MobileEnvInlineIconButton(
+                      tooltip: l10n.videoClearHistory,
+                      vector: OmniIcons.trash,
+                      onTap: onClearAll!,
+                    ),
+          );
+        }
+        if (hasFooter && index == 1 + items.length) {
+          if (isLoadingMore) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: context.env.inkMuted,
+                  ),
+                ),
+              ),
+            );
+          }
+          return Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Center(
               child: TextButton(
@@ -221,21 +223,36 @@ class HostedHistorySection extends StatelessWidget {
                 child: Text(l10n.videoSeriesLoadMore),
               ),
             ),
-          ),
-        if (isLoadingMore)
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
-            child: Center(
-              child: SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: context.env.inkMuted,
-                ),
-              ),
-            ),
-          ),
-      ],
+          );
+        }
+        final item = items[index - 1];
+        return MobileFeatureListRow(
+          icon: OmniIcons.film,
+          neutralIcon: true,
+          title: item.title,
+          detail: _detailOf(context, item),
+          onTap:
+              item.videoItemId.isEmpty
+                  ? null
+                  : () => context.push(
+                    movieDetailRouteFromIds(
+                      videoItemId: item.videoItemId,
+                      seriesId: item.seriesId,
+                      seasonNumber: item.seasonNumber,
+                      focusEpisode:
+                          item.seriesId != null && item.seriesId!.isNotEmpty,
+                    ),
+                  ),
+          trailing:
+              onDelete == null
+                  ? null
+                  : MobileEnvInlineIconButton(
+                    tooltip: l10n.coreDelete,
+                    vector: OmniIcons.close,
+                    onTap: () => onDelete!(item),
+                  ),
+        );
+      },
     );
   }
 

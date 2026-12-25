@@ -45,7 +45,8 @@ class FlywayMigrationLayoutTest {
                 "V006__upload_quota_guard_and_index_tuning.sql",
                 "V007__sync_events_retention_indexes.sql",
                 "V008__photo_effective_date_index.sql",
-                "V009__remote_reference_storage_locations.sql"
+                "V009__remote_reference_storage_locations.sql",
+                "V010__audit_security_and_index_hardening.sql"
         );
         Assertions.assertThat(scriptNames)
                 .allMatch(name -> MIGRATION_NAME.matcher(name).matches());

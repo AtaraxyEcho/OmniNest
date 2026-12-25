@@ -444,24 +444,30 @@ public class MusicMetadataExtractor {
     /**
      * 遍历 MP4 atom 树，找到 ilst 并返回其中的子 atom。
      */
+    private static final int MAX_MP4_ATOM_DEPTH = 16;
+
     private Map<String, byte[]> findMp4IlstAtoms(byte[] bytes) {
+        return findMp4IlstAtoms(bytes, 0, bytes.length, 0);
+    }
+
+    private Map<String, byte[]> findMp4IlstAtoms(byte[] bytes, int start, int end, int depth) {
         Map<String, byte[]> result = new HashMap<>();
-        int pos = 0;
-        while (pos + 8 <= bytes.length) {
-            int atomSize = int32BE(bytes, pos);
-            if (atomSize < 8 || pos + atomSize > bytes.length) break;
+        // 限制容器嵌套深度并基于切片偏移遍历，阻断恶意嵌套 moov/meta 触发 StackOverflowError 或 O(N^2) 堆放大 OOM。
+        if (depth >= MAX_MP4_ATOM_DEPTH) {
+            return result;
+        }
+        int pos = start;
+        while (pos + 8 <= end) {
+            long atomSizeLong = Integer.toUnsignedLong(int32BE(bytes, pos));
+            if (atomSizeLong < 8L || atomSizeLong > (long) (end - pos)) break;
+            int atomSize = (int) atomSizeLong;
             String atomType = new String(bytes, pos + 4, 4, StandardCharsets.ISO_8859_1);
             if ("moov".equals(atomType) || "udta".equals(atomType)) {
-                // 递归进入容器 atom
-                Map<String, byte[]> nested = findMp4IlstAtoms(
-                        Arrays.copyOfRange(bytes, pos + 8, pos + atomSize));
-                result.putAll(nested);
+                result.putAll(findMp4IlstAtoms(bytes, pos + 8, pos + atomSize, depth + 1));
             } else if ("meta".equals(atomType)) {
                 // meta atom 前有 4 bytes version/flags
                 if (atomSize > 12) {
-                    Map<String, byte[]> nested = findMp4IlstAtoms(
-                            Arrays.copyOfRange(bytes, pos + 12, pos + atomSize));
-                    result.putAll(nested);
+                    result.putAll(findMp4IlstAtoms(bytes, pos + 12, pos + atomSize, depth + 1));
                 }
             } else if ("ilst".equals(atomType)) {
                 // ilst 内部是一系列子 atom，每个有 8 bytes header + data

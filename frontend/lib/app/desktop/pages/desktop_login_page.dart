@@ -179,9 +179,10 @@ class _DesktopLoginPageState extends ConsumerState<DesktopLoginPage> {
                     SizedBox(
                       width: formPaneWidth,
                       child: Center(
-                        child: Padding(
+                        child: SingleChildScrollView(
                           padding: EdgeInsets.symmetric(
                             horizontal: formPaneWidth * 0.07,
+                            vertical: 24,
                           ),
                           child: animatedCard,
                         ),

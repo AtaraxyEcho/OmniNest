@@ -124,7 +124,10 @@ class MobileTabletRail extends ConsumerWidget {
                     label: items[i].label,
                     selected: selectedIndex == i,
                     activeInk: tokens.landscapeRailActiveInk,
-                    idleInk: opaque ? idleInk : tokens.landscapeRailIdleInk,
+                    idleInk:
+                        (opaque || lightOnDarkBackdrop)
+                            ? idleInk
+                            : tokens.landscapeRailIdleInk,
                     activeFill: env.accent,
                     onTap: () => onSelected(i),
                   ),
@@ -340,8 +343,9 @@ class MobileTabletRail extends ConsumerWidget {
     }
     return ClipRect(
       child: MobileEnvBlur(
-        sigma: slim ? 24 : 26,
-        saturation: slim ? 1.4 : 1.7,
+        // 对齐原型 glass.css:393-431：侧轨保持 14px / 1.22 清透模糊，避免 26px 过糊。
+        sigma: 14,
+        saturation: 1.22,
         child: surface,
       ),
     );
@@ -493,7 +497,7 @@ class _SlimRailButton extends StatelessWidget {
           duration: MotionToken.reduced(context, MotionToken.fast),
           curve: MotionToken.easeOutMobile,
           width: 48,
-          height: 40,
+          height: 44,
           decoration: BoxDecoration(
             color: selected ? activeFill : Colors.transparent,
             borderRadius: BorderRadius.circular(14),
@@ -577,6 +581,7 @@ class _RailAccountButton extends StatelessWidget {
                           ),
                           child: Text(
                             unreadCount > 99 ? '99+' : '$unreadCount',
+                            textScaler: TextScaler.noScaling,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: AppTypography.labelSmall,

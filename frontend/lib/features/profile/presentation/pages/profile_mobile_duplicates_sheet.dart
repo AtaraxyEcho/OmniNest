@@ -271,7 +271,6 @@ class _PmDuplicatesSheetState extends ConsumerState<_PmDuplicatesSheet> {
       );
     }
     return ListView.separated(
-      shrinkWrap: true,
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
       itemCount: _groups.length + (_hasMore ? 1 : 0),
       separatorBuilder: (_, _) => const SizedBox(height: 12),

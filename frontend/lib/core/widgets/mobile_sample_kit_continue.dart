@@ -256,14 +256,13 @@ class SampleBookCard extends StatelessWidget {
         ],
       ),
     );
-    final blurred =
-        solidSurface || LowPerfScope.disablesBlur(context)
-            ? card
-            : ClipRRect(
-              borderRadius: borderRadius,
-              child: MobileEnvBlur(sigma: 12, saturation: 1.75, child: card),
-            );
-    return InkWell(onTap: onTap, borderRadius: borderRadius, child: blurred);
+    // 首页横滑继续阅读卡位于滚动流内，遵循 FLUTTER-GLASS 预算不挂 BackdropFilter，
+    // 依靠 l1CardDecoration 玻璃描边与半透底色维持层次并确保滚动丝滑。
+    return InkWell(
+      onTap: onTap,
+      borderRadius: borderRadius,
+      child: ClipRRect(borderRadius: borderRadius, child: card),
+    );
   }
 }
 

@@ -193,7 +193,7 @@ class _QueueRows extends ConsumerWidget {
             },
             itemBuilder: (context, i) {
               final entry = items[i];
-              return ReorderableDragStartListener(
+              return ReorderableDelayedDragStartListener(
                 key: ValueKey<String>('home-queue-${entry.playableKey}-$i'),
                 index: i,
                 child: _TrackRow(
@@ -202,6 +202,7 @@ class _QueueRows extends ConsumerWidget {
                   current: entry.playableKey == state?.currentItem?.playableKey,
                   playing: state?.isPlaying ?? false,
                   onPlay: (_) => onPlayAt(i),
+                  draggableToQueue: false,
                 ),
               );
             },

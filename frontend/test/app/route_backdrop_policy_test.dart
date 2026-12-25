@@ -79,20 +79,36 @@ void main() {
       }
     });
 
-    test('四空间环境模式均保持 100% 壁纸清晰度且不强加环境模糊', () {
-      for (final mode in AppEnvironmentMode.values) {
-        final presentation = AppEnvironmentPresentation.of(mode);
-        expect(presentation.wallpaperOpacity, 1);
-        expect(presentation.lightWallpaperOpacity, 1);
-        expect(presentation.blurSigma, 0);
-        expect(presentation.blurSigmaFor(light: false), 0);
-        expect(presentation.blurSigmaFor(light: true), 0);
-        expect(presentation.darkPhotoSaturate, isNull);
-        expect(presentation.hasLightPhotoFilter, isFalse);
-      }
+    test('四空间环境模式按原型梯度逐级柔化与降饱和', () {
+      final immersive = AppEnvironmentPresentation.of(
+        AppEnvironmentMode.immersive,
+      );
+      final ambient = AppEnvironmentPresentation.of(AppEnvironmentMode.ambient);
+      final focus = AppEnvironmentPresentation.of(AppEnvironmentMode.focus);
+      final utility = AppEnvironmentPresentation.of(AppEnvironmentMode.utility);
+
+      expect(immersive.wallpaperOpacity, 1);
+      expect(immersive.blurSigma, 0);
+      expect(immersive.darkPhotoSaturate, isNull);
+
+      expect(ambient.wallpaperOpacity, 0.48);
+      expect(ambient.blurSigma, 12);
+      expect(ambient.darkPhotoSaturate, 0.65);
+
+      expect(focus.wallpaperOpacity, 0.28);
+      expect(focus.blurSigma, 28);
+      expect(focus.darkPhotoSaturate, 0.32);
+
+      expect(utility.wallpaperOpacity, 0.14);
+      expect(utility.blurSigma, 34);
+      expect(utility.darkPhotoSaturate, 0.20);
+      expect(
+        utility.lightWallpaperOpacity,
+        lessThan(ambient.lightWallpaperOpacity),
+      );
     });
 
-    test('四空间分支策略全部可见、允许连贯播放且共享同一壁纸身份', () {
+    test('四空间分支策略共享同一壁纸身份且专注/工具档暂停动态素材', () {
       for (final policy in const <AppBackdropPolicy>[
         AppBackdropPolicy.portalMobile,
         AppBackdropPolicy.ambientMedia,
@@ -100,9 +116,25 @@ void main() {
         AppBackdropPolicy.utilitySurface,
       ]) {
         expect(policy.visible, isTrue);
-        expect(policy.motionAllowed, isTrue);
-        expect(policy.playbackMode, AppBackdropPlaybackMode.continuous);
       }
+      expect(
+        AppBackdropPolicy.portalMobile.playbackMode,
+        AppBackdropPlaybackMode.continuous,
+      );
+      expect(
+        AppBackdropPolicy.ambientMedia.playbackMode,
+        AppBackdropPlaybackMode.continuous,
+      );
+      expect(
+        AppBackdropPolicy.focusReading.playbackMode,
+        AppBackdropPlaybackMode.paused,
+      );
+      expect(AppBackdropPolicy.focusReading.motionAllowed, isFalse);
+      expect(
+        AppBackdropPolicy.utilitySurface.playbackMode,
+        AppBackdropPlaybackMode.paused,
+      );
+      expect(AppBackdropPolicy.utilitySurface.motionAllowed, isFalse);
       expect(
         AppBackdropPolicy.portalMobile.environmentMode,
         AppEnvironmentMode.immersive,

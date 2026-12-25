@@ -185,12 +185,16 @@ extension _ComicReaderViewSections on ComicReaderViewState {
   /// - 首页封面单页独占（标记 `isCover: true`）；
   /// - 跨页宽图（width > height * 1.15，含客户端实测尺寸回填）独占整屏（标记 `isWideSpread: true`）；
   /// - 其余页按顺序两两配对。
-  List<_ComicSpreadSlot> _buildSpreadSlots(Size viewport) {
+  List<_ComicSpreadSlot> _buildSpreadSlots(
+    Size viewport, {
+    ComicReadingMode? effectiveMode,
+  }) {
     if (_totalPages <= 0) return const [];
+    final mode = effectiveMode ?? _readingMode;
     final useDual = _displaySettings.resolveDualPage(
       viewportWidth: viewport.width,
       viewportHeight: viewport.height,
-      mode: _modeName(_readingMode),
+      mode: _modeName(mode),
     );
     if (!useDual) {
       return [

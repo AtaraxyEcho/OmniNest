@@ -219,11 +219,19 @@ class _CastCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
     final tone = DesktopCanvasTextTone.of(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final bgColor =
+        !backdropActive
+            ? skin.raise
+            : tone.onDarkBackdrop
+            ? Colors.black.withValues(alpha: 0.28)
+            : Colors.white.withValues(alpha: 0.45);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: tone.hoverFill.withValues(alpha: 0.65),
+        color: bgColor,
         border: Border.all(color: tone.hairline),
         borderRadius: BorderRadius.circular(14),
       ),

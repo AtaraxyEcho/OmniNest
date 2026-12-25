@@ -19,7 +19,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 @Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
-@ConditionalOnExpression("'${omninest.runtime.role:api}' == 'scheduler' || "
-        + "('${omninest.runtime.role:api}' == 'api' && ${omninest.runtime.embedded-scheduler-enabled:false})")
+@ConditionalOnExpression("'${omninest.runtime.role:api}'.trim().toLowerCase() == 'scheduler' || "
+        + "('${omninest.runtime.role:api}'.trim().toLowerCase() == 'api' && ${omninest.runtime.embedded-scheduler-enabled:false})")
 public @interface ConditionalOnSchedulerRuntime {
 }

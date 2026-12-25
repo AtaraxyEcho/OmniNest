@@ -199,7 +199,8 @@ public interface TaskRecordRepository extends JpaRepository<TaskRecord, UUID> {
                set task.status = :cancelledStatus,
                    task.errorMessage = null,
                    task.completedAt = :completedAt,
-                   task.updatedAt = :completedAt
+                   task.updatedAt = :completedAt,
+                   task.version = task.version + 1
              where task.ownerUserId = :ownerUserId
                and task.resourceType = :resourceType
                and task.resourceId in :resourceIds
@@ -214,6 +215,27 @@ public interface TaskRecordRepository extends JpaRepository<TaskRecord, UUID> {
             @Param("excludedTaskType") String excludedTaskType,
             @Param("cancelledStatus") String cancelledStatus,
             @Param("completedAt") Instant completedAt
+    );
+
+    /**
+     * 仅对运行中的任务原子刷新心跳时间，不推进 @Version，避免后台保活线程与主执行线程终态提交发生乐观锁冲突。
+     *
+     * @param taskId 任务 ID
+     * @param runningStatus 运行态编码
+     * @param heartbeatAt 心跳时间
+     * @return 更新行数
+     */
+    @Modifying
+    @Query("""
+            update TaskRecord task
+               set task.heartbeatAt = :heartbeatAt
+             where task.id = :taskId
+               and task.status = :runningStatus
+            """)
+    int touchHeartbeatIfRunning(
+            @Param("taskId") UUID taskId,
+            @Param("runningStatus") String runningStatus,
+            @Param("heartbeatAt") Instant heartbeatAt
     );
 
     /**

@@ -40,7 +40,7 @@ class UserPreferencesFlywayMigrationTest {
         assertAuditFieldsGenerated(preferenceId);
         assertCreatedAtIsRequired();
         Assertions.assertThat(current.info().pending()).isEmpty();
-        Assertions.assertThat(current.info().current().getVersion().getVersion()).isEqualTo("008");
+        Assertions.assertThat(current.info().current().getVersion().getVersion()).isEqualTo("010");
     }
 
     private Flyway flyway() {

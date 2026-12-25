@@ -27,8 +27,9 @@ class _FocusHero extends StatelessWidget {
         )!;
 
     return Container(
-      // 样例 min-height 340；内容实际高 = 封面 280 + 上下 34 = 348。
-      height: 348,
+      // 样例 min-height 340；内容实际高 = 封面 280 + 上下 34 = 348，
+      // 使用 minHeight 替代写死 height，避免窄屏折行按钮纵向溢出。
+      constraints: const BoxConstraints(minHeight: 348),
       margin: const EdgeInsets.only(bottom: 40),
       // 样例 `.focus` 是 `border-radius:26 + overflow:hidden + border + shadow`。
       // 边框必须走 foregroundDecoration：写在 decoration 里会被紧随其后的
@@ -44,25 +45,27 @@ class _FocusHero extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
-        fit: StackFit.expand,
+        fit: StackFit.passthrough,
         children: [
           if (cover != null)
-            RepaintBoundary(
-              child: ImageFiltered(
-                // 单 Pass blur(20) + 256px 缩略图输入：模糊后像素观感一致，GPU 填充开销降低 16 倍。
-                imageFilter: desktopGlassFilter(blur: 20),
-                child: Transform.scale(
-                  // BoxFit.cover 已经铺满舞台，只保留极小安全边避免模糊采样露边。
-                  scale: 1.04,
-                  child: DesktopCover(
-                    url: cover,
-                    kind: DesktopCoverKind.music,
-                    cacheKey:
-                        'desktop-music-focus-background-${track?.id ?? 'empty'}',
-                    cacheWidth: 256,
-                    cacheHeight: 256,
-                    fallback: const SizedBox.shrink(),
-                    fit: BoxFit.cover,
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: ImageFiltered(
+                  // 单 Pass blur(20) + 256px 缩略图输入：模糊后像素观感一致，GPU 填充开销降低 16 倍。
+                  imageFilter: desktopGlassFilter(blur: 20),
+                  child: Transform.scale(
+                    // BoxFit.cover 已经铺满舞台，只保留极小安全边避免模糊采样露边。
+                    scale: 1.04,
+                    child: DesktopCover(
+                      url: cover,
+                      kind: DesktopCoverKind.music,
+                      cacheKey:
+                          'desktop-music-focus-background-${track?.id ?? 'empty'}',
+                      cacheWidth: 256,
+                      cacheHeight: 256,
+                      fallback: const SizedBox.shrink(),
+                      fit: BoxFit.cover,
+                    ),
                   ),
                 ),
               ),

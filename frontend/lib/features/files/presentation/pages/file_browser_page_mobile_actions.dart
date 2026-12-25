@@ -143,6 +143,7 @@ class _FilesToolSquareButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final backdropVisual = BackdropVisualScope.of(context);
     return Tooltip(
       message: tooltip,
@@ -153,10 +154,16 @@ class _FilesToolSquareButton extends StatelessWidget {
           height: 40,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: backdropVisual.toolControlFill(env),
+            color: backdropVisual.toolControlFill(
+              env,
+              solidSurface: solidSurface,
+            ),
             borderRadius: BorderRadius.circular(13),
             border: Border.all(
-              color: backdropVisual.active ? env.line10 : env.line09,
+              color:
+                  solidSurface
+                      ? env.line09
+                      : (backdropVisual.active ? env.line10 : env.line09),
             ),
           ),
           child: child,

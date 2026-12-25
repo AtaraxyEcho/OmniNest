@@ -102,7 +102,9 @@ public class SubtitleManagementService {
     @Transactional(readOnly = true)
     public List<SubtitleTrackDto> list(UUID ownerUserId, UUID videoItemId) {
         MediaVideoItem item = mediaContentAccessService.requireReadableVideo(ownerUserId, videoItemId);
-        MediaPlaybackTokenService.IssuedMediaToken token = mediaPlaybackTokenService.issue(ownerUserId, videoItemId);
+        // 字幕列表仅需浏览权，只能签发专用 SUBTITLE 令牌，防止浏览成员拿去访问 /stream 原片流。
+        MediaPlaybackTokenService.IssuedMediaToken token =
+                mediaPlaybackTokenService.issueSubtitle(ownerUserId, videoItemId);
         return subtitleTrackRepository
                 .findByOwnerUserIdAndVideoItemIdOrderBySortOrderAsc(item.getOwnerUserId(), videoItemId)
                 .stream()

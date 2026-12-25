@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -51,7 +52,8 @@ public class RabbitTaskDispatchPublisher {
                 dispatch.exchangeName(),
                 dispatch.routingKey(),
                 payload,
-                dispatch.id().toString()
+                dispatch.id().toString(),
+                dispatch.taskId()
         );
     }
 
@@ -85,7 +87,8 @@ public class RabbitTaskDispatchPublisher {
                 QueueNames.DEAD_LETTER_EXCHANGE,
                 QueueNames.DEAD_LETTER_ROUTING_KEY,
                 deadLetter,
-                dispatch.id() + ":dlq"
+                dispatch.id() + ":dlq",
+                dispatch.taskId()
         );
     }
 
@@ -93,11 +96,19 @@ public class RabbitTaskDispatchPublisher {
             String exchange,
             String routingKey,
             Object payload,
-            String correlationId
+            String correlationId,
+            UUID taskId
     ) {
         CorrelationData correlationData = new CorrelationData(correlationId);
         try {
-            rabbitTemplate.convertAndSend(exchange, routingKey, payload, correlationData);
+            if (taskId != null) {
+                rabbitTemplate.convertAndSend(exchange, routingKey, payload, message -> {
+                    message.getMessageProperties().setHeader("taskId", taskId.toString());
+                    return message;
+                }, correlationData);
+            } else {
+                rabbitTemplate.convertAndSend(exchange, routingKey, payload, correlationData);
+            }
         } catch (RuntimeException exception) {
             throw failure("BROKER_UNAVAILABLE", true, exception);
         }

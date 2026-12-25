@@ -214,7 +214,12 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
     return Form(
       key: _formKey,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          12,
+          20,
+          28 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           // 对齐原型 Settings.tsx:100-141 & profile.css:3-41：
           // r28 玻璃卡 + 顶部强调色径向光晕 + 104px 头像 + 32px Serif 姓名 + 邮箱 + 角色/在线双胶囊。
@@ -480,50 +485,65 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
                 const SizedBox(height: 14),
                 Divider(height: 1, color: env.line07),
                 const SizedBox(height: 12),
-                // 对齐原型 profile.css `.pf-save`：卡片内底栏集成脏状态圆点 + 横排 Reset / Save。
-                Row(
+                // 对齐原型 profile.css `.pf-save`：卡片内底栏集成脏状态圆点 + Reset / Save，
+                // 360dp + 1.6x 字号下自动换行避免横向溢出。
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: _isDirty ? env.statusWarning : env.accent,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        _isDirty
-                            ? (isZh ? '有未保存更改' : 'Unsaved changes')
-                            : (isZh ? '已保存全部更改' : 'All changes saved'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppTypography.labelMicro,
-                          color: env.inkMuted,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: _isDirty ? env.statusWarning : env.accent,
+                            shape: BoxShape.circle,
+                          ),
                         ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: _saving || !_isDirty ? null : _reset,
-                      child: Text(l10n.profileResetChanges),
-                    ),
-                    const SizedBox(width: 6),
-                    FilledButton(
-                      onPressed:
-                          _saving || !_isDirty
-                              ? null
-                              : () => unawaited(_save()),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: env.accent,
-                        foregroundColor: env.onAccent,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 10,
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                            _isDirty
+                                ? (isZh ? '有未保存更改' : 'Unsaved changes')
+                                : (isZh ? '已保存全部更改' : 'All changes saved'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: AppTypography.labelMicro,
+                              color: env.inkMuted,
+                            ),
+                          ),
                         ),
-                      ),
-                      child: Text(l10n.profileSaveChanges),
+                      ],
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton(
+                          onPressed: _saving || !_isDirty ? null : _reset,
+                          child: Text(l10n.profileResetChanges),
+                        ),
+                        const SizedBox(width: 6),
+                        FilledButton(
+                          onPressed:
+                              _saving || !_isDirty
+                                  ? null
+                                  : () => unawaited(_save()),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: env.accent,
+                            foregroundColor: env.onAccent,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                          ),
+                          child: Text(l10n.profileSaveChanges),
+                        ),
+                      ],
                     ),
                   ],
                 ),

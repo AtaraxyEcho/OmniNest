@@ -385,6 +385,62 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
             onSearch: controller.setSearchQuery,
             grid: grid,
             canUpload: canUpload,
+            onOpenRailDrawer:
+                showTree
+                    ? null
+                    : () => unawaited(
+                      showDesktopDrawer<void>(
+                        context,
+                        width: 300,
+                        builder:
+                            (drawerContext) => Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: _FilesRail(
+                                state: state,
+                                section: section,
+                                stats: state?.storageStats ?? stats,
+                                onSection: (value) {
+                                  closeDesktopModal(drawerContext);
+                                  _goSection(controller, value);
+                                },
+                                onSharedRoot: () {
+                                  closeDesktopModal(drawerContext);
+                                  unawaited(controller.goToSharedSpaceRoot());
+                                },
+                                onSharedRecent: () {
+                                  closeDesktopModal(drawerContext);
+                                  unawaited(controller.showSharedRecent());
+                                },
+                                onSharedUploadedByMe: () {
+                                  closeDesktopModal(drawerContext);
+                                  unawaited(
+                                    controller.showSharedUploadedByMe(),
+                                  );
+                                },
+                                onNewFolder: () {
+                                  closeDesktopModal(drawerContext);
+                                  _beginNewFolder(controller, state);
+                                },
+                                onSpaceChanged: (spaceType) {
+                                  closeDesktopModal(drawerContext);
+                                  _switchSpace(controller, spaceType);
+                                },
+                                onOpenFolder: (folder, path) {
+                                  closeDesktopModal(drawerContext);
+                                  _openFolder(
+                                    controller,
+                                    folder,
+                                    shared: spaceType == 'SHARED',
+                                    breadcrumbs: path,
+                                  );
+                                },
+                                onMoveFiles:
+                                    (ids, target) =>
+                                        controller.moveFilesTo(ids, target),
+                              ),
+                            ),
+                      ),
+                    ),
             onNewFolder: () => _beginNewFolder(controller, state),
             onUpload: () => _pickAndUpload(controller, state),
             onEmptyRecycle:
@@ -444,51 +500,36 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
           if (section == FileManagerSection.externalStorage) ...[
             const SizedBox(height: 12),
             Expanded(
-              child: SingleChildScrollView(
-                child: _ExternalSection(state: state, controller: controller),
-              ),
+              child: _ExternalSection(state: state, controller: controller),
             ),
           ] else if (section == FileManagerSection.myShares ||
               section == FileManagerSection.shareManagement) ...[
             const SizedBox(height: 12),
             Expanded(
-              child: SingleChildScrollView(
-                child: _SharesSection(
-                  state: state,
-                  controller: controller,
-                  onCopy: (link) => _copyShareLink(controller, link),
-                ),
+              child: _SharesSection(
+                state: state,
+                controller: controller,
+                onCopy: (link) => _copyShareLink(controller, link),
               ),
             ),
           ] else if (section == FileManagerSection.sharedWithMe) ...[
             const SizedBox(height: 12),
             Expanded(
-              child: SingleChildScrollView(
-                child: _WithMeSection(
-                  state: state,
-                  controller: controller,
-                  onDownload:
-                      (node) => unawaited(_openDownload(controller, node)),
-                ),
+              child: _WithMeSection(
+                state: state,
+                controller: controller,
+                onDownload:
+                    (node) => unawaited(_openDownload(controller, node)),
               ),
             ),
           ] else if (section == FileManagerSection.uploadQueue) ...[
             const SizedBox(height: 12),
             Expanded(
-              child: SingleChildScrollView(
-                child: _UploadQueueSection(
-                  state: state,
-                  controller: controller,
-                ),
-              ),
+              child: _UploadQueueSection(state: state, controller: controller),
             ),
           ] else if (section == FileManagerSection.importTasks) ...[
             const SizedBox(height: 12),
-            Expanded(
-              child: SingleChildScrollView(
-                child: _ImportTasksSection(state: state),
-              ),
-            ),
+            Expanded(child: _ImportTasksSection(state: state)),
           ] else if (section == FileManagerSection.storageStats) ...[
             const SizedBox(height: 12),
             Expanded(
@@ -745,36 +786,17 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                 ),
               ],
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final availH = constraints.maxHeight;
-                    final rawCardHeight =
-                        availH <= 500
-                            ? availH
-                            : (availH * 0.88).clamp(500.0, 760.0);
-                    final cardHeight =
-                        availH.isFinite && availH > 0
-                            ? math.min(availH, rawCardHeight)
-                            : 640.0;
-                    return Align(
-                      alignment: Alignment.topCenter,
-                      child: SizedBox(
-                        height: cardHeight,
-                        child: DesktopSurfaceContext(
-                          onCardSurface: true,
-                          child:
-                              backdropActive
-                                  ? DesktopGlassSurface(
-                                    borderRadius: cardRadius,
-                                    blur: 28,
-                                    saturation: 1.25,
-                                    child: mainCardBody,
-                                  )
-                                  : mainCardBody,
-                        ),
-                      ),
-                    );
-                  },
+                child: DesktopSurfaceContext(
+                  onCardSurface: true,
+                  child:
+                      backdropActive && !solidSurface
+                          ? DesktopGlassSurface(
+                            borderRadius: cardRadius,
+                            blur: 28,
+                            saturation: 1.25,
+                            child: mainCardBody,
+                          )
+                          : mainCardBody,
                 ),
               ),
             ],

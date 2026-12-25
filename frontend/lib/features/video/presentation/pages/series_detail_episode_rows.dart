@@ -166,10 +166,12 @@ class _SeriesEpisodeRow extends ConsumerWidget {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              // 原型缩略图用剧集封面（`film.src`），不是分集剧照。
+                              // 原型缩略图用剧集封面（`film.src`），不是分集剧照；限解码尺寸防 4K 全图解码。
                               MoviePosterImage(
                                 imageUrl: posterUrl,
                                 cacheKey: 'movie-series-episode:$seriesId',
+                                cacheWidth: 320,
+                                cacheHeight: 200,
                                 fallback: ColoredBox(
                                   color: env.surfaceRaised,
                                   child: Center(

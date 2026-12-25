@@ -3,9 +3,12 @@ import 'package:flutter/services.dart'
     show LengthLimitingTextInputFormatter, TextInputFormatter;
 
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
-import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 
 /// 输入框表面：面板里用 `raise`，页面（首启向导）里用页面底色。
 enum DesktopFieldTone { panel, page }
@@ -175,14 +178,54 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
     final radius = BorderRadius.circular(
       page ? DesktopMetrics.radiusIconButton : DesktopMetrics.radiusButton,
     );
-    final fill = page ? skin.bg : skin.raise;
-    final fillFocused = page ? skin.bg2 : skin.raise2;
+    final onCard = DesktopSurfaceContext.isOnCardSurface(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final solid = LowPerfScope.isSolidSurface(context);
+    final bareWallpaper = !onCard && backdropActive;
+    final solidOverBd = bareWallpaper && solid;
+    final tone =
+        bareWallpaper && !solid ? DesktopCanvasTextTone.of(context) : null;
+    final fill =
+        solidOverBd
+            ? skin.panelSolid
+            : tone != null
+            ? (tone.onDarkBackdrop
+                ? DesktopPalette.wallpaperControlGlassBottom
+                : DesktopPalette.brightWallpaperControlGlass)
+            : (page ? skin.bg : skin.raise);
+    final fillFocused =
+        solidOverBd
+            ? skin.panelSolid
+            : tone != null
+            ? (tone.onDarkBackdrop
+                ? DesktopPalette.wallpaperControlGlassHover
+                : DesktopPalette.brightWallpaperControlHover)
+            : (page ? skin.bg2 : skin.raise2);
+    final textColor =
+        tone != null
+            ? (tone.onDarkBackdrop
+                ? DesktopPalette.wallpaperControlInk
+                : DesktopPalette.canvasDarkText)
+            : skin.text;
+    final hintColor =
+        tone != null
+            ? (tone.onDarkBackdrop
+                ? DesktopPalette.wallpaperControlInkMuted
+                : DesktopPalette.canvasDarkText3)
+            : skin.text3;
+    final accentColor = tone != null ? tone.accent : skin.accent;
     final bad = widget.error != null;
-    final lineColor = bad ? skin.bad : skin.line2;
+    final idleLine =
+        tone != null
+            ? (tone.onDarkBackdrop
+                ? DesktopPalette.wallpaperControlBorder
+                : DesktopPalette.brightWallpaperControlBorder)
+            : skin.line2;
+    final lineColor = bad ? skin.bad : idleLine;
     final borderColor =
         !widget.enabled
-            ? skin.line
-            : (focused && !bad ? skin.accent : lineColor);
+            ? (tone != null ? tone.hairline : skin.line)
+            : (focused && !bad ? accentColor : lineColor);
     final motionDuration = MotionToken.reduced(
       context,
       const Duration(milliseconds: 200),
@@ -243,8 +286,8 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
                     enableSuggestions: !widget.obscure,
                     onChanged: widget.onChanged,
                     onSubmitted: widget.onSubmitted,
-                    style: DesktopType.field(skin.text),
-                    cursorColor: skin.accent,
+                    style: DesktopType.field(textColor),
+                    cursorColor: accentColor,
                     maxLines: null,
                     minLines: null,
                     expands: true,
@@ -271,7 +314,7 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
                       filled: false,
                       fillColor: Colors.transparent,
                       hintText: widget.hint,
-                      hintStyle: DesktopType.field(skin.text3),
+                      hintStyle: DesktopType.field(hintColor),
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 10,
@@ -293,7 +336,7 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
                           child: Icon(
                             widget.prefixIcon,
                             size: 15,
-                            color: skin.text3,
+                            color: hintColor,
                           ),
                         )
                       else
@@ -313,15 +356,15 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
                           enableSuggestions: !widget.obscure,
                           onChanged: widget.onChanged,
                           onSubmitted: widget.onSubmitted,
-                          style: DesktopType.field(skin.text).copyWith(
+                          style: DesktopType.field(textColor).copyWith(
                             leadingDistribution: TextLeadingDistribution.even,
                           ),
                           strutStyle: StrutStyle.fromTextStyle(
-                            DesktopType.field(skin.text),
+                            DesktopType.field(textColor),
                             forceStrutHeight: true,
                             leadingDistribution: TextLeadingDistribution.even,
                           ),
-                          cursorColor: skin.accent,
+                          cursorColor: accentColor,
                           maxLines: 1,
                           minLines: 1,
                           textAlignVertical: TextAlignVertical.center,
@@ -352,7 +395,7 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
                             filled: false,
                             fillColor: Colors.transparent,
                             hintText: widget.hint,
-                            hintStyle: DesktopType.field(skin.text3).copyWith(
+                            hintStyle: DesktopType.field(hintColor).copyWith(
                               leadingDistribution: TextLeadingDistribution.even,
                             ),
                             contentPadding: EdgeInsets.zero,

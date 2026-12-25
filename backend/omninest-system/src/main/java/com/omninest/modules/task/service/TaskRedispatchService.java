@@ -187,6 +187,12 @@ public class TaskRedispatchService {
                     "sourceId", requiredUuid(payload, "sourceId").toString(),
                     "scanRunId", requiredUuid(payload, "scanRunId").toString()
             );
+            case QueueNames.EXTERNAL_MEDIA_PROMOTE_ROUTING_KEY -> Map.of(
+                    "taskId", taskId.toString(),
+                    "videoItemId", requiredUuid(payload, "videoItemId").toString(),
+                    "requesterUserId", requiredUuid(payload, "requesterUserId").toString(),
+                    "mode", requiredText(payload, "mode")
+            );
             case QueueNames.COMIC_PARSE_ROUTING_KEY -> comicParsePayload(taskId, payload);
             case QueueNames.PHOTO_BATCH_ROUTING_KEY -> Map.of(
                     "taskId", taskId.toString(),

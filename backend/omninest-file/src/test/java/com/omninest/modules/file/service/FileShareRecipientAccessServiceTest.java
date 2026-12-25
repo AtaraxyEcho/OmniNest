@@ -91,6 +91,30 @@ class FileShareRecipientAccessServiceTest {
         assertThat(service.canAccessRecipientNode(RECIPIENT_ID, file)).isFalse();
     }
 
+    @Test
+    @DisplayName("禁止下载或已达次数上限的定向目录分享必须拒绝直接下载")
+    void viewOnlyOrExhaustedFolderShareCannotDownload() {
+        FileNode file = file(UUID.randomUUID(), OWNER_ID, "/project/report.pdf");
+        ShareLink viewOnly = activeFolderShare();
+        viewOnly.setAllowDownloads(false);
+        ShareLink exhausted = activeFolderShare();
+        exhausted.setAllowDownloads(true);
+        exhausted.setMaxAccessCount(1);
+        exhausted.setAccessCount(1);
+        ShareLink passwordProtected = activeFolderShare();
+        passwordProtected.setAllowDownloads(true);
+        passwordProtected.setPasswordHash("hashed");
+        when(recipientRepository.findDownloadableFileSharePairs(any(), any())).thenReturn(List.of());
+        when(recipientRepository.findDownloadableFolderShareRoots(RECIPIENT_ID, SpaceType.PERSONAL))
+                .thenReturn(List.<Object[]>of(
+                        new Object[]{viewOnly, "/project"},
+                        new Object[]{exhausted, "/project"},
+                        new Object[]{passwordProtected, "/project"}
+                ));
+
+        assertThat(service.canDownloadRecipientNode(RECIPIENT_ID, file)).isFalse();
+    }
+
     private ShareLink activeFolderShare() {
         ShareLink link = new ShareLink();
         link.setId(UUID.randomUUID());

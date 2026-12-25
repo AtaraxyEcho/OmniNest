@@ -259,8 +259,8 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
     _longPressSpeedActive = false;
     unawaited(_player.setRate(_speedBeforeLongPress));
     _feedbackTimer?.cancel();
-    if (mounted && _feedback != null) {
-      _updateState(() => _feedback = null);
+    if (mounted && _feedbackNotifier.value != null) {
+      _feedbackNotifier.value = null;
     }
   }
 
@@ -316,11 +316,11 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
         ),
       ),
     );
-    // 竖屏将锁屏钮放在底部进度条上方左侧，避免与居中播放控制栏的「上一集」按钮重叠。
+    // 竖屏将锁屏钮放在底部 120dp 控制条之上，避免与进度条/底栏按钮重叠。
     if (isPortrait) {
       return Positioned(
         left: 16,
-        bottom: 112 + MediaQuery.paddingOf(context).bottom,
+        bottom: 148 + MediaQuery.paddingOf(context).bottom,
         child: lockButton,
       );
     }

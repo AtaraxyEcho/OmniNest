@@ -190,8 +190,19 @@ class _FileBrowserPageState extends ConsumerState<FileBrowserPage> {
       // 回到首页即回到导航根：清空分区历史栈，首页态的返回直接离站，
       // 否则历史栈残留会让返回做一次不可见的分区回退（返回键失灵观感）。
       _sectionHistory.clear();
-      ref.read(fileBrowserControllerProvider.notifier).setMobileSubpage(false);
+      final controller = ref.read(fileBrowserControllerProvider.notifier);
+      controller.setMobileSubpage(false);
       _deepLinkedSubpage = false;
+      // 存储统计、外部存储等仅在子页展示的分区退出时必须切回首页内联根分区，
+      // 否则首页内联列表落空且工具栏隐藏新建/上传按钮。
+      if (current != null && !_isMobileHomeInlineSection(current.section)) {
+        final fallback =
+            current.spaceType == 'SHARED'
+                ? FileManagerSection.sharedSpace
+                : FileManagerSection.allFiles;
+        _lastSection = fallback;
+        unawaited(controller.loadSection(fallback));
+      }
       return;
     }
     if (_sectionHistory.isNotEmpty) {
@@ -201,6 +212,21 @@ class _FileBrowserPageState extends ConsumerState<FileBrowserPage> {
     } else {
       context.go('/portal');
     }
+  }
+
+  /// 首页支持直接内联渲染的分区集合；其余仅子页分区退出时需回落到当前空间根。
+  bool _isMobileHomeInlineSection(FileManagerSection section) {
+    return switch (section) {
+      FileManagerSection.allFiles ||
+      FileManagerSection.sharedSpace ||
+      FileManagerSection.recent ||
+      FileManagerSection.favorites ||
+      FileManagerSection.myShares ||
+      FileManagerSection.shareManagement ||
+      FileManagerSection.sharedWithMe ||
+      FileManagerSection.recycleBin => true,
+      _ => false,
+    };
   }
 
   /// 从首页打开分区：进入列表态。

@@ -135,6 +135,7 @@ public class SharedSpaceController {
     @GetMapping("/usage")
     @PreAuthorize("hasAuthority('" + Permissions.FILE_READ + "')")
     public ApiResponse<SharedSpaceUsageDto> getUsage() {
+        sharedSpaceService.validateBrowsePermission(currentUserContext.requireCurrentUserId());
         return ApiResponse.success(quotaService.getUsageDto());
     }
 

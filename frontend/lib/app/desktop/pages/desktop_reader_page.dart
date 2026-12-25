@@ -228,48 +228,93 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
         scrollStorageKey: const PageStorageKey<String>('desktop-reader-scroll'),
         topPadding: DesktopMetrics.pageTopPaddingCompact,
         slivers: [
-          DesktopStickySliver(
-            child: DesktopPageHead(
-              eyebrow:
-                  l10n
-                      .desktopReaderHeadline(
-                        dashboard.overview.totalItems,
-                        inProgress,
-                      )
-                      .toUpperCase(),
-              title: l10n.desktopNavReader,
-              subtitle: l10n.desktopReaderSubtitle,
-              sticky: true,
-              actions: [
-                ReaderLibraryImportAction(
-                  style: ImportButtonStyle.outlinedButton,
-                  label: l10n.filesImport,
-                  onPressedOverride: () => unawaited(_openImportDialog()),
-                  buttonBuilder:
-                      (context, {required onPressed, required busy}) =>
-                          DesktopButton(
-                            label: l10n.filesImport,
-                            icon: DesktopIcons.upload,
-                            variant: DesktopButtonVariant.soft,
-                            onPressed: onPressed,
-                            busy: busy,
-                          ),
-                ),
-                DesktopSeg<_ReaderView>(
-                  options: _ReaderView.values,
-                  value: _view,
-                  labelOf:
-                      (value) => switch (value) {
-                        _ReaderView.overview => l10n.desktopReaderOverview,
-                        _ReaderView.bookshelf => l10n.readerNavBookshelf,
-                        _ReaderView.library => l10n.desktopReaderLibraryView,
-                      },
-                  small: true,
-                  onChanged: (value) => setState(() => _view = value),
-                ),
-              ],
+          // 对齐原型 Reader.tsx:108：书库/书架已有吸顶筛选栏时页头随页面滚走，
+          // 避免双 DesktopStickySliver 叠放占用 220px 并跑两道全宽 BackdropFilter。
+          if (_view == _ReaderView.library || _view == _ReaderView.bookshelf)
+            SliverToBoxAdapter(
+              child: DesktopPageHead(
+                eyebrow:
+                    l10n
+                        .desktopReaderHeadline(
+                          dashboard.overview.totalItems,
+                          inProgress,
+                        )
+                        .toUpperCase(),
+                title: l10n.desktopNavReader,
+                subtitle: l10n.desktopReaderSubtitle,
+                actions: [
+                  ReaderLibraryImportAction(
+                    style: ImportButtonStyle.outlinedButton,
+                    label: l10n.filesImport,
+                    onPressedOverride: () => unawaited(_openImportDialog()),
+                    buttonBuilder:
+                        (context, {required onPressed, required busy}) =>
+                            DesktopButton(
+                              label: l10n.filesImport,
+                              icon: DesktopIcons.upload,
+                              variant: DesktopButtonVariant.soft,
+                              onPressed: onPressed,
+                              busy: busy,
+                            ),
+                  ),
+                  DesktopSeg<_ReaderView>(
+                    options: _ReaderView.values,
+                    value: _view,
+                    labelOf:
+                        (value) => switch (value) {
+                          _ReaderView.overview => l10n.desktopReaderOverview,
+                          _ReaderView.bookshelf => l10n.readerNavBookshelf,
+                          _ReaderView.library => l10n.desktopReaderLibraryView,
+                        },
+                    small: true,
+                    onChanged: (value) => setState(() => _view = value),
+                  ),
+                ],
+              ),
+            )
+          else
+            DesktopStickySliver(
+              child: DesktopPageHead(
+                eyebrow:
+                    l10n
+                        .desktopReaderHeadline(
+                          dashboard.overview.totalItems,
+                          inProgress,
+                        )
+                        .toUpperCase(),
+                title: l10n.desktopNavReader,
+                subtitle: l10n.desktopReaderSubtitle,
+                sticky: true,
+                actions: [
+                  ReaderLibraryImportAction(
+                    style: ImportButtonStyle.outlinedButton,
+                    label: l10n.filesImport,
+                    onPressedOverride: () => unawaited(_openImportDialog()),
+                    buttonBuilder:
+                        (context, {required onPressed, required busy}) =>
+                            DesktopButton(
+                              label: l10n.filesImport,
+                              icon: DesktopIcons.upload,
+                              variant: DesktopButtonVariant.soft,
+                              onPressed: onPressed,
+                              busy: busy,
+                            ),
+                  ),
+                  DesktopSeg<_ReaderView>(
+                    options: _ReaderView.values,
+                    value: _view,
+                    labelOf:
+                        (value) => switch (value) {
+                          _ReaderView.overview => l10n.desktopReaderOverview,
+                          _ReaderView.bookshelf => l10n.readerNavBookshelf,
+                          _ReaderView.library => l10n.desktopReaderLibraryView,
+                        },
+                    small: true,
+                    onChanged: (value) => setState(() => _view = value),
+                  ),
+                ],
+              ),
             ),
-          ),
           if (_view == _ReaderView.library ||
               _view == _ReaderView.bookshelf) ...[
             DesktopStickySliver(
@@ -345,7 +390,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                       if (current == null) {
                         return insights;
                       }
-                      if (constraints.maxWidth < 900) {
+                      if (constraints.maxWidth < 1020) {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -368,7 +413,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                         0.0,
                         constraints.maxWidth - 24 - insightWidth,
                       );
-                      final insightColumns = insightWidth - 58 >= 860 ? 4 : 2;
+                      // 并排分栏时统计卡固定 2×2 宫格（对齐原型 .i-cards，4K 不拆成 4×1）。
                       final alignedInsights = _InsightRow(
                         books: books.length,
                         comics: comics.length,
@@ -379,7 +424,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                                     .toStringAsFixed(1),
                         streakDays: readingStats?.currentStreak,
                         dailyReading: dashboard.overview.dailyReading,
-                        columns: insightColumns,
+                        columns: 2,
                       );
                       return IntrinsicHeight(
                         child: Row(
@@ -658,13 +703,12 @@ class _ShelfSection extends StatelessWidget {
       onAction: showAction ? onSeeAll : null,
       child:
           items.isEmpty
-              ? Padding(
-                padding: const EdgeInsets.symmetric(vertical: 18),
-                child: Text(
-                  emptyMessage ??
-                      AppLocalizations.of(context).desktopReaderEmpty,
-                  style: DesktopType.caption(DesktopSkin.of(context).text3),
-                ),
+              ? DesktopEmpty(
+                small: true,
+                icon: DesktopIcons.book,
+                message:
+                    emptyMessage ??
+                    AppLocalizations.of(context).desktopReaderEmpty,
               )
               : _Shelf(
                 items: items,
@@ -718,6 +762,7 @@ class _Shelf extends StatelessWidget {
           return DesktopHorizontalDragScope(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

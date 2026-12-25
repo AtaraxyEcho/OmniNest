@@ -170,36 +170,24 @@ class _DesktopAdminNavItem extends StatelessWidget {
     final skin = DesktopSkin.of(context);
     final tone = DesktopCanvasTextTone.of(context);
     final solid = LowPerfScope.isSolidSurface(context);
-    final backdropActive =
-        !solid && DesktopShellScope.isBackdropActive(context);
-    final overDarkBd =
-        backdropActive &&
-        DesktopShellScope.isLightOnDarkBackdrop(
-          context,
-          isDarkTheme: skin.isDark,
-        );
-    final overBrightBd =
-        backdropActive &&
-        !DesktopShellScope.resolvedBackdropInkIsLight(
-          context,
-          isDarkTheme: skin.isDark,
-        );
+    final rawBackdropActive = DesktopShellScope.isBackdropActive(context);
+    final solidOverBd = solid && rawBackdropActive;
+    final glassOverBd = !solid && rawBackdropActive;
+    final overDarkBd = glassOverBd && tone.onDarkBackdrop;
+    final overBrightBd = glassOverBd && !tone.onDarkBackdrop;
     final navIconColor =
-        overDarkBd
-            ? (selected
-                ? skin.brightAccent
-                : DesktopPalette.wallpaperControlInkMuted)
-            : overBrightBd
+        solidOverBd
+            ? (selected ? skin.accent : skin.text2)
+            : glassOverBd
             ? (selected ? tone.accent : tone.text2)
             : (selected ? skin.accent : skin.text2);
     final navTextColor =
-        overDarkBd
-            ? (selected
-                ? DesktopPalette.wallpaperControlInk
-                : DesktopPalette.wallpaperControlInkMuted)
-            : overBrightBd
+        solidOverBd
+            ? (selected ? skin.text : skin.text2)
+            : glassOverBd
             ? (selected ? tone.text : tone.text2)
             : (selected ? skin.text : skin.text2);
+    final shadows = glassOverBd ? tone.textShadows : null;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: DesktopFocusOutline(
@@ -215,9 +203,16 @@ class _DesktopAdminNavItem extends StatelessWidget {
                   height: 38,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
-                    // 对齐 `.set-nav` + `legible.css:167-193`：浅色暗壁纸下切镜面水晶玻璃与白墨。
+                    // 对齐 `.set-nav` + `legible.css:167-193`：浅色暗壁纸下切镜面水晶玻璃，
+                    // Solid 实底开壁纸时补不透明面板底，避免深色字直接裸露在暗壁纸上。
                     color:
-                        overDarkBd
+                        solidOverBd
+                            ? (selected
+                                ? skin.panelSolid
+                                : hovered
+                                ? skin.panelSolid.withValues(alpha: 0.92)
+                                : skin.panelSolid.withValues(alpha: 0.78))
+                            : overDarkBd
                             ? (selected
                                 ? DesktopPalette.wallpaperControlGlassTop
                                 : hovered
@@ -239,7 +234,9 @@ class _DesktopAdminNavItem extends StatelessWidget {
                     ),
                     border: Border.all(
                       color:
-                          overDarkBd && selected
+                          solidOverBd
+                              ? (selected ? skin.line2 : skin.line)
+                              : overDarkBd && selected
                               ? DesktopPalette.wallpaperControlBorder
                               : overBrightBd && selected
                               ? DesktopPalette.brightWallpaperControlBorder
@@ -258,7 +255,9 @@ class _DesktopAdminNavItem extends StatelessWidget {
                             label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: DesktopType.bodyStrong(navTextColor),
+                            style: DesktopType.bodyStrong(
+                              navTextColor,
+                            ).copyWith(shadows: shadows),
                           ),
                         )
                       else
@@ -267,7 +266,9 @@ class _DesktopAdminNavItem extends StatelessWidget {
                             label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: DesktopType.bodyStrong(navTextColor),
+                            style: DesktopType.bodyStrong(
+                              navTextColor,
+                            ).copyWith(shadows: shadows),
                           ),
                         ),
                       if (badgeCount > 0) ...[

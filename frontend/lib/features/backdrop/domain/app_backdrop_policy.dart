@@ -80,25 +80,37 @@ class AppEnvironmentPresentation {
         lightWallpaperOpacity: 1,
         blurSigma: 0,
       );
-  // 全站生效下四空间统一保持壁纸 100% 清晰可见，不再叠加硬编码降不透明度、
-  // 降饱和或强模糊；暗化与模糊由用户滑杆直接控制，可读性交由局部半透明卡片承担。
+  // 严格对齐原型 `index.css:29-38` 与 `FLUTTER-GLASS.md`：四空间共享同一壁纸身份，
+  // 随任务注意力档位逐级柔化/降饱和，避免高密度浏览与文件工具页被背景图干扰。
   static const AppEnvironmentPresentation _ambient = AppEnvironmentPresentation(
-    wallpaperOpacity: 1,
-    lightWallpaperOpacity: 1,
-    blurSigma: 0,
+    wallpaperOpacity: 0.48,
+    lightWallpaperOpacity: 0.34,
+    blurSigma: 12,
+    darkPhotoSaturate: 0.65,
+    lightPhotoSaturate: 0.88,
+    lightPhotoContrast: 0.98,
+    lightPhotoBrightness: 1.04,
   );
   static const AppEnvironmentPresentation _focus = AppEnvironmentPresentation(
-    wallpaperOpacity: 1,
-    lightWallpaperOpacity: 1,
-    blurSigma: 0,
+    wallpaperOpacity: 0.28,
+    lightWallpaperOpacity: 0.20,
+    blurSigma: 28,
+    darkPhotoSaturate: 0.32,
+    lightPhotoSaturate: 0.75,
+    lightPhotoContrast: 0.96,
+    lightPhotoBrightness: 1.06,
   );
   static const AppEnvironmentPresentation _utility = AppEnvironmentPresentation(
-    wallpaperOpacity: 1,
-    lightWallpaperOpacity: 1,
-    blurSigma: 0,
+    wallpaperOpacity: 0.14,
+    lightWallpaperOpacity: 0.12,
+    blurSigma: 34,
+    darkPhotoSaturate: 0.20,
+    lightPhotoSaturate: 0.65,
+    lightPhotoContrast: 0.95,
+    lightPhotoBrightness: 1.08,
   );
 
-  /// 移动壳层不再强加环境模糊，模糊强度完全交由用户的「模糊」滑杆决定。
+  /// 返回该环境档位叠加在用户滑杆之上的基础模糊强度。
   double blurSigmaFor({required bool light}) => blurSigma;
 
   static AppEnvironmentPresentation of(AppEnvironmentMode mode) {
@@ -214,23 +226,34 @@ class AppBackdropPolicy {
     environmentMode: AppEnvironmentMode.ambient,
   );
 
-  /// 移动端阅读空间环境档：全站作用域下保持壁纸连续呈现（正文阅读器自有独立不透明纸面）。
+  /// 移动端阅读空间环境档：静帧弱化壁纸，提升阅读专注与表面可读性。
   static const focusReading = AppBackdropPolicy(
     scene: AppBackdropScene.content,
     visible: true,
-    playbackMode: AppBackdropPlaybackMode.continuous,
+    playbackMode: AppBackdropPlaybackMode.paused,
     readabilityMode: AppBackdropReadabilityMode.content,
-    motionAllowed: true,
+    motionAllowed: false,
     environmentMode: AppEnvironmentMode.focus,
   );
 
-  /// 移动端工具空间（Files/系统页）环境档：全站作用域下保持壁纸连续呈现。
+  /// 移动端工具空间（Files/系统页）环境档：静帧强柔化壁纸，接近干净工作面。
   static const utilitySurface = AppBackdropPolicy(
     scene: AppBackdropScene.work,
     visible: true,
-    playbackMode: AppBackdropPlaybackMode.continuous,
+    playbackMode: AppBackdropPlaybackMode.paused,
     readabilityMode: AppBackdropReadabilityMode.work,
-    motionAllowed: true,
+    motionAllowed: false,
+    environmentMode: AppEnvironmentMode.utility,
+  );
+
+  /// 全屏不透明沉浸页（视频播放、音乐全屏、照片查看、沉浸阅读）挂起底层动态壁纸，
+  /// 保持 `visible: true` 避免路由退场转场闪屏，同时暂停视频解码与极光动画耗电。
+  static const suspended = AppBackdropPolicy(
+    scene: AppBackdropScene.content,
+    visible: true,
+    playbackMode: AppBackdropPlaybackMode.paused,
+    readabilityMode: AppBackdropReadabilityMode.none,
+    motionAllowed: false,
     environmentMode: AppEnvironmentMode.utility,
   );
 }

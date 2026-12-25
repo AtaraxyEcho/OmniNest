@@ -288,46 +288,50 @@ class MoviePlayerBottomBar extends StatelessWidget {
       height: 44,
       child: Row(
         children: [
-          ValueListenableBuilder<Duration>(
-            valueListenable: polledPosition,
-            builder: (context, currentPolled, _) {
-              final total =
-                  plan.durationSeconds > 0
-                      ? Duration(seconds: plan.durationSeconds)
-                      : playerDuration;
-              final current =
-                  isSeeking
-                      ? Duration(
-                        milliseconds:
-                            (seekValue * total.inMilliseconds).round(),
-                      )
-                      : currentPolled;
-              return RichText(
-                key: const Key('moviePlayerEdgeTimes'),
-                text: TextSpan(
-                  style: TextStyle(
-                    color: colors.playerControlForeground,
-                    fontSize: AppTypography.bodySmall,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                  children: [
-                    TextSpan(text: formatDuration(current)),
-                    TextSpan(
-                      text: ' / ${formatDuration(total)}',
-                      style: TextStyle(
-                        color: colors.playerControlForeground.withValues(
-                          alpha: 0.55,
-                        ),
-                        fontWeight: FontWeight.w500,
-                      ),
+          Flexible(
+            child: ValueListenableBuilder<Duration>(
+              valueListenable: polledPosition,
+              builder: (context, currentPolled, _) {
+                final total =
+                    plan.durationSeconds > 0
+                        ? Duration(seconds: plan.durationSeconds)
+                        : playerDuration;
+                final current =
+                    isSeeking
+                        ? Duration(
+                          milliseconds:
+                              (seekValue * total.inMilliseconds).round(),
+                        )
+                        : currentPolled;
+                return RichText(
+                  key: const Key('moviePlayerEdgeTimes'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  text: TextSpan(
+                    style: TextStyle(
+                      color: colors.playerControlForeground,
+                      fontSize: AppTypography.bodySmall,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
-                  ],
-                ),
-              );
-            },
+                    children: [
+                      TextSpan(text: formatDuration(current)),
+                      TextSpan(
+                        text: ' / ${formatDuration(total)}',
+                        style: TextStyle(
+                          color: colors.playerControlForeground.withValues(
+                            alpha: 0.55,
+                          ),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
           if (onSpeedCycle != null) ...[
             SpeedButton(speed: playbackSpeed, onTap: onSpeedCycle!),
             const SizedBox(width: 6),

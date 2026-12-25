@@ -32,17 +32,17 @@ class BackdropVisualTone {
   final double overallLuminance;
   final double bottomLuminance;
 
-  /// 顶部区域是否偏暗：浅色模式下据此决定顶栏/时钟是否翻为亮白字。
-  bool get isTopDark => topLuminance < 0.48;
+  /// 顶部区域是否偏暗：按 WCAG 线性相对亮度阈值 0.36 判定（对齐 `adaptiveDockInk.ts`）。
+  bool get isTopDark => topLuminance < 0.36;
 
   /// 底部区域是否偏暗：浅色模式下据此决定透明光学底栏与迷你播放器是否翻为亮白字。
-  bool get isBottomDark => bottomLuminance < 0.50;
+  bool get isBottomDark => bottomLuminance < 0.36;
 
   /// 整体画面是否偏暗：浅色模式下据此决定主体裸露标题/书名是否翻为亮白字。
-  bool get isOverallDark => overallLuminance < 0.48;
+  bool get isOverallDark => overallLuminance < 0.36;
 
   /// 整体画面是否高亮（如纯白雪景/晴空）：深色模式下据此适度补强护底压暗。
-  bool get isOverallBright => overallLuminance > 0.62;
+  bool get isOverallBright => overallLuminance > 0.55;
 
   @override
   bool operator ==(Object other) {

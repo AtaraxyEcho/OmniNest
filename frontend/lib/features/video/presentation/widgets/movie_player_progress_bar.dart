@@ -157,7 +157,7 @@ class _TimelineTrack extends StatelessWidget {
     final playedColor =
         isMobile
             ? context.env.accent
-            : (desktopSkin?.accent ?? colors.playerTimelinePlayed);
+            : (desktopSkin?.brightAccent ?? colors.playerTimelinePlayed);
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final animDuration =
         reducedMotion ? Duration.zero : const Duration(milliseconds: 180);
@@ -350,6 +350,7 @@ class _TimePreview extends StatelessWidget {
                 child: Image.network(
                   frameUrl,
                   fit: BoxFit.cover,
+                  cacheWidth: 320,
                   gaplessPlayback: true,
                   errorBuilder: (_, _, _) => const SizedBox.expand(),
                 ),

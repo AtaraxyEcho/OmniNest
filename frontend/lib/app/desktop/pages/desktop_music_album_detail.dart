@@ -31,6 +31,7 @@ List<Widget> _buildAlbumDetailSlivers({
             icon: DesktopIcons.left,
             color: tone.onDarkBackdrop ? tone.accent : null,
             shadows: tone.textShadows,
+            trailing: false,
             onPressed: onBack,
           ),
           const SizedBox(height: 20),

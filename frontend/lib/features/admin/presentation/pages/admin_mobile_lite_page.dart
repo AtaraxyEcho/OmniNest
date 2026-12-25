@@ -2005,6 +2005,8 @@ Future<void> _openAdminConfigEditor(
 }) async {
   final l10n = AppLocalizations.of(context);
   final ambience = MobileSheetAmbience.capture(context);
+  // 预先捕获浅/深色 MobileEnvPalette，避免 useRootNavigator 下 sheetContext.env 回退暗色。
+  final env = context.env;
   final controller = TextEditingController(text: item.value);
   try {
     final submitted = await showMobileModalSheet<String>(
@@ -2014,7 +2016,6 @@ Future<void> _openAdminConfigEditor(
       useSafeArea: false,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
-        final env = sheetContext.env;
         final insetBottom = MediaQuery.viewInsetsOf(sheetContext).bottom;
         final safeBottom = MediaQuery.paddingOf(sheetContext).bottom;
         return ClipRRect(

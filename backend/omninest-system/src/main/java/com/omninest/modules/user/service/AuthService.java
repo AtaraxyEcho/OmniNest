@@ -196,6 +196,10 @@ public class AuthService {
                 throw new BusinessException(ErrorCode.UNAUTHORIZED, CHALLENGE_INVALID);
             }
             passwordPolicy.validate(snapshot.getUsername(), newPassword);
+            // 强制首次/重置改密不得复用管理员下发的原临时密码。
+            if (passwordEncoder.matches(newPassword, snapshot.getPasswordHash())) {
+                throw new BusinessException(ErrorCode.PARAM_ERROR, "新密码不能与当前临时密码相同");
+            }
             String passwordHash = passwordEncoder.encode(newPassword);
             transactionTemplate.executeWithoutResult(status -> {
                 AuthUser managed = authUserRepository.findById(userId)
@@ -647,6 +651,9 @@ public class AuthService {
                     .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "当前用户不存在"));
             if (!"ACTIVE".equals(profile.getStatus())) {
                 throw new BusinessException(ErrorCode.UNAUTHORIZED, "账号已被禁用");
+            }
+            if (profile.isPasswordChangeRequired()) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED, "账户需重新登录并修改密码");
             }
 
             AuthActiveSession session = activeSessionRepository.findByIdAndUserId(sessionId, userId)

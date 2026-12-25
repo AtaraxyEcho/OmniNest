@@ -59,22 +59,46 @@ extension _MoviePlayerPageProgress on _MoviePlayerPageState {
     );
   }
 
+  Duration _clampSeekTarget(Duration target) {
+    final asyncValue = _readPlaybackPlan();
+    final planSeconds =
+        asyncValue is AsyncData<PlaybackPlan>
+            ? asyncValue.value.durationSeconds
+            : 0;
+    final playerDuration = _player.state.duration;
+    final total =
+        planSeconds > 0
+            ? Duration(seconds: planSeconds)
+            : (playerDuration > Duration.zero ? playerDuration : Duration.zero);
+    if (target < Duration.zero) {
+      return Duration.zero;
+    }
+    if (total > Duration.zero && target > total) {
+      return total;
+    }
+    return target;
+  }
+
   void _seekRelative(int seconds) {
-    final current = _player.state.position;
-    final target = current + Duration(seconds: seconds);
+    // 连续点击 ±10s 时优先基于上次目标位置累加，避免 libmpv 异步更新滞后吞掉连点偏移。
+    final base = _isSeeking ? _polledPosition.value : _player.state.position;
+    final target = _clampSeekTarget(base + Duration(seconds: seconds));
+    _polledPosition.value = target;
+    _isSeeking = true;
     _seekToPosition(target);
   }
 
   /// Seek 策略：
-  /// - 非 Web 端（Desktop/Android）：libmpv 原生 seek，直接调用
+  /// - 非 Web 端（Desktop/Android）：libmpv 原生 seek，先钳制到合法区间再调用
   /// - Web 端 fMP4 流：尝试原生 seek，若失败则重新打开流从目标位置开始
   Future<void> _seekToPosition(Duration target) async {
+    final clampedTarget = _clampSeekTarget(target);
     // 用户主动改播放位置说明还想留在这集：片尾倒计时不能被自动换集盖掉这个意图。
     _cancelEpisodeAutoplay();
     final generation = ++_seekGeneration;
     if (!mounted || generation != _seekGeneration) return;
     if (!isWebPlatform) {
-      await _player.seek(target);
+      await _player.seek(clampedTarget);
       if (!mounted || generation != _seekGeneration) return;
       _updateState(() => _isSeeking = false);
       return;
@@ -85,13 +109,16 @@ extension _MoviePlayerPageProgress on _MoviePlayerPageState {
       plan = asyncValue.value;
     }
     if (plan?.streamUrl == null || plan!.streamUrl!.isEmpty) {
-      await _player.seek(target);
+      await _player.seek(clampedTarget);
       if (!mounted || generation != _seekGeneration) return;
       _updateState(() => _isSeeking = false);
       return;
     }
     // Web 端 fMP4 流模式：尝试原生 seek，失败则重新打开流
-    final targetSeconds = clampMovieSeekSeconds(target, plan.durationSeconds);
+    final targetSeconds = clampMovieSeekSeconds(
+      clampedTarget,
+      plan.durationSeconds,
+    );
     final positionBeforeSeek = _player.state.position;
     await _player.seek(Duration(seconds: targetSeconds));
     // 用「首个位置事件」代替固定 800ms 盲等：拖条的迟滞几乎全花在这段死等上，

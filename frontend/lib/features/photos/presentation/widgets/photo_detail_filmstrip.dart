@@ -142,47 +142,28 @@ class _PhotoDetailFilmstripState extends State<PhotoDetailFilmstrip> {
         ),
         child: SizedBox(
           height: tileSize + 8,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return SingleChildScrollView(
-                controller: _scrollController,
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _horizontalPadding,
-                  vertical: 4,
+          // 改用 ListView.separated 虚拟化胶片条，避免大相册一次性实例化全部缩略图并并发请求。
+          child: ListView.separated(
+            controller: _scrollController,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(
+              horizontal: _horizontalPadding,
+              vertical: 4,
+            ),
+            itemCount: widget.photos.length,
+            separatorBuilder: (_, _) => SizedBox(width: gap),
+            itemBuilder:
+                (context, index) => _FilmstripTile(
+                  photo: widget.photos[index],
+                  selected: index == widget.currentIndex,
+                  tileSize: tileSize,
+                  outerRadius: outerRadius,
+                  innerRadius: innerRadius,
+                  decodeWidth: decodeWidth,
+                  accentColor: env.accent,
+                  fallbackColor: env.surfaceTint,
+                  onTap: () => widget.onSelect(index),
                 ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minWidth: (constraints.maxWidth - _horizontalPadding * 2)
-                        .clamp(0.0, double.infinity),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      for (
-                        var index = 0;
-                        index < widget.photos.length;
-                        index++
-                      ) ...[
-                        if (index > 0) SizedBox(width: gap),
-                        _FilmstripTile(
-                          photo: widget.photos[index],
-                          selected: index == widget.currentIndex,
-                          tileSize: tileSize,
-                          outerRadius: outerRadius,
-                          innerRadius: innerRadius,
-                          decodeWidth: decodeWidth,
-                          accentColor: env.accent,
-                          fallbackColor: env.surfaceTint,
-                          onTap: () => widget.onSelect(index),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              );
-            },
           ),
         ),
       ),

@@ -922,23 +922,23 @@ class _AuthSegmentButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 66, minHeight: 40),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: selected ? env.segmentActiveBg : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow:
-                    selected
-                        ? <BoxShadow>[
-                          BoxShadow(
-                            color: env.pillGlow,
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
-                          ),
-                        ]
-                        : const <BoxShadow>[],
-              ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: selected ? env.segmentActiveBg : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow:
+                  selected
+                      ? <BoxShadow>[
+                        BoxShadow(
+                          color: env.pillGlow,
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                      : const <BoxShadow>[],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Center(
                 child: Text(
                   label,

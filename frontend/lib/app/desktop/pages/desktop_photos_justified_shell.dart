@@ -1,7 +1,9 @@
 part of 'desktop_photos_page.dart';
 
-class _JustifiedPhotos extends StatefulWidget {
-  const _JustifiedPhotos({
+/// 按行 Sliver 虚拟化的 Justified 照片流，供按日分组、收藏、地点与相册详情统一消费。
+class _SliverJustifiedPhotos extends StatefulWidget {
+  const _SliverJustifiedPhotos({
+    super.key,
     required this.photos,
     required this.targetHeight,
     required this.selection,
@@ -9,11 +11,17 @@ class _JustifiedPhotos extends StatefulWidget {
     required this.onToggleSelect,
     this.onToggleFavorite,
     this.onSecondaryTap,
+    this.onInspect,
+    this.selectionMode = false,
     this.orderContext,
     this.onOrderChanged,
     this.showCaption = true,
     this.showFavorite = true,
     this.showSelectionControls = true,
+    this.header,
+    this.footer,
+    this.onRowHoverEnter,
+    this.onRowHoverExit,
   });
 
   final List<PhotoItem> photos;
@@ -28,12 +36,18 @@ class _JustifiedPhotos extends StatefulWidget {
     Offset globalPosition,
   )?
   onSecondaryTap;
+  final void Function(PhotoItem photo, List<PhotoItem> photos)? onInspect;
+  final bool selectionMode;
   final String? orderContext;
   final _PhotoOrderChanged? onOrderChanged;
   final bool showCaption;
   final bool showFavorite;
   final bool showSelectionControls;
+  final Widget? header;
+  final Widget? footer;
+  final VoidCallback? onRowHoverEnter;
+  final VoidCallback? onRowHoverExit;
 
   @override
-  State<_JustifiedPhotos> createState() => _JustifiedPhotosState();
+  State<_SliverJustifiedPhotos> createState() => _SliverJustifiedPhotosState();
 }

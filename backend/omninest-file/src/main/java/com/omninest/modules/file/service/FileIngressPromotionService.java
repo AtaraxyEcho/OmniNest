@@ -78,21 +78,28 @@ public class FileIngressPromotionService {
             return PromotionOutcome.skipped();
         }
         String sha256;
-        if (item.getStatus() == FileIngressStatus.CLEAN) {
+        String pinnedSourceETag = null;
+        if (item.getStatus() == FileIngressStatus.CLEAN
+                && objectStorageClient.objectETag(quarantineKey(item)).isEmpty()) {
             sha256 = item.getSha256();
         } else {
-            ingressLifecycleService.markScanning(item.getId());
+            if (item.getStatus() != FileIngressStatus.CLEAN) {
+                ingressLifecycleService.markScanning(item.getId());
+            }
             InspectionResult inspection = scanQuietly(item);
             ensureShaMatches(item, event, inspection);
             requireActualSizeWithinDeclaration(item, inspection);
-            item = ingressLifecycleService.markClean(
-                    item.getId(),
-                    inspection.sha256(),
-                    inspection.actualSizeBytes(),
-                    inspection.detectedMimeType());
+            if (item.getStatus() != FileIngressStatus.CLEAN) {
+                item = ingressLifecycleService.markClean(
+                        item.getId(),
+                        inspection.sha256(),
+                        inspection.actualSizeBytes(),
+                        inspection.detectedMimeType());
+            }
             sha256 = inspection.sha256();
+            pinnedSourceETag = inspection.sourceETag();
         }
-        return promote(item, sha256, event);
+        return promote(item, sha256, pinnedSourceETag, event);
     }
 
     /**
@@ -169,9 +176,14 @@ public class FileIngressPromotionService {
         throw new FileIngressRejectedException(reason);
     }
 
-    private PromotionOutcome promote(FileIngressItem item, String sha256, FileSecurityScanRequestedEvent event) {
+    private PromotionOutcome promote(
+            FileIngressItem item,
+            String sha256,
+            String pinnedSourceETag,
+            FileSecurityScanRequestedEvent event
+    ) {
         try {
-            return copyAndPromote(item, sha256, event);
+            return copyAndPromote(item, sha256, pinnedSourceETag, event);
         } catch (BusinessException exception) {
             if (exception.errorCode() == ErrorCode.FILE_QUOTA_EXCEEDED) {
                 // 容量在晋升阶段才失败时，事务已回滚；上传会话必须落到明确终态，
@@ -180,6 +192,13 @@ public class FileIngressPromotionService {
                         "文件上传失败", "文件「" + item.getTargetName() + "」存储配额不足，上传未完成",
                         "QUOTA_WARNING");
                 throw new FileIngressRejectedException("存储配额不足", exception);
+            }
+            if (exception.errorCode() == ErrorCode.FILE_UPLOAD_FAILED) {
+                // 扫描后源对象被预签名 PUT 并发覆写（S3 CopySourceIfMatch 412）属明确篡改，立即终态拒绝。
+                settleTerminalFailure(item, false, ErrorCode.FILE_UPLOAD_FAILED.name(), exception.getMessage(),
+                        "文件完整性校验失败", "文件「" + item.getTargetName() + "」在安全扫描后发生变更，已拒绝入库",
+                        "SECURITY_SCAN_FAILED");
+                throw new FileIngressRejectedException(exception.getMessage(), exception);
             }
             if (isTerminalPromotionFailure(exception.errorCode())) {
                 // 目标目录冲突、目标被删除或路径失效都是确定性终态：重试不会改变结果。
@@ -208,14 +227,18 @@ public class FileIngressPromotionService {
     }
 
     private PromotionOutcome copyAndPromote(
-            FileIngressItem item, String sha256, FileSecurityScanRequestedEvent event) {
+            FileIngressItem item, String sha256, String pinnedSourceETag, FileSecurityScanRequestedEvent event) {
         ObjectStorageKey quarantineKey = quarantineKey(item);
         ObjectStorageKey targetKey = new ObjectStorageKey(item.getTargetBucket(), item.getTargetObjectKey());
         // 对象复制是外部网络 I/O，必须在数据库事务之外执行；事务只承担元数据落库。
-        // 以服务端核实的魔数类型重写对象元数据，关闭"申报 text/html 而魔数判为
-        // text/plain"时按存储 Content-Type 内联直出的窗口。
+        // 以服务端核实的魔数类型重写对象元数据，同时通过 CopySourceIfMatch 锁定扫描时的源对象 ETag，
+        // 阻断直传 4h 预签名 PUT URL 在扫描完成与复制之间覆写隔离对象绕过 ClamAV 与配额校验。
         try {
-            objectStorageClient.copyObject(quarantineKey, targetKey, item.getMimeType());
+            if (pinnedSourceETag != null && !pinnedSourceETag.isBlank()) {
+                objectStorageClient.copyObject(quarantineKey, targetKey, item.getMimeType(), pinnedSourceETag);
+            } else {
+                objectStorageClient.copyObject(quarantineKey, targetKey, item.getMimeType());
+            }
         } catch (RuntimeException exception) {
             // 隔离对象是这次上传的唯一源文件：清理它会让重试永久 NoSuchKey；
             // 若并发 Worker 已提交目标元数据，则不得删除目标对象，避免误删活文件。

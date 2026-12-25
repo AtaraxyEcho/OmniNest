@@ -40,7 +40,7 @@ void main() {
     expect(find.textContaining('42 TITLES'), findsOneWidget);
     expect(find.text('The Quiet Arrival'), findsWidgets);
     expect(find.text('Ines Aoki'), findsWidgets);
-    expect(find.textContaining('Kyoto'), findsWidgets);
+    expect(find.textContaining('KYOTO'), findsWidgets);
     expect(find.text('64%'), findsOneWidget);
     // 洞察四卡：藏书 / 在读 / 已读完 / 未读。
     expect(find.text('Books'), findsWidgets);
@@ -61,7 +61,7 @@ void main() {
   testWidgets('书库视图按书名搜索并可切列表', (tester) async {
     await pumpReader(tester);
 
-    await tester.tap(find.text('Library'));
+    await tester.tap(find.text('Library').first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));
 
@@ -93,7 +93,9 @@ void main() {
 
   testWidgets('筛到已读完时落到空态', (tester) async {
     await pumpReader(tester);
-    // 洞察卡里也有 Finished 字样；分段控件在它下面，取最后一个。
+    await tester.tap(find.text('Library').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
     await tester.tap(find.text('Finished').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));
@@ -103,6 +105,9 @@ void main() {
 
   testWidgets('在读筛选保留当前书', (tester) async {
     await pumpReader(tester);
+    await tester.tap(find.text('Library').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
     await tester.tap(find.text('In progress').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));

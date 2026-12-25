@@ -85,10 +85,14 @@ class _DesktopUsersPanelState extends ConsumerState<_DesktopUsersPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
             children: [
-              SizedBox(
-                width: 280,
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 280),
                 child: DesktopTextField(
                   keyName: 'admin-users-search',
                   controller: _search,
@@ -101,31 +105,39 @@ class _DesktopUsersPanelState extends ConsumerState<_DesktopUsersPanel> {
                   },
                 ),
               ),
-              const Spacer(),
-              Text(l10n.adminSortLabel, style: DesktopType.caption(skin.text3)),
-              const SizedBox(width: 8),
-              DesktopSelect<String>(
-                keyName: 'admin-users-sort',
-                variant: DesktopSelectVariant.small,
-                width: 148,
-                height: DesktopMetrics.searchBoxHeight,
-                value: state.sortField,
-                options: [
-                  DesktopSelectOption(
-                    value: 'username',
-                    label: l10n.adminSortName,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    l10n.adminSortLabel,
+                    style: DesktopType.caption(skin.text3),
                   ),
-                  DesktopSelectOption(
-                    value: 'usedBytes',
-                    label: l10n.adminSortStorageUsed,
-                  ),
-                  DesktopSelectOption(
-                    value: 'lastLoginAt',
-                    label: l10n.adminSortLastActive,
+                  const SizedBox(width: 8),
+                  DesktopSelect<String>(
+                    keyName: 'admin-users-sort',
+                    variant: DesktopSelectVariant.small,
+                    width: 148,
+                    height: DesktopMetrics.searchBoxHeight,
+                    value: state.sortField,
+                    options: [
+                      DesktopSelectOption(
+                        value: 'username',
+                        label: l10n.adminSortName,
+                      ),
+                      DesktopSelectOption(
+                        value: 'usedBytes',
+                        label: l10n.adminSortStorageUsed,
+                      ),
+                      DesktopSelectOption(
+                        value: 'lastLoginAt',
+                        label: l10n.adminSortLastActive,
+                      ),
+                    ],
+                    onChanged:
+                        (value) =>
+                            controller.setSort(value, value == 'username'),
                   ),
                 ],
-                onChanged:
-                    (value) => controller.setSort(value, value == 'username'),
               ),
             ],
           ),
@@ -376,7 +388,7 @@ class _DesktopUserRow extends ConsumerWidget {
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            if (constraints.maxWidth < 600) {
+            if (constraints.maxWidth < 760) {
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

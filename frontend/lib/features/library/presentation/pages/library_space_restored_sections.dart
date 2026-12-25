@@ -238,81 +238,96 @@ mixin _LibrarySpaceRestoredSections on ConsumerState<LibrarySpacePage> {
           MobilePressable(
             semanticLabel: l10n.libraryCreateFirstPlaylist,
             onTap: () => context.push('/music'),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: context.env.surfaceTint,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: context.env.line10),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: context.env.accent.withValues(alpha: 0.28),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: OmniIcon(
-                        icon: OmniIcons.music,
-                        size: 20,
-                        color: context.env.ink,
-                      ),
+            child: Builder(
+              builder: (context) {
+                final env = context.env;
+                final solidSurface = LowPerfScope.isSolidSurface(context);
+                final backdropVisual = BackdropVisualScope.of(context);
+                final cardInk = backdropVisual.l1CardInk(
+                  env,
+                  solidSurface: solidSurface,
+                );
+                final cardMuted = backdropVisual.l1CardMutedInk(
+                  env,
+                  solidSurface: solidSurface,
+                );
+                return DecoratedBox(
+                  decoration: backdropVisual.l1CardDecoration(
+                    env,
+                    solidSurface: solidSurface,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            l10n.libraryCreateFirstPlaylist,
-                            style: TextStyle(
-                              color: context.env.ink,
-                              fontSize: AppTypography.bodyLarge,
-                              fontWeight: FontWeight.w600,
-                            ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: env.accent.withValues(alpha: 0.28),
+                            borderRadius: BorderRadius.circular(14),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            l10n.libraryCollectYourFavourites,
-                            style: TextStyle(
-                              color: context.env.inkMuted,
-                              fontSize: AppTypography.labelSmall,
-                            ),
+                          child: OmniIcon(
+                            icon: OmniIcons.music,
+                            size: 20,
+                            color: cardInk,
                           ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: context.env.accent,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        Localizations.localeOf(context).languageCode == 'zh'
-                            ? '新建 +'
-                            : 'New +',
-                        style: TextStyle(
-                          color: context.env.onAccentDeep,
-                          fontSize: AppTypography.labelSmall,
-                          fontWeight: FontWeight.w700,
                         ),
-                      ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                l10n.libraryCreateFirstPlaylist,
+                                style: TextStyle(
+                                  color: cardInk,
+                                  fontSize: AppTypography.bodyLarge,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                l10n.libraryCollectYourFavourites,
+                                style: TextStyle(
+                                  color: cardMuted,
+                                  fontSize: AppTypography.labelSmall,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: env.accent,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            Localizations.localeOf(context).languageCode == 'zh'
+                                ? '新建 +'
+                                : 'New +',
+                            style: TextStyle(
+                              color: env.onAccentDeep,
+                              fontSize: AppTypography.labelSmall,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             ),
           )
         else

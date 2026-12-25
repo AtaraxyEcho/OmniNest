@@ -471,13 +471,17 @@ class _HostedWideContinueCard extends StatelessWidget {
                   fallback: ColoredBox(color: env.surfaceTint),
                 ),
               ),
-              const DecoratedBox(
+              DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, MovieOverlayColors.badgeFill],
-                    stops: [0.35, 1],
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.48),
+                      Colors.black.withValues(alpha: 0.88),
+                    ],
+                    stops: const [0.18, 0.58, 1.0],
                   ),
                 ),
               ),
@@ -579,6 +583,7 @@ Widget _hostedCategoryPosterRail(
   required String actionLabel,
   required VoidCallback onSeeAll,
   required List<Widget> cards,
+  double headerRightPadding = 20,
 }) {
   if (cards.isEmpty) {
     return const SizedBox.shrink();
@@ -590,7 +595,7 @@ Widget _hostedCategoryPosterRail(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Padding(
-        padding: const EdgeInsets.only(right: 20),
+        padding: EdgeInsets.only(right: headerRightPadding),
         child: MobileEnvSectionHeader(
           eyebrow: normalizedEyebrow,
           title: title,

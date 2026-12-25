@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart'
     show PointerScrollEvent, PointerSignalEvent;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -204,268 +206,317 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                 ? DesktopPalette.playerLikedDark
                 : DesktopPalette.playerLikedLight;
 
-        final panel = Container(
-          key: const ValueKey('desktop-player-bar-panel'),
-          padding: panelPadding,
-          decoration: _playerBarDecoration(
-            skin: skin,
-            radius: radius,
-            solidSurface: solidSurface,
-            backdropActive: backdropActive,
-            coverTint: coverTint,
-          ),
-          child:
-              track == null
-                  ? _IdleBar(
-                    onOpenMusic: () => desktopGo(context, DesktopRoutes.music),
-                  )
-                  : Builder(
-                    builder: (context) {
-                      void openNowPlaying() {
-                        DesktopNowPlayingArtTransition.captureSource(
-                          artUrl: track.coverUrl ?? track.listCoverUrl,
-                        );
-                        desktopPush(context, DesktopRoutes.nowPlaying);
-                      }
+        final panel = DesktopSurfaceContext(
+          onCardSurface: true,
+          child: Container(
+            key: const ValueKey('desktop-player-bar-panel'),
+            padding: panelPadding,
+            decoration: _playerBarDecoration(
+              skin: skin,
+              radius: radius,
+              solidSurface: solidSurface,
+              backdropActive: backdropActive,
+              coverTint: coverTint,
+            ),
+            child:
+                track == null
+                    ? _IdleBar(
+                      onOpenMusic:
+                          () => desktopGo(context, DesktopRoutes.music),
+                    )
+                    : Builder(
+                      builder: (context) {
+                        void openNowPlaying() {
+                          DesktopNowPlayingArtTransition.captureSource(
+                            artUrl: track.coverUrl ?? track.listCoverUrl,
+                          );
+                          desktopPush(context, DesktopRoutes.nowPlaying);
+                        }
 
-                      final leftCol = Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: _TrackCell(
-                              track: track,
-                              playing: playing,
-                              narrow: narrow,
-                              onOpen: openNowPlaying,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          DesktopConfirmPop(
-                            active: favorite,
-                            child: DesktopIconButton(
-                              key: const ValueKey('desktop-player-favorite'),
-                              icon:
-                                  favorite
-                                      ? DesktopIcons.heartFilled
-                                      : DesktopIcons.heart,
-                              size: 34,
-                              iconSize: 16,
-                              tooltip: l10n.desktopFavorite,
-                              color: favorite ? likedColor : skin.text3,
-                              onPressed: () {
-                                if (canFavorite) {
-                                  unawaited(_toggleFavorite(current));
-                                  return;
-                                }
-                                showDesktopToast(
-                                  context,
-                                  !canManageOwnActivity
-                                      ? l10n.desktopMusicNoFavoritePermission
-                                      : l10n.desktopMusicLocalFavoriteOnly,
-                                  kind: DesktopToastKind.info,
-                                  icon: DesktopIcons.info,
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      );
-
-                      final centerCol = ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minWidth: centerMinWidth,
-                          maxWidth: centerMaxWidth,
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        final leftCol = Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.end,
-                                    children: [
-                                      DesktopIconButton(
-                                        key: const ValueKey(
-                                          'desktop-player-mode',
-                                        ),
-                                        icon: switch (mode) {
-                                          MusicPlayMode.sequential =>
-                                            DesktopIcons.listOrder,
-                                          MusicPlayMode.repeatAll =>
-                                            DesktopIcons.repeatAll,
-                                          MusicPlayMode.shuffle =>
-                                            DesktopIcons.shuffle,
-                                          MusicPlayMode.repeatOne =>
-                                            DesktopIcons.repeatOne,
-                                        },
-                                        size: 34,
-                                        iconSize: 16,
-                                        active:
-                                            mode != MusicPlayMode.sequential,
-                                        tooltip:
-                                            '${switch (mode) {
-                                              MusicPlayMode.sequential => l10n.desktopPlayInOrder,
-                                              MusicPlayMode.repeatAll => l10n.desktopRepeatAll,
-                                              MusicPlayMode.shuffle => l10n.desktopShuffle,
-                                              MusicPlayMode.repeatOne => l10n.desktopRepeatOne,
-                                            }} — ${l10n.desktopClickToSwitch}',
-                                        onPressed:
-                                            () =>
-                                                ref
-                                                    .read(
-                                                      musicCenterControllerProvider
-                                                          .notifier,
-                                                    )
-                                                    .cyclePlayMode(),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      DesktopIconButton(
-                                        key: const ValueKey(
-                                          'desktop-player-previous',
-                                        ),
-                                        icon: DesktopIcons.previous,
-                                        size: 36,
-                                        iconSize: 18,
-                                        color: skin.text,
-                                        tooltip: l10n.desktopPrevious,
-                                        onPressed:
-                                            () => actions.previousTrack(),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                _PlayButton(
-                                  key: const ValueKey('desktop-player-play'),
-                                  playing: playing,
-                                  onPressed: () => actions.togglePlayback(),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.start,
-                                    children: [
-                                      DesktopIconButton(
-                                        key: const ValueKey(
-                                          'desktop-player-next',
-                                        ),
-                                        icon: DesktopIcons.next,
-                                        size: 36,
-                                        iconSize: 18,
-                                        color: skin.text,
-                                        tooltip: l10n.desktopNext,
-                                        onPressed: () => actions.nextTrack(),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
+                            Flexible(
+                              child: _TrackCell(
+                                track: track,
+                                playing: playing,
+                                narrow: narrow,
+                                onOpen: openNowPlaying,
+                              ),
                             ),
-                            const SizedBox(height: 4),
-                            _IsolatedPlayerSeekBar(
-                              durationSeconds: durationSeconds,
-                              showTimes: !narrow,
+                            const SizedBox(width: 6),
+                            DesktopConfirmPop(
+                              active: favorite,
+                              child: DesktopIconButton(
+                                key: const ValueKey('desktop-player-favorite'),
+                                icon:
+                                    favorite
+                                        ? DesktopIcons.heartFilled
+                                        : DesktopIcons.heart,
+                                size: 34,
+                                iconSize: 16,
+                                tooltip: l10n.desktopFavorite,
+                                color: favorite ? likedColor : skin.text3,
+                                onPressed: () {
+                                  if (canFavorite) {
+                                    unawaited(_toggleFavorite(current));
+                                    return;
+                                  }
+                                  showDesktopToast(
+                                    context,
+                                    !canManageOwnActivity
+                                        ? l10n.desktopMusicNoFavoritePermission
+                                        : l10n.desktopMusicLocalFavoriteOnly,
+                                    kind: DesktopToastKind.info,
+                                    icon: DesktopIcons.info,
+                                  );
+                                },
+                              ),
                             ),
                           ],
-                        ),
-                      );
+                        );
 
-                      final rightCol = Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          if (!narrow) ...[
-                            const DesktopMusicQualityBadge(frameless: true),
-                            const SizedBox(width: 4),
-                          ],
-                          DesktopIconButton(
-                            key: const ValueKey('desktop-player-queue'),
-                            icon: DesktopIcons.queue,
-                            size: 34,
-                            iconSize: 17,
-                            tooltip: l10n.desktopDockQueue,
-                            active: dockOpen && dockTab == DesktopDockTab.queue,
-                            onPressed: () {
-                              if (dockOpen && dockTab == DesktopDockTab.queue) {
-                                shellController.setDock(false);
-                              } else {
-                                shellController.setDockTab(
-                                  DesktopDockTab.queue,
-                                );
-                              }
-                            },
+                        final centerCol = ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minWidth: centerMinWidth,
+                            maxWidth: centerMaxWidth,
                           ),
-                          const SizedBox(width: 4),
-                          if (engine == null)
-                            _DesktopVolumeControl(
-                              volume: _lastAudibleVolume,
-                              dockOpen: dockOpen,
-                              enabled: false,
-                              onVolumeChanged: (_) {},
-                              onToggleMute: () {},
-                            )
-                          else
-                            StreamBuilder<double>(
-                              stream: engine.stream.volume,
-                              initialData: engine.state.volume,
-                              builder: (context, volumeSnap) {
-                                final volume =
-                                    (volumeSnap.data ?? engine.state.volume)
-                                        .clamp(0.0, 100.0)
-                                        .toDouble();
-                                if (volume > 0) {
-                                  _lastAudibleVolume = volume;
-                                }
-                                return _DesktopVolumeControl(
-                                  volume: volume,
-                                  dockOpen: dockOpen,
-                                  enabled: true,
-                                  onVolumeChanged: engine.setVolume,
-                                  onToggleMute:
-                                      () => engine.setVolume(
-                                        volume <= 0 ? _lastAudibleVolume : 0,
-                                      ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      children: [
+                                        DesktopIconButton(
+                                          key: const ValueKey(
+                                            'desktop-player-mode',
+                                          ),
+                                          icon: switch (mode) {
+                                            MusicPlayMode.sequential =>
+                                              DesktopIcons.listOrder,
+                                            MusicPlayMode.repeatAll =>
+                                              DesktopIcons.repeatAll,
+                                            MusicPlayMode.shuffle =>
+                                              DesktopIcons.shuffle,
+                                            MusicPlayMode.repeatOne =>
+                                              DesktopIcons.repeatOne,
+                                          },
+                                          size: 34,
+                                          iconSize: 16,
+                                          active:
+                                              mode != MusicPlayMode.sequential,
+                                          tooltip:
+                                              '${switch (mode) {
+                                                MusicPlayMode.sequential => l10n.desktopPlayInOrder,
+                                                MusicPlayMode.repeatAll => l10n.desktopRepeatAll,
+                                                MusicPlayMode.shuffle => l10n.desktopShuffle,
+                                                MusicPlayMode.repeatOne => l10n.desktopRepeatOne,
+                                              }} — ${l10n.desktopClickToSwitch}',
+                                          onPressed:
+                                              () =>
+                                                  ref
+                                                      .read(
+                                                        musicCenterControllerProvider
+                                                            .notifier,
+                                                      )
+                                                      .cyclePlayMode(),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        DesktopIconButton(
+                                          key: const ValueKey(
+                                            'desktop-player-previous',
+                                          ),
+                                          icon: DesktopIcons.previous,
+                                          size: 36,
+                                          iconSize: 18,
+                                          color: skin.text,
+                                          tooltip: l10n.desktopPrevious,
+                                          onPressed:
+                                              () => actions.previousTrack(),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  _PlayButton(
+                                    key: const ValueKey('desktop-player-play'),
+                                    playing: playing,
+                                    onPressed: () => actions.togglePlayback(),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.start,
+                                      children: [
+                                        DesktopIconButton(
+                                          key: const ValueKey(
+                                            'desktop-player-next',
+                                          ),
+                                          icon: DesktopIcons.next,
+                                          size: 36,
+                                          iconSize: 18,
+                                          color: skin.text,
+                                          tooltip: l10n.desktopNext,
+                                          onPressed: () => actions.nextTrack(),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              _IsolatedPlayerSeekBar(
+                                durationSeconds: durationSeconds,
+                                showTimes: !narrow,
+                              ),
+                            ],
+                          ),
+                        );
+
+                        final rightCol = Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (!narrow && panelWidth >= 620) ...[
+                              const DesktopMusicQualityBadge(frameless: true),
+                              const SizedBox(width: 4),
+                            ],
+                            DragTarget<List<MusicPlayableItem>>(
+                              onWillAcceptWithDetails:
+                                  (details) => details.data.isNotEmpty,
+                              onAcceptWithDetails: (details) {
+                                ref
+                                    .read(
+                                      musicCenterControllerProvider.notifier,
+                                    )
+                                    .enqueueItems(
+                                      details.data,
+                                      playNext: false,
+                                    );
+                                showDesktopToast(
+                                  context,
+                                  l10n.musicAddToQueue,
+                                  icon: DesktopIcons.queue,
+                                );
+                              },
+                              builder: (context, candidateData, _) {
+                                final dropActive = candidateData.isNotEmpty;
+                                return AnimatedContainer(
+                                  duration: DesktopMotion.of(
+                                    context,
+                                    DesktopMotion.fast,
+                                  ),
+                                  decoration:
+                                      dropActive
+                                          ? BoxDecoration(
+                                            color: skin.accentWash(0.18),
+                                            borderRadius: BorderRadius.circular(
+                                              DesktopMetrics.radiusButton,
+                                            ),
+                                            border: Border.all(
+                                              color: skin.accent,
+                                            ),
+                                          )
+                                          : null,
+                                  child: DesktopIconButton(
+                                    key: const ValueKey('desktop-player-queue'),
+                                    icon: DesktopIcons.queue,
+                                    size: 34,
+                                    iconSize: 17,
+                                    tooltip: l10n.desktopDockQueue,
+                                    active:
+                                        dropActive ||
+                                        (dockOpen &&
+                                            dockTab == DesktopDockTab.queue),
+                                    onPressed: () {
+                                      if (dockOpen &&
+                                          dockTab == DesktopDockTab.queue) {
+                                        shellController.setDock(false);
+                                      } else {
+                                        shellController.setDockTab(
+                                          DesktopDockTab.queue,
+                                        );
+                                      }
+                                    },
+                                  ),
                                 );
                               },
                             ),
-                          const SizedBox(width: 4),
-                          DesktopIconButton(
-                            key: const ValueKey('desktop-player-expand'),
-                            icon: DesktopIcons.expand,
-                            size: 34,
-                            iconSize: 16,
-                            tooltip: l10n.desktopExpand,
-                            onPressed: openNowPlaying,
-                          ),
-                        ],
-                      );
-
-                      return Row(
-                        children: [
-                          Expanded(
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: leftCol,
+                            const SizedBox(width: 4),
+                            if (engine == null)
+                              _DesktopVolumeControl(
+                                volume: _lastAudibleVolume,
+                                dockOpen: dockOpen,
+                                enabled: false,
+                                onVolumeChanged: (_) {},
+                                onToggleMute: () {},
+                              )
+                            else
+                              StreamBuilder<double>(
+                                stream: engine.stream.volume,
+                                initialData: engine.state.volume,
+                                builder: (context, volumeSnap) {
+                                  final volume =
+                                      (volumeSnap.data ?? engine.state.volume)
+                                          .clamp(0.0, 100.0)
+                                          .toDouble();
+                                  if (volume > 0) {
+                                    _lastAudibleVolume = volume;
+                                  }
+                                  return _DesktopVolumeControl(
+                                    volume: volume,
+                                    dockOpen: dockOpen,
+                                    enabled: true,
+                                    onVolumeChanged: engine.setVolume,
+                                    onToggleMute:
+                                        () => engine.setVolume(
+                                          volume <= 0 ? _lastAudibleVolume : 0,
+                                        ),
+                                  );
+                                },
+                              ),
+                            const SizedBox(width: 4),
+                            DesktopIconButton(
+                              key: const ValueKey('desktop-player-expand'),
+                              icon: DesktopIcons.expand,
+                              size: 34,
+                              iconSize: 16,
+                              tooltip: l10n.desktopExpand,
+                              onPressed: openNowPlaying,
                             ),
-                          ),
-                          SizedBox(width: sectionGap),
-                          centerCol,
-                          SizedBox(width: sectionGap),
-                          if (compact)
-                            rightCol
-                          else
+                          ],
+                        );
+
+                        return Row(
+                          children: [
                             Expanded(
                               child: Align(
-                                alignment: Alignment.centerRight,
-                                child: rightCol,
+                                alignment: Alignment.centerLeft,
+                                child: leftCol,
                               ),
                             ),
-                        ],
-                      );
-                    },
-                  ),
+                            SizedBox(width: sectionGap),
+                            centerCol,
+                            SizedBox(width: sectionGap),
+                            if (compact)
+                              rightCol
+                            else
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: rightCol,
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+          ),
         );
 
         final barWithSurface =

@@ -305,6 +305,48 @@ class MoviePlaybackServiceTest {
     }
 
     @Test
+    void previewFrameAndClipEndpointsUsePreviewTokenGrant() {
+        VideoPreviewThumbnailService thumbnailService = mock(VideoPreviewThumbnailService.class);
+        VideoPreviewClipService clipService = mock(VideoPreviewClipService.class);
+        MoviePlaybackService serviceWithPreview = new MoviePlaybackService(
+                videoItemRepository,
+                movieRepository,
+                episodeRepository,
+                progressService,
+                subtitleTrackRepository,
+                fileQueryService,
+                historyRepository,
+                movieTaskService,
+                new MediaProcessingLimitsProperties(),
+                mediaRuntimeConfigService,
+                transactionManager,
+                videoTranscodeService,
+                mediaContentAccessService,
+                mediaPlaybackTokenService,
+                thumbnailService,
+                clipService
+        );
+        MediaVideoItem movie = new MediaVideoItem();
+        movie.setId(MOVIE_ID);
+        movie.setOwnerUserId(OWNER_ID);
+        movie.setFileNodeId(FILE_ID);
+        movie.setDurationSeconds(120);
+        when(mediaContentAccessService.requirePreviewTokenVideoAccess("preview-token", MOVIE_ID))
+                .thenReturn(new MediaContentAccessService.TokenVideoAccess(movie, OWNER_ID));
+        when(thumbnailService.loadOrExtractFrame(movie, 10L))
+                .thenReturn(Optional.of(new byte[]{1, 2, 3}));
+        when(clipService.loadCachedClip(movie))
+                .thenReturn(Optional.of(new byte[]{4, 5, 6}));
+
+        assertThat(serviceWithPreview.loadPreviewFrameByToken("preview-token", MOVIE_ID, 10L))
+                .contains(new byte[]{1, 2, 3});
+        assertThat(serviceWithPreview.loadPreviewClipByToken("preview-token", MOVIE_ID))
+                .contains(new byte[]{4, 5, 6});
+
+        verify(mediaContentAccessService, never()).requireTokenVideoAccess(any(), any());
+    }
+
+    @Test
     void doesNotAutoTriggerTranscodeWhenDisabled() {
         TransactionStatus txStatus = new SimpleTransactionStatus();
         when(transactionManager.getTransaction(any())).thenReturn(txStatus);

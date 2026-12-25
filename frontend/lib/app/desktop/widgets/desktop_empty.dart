@@ -32,10 +32,12 @@ class DesktopEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    final accent = skin.accent;
+    final tone = darkStage ? null : DesktopCanvasTextTone.of(context);
+    final accent = darkStage ? skin.brightAccent : tone!.accent;
     final compact = small && !large;
-    final titleColor = darkStage ? skin.onStage : skin.text;
-    final bodyColor = darkStage ? skin.onStageWash(0.62) : skin.text3;
+    final titleColor = darkStage ? skin.onStage : tone!.text;
+    final bodyColor = darkStage ? skin.onStageWash(0.62) : tone!.text3;
+    final shadows = tone?.textShadows;
     final padding =
         large
             ? const EdgeInsets.symmetric(vertical: 90, horizontal: 20)
@@ -91,7 +93,7 @@ class DesktopEmpty extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: DesktopType.medium(
                     titleColor,
-                  ).copyWith(fontWeight: FontWeight.w600),
+                  ).copyWith(fontWeight: FontWeight.w600, shadows: shadows),
                 ),
               ),
               if (description != null)
@@ -104,7 +106,7 @@ class DesktopEmpty extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: DesktopType.dense(
                         bodyColor,
-                      ).copyWith(height: 1.55),
+                      ).copyWith(height: 1.55, shadows: shadows),
                     ),
                   ),
                 ),

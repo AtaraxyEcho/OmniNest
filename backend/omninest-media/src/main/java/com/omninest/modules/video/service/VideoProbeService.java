@@ -584,6 +584,18 @@ public class VideoProbeService {
         return slots;
     }
 
+    private void rejectUnsafeProbeHeader(Path file) throws IOException {
+        if (file == null || !Files.isRegularFile(file)) {
+            return;
+        }
+        byte[] buffer = new byte[VideoLiveInputFormats.HEADER_SNIFF_BYTES];
+        int read;
+        try (var in = Files.newInputStream(file)) {
+            read = in.read(buffer);
+        }
+        VideoLiveInputFormats.rejectPlaylistHeader(buffer, read);
+    }
+
     private void deleteQuietly(Path file) {
         try {
             Files.deleteIfExists(file);
@@ -594,6 +606,8 @@ public class VideoProbeService {
 
     private JsonNode runFfprobe(Path file) {
         try {
+            // 先拒绝播放列表/拼接脚本魔数，避免本地 file,crypto,data 白名单下 ffprobe 跟随 file:// 读任意本地文件。
+            rejectUnsafeProbeHeader(file);
             VideoProcessExecutor.Result result = processExecutor.execute(List.of(
                     "ffprobe",
                     "-v", "quiet",

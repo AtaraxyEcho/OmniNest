@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 
 /// 内容空间页内随滚动滑走的页面标题（严格对齐原型 `polish.css:101-106 .page-scroll-head`）。
@@ -100,7 +102,8 @@ class MobileContentTopFade extends StatelessWidget {
     }
     final mediaTop = MediaQuery.paddingOf(context).top;
     final extraTopPad = math.max(0.0, 20.0 - mediaTop);
-    final barBottom = mediaTop + 64.0 + extraTopPad;
+    final barHeight = MobileLayoutTokens.scaleHeight(context, 64.0);
+    final barBottom = mediaTop + barHeight + extraTopPad;
     final isTablet =
         size.width >= ResponsiveBreakpoints.tabletRailStart &&
         size.height > ResponsiveBreakpoints.shortLandscapeMaxHeight;
@@ -124,7 +127,8 @@ class MobileContentTopFade extends StatelessWidget {
     }
     final mediaTop = MediaQuery.paddingOf(context).top;
     final extraTopPad = math.max(0.0, 20.0 - mediaTop);
-    final barBottom = mediaTop + 64.0 + extraTopPad;
+    final barHeight = MobileLayoutTokens.scaleHeight(context, 64.0);
+    final barBottom = mediaTop + barHeight + extraTopPad;
     final isTablet =
         size.width >= ResponsiveBreakpoints.tabletRailStart &&
         size.height > ResponsiveBreakpoints.shortLandscapeMaxHeight;
@@ -140,13 +144,24 @@ class MobileContentTopFade extends StatelessWidget {
     final solidSurface = LowPerfScope.isSolidSurface(context);
     final activeWallpaper = BackdropVisualScope.of(context).active;
     final env = context.env;
-    // 仅当无活动壁纸且底层为纯色 env.stageSolid（Solid 模式或深色无壁纸）时，
-    // 才用顶部轻量渐变替代整屏 ShaderMask；开启壁纸（含 Solid 态）与浅色玻璃空气感径向画布
-    // 均保留 ShaderMask，避免在壁纸或渐变画布顶部压出假色带。
+    // 悬浮底栏与迷你播放器位于滚动区下方：按 FLUTTER-GLASS.md v2 对内容底部
+    // `bottomOverlay + 24` 区域应用 1.0 -> 0.35 渐隐遮罩，消除玻璃穿透导致的文字碰撞。
+    final shellBottomOverlay = MobileShellScope.overlayInsetsOf(context).bottom;
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    final hasFloatingBottomChrome =
+        !solidSurface && shellBottomOverlay > bottomSafe + 24.0;
+    final bottomFadePx =
+        hasFloatingBottomChrome ? shellBottomOverlay + 24.0 : 0.0;
+    // 仅当无活动壁纸且无悬浮底栏玻璃渐隐、底层为纯色 env.stageSolid 时，
+    // 才用顶部轻量渐变替代整屏 ShaderMask。
     final flatSolidStage =
-        !activeWallpaper && (solidSurface || env.brightness == Brightness.dark);
+        !activeWallpaper &&
+        !hasFloatingBottomChrome &&
+        (solidSurface || env.brightness == Brightness.dark);
     if (flatSolidStage) {
-      final stage = env.stageSolid;
+      // 与 MobileAppShell 无壁纸态的 Scaffold(backgroundColor: env.stage) 同色，
+      // 避免深色模式下 env.stageSolid (#141A19) 压在 env.stage (#0B1110) 上形成顶部色带。
+      final stage = env.stage;
       final startStop = (fadeStartPx / fadeEndPx).clamp(0.0, 0.90);
       return Stack(
         fit: StackFit.expand,
@@ -184,16 +199,31 @@ class MobileContentTopFade extends StatelessWidget {
         }
         final start = (fadeStartPx / h).clamp(0.0, 0.30);
         final end = (fadeEndPx / h).clamp(start + 0.01, 0.45);
+        if (bottomFadePx <= 0) {
+          return LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: const <Color>[
+              Colors.transparent,
+              Colors.transparent,
+              Colors.black,
+              Colors.black,
+            ],
+            stops: <double>[0.0, start, end, 1.0],
+          ).createShader(bounds);
+        }
+        final bottomStart = (1.0 - bottomFadePx / h).clamp(end + 0.05, 0.92);
         return LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: const <Color>[
+          colors: <Color>[
             Colors.transparent,
             Colors.transparent,
             Colors.black,
             Colors.black,
+            Colors.black.withValues(alpha: 0.35),
           ],
-          stops: <double>[0.0, start, end, 1.0],
+          stops: <double>[0.0, start, end, bottomStart, 1.0],
         ).createShader(bounds);
       },
       child: child,

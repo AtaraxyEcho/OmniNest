@@ -81,7 +81,8 @@ public class FileCleanupService {
                 UploadStatus.FINALIZING.getValue(),
                 UploadStatus.SCANNING.getValue(),
                 UploadStatus.REJECTED.getValue(),
-                UploadStatus.EXPIRED.getValue()
+                UploadStatus.EXPIRED.getValue(),
+                UploadStatus.CANCELLED.getValue()
         );
         int cleaned = 0;
         int batches = 0;

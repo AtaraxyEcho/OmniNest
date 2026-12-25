@@ -129,19 +129,25 @@ extension _PhotoDetailViewerActions on _PhotoDetailBodyState {
     );
     if (!confirmed || !mounted) return;
     final deletedId = _current.id;
+    final notifier = ref.read(photoCenterControllerProvider.notifier);
+    // 删最后一张会立即退栈：预先捕获根 Navigator 上下文用于展示带「撤销」的反馈条。
+    final feedbackContext = Navigator.of(context, rootNavigator: true).context;
     try {
-      await ref
-          .read(photoCenterControllerProvider.notifier)
-          .movePhotoToTrash(deletedId);
+      await notifier.movePhotoToTrash(deletedId);
       if (!mounted) return;
-      final notifier = ref.read(photoCenterControllerProvider.notifier);
-      showOmniFeedback(
-        context,
-        l10n.photosTrashMoved,
-        severity: OmniFeedbackSeverity.success,
-        actionLabel: l10n.photosEditorUndo,
-        onAction: () => unawaited(notifier.restorePhotoFromTrash(deletedId)),
-      );
+      _deletedIds.add(deletedId);
+      if (feedbackContext.mounted) {
+        showOmniFeedback(
+          feedbackContext,
+          l10n.photosTrashMoved,
+          severity: OmniFeedbackSeverity.success,
+          actionLabel: l10n.photosEditorUndo,
+          onAction: () {
+            _deletedIds.remove(deletedId);
+            unawaited(notifier.restorePhotoFromTrash(deletedId));
+          },
+        );
+      }
       if (_pages.length <= 1) {
         unawaited(_closeViewer());
       } else {
@@ -149,14 +155,17 @@ extension _PhotoDetailViewerActions on _PhotoDetailBodyState {
             .where((item) => item.id != deletedId)
             .toList(growable: false);
         final nextIndex = _currentPage.clamp(0, nextPages.length - 1);
+        final nextId = nextPages[nextIndex].id;
         _updateState(() {
           _pages = nextPages;
           _currentPage = nextIndex;
-          _currentPhotoId = nextPages[nextIndex].id;
+          _currentPhotoId = nextId;
+          _cachedAnchorId = nextId;
+          _pageIndexById = {
+            for (var i = 0; i < nextPages.length; i++) nextPages[i].id: i,
+          };
         });
-        PhotoTransitionRegistry.setCurrentViewerPhotoId(
-          nextPages[nextIndex].id,
-        );
+        PhotoTransitionRegistry.setCurrentViewerPhotoId(nextId);
         if (_pageController.hasClients) {
           _pageController.jumpToPage(nextIndex);
         }

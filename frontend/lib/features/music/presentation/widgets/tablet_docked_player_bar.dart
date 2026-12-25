@@ -48,27 +48,41 @@ class TabletDockedPlayerBar extends ConsumerStatefulWidget {
 class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
   StreamSubscription<Duration>? _posSub;
   StreamSubscription<Duration>? _durSub;
-  Duration _position = Duration.zero;
-  Duration _duration = Duration.zero;
-  double? _dragFraction;
+
+  /// 将 4Hz 播放进度与拖拽隔离到 ValueNotifier，避免每次刻度触发整条 BackdropFilter 重建。
+  final ValueNotifier<Duration> _positionNotifier = ValueNotifier<Duration>(
+    Duration.zero,
+  );
+  final ValueNotifier<Duration> _durationNotifier = ValueNotifier<Duration>(
+    Duration.zero,
+  );
+  final ValueNotifier<double?> _dragFractionNotifier = ValueNotifier<double?>(
+    null,
+  );
+  late final Listenable _progressListenable;
   bool? _lastVisible;
 
   @override
   void initState() {
     super.initState();
+    _progressListenable = Listenable.merge([
+      _positionNotifier,
+      _durationNotifier,
+      _dragFractionNotifier,
+    ]);
     final player = ref.read(musicPlaybackSessionProvider).player;
-    _position = player.state.position;
-    _duration = player.state.duration;
+    _positionNotifier.value = player.state.position;
+    _durationNotifier.value = player.state.duration;
     _posSub = player.stream.position.listen((value) {
-      if (!mounted || _dragFraction != null) return;
-      if ((value - _position).inMilliseconds.abs() >= 250) {
-        setState(() => _position = value);
+      if (!mounted || _dragFractionNotifier.value != null) return;
+      if ((value - _positionNotifier.value).inMilliseconds.abs() >= 250) {
+        _positionNotifier.value = value;
       }
     });
     _durSub = player.stream.duration.listen((value) {
       if (!mounted) return;
-      if (value != _duration) {
-        setState(() => _duration = value);
+      if (value != _durationNotifier.value) {
+        _durationNotifier.value = value;
       }
     });
   }
@@ -77,6 +91,9 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
   void dispose() {
     _posSub?.cancel();
     _durSub?.cancel();
+    _positionNotifier.dispose();
+    _durationNotifier.dispose();
+    _dragFractionNotifier.dispose();
     super.dispose();
   }
 
@@ -144,21 +161,7 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
           userCapabilitiesProvider.select((caps) => caps.canManageOwnActivity),
         );
     final ambient = trackHueColor(track.hue, env.accent);
-
-    final effectiveDuration =
-        _duration.inSeconds > 0
-            ? _duration
-            : Duration(seconds: track.durationSeconds ?? 0);
-    final totalMs = effectiveDuration.inMilliseconds;
-    final progress =
-        _dragFraction ??
-        (totalMs <= 0
-            ? 0.0
-            : (_position.inMilliseconds / totalMs).clamp(0.0, 1.0));
-    final displayPosition =
-        _dragFraction != null && totalMs > 0
-            ? Duration(milliseconds: (_dragFraction! * totalMs).round())
-            : _position;
+    final fallbackDuration = Duration(seconds: track.durationSeconds ?? 0);
 
     final ink =
         useLightStyle
@@ -429,60 +432,89 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
                       ],
                     ),
                     const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        if (!compactBar) ...[
-                          Text(
-                            _clock(displayPosition),
-                            style: TextStyle(
-                              color: muted,
-                              fontSize: AppTypography.labelSmall,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                              shadows: textShadows,
+                    AnimatedBuilder(
+                      animation: _progressListenable,
+                      builder: (context, _) {
+                        final durationVal = _durationNotifier.value;
+                        final effectiveDuration =
+                            durationVal.inSeconds > 0
+                                ? durationVal
+                                : fallbackDuration;
+                        final totalMs = effectiveDuration.inMilliseconds;
+                        final dragFraction = _dragFractionNotifier.value;
+                        final posVal = _positionNotifier.value;
+                        final progress =
+                            dragFraction ??
+                            (totalMs <= 0
+                                ? 0.0
+                                : (posVal.inMilliseconds / totalMs).clamp(
+                                  0.0,
+                                  1.0,
+                                ));
+                        final displayPosition =
+                            dragFraction != null && totalMs > 0
+                                ? Duration(
+                                  milliseconds:
+                                      (dragFraction * totalMs).round(),
+                                )
+                                : posVal;
+                        return Row(
+                          children: [
+                            if (!compactBar) ...[
+                              Text(
+                                _clock(displayPosition),
+                                style: TextStyle(
+                                  color: muted,
+                                  fontSize: AppTypography.labelSmall,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                  shadows: textShadows,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Expanded(
+                              child: _TabletScrubBar(
+                                progress: progress,
+                                trackColor: trackBg,
+                                fillColor: playFill,
+                                onScrubUpdate:
+                                    (v) => _dragFractionNotifier.value = v,
+                                onScrubEnd: (v) {
+                                  _dragFractionNotifier.value = null;
+                                  if (totalMs > 0) {
+                                    final target = Duration(
+                                      milliseconds: (v * totalMs).round(),
+                                    );
+                                    _positionNotifier.value = target;
+                                    unawaited(
+                                      ref
+                                          .read(musicPlaybackSessionProvider)
+                                          .player
+                                          .seek(target),
+                                    );
+                                  }
+                                },
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        Expanded(
-                          child: _TabletScrubBar(
-                            progress: progress,
-                            trackColor: trackBg,
-                            fillColor: playFill,
-                            onScrubUpdate:
-                                (v) => setState(() => _dragFraction = v),
-                            onScrubEnd: (v) {
-                              setState(() => _dragFraction = null);
-                              if (totalMs > 0) {
-                                final target = Duration(
-                                  milliseconds: (v * totalMs).round(),
-                                );
-                                unawaited(
-                                  ref
-                                      .read(musicPlaybackSessionProvider)
-                                      .player
-                                      .seek(target),
-                                );
-                              }
-                            },
-                          ),
-                        ),
-                        if (!compactBar) ...[
-                          const SizedBox(width: 8),
-                          Text(
-                            _clock(effectiveDuration),
-                            style: TextStyle(
-                              color: muted,
-                              fontSize: AppTypography.labelSmall,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                              shadows: textShadows,
-                            ),
-                          ),
-                        ],
-                      ],
+                            if (!compactBar) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                _clock(effectiveDuration),
+                                style: TextStyle(
+                                  color: muted,
+                                  fontSize: AppTypography.labelSmall,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                  shadows: textShadows,
+                                ),
+                              ),
+                            ],
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ),

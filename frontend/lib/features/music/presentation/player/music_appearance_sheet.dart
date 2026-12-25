@@ -34,6 +34,8 @@ Future<void> showMusicAppearanceSheet(
   String? coverTitle,
   required ValueChanged<PortalMusicVisualizerSettings> onChanged,
 }) {
+  // 捕获深色 NowPlaying 的环境极性，避免浅色模式下弹出亮白外观抽屉破坏沉浸舞台。
+  final ambience = MobileSheetAmbience.capture(context);
   return showMobileModalSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -41,13 +43,15 @@ Future<void> showMusicAppearanceSheet(
     isDismissible: true,
     enableDrag: true,
     builder:
-        (sheetContext) => MobileSheetSemantics(
-          child: MusicAppearanceSheet(
-            visual: visual,
-            followCoverColor: followCoverColor,
-            coverUrl: coverUrl,
-            coverTitle: coverTitle,
-            onChanged: onChanged,
+        (sheetContext) => ambience.wrap(
+          MobileSheetSemantics(
+            child: MusicAppearanceSheet(
+              visual: visual,
+              followCoverColor: followCoverColor,
+              coverUrl: coverUrl,
+              coverTitle: coverTitle,
+              onChanged: onChanged,
+            ),
           ),
         ),
   );

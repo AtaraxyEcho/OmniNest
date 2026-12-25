@@ -277,11 +277,7 @@ class _DesktopMusicPageState extends ConsumerState<DesktopMusicPage> {
           seededTrackIds: tracks.map((track) => track.id).toSet(),
         ),
       );
-      showDesktopToast(
-        context,
-        l10n.musicPlayNextAdded,
-        icon: DesktopIcons.queue,
-      );
+      showDesktopToast(context, l10n.musicAddToQueue, icon: DesktopIcons.queue);
     } on Object catch (error) {
       if (mounted) {
         showDesktopToast(

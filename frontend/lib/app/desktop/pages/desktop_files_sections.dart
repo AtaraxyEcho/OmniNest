@@ -15,7 +15,7 @@ class _SharesSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final tone = DesktopCanvasTextTone.of(context);
+    final skin = DesktopSkin.of(context);
     final links = <FileShareLink>[];
     final seen = <String>{};
     for (final link in [...?state?.myShares, ...?state?.shareLinks]) {
@@ -24,96 +24,110 @@ class _SharesSection extends StatelessWidget {
       }
     }
     if (links.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 40),
-        child: DesktopEmpty(
-          icon: DesktopIcons.link,
-          message: l10n.filesSharesEmptyMessage,
-          actionLabel: null,
+      return SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: DesktopEmpty(
+            icon: DesktopIcons.link,
+            message: l10n.filesSharesEmptyMessage,
+            actionLabel: null,
+          ),
         ),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < links.length; i++)
-          DesktopStagger(
-            index: i,
-            child: Container(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final showMetaCols = constraints.maxWidth >= 720;
+        final compactActions = constraints.maxWidth < 580;
+        return ListView.builder(
+          itemCount: links.length,
+          itemBuilder: (context, i) {
+            final link = links[i];
+            return Container(
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
-                color: tone.hoverFill.withValues(alpha: 0.65),
+                color: skin.raise,
                 borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
-                border: Border.all(color: tone.hairline),
+                border: Border.all(color: skin.line),
               ),
               child: Row(
                 children: [
-                  Icon(DesktopIcons.link, size: 15, color: tone.accent),
+                  Icon(DesktopIcons.link, size: 15, color: skin.accent),
                   const SizedBox(width: 10),
                   Expanded(
                     flex: 4,
                     child: Text(
-                      links[i].resourceName,
+                      link.resourceName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DesktopType.rowTitle(
-                        tone.text,
-                      ).copyWith(shadows: tone.textShadows),
+                      style: DesktopType.rowTitle(skin.text),
                     ),
                   ),
                   Expanded(
                     flex: 3,
                     child: Text(
-                      links[i].shareCode.isEmpty ? '—' : links[i].shareCode,
+                      link.shareCode.isEmpty ? '—' : link.shareCode,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DesktopType.mono(
-                        tone.text3,
-                      ).copyWith(shadows: tone.textShadows),
+                      style: DesktopType.mono(skin.text3),
                     ),
                   ),
-                  SizedBox(
-                    width: 96,
-                    child: Text(
-                      l10n.desktopFilesShareVisits(links[i].accessCount),
-                      style: DesktopType.caption(
-                        tone.text3,
-                      ).copyWith(shadows: tone.textShadows),
+                  if (showMetaCols) ...[
+                    SizedBox(
+                      width: 96,
+                      child: Text(
+                        l10n.desktopFilesShareVisits(link.accessCount),
+                        style: DesktopType.caption(skin.text3),
+                      ),
                     ),
-                  ),
-                  SizedBox(
-                    width: 104,
-                    child: Text(
-                      _formatDate(links[i].expiresAt),
-                      style: DesktopType.numeric(
-                        tone.text3,
-                      ).copyWith(shadows: tone.textShadows),
+                    SizedBox(
+                      width: 104,
+                      child: Text(
+                        _formatDate(link.expiresAt),
+                        style: DesktopType.numeric(skin.text3),
+                      ),
                     ),
-                  ),
-                  DesktopButton(
-                    label: l10n.filesCopyLink,
-                    icon: DesktopIcons.copy,
-                    variant: DesktopButtonVariant.ghost,
-                    onPressed:
-                        links[i].shareCode.isEmpty
-                            ? null
-                            : () => onCopy(links[i]),
-                  ),
-                  const SizedBox(width: 6),
-                  DesktopButton(
-                    label: l10n.desktopFilesRevoke,
-                    icon: DesktopIcons.close,
-                    variant: DesktopButtonVariant.ghost,
-                    onPressed: () async {
-                      await controller.revokeShare(links[i]);
-                    },
-                  ),
+                  ],
+                  if (compactActions) ...[
+                    DesktopIconButton(
+                      icon: DesktopIcons.copy,
+                      size: 28,
+                      iconSize: 14,
+                      tooltip: l10n.filesCopyLink,
+                      onPressed:
+                          link.shareCode.isEmpty ? null : () => onCopy(link),
+                    ),
+                    const SizedBox(width: 4),
+                    DesktopIconButton(
+                      icon: DesktopIcons.close,
+                      size: 28,
+                      iconSize: 14,
+                      tooltip: l10n.desktopFilesRevoke,
+                      onPressed: () => unawaited(controller.revokeShare(link)),
+                    ),
+                  ] else ...[
+                    DesktopButton(
+                      label: l10n.filesCopyLink,
+                      icon: DesktopIcons.copy,
+                      variant: DesktopButtonVariant.ghost,
+                      onPressed:
+                          link.shareCode.isEmpty ? null : () => onCopy(link),
+                    ),
+                    const SizedBox(width: 6),
+                    DesktopButton(
+                      label: l10n.desktopFilesRevoke,
+                      icon: DesktopIcons.close,
+                      variant: DesktopButtonVariant.ghost,
+                      onPressed: () => unawaited(controller.revokeShare(link)),
+                    ),
+                  ],
                 ],
               ),
-            ),
-          ),
-      ],
+            );
+          },
+        );
+      },
     );
   }
 }
@@ -196,15 +210,18 @@ class _WithMeSectionState extends ConsumerState<_WithMeSection> {
         .where((item) => _selectedShareIds.contains(item.shareId))
         .toList(growable: false);
     if (items.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 40),
-        child: DesktopEmpty(
-          icon: DesktopIcons.user,
-          message: l10n.filesSharedWithMeEmptyMessage,
-          actionLabel: null,
+      return SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: DesktopEmpty(
+            icon: DesktopIcons.user,
+            message: l10n.filesSharedWithMeEmptyMessage,
+            actionLabel: null,
+          ),
         ),
       );
     }
+    final hasMore = widget.state?.sharedWithMeMeta.hasMore ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -251,135 +268,142 @@ class _WithMeSectionState extends ConsumerState<_WithMeSection> {
               ],
             ),
           ),
-        for (var i = 0; i < items.length; i++)
-          DesktopStagger(
-            index: i,
-            child: DesktopHover(
-              builder:
-                  (context, hovered) => GestureDetector(
-                    onTap:
-                        () => desktopPush(
-                          context,
-                          DesktopRoutes.filePreview(items[i].file.id),
-                        ),
-                    onSecondaryTapDown:
-                        (details) => _openMenu(
-                          context,
-                          items[i],
-                          details.globalPosition,
-                        ),
-                    behavior: HitTestBehavior.opaque,
-                    child: Container(
-                      height: 46,
-                      margin: const EdgeInsets.only(bottom: 2),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: hovered ? skin.raise : Colors.transparent,
-                        borderRadius: BorderRadius.circular(
-                          DesktopMetrics.radiusSmall,
-                        ),
+        Expanded(
+          child: ListView.builder(
+            itemCount: items.length + (hasMore ? 1 : 0),
+            itemBuilder: (context, i) {
+              if (i == items.length) {
+                return Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: DesktopButton(
+                      label: l10n.desktopFilesLoadMore(
+                        items.length,
+                        widget.state!.sharedWithMeMeta.totalElements,
                       ),
-                      child: Row(
-                        children: [
-                          _DesktopShareCheckbox(
-                            checked:
-                                items[i].canTransfer &&
-                                _selectedShareIds.contains(items[i].shareId),
-                            onChanged:
-                                items[i].canTransfer
-                                    ? (checked) => setState(() {
-                                      if (checked) {
-                                        _selectedShareIds.add(items[i].shareId);
-                                      } else {
-                                        _selectedShareIds.remove(
-                                          items[i].shareId,
-                                        );
-                                      }
-                                    })
-                                    : null,
+                      variant: DesktopButtonVariant.ghost,
+                      onPressed:
+                          () => unawaited(
+                            widget.controller.loadMoreSharedWithMe(),
                           ),
-                          const SizedBox(width: 10),
-                          Icon(
-                            _fileIcon(items[i].file),
-                            size: 16,
-                            color: skin.text3,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            flex: 4,
-                            child: Text(
-                              items[i].file.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: DesktopType.rowTitle(skin.text),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 3,
-                            child: Text(
-                              l10n.desktopFilesOwner(items[i].ownerUserId),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: DesktopType.caption(skin.text3),
-                            ),
-                          ),
-                          SizedBox(
-                            width: 104,
-                            child: Text(
-                              items[i].file.isFolder
-                                  ? '—'
-                                  : formatFileSize(items[i].file.sizeBytes),
-                              textAlign: TextAlign.right,
-                              style: DesktopType.numeric(skin.text3),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          SizedBox(
-                            width: 32,
-                            child:
-                                !items[i].file.isFolder
-                                    ? AnimatedOpacity(
-                                      duration: DesktopMotion.of(
-                                        context,
-                                        DesktopMotion.fast,
-                                      ),
-                                      opacity: hovered ? 1 : 0,
-                                      alwaysIncludeSemantics: true,
-                                      child: DesktopIconButton(
-                                        icon: DesktopIcons.download,
-                                        size: 26,
-                                        iconSize: 14,
-                                        tooltip: l10n.filesDownload,
-                                        onPressed:
-                                            () => widget.onDownload(
-                                              items[i].file,
-                                            ),
-                                      ),
-                                    )
-                                    : null,
-                          ),
-                        ],
-                      ),
                     ),
                   ),
-            ),
+                );
+              }
+              final item = items[i];
+              return DesktopHover(
+                builder:
+                    (context, hovered) => GestureDetector(
+                      onTap:
+                          () => desktopPush(
+                            context,
+                            DesktopRoutes.filePreview(item.file.id),
+                          ),
+                      onSecondaryTapDown:
+                          (details) =>
+                              _openMenu(context, item, details.globalPosition),
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        height: 46,
+                        margin: const EdgeInsets.only(bottom: 2),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: hovered ? skin.raise : Colors.transparent,
+                          borderRadius: BorderRadius.circular(
+                            DesktopMetrics.radiusSmall,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            _DesktopShareCheckbox(
+                              checked:
+                                  item.canTransfer &&
+                                  _selectedShareIds.contains(item.shareId),
+                              onChanged:
+                                  item.canTransfer
+                                      ? (checked) => setState(() {
+                                        if (checked) {
+                                          _selectedShareIds.add(item.shareId);
+                                        } else {
+                                          _selectedShareIds.remove(
+                                            item.shareId,
+                                          );
+                                        }
+                                      })
+                                      : null,
+                            ),
+                            const SizedBox(width: 10),
+                            Icon(
+                              _fileIcon(item.file),
+                              size: 16,
+                              color: skin.text3,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 4,
+                              child: Text(
+                                item.file.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: DesktopType.rowTitle(skin.text),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 3,
+                              child: Text(
+                                l10n.desktopFilesOwner(item.ownerUserId),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: DesktopType.caption(skin.text3),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 104,
+                              child: Text(
+                                item.file.isFolder
+                                    ? '—'
+                                    : formatFileSize(item.file.sizeBytes),
+                                textAlign: TextAlign.right,
+                                style: DesktopType.numeric(skin.text3),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              width: 32,
+                              child:
+                                  !item.file.isFolder
+                                      ? IgnorePointer(
+                                        ignoring: !hovered,
+                                        child: AnimatedOpacity(
+                                          duration: DesktopMotion.of(
+                                            context,
+                                            DesktopMotion.fast,
+                                          ),
+                                          opacity: hovered ? 1 : 0,
+                                          alwaysIncludeSemantics: true,
+                                          child: DesktopIconButton(
+                                            icon: DesktopIcons.download,
+                                            size: 26,
+                                            iconSize: 14,
+                                            tooltip: l10n.filesDownload,
+                                            onPressed:
+                                                () => widget.onDownload(
+                                                  item.file,
+                                                ),
+                                          ),
+                                        ),
+                                      )
+                                      : null,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+              );
+            },
           ),
-        if (widget.state?.sharedWithMeMeta.hasMore ?? false)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: DesktopButton(
-                label: l10n.desktopFilesLoadMore(
-                  items.length,
-                  widget.state!.sharedWithMeMeta.totalElements,
-                ),
-                variant: DesktopButtonVariant.ghost,
-                onPressed:
-                    () => unawaited(widget.controller.loadMoreSharedWithMe()),
-              ),
-            ),
-          ),
+        ),
       ],
     );
   }
@@ -398,61 +422,59 @@ class _UploadQueueSection extends StatelessWidget {
     final skin = DesktopSkin.of(context);
     final items = state?.uploadQueue ?? const <FileUploadQueueItem>[];
     if (items.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 40),
-        child: DesktopEmpty(
-          icon: DesktopIcons.upload,
-          message: l10n.filesUploadQueueEmptyMessage,
-          actionLabel: null,
+      return SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: DesktopEmpty(
+            icon: DesktopIcons.upload,
+            message: l10n.filesUploadQueueEmptyMessage,
+            actionLabel: null,
+          ),
         ),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < items.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 260,
-                  child: Text(
-                    items[i].fileName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DesktopType.rowTitle(skin.text),
-                  ),
+    return ListView.builder(
+      itemCount: items.length,
+      itemBuilder: (context, i) {
+        final item = items[i];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 260,
+                child: Text(
+                  item.fileName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: DesktopType.rowTitle(skin.text),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: DesktopProgress(
-                    fraction:
-                        items[i].totalParts <= 0
-                            ? 0
-                            : items[i].uploadedParts / items[i].totalParts,
-                  ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: DesktopProgress(
+                  fraction:
+                      item.totalParts <= 0
+                          ? 0
+                          : item.uploadedParts / item.totalParts,
                 ),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 120,
-                  child: Text(
-                    items[i].status,
-                    style: DesktopType.nano(skin.text3),
-                  ),
-                ),
-                DesktopButton(
-                  label: l10n.filesDelete,
-                  icon: DesktopIcons.trash,
-                  variant: DesktopButtonVariant.ghost,
-                  onPressed: () async {
-                    await controller.deleteServerUploadSession(items[i]);
-                  },
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 120,
+                child: Text(item.status, style: DesktopType.nano(skin.text3)),
+              ),
+              DesktopButton(
+                label: l10n.filesDelete,
+                icon: DesktopIcons.trash,
+                variant: DesktopButtonVariant.ghost,
+                onPressed:
+                    () => unawaited(controller.deleteServerUploadSession(item)),
+              ),
+            ],
           ),
-      ],
+        );
+      },
     );
   }
 }
@@ -468,52 +490,51 @@ class _ImportTasksSection extends StatelessWidget {
     final skin = DesktopSkin.of(context);
     final tasks = state?.importTasks ?? const <ImportTask>[];
     if (tasks.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 40),
-        child: DesktopEmpty(
-          icon: DesktopIcons.download,
-          message: l10n.filesImportEmptyMessage,
-          actionLabel: null,
+      return SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: DesktopEmpty(
+            icon: DesktopIcons.download,
+            message: l10n.filesImportEmptyMessage,
+            actionLabel: null,
+          ),
         ),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < tasks.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(
-              children: [
-                Icon(DesktopIcons.download, size: 15, color: skin.text3),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    tasks[i].fileName ?? tasks[i].sourcePath,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DesktopType.rowTitle(skin.text),
-                  ),
+    return ListView.builder(
+      itemCount: tasks.length,
+      itemBuilder: (context, i) {
+        final task = tasks[i];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            children: [
+              Icon(DesktopIcons.download, size: 15, color: skin.text3),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  task.fileName ?? task.sourcePath,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: DesktopType.rowTitle(skin.text),
                 ),
-                SizedBox(
-                  width: 120,
-                  child: Text(
-                    tasks[i].status,
-                    style: DesktopType.nano(skin.text3),
-                  ),
+              ),
+              SizedBox(
+                width: 120,
+                child: Text(task.status, style: DesktopType.nano(skin.text3)),
+              ),
+              SizedBox(
+                width: 96,
+                child: Text(
+                  formatFileSize(task.transferredBytes),
+                  textAlign: TextAlign.right,
+                  style: DesktopType.numeric(skin.text3),
                 ),
-                SizedBox(
-                  width: 96,
-                  child: Text(
-                    formatFileSize(tasks[i].transferredBytes),
-                    textAlign: TextAlign.right,
-                    style: DesktopType.numeric(skin.text3),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-      ],
+        );
+      },
     );
   }
 }

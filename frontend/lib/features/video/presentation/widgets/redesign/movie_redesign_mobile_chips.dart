@@ -394,9 +394,13 @@ class MovieMobileCinemaHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final photoPalette = MobileEnvPalette.dark;
-    // 样例 .cinema-hero：高 380、r26、KenBurns 缓移底图；文字与控制钮永远压在深渐变图面上。
+    final viewport = MediaQuery.sizeOf(context);
+    final shortLandscape =
+        viewport.height <= 480 && viewport.width > viewport.height;
+    final heroHeight = shortLandscape ? 250.0 : 380.0;
+    // 样例 .cinema-hero：高 380（矮横屏收紧至 250）、r26、KenBurns 缓移底图；文字与控制钮永远压在深渐变图面上。
     return SizedBox(
-      height: 380,
+      height: heroHeight,
       width: double.infinity,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(26),
@@ -412,21 +416,21 @@ class MovieMobileCinemaHero extends StatelessWidget {
                   cacheKey: _posterCacheKey(posterUrl!),
                   fit: BoxFit.cover,
                   memCacheWidth: quantizedDecodeWidth(
-                    logicalWidth: MediaQuery.sizeOf(context).width,
+                    logicalWidth: viewport.width,
                     devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
                     max: 2560,
                   ),
                   memCacheHeight: quantizedDecodeWidth(
-                    logicalWidth: 380,
+                    logicalWidth: heroHeight,
                     devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
                     max: 2048,
                   ),
                   errorWidget:
-                      (_, _, _) => ColoredBox(color: context.env.stage),
+                      (_, _, _) => ColoredBox(color: photoPalette.stageSolid),
                 ),
               )
             else
-              ColoredBox(color: context.env.stage),
+              ColoredBox(color: photoPalette.stageSolid),
             DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -434,11 +438,18 @@ class MovieMobileCinemaHero extends StatelessWidget {
                   end: Alignment.bottomCenter,
                   colors: [
                     Colors.transparent,
-                    Colors.black.withValues(alpha: 0.44),
-                    Colors.black.withValues(alpha: 0.88),
+                    Colors.black.withValues(alpha: 0.56),
+                    Colors.black.withValues(alpha: 0.90),
                   ],
-                  stops: const [0.35, 0.70, 1.0],
+                  stops: const [0.15, 0.55, 1.0],
                 ),
+              ),
+            ),
+            // 点击 Hero 封面主体同样可进入详情页（实机走查反馈此前仅右下详情按钮可点）。
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: onInfo,
               ),
             ),
             if (badgeText != null && badgeText!.isNotEmpty)
@@ -498,7 +509,9 @@ class MovieMobileCinemaHero extends StatelessWidget {
                   if (metaLine != null && metaLine!.isNotEmpty)
                     _HeroMetaText(metaLine: metaLine!, env: photoPalette),
                   const SizedBox(height: 15),
-                  Row(
+                  Wrap(
+                    spacing: 9,
+                    runSpacing: 8,
                     children: [
                       _HeroButton(
                         label: primaryLabel,
@@ -507,7 +520,6 @@ class MovieMobileCinemaHero extends StatelessWidget {
                         filled: true,
                         onTap: onPlay,
                       ),
-                      const SizedBox(width: 9),
                       _HeroButton(
                         label: l10n.videoHeroInfo,
                         icon: OmniIcons.info,
@@ -526,7 +538,7 @@ class MovieMobileCinemaHero extends StatelessWidget {
                 child: LinearProgressIndicator(
                   value: progress!.clamp(0.0, 1.0),
                   minHeight: 3,
-                  color: context.env.accent,
+                  color: photoPalette.accent,
                   backgroundColor: MovieOverlayColors.hairline,
                 ),
               ),
@@ -652,8 +664,7 @@ class _HeroButton extends StatelessWidget {
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 43),
-          padding: const EdgeInsets.symmetric(horizontal: 17),
-          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 10),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

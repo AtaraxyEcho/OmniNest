@@ -4,7 +4,9 @@ import 'package:omninest/core/widgets/mobile_action_sheet.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
@@ -148,6 +150,9 @@ Future<void> showMusicHostedTrackActionsSheet(
             item,
           ], startIndex: 0),
         );
+        if (MobileShellScope.isHosted(context)) {
+          unawaited(context.push('/music/now-playing'));
+        }
       },
     ),
     MobileActionQuickTile(

@@ -977,58 +977,126 @@ class _RecentGrid extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: ClipRRect(
-                      // 对齐原型 15_reader_shelf：圆角封面 + 左上百分比胶囊 + 底部 3px 进度条。
-                      borderRadius: BorderRadius.circular(10),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ReaderBookCover(
-                            item: item,
-                            size: ReaderCoverSize.grid,
-                            thumbnailWidth: 300,
+                    child: DecoratedBox(
+                      // 对齐原型 reader.css:54-63：非对称书脊圆角（3/9/9/3）+ 柔和落影。
+                      decoration: BoxDecoration(
+                        borderRadius: const BorderRadius.only(
+                          topLeft: Radius.circular(3),
+                          topRight: Radius.circular(9),
+                          bottomRight: Radius.circular(9),
+                          bottomLeft: Radius.circular(3),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.24),
+                            blurRadius: 12,
+                            offset: const Offset(0, 6),
                           ),
-                          if (roundedPercent > 0)
-                            Positioned(
-                              top: 6,
-                              left: 6,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: darkPalette.stage.withValues(
-                                    alpha: 0.74,
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.only(
+                          topLeft: Radius.circular(3),
+                          topRight: Radius.circular(9),
+                          bottomRight: Radius.circular(9),
+                          bottomLeft: Radius.circular(3),
+                        ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ReaderBookCover(
+                              item: item,
+                              size: ReaderCoverSize.grid,
+                              thumbnailWidth: 300,
+                            ),
+                            if (roundedPercent >= 90)
+                              Positioned(
+                                top: 6,
+                                left: 6,
+                                child: DecoratedBox(
+                                  decoration: const BoxDecoration(
+                                    color: ReaderSpaceColors.statusFinished,
+                                    shape: BoxShape.circle,
                                   ),
-                                  borderRadius: BorderRadius.circular(999),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(3.5),
+                                    child: OmniIcon(
+                                      icon: OmniIcons.check,
+                                      size: 10,
+                                      color: darkPalette.stage,
+                                    ),
+                                  ),
                                 ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 2.5,
+                              )
+                            else if (roundedPercent > 0)
+                              Positioned(
+                                top: 6,
+                                left: 6,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: darkPalette.stage.withValues(
+                                      alpha: 0.74,
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
                                   ),
-                                  child: Text(
-                                    '$roundedPercent%',
-                                    style: TextStyle(
-                                      color: darkPalette.ink,
-                                      fontSize: AppTypography.labelFloor,
-                                      fontWeight: FontWeight.w700,
-                                      height: 1.1,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2.5,
+                                    ),
+                                    child: Text(
+                                      '$roundedPercent%',
+                                      style: TextStyle(
+                                        color: darkPalette.ink,
+                                        fontSize: AppTypography.labelFloor,
+                                        fontWeight: FontWeight.w700,
+                                        height: 1.1,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              Positioned(
+                                top: 6,
+                                left: 6,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: darkPalette.accent,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    child: Text(
+                                      'NEW',
+                                      style: TextStyle(
+                                        color: darkPalette.onAccent,
+                                        fontSize: AppTypography.labelNano,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.6,
+                                        height: 1.1,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          if (progress > 0 && progress < 1)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: LinearProgressIndicator(
-                                value: progress,
-                                minHeight: 3,
-                                color: context.env.accent,
-                                backgroundColor: context.env.line13,
+                            if (progress > 0 && progress < 1)
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                child: LinearProgressIndicator(
+                                  value: progress,
+                                  minHeight: 3,
+                                  color: darkPalette.accent,
+                                  backgroundColor: darkPalette.line13,
+                                ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -1116,12 +1184,20 @@ class _RailCover extends StatelessWidget {
             ReaderSpaceColors.coverPaperPalette.length];
     final progress = (item.progressPercent ?? 0).clamp(0.0, 1.0).toDouble();
     final roundedPercent = (progress * 100).round();
+    final isFinished = progress >= 0.90;
+    final env = context.env;
     final darkPalette = MobileEnvPalette.dark;
+    const spineRadius = BorderRadius.only(
+      topLeft: Radius.circular(3),
+      bottomLeft: Radius.circular(3),
+      topRight: Radius.circular(9),
+      bottomRight: Radius.circular(9),
+    );
     return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
+      decoration: const BoxDecoration(
+        borderRadius: spineRadius,
         // polarity-stable：封面书脊高光落在纸色封面上，两极性同值
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
             color: ReaderSpaceColors.coverSpineHighlight,
             offset: Offset(-4, 0),
@@ -1129,7 +1205,7 @@ class _RailCover extends StatelessWidget {
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: spineRadius,
         child: AspectRatio(
           aspectRatio: ReaderSpaceMetrics.bookCoverAspectRatio,
           child: Stack(
@@ -1144,32 +1220,70 @@ class _RailCover extends StatelessWidget {
                     fallback: _paper(letter, palette),
                   )
                   : _paper(letter, palette),
-              if (roundedPercent > 0)
-                Positioned(
-                  top: 6,
-                  left: 6,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: darkPalette.stage.withValues(alpha: 0.74),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2.5,
-                      ),
-                      child: Text(
-                        '$roundedPercent%',
-                        style: TextStyle(
-                          color: darkPalette.ink,
-                          fontSize: AppTypography.labelFloor,
-                          fontWeight: FontWeight.w700,
-                          height: 1.1,
+              Positioned(
+                top: 6,
+                left: 6,
+                child:
+                    isFinished
+                        ? DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: darkPalette.stage.withValues(alpha: 0.78),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.check_rounded,
+                              size: 12,
+                              color: ReaderSpaceColors.statusFinished,
+                            ),
+                          ),
+                        )
+                        : roundedPercent > 0
+                        ? DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: darkPalette.stage.withValues(alpha: 0.74),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2.5,
+                            ),
+                            child: Text(
+                              '$roundedPercent%',
+                              style: TextStyle(
+                                color: darkPalette.ink,
+                                fontSize: AppTypography.labelFloor,
+                                fontWeight: FontWeight.w700,
+                                height: 1.1,
+                              ),
+                            ),
+                          ),
+                        )
+                        : DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: env.accent,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              'NEW',
+                              style: TextStyle(
+                                color: env.onAccentDeep,
+                                fontSize: AppTypography.labelNano,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.5,
+                                height: 1.1,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
-                ),
+              ),
               if (progress > 0 && progress < 1)
                 Positioned(
                   left: 0,

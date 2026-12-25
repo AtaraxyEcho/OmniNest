@@ -172,7 +172,11 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
                   _returnToRoot();
                   return;
                 }
-                Navigator.of(context).maybePop();
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/portal');
+                }
               },
               bodyBuilder:
                   (context, topInset) => Align(

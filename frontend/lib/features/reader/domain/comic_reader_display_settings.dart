@@ -122,7 +122,7 @@ class ComicReaderDisplaySettings {
         viewportHeight <= 480 &&
         viewportWidth > viewportHeight;
     final supportsDual =
-        !isShortPhoneLandscape && (shortSide >= 700 || viewportWidth >= 900);
+        !isShortPhoneLandscape && (shortSide >= 600 || viewportWidth >= 900);
     if (effectiveMode == 'scroll' || !supportsDual) {
       return false;
     }
@@ -132,7 +132,13 @@ class ComicReaderDisplaySettings {
     if (dualPage) {
       return true;
     }
-    return effectiveMode == 'book' && viewportWidth >= 960;
+    // 对齐 READER-PLAN.md:61 / Comic.tsx:26：平板横屏（短边 >= 600 且宽 > 高）默认双页展开。
+    final isLandscapeTablet =
+        viewportHeight != null &&
+        shortSide >= 600 &&
+        viewportWidth > viewportHeight;
+    return isLandscapeTablet ||
+        (effectiveMode == 'book' && viewportWidth >= 960);
   }
 
   ComicReaderDisplaySettings copyWith({

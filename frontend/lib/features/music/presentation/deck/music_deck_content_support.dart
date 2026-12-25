@@ -828,13 +828,14 @@ Future<String?> _showMobilePlaylistNameSheet(
               final outline = OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide(
-                  color: error.isNotEmpty ? Colors.red.shade300 : env.line12,
+                  color: error.isNotEmpty ? env.statusDanger : env.line12,
                   width: 1.5,
                 ),
               );
+              final isTablet = isMobileTabletModal(sheetContext);
               return Align(
-                alignment: Alignment.bottomCenter,
-                heightFactor: 1.0,
+                alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
+                heightFactor: isTablet ? null : 1.0,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 520),
                   child: ClipRRect(
@@ -1000,7 +1001,7 @@ Future<String?> _showMobilePlaylistNameSheet(
                                           child: Text(
                                             error,
                                             style: TextStyle(
-                                              color: Colors.red.shade300,
+                                              color: env.statusDanger,
                                               fontSize:
                                                   AppTypography.labelSmall,
                                             ),

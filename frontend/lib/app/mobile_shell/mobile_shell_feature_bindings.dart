@@ -46,6 +46,28 @@ final mobileShellSubpageActiveProvider = Provider.family<bool, int>((
   };
 });
 
+/// 尝试消费当前分支内的壳层临时状态（如文件多选态或内嵌子页），
+/// 返回 true 表示已处理返回键，壳层不应跳回首页。
+bool handleMobileShellBranchBack(WidgetRef ref, int branch) {
+  if (branch != MobileNavigationConfig.filesBranch) {
+    return false;
+  }
+  final state = ref.read(fileBrowserControllerProvider).asData?.value;
+  if (state == null) {
+    return false;
+  }
+  final controller = ref.read(fileBrowserControllerProvider.notifier);
+  if (state.hasSelection) {
+    controller.clearSelection();
+    return true;
+  }
+  if (state.mobileSubpage) {
+    controller.setMobileSubpage(false);
+    return true;
+  }
+  return false;
+}
+
 /// 返回当前是否启用了可用的动态背景（Web 壁纸与原生壁纸同源）。
 final mobileShellLocalBackdropActiveProvider = Provider<bool>((ref) {
   final state = ref.watch(appBackdropControllerProvider).asData?.value;

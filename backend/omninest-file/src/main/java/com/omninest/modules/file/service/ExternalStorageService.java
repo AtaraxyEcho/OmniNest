@@ -29,6 +29,7 @@ import com.omninest.modules.quota.service.StorageQuotaService;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
 import java.time.Duration;
+import java.net.URI;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -122,6 +123,7 @@ public class ExternalStorageService {
         prepareUsableRemote(account);
         String fs = resolveFs(account);
         String remote = normalizePath(path);
+        validateRemotePathSafety(account, remote);
 
         try {
             List<ExternalFileItemDto> items = listDirectoryCached(account.getId(), fs, remote);
@@ -455,7 +457,87 @@ public class ExternalStorageService {
         if (isOAuthProvider(provider)) {
             return;
         }
-        endpointGuard.validate(provider, decryptCredentials(account));
+        Map<String, String> credentials = decryptCredentials(account);
+        endpointGuard.validate(provider, credentials);
+        validateVirtualHostSafety(provider, credentials, null);
+    }
+
+    /**
+     * 在执行远端目录浏览或导入前复检 S3/MINIO Virtual-Hosted 域名，防止通过路径首段桶名绕过 SSRF 闸门。
+     *
+     * @param account 外部存储账户
+     * @param remotePath 规范化后的远端路径（可为空）
+     */
+    public void validateRemotePathSafety(StorageExternalAccount account, String remotePath) {
+        String provider = normalizedProvider(account);
+        if (!"S3".equals(provider) && !"MINIO".equals(provider)) {
+            return;
+        }
+        Map<String, String> credentials = decryptCredentials(account);
+        validateVirtualHostSafety(provider, credentials, remotePath);
+    }
+
+    private void validateVirtualHostSafety(
+            String provider,
+            Map<String, String> credentials,
+            String remotePath
+    ) {
+        if (!"S3".equals(provider) && !"MINIO".equals(provider)) {
+            return;
+        }
+        // 默认强制 path-style；仅当显式关闭 force_path_style 时才按 virtual-hosted 复检 <bucket>.<endpoint-host>。
+        String forcePathStyle = credentials.get("force_path_style");
+        if (forcePathStyle == null || forcePathStyle.isBlank() || Boolean.parseBoolean(forcePathStyle.trim())) {
+            return;
+        }
+        String endpoint = credentials.get("endpoint");
+        if (endpoint == null || endpoint.isBlank()) {
+            return;
+        }
+        String configuredBucket = credentials.get("bucket");
+        if (configuredBucket != null && !configuredBucket.isBlank()) {
+            validateVirtualHostBucket(endpoint, configuredBucket);
+        }
+        String pathBucket = extractLeadingSegment(remotePath);
+        if (pathBucket != null) {
+            validateVirtualHostBucket(endpoint, pathBucket);
+        }
+    }
+
+    private void validateVirtualHostBucket(String endpoint, String bucket) {
+        String trimmed = bucket.trim();
+        if (!trimmed.matches("^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$") || trimmed.contains("..")) {
+            throw new BusinessException(ErrorCode.FILE_PATH_INVALID, "外部 S3 桶名格式不合法");
+        }
+        URI baseUri;
+        try {
+            baseUri = URI.create(endpoint.trim());
+        } catch (IllegalArgumentException exception) {
+            throw new BusinessException(ErrorCode.CONFIG_VALUE_INVALID, "外部 S3 端点格式无效");
+        }
+        String host = baseUri.getHost();
+        if (host == null || host.isBlank()) {
+            throw new BusinessException(ErrorCode.CONFIG_VALUE_INVALID, "外部 S3 端点缺少主机名");
+        }
+        String virtualHostUrl = baseUri.getScheme() + "://" + trimmed + "." + host
+                + (baseUri.getPort() != -1 ? ":" + baseUri.getPort() : "");
+        endpointGuard.validateEndpointUri(virtualHostUrl);
+    }
+
+    private String extractLeadingSegment(String remotePath) {
+        if (remotePath == null || remotePath.isBlank()) {
+            return null;
+        }
+        String normalized = remotePath.trim();
+        while (normalized.startsWith("/")) {
+            normalized = normalized.substring(1);
+        }
+        if (normalized.isEmpty()) {
+            return null;
+        }
+        int slash = normalized.indexOf('/');
+        String segment = slash >= 0 ? normalized.substring(0, slash) : normalized;
+        return segment.isBlank() ? null : segment;
     }
 
     private boolean maybeRefreshOAuthToken(StorageExternalAccount account) {
@@ -506,6 +588,14 @@ public class ExternalStorageService {
         Map<String, String> flat = decryptCredentials(account);
         String provider = normalizedProvider(account);
         if (!isOAuthProvider(provider)) {
+            if ("S3".equals(provider) || "MINIO".equals(provider)) {
+                Map<String, String> hardened = new LinkedHashMap<>(flat);
+                String forcePathStyle = hardened.get("force_path_style");
+                if (forcePathStyle == null || forcePathStyle.isBlank()) {
+                    hardened.put("force_path_style", "true");
+                }
+                return hardened;
+            }
             return flat;
         }
         return buildOAuthRcloneParameters(provider, flat);

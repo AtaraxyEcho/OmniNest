@@ -10,16 +10,52 @@ class _HostedStorageStatsPage extends ConsumerWidget {
   final FileStorageStats? stats;
 
   static FileBrowserFileCategory _categoryOf(String category) {
-    return switch (category.toUpperCase()) {
-      'IMAGE' => FileBrowserFileCategory.image,
-      'VIDEO' => FileBrowserFileCategory.video,
-      'AUDIO' => FileBrowserFileCategory.audio,
-      'DOCUMENT' => FileBrowserFileCategory.document,
-      'NOVEL' => FileBrowserFileCategory.novel,
-      'COMIC' => FileBrowserFileCategory.comic,
-      'ARCHIVE' => FileBrowserFileCategory.archive,
+    final normalized = category.trim();
+    return switch (normalized.toUpperCase()) {
+      'IMAGE' ||
+      'IMAGES' ||
+      'PHOTO' ||
+      'PHOTOS' ||
+      '图片' ||
+      '照片' => FileBrowserFileCategory.image,
+      'VIDEO' || 'VIDEOS' || '视频' => FileBrowserFileCategory.video,
+      'AUDIO' || 'MUSIC' || '音频' || '音乐' => FileBrowserFileCategory.audio,
+      'DOCUMENT' ||
+      'DOCUMENTS' ||
+      'DOC' ||
+      '文档' => FileBrowserFileCategory.document,
+      'NOVEL' ||
+      'BOOK' ||
+      'EBOOK' ||
+      '小说' ||
+      '电子书' => FileBrowserFileCategory.novel,
+      'COMIC' || 'MANGA' || '漫画' => FileBrowserFileCategory.comic,
+      'ARCHIVE' || 'ZIP' || '压缩包' || '归档' => FileBrowserFileCategory.archive,
       _ => FileBrowserFileCategory.other,
     };
+  }
+
+  static String _categoryLabel(String rawCategory, AppLocalizations l10n) {
+    final parsed = _categoryOf(rawCategory);
+    if (parsed != FileBrowserFileCategory.other) {
+      return parsed.labelOf(l10n);
+    }
+    final trimmed = rawCategory.trim();
+    if (trimmed.isEmpty ||
+        trimmed.toUpperCase() == 'OTHER' ||
+        trimmed == '其他') {
+      return parsed.labelOf(l10n);
+    }
+    // 后端特有聚合项（如「历史版本与回收站」）保留原始分类名，避免全部退化成重复「其他」。
+    return trimmed;
+  }
+
+  static OmniIconsData _categoryIcon(String rawCategory) {
+    final trimmed = rawCategory.trim();
+    if (trimmed.contains('回收站') || trimmed.contains('历史版本')) {
+      return OmniIcons.trash;
+    }
+    return _categoryOf(trimmed).omniIcon;
   }
 
   static MobileStatusTone _quotaTone(String status) {
@@ -43,111 +79,124 @@ class _HostedStorageStatsPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final current = stats;
     if (current == null) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _HostedSectionMetaRow(text: l10n.filesStorageStatsDesc),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-            child: EnvEmptyState(
-              icon: OmniIcons.cloud,
-              title: l10n.filesStorageEmptyTitle,
-              message: l10n.filesStorageEmptyMessage,
-              actionLabel: l10n.filesStorageRetry,
-              onAction: () => _retry(ref),
+      return SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _HostedSectionMetaRow(text: l10n.filesStorageStatsDesc),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+              child: EnvEmptyState(
+                icon: OmniIcons.cloud,
+                title: l10n.filesStorageEmptyTitle,
+                message: l10n.filesStorageEmptyMessage,
+                actionLabel: l10n.filesStorageRetry,
+                onAction: () => _retry(ref),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
 
     final usedBytes = current.usedBytes;
     final types = current.typeDistribution;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _HostedSectionMetaRow(
-          text:
-              current.isQuotaUnlimited
-                  ? l10n.filesStorageQuotaUnlimited
-                  : l10n.filesStorageQuotaLine(
-                    formatFileSize(usedBytes),
-                    formatFileSize(current.quotaBytes),
-                  ),
-          action:
-              current.isQuotaUnlimited
-                  ? null
-                  : MobileStatusPill(
-                    label: current.quotaStatus,
-                    tone: _quotaTone(current.quotaStatus),
-                  ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              MobileTransferSummary(
-                entries: [
-                  MobileTransferSummaryEntry(
-                    value: '${current.totalFiles}',
-                    label: l10n.filesStorageSummaryFiles,
-                  ),
-                  MobileTransferSummaryEntry(
-                    value: '${current.totalFolders}',
-                    label: l10n.filesStorageSummaryFolders,
-                  ),
-                  MobileTransferSummaryEntry(
-                    value: formatFileSize(usedBytes),
-                    label: l10n.filesStorageSummaryUsed,
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _HostedSectionMetaRow(
+            text:
+                current.isQuotaUnlimited
+                    ? l10n.filesStorageQuotaUnlimited
+                    : l10n.filesStorageQuotaLine(
+                      formatFileSize(usedBytes),
+                      formatFileSize(current.quotaBytes),
+                    ),
+            action:
+                current.isQuotaUnlimited
+                    ? null
+                    : MobileStatusPill(
+                      label: current.quotaStatus,
+                      tone: _quotaTone(current.quotaStatus),
+                    ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                MobileTransferSummary(
+                  entries: [
+                    MobileTransferSummaryEntry(
+                      value: '${current.totalFiles}',
+                      label: l10n.filesStorageSummaryFiles,
+                    ),
+                    MobileTransferSummaryEntry(
+                      value: '${current.totalFolders}',
+                      label: l10n.filesStorageSummaryFolders,
+                    ),
+                    MobileTransferSummaryEntry(
+                      value: formatFileSize(usedBytes),
+                      label: l10n.filesStorageSummaryUsed,
+                    ),
+                  ],
+                ),
+                if (!current.isQuotaUnlimited) ...[
+                  const SizedBox(height: 14),
+                  MobileTransferRow(
+                    icon: OmniIcons.cloud,
+                    title: l10n.filesStorageQuotaTitle,
+                    detail:
+                        '${formatFileSize(usedBytes)} / '
+                        '${formatFileSize(current.quotaBytes)}',
+                    progress: current.usageRatio,
+                    statusLabel: '${(current.usageRatio * 100).round()}%',
                   ),
                 ],
-              ),
-              if (!current.isQuotaUnlimited) ...[
-                const SizedBox(height: 14),
-                MobileTransferRow(
-                  icon: OmniIcons.cloud,
-                  title: l10n.filesStorageQuotaTitle,
-                  detail:
-                      '${formatFileSize(usedBytes)} / '
-                      '${formatFileSize(current.quotaBytes)}',
-                  progress: current.usageRatio,
-                  statusLabel: '${(current.usageRatio * 100).round()}%',
-                ),
-              ],
-              if (types.isNotEmpty) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(0, 20, 0, 6),
-                  child: Text(
-                    l10n.filesStorageTypeDistribution.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: AppTypography.labelMicro,
-                      height: 1.45,
-                      letterSpacing: 1.4,
-                      fontWeight: FontWeight.w700,
-                      color: context.env.groupLabelInk,
+                if (types.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 20, 0, 6),
+                    child: Text(
+                      l10n.filesStorageTypeDistribution.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: AppTypography.labelMicro,
+                        height: 1.45,
+                        letterSpacing: 1.4,
+                        fontWeight: FontWeight.w700,
+                        color: context.env.groupLabelInk,
+                      ),
                     ),
                   ),
-                ),
-                for (final type in types)
-                  MobileTransferRow(
-                    icon: _categoryOf(type.category).omniIcon,
-                    title: _categoryOf(type.category).labelOf(l10n),
-                    detail:
-                        '${type.count} · '
-                        '${formatFileSize(type.sizeBytes)}',
-                    progress: usedBytes <= 0 ? 0.0 : type.sizeBytes / usedBytes,
-                    statusLabel:
-                        '${usedBytes <= 0 ? 0 : ((type.sizeBytes / usedBytes) * 100).round()}%',
-                  ),
+                  for (final type in types)
+                    MobileTransferRow(
+                      icon: _categoryIcon(type.category),
+                      title: _categoryLabel(type.category, l10n),
+                      detail:
+                          '${type.count} · '
+                          '${formatFileSize(type.sizeBytes)}',
+                      progress:
+                          usedBytes <= 0 ? 0.0 : type.sizeBytes / usedBytes,
+                      statusLabel:
+                          '${usedBytes <= 0 ? 0 : ((type.sizeBytes / usedBytes) * 100).round()}%',
+                    ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

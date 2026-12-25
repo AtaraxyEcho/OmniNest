@@ -124,13 +124,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('MobileTabletRail 矮横屏使用 60dp 窄轨，平板使用 96dp 宽轨', (tester) async {
+  testWidgets('MobileTabletRail 矮横屏使用 64dp 窄轨，平板使用 96dp 宽轨', (tester) async {
     await tester.pumpWidget(
       _wrapApp(
         MobileTabletRail(selectedIndex: 0, slim: true, onSelected: (_) {}),
       ),
     );
-    expect(tester.getSize(find.byType(MobileTabletRail)).width, 60);
+    expect(tester.getSize(find.byType(MobileTabletRail)).width, 64);
 
     await tester.pumpWidget(
       _wrapApp(
@@ -259,7 +259,7 @@ void main() {
     );
     expect(find.byType(PhotoPlacesGlobe), findsOneWidget);
     await tester.drag(find.byType(PhotoPlacesGlobe), const Offset(48, -16));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(selected, isNull);
   });
 

@@ -187,6 +187,8 @@ public class TxtContentDecoder {
         private final CountingInputStream counting;
         private final BufferedReader reader;
 
+        private static final int MAX_LINE_CHARS = 1_048_576;
+
         private long offset;
         private boolean firstLine = true;
 
@@ -197,17 +199,12 @@ public class TxtContentDecoder {
         }
 
         /**
-         * 读取下一行。
+         * 读取下一行（单行设置字符上限，阻断超大无换行 TXT 触发 BufferedReader.readLine() 堆内存耗尽）。
          *
          * @return 行记录；读到文末返回 null
          */
         public TxtLine next() {
-            String raw;
-            try {
-                raw = reader.readLine();
-            } catch (IOException exception) {
-                throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "TXT 读取失败");
-            }
+            String raw = readBoundedLine();
             if (raw == null) {
                 return null;
             }
@@ -223,6 +220,35 @@ public class TxtContentDecoder {
             TxtLine line = new TxtLine(offset, raw, precededBySeparator);
             offset += raw.length();
             return line;
+        }
+
+        private String readBoundedLine() {
+            StringBuilder buffer = new StringBuilder(128);
+            try {
+                while (true) {
+                    int ch = reader.read();
+                    if (ch == -1) {
+                        return buffer.isEmpty() ? null : buffer.toString();
+                    }
+                    if (ch == '\n') {
+                        return buffer.toString();
+                    }
+                    if (ch == '\r') {
+                        reader.mark(1);
+                        int next = reader.read();
+                        if (next != '\n' && next != -1) {
+                            reader.reset();
+                        }
+                        return buffer.toString();
+                    }
+                    if (buffer.length() >= MAX_LINE_CHARS) {
+                        throw new BusinessException(ErrorCode.FILE_PATH_INVALID, "TXT 单行内容超过安全长度上限");
+                    }
+                    buffer.append((char) ch);
+                }
+            } catch (IOException exception) {
+                throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "TXT 读取失败");
+            }
         }
 
         /**

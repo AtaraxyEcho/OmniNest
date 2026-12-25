@@ -497,7 +497,7 @@ class _ReaderBookshelfPageState extends ConsumerState<ReaderBookshelfPage> {
     final l10n = AppLocalizations.of(context);
     void goLibrary() {
       unawaited(viewController.setSearch(''));
-      unawaited(viewController.setStatus(ReaderShelfStatus.all));
+      // 保留当前状态筛选（对齐 READER-PLAN.md:41 / 首页进书库语义），避免切换页签意外丢失筛选。
       unawaited(viewController.setType(null));
       unawaited(viewController.setGenre(null));
       ref.read(readerCenterControllerProvider.notifier).resetLibraryFilters();

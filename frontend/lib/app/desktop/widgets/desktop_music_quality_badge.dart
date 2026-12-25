@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
@@ -13,6 +15,7 @@ import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/music/application/music_local_preferences_controller.dart';
 import 'package:omninest/features/music/application/music_platform_library_controller.dart';
 import 'package:omninest/features/music/domain/music_models.dart';
@@ -139,6 +142,28 @@ class _DesktopMusicQualityBadgeState
     }
   }
 
+  bool _escListening = false;
+
+  bool _handleKey(KeyEvent event) {
+    if (_open &&
+        event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      _close();
+      return true;
+    }
+    return false;
+  }
+
+  void _syncEscHandler(bool listen) {
+    if (_escListening == listen) return;
+    _escListening = listen;
+    if (listen) {
+      HardwareKeyboard.instance.addHandler(_handleKey);
+    } else {
+      HardwareKeyboard.instance.removeHandler(_handleKey);
+    }
+  }
+
   void _toggle() {
     if (_open) {
       _close();
@@ -168,6 +193,7 @@ class _DesktopMusicQualityBadgeState
     _dx = clampedLeft - origin.dx;
 
     setState(() => _open = true);
+    _syncEscHandler(true);
     final entry = OverlayEntry(builder: _buildOverlay);
     _entry = entry;
     overlay.insert(entry);
@@ -199,8 +225,11 @@ class _DesktopMusicQualityBadgeState
   }
 
   void _removeEntry() {
-    _entry?.remove();
+    _syncEscHandler(false);
+    final entry = _entry;
     _entry = null;
+    entry?.remove();
+    entry?.dispose();
   }
 
   Widget _buildOverlay(BuildContext context) {
@@ -272,26 +301,29 @@ class _DesktopMusicQualityBadgeState
                       ),
                     ],
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-                        child: Text(
-                          l10n.musicQualityTitle.toUpperCase(),
-                          style: DesktopType.eyebrow(skin.text3),
+                  child: DesktopSurfaceContext(
+                    onCardSurface: true,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+                          child: Text(
+                            l10n.musicQualityTitle.toUpperCase(),
+                            style: DesktopType.eyebrow(skin.text3),
+                          ),
                         ),
-                      ),
-                      for (final level in levels)
-                        _QualityMenuOption(
-                          label: musicQualityLabel(l10n, level),
-                          tag: desktopMusicQualityShortTag(level),
-                          selected: level == current,
-                          onTap:
-                              () => unawaited(_selectQuality(level, current)),
-                        ),
-                    ],
+                        for (final level in levels)
+                          _QualityMenuOption(
+                            label: musicQualityLabel(l10n, level),
+                            tag: desktopMusicQualityShortTag(level),
+                            selected: level == current,
+                            onTap:
+                                () => unawaited(_selectQuality(level, current)),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

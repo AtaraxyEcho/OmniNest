@@ -22,6 +22,7 @@ class ComicReaderPage extends ConsumerStatefulWidget {
   const ComicReaderPage({
     required this.itemId,
     this.initialCatalogNodeId,
+    this.initialPageId,
     this.fromStart = false,
     super.key,
   });
@@ -30,6 +31,9 @@ class ComicReaderPage extends ConsumerStatefulWidget {
 
   /// 可选初始目录节点 ID，用于从目录页跳转到指定章节。
   final String? initialCatalogNodeId;
+
+  /// 可选初始页 ID，用于从漫画详情页缩略图条直达指定页。
+  final String? initialPageId;
 
   /// 为 true 时忽略历史续读进度，从第 1 页开始阅读。
   final bool fromStart;
@@ -94,7 +98,15 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage> {
 
       var initialPage = 0;
       if (manifest.totalPages > 0) {
-        if (widget.initialCatalogNodeId != null) {
+        final targetPageId = widget.initialPageId;
+        final directPageIndex =
+            targetPageId == null || targetPageId.isEmpty
+                ? -1
+                : manifest.pages.indexWhere((p) => p.id == targetPageId);
+        if (directPageIndex >= 0) {
+          initialPage = directPageIndex;
+          _initialIntraPageOffset = 0.0;
+        } else if (widget.initialCatalogNodeId != null) {
           final idx = resolveComicCatalogStartPage(
             manifest,
             widget.initialCatalogNodeId!,

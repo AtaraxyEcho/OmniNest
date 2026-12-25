@@ -76,119 +76,142 @@ class MoviePlayerTopBar extends StatelessWidget {
                   child: SizedBox.expand(),
                 ),
                 Padding(
-                  padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      if (!isMobile) const DesktopMacOsTrafficLightGap(),
-                      MoviePlayerIconButton(
-                        glyph: MoviePlayerGlyphKind.back,
-                        iconSize: isTabletMobile ? 24 : 22,
-                        size: isMobile ? 48 : null,
-                        glassCircle: isMobile,
-                        tooltip: l10n.videoBackToDetail,
-                        onPressed: onBack,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: IgnorePointer(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment:
-                                isMobile
-                                    ? CrossAxisAlignment.center
-                                    : CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign:
-                                    isMobile
-                                        ? TextAlign.center
-                                        : TextAlign.start,
-                                style:
-                                    isMobile
-                                        ? TextStyle(
-                                          color: colors.playerControlForeground,
-                                          fontSize: AppTypography.bodyMedium,
-                                          fontWeight: FontWeight.w700,
-                                        )
-                                        : DesktopType.displaySm(
-                                          colors.playerControlForeground,
-                                        ),
-                              ),
-                              if (effectiveSubtitle.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  effectiveSubtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign:
-                                      isMobile
-                                          ? TextAlign.center
-                                          : TextAlign.start,
-                                  style:
-                                      isMobile
-                                          ? TextStyle(
-                                            color: colors.playerControlMuted,
-                                            fontSize: AppTypography.labelMicro,
-                                          )
-                                          : DesktopType.secondary(
-                                            colors.playerControlMuted,
-                                          ),
-                                ),
-                              ],
-                            ],
+                  padding: EdgeInsets.symmetric(
+                    horizontal:
+                        isMobile && MediaQuery.sizeOf(context).width < 400
+                            ? 14
+                            : horizontalPadding,
+                  ),
+                  child: Builder(
+                    builder: (context) {
+                      final narrowPortrait =
+                          isMobile && MediaQuery.sizeOf(context).width < 400;
+                      final btnSize =
+                          isMobile ? (narrowPortrait ? 42.0 : 48.0) : null;
+                      // 360dp 竖屏剧集播放时把静音收纳至设置抽屉，避免 4 枚大钮把标题压至 ~106dp。
+                      final showTopMute =
+                          isMobile &&
+                          onToggleMute != null &&
+                          !(narrowPortrait && onEpisodesTap != null);
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          if (!isMobile) const DesktopMacOsTrafficLightGap(),
+                          MoviePlayerIconButton(
+                            glyph: MoviePlayerGlyphKind.back,
+                            iconSize: isTabletMobile ? 24 : 22,
+                            size: btnSize,
+                            glassCircle: isMobile,
+                            tooltip: l10n.videoBackToDetail,
+                            onPressed: onBack,
                           ),
-                        ),
-                      ),
-                      if (onEpisodesTap != null) ...[
-                        const SizedBox(width: 6),
-                        MoviePlayerIconButton(
-                          icon: Icons.playlist_play_rounded,
-                          iconSize: 22,
-                          size: isMobile ? 48 : null,
-                          glassCircle: isMobile,
-                          tooltip: l10n.videoEpisodeList,
-                          onPressed: onEpisodesTap,
-                        ),
-                      ],
-                      if (isMobile && onToggleMute != null) ...[
-                        const SizedBox(width: 6),
-                        MoviePlayerIconButton(
-                          glyph:
-                              isMuted
-                                  ? MoviePlayerGlyphKind.volumeMute
-                                  : MoviePlayerGlyphKind.volumeHigh,
-                          iconSize: 22,
-                          size: 48,
-                          glassCircle: true,
-                          selected: isMuted,
-                          tooltip:
-                              isMuted
-                                  ? l10n.videoUnmuteToggle
-                                  : l10n.videoMuteToggle,
-                          onPressed: onToggleMute,
-                        ),
-                      ],
-                      const SizedBox(width: 6),
-                      MoviePlayerIconButton(
-                        glyph:
-                            isMobile
-                                ? MoviePlayerGlyphKind.settings
-                                : MoviePlayerGlyphKind.info,
-                        iconSize: isMobile ? 22 : 21,
-                        size: isMobile ? 48 : null,
-                        glassCircle: isMobile,
-                        tooltip:
-                            isMobile
-                                ? l10n.videoPlaybackSettings
-                                : l10n.videoPlaybackInfo,
-                        onPressed: onInfoTap,
-                      ),
-                    ],
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: IgnorePointer(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment:
+                                    isMobile
+                                        ? CrossAxisAlignment.center
+                                        : CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign:
+                                        isMobile
+                                            ? TextAlign.center
+                                            : TextAlign.start,
+                                    style:
+                                        isMobile
+                                            ? TextStyle(
+                                              color:
+                                                  colors
+                                                      .playerControlForeground,
+                                              fontSize:
+                                                  AppTypography.bodyMedium,
+                                              fontWeight: FontWeight.w700,
+                                            )
+                                            : DesktopType.displaySm(
+                                              colors.playerControlForeground,
+                                            ),
+                                  ),
+                                  if (effectiveSubtitle.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      effectiveSubtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign:
+                                          isMobile
+                                              ? TextAlign.center
+                                              : TextAlign.start,
+                                      style:
+                                          isMobile
+                                              ? TextStyle(
+                                                color:
+                                                    colors.playerControlMuted,
+                                                fontSize:
+                                                    AppTypography.labelMicro,
+                                              )
+                                              : DesktopType.secondary(
+                                                colors.playerControlMuted,
+                                              ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (onEpisodesTap != null) ...[
+                            const SizedBox(width: 6),
+                            MoviePlayerIconButton(
+                              icon: Icons.playlist_play_rounded,
+                              iconSize: 22,
+                              size: btnSize,
+                              glassCircle: isMobile,
+                              tooltip: l10n.videoEpisodeList,
+                              onPressed: onEpisodesTap,
+                            ),
+                          ],
+                          if (showTopMute) ...[
+                            const SizedBox(width: 6),
+                            MoviePlayerIconButton(
+                              glyph:
+                                  isMuted
+                                      ? MoviePlayerGlyphKind.volumeMute
+                                      : MoviePlayerGlyphKind.volumeHigh,
+                              iconSize: 22,
+                              size: btnSize,
+                              glassCircle: true,
+                              selected: isMuted,
+                              tooltip:
+                                  isMuted
+                                      ? l10n.videoUnmuteToggle
+                                      : l10n.videoMuteToggle,
+                              onPressed: onToggleMute,
+                            ),
+                          ],
+                          const SizedBox(width: 6),
+                          MoviePlayerIconButton(
+                            glyph:
+                                isMobile
+                                    ? MoviePlayerGlyphKind.settings
+                                    : MoviePlayerGlyphKind.info,
+                            iconSize: isMobile ? 22 : 21,
+                            size: btnSize,
+                            glassCircle: isMobile,
+                            tooltip:
+                                isMobile
+                                    ? l10n.videoPlaybackSettings
+                                    : l10n.videoPlaybackInfo,
+                            onPressed: onInfoTap,
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ],

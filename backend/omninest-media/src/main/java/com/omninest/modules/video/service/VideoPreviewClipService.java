@@ -186,11 +186,15 @@ public class VideoPreviewClipService {
         if (isRegularNonEmpty(targetFile)) {
             return true;
         }
+        String demuxer = resolveSafeDemuxer(item);
+        if (demuxer == null) {
+            return false;
+        }
         long effectiveDuration = resolveDuration(item, durationSeconds);
         List<ClipSegment> segments = planSegments(effectiveDuration);
         try {
             String primaryInput = sourceInputResolver.resolveLocalInput(item.getOwnerUserId(), item.getFileNodeId());
-            if (runFfmpegWebp(item.getId(), primaryInput, segments, targetFile)) {
+            if (runFfmpegWebp(item.getId(), primaryInput, demuxer, segments, targetFile)) {
                 failureBackoff.remove(cacheKey);
                 pruneCacheByLru(cacheDir);
                 return true;
@@ -199,7 +203,7 @@ public class VideoPreviewClipService {
                 String fallbackInput = sourceInputResolver.resolveFallbackProcessInput(
                         item.getOwnerUserId(), item.getFileNodeId());
                 if (fallbackInput != null && !fallbackInput.isBlank() && !fallbackInput.equals(primaryInput)) {
-                    if (runFfmpegWebp(item.getId(), fallbackInput, segments, targetFile)) {
+                    if (runFfmpegWebp(item.getId(), fallbackInput, demuxer, segments, targetFile)) {
                         failureBackoff.remove(cacheKey);
                         pruneCacheByLru(cacheDir);
                         return true;
@@ -266,9 +270,20 @@ public class VideoPreviewClipService {
         );
     }
 
+    private String resolveSafeDemuxer(MediaVideoItem item) {
+        try {
+            return VideoLiveInputFormats.requireDemuxer(item.getContainerFormat());
+        } catch (RuntimeException ex) {
+            log.debug("跳过不安全或未探测容器的视频预览动图生成: videoItemId={}, container={}",
+                    item.getId(), item.getContainerFormat());
+            return null;
+        }
+    }
+
     private boolean runFfmpegWebp(
             UUID videoItemId,
             String input,
+            String demuxer,
             List<ClipSegment> segments,
             Path targetFile
     ) {
@@ -277,7 +292,7 @@ public class VideoPreviewClipService {
         }
         Path tempOutput = tempStagingPort.createTempFile(CACHE_SEGMENT, "clip-tmp-", ".webp");
         try {
-            List<String> command = buildFfmpegCommand(input, segments, tempOutput);
+            List<String> command = buildFfmpegCommand(input, demuxer, segments, tempOutput);
             VideoProcessExecutor.Result result = processExecutor.execute(command, ENCODE_TIMEOUT);
             if (!result.succeeded() || !isRegularNonEmpty(tempOutput)) {
                 log.warn("视频预览动图生成失败: videoItemId={}, exitCode={}, timedOut={}, summary={}",
@@ -302,6 +317,7 @@ public class VideoPreviewClipService {
 
     private List<String> buildFfmpegCommand(
             String input,
+            String demuxer,
             List<ClipSegment> segments,
             Path tempOutput
     ) {
@@ -311,10 +327,12 @@ public class VideoPreviewClipService {
         command.add("-y");
         command.add("-loglevel");
         command.add("error");
-        // 每个 -i 之前都必须独立声明 -protocol_whitelist，防止后续输入绕过协议白名单限制。
+        // 每个 -i 之前都必须独立声明 -protocol_whitelist 与 -f <demuxer>，防止后续输入绕过协议与容器限制。
         for (ClipSegment segment : segments) {
             command.add("-protocol_whitelist");
             command.add(whitelist);
+            command.add("-f");
+            command.add(demuxer);
             if (segment.startSeconds() > 0) {
                 command.add("-ss");
                 command.add(Long.toString(segment.startSeconds()));

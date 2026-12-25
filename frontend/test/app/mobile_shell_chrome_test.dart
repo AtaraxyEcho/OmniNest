@@ -275,7 +275,7 @@ void main() {
     expect(size.height, 60, reason: '坞高 = 内边距 6×2 + 舱位 48');
     final rect = tester.getRect(nav);
     expect(rect.left, 16);
-    expect(rect.bottom, 844, reason: '底边距 max(16, safe inset) = 16');
+    expect(rect.bottom, 832, reason: '底边距 max(12, safe inset) + 16 = 28');
     // 样例 `.optical-glass`：全圆角胶囊（999）+ 极淡本体 + 单层 BackdropFilter + 一组内倒角。
     final clip = tester.widget<ClipRRect>(
       find.descendant(of: nav, matching: find.byType(ClipRRect)).first,

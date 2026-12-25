@@ -23,6 +23,8 @@ public interface UserPreferenceRepository extends JpaRepository<UserPreference, 
      */
     Optional<UserPreference> findByOwnerUserIdAndScope(UUID ownerUserId, String scope);
 
+    long countByOwnerUserId(UUID ownerUserId);
+
     /**
      * 删除用户全部偏好记录，供管理端物理删除空账户使用。
      *

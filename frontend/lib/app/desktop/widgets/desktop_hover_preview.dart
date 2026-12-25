@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:collection';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -588,13 +587,8 @@ class _DesktopHoverPreviewState extends ConsumerState<DesktopHoverPreview>
                                 if (solid) {
                                   return badge;
                                 }
-                                return BackdropFilter(
-                                  filter: ImageFilter.blur(
-                                    sigmaX: 8,
-                                    sigmaY: 8,
-                                  ),
-                                  child: badge,
-                                );
+                                // 卡片内微型状态徽标改用半透暗底直绘，避免在滚动网格卡片内挂独立 BackdropFilter。
+                                return badge;
                               },
                             ),
                           ),

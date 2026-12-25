@@ -27,6 +27,7 @@ import com.omninest.modules.task.repository.TaskDispatchRepository;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRedispatchService;
 import com.omninest.modules.notification.event.NotificationEmailRequestedEvent;
+import com.omninest.modules.video.event.ExternalMediaPromotionRequestedEvent;
 import com.omninest.modules.video.event.LocalVideoLibraryApplyRequestedEvent;
 import com.omninest.modules.video.event.LocalVideoLibraryScanRequestedEvent;
 import com.omninest.modules.video.event.MediaLibraryScanRequestedEvent;
@@ -115,6 +116,11 @@ class TaskPayloadContractTest {
             new Contract(
                     QueueNames.LOCAL_VIDEO_LIBRARY_APPLY_ROUTING_KEY,
                     LocalVideoLibraryApplyRequestedEvent.class,
+                    null
+            ),
+            new Contract(
+                    QueueNames.EXTERNAL_MEDIA_PROMOTE_ROUTING_KEY,
+                    ExternalMediaPromotionRequestedEvent.class,
                     null
             ),
             new Contract(QueueNames.COMIC_PARSE_ROUTING_KEY, ComicParseTaskEvent.class, null),

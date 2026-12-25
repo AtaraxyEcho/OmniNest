@@ -195,6 +195,7 @@ class _DesktopServerSetupPageState
                               _advancedExpanded
                                   ? DesktopIcons.chevUp
                                   : DesktopIcons.chevDown,
+                          trailing: false,
                           onPressed:
                               () => setState(
                                 () => _advancedExpanded = !_advancedExpanded,
@@ -242,6 +243,8 @@ class _DesktopServerSetupPageState
                                 : l10n.serverSetupConnect,
                         icon: DesktopIcons.east,
                         variant: DesktopButtonVariant.primary,
+                        large: true,
+                        fullWidth: true,
                         busy: state.isProbing,
                         onPressed: state.isProbing ? null : submit,
                       ),

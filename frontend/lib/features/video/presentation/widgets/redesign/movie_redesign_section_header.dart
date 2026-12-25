@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/video/presentation/theme/movie_redesign_theme.dart';
 
 /// 新版分区标题：衬线中文主标题 + 英文辅助小字 + 条目计数 + 副标题 + 底部分隔线。
@@ -30,11 +31,12 @@ class MovieRedesignSectionHeader extends StatelessWidget {
     final palette = context.movieRedesign;
     final text = context.movieRedesignText;
     final l10n = AppLocalizations.of(context);
-    final canvasTone = DesktopCanvasTextTone.of(context);
-    final onDark = canvasTone.onDarkBackdrop;
-    final titleColor = onDark ? canvasTone.text : null;
-    final mutedColor = onDark ? canvasTone.text3 : palette.mutedForeground;
-    final borderColor = onDark ? canvasTone.hairline : palette.border;
+    final desktopHosted = DesktopShellScope.isHosted(context);
+    final canvasTone = desktopHosted ? DesktopCanvasTextTone.of(context) : null;
+    final titleColor = canvasTone?.text;
+    final mutedColor = canvasTone?.text3 ?? palette.mutedForeground;
+    final borderColor = canvasTone?.hairline ?? palette.border;
+    final shadows = canvasTone?.textShadows;
     // 对应原型 text-2xl sm:text-3xl 的响应式标题字号。
     final atSm = movieRedesignAtSm(MediaQuery.sizeOf(context).width);
     final titleSize = atSm ? 30.0 : 24.0;
@@ -56,7 +58,9 @@ class MovieRedesignSectionHeader extends StatelessWidget {
               Flexible(
                 child: Text(
                   title,
-                  style: text.display(size: titleSize, color: titleColor),
+                  style: text
+                      .display(size: titleSize, color: titleColor)
+                      .copyWith(shadows: shadows),
                   maxLines: 1,
                 ),
               ),
@@ -64,17 +68,18 @@ class MovieRedesignSectionHeader extends StatelessWidget {
                 const SizedBox(width: 10),
                 Text(
                   subtitleEn!,
-                  style: text.body(size: secondarySize, color: mutedColor),
+                  style: text
+                      .body(size: secondarySize, color: mutedColor)
+                      .copyWith(shadows: shadows),
                 ),
               ],
               if (count != null) ...[
                 const SizedBox(width: 10),
                 Text(
                   l10n.videoRedesignItemsCount(count!),
-                  style: text.mono(
-                    size: AppTypography.bodySmall,
-                    color: mutedColor,
-                  ),
+                  style: text
+                      .mono(size: AppTypography.bodySmall, color: mutedColor)
+                      .copyWith(shadows: shadows),
                 ),
               ],
             ],
@@ -83,7 +88,9 @@ class MovieRedesignSectionHeader extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               subtitle!,
-              style: text.body(size: secondarySize, color: mutedColor),
+              style: text
+                  .body(size: secondarySize, color: mutedColor)
+                  .copyWith(shadows: shadows),
             ),
           ],
         ],

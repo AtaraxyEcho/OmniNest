@@ -79,9 +79,11 @@ public class MediaProbeSourceStager {
             tempFile = tempStagingPort.createTempFile("probe", "probe-", ".bin");
             long totalBytes;
             long headBytes;
-            // 优先使用 0..HEAD_BYTES 区间读取：S3/Rclone 远端节点若走整文件 open() 再截断关闭，
-            // 会触发多余预读字节或强制重置上游 TCP 连接。
-            Optional<FileContentRange> rangedHead = fileContentAccessService.openRange(node, 0L, HEAD_BYTES);
+            // 仅对已知大于头窗的对象优先走 0..HEAD_BYTES 区间读取：S3/Rclone 大视频走整文件 open()
+            // 再截断关闭会触发多余预读或重置上游连接；小对象与未知长度对象直接走 open() 避免无效 Range。
+            Optional<FileContentRange> rangedHead = node.getSizeBytes() > HEAD_BYTES
+                    ? fileContentAccessService.openRange(node, 0L, HEAD_BYTES)
+                    : Optional.empty();
             if (rangedHead.isPresent()) {
                 try (FileContentRange head = rangedHead.get();
                      OutputStream output = Files.newOutputStream(tempFile)) {

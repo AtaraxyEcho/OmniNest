@@ -274,23 +274,35 @@ class MobileScrolledBarChrome extends StatelessWidget {
     if (progress <= 0.001) {
       backdrop = const SizedBox.shrink();
     } else {
-      final bg = Color.lerp(Colors.transparent, targetBg, bgT)!;
-      final border = Color.lerp(Colors.transparent, targetBorder, borderT)!;
       final surface = DecoratedBox(
         decoration: BoxDecoration(
-          color: bg,
-          border: Border(bottom: BorderSide(color: border, width: 1)),
+          color: targetBg,
+          border: Border(
+            bottom: BorderSide(
+              color: Color.lerp(Colors.transparent, targetBorder, borderT)!,
+              width: 1,
+            ),
+          ),
         ),
         child: const SizedBox.expand(),
       );
+      // 固定模糊参数配合透明度淡入，避免滚动前 40px 逐像素重分配 ImageFilter 模糊着色器。
       backdrop =
           disableBlur
-              ? surface
+              ? Opacity(
+                opacity: bgT,
+                alwaysIncludeSemantics: true,
+                child: surface,
+              )
               : RepaintBoundary(
-                child: MobileEnvBlur(
-                  sigma: 24.0 * bgT,
-                  saturation: 1.0 + 0.4 * bgT,
-                  child: surface,
+                child: Opacity(
+                  opacity: bgT,
+                  alwaysIncludeSemantics: true,
+                  child: MobileEnvBlur(
+                    sigma: 24.0,
+                    saturation: 1.4,
+                    child: surface,
+                  ),
                 ),
               );
     }

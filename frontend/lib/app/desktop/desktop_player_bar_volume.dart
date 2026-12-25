@@ -50,8 +50,31 @@ class _DesktopVolumeControlState extends State<_DesktopVolumeControl>
     }
   }
 
+  bool _escListening = false;
+
+  bool _handleKey(KeyEvent event) {
+    if (_open &&
+        event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      _close();
+      return true;
+    }
+    return false;
+  }
+
+  void _syncEscHandler(bool listen) {
+    if (_escListening == listen) return;
+    _escListening = listen;
+    if (listen) {
+      HardwareKeyboard.instance.addHandler(_handleKey);
+    } else {
+      HardwareKeyboard.instance.removeHandler(_handleKey);
+    }
+  }
+
   @override
   void dispose() {
+    _syncEscHandler(false);
     _removeEntry();
     _anim.dispose();
     super.dispose();
@@ -95,6 +118,7 @@ class _DesktopVolumeControlState extends State<_DesktopVolumeControl>
       return;
     }
     setState(() => _open = true);
+    _syncEscHandler(true);
     final entry = OverlayEntry(builder: _buildOverlay);
     _entry = entry;
     overlay.insert(entry);
@@ -128,8 +152,11 @@ class _DesktopVolumeControlState extends State<_DesktopVolumeControl>
   }
 
   void _removeEntry() {
-    _entry?.remove();
+    _syncEscHandler(false);
+    final entry = _entry;
     _entry = null;
+    entry?.remove();
+    entry?.dispose();
   }
 
   Widget _buildOverlay(BuildContext overlayContext) {
@@ -216,42 +243,47 @@ class _DesktopVolumeControlState extends State<_DesktopVolumeControl>
               ),
             ];
 
-    final capsule = Listener(
-      onPointerSignal: _handleWheel,
-      child: Container(
-        key: const ValueKey('desktop-player-volume-popover'),
-        width: 46,
-        padding: const EdgeInsets.fromLTRB(0, 11, 0, 8),
-        decoration: boxDecoration,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '$pct',
-              style: DesktopType.quietMicro(
-                fg.withValues(alpha: 0.78),
-              ).copyWith(fontWeight: FontWeight.w600, height: 1),
-            ),
-            const SizedBox(height: 9),
-            _VerticalVolumeSlider(
-              value: widget.volume,
-              isDark: skin.isDark,
-              accent: skin.accent,
-              onChanged: widget.onVolumeChanged,
-            ),
-            const SizedBox(height: 9),
-            DesktopIconButton(
-              key: const ValueKey('desktop-player-mute'),
-              icon: icon,
-              size: 30,
-              iconSize: 15,
-              active: widget.volume <= 0,
-              tooltip: l10n.desktopMute,
-              color:
-                  widget.volume <= 0 ? skin.accent : fg.withValues(alpha: 0.8),
-              onPressed: widget.onToggleMute,
-            ),
-          ],
+    final capsule = DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Listener(
+        onPointerSignal: _handleWheel,
+        child: Container(
+          key: const ValueKey('desktop-player-volume-popover'),
+          width: 46,
+          padding: const EdgeInsets.fromLTRB(0, 11, 0, 8),
+          decoration: boxDecoration,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$pct',
+                style: DesktopType.quietMicro(
+                  fg.withValues(alpha: 0.78),
+                ).copyWith(fontWeight: FontWeight.w600, height: 1),
+              ),
+              const SizedBox(height: 9),
+              _VerticalVolumeSlider(
+                value: widget.volume,
+                isDark: skin.isDark,
+                accent: skin.accent,
+                onChanged: widget.onVolumeChanged,
+              ),
+              const SizedBox(height: 9),
+              DesktopIconButton(
+                key: const ValueKey('desktop-player-mute'),
+                icon: icon,
+                size: 30,
+                iconSize: 15,
+                active: widget.volume <= 0,
+                tooltip: l10n.desktopMute,
+                color:
+                    widget.volume <= 0
+                        ? skin.accent
+                        : fg.withValues(alpha: 0.8),
+                onPressed: widget.onToggleMute,
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -79,23 +79,35 @@ class _DesktopCollectionsSectionState
   }
 }
 
-class _WideGrid extends StatelessWidget {
-  const _WideGrid({required this.items});
+class _WideSliverGrid extends StatelessWidget {
+  const _WideSliverGrid({required this.items});
 
   final List<MovieContinueWatching> items;
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 22,
-      runSpacing: 22,
-      children: [
-        for (var i = 0; i < items.length; i++)
-          SizedBox(
-            width: 380,
-            child: DesktopStagger(index: i, child: _WideCard(item: items[i])),
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        const spacing = 22.0;
+        final columns = ((constraints.crossAxisExtent + spacing) / 402.0)
+            .floor()
+            .clamp(1, 5);
+        return SliverPadding(
+          padding: const EdgeInsets.only(bottom: DesktopMetrics.sectionGap + 8),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: spacing,
+              mainAxisSpacing: spacing,
+              childAspectRatio: 16 / 9,
+            ),
+            itemCount: items.length,
+            itemBuilder:
+                (context, index) =>
+                    RepaintBoundary(child: _WideCard(item: items[index])),
           ),
-      ],
+        );
+      },
     );
   }
 }
@@ -212,6 +224,8 @@ class _HistoryPosterState extends ConsumerState<_HistoryPoster> {
                   kind: DesktopCoverKind.network,
                   fallbackIcon: DesktopIcons.film,
                   cacheKey: 'desktop-history-${entry.id}',
+                  cacheWidth: 420,
+                  cacheHeight: 630,
                 ),
                 DesktopHoverPreview(
                   active: _hovered,

@@ -789,7 +789,10 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
       viewportHeight: viewport.height,
       mode: _modeName(effectiveReadingMode),
     );
-    final slots = _buildSpreadSlots(viewport);
+    final slots = _buildSpreadSlots(
+      viewport,
+      effectiveMode: effectiveReadingMode,
+    );
     final activeSlotIndex = _slotIndexForPage(slots, _anchor.pageIndex);
     final activeSlot =
         (activeSlotIndex >= 0 && activeSlotIndex < slots.length)
@@ -898,6 +901,7 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
                     useSpread: useSpread,
                     isBookmarked: isBookmarked,
                     pageSurfaceBg: pageSurfaceBg,
+                    effectiveMode: effectiveReadingMode,
                   ),
                 ),
               ),
@@ -1017,7 +1021,7 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
                       : '',
               bookTitle: resolvedBookTitle,
               pageSubtitle: pageSubtitle,
-              readingMode: _modeName(_readingMode),
+              readingMode: _modeName(effectiveReadingMode),
               isPageMode: _isPagedMode,
               settings: controlSettings,
               isLightCanvas: isLightCanvas,

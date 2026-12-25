@@ -736,48 +736,48 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
 
     void openMore() {
       final actions = <VideoDetailSheetAction>[
-        if (canWriteActivity && totalCount > watchedCount)
-          VideoDetailSheetAction(
-            label: l10n.desktopMoviesMarkAllWatched,
-            icon: OmniIcons.check,
-            onPressed: () => unawaited(_setEpisodesWatched(watched: true)),
-          ),
-        if (canWriteActivity && watchedCount > 0)
-          VideoDetailSheetAction(
-            label: l10n.desktopMoviesMarkAllUnwatched,
-            icon: OmniIcons.eye,
-            onPressed: () => unawaited(_setEpisodesWatched(watched: false)),
-          ),
+        // 原型 Movies.tsx:346-353：整剧与当前季各只展示 1 条切换项，避免部分已看时并排出现 4 条。
+        if (canWriteActivity && totalCount > 0)
+          if (totalCount > watchedCount)
+            VideoDetailSheetAction(
+              label: l10n.desktopMoviesMarkAllWatched,
+              icon: OmniIcons.check,
+              onPressed: () => unawaited(_setEpisodesWatched(watched: true)),
+            )
+          else
+            VideoDetailSheetAction(
+              label: l10n.desktopMoviesMarkAllUnwatched,
+              icon: OmniIcons.eye,
+              onPressed: () => unawaited(_setEpisodesWatched(watched: false)),
+            ),
         if (canWriteActivity &&
             hasMultipleSeasons &&
             targetSeasonNumber != null &&
-            selectedTotalCount > selectedWatchedCount)
-          VideoDetailSheetAction(
-            label: l10n.desktopMoviesMarkSeasonWatched,
-            icon: OmniIcons.check,
-            onPressed:
-                () => unawaited(
-                  _setEpisodesWatched(
-                    watched: true,
-                    seasonNumber: targetSeasonNumber,
+            selectedTotalCount > 0)
+          if (selectedTotalCount > selectedWatchedCount)
+            VideoDetailSheetAction(
+              label: l10n.desktopMoviesMarkSeasonWatched,
+              icon: OmniIcons.check,
+              onPressed:
+                  () => unawaited(
+                    _setEpisodesWatched(
+                      watched: true,
+                      seasonNumber: targetSeasonNumber,
+                    ),
                   ),
-                ),
-          ),
-        if (canWriteActivity &&
-            hasMultipleSeasons &&
-            targetSeasonNumber != null &&
-            selectedWatchedCount > 0)
-          VideoDetailSheetAction(
-            label: l10n.desktopMoviesMarkSeasonUnwatched,
-            icon: OmniIcons.eye,
-            onPressed:
-                () => unawaited(
-                  _setEpisodesWatched(
-                    watched: false,
-                    seasonNumber: targetSeasonNumber,
+            )
+          else
+            VideoDetailSheetAction(
+              label: l10n.desktopMoviesMarkSeasonUnwatched,
+              icon: OmniIcons.eye,
+              onPressed:
+                  () => unawaited(
+                    _setEpisodesWatched(
+                      watched: false,
+                      seasonNumber: targetSeasonNumber,
+                    ),
                   ),
-                ),
-          ),
+            ),
         VideoDetailSheetAction(
           label: l10n.desktopMoviesManageMedia,
           icon: OmniIcons.sparkle,
@@ -813,15 +813,30 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
       SeriesPlayIntentKind.nextEpisode => l10n.videoDetailPlayNextEpisode,
       _ => l10n.videoDetailPlay,
     };
+    // 与 _playSeries() 共用同一套 sortEpisodesForPlay + pickSeriesPlayEpisodeId 解析，
+    // 保证主 CTA 标注的「S{n} E{m}」与实际起播分集严格一致。
+    final orderedEpisodes = sortEpisodesForPlay(allEpisodes);
+    final String? resolvedTargetId =
+        playIntent?.kind == SeriesPlayIntentKind.resume &&
+                playIntent?.videoItemId != null
+            ? playIntent!.videoItemId
+            : pickSeriesPlayEpisodeId(
+              orderedEpisodes: orderedEpisodes,
+              afterVideoItemId:
+                  playIntent?.kind == SeriesPlayIntentKind.nextEpisode
+                      ? playIntent?.afterVideoItemId
+                      : null,
+            );
     MovieVideoItem? targetEp;
-    if (playIntent?.videoItemId != null) {
-      for (final ep in allEpisodes) {
-        if (ep.id == playIntent!.videoItemId) {
+    if (resolvedTargetId != null) {
+      for (final ep in orderedEpisodes) {
+        if (ep.id == resolvedTargetId) {
           targetEp = ep;
           break;
         }
       }
     }
+    targetEp ??= orderedEpisodes.isNotEmpty ? orderedEpisodes.first : null;
     final epTag =
         targetEp?.seasonNumber != null && targetEp?.episodeNumber != null
             ? ' · S${targetEp!.seasonNumber} E${targetEp.episodeNumber}'

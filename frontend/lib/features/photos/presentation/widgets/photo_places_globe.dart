@@ -836,28 +836,26 @@ class _PhotoPlacesGlobeState extends State<PhotoPlacesGlobe>
       },
     );
 
-    final body = SizedBox(
-      height: widget.height + (widget.showControls ? 52 : 0),
-      child: Column(
-        children: [
-          SizedBox(height: widget.height, child: ClipRect(child: globeCanvas)),
-          if (widget.showControls) ...[
-            const SizedBox(height: 8),
-            _GlobeControlBar(
-              autoRotate: _autoRotate,
-              routeVisible: _routeVisible,
-              flyingRoute: _flyingRoute,
-              canFlyRoute: widget.pins.length > 1,
-              zoom: _zoom,
-              onToggleAuto: _toggleAutoRotate,
-              onToggleRoute: _toggleRoute,
-              onFlyRoute: _flyingRoute ? _stopRouteFlight : _startRouteFlight,
-              onZoomOut: _zoom > 1.01 ? () => _stepZoom(1 / 1.6) : null,
-              onZoomIn: _zoom < 3.99 ? () => _stepZoom(1.6) : null,
-            ),
-          ],
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(height: widget.height, child: ClipRect(child: globeCanvas)),
+        if (widget.showControls) ...[
+          const SizedBox(height: 8),
+          _GlobeControlBar(
+            autoRotate: _autoRotate,
+            routeVisible: _routeVisible,
+            flyingRoute: _flyingRoute,
+            canFlyRoute: widget.pins.length > 1,
+            zoom: _zoom,
+            onToggleAuto: _toggleAutoRotate,
+            onToggleRoute: _toggleRoute,
+            onFlyRoute: _flyingRoute ? _stopRouteFlight : _startRouteFlight,
+            onZoomOut: _zoom > 1.01 ? () => _stepZoom(1 / 1.6) : null,
+            onZoomIn: _zoom < 3.99 ? () => _stepZoom(1.6) : null,
+          ),
         ],
-      ),
+      ],
     );
 
     if (widget.transparentStage) {
@@ -889,22 +887,20 @@ class _ActivePinTag extends StatelessWidget {
   Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(99),
-      child: MobileEnvBlur(
-        sigma: 8,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: const Color(0xB80A0E0C),
-            borderRadius: BorderRadius.circular(99),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-          ),
-          child: Text(
-            _globeCityName(label),
-            style: const TextStyle(
-              fontSize: AppTypography.labelSmall,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
-            ),
+      // 地球脉冲动画期间去除小标牌的 BackdropFilter，改用半透明深底避免 60fps 重复模糊合成。
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: const Color(0xCC0A0E0C),
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+        ),
+        child: Text(
+          _globeCityName(label),
+          style: const TextStyle(
+            fontSize: AppTypography.labelSmall,
+            fontWeight: FontWeight.w600,
+            color: Colors.white,
           ),
         ),
       ),

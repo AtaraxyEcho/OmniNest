@@ -70,7 +70,9 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
     required bool useSpread,
     required bool isBookmarked,
     required Color pageSurfaceBg,
+    ComicReadingMode? effectiveMode,
   }) {
+    final mode = effectiveMode ?? _readingMode;
     if (_totalPages <= 0) {
       return Center(
         child: Text(
@@ -79,13 +81,13 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
         ),
       );
     }
-    if (_readingMode == ComicReadingMode.scroll) {
+    if (mode == ComicReadingMode.scroll) {
       return ReaderTapDetector(
         onTap: _handleScrollContentTap,
         child: _buildScrollMode(pageSurfaceBg),
       );
     }
-    if (_readingMode == ComicReadingMode.book) {
+    if (mode == ComicReadingMode.book) {
       return _buildBookMode(
         slots: slots,
         activeSlotIndex: activeSlotIndex,
@@ -712,6 +714,50 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
       return ColoredBox(color: pageSurfaceBg, child: padded);
     }
 
+    final fitMode = _displaySettings.imageFit;
+    // fitWidth / fitHeight / original 模式下图片在单轴或双轴超出视口，
+    // 不能用 SizedBox.expand 锁死尺寸，改由滚动视图或宽松约束支持 1x 平移浏览。
+    final Widget fitChild = switch (fitMode) {
+      'fitWidth' => SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: slotSize.width,
+            maxWidth: slotSize.width,
+            minHeight: slotSize.height,
+          ),
+          child: padded,
+        ),
+      ),
+      'fitHeight' => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: slotSize.height,
+            maxHeight: slotSize.height,
+            minWidth: slotSize.width,
+          ),
+          child: padded,
+        ),
+      ),
+      'original' => SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: slotSize.width,
+              minHeight: slotSize.height,
+            ),
+            child: padded,
+          ),
+        ),
+      ),
+      _ => SizedBox.expand(child: padded),
+    };
+
     final controller = _controllerForSlot(slotIndex);
     return Builder(
       builder:
@@ -725,8 +771,7 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
               transformationController: controller,
               minScale: 1.0,
               maxScale: 4.0,
-              panEnabled:
-                  _imageZoomed || _displaySettings.imageFit != 'contain',
+              panEnabled: _imageZoomed || fitMode != 'contain',
               scaleEnabled: !isDesktopPlatform,
               trackpadScrollCausesScale: false,
               onInteractionUpdate: (_) => _syncSlotZoomScale(slotIndex),
@@ -740,7 +785,7 @@ extension _ComicReaderViewBuilders on ComicReaderViewState {
                       slotSize,
                       viewportContext: slotContext,
                     ),
-                child: SizedBox.expand(child: padded),
+                child: fitChild,
               ),
             ),
           ),

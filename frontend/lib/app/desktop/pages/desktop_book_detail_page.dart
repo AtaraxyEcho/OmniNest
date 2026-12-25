@@ -331,64 +331,79 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
           ),
         );
 
-        return SingleChildScrollView(
-          child: DesktopPage(
-            maxWidth: DesktopMetrics.bookDetailMaxWidthFor(
-              MediaQuery.sizeOf(context).width,
-            ),
-            topPadding: DesktopMetrics.pageTopPaddingCompact,
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: DesktopLink(
-                  label: l10n.desktopReaderLibrary,
-                  icon: DesktopIcons.left,
-                  trailing: false,
-                  onPressed:
-                      () => exitDetailRoute(context, fallbackRoute: '/reader'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              if (useGlassHero)
-                DesktopGlassSurface(
-                  borderRadius: heroRadius,
-                  blur: 24,
-                  saturation: 1.45,
-                  child: heroContent,
-                )
-              else
-                heroContent,
-              const SizedBox(height: 24),
-              _MetaStrip(
-                percent: percent,
-                chapters: chapters.length,
-                currentIndex: currentIndex,
-                item: item,
-              ),
-              const SizedBox(height: 22),
-              DesktopBookDetailTabs(
-                item: item,
-                chapters: chapters,
-                progress: progress,
-                chaptersLoading: chaptersLoading,
-                chaptersError: chaptersError,
-                onRetryChapters:
-                    () => ref.invalidate(parsedBookProvider(itemId)),
-                onOpenChapter:
-                    (chapter) => _openReading(
-                      context,
-                      item,
-                      itemId,
-                      chapters,
-                      progress,
-                      resume: false,
-                      chapter: chapter,
-                    ),
-              ),
-              const SizedBox(height: 28),
-              DesktopBookRelatedRail(item: item),
-            ],
+        final canvasTone = DesktopCanvasTextTone.of(context);
+        return DesktopSliverPage(
+          maxWidth: DesktopMetrics.bookDetailMaxWidthFor(
+            MediaQuery.sizeOf(context).width,
           ),
+          topPadding: DesktopMetrics.pageTopPaddingCompact,
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: DesktopLink(
+                      label: l10n.desktopReaderLibrary,
+                      icon: DesktopIcons.left,
+                      color:
+                          canvasTone.onDarkBackdrop ? canvasTone.accent : null,
+                      shadows: canvasTone.textShadows,
+                      trailing: false,
+                      onPressed:
+                          () => exitDetailRoute(
+                            context,
+                            fallbackRoute: '/reader',
+                          ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (useGlassHero)
+                    DesktopGlassSurface(
+                      borderRadius: heroRadius,
+                      blur: 24,
+                      saturation: 1.45,
+                      child: heroContent,
+                    )
+                  else
+                    heroContent,
+                  const SizedBox(height: 24),
+                  _MetaStrip(
+                    percent: percent,
+                    chapters: chapters.length,
+                    currentIndex: currentIndex,
+                    item: item,
+                  ),
+                  const SizedBox(height: 22),
+                ],
+              ),
+            ),
+            DesktopBookDetailTabs(
+              item: item,
+              chapters: chapters,
+              progress: progress,
+              chaptersLoading: chaptersLoading,
+              chaptersError: chaptersError,
+              onRetryChapters: () => ref.invalidate(parsedBookProvider(itemId)),
+              onOpenChapter:
+                  (chapter) => _openReading(
+                    context,
+                    item,
+                    itemId,
+                    chapters,
+                    progress,
+                    resume: false,
+                    chapter: chapter,
+                  ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 28),
+                child: DesktopBookRelatedRail(item: item),
+              ),
+            ),
+          ],
         );
       },
     );
@@ -590,52 +605,55 @@ class _MetaStrip extends StatelessWidget {
       );
     }
 
-    return DesktopGlassSurface(
-      borderRadius: radius,
-      child: DesktopSurfaceContext(
-        onCardSurface: true,
-        child: Container(
-          decoration: BoxDecoration(
-            color: skin.panel,
-            borderRadius: radius,
-            border: Border.all(color: skin.line),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child:
-              narrow
-                  ? LayoutBuilder(
-                    builder: (context, constraints) {
-                      final cellWidth = constraints.maxWidth / 3;
-                      return Wrap(
-                        children: [
-                          for (var i = 0; i < cells.length; i++)
-                            SizedBox(
-                              width: cellWidth,
-                              child: buildCell(
-                                i,
-                                leftBorder: i % 3 != 0,
-                                topBorder: i >= 3,
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  )
-                  : Row(
-                    children: [
-                      for (var i = 0; i < cells.length; i++)
-                        Expanded(
-                          child: buildCell(
-                            i,
-                            leftBorder: i > 0,
-                            topBorder: false,
-                          ),
-                        ),
-                    ],
-                  ),
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final stripCard = DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Container(
+        decoration: skin.cardDecorationFor(
+          solid: solidSurface,
+          backdropActive: backdropActive,
+          borderRadius: radius,
         ),
+        clipBehavior: Clip.antiAlias,
+        child:
+            narrow
+                ? LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cellWidth = constraints.maxWidth / 3;
+                    return Wrap(
+                      children: [
+                        for (var i = 0; i < cells.length; i++)
+                          SizedBox(
+                            width: cellWidth,
+                            child: buildCell(
+                              i,
+                              leftBorder: i % 3 != 0,
+                              topBorder: i >= 3,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                )
+                : Row(
+                  children: [
+                    for (var i = 0; i < cells.length; i++)
+                      Expanded(
+                        child: buildCell(
+                          i,
+                          leftBorder: i > 0,
+                          topBorder: false,
+                        ),
+                      ),
+                  ],
+                ),
       ),
     );
+    if (backdropActive && !solidSurface) {
+      return DesktopGlassSurface(borderRadius: radius, child: stripCard);
+    }
+    return stripCard;
   }
 }
 

@@ -87,13 +87,25 @@ public class FileIngressSafetyService {
             String sourceType,
             UUID correlationId
     ) {
+        // 读取前后比对 ETag，阻断直传预签名 PUT URL 在扫描过程中并发覆写隔离对象。
+        String eTagBefore = objectStorageClient.objectETag(key).orElse(null);
+        InspectionResult result;
         try (InputStream inputStream = objectStorageClient.getObject(key)) {
-            return inspectStream(inputStream, sizeBytes, fileName, sourceType, correlationId);
+            result = inspectStream(inputStream, sizeBytes, fileName, sourceType, correlationId, eTagBefore);
         } catch (IOException exception) {
             log.warn("读取隔离对象失败: sourceType={}, correlationId={}, bucket={}, errorType={}",
                     sourceType, correlationId, key.bucket(), exception.getClass().getSimpleName());
             throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "无法读取待扫描对象");
         }
+        if (eTagBefore != null) {
+            String eTagAfter = objectStorageClient.objectETag(key).orElse(null);
+            if (!eTagBefore.equals(eTagAfter)) {
+                log.warn("隔离对象在安全扫描期间发生变更: sourceType={}, correlationId={}, bucket={}",
+                        sourceType, correlationId, key.bucket());
+                throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "文件在安全扫描期间被修改，已拒绝入库");
+            }
+        }
+        return result;
     }
 
     private InspectionResult inspectStream(
@@ -102,6 +114,17 @@ public class FileIngressSafetyService {
             String fileName,
             String sourceType,
             UUID correlationId
+    ) throws IOException {
+        return inspectStream(inputStream, declaredSizeBytes, fileName, sourceType, correlationId, null);
+    }
+
+    private InspectionResult inspectStream(
+            InputStream inputStream,
+            long declaredSizeBytes,
+            String fileName,
+            String sourceType,
+            UUID correlationId,
+            String sourceETag
     ) throws IOException {
         // 申报值小于魔数窗口时只嗅探“申报大小 + 1”：多出的 1 字节足以证明超限，
         // 同时让 actualSizeBytes 对超限对象稳定落在 declared + 1。
@@ -131,7 +154,8 @@ public class FileIngressSafetyService {
                 result.message(),
                 HexFormat.of().formatHex(digest.digest()),
                 prefix.length + remaining.getCount(),
-                detectMimeType(prefix, fileName)
+                detectMimeType(prefix, fileName),
+                sourceETag
         );
     }
 
@@ -272,10 +296,21 @@ public class FileIngressSafetyService {
             String message,
             String sha256,
             long actualSizeBytes,
-            String detectedMimeType
+            String detectedMimeType,
+            String sourceETag
     ) {
+        public InspectionResult(
+                Status status,
+                String message,
+                String sha256,
+                long actualSizeBytes,
+                String detectedMimeType
+        ) {
+            this(status, message, sha256, actualSizeBytes, detectedMimeType, null);
+        }
+
         public InspectionResult(Status status, String message, String sha256) {
-            this(status, message, sha256, -1L, null);
+            this(status, message, sha256, -1L, null, null);
         }
     }
 }

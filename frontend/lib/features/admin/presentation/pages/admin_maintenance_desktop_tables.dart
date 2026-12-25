@@ -43,117 +43,144 @@ class _DesktopUnavailableMediaPanelState
                   message: l10n.adminMaintenanceUnavailableEmpty,
                 )
               else ...[
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: Text(
-                          l10n.adminMaintenanceUnavailableName.toUpperCase(),
-                          style: DesktopType.eyebrow(skin.text3),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final tableWidth =
+                        constraints.maxWidth < 680
+                            ? 680.0
+                            : constraints.maxWidth;
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SizedBox(
+                        width: tableWidth,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    flex: 3,
+                                    child: Text(
+                                      l10n.adminMaintenanceUnavailableName
+                                          .toUpperCase(),
+                                      style: DesktopType.eyebrow(skin.text3),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  SizedBox(
+                                    width: 170,
+                                    child: Text(
+                                      l10n.adminMaintenanceUnavailableSource
+                                          .toUpperCase(),
+                                      style: DesktopType.eyebrow(skin.text3),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  SizedBox(
+                                    width: 110,
+                                    child: Text(
+                                      l10n.adminMaintenanceUnavailableStatus
+                                          .toUpperCase(),
+                                      style: DesktopType.eyebrow(skin.text3),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  SizedBox(
+                                    width: 140,
+                                    child: Text(
+                                      l10n.adminMaintenanceUnavailableSince
+                                          .toUpperCase(),
+                                      style: DesktopType.eyebrow(skin.text3),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  SizedBox(
+                                    width: 84,
+                                    child: Text(
+                                      l10n.adminMaintenanceUnavailableConfirmations
+                                          .toUpperCase(),
+                                      textAlign: TextAlign.right,
+                                      style: DesktopType.eyebrow(skin.text3),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            for (var i = 0; i < page.items.length; i++)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    top: BorderSide(color: skin.line),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      flex: 3,
+                                      child: Text(
+                                        page.items[i].title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: DesktopType.rowTitle(skin.text),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    SizedBox(
+                                      width: 170,
+                                      child: Text(
+                                        page.items[i].librarySourceId,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: DesktopType.mono(skin.text2),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    SizedBox(
+                                      width: 110,
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: DesktopChip(
+                                          page.items[i].availabilityStatus,
+                                          tone: skin.bad,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    SizedBox(
+                                      width: 140,
+                                      child: Text(
+                                        _maintenanceDate(
+                                          context,
+                                          page.items[i].missingSince,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: DesktopType.numeric(skin.text3),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    SizedBox(
+                                      width: 84,
+                                      child: Text(
+                                        '${page.items[i].missingConfirmations}',
+                                        textAlign: TextAlign.right,
+                                        style: DesktopType.numeric(skin.text2),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 170,
-                        child: Text(
-                          l10n.adminMaintenanceUnavailableSource.toUpperCase(),
-                          style: DesktopType.eyebrow(skin.text3),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 110,
-                        child: Text(
-                          l10n.adminMaintenanceUnavailableStatus.toUpperCase(),
-                          style: DesktopType.eyebrow(skin.text3),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 140,
-                        child: Text(
-                          l10n.adminMaintenanceUnavailableSince.toUpperCase(),
-                          style: DesktopType.eyebrow(skin.text3),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 84,
-                        child: Text(
-                          l10n.adminMaintenanceUnavailableConfirmations
-                              .toUpperCase(),
-                          textAlign: TextAlign.right,
-                          style: DesktopType.eyebrow(skin.text3),
-                        ),
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
-                for (var i = 0; i < page.items.length; i++)
-                  Container(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    decoration: BoxDecoration(
-                      border: Border(top: BorderSide(color: skin.line)),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: Text(
-                            page.items[i].title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.rowTitle(skin.text),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 170,
-                          child: Text(
-                            page.items[i].librarySourceId,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.mono(skin.text2),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 110,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: DesktopChip(
-                              page.items[i].availabilityStatus,
-                              tone: skin.bad,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 140,
-                          child: Text(
-                            _maintenanceDate(
-                              context,
-                              page.items[i].missingSince,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.numeric(skin.text3),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 84,
-                          child: Text(
-                            '${page.items[i].missingConfirmations}',
-                            textAlign: TextAlign.right,
-                            style: DesktopType.numeric(skin.text2),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 const SizedBox(height: 12),
                 AdminPager(
                   page: page.page,
@@ -229,143 +256,191 @@ class _DesktopShareAuditPanelState
                   message: l10n.adminMaintenanceSharesEmpty,
                 )
               else ...[
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: Text(
-                          l10n.adminMaintenanceSharesResource.toUpperCase(),
-                          style: DesktopType.eyebrow(skin.text3),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 130,
-                        child: Text(
-                          l10n.adminMaintenanceSharesOwner.toUpperCase(),
-                          style: DesktopType.eyebrow(skin.text3),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 100,
-                        child: Text(
-                          l10n.adminMaintenanceSharesStatus.toUpperCase(),
-                          style: DesktopType.eyebrow(skin.text3),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 84,
-                        child: Text(
-                          l10n.adminMaintenanceSharesAccess.toUpperCase(),
-                          textAlign: TextAlign.right,
-                          style: DesktopType.eyebrow(skin.text3),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 130,
-                        child: Text(
-                          l10n.adminMaintenanceSharesCreated.toUpperCase(),
-                          style: DesktopType.eyebrow(skin.text3),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: 130,
-                        child: Text(
-                          l10n.adminMaintenanceSharesExpires.toUpperCase(),
-                          style: DesktopType.eyebrow(skin.text3),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                for (var i = 0; i < page.items.length; i++)
-                  Builder(
-                    builder: (context) {
-                      final item = page.items[i];
-                      final chipTone = switch (item.status) {
-                        'ACTIVE' => skin.ok,
-                        'EXPIRED' => skin.bad,
-                        _ => skin.text3,
-                      };
-                      return Container(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          border: Border(top: BorderSide(color: skin.line)),
-                        ),
-                        child: Row(
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final tableWidth =
+                        constraints.maxWidth < 740
+                            ? 740.0
+                            : constraints.maxWidth;
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SizedBox(
+                        width: tableWidth,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                item.resourceName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DesktopType.rowTitle(skin.text),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    flex: 3,
+                                    child: Text(
+                                      l10n.adminMaintenanceSharesResource
+                                          .toUpperCase(),
+                                      style: DesktopType.eyebrow(skin.text3),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  SizedBox(
+                                    width: 130,
+                                    child: Text(
+                                      l10n.adminMaintenanceSharesOwner
+                                          .toUpperCase(),
+                                      style: DesktopType.eyebrow(skin.text3),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  SizedBox(
+                                    width: 100,
+                                    child: Text(
+                                      l10n.adminMaintenanceSharesStatus
+                                          .toUpperCase(),
+                                      style: DesktopType.eyebrow(skin.text3),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  SizedBox(
+                                    width: 84,
+                                    child: Text(
+                                      l10n.adminMaintenanceSharesAccess
+                                          .toUpperCase(),
+                                      textAlign: TextAlign.right,
+                                      style: DesktopType.eyebrow(skin.text3),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  SizedBox(
+                                    width: 130,
+                                    child: Text(
+                                      l10n.adminMaintenanceSharesCreated
+                                          .toUpperCase(),
+                                      style: DesktopType.eyebrow(skin.text3),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  SizedBox(
+                                    width: 130,
+                                    child: Text(
+                                      l10n.adminMaintenanceSharesExpires
+                                          .toUpperCase(),
+                                      style: DesktopType.eyebrow(skin.text3),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            SizedBox(
-                              width: 130,
-                              child: Text(
-                                item.ownerUsername,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DesktopType.caption(skin.text2),
+                            for (var i = 0; i < page.items.length; i++)
+                              Builder(
+                                builder: (context) {
+                                  final item = page.items[i];
+                                  final chipTone = switch (item.status) {
+                                    'ACTIVE' => skin.ok,
+                                    'EXPIRED' => skin.bad,
+                                    _ => skin.text3,
+                                  };
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      border: Border(
+                                        top: BorderSide(color: skin.line),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          flex: 3,
+                                          child: Text(
+                                            item.resourceName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: DesktopType.rowTitle(
+                                              skin.text,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        SizedBox(
+                                          width: 130,
+                                          child: Text(
+                                            item.ownerUsername,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: DesktopType.caption(
+                                              skin.text2,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        SizedBox(
+                                          width: 100,
+                                          child: Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: DesktopChip(
+                                              _shareStatusLabel(
+                                                l10n,
+                                                item.status,
+                                              ),
+                                              tone: chipTone,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        SizedBox(
+                                          width: 84,
+                                          child: Text(
+                                            item.maxAccessCount == null
+                                                ? '${item.accessCount}'
+                                                : '${item.accessCount}/${item.maxAccessCount}',
+                                            textAlign: TextAlign.right,
+                                            style: DesktopType.numeric(
+                                              skin.text2,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        SizedBox(
+                                          width: 130,
+                                          child: Text(
+                                            _maintenanceDate(
+                                              context,
+                                              item.createdAt,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: DesktopType.numeric(
+                                              skin.text3,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        SizedBox(
+                                          width: 130,
+                                          child: Text(
+                                            _maintenanceDate(
+                                              context,
+                                              item.expiresAt,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: DesktopType.numeric(
+                                              skin.text3,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            SizedBox(
-                              width: 100,
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: DesktopChip(
-                                  _shareStatusLabel(l10n, item.status),
-                                  tone: chipTone,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            SizedBox(
-                              width: 84,
-                              child: Text(
-                                item.maxAccessCount == null
-                                    ? '${item.accessCount}'
-                                    : '${item.accessCount}/${item.maxAccessCount}',
-                                textAlign: TextAlign.right,
-                                style: DesktopType.numeric(skin.text2),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            SizedBox(
-                              width: 130,
-                              child: Text(
-                                _maintenanceDate(context, item.createdAt),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DesktopType.numeric(skin.text3),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            SizedBox(
-                              width: 130,
-                              child: Text(
-                                _maintenanceDate(context, item.expiresAt),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: DesktopType.numeric(skin.text3),
-                              ),
-                            ),
                           ],
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    );
+                  },
+                ),
                 const SizedBox(height: 12),
                 AdminPager(
                   page: page.page,

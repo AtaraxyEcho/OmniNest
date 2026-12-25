@@ -199,18 +199,17 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     Duration holdFor = const Duration(milliseconds: 650),
   }) {
     _feedbackTimer?.cancel();
-    final sequence = (_feedback?.sequence ?? 0) + 1;
-    _updateState(() {
-      _feedback = _PlayerFeedback(
-        icon: icon,
-        label: label,
-        placement: placement,
-        sequence: sequence,
-      );
-    });
+    final sequence = (_feedbackNotifier.value?.sequence ?? 0) + 1;
+    // 通过独立 ValueNotifier 刷新 OSD，避免亮度/音量/进度滑动 60-120Hz 触发整页重建。
+    _feedbackNotifier.value = _PlayerFeedback(
+      icon: icon,
+      label: label,
+      placement: placement,
+      sequence: sequence,
+    );
     _feedbackTimer = Timer(holdFor, () {
       if (mounted) {
-        _updateState(() => _feedback = null);
+        _feedbackNotifier.value = null;
       }
     });
   }
@@ -243,16 +242,27 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
   /// 画面上的短时反馈层：中央动作闪现 + 快进/快退文字条。
   /// 构建逻辑放 part 里，避免继续给已登记行数基线的主文件加行。
   List<Widget> _actionOverlays() {
-    final feedback = _feedback;
     final flash = _flash;
     return <Widget>[
-      if (feedback != null)
-        MoviePlayerActionFeedback(
-          key: ValueKey(feedback.sequence),
-          icon: feedback.icon,
-          label: feedback.label,
-          placement: feedback.placement,
-        ),
+      ValueListenableBuilder<_PlayerFeedback?>(
+        valueListenable: _feedbackNotifier,
+        builder: (context, feedback, _) {
+          if (feedback == null) {
+            return const SizedBox.shrink();
+          }
+          // 顶部 OSD 在持续拖拽期间保持稳定 Key，复用单层 BackdropFilter 不重建。
+          final Key feedbackKey =
+              feedback.placement == MoviePlayerFeedbackPlacement.top
+                  ? const ValueKey<String>('player-top-osd')
+                  : ValueKey<int>(feedback.sequence);
+          return MoviePlayerActionFeedback(
+            key: feedbackKey,
+            icon: feedback.icon,
+            label: feedback.label,
+            placement: feedback.placement,
+          );
+        },
+      ),
       if (flash != null)
         MoviePlayerCenterFlash(
           key: ValueKey('player-flash-${flash.sequence}'),
@@ -473,15 +483,19 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
 
   void _onPanelOpening() {
     _hideTimer?.cancel();
-    _controlPanelOpen = true;
+    _openPanelCount++;
     if (!_showControls) {
       _updateState(() => _showControls = true);
     }
   }
 
   void _onPanelClosed() {
-    _controlPanelOpen = false;
-    _showControlsAndRestartTimer();
+    if (_openPanelCount > 0) {
+      _openPanelCount--;
+    }
+    if (!_controlPanelOpen) {
+      _showControlsAndRestartTimer();
+    }
   }
 
   ({MovieVideoItem? previous, MovieVideoItem? next}) _watchEpisodeNavigation(

@@ -123,6 +123,20 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage>
     final padding = tier.horizontalPadding;
 
     final shellInsets = MobileShellScope.overlayInsetsOf(context);
+    // 仅在相邻两个非空区块之间插入段间距，避免可选区块返回 SizedBox.shrink 时叠加 52-104dp 空白。
+    List<Widget> spacedSections(List<Widget> raw) {
+      final nonEmpty = <Widget>[
+        for (final w in raw)
+          if (w is! SizedBox || (w.width ?? 0) > 0 || (w.height ?? 0) > 0) w,
+      ];
+      return <Widget>[
+        for (var i = 0; i < nonEmpty.length; i++) ...[
+          if (i > 0) const SizedBox(height: MobileLayoutTokens.sectionGap),
+          nonEmpty[i],
+        ],
+      ];
+    }
+
     // 原型把分段条放在唯一的滚动容器内，切换内容时胶囊保持同一实例并沿
     // 真实标签边界移动；所有分段共用滚动偏移，和 `.content-scroll` 一致。
     final content = switch (_segment) {
@@ -131,55 +145,41 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage>
         const SizedBox(height: 14),
         _buildQuickStatsStrip(l10n, photos, movies, musicCenter),
         const SizedBox(height: 28),
-        _buildPhotosSection(l10n, photos, _segment),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildMoviesSection(l10n, movies, _segment),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildRecentlyAddedMovies(l10n, movies, excludeSpotlight: true),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildMusicPlaylistsRail(l10n, musicCenter),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildMusicSection(l10n, musicCenter, _segment),
+        ...spacedSections([
+          _buildPhotosSection(l10n, photos, _segment),
+          _buildMoviesSection(l10n, movies, _segment),
+          _buildRecentlyAddedMovies(l10n, movies, excludeSpotlight: true),
+          _buildMusicPlaylistsRail(l10n, musicCenter),
+          _buildMusicSection(l10n, musicCenter, _segment),
+        ]),
       ],
-      LibrarySegment.photos => <Widget>[
+      LibrarySegment.photos => spacedSections([
         _buildPhotosSection(l10n, photos, _segment),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildPhotoFavoritesSection(l10n, photos),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildAlbumsRail(l10n, albums),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
         _LibraryPlacesSection(onSelectPlace: _openPhotoPlace),
-      ],
+      ]),
       LibrarySegment.movies => <Widget>[
         _buildMoviesHeroCard(l10n, movies),
         const SizedBox(height: 20),
-        _buildMoviesSection(l10n, movies, _segment),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildTopPicksRail(l10n, movies),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildMoviesWatchlistRail(l10n),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildMoviesFavoritesRail(l10n),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildMoviesByKindRail(l10n, movies, LibraryMovieKind.film),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildMoviesByKindRail(l10n, movies, LibraryMovieKind.series),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
-        _buildMoviesByKindRail(l10n, movies, LibraryMovieKind.anime),
+        ...spacedSections([
+          _buildMoviesSection(l10n, movies, _segment),
+          _buildTopPicksRail(l10n, movies),
+          _buildMoviesWatchlistRail(l10n),
+          _buildMoviesFavoritesRail(l10n),
+          _buildMoviesByKindRail(l10n, movies, LibraryMovieKind.film),
+          _buildMoviesByKindRail(l10n, movies, LibraryMovieKind.series),
+          _buildMoviesByKindRail(l10n, movies, LibraryMovieKind.anime),
+        ]),
       ],
-      LibrarySegment.music => <Widget>[
+      LibrarySegment.music => spacedSections([
         _buildMusicSection(l10n, musicCenter, _segment),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildMusicPlaylistsRail(l10n, musicCenter),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildMusicAlbumsRail(l10n, musicCenter),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildRecentTrackRows(l10n, musicCenter),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildMusicArtistsRail(l10n, musicCenter),
-        const SizedBox(height: MobileLayoutTokens.sectionGap),
         _buildFavoriteTrackRows(l10n, musicCenter),
-      ],
+      ]),
     };
 
     return ModuleEntryRefreshListener(
@@ -343,77 +343,74 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage>
                   );
                   return ClipRRect(
                     borderRadius: BorderRadius.circular(18),
-                    child: MobileEnvBlur(
-                      sigma: 14,
-                      child: DecoratedBox(
-                        decoration:
-                            crystal
-                                ? bv.l1CardDecoration(
+                    child: DecoratedBox(
+                      decoration:
+                          crystal
+                              ? bv.l1CardDecoration(
+                                env,
+                                solidSurface: solid,
+                                borderRadius: BorderRadius.circular(18),
+                              )
+                              : BoxDecoration(
+                                color:
+                                    solid || isLight
+                                        ? env.surfaceGlass
+                                        : env.surfaceTint,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color:
+                                      solid || !isLight
+                                          ? env.line09
+                                          : env.line07,
+                                ),
+                                boxShadow:
+                                    !solid && isLight
+                                        ? [
+                                          BoxShadow(
+                                            color: env.cardGlow,
+                                            blurRadius: 20,
+                                            spreadRadius: -14,
+                                            offset: const Offset(0, 8),
+                                          ),
+                                        ]
+                                        : null,
+                              ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 13,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              entries[i].$4,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: bv.l1CardInk(env, solidSurface: solid),
+                                fontFamily: AppTypography.serifFamily,
+                                fontFamilyFallback:
+                                    AppTypography.serifFamilyFallback,
+                                fontSize: AppTypography.headlineSmall,
+                                height: 1.05,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              entries[i].$3,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: bv.l1CardMutedInk(
                                   env,
                                   solidSurface: solid,
-                                  borderRadius: BorderRadius.circular(18),
-                                )
-                                : BoxDecoration(
-                                  color:
-                                      solid || isLight
-                                          ? env.surfaceGlass
-                                          : env.surfaceTint,
-                                  borderRadius: BorderRadius.circular(18),
-                                  border: Border.all(
-                                    color:
-                                        solid || !isLight
-                                            ? env.line09
-                                            : env.line07,
-                                  ),
-                                  boxShadow:
-                                      !solid && isLight
-                                          ? [
-                                            BoxShadow(
-                                              color: env.cardGlow,
-                                              blurRadius: 20,
-                                              spreadRadius: -14,
-                                              offset: const Offset(0, 8),
-                                            ),
-                                          ]
-                                          : null,
                                 ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 13,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                entries[i].$4,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: bv.l1CardInk(env, solidSurface: solid),
-                                  fontFamily: AppTypography.serifFamily,
-                                  fontFamilyFallback:
-                                      AppTypography.serifFamilyFallback,
-                                  fontSize: AppTypography.headlineSmall,
-                                  height: 1.05,
-                                ),
+                                fontSize: AppTypography.labelMicro,
+                                fontWeight: FontWeight.w500,
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                entries[i].$3,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: bv.l1CardMutedInk(
-                                    env,
-                                    solidSurface: solid,
-                                  ),
-                                  fontSize: AppTypography.labelMicro,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -704,7 +701,10 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage>
     // 继续收听是一个队列：点击任意一行都从该行起播，并把整个可见列表入队。
     final recentItems = items.take(5).toList(growable: false);
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
-    final totalTracks = center?.tracks.length ?? items.length;
+    final totalTracks =
+        (center?.dashboard.trackCount ?? 0) > 0
+            ? center!.dashboard.trackCount
+            : (center?.tracks.length ?? items.length);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -732,39 +732,55 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage>
           ),
         if (totalTracks > 0) ...[
           const SizedBox(height: 6),
-          MobilePressable(
-            semanticLabel:
-                isZh ? '查看全部 $totalTracks 首' : 'See all $totalTracks tracks',
-            onTap: () => context.push('/music'),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: context.env.surfaceTint,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: context.env.line07),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      isZh
-                          ? '查看全部 $totalTracks 首'
-                          : 'See all $totalTracks tracks',
-                      style: TextStyle(
-                        color: context.env.inkMuted,
-                        fontSize: AppTypography.bodySmall,
-                        fontWeight: FontWeight.w600,
+          Builder(
+            builder: (context) {
+              final env = context.env;
+              final solidSurface = LowPerfScope.isSolidSurface(context);
+              final backdropVisual = BackdropVisualScope.of(context);
+              final rowInk = backdropVisual.l1CardMutedInk(
+                env,
+                solidSurface: solidSurface,
+              );
+              return MobilePressable(
+                semanticLabel:
+                    isZh
+                        ? '查看全部 $totalTracks 首'
+                        : 'See all $totalTracks tracks',
+                onTap: () => context.push('/music'),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: backdropVisual.l1CardDecoration(
+                    env,
+                    solidSurface: solidSurface,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          isZh
+                              ? '查看全部 $totalTracks 首'
+                              : 'See all $totalTracks tracks',
+                          style: TextStyle(
+                            color: rowInk,
+                            fontSize: AppTypography.bodySmall,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
-                    ),
+                      OmniIcon(
+                        icon: OmniIcons.chevron,
+                        size: 15,
+                        color: rowInk,
+                      ),
+                    ],
                   ),
-                  OmniIcon(
-                    icon: OmniIcons.chevron,
-                    size: 15,
-                    color: context.env.inkMuted,
-                  ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
         ],
       ],

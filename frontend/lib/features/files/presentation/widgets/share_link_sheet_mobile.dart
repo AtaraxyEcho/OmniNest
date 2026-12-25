@@ -136,55 +136,64 @@ class _HostedCreateSection extends StatelessWidget {
           ),
           if (optionsExpanded) ...[
             const SizedBox(height: 10),
-            // 原型访问次数预设胶囊：不限 / 5 / 20 / 100。
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final preset in <(String, String)>[
-                  ('', l10n.filesNoLimit),
-                  ('5', '5'),
-                  ('20', '20'),
-                  ('100', '100'),
-                ])
-                  Builder(
-                    builder: (context) {
-                      final active =
-                          maxAccessController.text.trim() == preset.$1;
-                      final env = context.env;
-                      return InkWell(
-                        onTap: () {
-                          maxAccessController.text = preset.$1;
-                          maxAccessController.selection =
-                              TextSelection.collapsed(offset: preset.$1.length);
-                        },
-                        borderRadius: BorderRadius.circular(999),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: active ? env.accent : env.surfaceTint,
+            // 原型访问次数预设胶囊：不限 / 5 / 20 / 100；监听控制器确保点选或手输即时刷新高亮。
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: maxAccessController,
+              builder: (context, value, _) {
+                final currentText = value.text.trim();
+                final env = context.env;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final preset in <(String, String)>[
+                      ('', l10n.filesNoLimit),
+                      ('5', '5'),
+                      ('20', '20'),
+                      ('100', '100'),
+                    ])
+                      Builder(
+                        builder: (context) {
+                          final active = currentText == preset.$1;
+                          return InkWell(
+                            onTap: () {
+                              maxAccessController.text = preset.$1;
+                              maxAccessController
+                                  .selection = TextSelection.collapsed(
+                                offset: preset.$1.length,
+                              );
+                            },
                             borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: active ? env.accent : env.line10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: active ? env.accent : env.surfaceTint,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: active ? env.accent : env.line10,
+                                ),
+                              ),
+                              child: Text(
+                                preset.$2,
+                                style: TextStyle(
+                                  fontSize: AppTypography.labelSmall,
+                                  fontWeight:
+                                      active
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                  color: active ? env.onAccent : env.ink,
+                                ),
+                              ),
                             ),
-                          ),
-                          child: Text(
-                            preset.$2,
-                            style: TextStyle(
-                              fontSize: AppTypography.labelSmall,
-                              fontWeight:
-                                  active ? FontWeight.w700 : FontWeight.w500,
-                              color: active ? env.onAccent : env.ink,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-              ],
+                          );
+                        },
+                      ),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 10),
             TextField(

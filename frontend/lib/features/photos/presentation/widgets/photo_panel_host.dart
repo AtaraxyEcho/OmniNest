@@ -78,27 +78,30 @@ class PhotoPanelHost extends StatelessWidget {
                         curve: MotionToken.curve,
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(32),
-                          child: MobileEnvBlur(
-                            sigma: 24,
-                            child: Stack(
-                              children: [
-                                child,
-                                Positioned(
-                                  top: 12,
-                                  right: 12,
-                                  child: MobileGlassIconButton(
-                                    tooltip:
-                                        MaterialLocalizations.of(
-                                          context,
-                                        ).closeButtonTooltip,
-                                    vector: OmniIcons.close,
-                                    iconSize: 18,
-                                    onPressed: onClose,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                          child:
+                              visible
+                                  ? MobileEnvBlur(
+                                    sigma: 24,
+                                    child: Stack(
+                                      children: [
+                                        child,
+                                        Positioned(
+                                          top: 12,
+                                          right: 12,
+                                          child: MobileGlassIconButton(
+                                            tooltip:
+                                                MaterialLocalizations.of(
+                                                  context,
+                                                ).closeButtonTooltip,
+                                            vector: OmniIcons.close,
+                                            iconSize: 18,
+                                            onPressed: onClose,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                  : const SizedBox.shrink(),
                         ),
                       ),
                     ),
@@ -158,7 +161,9 @@ class PhotoPanelHost extends StatelessWidget {
                       ),
                       // 底部安全区由面板装饰内侧的 SafeArea 处理，避免手势区空白。
                       child:
-                          desktopStyle
+                          !visible
+                              ? const SizedBox.shrink()
+                              : desktopStyle
                               ? child
                               : ClipRRect(
                                 borderRadius: const BorderRadius.vertical(

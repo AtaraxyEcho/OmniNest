@@ -260,6 +260,7 @@ class DesktopReaderBookCover extends StatelessWidget {
         readerType == 'MANGA' ? l10n.readerTypeManga : l10n.readerTypeComic;
 
     return DesktopHover(
+      enabled: hoveredOverride == null,
       builder: (context, localHovered) {
         final hovered = hoveredOverride ?? localHovered;
         final gloss = AnimatedSlide(
@@ -526,6 +527,7 @@ class DesktopBookTilt extends StatelessWidget {
   Widget build(BuildContext context) {
     final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return DesktopHover(
+      enabled: hoveredOverride == null,
       builder: (context, localHovered) {
         final hovered = hoveredOverride ?? localHovered;
         final active = hovered && !reduced;

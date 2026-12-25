@@ -140,6 +140,70 @@ class _DesktopPopoverState extends State<DesktopPopover>
   }
 }
 
+/// 为顶栏浮层（任务、通知、账户）提供按实例隔离的按钮锚点，避免硬编码右偏移。
+class DesktopPanelAnchorHost extends StatefulWidget {
+  const DesktopPanelAnchorHost({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  State<DesktopPanelAnchorHost> createState() => _DesktopPanelAnchorHostState();
+}
+
+class _DesktopPanelAnchorHostState extends State<DesktopPanelAnchorHost> {
+  final Map<DesktopPanel, GlobalKey> _anchors = <DesktopPanel, GlobalKey>{
+    DesktopPanel.tasks: GlobalKey(debugLabel: 'desktop-panel-anchor-tasks'),
+    DesktopPanel.notifications: GlobalKey(
+      debugLabel: 'desktop-panel-anchor-notifications',
+    ),
+    DesktopPanel.account: GlobalKey(debugLabel: 'desktop-panel-anchor-account'),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return DesktopPanelAnchorScope(anchors: _anchors, child: widget.child);
+  }
+}
+
+class DesktopPanelAnchorScope extends InheritedWidget {
+  const DesktopPanelAnchorScope({
+    required this.anchors,
+    required super.child,
+    super.key,
+  });
+
+  final Map<DesktopPanel, GlobalKey> anchors;
+
+  static DesktopPanelAnchorScope? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<DesktopPanelAnchorScope>();
+  }
+
+  GlobalKey? keyFor(DesktopPanel panel) => anchors[panel];
+
+  /// 测量目标触发按钮右缘距窗口右边界的距离；若按钮隐藏或尚未布局则返回 null。
+  static double? rightInsetFor(
+    BuildContext context,
+    DesktopPanel panel, {
+    required double screenWidth,
+  }) {
+    final key = maybeOf(context)?.anchors[panel];
+    final render = key?.currentContext?.findRenderObject();
+    if (render is! RenderBox || !render.hasSize || !render.attached) {
+      return null;
+    }
+    final rightEdge = render.localToGlobal(Offset(render.size.width, 0)).dx;
+    if (!rightEdge.isFinite) {
+      return null;
+    }
+    return screenWidth - rightEdge;
+  }
+
+  @override
+  bool updateShouldNotify(DesktopPanelAnchorScope oldWidget) =>
+      !identical(oldWidget.anchors, anchors);
+}
+
 /// 浮层的定位容器：贴顶栏下沿、按锚点右对齐，支持退场动效与窄窗收边。
 class DesktopPanelLayer extends ConsumerWidget {
   const DesktopPanelLayer({super.key});
@@ -150,15 +214,24 @@ class DesktopPanelLayer extends ConsumerWidget {
     final controller = ref.read(desktopShellProvider.notifier);
     final screenWidth = MediaQuery.sizeOf(context).width;
     final compact = screenWidth <= DesktopMetrics.titleBarCompactBreakpoint;
+    final anchoredRight =
+        panel == DesktopPanel.none
+            ? null
+            : DesktopPanelAnchorScope.rightInsetFor(
+              context,
+              panel,
+              screenWidth: screenWidth,
+            );
     final rightInset =
-        compact
+        anchoredRight ??
+        (compact
             ? 20.0
             : switch (panel) {
               DesktopPanel.account => 150.0,
               DesktopPanel.notifications => 150.0,
               DesktopPanel.tasks => 190.0,
               DesktopPanel.none => 20.0,
-            };
+            });
     final width = switch (panel) {
       DesktopPanel.account => 270.0,
       DesktopPanel.notifications => 400.0,

@@ -287,7 +287,9 @@ class _SeriesEpisodesTabState extends ConsumerState<_SeriesEpisodesTab> {
     final nextUpSeasonNumber =
         allEpisodes.where((ep) => ep.id == nextUpId).firstOrNull?.seasonNumber;
 
-    final scrollAnchorId =
+    // 仅在显式深链指定 focusEpisodeId 时自动滚动定位到分集；
+    // 普通进页续看只在分集面板内预选对应季与页码，不强行滚离顶部 Hero、续播钮与简介。
+    final pageAnchorId =
         (widget.focusEpisodeId != null &&
                 episodes.any((e) => e.id == widget.focusEpisodeId))
             ? widget.focusEpisodeId!
@@ -296,18 +298,19 @@ class _SeriesEpisodesTabState extends ConsumerState<_SeriesEpisodesTab> {
                 episodes.any((e) => e.id == playIntent!.videoItemId))
             ? playIntent!.videoItemId!
             : null;
-    if (scrollAnchorId != null) {
+    if (widget.focusEpisodeId != null &&
+        episodes.any((e) => e.id == widget.focusEpisodeId)) {
       _scheduleAnchorScroll(
-        '${widget.detail.series.id}:${activeSeason.seasonNumber}:$scrollAnchorId',
+        '${widget.detail.series.id}:${activeSeason.seasonNumber}:${widget.focusEpisodeId}',
       );
     }
 
     final pageCount =
         episodes.isEmpty ? 0 : (episodes.length / _pageSize).ceil();
     final anchorIndex =
-        scrollAnchorId == null
+        pageAnchorId == null
             ? -1
-            : episodes.indexWhere((e) => e.id == scrollAnchorId);
+            : episodes.indexWhere((e) => e.id == pageAnchorId);
     final page =
         (pageCount == 0
             ? 0
@@ -426,7 +429,7 @@ class _SeriesEpisodesTabState extends ConsumerState<_SeriesEpisodesTab> {
                               page: page,
                               pageSize: _pageSize,
                               historyByItem: historyByItem,
-                              anchorId: scrollAnchorId,
+                              anchorId: pageAnchorId,
                               anchorRowKey: _anchorRowKey,
                               posterUrl:
                                   widget.detail.series.posterImageUrl ??

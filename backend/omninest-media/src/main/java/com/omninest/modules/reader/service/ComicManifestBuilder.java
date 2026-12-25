@@ -127,6 +127,8 @@ public class ComicManifestBuilder {
      */
     @Transactional(rollbackFor = Exception.class)
     public void rebuildComicManifest(UUID itemId, List<ComicCatalogDraftNode> catalogDrafts) {
+        // 先行锁 ReaderItem 串行化同作品多卷并发重建，避免目录节点删除/插入与页序重排死锁。
+        itemRepository.findByIdForUpdate(itemId);
         // 1. 按结构化排序字段排序所有来源
         List<ReaderItemSource> sources = new ArrayList<>(sourceRepository.findByReaderItemId(itemId));
         sources.sort(SOURCE_ORDER);

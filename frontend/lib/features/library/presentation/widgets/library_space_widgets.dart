@@ -530,21 +530,18 @@ class LibraryPosterCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tier = LibrarySpaceTier.resolve(context);
-    final posterImage = ClipRRect(
-      borderRadius: BorderRadius.circular(17),
-      child: PortalMediaThumbnail(
-        imageUrl: imageUrl ?? '',
-        cacheHeight: 420,
-        fit: BoxFit.cover,
-        borderRadius: BorderRadius.zero,
-        fallback: ColoredBox(
-          color: context.env.surfaceTint,
-          child: Center(
-            child: OmniIcon(
-              icon: OmniIcons.film,
-              size: 26,
-              color: context.env.white46,
-            ),
+    final posterImage = PortalMediaThumbnail(
+      imageUrl: imageUrl ?? '',
+      cacheHeight: 420,
+      fit: BoxFit.cover,
+      borderRadius: BorderRadius.zero,
+      fallback: ColoredBox(
+        color: context.env.surfaceTint,
+        child: Center(
+          child: OmniIcon(
+            icon: OmniIcons.film,
+            size: 26,
+            color: context.env.white46,
           ),
         ),
       ),
@@ -559,82 +556,85 @@ class LibraryPosterCard extends StatelessWidget {
           children: [
             SizedBox(
               height: tier.posterHeight,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  heroId != null
-                      ? Hero(tag: 'movie-poster-$heroId', child: posterImage)
-                      : posterImage,
-                  const Positioned.fill(
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.transparent,
-                              LibrarySpaceColors.thumbnailFadeEnd,
-                            ],
-                            stops: [0.4, 1],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (badgeLabel != null && badgeLabel!.isNotEmpty)
-                    Positioned(
-                      top: 8,
-                      left: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: LibrarySpaceColors.panelScrim,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: MobileEnvPalette.dark.ink.withValues(
-                              alpha: 0.16,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(17),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    heroId != null
+                        ? Hero(tag: 'movie-poster-$heroId', child: posterImage)
+                        : posterImage,
+                    const Positioned.fill(
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.transparent,
+                                LibrarySpaceColors.thumbnailFadeEnd,
+                              ],
+                              stops: [0.4, 1],
                             ),
                           ),
                         ),
-                        child: Text(
-                          badgeLabel!.toUpperCase(),
-                          style: TextStyle(
-                            color: MobileEnvPalette.dark.ink,
-                            fontSize: AppTypography.labelNano,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.0,
+                      ),
+                    ),
+                    if (badgeLabel != null && badgeLabel!.isNotEmpty)
+                      Positioned(
+                        top: 8,
+                        left: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: LibrarySpaceColors.panelScrim,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: MobileEnvPalette.dark.ink.withValues(
+                                alpha: 0.16,
+                              ),
+                            ),
+                          ),
+                          child: Text(
+                            badgeLabel!.toUpperCase(),
+                            style: TextStyle(
+                              color: MobileEnvPalette.dark.ink,
+                              fontSize: AppTypography.labelNano,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.0,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  if (showPlayButton)
-                    Positioned(
-                      left: 9,
-                      bottom: 11,
-                      child: _PosterPlayBadge(
-                        onTap: onPlay,
-                        semanticLabel:
-                            '${AppLocalizations.of(context).corePlay} $title',
+                    if (showPlayButton)
+                      Positioned(
+                        left: 9,
+                        bottom: 11,
+                        child: _PosterPlayBadge(
+                          onTap: onPlay,
+                          semanticLabel:
+                              '${AppLocalizations.of(context).corePlay} $title',
+                        ),
                       ),
-                    ),
-                  if (progress != null)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: LinearProgressIndicator(
-                        value: progress!.clamp(0, 1),
-                        minHeight: 3,
-                        color: context.env.accentInk,
-                        // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
-                        backgroundColor: LibrarySpaceColors.controlFill,
+                    if (progress != null)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: LinearProgressIndicator(
+                          value: progress!.clamp(0, 1),
+                          minHeight: 3,
+                          color: context.env.accentInk,
+                          // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
+                          backgroundColor: LibrarySpaceColors.controlFill,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 9),

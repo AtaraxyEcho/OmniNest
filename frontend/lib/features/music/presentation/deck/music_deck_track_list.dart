@@ -34,6 +34,8 @@ class MusicDeckTrackList extends StatefulWidget {
     this.onLongPress,
     this.selectedIds,
     this.isPlaying = true,
+    this.headerSlivers = const <Widget>[],
+    this.footerSlivers = const <Widget>[],
     super.key,
   });
 
@@ -53,6 +55,11 @@ class MusicDeckTrackList extends StatefulWidget {
   final ValueChanged<MusicPlayableItem>? onLongPress;
   final Set<String>? selectedIds;
   final bool isPlaying;
+
+  /// 当外层包含页眉/筛选区/底部按钮时通过 Sliver 注入，避免套在非虚拟化 `ListView`
+  /// 内导致 `scrollable: false` 退化为全量 `Column` 且吞掉 `onReachEnd` 分页。
+  final List<Widget> headerSlivers;
+  final List<Widget> footerSlivers;
 
   @override
   State<MusicDeckTrackList> createState() => _MusicDeckTrackListState();
@@ -105,7 +112,9 @@ class _MusicDeckTrackListState extends State<MusicDeckTrackList> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.items.isEmpty) {
+    final hasExtraSlivers =
+        widget.headerSlivers.isNotEmpty || widget.footerSlivers.isNotEmpty;
+    if (widget.items.isEmpty && !hasExtraSlivers) {
       final l10n = AppLocalizations.of(context);
       return _MusicDeckEmptyState(
         title: widget.emptyTitle ?? l10n.musicNoTracks,
@@ -154,7 +163,9 @@ class _MusicDeckTrackListState extends State<MusicDeckTrackList> {
       );
     }
     final footer = widget.footer;
-    if (twoColTablet) {
+    if (twoColTablet || hasExtraSlivers) {
+      final l10n = AppLocalizations.of(context);
+      final bottomPad = hosted || size.width < 760 ? 108.0 : 24.0;
       // 托管于 MusicDeckShell 的 NestedScrollView 内时，不挂载独立 controller，
       // 交由 PrimaryScrollController 参与内外联动滚动，并用 NotificationListener 触发分页加载。
       final scroll = CustomScrollView(
@@ -163,9 +174,16 @@ class _MusicDeckTrackListState extends State<MusicDeckTrackList> {
         scrollCacheExtent: const ScrollCacheExtent.pixels(600),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.only(bottom: 108),
-            sliver: SliverGrid(
+          ...widget.headerSlivers,
+          if (widget.items.isEmpty)
+            SliverToBoxAdapter(
+              child: _MusicDeckEmptyState(
+                title: widget.emptyTitle ?? l10n.musicNoTracks,
+                message: widget.emptyMessage ?? l10n.musicTracksHint,
+              ),
+            )
+          else if (twoColTablet)
+            SliverGrid(
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
                 mainAxisExtent: 68,
@@ -176,12 +194,21 @@ class _MusicDeckTrackListState extends State<MusicDeckTrackList> {
                 (context, index) => _buildTrackRow(index),
                 childCount: widget.items.length,
               ),
+            )
+          else
+            SliverFixedExtentList(
+              itemExtent: 66,
+              delegate: SliverChildBuilderDelegate(
+                (context, index) => _buildTrackRow(index),
+                childCount: widget.items.length,
+              ),
             ),
-          ),
           if (footer != null)
             SliverToBoxAdapter(
               child: SizedBox(height: 66, child: Center(child: footer)),
             ),
+          ...widget.footerSlivers,
+          SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
         ],
       );
       if (hosted) {

@@ -5,15 +5,19 @@ import com.omninest.modules.video.domain.MediaVideoItem;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +40,8 @@ public class VideoPreviewThumbnailService {
     private static final Duration EXTRACT_TIMEOUT = Duration.ofSeconds(12);
     private static final long MAX_POSITION_SECONDS = 86_400L;
     private static final int MAX_CACHED_FILES = 480;
+    private static final int MAX_CONCURRENT_EXTRACTS = 4;
+    private static final long SLOT_WAIT_MILLIS = 1_500L;
     private static final String THUMBNAIL_SCALE = "scale=320:-2";
 
     private final VideoSourceInputResolver sourceInputResolver;
@@ -43,6 +49,7 @@ public class VideoPreviewThumbnailService {
     private final VideoProcessExecutor processExecutor;
     private final TempStagingPort tempStagingPort;
 
+    private final Semaphore extractSlots = new Semaphore(MAX_CONCURRENT_EXTRACTS);
     private final ConcurrentHashMap<String, CompletableFuture<Optional<byte[]>>> inFlight =
             new ConcurrentHashMap<>();
 
@@ -72,16 +79,32 @@ public class VideoPreviewThumbnailService {
             return existing.join();
         }
 
+        boolean acquired = false;
         try {
+            acquired = extractSlots.tryAcquire(SLOT_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+            if (!acquired) {
+                leader.complete(Optional.empty());
+                return Optional.empty();
+            }
             Optional<byte[]> extracted = extractWithFallback(item, clampedSeconds, cacheDir, cacheFile);
             leader.complete(extracted);
             return extracted;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            leader.complete(Optional.empty());
+            return Optional.empty();
         } catch (RuntimeException ex) {
             leader.complete(Optional.empty());
             log.debug("视频预览帧提取异常: videoItemId={}, second={}, message={}",
                     item.getId(), clampedSeconds, ex.getMessage());
             return Optional.empty();
         } finally {
+            if (!leader.isDone()) {
+                leader.complete(Optional.empty());
+            }
+            if (acquired) {
+                extractSlots.release();
+            }
             inFlight.remove(cacheName, leader);
         }
     }
@@ -96,8 +119,12 @@ public class VideoPreviewThumbnailService {
         if (rechecked.isPresent()) {
             return rechecked;
         }
+        String demuxer = resolveSafeDemuxer(item);
+        if (demuxer == null) {
+            return Optional.empty();
+        }
         String primaryInput = sourceInputResolver.resolveLocalInput(item.getOwnerUserId(), item.getFileNodeId());
-        if (runFfmpegCapture(item.getId(), primaryInput, targetSeconds, cacheFile)) {
+        if (runFfmpegCapture(item.getId(), primaryInput, demuxer, targetSeconds, cacheFile)) {
             pruneCacheIfNeeded(cacheDir);
             return readCachedBytes(cacheFile);
         }
@@ -109,14 +136,14 @@ public class VideoPreviewThumbnailService {
                     item.getOwnerUserId(), item.getFileNodeId());
             if (fallbackInput != null && !fallbackInput.isBlank() && !fallbackInput.equals(primaryInput)) {
                 effectiveInput = fallbackInput;
-                if (runFfmpegCapture(item.getId(), effectiveInput, targetSeconds, cacheFile)) {
+                if (runFfmpegCapture(item.getId(), effectiveInput, demuxer, targetSeconds, cacheFile)) {
                     pruneCacheIfNeeded(cacheDir);
                     return readCachedBytes(cacheFile);
                 }
             }
         }
         // 部分容器关键帧偏移或接近片尾时，指定时间点可能产不出帧；退回片头第 1 秒保底。
-        if (targetSeconds > 1 && runFfmpegCapture(item.getId(), effectiveInput, 1L, cacheFile)) {
+        if (targetSeconds > 1 && runFfmpegCapture(item.getId(), effectiveInput, demuxer, 1L, cacheFile)) {
             pruneCacheIfNeeded(cacheDir);
             return readCachedBytes(cacheFile);
         }
@@ -124,7 +151,23 @@ public class VideoPreviewThumbnailService {
         return Optional.empty();
     }
 
-    private boolean runFfmpegCapture(UUID videoItemId, String input, long second, Path targetFile) {
+    private String resolveSafeDemuxer(MediaVideoItem item) {
+        try {
+            return VideoLiveInputFormats.requireDemuxer(item.getContainerFormat());
+        } catch (RuntimeException ex) {
+            log.debug("跳过不安全或未探测容器的视频预览帧抽取: videoItemId={}, container={}",
+                    item.getId(), item.getContainerFormat());
+            return null;
+        }
+    }
+
+    private boolean runFfmpegCapture(
+            UUID videoItemId,
+            String input,
+            String demuxer,
+            long second,
+            Path targetFile
+    ) {
         if (input == null || input.isBlank()) {
             return false;
         }
@@ -137,6 +180,9 @@ public class VideoPreviewThumbnailService {
             command.add("error");
             command.add("-protocol_whitelist");
             command.add(ffmpegRuntime.protocolWhitelist(input));
+            // 强制指定探测落库的安全解封装器，阻断伪装为 .mp4 的 HLS/DASH/concat 触发 SSRF/LFI。
+            command.add("-f");
+            command.add(demuxer);
             if (second > 0) {
                 command.add("-ss");
                 command.add(Long.toString(second));
@@ -168,7 +214,7 @@ public class VideoPreviewThumbnailService {
                 tempStagingPort.deleteQuietly(tempOutput);
                 return false;
             }
-            Files.move(tempOutput, targetFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            Files.move(tempOutput, targetFile, StandardCopyOption.REPLACE_EXISTING);
             return Files.isRegularFile(targetFile) && Files.size(targetFile) > 0;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -186,7 +232,7 @@ public class VideoPreviewThumbnailService {
         if (input == null) {
             return false;
         }
-        String lower = input.toLowerCase(java.util.Locale.ROOT);
+        String lower = input.toLowerCase(Locale.ROOT);
         return lower.startsWith("http://") || lower.startsWith("https://");
     }
 

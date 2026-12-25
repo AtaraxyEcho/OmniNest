@@ -24,6 +24,7 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/music/music_portal.dart';
 import 'package:omninest/features/photos/photo_dashboard.dart';
@@ -435,7 +436,7 @@ class _DesktopCommandPaletteState extends ConsumerState<DesktopCommandPalette> {
               return scrimBox;
             }
             return BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 4 * factor, sigmaY: 4 * factor),
+              filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
               child: scrimBox,
             );
           },
@@ -495,100 +496,109 @@ class _DesktopCommandPaletteState extends ConsumerState<DesktopCommandPalette> {
                             border: Border.all(color: skin.line2),
                           ),
                           clipBehavior: Clip.antiAlias,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _SearchField(
-                                controller: _query,
-                                focusNode: _inputFocus,
-                                onMove: (delta) => _move(delta, results.length),
-                                onSubmit: () {
-                                  if (results.isNotEmpty) {
-                                    _run(results[_selected]);
-                                  }
-                                },
-                                onClose: _close,
-                              ),
-                              _ScopeRow(
-                                scope: _scope,
-                                labelOf: (value) => _scopeLabel(l10n, value),
-                                onChanged: (value) {
-                                  setState(() {
-                                    _scope = value;
-                                    _selected = 0;
-                                  });
-                                  _inputFocus.requestFocus();
-                                },
-                              ),
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxHeight: 400,
+                          child: DesktopSurfaceContext(
+                            onCardSurface: true,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _SearchField(
+                                  controller: _query,
+                                  focusNode: _inputFocus,
+                                  onMove:
+                                      (delta) => _move(delta, results.length),
+                                  onSubmit: () {
+                                    if (results.isNotEmpty) {
+                                      _run(results[_selected]);
+                                    }
+                                  },
+                                  onClose: _close,
                                 ),
-                                child:
-                                    results.isEmpty
-                                        ? DesktopEmpty(
-                                          message:
-                                              _text.trim().isEmpty
-                                                  ? l10n.desktopPaletteIdleEmpty
-                                                  : l10n.desktopPaletteEmpty(
-                                                    _text.trim(),
-                                                  ),
-                                          icon: DesktopIcons.search,
-                                          actionLabel:
-                                              _scope == DesktopPaletteScope.all
-                                                  ? null
-                                                  : l10n
-                                                      .desktopSearchEverything,
-                                          onAction:
-                                              () => setState(
-                                                () =>
-                                                    _scope =
-                                                        DesktopPaletteScope.all,
-                                              ),
-                                        )
-                                        : ListView.builder(
-                                          controller: _scroll,
-                                          shrinkWrap: true,
-                                          padding: const EdgeInsets.all(8),
-                                          itemCount: results.length,
-                                          itemBuilder: (context, index) {
-                                            final command = results[index];
-                                            final showHeader =
-                                                index == 0 ||
-                                                results[index - 1].group !=
-                                                    command.group;
-                                            return Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.stretch,
-                                              children: [
-                                                if (showHeader)
-                                                  DesktopEyebrow(
-                                                    command.group,
-                                                    padding:
-                                                        const EdgeInsets.fromLTRB(
-                                                          10,
-                                                          10,
-                                                          10,
-                                                          4,
-                                                        ),
-                                                  ),
-                                                _PaletteRow(
-                                                  command: command,
-                                                  selected: index == _selected,
-                                                  onHover:
-                                                      () => setState(
-                                                        () => _selected = index,
-                                                      ),
-                                                  onTap: () => _run(command),
+                                _ScopeRow(
+                                  scope: _scope,
+                                  labelOf: (value) => _scopeLabel(l10n, value),
+                                  onChanged: (value) {
+                                    setState(() {
+                                      _scope = value;
+                                      _selected = 0;
+                                    });
+                                    _inputFocus.requestFocus();
+                                  },
+                                ),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxHeight: 400,
+                                  ),
+                                  child:
+                                      results.isEmpty
+                                          ? DesktopEmpty(
+                                            message:
+                                                _text.trim().isEmpty
+                                                    ? l10n
+                                                        .desktopPaletteIdleEmpty
+                                                    : l10n.desktopPaletteEmpty(
+                                                      _text.trim(),
+                                                    ),
+                                            icon: DesktopIcons.search,
+                                            actionLabel:
+                                                _scope ==
+                                                        DesktopPaletteScope.all
+                                                    ? null
+                                                    : l10n
+                                                        .desktopSearchEverything,
+                                            onAction:
+                                                () => setState(
+                                                  () =>
+                                                      _scope =
+                                                          DesktopPaletteScope
+                                                              .all,
                                                 ),
-                                              ],
-                                            );
-                                          },
-                                        ),
-                              ),
-                              _PaletteFooter(),
-                            ],
+                                          )
+                                          : ListView.builder(
+                                            controller: _scroll,
+                                            shrinkWrap: true,
+                                            padding: const EdgeInsets.all(8),
+                                            itemCount: results.length,
+                                            itemBuilder: (context, index) {
+                                              final command = results[index];
+                                              final showHeader =
+                                                  index == 0 ||
+                                                  results[index - 1].group !=
+                                                      command.group;
+                                              return Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.stretch,
+                                                children: [
+                                                  if (showHeader)
+                                                    DesktopEyebrow(
+                                                      command.group,
+                                                      padding:
+                                                          const EdgeInsets.fromLTRB(
+                                                            10,
+                                                            10,
+                                                            10,
+                                                            4,
+                                                          ),
+                                                    ),
+                                                  _PaletteRow(
+                                                    command: command,
+                                                    selected:
+                                                        index == _selected,
+                                                    onHover:
+                                                        () => setState(
+                                                          () =>
+                                                              _selected = index,
+                                                        ),
+                                                    onTap: () => _run(command),
+                                                  ),
+                                                ],
+                                              );
+                                            },
+                                          ),
+                                ),
+                                _PaletteFooter(),
+                              ],
+                            ),
                           ),
                         ),
                       ),

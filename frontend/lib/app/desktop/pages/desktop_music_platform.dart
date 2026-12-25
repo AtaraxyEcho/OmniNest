@@ -689,7 +689,7 @@ extension on _DesktopMusicPageState {
     if (tracks.isNotEmpty) {
       showDesktopToast(
         context,
-        AppLocalizations.of(context).musicPlayNextAdded,
+        AppLocalizations.of(context).musicAddToQueue,
         icon: DesktopIcons.queue,
       );
     }

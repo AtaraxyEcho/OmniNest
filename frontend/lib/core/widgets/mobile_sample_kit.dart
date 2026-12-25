@@ -9,7 +9,6 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
-import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 
 part 'mobile_sample_kit_continue.dart';
@@ -678,10 +677,11 @@ class SampleNowPlayingCard extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             child: SizedBox(
-              height: 176,
+              // 收紧高度至 132dp 并垂直居中，消除实机截图中深色封面时顶部 40% 大片空白。
+              height: 132,
               child: Stack(
                 children: [
-                  if (hasImage)
+                  if (hasImage && !LowPerfScope.disablesBlur(context))
                     Positioned(
                       left: -20,
                       right: -20,
@@ -725,109 +725,111 @@ class SampleNowPlayingCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Positioned(
-                    left: 16,
-                    right: 16,
-                    bottom: 18,
-                    child: Row(
-                      children: [
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(18),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.40),
-                                blurRadius: 24,
-                                offset: const Offset(0, 10),
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Center(
+                        child: Row(
+                          children: [
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(18),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.40),
+                                    blurRadius: 24,
+                                    offset: const Offset(0, 10),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(18),
-                            child: SizedBox(
-                              width: 84,
-                              height: 84,
-                              child:
-                                  hasImage
-                                      ? buildCover()
-                                      : const ColoredBox(
-                                        color: _mediaPlaceholder,
-                                      ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                eyebrow.toUpperCase(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: AppTypography.labelMicro,
-                                  letterSpacing: 1.4,
-                                  fontWeight: FontWeight.w700,
-                                  color: photo.accent,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(18),
+                                child: SizedBox(
+                                  width: 84,
+                                  height: 84,
+                                  child:
+                                      hasImage
+                                          ? buildCover()
+                                          : const ColoredBox(
+                                            color: _mediaPlaceholder,
+                                          ),
                                 ),
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: AppTypography.serifFamily,
-                                  fontFamilyFallback:
-                                      AppTypography.serifFamilyFallback,
-                                  // ignore: font_size_whitelist
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.w400,
-                                  height: 1.05,
-                                  color: photo.ink,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: AppTypography.bodySmall,
-                                  color: photo.inkMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (onTogglePlay != null) ...[
-                          const SizedBox(width: 12),
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: onTogglePlay,
-                            child: Container(
-                              width: 52,
-                              height: 52,
-                              decoration: const BoxDecoration(
-                                color: _playButtonFill,
-                                shape: BoxShape.circle,
-                              ),
-                              alignment: Alignment.center,
-                              child: OmniIcon(
-                                icon:
-                                    isPlaying
-                                        ? OmniIcons.pause
-                                        : OmniIcons.play,
-                                size: 22,
-                                filled: true,
-                                color: _playButtonInk,
                               ),
                             ),
-                          ),
-                        ],
-                      ],
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    eyebrow.toUpperCase(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: AppTypography.labelMicro,
+                                      letterSpacing: 1.4,
+                                      fontWeight: FontWeight.w700,
+                                      color: photo.accent,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: AppTypography.serifFamily,
+                                      fontFamilyFallback:
+                                          AppTypography.serifFamilyFallback,
+                                      // ignore: font_size_whitelist
+                                      fontSize: 26,
+                                      fontWeight: FontWeight.w400,
+                                      height: 1.05,
+                                      color: photo.ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: AppTypography.bodySmall,
+                                      color: photo.inkMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (onTogglePlay != null) ...[
+                              const SizedBox(width: 12),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: onTogglePlay,
+                                child: Container(
+                                  width: 52,
+                                  height: 52,
+                                  decoration: const BoxDecoration(
+                                    color: _playButtonFill,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: OmniIcon(
+                                    icon:
+                                        isPlaying
+                                            ? OmniIcons.pause
+                                            : OmniIcons.play,
+                                    size: 22,
+                                    filled: true,
+                                    color: _playButtonInk,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                   Positioned(

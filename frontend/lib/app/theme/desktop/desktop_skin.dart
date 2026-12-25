@@ -910,8 +910,10 @@ class DesktopCanvasTextTone {
     bool onLightSurface = false,
   }) {
     final skin = DesktopSkin.of(context);
+    final onCardSurface =
+        onLightSurface || DesktopSurfaceContext.isOnCardSurface(context);
     final backdropActive = DesktopShellScope.isBackdropActive(context);
-    if (onLightSurface || !backdropActive) {
+    if (onCardSurface || !backdropActive) {
       return DesktopCanvasTextTone(
         onDarkBackdrop: false,
         text: skin.text,

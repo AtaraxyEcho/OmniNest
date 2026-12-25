@@ -62,17 +62,26 @@ public class ComicPageAssetService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "来源文件不存在"));
         ReaderItem item = itemRepository.findById(source.getReaderItemId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "条目不存在"));
-        // 共享空间的漫画对空间内其他用户同样可见：清单侧走的是 requireItem（含空间可见性），
-        // 页面图若还按"创建者相等"放行，就是列表能翻、每一张图都 403。
-        // 创建者本人不必再查一次空间权限：页面图是按页请求的热路径，多数漫画只有上传者。
-        FileDescriptor sharedSourceNode = null;
+        // 多卷共享漫画中，后续分卷可能由其他成员上传并合并进同一条目（fileNode.ownerUserId != item.ownerUserId）；
+        // 非条目所有者直接走 fileLifecycleGuard.requireReadable；条目所有者若访问他人上传的分卷同样必须实时校验可读权限。
+        FileDescriptor resolvedSourceNode = null;
         if (!item.getOwnerUserId().equals(ownerUserId)) {
             if (source.getFileNodeId() == null) {
                 throw new BusinessException(ErrorCode.FORBIDDEN, "无权访问此页面");
             }
-            sharedSourceNode = fileLifecycleGuard.requireReadable(ownerUserId, source.getFileNodeId());
-            if (!"FILE".equals(sharedSourceNode.nodeType())) {
+            resolvedSourceNode = fileLifecycleGuard.requireReadable(ownerUserId, source.getFileNodeId());
+            if (!"FILE".equals(resolvedSourceNode.nodeType())) {
                 throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在");
+            }
+        } else if (source.getFileNodeId() != null) {
+            FileDescriptor candidate = loadFileNode(source.getFileNodeId());
+            if (!ownerUserId.equals(candidate.ownerUserId())) {
+                resolvedSourceNode = fileLifecycleGuard.requireReadable(ownerUserId, source.getFileNodeId());
+                if (!"FILE".equals(resolvedSourceNode.nodeType())) {
+                    throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在");
+                }
+            } else {
+                resolvedSourceNode = candidate;
             }
         }
 
@@ -94,8 +103,8 @@ public class ComicPageAssetService {
             );
         }
 
-        FileDescriptor fileNode = sharedSourceNode != null
-                ? sharedSourceNode
+        FileDescriptor fileNode = resolvedSourceNode != null
+                ? resolvedSourceNode
                 : loadFileNode(source.getFileNodeId());
         archiveSafetyPolicy.validateArchiveSize(fileNode.sizeBytes());
         long pageSize = page.getByteSize() == null || page.getByteSize() <= 0

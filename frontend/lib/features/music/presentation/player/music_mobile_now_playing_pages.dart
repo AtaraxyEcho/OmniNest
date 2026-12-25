@@ -280,91 +280,97 @@ class _MobileLyricsPage extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final track = this.track;
     final env = context.env;
+    final viewport = MediaQuery.sizeOf(context);
+    final shortLandscape =
+        viewport.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
+        viewport.width > viewport.height;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 4, 0, 2),
+      padding: EdgeInsets.fromLTRB(0, shortLandscape ? 0 : 4, 0, 2),
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            child: Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: onBackToCover,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 4,
-                      ),
-                      child: Row(
-                        children: [
-                          SizedBox.square(
-                            dimension: 52,
-                            child: MusicDeckArtwork(
-                              title: track?.title ?? '',
-                              imageUrl: track?.coverUrl,
-                              borderRadius: 13,
+          if (!shortLandscape) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: onBackToCover,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          children: [
+                            SizedBox.square(
+                              dimension: 52,
+                              child: MusicDeckArtwork(
+                                title: track?.title ?? '',
+                                imageUrl: track?.coverUrl,
+                                borderRadius: 13,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  track?.title ?? l10n.musicNotPlaying,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: env.ink,
-                                    fontFamily: AppTypography.serifFamily,
-                                    fontFamilyFallback:
-                                        AppTypography.serifFamilyFallback,
-                                    // ignore: font_size_whitelist
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w400,
-                                    height: 1.1,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    track?.title ?? l10n.musicNotPlaying,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: env.ink,
+                                      fontFamily: AppTypography.serifFamily,
+                                      fontFamilyFallback:
+                                          AppTypography.serifFamilyFallback,
+                                      // ignore: font_size_whitelist
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w400,
+                                      height: 1.1,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  track == null
-                                      ? l10n.musicDeckSelectTrack
-                                      : track.artistName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: env.inkMuted,
-                                    fontSize: AppTypography.bodySmall,
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    track == null
+                                        ? l10n.musicDeckSelectTrack
+                                        : track.artistName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: env.inkMuted,
+                                      fontSize: AppTypography.bodySmall,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                if (item?.ref is LocalMusicRef) ...[
-                  const SizedBox(width: 8),
-                  _CoralHeartButton(
-                    diameter: 40,
-                    iconSize: 19,
-                    favorite: track?.favorite == true,
-                    tooltip:
-                        track?.favorite == true
-                            ? l10n.musicUnfavorite
-                            : l10n.musicFavorite,
-                    onPressed: onToggleFavorite,
-                  ),
+                  if (item?.ref is LocalMusicRef) ...[
+                    const SizedBox(width: 8),
+                    _CoralHeartButton(
+                      diameter: 40,
+                      iconSize: 19,
+                      favorite: track?.favorite == true,
+                      tooltip:
+                          track?.favorite == true
+                              ? l10n.musicUnfavorite
+                              : l10n.musicFavorite,
+                      onPressed: onToggleFavorite,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          const SizedBox(height: 10),
+            const SizedBox(height: 10),
+          ],
           Expanded(
             child: NotificationListener<ScrollNotification>(
               onNotification: (notification) {
@@ -411,13 +417,12 @@ class _MobileLyricsPage extends StatelessWidget {
             onNext: onNext,
             onTogglePlayback: onTogglePlayback,
             onOpenQueue: onOpenQueue,
-            primaryDiameter: 66.0,
-            sideDiameterOverride: 52,
-            sideIconSize: 26,
+            primaryDiameter: shortLandscape ? 48.0 : 66.0,
+            sideDiameterOverride: shortLandscape ? 42 : 52,
+            sideIconSize: shortLandscape ? 22 : 26,
             compactButtons:
-                MediaQuery.sizeOf(context).width >
-                    MediaQuery.sizeOf(context).height &&
-                MediaQuery.sizeOf(context).width < 760,
+                shortLandscape ||
+                (viewport.width > viewport.height && viewport.width < 760),
           ),
         ],
       ),
@@ -514,6 +519,7 @@ class _MobileArtwork extends StatelessWidget {
               layoutBuilder: excludeExitingSemanticsStack,
               transitionBuilder: semanticsSafeFadeTransition,
               child: DecoratedBox(
+                key: ValueKey<String?>('mobile-cover-${track?.id}'),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(28),
                   boxShadow: [
@@ -540,7 +546,6 @@ class _MobileArtwork extends StatelessWidget {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(28),
                   child: SizedBox.square(
-                    key: ValueKey<String?>('mobile-cover-${track?.id}'),
                     dimension: coverSize,
                     child:
                         track == null

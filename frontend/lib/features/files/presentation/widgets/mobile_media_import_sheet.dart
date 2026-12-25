@@ -403,338 +403,361 @@ class _MobileMediaImportSheetState
     final l10n = AppLocalizations.of(context);
     final env = context.env;
     final entries = _visibleEntries;
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.84;
+    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
+    final viewportHeight = MediaQuery.sizeOf(context).height;
+    // 软键盘弹起时收缩抽屉最大高度并避让底部输入法高度，保证筛选框与底部取消/导入钮不被遮挡。
+    final availableHeight = (viewportHeight - viewInsetsBottom - 24.0).clamp(
+      240.0,
+      viewportHeight,
+    );
+    final maxHeight =
+        (viewportHeight * 0.84).clamp(240.0, availableHeight).toDouble();
     final isDevice = _source == _ImportSource.device;
-    return SafeArea(
-      top: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minHeight: isDevice ? 0 : maxHeight,
-          maxHeight: maxHeight,
-        ),
-        child: Column(
-          mainAxisSize: isDevice ? MainAxisSize.min : MainAxisSize.max,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const MobileSheetDragHandle(
-              topMargin: AppControlTokens.gapMd,
-              bottomMargin: AppControlTokens.gapMd,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                MobileLayoutTokens.horizontalPadding,
-                0,
-                MobileLayoutTokens.sheetHorizontalPadding,
-                MobileLayoutTokens.itemGap,
+    return Padding(
+      padding: EdgeInsets.only(bottom: viewInsetsBottom),
+      child: SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: isDevice || viewInsetsBottom > 0 ? 0 : maxHeight,
+            maxHeight: maxHeight,
+          ),
+          child: Column(
+            mainAxisSize: isDevice ? MainAxisSize.min : MainAxisSize.max,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const MobileSheetDragHandle(
+                topMargin: AppControlTokens.gapMd,
+                bottomMargin: AppControlTokens.gapMd,
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.filesImport.toUpperCase(),
-                          style: TextStyle(
-                            color: env.inkMuted,
-                            fontSize: AppTypography.labelNano,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: AppControlTokens.gapXs),
-                        Text(
-                          _title,
-                          style: TextStyle(
-                            color: env.ink,
-                            fontFamily: AppTypography.serifFamily,
-                            fontFamilyFallback:
-                                AppTypography.serifFamilyFallback,
-                            fontSize: AppTypography.headlineSmall,
-                            height: 1.15,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  MobileGlassIconButton(
-                    vector: OmniIcons.close,
-                    tooltip: l10n.coreClose,
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
-                ],
-              ),
-            ),
-            if (widget.allowSharedSpace)
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   MobileLayoutTokens.horizontalPadding,
                   0,
-                  MobileLayoutTokens.horizontalPadding,
+                  MobileLayoutTokens.sheetHorizontalPadding,
                   MobileLayoutTokens.itemGap,
                 ),
-                child: Column(
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      l10n.desktopMediaImportImportTo,
-                      style: Theme.of(context).textTheme.labelMedium,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.filesImport.toUpperCase(),
+                            style: TextStyle(
+                              color: env.inkMuted,
+                              fontSize: AppTypography.labelNano,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.5,
+                            ),
+                          ),
+                          const SizedBox(height: AppControlTokens.gapXs),
+                          Text(
+                            _title,
+                            style: TextStyle(
+                              color: env.ink,
+                              fontFamily: AppTypography.serifFamily,
+                              fontFamilyFallback:
+                                  AppTypography.serifFamilyFallback,
+                              fontSize: AppTypography.headlineSmall,
+                              height: 1.15,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: AppControlTokens.gapSm),
-                    MobileSegmentedControl<bool>(
-                      values: const <bool>[false, true],
-                      selected: _sharedSpace,
-                      expand: true,
-                      labelBuilder:
-                          (shared) =>
-                              shared
-                                  ? l10n.importToSharedSpace
-                                  : l10n.importToPersonalSpace,
-                      onSelected:
-                          (value) => setState(() => _sharedSpace = value),
+                    MobileGlassIconButton(
+                      vector: OmniIcons.close,
+                      tooltip: l10n.coreClose,
+                      onPressed: () => Navigator.of(context).maybePop(),
                     ),
                   ],
                 ),
               ),
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: MobileLayoutTokens.horizontalPadding,
-              ),
-              child: MobileSegmentedControl<_ImportSource>(
-                values: const <_ImportSource>[
-                  _ImportSource.files,
-                  _ImportSource.device,
-                ],
-                selected: _source,
-                expand: true,
-                labelBuilder:
-                    (source) =>
-                        source == _ImportSource.files
-                            ? l10n.desktopMediaImportFromFiles
-                            : l10n.desktopMediaImportFromDevice,
-                onSelected: (value) => setState(() => _source = value),
-              ),
-            ),
-            if (_source == _ImportSource.files) ...[
-              _buildBreadcrumbs(context),
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  MobileLayoutTokens.horizontalPadding,
-                  AppControlTokens.gapXs,
-                  MobileLayoutTokens.horizontalPadding,
-                  AppControlTokens.gapSm,
-                ),
-                child: TextField(
-                  controller: _filterController,
-                  onChanged: (value) => setState(() => _filter = value),
-                  cursorColor: env.accentInk,
-                  style: TextStyle(color: env.ink),
-                  decoration: InputDecoration(
-                    hintText: l10n.desktopMediaImportFilter,
-                    hintStyle: TextStyle(color: env.inkMuted),
-                    filled: true,
-                    fillColor: env.surfaceTint,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: env.line12),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: env.line12),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: env.accentInk, width: 1.5),
-                    ),
-                    prefixIcon: Icon(Icons.search_rounded, color: env.inkMuted),
-                    suffixIcon:
-                        _filter.isEmpty
-                            ? null
-                            : IconButton(
-                              onPressed: () {
-                                _filterController.clear();
-                                setState(() => _filter = '');
-                              },
-                              icon: Icon(
-                                Icons.close_rounded,
-                                color: env.inkMuted,
-                              ),
-                            ),
+              if (widget.allowSharedSpace)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    MobileLayoutTokens.horizontalPadding,
+                    0,
+                    MobileLayoutTokens.horizontalPadding,
+                    MobileLayoutTokens.itemGap,
                   ),
-                ),
-              ),
-              _buildSelectionTools(context, entries),
-              Expanded(child: _buildFilesList(context, entries)),
-            ] else ...[
-              _buildDeviceTools(context),
-              Flexible(fit: FlexFit.loose, child: _buildDeviceList(context)),
-            ],
-            if (widget.showMetadataMatching)
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: MobileLayoutTokens.horizontalPadding,
-                  vertical: 8,
-                ),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: env.surfaceTint,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: env.line09),
-                  ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          l10n.desktopMediaImportMatchMetadata,
-                          style: TextStyle(
-                            fontSize: AppTypography.bodyMedium,
-                            fontWeight: FontWeight.w500,
-                            color: env.ink,
-                          ),
-                        ),
+                      Text(
+                        l10n.desktopMediaImportImportTo,
+                        style: Theme.of(context).textTheme.labelMedium,
                       ),
-                      const SizedBox(width: 12),
-                      MobileEnvSwitch(
-                        value: _matchingMetadata,
-                        onChanged:
-                            (value) =>
-                                setState(() => _matchingMetadata = value),
+                      const SizedBox(height: AppControlTokens.gapSm),
+                      MobileSegmentedControl<bool>(
+                        values: const <bool>[false, true],
+                        selected: _sharedSpace,
+                        expand: true,
+                        labelBuilder:
+                            (shared) =>
+                                shared
+                                    ? l10n.importToSharedSpace
+                                    : l10n.importToPersonalSpace,
+                        onSelected:
+                            (value) => setState(() => _sharedSpace = value),
                       ),
                     ],
                   ),
                 ),
-              ),
-            if (_unsupportedCount > 0 || _emptyCount > 0 || _duplicateCount > 0)
               Padding(
-                padding: EdgeInsets.fromLTRB(
-                  MobileLayoutTokens.horizontalPadding,
-                  0,
-                  MobileLayoutTokens.horizontalPadding,
-                  AppControlTokens.gapSm,
+                padding: EdgeInsets.symmetric(
+                  horizontal: MobileLayoutTokens.horizontalPadding,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (_unsupportedCount > 0)
-                      Text(
-                        l10n.desktopMediaImportFilteredItems(_unsupportedCount),
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(color: env.inkMuted),
-                      ),
-                    if (_emptyCount > 0)
-                      Text(
-                        '${l10n.desktopMediaImportEmptyFile} · $_emptyCount',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(color: env.inkMuted),
-                      ),
-                    if (_duplicateCount > 0)
-                      Text(
-                        l10n.desktopMediaImportSkippedDuplicates(
-                          _duplicateCount,
-                        ),
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(color: env.inkMuted),
-                      ),
-                    if (_deviceRejectedNames.isNotEmpty)
-                      Text(
-                        _deviceRejectedNames.take(3).join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(color: env.inkMuted),
-                      ),
+                child: MobileSegmentedControl<_ImportSource>(
+                  values: const <_ImportSource>[
+                    _ImportSource.files,
+                    _ImportSource.device,
                   ],
+                  selected: _source,
+                  expand: true,
+                  labelBuilder:
+                      (source) =>
+                          source == _ImportSource.files
+                              ? l10n.desktopMediaImportFromFiles
+                              : l10n.desktopMediaImportFromDevice,
+                  onSelected: (value) => setState(() => _source = value),
                 ),
               ),
-            if (_loadError != null)
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  MobileLayoutTokens.horizontalPadding,
-                  0,
-                  MobileLayoutTokens.horizontalPadding,
-                  AppControlTokens.gapSm,
-                ),
-                child: Text(
-                  _loadError!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                MobileLayoutTokens.horizontalPadding,
-                AppControlTokens.fieldVerticalPadding,
-                MobileLayoutTokens.horizontalPadding,
-                AppControlTokens.gapLg,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: MobilePressable(
-                      semanticLabel: l10n.coreCancel,
-                      onTap: () => Navigator.of(context).pop(),
-                      child: Container(
-                        height: 48,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: env.surfaceTint,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: env.line10),
-                        ),
-                        child: Text(
-                          l10n.coreCancel,
-                          style: TextStyle(
-                            color: env.ink,
-                            fontWeight: FontWeight.w600,
-                          ),
+              if (_source == _ImportSource.files) ...[
+                _buildBreadcrumbs(context),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    MobileLayoutTokens.horizontalPadding,
+                    AppControlTokens.gapXs,
+                    MobileLayoutTokens.horizontalPadding,
+                    AppControlTokens.gapSm,
+                  ),
+                  child: TextField(
+                    controller: _filterController,
+                    onChanged: (value) => setState(() => _filter = value),
+                    cursorColor: env.accentInk,
+                    style: TextStyle(color: env.ink),
+                    decoration: InputDecoration(
+                      hintText: l10n.desktopMediaImportFilter,
+                      hintStyle: TextStyle(color: env.inkMuted),
+                      filled: true,
+                      fillColor: env.surfaceTint,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: env.line12),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: env.line12),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(
+                          color: env.accentInk,
+                          width: 1.5,
                         ),
                       ),
+                      prefixIcon: Icon(
+                        Icons.search_rounded,
+                        color: env.inkMuted,
+                      ),
+                      suffixIcon:
+                          _filter.isEmpty
+                              ? null
+                              : IconButton(
+                                onPressed: () {
+                                  _filterController.clear();
+                                  setState(() => _filter = '');
+                                },
+                                icon: Icon(
+                                  Icons.close_rounded,
+                                  color: env.inkMuted,
+                                ),
+                              ),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: MobilePressable(
-                      semanticLabel: '${l10n.importFiles} ($_selectionCount)',
-                      onTap: _selectionCount == 0 ? null : _complete,
-                      child: Opacity(
-                        opacity: _selectionCount == 0 ? 0.45 : 1.0,
-                        alwaysIncludeSemantics: true,
+                ),
+                _buildSelectionTools(context, entries),
+                Expanded(child: _buildFilesList(context, entries)),
+              ] else ...[
+                _buildDeviceTools(context),
+                Flexible(fit: FlexFit.loose, child: _buildDeviceList(context)),
+              ],
+              if (widget.showMetadataMatching)
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: MobileLayoutTokens.horizontalPadding,
+                    vertical: 8,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: env.surfaceTint,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: env.line09),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.desktopMediaImportMatchMetadata,
+                            style: TextStyle(
+                              fontSize: AppTypography.bodyMedium,
+                              fontWeight: FontWeight.w500,
+                              color: env.ink,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        MobileEnvSwitch(
+                          value: _matchingMetadata,
+                          onChanged:
+                              (value) =>
+                                  setState(() => _matchingMetadata = value),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (_unsupportedCount > 0 ||
+                  _emptyCount > 0 ||
+                  _duplicateCount > 0)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    MobileLayoutTokens.horizontalPadding,
+                    0,
+                    MobileLayoutTokens.horizontalPadding,
+                    AppControlTokens.gapSm,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_unsupportedCount > 0)
+                        Text(
+                          l10n.desktopMediaImportFilteredItems(
+                            _unsupportedCount,
+                          ),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: env.inkMuted),
+                        ),
+                      if (_emptyCount > 0)
+                        Text(
+                          '${l10n.desktopMediaImportEmptyFile} · $_emptyCount',
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: env.inkMuted),
+                        ),
+                      if (_duplicateCount > 0)
+                        Text(
+                          l10n.desktopMediaImportSkippedDuplicates(
+                            _duplicateCount,
+                          ),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: env.inkMuted),
+                        ),
+                      if (_deviceRejectedNames.isNotEmpty)
+                        Text(
+                          _deviceRejectedNames.take(3).join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: env.inkMuted),
+                        ),
+                    ],
+                  ),
+                ),
+              if (_loadError != null)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    MobileLayoutTokens.horizontalPadding,
+                    0,
+                    MobileLayoutTokens.horizontalPadding,
+                    AppControlTokens.gapSm,
+                  ),
+                  child: Text(
+                    _loadError!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  MobileLayoutTokens.horizontalPadding,
+                  AppControlTokens.fieldVerticalPadding,
+                  MobileLayoutTokens.horizontalPadding,
+                  AppControlTokens.gapLg,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: MobilePressable(
+                        semanticLabel: l10n.coreCancel,
+                        onTap: () => Navigator.of(context).pop(),
                         child: Container(
                           height: 48,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: env.accent,
+                            color: env.surfaceTint,
                             borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: env.line10),
                           ),
                           child: Text(
-                            '${l10n.importFiles} ($_selectionCount)',
+                            l10n.coreCancel,
                             style: TextStyle(
-                              color: env.onAccent,
-                              fontWeight: FontWeight.w700,
+                              color: env.ink,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: MobilePressable(
+                        semanticLabel: '${l10n.importFiles} ($_selectionCount)',
+                        onTap: _selectionCount == 0 ? null : _complete,
+                        child: Opacity(
+                          opacity: _selectionCount == 0 ? 0.45 : 1.0,
+                          alwaysIncludeSemantics: true,
+                          child: Container(
+                            height: 48,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: env.accent,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Text(
+                              '${l10n.importFiles} ($_selectionCount)',
+                              style: TextStyle(
+                                color: env.onAccent,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

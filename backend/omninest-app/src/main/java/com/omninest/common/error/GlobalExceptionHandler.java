@@ -247,7 +247,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(IOException.class)
     void handleIoException(IOException exception, HttpServletResponse response) throws IOException {
-        if (isClientDisconnect(exception)) {
+        if (isDefiniteClientAbort(exception) || (response.isCommitted() && isClientDisconnect(exception))) {
             log.debug("流式响应已中断: {}", exception.getMessage());
             return;
         }
@@ -273,7 +273,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     void handleUnexpected(Exception exception, HttpServletResponse response) throws IOException {
-        if (isClientDisconnect(exception) || exception instanceof AsyncRequestTimeoutException) {
+        if (isDefiniteClientAbort(exception)
+                || exception instanceof AsyncRequestTimeoutException
+                || (response.isCommitted() && isClientDisconnect(exception))) {
             log.debug("请求已中断，跳过错误响应: {}", exception.getMessage());
             return;
         }
@@ -325,7 +327,22 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 判断异常是否属于客户端断开或异步取消导致的中断。
+     * 仅对明确的 Servlet 客户端断开异常直接静默，避免未提交响应时的上游连接重置/线程中断被误吞成 HTTP 200。
+     */
+    private boolean isDefiniteClientAbort(Throwable throwable) {
+        Throwable current = throwable;
+        while (current != null) {
+            if (current instanceof AsyncRequestNotUsableException
+                    || "ClientAbortException".equals(current.getClass().getSimpleName())) {
+                return true;
+            }
+            current = current.getCause() == current ? null : current.getCause();
+        }
+        return false;
+    }
+
+    /**
+     * 判断异常是否属于客户端断开或异步取消导致的中断（仅在响应已提交后作为兜底判据）。
      */
     private boolean isClientDisconnect(Throwable throwable) {
         Throwable current = throwable;

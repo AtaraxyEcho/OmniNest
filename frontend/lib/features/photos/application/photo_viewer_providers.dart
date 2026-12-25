@@ -3,12 +3,18 @@ import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/features/photos/application/photo_repository_providers.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 
-/// 照片详情页信息面板的展开状态；在上一张/下一张切换间保持。
+/// 照片详情页信息面板的展开状态；在上一张/下一张切换间保持，退出查看器时复位。
 class PhotoInfoPanelVisibleNotifier extends Notifier<bool> {
   @override
   bool build() => false;
 
   void toggle() => state = !state;
+
+  void close() {
+    if (state) {
+      state = false;
+    }
+  }
 }
 
 final photoInfoPanelVisibleProvider =

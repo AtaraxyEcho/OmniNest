@@ -242,8 +242,32 @@ public class MediaContentAccessService {
         return tokenService.requirePreviewGrant(token, videoItemId).requesterUserId();
     }
 
+    /** 校验请求用户对指定视频具备原片/另存下载权限（非本地媒体库共享视频必须具备 CAN_DOWNLOAD）。 */
+    @Transactional(readOnly = true)
+    public void requireDownloadableVideo(UUID requesterUserId, MediaVideoItem item) {
+        if (item == null || item.getLibrarySourceId() != null || requesterUserId.equals(item.getOwnerUserId())) {
+            return;
+        }
+        fileLifecycleGuard.requireDownloadableByUser(requesterUserId, item.getFileNodeId());
+    }
+
     /**
-     * 校验完整播放授权（仅接受 Redis 滑动播放会话或 PLAYBACK 用途令牌，拒绝 ASSET/PREVIEW 越权访问原片与转码流）。
+     * 校验字幕读取授权（接受 Redis 滑动播放会话、PLAYBACK 与专用 SUBTITLE 令牌，拒绝 ASSET/PREVIEW 令牌）。
+     */
+    public UUID resolveSubtitleRequester(String token, UUID videoItemId) {
+        if (playbackSessionService != null && playbackSessionService.isPlaybackSessionToken(token)) {
+            PlaybackSessionRecord session = playbackSessionService.requireValidSession(
+                    token,
+                    PlaybackSessionService.RESOURCE_VIDEO_ITEM,
+                    videoItemId
+            );
+            return session.userId();
+        }
+        return tokenService.requireSubtitleGrant(token, videoItemId).requesterUserId();
+    }
+
+    /**
+     * 校验完整播放授权（仅接受 Redis 滑动播放会话或 PLAYBACK 用途令牌，拒绝 ASSET/PREVIEW/SUBTITLE 越权访问原片与转码流）。
      */
     public UUID resolvePlaybackRequester(String token, UUID videoItemId) {
         if (playbackSessionService != null && playbackSessionService.isPlaybackSessionToken(token)) {
@@ -309,14 +333,27 @@ public class MediaContentAccessService {
         return webmFamily && webmVideo && webmAudio;
     }
 
-    /** 校验完整播放令牌并返回可读影片与请求者，用于转码流入口（拒绝 ASSET/PREVIEW 令牌）。 */
+    /** 校验预览令牌并返回可读影片与请求者，用于抽帧与悬停动图入口（允许 PREVIEW/PLAYBACK 与播放会话，拒绝 ASSET 令牌）。 */
     @Transactional(readOnly = true)
-    public TokenVideoAccess requireTokenVideoAccess(String token, UUID videoItemId) {
-        UUID requesterUserId = resolvePlaybackRequester(token, videoItemId);
+    public TokenVideoAccess requirePreviewTokenVideoAccess(String token, UUID videoItemId) {
+        UUID requesterUserId = resolveVideoTokenRequester(token, videoItemId);
         return new TokenVideoAccess(
                 requireReadableVideo(requesterUserId, videoItemId),
                 requesterUserId
         );
+    }
+
+    /** 校验完整播放令牌并返回可读影片与请求者，用于转码流入口（拒绝 ASSET/PREVIEW/SUBTITLE 令牌及无下载权的非媒体库共享视频）。 */
+    @Transactional(readOnly = true)
+    public TokenVideoAccess requireTokenVideoAccess(String token, UUID videoItemId) {
+        UUID requesterUserId = resolvePlaybackRequester(token, videoItemId);
+        MediaVideoItem item = requireReadableVideo(requesterUserId, videoItemId);
+        // 与 resolvePlaybackDelivery / openPlaybackContent 保持同一安全边界：
+        // 非媒体库共享视频不得绕过 CAN_DOWNLOAD 通过 /stream 以 -c:v copy 方式无损导出原片。
+        if (item.getLibrarySourceId() == null && !requesterUserId.equals(item.getOwnerUserId())) {
+            fileLifecycleGuard.requireDownloadableByUser(requesterUserId, item.getFileNodeId());
+        }
+        return new TokenVideoAccess(item, requesterUserId);
     }
 
     /**

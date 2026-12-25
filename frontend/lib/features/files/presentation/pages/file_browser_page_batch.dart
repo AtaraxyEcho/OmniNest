@@ -18,6 +18,138 @@ class _MobileStickyBatchBar extends ConsumerWidget {
         shellBottom > 0
             ? shellBottom + 12.0
             : MediaQuery.paddingOf(context).bottom + 12.0;
+    final isCompactPhone = MediaQuery.sizeOf(context).width < 430;
+    final actionButtons = <Widget>[
+      if (recycle) ...[
+        _SelectionIconButton(
+          tooltip: l10n.filesBatchRestore,
+          icon: OmniIcons.undo,
+          onTap:
+              enabled ? () => unawaited(controller.batchRestoreFiles()) : null,
+        ),
+        _SelectionIconButton(
+          tooltip: l10n.filesBatchPurge,
+          icon: OmniIcons.trash,
+          onTap:
+              enabled
+                  ? () => unawaited(
+                    _confirmTypedAndRun(
+                      context,
+                      title: l10n.filesBatchPurgeTitle,
+                      message: l10n.filesBatchPurgeMessage(
+                        state.selectionCount,
+                      ),
+                      confirmPhrase: state.selectionCount.toString(),
+                      confirmLabel: l10n.filesPurge,
+                      action: controller.batchPurgeFiles,
+                    ),
+                  )
+                  : null,
+        ),
+      ] else ...[
+        Builder(
+          builder: (context) {
+            final favSet = state.favoriteIdSet;
+            final allFavorited =
+                state.selectedFileIds.isNotEmpty &&
+                state.selectedFileIds.every(favSet.contains);
+            return _SelectionIconButton(
+              tooltip: l10n.filesFavorites,
+              icon: OmniIcons.heart,
+              filled: allFavorited,
+              onTap:
+                  enabled
+                      ? () => unawaited(
+                        allFavorited
+                            ? controller.batchRemoveFavorites()
+                            : controller.batchAddFavorites(),
+                      )
+                      : null,
+            );
+          },
+        ),
+        _SelectionIconButton(
+          tooltip: l10n.filesBatchMove,
+          icon: OmniIcons.move,
+          onTap:
+              enabled
+                  ? () => unawaited(
+                    _showBatchMoveDialog(
+                      context: context,
+                      controller: controller,
+                      count: state.selectionCount,
+                      excludeIds: state.selectedFileIds,
+                    ),
+                  )
+                  : null,
+        ),
+        _SelectionIconButton(
+          tooltip: l10n.filesBatchDelete,
+          icon: OmniIcons.trash,
+          onTap:
+              enabled
+                  ? () => unawaited(
+                    _confirmAndRun(
+                      context,
+                      title: l10n.filesBatchDeleteTitle,
+                      message: l10n.filesBatchDeleteMessage(
+                        state.selectionCount,
+                      ),
+                      confirmLabel: l10n.filesMoveToRecycleBin,
+                      action: () async {
+                        final deletedIds = state.selectedFileIds.toList(
+                          growable: false,
+                        );
+                        await controller.batchDeleteFiles();
+                        if (!context.mounted || deletedIds.isEmpty) {
+                          return;
+                        }
+                        final isZh =
+                            Localizations.localeOf(context).languageCode ==
+                            'zh';
+                        showOmniFeedback(
+                          context,
+                          isZh
+                              ? '已移入回收站（${deletedIds.length} 项）'
+                              : 'Moved ${deletedIds.length} item(s) to recycle bin',
+                          severity: OmniFeedbackSeverity.success,
+                          actionLabel: isZh ? '撤销' : 'Undo',
+                          onAction:
+                              () =>
+                                  unawaited(controller.undoDelete(deletedIds)),
+                        );
+                      },
+                    ),
+                  )
+                  : null,
+        ),
+      ],
+    ];
+    final countLabel = Expanded(
+      child: Text(
+        l10n.filesSelectedCount(state.selectionCount),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: context.env.onSelectionBar,
+          fontSize: AppTypography.labelSmall,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+    final selectAllButton = _SelectionTextButton(
+      label: l10n.filesSelectAll,
+      onTap: enabled ? controller.selectAll : null,
+    );
+    final invertButton = _SelectionTextButton(
+      label: l10n.filesInvertSelection,
+      onTap: enabled ? controller.invertSelection : null,
+    );
+    final closeButton = _SelectionIconButton(
+      tooltip: l10n.coreClear,
+      icon: OmniIcons.close,
+      onTap: controller.clearSelection,
+    );
     return Padding(
       padding: EdgeInsets.only(left: 14, right: 14, bottom: bottomPadding),
       child: Align(
@@ -28,7 +160,10 @@ class _MobileStickyBatchBar extends ConsumerWidget {
           constraints: const BoxConstraints(maxWidth: 640),
           child: Container(
             constraints: const BoxConstraints(minHeight: 57),
-            padding: const EdgeInsets.only(left: 16, right: 10),
+            padding:
+                isCompactPhone
+                    ? const EdgeInsets.fromLTRB(14, 6, 8, 6)
+                    : const EdgeInsets.only(left: 16, right: 10),
             decoration: BoxDecoration(
               color: context.env.selectionBar,
               borderRadius: BorderRadius.circular(18),
@@ -40,144 +175,37 @@ class _MobileStickyBatchBar extends ConsumerWidget {
                 ),
               ],
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.filesSelectedCount(state.selectionCount),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: context.env.onSelectionBar,
-                      fontSize: AppTypography.labelSmall,
-                      fontWeight: FontWeight.w700,
+            // 360-429dp 窄屏拆分为紧凑双行（首行计数+全选/反选/关闭，次行批量操作），
+            // 避免 7 个控件硬挤单行把选中计数压成省略号。
+            child:
+                isCompactPhone
+                    ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            countLabel,
+                            selectAllButton,
+                            invertButton,
+                            closeButton,
+                          ],
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: actionButtons,
+                        ),
+                      ],
+                    )
+                    : Row(
+                      children: [
+                        countLabel,
+                        // 对齐原型 Files.tsx:214-217 顺序：[收藏/移动/删除 或 恢复/彻底删除] [全选] [反选] [关闭]。
+                        ...actionButtons,
+                        selectAllButton,
+                        invertButton,
+                        closeButton,
+                      ],
                     ),
-                  ),
-                ),
-                // 对齐原型 Files.tsx:214-217 顺序：[收藏/移动/删除 或 恢复/彻底删除] [全选] [反选] [关闭]。
-                if (recycle) ...[
-                  _SelectionIconButton(
-                    tooltip: l10n.filesBatchRestore,
-                    icon: OmniIcons.undo,
-                    onTap:
-                        enabled
-                            ? () => unawaited(controller.batchRestoreFiles())
-                            : null,
-                  ),
-                  _SelectionIconButton(
-                    tooltip: l10n.filesBatchPurge,
-                    icon: OmniIcons.trash,
-                    onTap:
-                        enabled
-                            ? () => unawaited(
-                              _confirmTypedAndRun(
-                                context,
-                                title: l10n.filesBatchPurgeTitle,
-                                message: l10n.filesBatchPurgeMessage(
-                                  state.selectionCount,
-                                ),
-                                confirmPhrase: state.selectionCount.toString(),
-                                confirmLabel: l10n.filesPurge,
-                                action: controller.batchPurgeFiles,
-                              ),
-                            )
-                            : null,
-                  ),
-                ] else ...[
-                  Builder(
-                    builder: (context) {
-                      final favSet = state.favoriteIdSet;
-                      final allFavorited =
-                          state.selectedFileIds.isNotEmpty &&
-                          state.selectedFileIds.every(favSet.contains);
-                      return _SelectionIconButton(
-                        tooltip: l10n.filesFavorites,
-                        icon: OmniIcons.heart,
-                        filled: allFavorited,
-                        onTap:
-                            enabled
-                                ? () => unawaited(
-                                  allFavorited
-                                      ? controller.batchRemoveFavorites()
-                                      : controller.batchAddFavorites(),
-                                )
-                                : null,
-                      );
-                    },
-                  ),
-                  _SelectionIconButton(
-                    tooltip: l10n.filesBatchMove,
-                    icon: OmniIcons.move,
-                    onTap:
-                        enabled
-                            ? () => unawaited(
-                              _showBatchMoveDialog(
-                                context: context,
-                                controller: controller,
-                                count: state.selectionCount,
-                                excludeIds: state.selectedFileIds,
-                              ),
-                            )
-                            : null,
-                  ),
-                  _SelectionIconButton(
-                    tooltip: l10n.filesBatchDelete,
-                    icon: OmniIcons.trash,
-                    onTap:
-                        enabled
-                            ? () => unawaited(
-                              _confirmAndRun(
-                                context,
-                                title: l10n.filesBatchDeleteTitle,
-                                message: l10n.filesBatchDeleteMessage(
-                                  state.selectionCount,
-                                ),
-                                confirmLabel: l10n.filesMoveToRecycleBin,
-                                action: () async {
-                                  final deletedIds = state.selectedFileIds
-                                      .toList(growable: false);
-                                  await controller.batchDeleteFiles();
-                                  if (!context.mounted || deletedIds.isEmpty) {
-                                    return;
-                                  }
-                                  final isZh =
-                                      Localizations.localeOf(
-                                        context,
-                                      ).languageCode ==
-                                      'zh';
-                                  showOmniFeedback(
-                                    context,
-                                    isZh
-                                        ? '已移入回收站（${deletedIds.length} 项）'
-                                        : 'Moved ${deletedIds.length} item(s) to recycle bin',
-                                    severity: OmniFeedbackSeverity.success,
-                                    actionLabel: isZh ? '撤销' : 'Undo',
-                                    onAction:
-                                        () => unawaited(
-                                          controller.undoDelete(deletedIds),
-                                        ),
-                                  );
-                                },
-                              ),
-                            )
-                            : null,
-                  ),
-                ],
-                _SelectionTextButton(
-                  label: l10n.filesSelectAll,
-                  onTap: enabled ? controller.selectAll : null,
-                ),
-                _SelectionTextButton(
-                  label: l10n.filesInvertSelection,
-                  onTap: enabled ? controller.invertSelection : null,
-                ),
-                _SelectionIconButton(
-                  tooltip: l10n.coreClear,
-                  icon: OmniIcons.close,
-                  onTap: controller.clearSelection,
-                ),
-              ],
-            ),
           ),
         ),
       ),

@@ -3,6 +3,7 @@ package com.omninest.modules.reader.service;
 import com.omninest.common.access.SharedSpaceAccessQuery;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.modules.file.domain.FileTypeCategories;
+import com.omninest.modules.file.domain.SourceType;
 import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.messaging.QueueNames;
@@ -639,8 +640,11 @@ public class ReaderImportService {
     private FileDescriptor loadReadableFileNode(UUID ownerUserId, UUID fileNodeId) {
         FileDescriptor fileNode = fileMetadataQueryService.findById(fileNodeId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
-        if (fileNode.deleted()) {
-            throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件已删除");
+        if (fileNode.deleted() || !"FILE".equals(fileNode.nodeType())) {
+            throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在");
+        }
+        if (SourceType.DERIVED_VALUE.equalsIgnoreCase(fileNode.sourceType())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "系统派生文件不支持导入阅读器");
         }
         if (fileNode.spaceType() == SpaceType.PERSONAL && !fileNode.ownerUserId().equals(ownerUserId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "无权导入此文件");

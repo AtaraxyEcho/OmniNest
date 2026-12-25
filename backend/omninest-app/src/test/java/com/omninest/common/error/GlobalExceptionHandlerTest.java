@@ -195,17 +195,30 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("流式响应中断的 IOException 不写入错误体")
+    @DisplayName("已提交的流式响应中断 IOException 不写入错误体")
     void handleIoException_clientDisconnectDoesNotWriteResponse() throws IOException {
         IOException exception = new IOException(
                 "java.lang.InterruptedException",
                 new InterruptedException("sleep interrupted"));
         MockHttpServletResponse response = new MockHttpServletResponse();
+        response.setCommitted(true);
 
         handler.handleIoException(exception, response);
 
         Assertions.assertThat(response.getContentAsString()).isEmpty();
         Assertions.assertThat(response.getStatus()).isEqualTo(MockHttpServletResponse.SC_OK);
+    }
+
+    @Test
+    @DisplayName("未提交响应遭遇上游 Connection reset 不得静默返回 200")
+    void handleIoException_uncommittedUpstreamConnectionResetWrites500() throws IOException {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        handler.handleIoException(new IOException("Connection reset by peer"), response);
+
+        Assertions.assertThat(response.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
+        Assertions.assertThat(response.getContentAsString())
+                .contains(ErrorCode.INTERNAL_ERROR.getCode().toString());
     }
 
     @Test

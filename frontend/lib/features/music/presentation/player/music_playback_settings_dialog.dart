@@ -214,9 +214,11 @@ class _MusicPlaybackSettingsSheetState
                           for (final preset in _sleepPresets)
                             _SettingsChip(
                               label: l10n.musicSleepMinutes(preset.inMinutes),
+                              // 定时开始 1 秒后 remaining 即变为 29m59s（inMinutes=29），
+                              // 改用向上取整分钟区间匹配避免激活态 1 秒后失亮。
                               selected:
                                   timer.remaining != null &&
-                                  timer.remaining!.inMinutes ==
+                                  ((timer.remaining!.inSeconds + 59) ~/ 60) ==
                                       preset.inMinutes,
                               onTap:
                                   () => ref
@@ -597,6 +599,7 @@ class _HostedPlaybackCoreControls extends ConsumerStatefulWidget {
 class _HostedPlaybackCoreControlsState
     extends ConsumerState<_HostedPlaybackCoreControls> {
   double? _localVolume;
+  double _lastNonZeroVolume = 80.0;
 
   @override
   Widget build(BuildContext context) {
@@ -661,7 +664,13 @@ class _HostedPlaybackCoreControlsState
                     muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
                 iconSize: 18,
                 onPressed: () {
-                  final next = muted ? 80.0 : 0.0;
+                  final double next;
+                  if (muted) {
+                    next = _lastNonZeroVolume > 0 ? _lastNonZeroVolume : 80.0;
+                  } else {
+                    _lastNonZeroVolume = volumePct > 0 ? volumePct : 80.0;
+                    next = 0.0;
+                  }
                   setState(() => _localVolume = next);
                   player.setVolume(next);
                 },

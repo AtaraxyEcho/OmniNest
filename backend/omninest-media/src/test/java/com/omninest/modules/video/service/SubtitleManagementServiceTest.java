@@ -101,7 +101,7 @@ class SubtitleManagementServiceTest {
         MediaSubtitleTrack track = subtitleTrack(SUBTITLE_TRACK_ID, "zh", "中文字幕", 1);
 
         when(mediaContentAccessService.requireReadableVideo(OWNER_ID, VIDEO_ITEM_ID)).thenReturn(videoItem);
-        when(mediaPlaybackTokenService.issue(OWNER_ID, VIDEO_ITEM_ID)).thenReturn(
+        when(mediaPlaybackTokenService.issueSubtitle(OWNER_ID, VIDEO_ITEM_ID)).thenReturn(
                 new MediaPlaybackTokenService.IssuedMediaToken("media-token", Instant.now().plusSeconds(900))
         );
         when(subtitleTrackRepository.findByOwnerUserIdAndVideoItemIdOrderBySortOrderAsc(OWNER_ID, VIDEO_ITEM_ID))

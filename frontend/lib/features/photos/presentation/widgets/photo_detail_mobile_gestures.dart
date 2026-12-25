@@ -182,8 +182,14 @@ class PhotoDetailGestureStageState extends State<PhotoDetailGestureStage>
       return;
     }
     final focal = _doubleTapLocalPosition ?? Offset.zero;
-    final tx = -focal.dx * (_doubleTapScale - 1);
-    final ty = -focal.dy * (_doubleTapScale - 1);
+    final box = context.findRenderObject() as RenderBox?;
+    final stageSize =
+        box?.hasSize == true ? box!.size : MediaQuery.sizeOf(context);
+    final minTx = -stageSize.width * (_doubleTapScale - 1);
+    final minTy = -stageSize.height * (_doubleTapScale - 1);
+    // 夹紧双击放大后的平移边界，防止双击画面边缘时照片偏出舞台。
+    final tx = (-focal.dx * (_doubleTapScale - 1)).clamp(minTx, 0.0);
+    final ty = (-focal.dy * (_doubleTapScale - 1)).clamp(minTy, 0.0);
     final target =
         Matrix4.identity()
           ..translateByDouble(tx, ty, 0.0, 1.0)

@@ -242,13 +242,6 @@ class _DesktopMusicPlaylistPickerDrawerState
               ),
             ],
           ),
-          if (duplicate) ...[
-            const SizedBox(height: 6),
-            Text(
-              l10n.musicPlaylistNameDuplicate,
-              style: DesktopType.caption(skin.bad),
-            ),
-          ],
           const SizedBox(height: 20),
           if (playlists.isEmpty)
             Padding(

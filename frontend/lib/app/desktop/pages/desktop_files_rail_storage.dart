@@ -144,15 +144,16 @@ class _StorageDistributionBody extends StatelessWidget {
 }
 
 class _RailStorageCard extends StatelessWidget {
-  const _RailStorageCard({required this.stats});
+  const _RailStorageCard({required this.stats, this.onTap});
 
   final FileStorageStats stats;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    return _StorageDistributionBody(
+    final body = _StorageDistributionBody(
       typeDistribution: stats.typeDistribution,
       fallbackRatio: stats.usageRatio,
       footerText: l10n.desktopFilesStorageUsed(
@@ -162,6 +163,22 @@ class _RailStorageCard extends StatelessWidget {
             : formatFileSize(stats.quotaBytes),
       ),
       footerColor: skin.text3,
+    );
+    if (onTap == null) return body;
+    return DesktopHover(
+      builder:
+          (context, hovered) => GestureDetector(
+            onTap: onTap,
+            behavior: HitTestBehavior.opaque,
+            child: AnimatedContainer(
+              duration: DesktopMotion.of(context, DesktopMotion.fast),
+              decoration: BoxDecoration(
+                color: hovered ? skin.raise : Colors.transparent,
+                borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
+              ),
+              child: body,
+            ),
+          ),
     );
   }
 }
