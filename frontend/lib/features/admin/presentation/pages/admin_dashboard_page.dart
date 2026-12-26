@@ -90,7 +90,9 @@ class _AdminDashboardPageState extends ConsumerState<AdminDashboardPage> {
   @override
   Widget build(BuildContext context) {
     if (MobileShellScope.isHosted(context)) {
-      return const AdminMobileLitePage();
+      return AdminMobileLitePage(
+        initialSectionSegment: widget.initialSectionSegment,
+      );
     }
     final permissions =
         ref.watch(authSessionProvider).value?.user?.permissions ??

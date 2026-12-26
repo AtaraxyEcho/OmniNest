@@ -8,7 +8,6 @@ import com.omninest.common.config.ClamAvProperties;
 import com.omninest.common.config.SecurityProperties;
 import com.omninest.modules.file.service.FileCleanupService;
 import com.omninest.modules.video.service.VideoProcessExecutor;
-import io.minio.MinioClient;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
@@ -80,12 +79,6 @@ abstract class ApplicationProfileContextSmokeSupport {
      */
     @TestConfiguration(proxyBeanMethods = false)
     static class ExternalDependencyOverrides {
-
-        @Bean
-        @Primary
-        MinioClient smokeTestMinioClient() {
-            return mock(MinioClient.class);
-        }
 
         @Bean
         @Primary
@@ -180,8 +173,8 @@ class DevApplicationProfileContextSmokeTest extends ApplicationProfileContextSmo
                 "omninest.security.credential-encryption-key=c21va2UtdGVzdC1jcmVkZW50aWFsLWtleS0wMDAxMjM=",
                 "spring.rabbitmq.password=smoke-rabbit-password",
                 "spring.data.redis.password=smoke-redis-password",
-                "omninest.minio.access-key=smoke-minio-access",
-                "omninest.minio.secret-key=smoke-minio-secret",
+                "omninest.object-storage.access-key=smoke-s3-access",
+                "omninest.object-storage.secret-key=smoke-s3-secret-012345",
                 "omninest.rclone.password=smoke-rclone-password",
                 "photo.ai.secret=smoke-ai-sidecar-secret",
                 "omninest.setup.enabled=false"

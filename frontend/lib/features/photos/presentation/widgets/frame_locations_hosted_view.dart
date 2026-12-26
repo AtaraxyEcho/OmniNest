@@ -314,9 +314,9 @@ class _HostedPlacesBodyState extends ConsumerState<_HostedPlacesBody> {
         slivers: [
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
-              isTablet ? (width * 0.036).clamp(24.0, 56.0) : 20,
+              isTablet ? TabletV2Tokens.gutterFor(width) : 20,
               4,
-              isTablet ? (width * 0.036).clamp(24.0, 56.0) : 20,
+              isTablet ? TabletV2Tokens.gutterFor(width) : 20,
               0,
             ),
             sliver: SliverToBoxAdapter(

@@ -432,8 +432,6 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
         final gutter = TabletV2Tokens.gutterFor(
           MediaQuery.sizeOf(context).width,
         );
-        final hideCapsule =
-            _collection == null && _section == MusicDeckSection.home;
         final topbarHeight = TabletTopbar.estimatedHeight(
           context,
           hasSubtitle: headerSubtitle.isNotEmpty,
@@ -442,17 +440,23 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
           exposeBackdrop: true,
           child: TabletFloatingTopbarViewport(
             horizontalPadding: gutter,
+            scrollResetKey: _collection,
             topbar: TabletTopbar(
               title: headerTitle,
               subtitle: headerSubtitle,
               onBack: _collection != null ? _closeCollection : null,
               searchPlaceholder: l10n.musicSearchTitle,
               onSearchTap: () => context.push('/search?scope=music'),
-              hideCapsule: hideCapsule,
               actions: [
                 _MusicImportGlassButton(
                   onRegisterTrigger:
                       (trigger) => _triggerHostedImport = trigger,
+                ),
+                TabletTopbarActionButton(
+                  tooltip: l10n.musicDeckSources,
+                  icon: OmniIcons.cloud,
+                  active: platform.isNotEmpty,
+                  onTap: () => unawaited(_openHostedMoreSheet(context)),
                 ),
                 TabletTopbarActionButton(
                   tooltip: l10n.musicPlaybackSettings,
@@ -473,13 +477,16 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: gutter),
               child: NestedScrollView(
+                // 切入或退出歌单/专辑详情时重置滚动容器，避免沿用首页滚动偏移导致 14F.3 头卡顶撞悬浮顶栏。
+                key: ValueKey<Object?>(_collection ?? 'music-tablet-root'),
                 headerSliverBuilder:
                     (context, _) => [
                       SliverToBoxAdapter(child: SizedBox(height: topbarHeight)),
                       if (_collection == null)
-                        SliverToBoxAdapter(
+                        TabletFloatingTabBarSliver(
+                          height: 60,
                           child: Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
+                            padding: const EdgeInsets.only(top: 4, bottom: 10),
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: MusicDeckMobileNavigation(

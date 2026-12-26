@@ -203,6 +203,12 @@ class MotionToken {
   /// 播放器红心涟漪外扩与封面暂停缩放（原型 600ms）。
   static const coverPause = Duration(milliseconds: 600);
 
+  /// 滚动歌词当前行平滑缩放与明度过渡（<320ms 交互预算内）。
+  static const lyricLineScale = Duration(milliseconds: 280);
+
+  /// 滚动歌词浏览准星淡入淡出。
+  static const lyricScrollGuide = Duration(milliseconds: 180);
+
   /// Hero 封面 Ken Burns 慢速呼吸周期（原型 32s）。
   static const ambientDrift = Duration(seconds: 32);
 

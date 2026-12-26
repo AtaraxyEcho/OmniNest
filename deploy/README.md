@@ -292,19 +292,28 @@ echo "COMPOSE_PROJECT_NAME=omninest-test" >> .env
 
 不想保留旧数据时再显式 `docker volume rm` / `docker network rm` 清理残留。
 
-### MinIO 社区版 EOL 与版本钉扎
+### 对象存储：由 MinIO 迁移至 SeaweedFS（4.59）
 
-MinIO 社区版仓库已于 2026-04 归档只读，官方社区文档重定向至 AiStor 企业版。最后一个
-版本 `RELEASE.2025-10-15T17-29-55Z`（修复 Service Accounts / STS 会话策略绕过 CVE）
-不再提供预构建容器镜像，官方要求克隆源码自行构建。OmniNest 仅使用单 root 凭据 +
-S3 API + 预签名 URL，不使用 STS 与 Service Accounts，该 CVE 不影响当前用法。
+MinIO 社区版仓库已归档停止维护，OmniNest 主对象存储已切换为 **SeaweedFS `4.59`**（`weed mini` 单容器模式，内置 Master/Volume/Filer/S3 与自动 Vacuum 维护，修复 CVE-2026-55874）。后端完全基于标准 AWS SDK v2 通信，对外仍通过 Nginx 9000 端口暴露纯 S3 预签名入口（内部反代至 `seaweedfs:8333`，Admin UI `23646` 仅绑定宿主机回环）。
 
-Compose 钉扎的 `RELEASE.2025-04-22T22-12-26Z` 是本项目部署环境实测可得的最后一个
-预构建镜像（2026-10 验证：Docker Hub 直连、daocloud / rainbond / 1ms.run /
-dockerproxy / atomhub 镜像源与 quay.io 均无法取得更新版本；部分源对 minio/minio
-整仓库 403，转运走 `scripts/ship-images.sh --minio`）。后续两个方向择机决策：按官方
-指引源码自建终版镜像，或评估迁移到其他 S3 兼容存储。MinIO 数据卷只支持向前升级、
-不支持降级，任何版本变更前必须先执行 `scripts/backup.sh`。
+#### 环境变量新旧对照（从旧版 MinIO 升级必读）
+
+| 旧变量名（已移除） | 新变量名 | 说明 |
+| :--- | :--- | :--- |
+| `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | 对象存储根凭据（注入 SeaweedFS `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`、Admin UI `WEED_ADMIN_USER` / `WEED_ADMIN_PASSWORD` 与后端） |
+| `MINIO_API_PORT` | `S3_API_PORT` | Nginx 对外暴露 S3 预签名端口（默认 `9000`） |
+| `MINIO_CONSOLE_PORT` | `SEAWEEDFS_ADMIN_PORT` | SeaweedFS Admin UI 宿主机回环端口（默认 `23646`） |
+| `MINIO_MEM_LIMIT` | `SEAWEEDFS_MEM_LIMIT` / `SEAWEEDFS_GOMEMLIMIT` | 容器内存上限（默认 `512m`）与 Go 内存软上限（默认 `400MiB`） |
+| `OMNINEST_MINIO_*` | `OMNINEST_S3_*` | 含 `ENDPOINT`、`PUBLIC_ENDPOINT`、`DOCKER_ENDPOINT`、`ACCESS_KEY`、`SECRET_KEY`、`REGION`、`PATH_STYLE_ACCESS`、`AUTO_CREATE_BUCKETS`、`ENFORCE_PRIVATE_BUCKET_POLICY` |
+| `OMNINEST_MINIO_BIND`（dev） | `OMNINEST_S3_BIND` | 开发环境 S3 API 宿主机绑定地址 |
+
+#### 存量 MinIO 数据零丢失迁移步骤
+
+1. **备份旧数据**：先在旧版编排下执行 `sh scripts/backup.sh` 完成全量加密备份。
+2. **并行同步对象**：保留旧 `omninest-minio` 卷在线，临时拉起 `seaweedfs` 并使用 `rclone sync` + `rclone check` 逐桶同步 `user-files` 与 `derived-assets`（待在途扫描清空后再同步 `file-quarantine`）。
+3. **停写切流与核验**：暂停后端三角色 → 增量补齐一次 `rclone sync` → 更新 `.env` 并 `docker compose up -d` → 检查 `/actuator/health` 与孤儿扫描报表（`deleteEnabled=false`）。旧 `omninest-minio` 卷建议保留至少 14 天后再清理。
+
+离线环境如需连同 SeaweedFS 官方镜像一并转运，可执行 `sh scripts/ship-images.sh root@<目标机> --seaweedfs`。
 
 ### Docker 部署下的 ClamAV 主机
 

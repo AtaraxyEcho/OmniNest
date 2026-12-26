@@ -425,17 +425,19 @@ class _NpLiveWallpaperPainter extends CustomPainter {
       final orbColor = HSLColor.fromAHSL(1.0, orbHue, sat, lit).toColor();
       final center = Offset(cx, cy);
       final orbRect = Rect.fromCircle(center: center, radius: r);
+      // RadialGradient 本身平滑衰减至透明，用多段柔焦 stops 替代每帧 5× 全屏
+      // MaskFilter.blur(28)，保持极光柔光观感同时显著降低 2K/4K 屏 GPU 填充压力。
       final paint =
           Paint()
             ..blendMode = BlendMode.plus
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 28)
             ..shader = RadialGradient(
               colors: [
-                orbColor.withValues(alpha: auroraOpacity),
-                orbColor.withValues(alpha: auroraOpacity * 0.34),
+                orbColor.withValues(alpha: auroraOpacity * 0.92),
+                orbColor.withValues(alpha: auroraOpacity * 0.50),
+                orbColor.withValues(alpha: auroraOpacity * 0.14),
                 Colors.transparent,
               ],
-              stops: const [0.0, 0.52, 1.0],
+              stops: const [0.0, 0.36, 0.70, 1.0],
             ).createShader(orbRect);
       canvas.drawCircle(center, r, paint);
     }

@@ -223,10 +223,37 @@ class _FrameViewContent extends ConsumerWidget {
         state.isSelectionMode ||
         (!isFavorites && (photos.isNotEmpty || totalCount > 0));
     final size = MediaQuery.sizeOf(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
+    final grid = _HostedDayPhotoGrid(
+      key: ValueKey(
+        isFavorites ? 'frame-grid-hosted-fav' : 'frame-grid-hosted',
+      ),
+      photos: photos,
+      crossAxisCount: hostedGridColumns,
+      isFavorites: isFavorites,
+      onOpenPhoto: (photo) {
+        ref
+            .read(photoBrowseScopeProvider.notifier)
+            .set(
+              photos,
+              isFavorites
+                  ? PhotoBrowseSource.favorites
+                  : PhotoBrowseSource.library,
+            );
+        onOpenPhoto(photo);
+      },
+      emptyMessage: isFavorites ? l10n.photosNoFavorites : l10n.photosNoPhotos,
+      emptySubtitle:
+          isFavorites ? l10n.photosNoFavoritesHint : l10n.photosNoPhotosHint,
+    );
+    // 平板 v2 顶栏副题已展示照片总数，网格密度与选择入口已并入可滚走的分页栏右侧、
+    // 多选操作移入顶栏动作位，此处不再在网格顶部固钉重复计数条与悬浮双钮。
+    if (MobileShellScope.isTabletEmbedded(context)) {
+      return grid;
+    }
     final horizontalPad =
-        ResponsiveBreakpoints.isTabletViewport(size)
-            ? (size.width * 0.036).clamp(24.0, 56.0)
-            : 20.0;
+        isTablet ? TabletV2Tokens.gutterFor(size.width) : 20.0;
+    final tb = isTablet ? TabletV2Tokens.of(context) : null;
     return Column(
       children: [
         if (showToolbar)
@@ -245,7 +272,8 @@ class _FrameViewContent extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: AppTypography.labelMicro,
-                      color: context.env.inkMuted,
+                      color: tb?.canvasMuted ?? context.env.inkMuted,
+                      shadows: tb?.canvasShadows,
                     ),
                   ),
                 ),
@@ -313,33 +341,7 @@ class _FrameViewContent extends ConsumerWidget {
               ],
             ),
           ),
-        Expanded(
-          child: _HostedDayPhotoGrid(
-            key: ValueKey(
-              isFavorites ? 'frame-grid-hosted-fav' : 'frame-grid-hosted',
-            ),
-            photos: photos,
-            crossAxisCount: hostedGridColumns,
-            isFavorites: isFavorites,
-            onOpenPhoto: (photo) {
-              ref
-                  .read(photoBrowseScopeProvider.notifier)
-                  .set(
-                    photos,
-                    isFavorites
-                        ? PhotoBrowseSource.favorites
-                        : PhotoBrowseSource.library,
-                  );
-              onOpenPhoto(photo);
-            },
-            emptyMessage:
-                isFavorites ? l10n.photosNoFavorites : l10n.photosNoPhotos,
-            emptySubtitle:
-                isFavorites
-                    ? l10n.photosNoFavoritesHint
-                    : l10n.photosNoPhotosHint,
-          ),
-        ),
+        Expanded(child: grid),
       ],
     );
   }
@@ -434,6 +436,61 @@ class _ToolbarPillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    final tb = isTablet ? TabletV2Tokens.of(context) : null;
+    final noBlur =
+        tb == null || tb.isSolid || LowPerfScope.disablesBlur(context);
+    if (tb != null) {
+      final fg = active ? tb.btnAccentInk : tb.panelInk;
+      final pill = Container(
+        constraints: const BoxConstraints(minHeight: 38),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration:
+            active
+                ? BoxDecoration(
+                  color: tb.btnAccent,
+                  borderRadius: BorderRadius.circular(12),
+                )
+                : tb.panelDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  showShadow: false,
+                ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 15, color: fg),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: AppTypography.labelSmall,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                color: fg,
+              ),
+            ),
+          ],
+        ),
+      );
+      return MobilePressable(
+        semanticLabel: label,
+        onTap: onPressed,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child:
+              noBlur || active
+                  ? pill
+                  : MobileEnvBlur(
+                    sigma: tb.blurSigma,
+                    saturation: tb.blurSaturation,
+                    child: pill,
+                  ),
+        ),
+      );
+    }
     // 对齐原型 photos.css:30：激活态工具按钮使用强调色实底 + 深字。
     final activeBg = env.accent;
     final activeFg = env.onAccentDeep;

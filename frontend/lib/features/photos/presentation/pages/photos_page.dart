@@ -330,10 +330,24 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
         if (tabletEmbedded) {
           final size = MediaQuery.sizeOf(context);
           final horizontalPad = TabletV2Tokens.gutterFor(size.width);
+          final notifier = ref.read(photoCenterControllerProvider.notifier);
+          final allVisibleSelected =
+              data.visiblePhotos.isNotEmpty &&
+              data.visiblePhotos.every(
+                (p) => data.selectedPhotoIds.contains(p.id),
+              );
+          final tabletSubtitle =
+              data.isSelectionMode
+                  ? l10n.photosSelectedCount(data.selectedPhotoIds.length)
+                  : headerSubtitle;
           final topbarHeight = TabletTopbar.estimatedHeight(
             context,
-            hasSubtitle: headerSubtitle.isNotEmpty,
+            hasSubtitle: tabletSubtitle.isNotEmpty,
           );
+          final showGridInlineControls =
+              data.frameView == FrameView.grid &&
+              !data.isSelectionMode &&
+              (data.visiblePhotos.isNotEmpty || data.photoTotalElements > 0);
           return MobilePageSurface(
             exposeBackdrop: true,
             child: Stack(
@@ -341,13 +355,46 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
               children: [
                 TabletFloatingTopbarViewport(
                   horizontalPadding: horizontalPad,
+                  scrollResetKey: data.frameView,
                   topbar: TabletTopbar(
                     title: l10n.modulePhotosTitle,
-                    subtitle: headerSubtitle,
+                    subtitle: tabletSubtitle,
                     searchPlaceholder: l10n.searchTitle,
-                    onSearchTap: () => context.push('/search?scope=photos'),
+                    onSearchTap:
+                        data.isSelectionMode
+                            ? null
+                            : () => context.push('/search?scope=photos'),
                     actions: [
-                      if (!data.isSelectionMode) const _PhotosImportAction(),
+                      if (!data.isSelectionMode)
+                        const _PhotosImportAction()
+                      else ...[
+                        if (data.selectedPhotoIds.isNotEmpty)
+                          TabletTopbarActionButton(
+                            tooltip: l10n.photosTag,
+                            materialIcon: Icons.label_outline,
+                            onTap:
+                                () => unawaited(
+                                  _openPhotoBatchTagDialog(context, ref),
+                                ),
+                          ),
+                        TabletTopbarActionButton(
+                          tooltip:
+                              allVisibleSelected
+                                  ? l10n.photosDeselectAll
+                                  : l10n.photosSelectAll,
+                          materialIcon:
+                              allVisibleSelected
+                                  ? Icons.deselect_rounded
+                                  : Icons.check_rounded,
+                          onTap: () => notifier.toggleSelectAllVisible(),
+                        ),
+                        TabletTopbarActionButton(
+                          tooltip: l10n.photosDone,
+                          materialIcon: Icons.close_rounded,
+                          active: true,
+                          onTap: () => notifier.toggleSelectionMode(),
+                        ),
+                      ],
                     ],
                   ),
                   child: NestedScrollView(
@@ -356,10 +403,36 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
                           SliverToBoxAdapter(
                             child: SizedBox(height: topbarHeight),
                           ),
-                          SliverToBoxAdapter(
+                          TabletFloatingTabBarSliver(
+                            height: 60,
                             child: _PhotosViewTabBar(
                               activeView: data.frameView,
                               onSelectView: _selectView,
+                              compactVerticalPad: true,
+                              trailing:
+                                  showGridInlineControls
+                                      ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          _ToolbarPillButton(
+                                            icon: Icons.grid_view_rounded,
+                                            label: '$gridColumns',
+                                            onPressed:
+                                                () => _cycleGridDensity(
+                                                  screenWidth,
+                                                ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          _ToolbarPillButton(
+                                            label: l10n.photosSelectPhotos,
+                                            onPressed:
+                                                () =>
+                                                    notifier
+                                                        .toggleSelectionMode(),
+                                          ),
+                                        ],
+                                      )
+                                      : null,
                             ),
                           ),
                         ],
@@ -655,11 +728,13 @@ class _PhotosImportAction extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hosted = MobileShellScope.isHosted(context);
+    final tabletEmbedded = MobileShellScope.isTabletEmbedded(context);
     final compact = ResponsiveBreakpoints.isCompact(
       MediaQuery.sizeOf(context).width,
     );
-    // 托管态对齐原型 Photos.tsx:159：保持 48×48 完整圆钮，避免在平板被裁成 36×36。
-    final dimension = hosted ? 48.0 : (compact ? 44.0 : 36.0);
+    // 平板 v2 顶栏动作钮统一 42×42（对齐 TabletTopbarActionButton）；手机维持 48×48。
+    final dimension =
+        tabletEmbedded ? 42.0 : (hosted ? 48.0 : (compact ? 44.0 : 36.0));
     return SizedBox(
       width: dimension,
       height: dimension,
@@ -776,10 +851,14 @@ class _PhotosViewTabBar extends StatelessWidget {
   const _PhotosViewTabBar({
     required this.activeView,
     required this.onSelectView,
+    this.trailing,
+    this.compactVerticalPad = false,
   });
 
   final FrameView activeView;
   final ValueChanged<FrameView> onSelectView;
+  final Widget? trailing;
+  final bool compactVerticalPad;
 
   /// 托管移动页签对齐原型五段：
   /// - 手机：`All / Albums / Places / Favorites / Trash`；
@@ -794,9 +873,9 @@ class _PhotosViewTabBar extends StatelessWidget {
 
   static const List<FrameView> tabletV2Views = [
     FrameView.grid,
-    FrameView.favorites,
     FrameView.albums,
     FrameView.locations,
+    FrameView.favorites,
     FrameView.trash,
   ];
 
@@ -814,25 +893,34 @@ class _PhotosViewTabBar extends StatelessWidget {
     final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
     final horizontalPad =
         isTablet ? TabletV2Tokens.gutterFor(size.width) : 20.0;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          horizontalPad,
-          isTablet ? 0 : 8,
-          horizontalPad,
-          isTablet ? 16 : 14,
-        ),
-        child: MobileSegmentedControl<FrameView>(
-          values: views,
-          selected: views.contains(activeView) ? activeView : views.first,
-          labelBuilder: (view) => frameViewLabel(l10n, view),
-          onSelected: onSelectView,
-          // 原型使用 max-content + 66dp 最小段宽；窄屏不足时保留横向滚动，
-          // 不压缩文字与段间比例。
-          shrinkToFit: false,
-        ),
+    final tabs = MobileSegmentedControl<FrameView>(
+      values: views,
+      selected: views.contains(activeView) ? activeView : views.first,
+      labelBuilder: (view) => frameViewLabel(l10n, view),
+      onSelected: onSelectView,
+      // 原型使用 max-content + 66dp 最小段宽；窄屏不足时保留横向滚动，
+      // 不压缩文字与段间比例。
+      shrinkToFit: false,
+    );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        horizontalPad,
+        compactVerticalPad ? 4 : (isTablet ? 0 : 8),
+        horizontalPad,
+        compactVerticalPad ? 10 : (isTablet ? 16 : 14),
       ),
+      child:
+          trailing != null
+              ? Row(
+                children: [
+                  Expanded(
+                    child: Align(alignment: Alignment.centerLeft, child: tabs),
+                  ),
+                  const SizedBox(width: 12),
+                  trailing!,
+                ],
+              )
+              : Align(alignment: Alignment.centerLeft, child: tabs),
     );
   }
 }

@@ -115,8 +115,19 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
     final env = context.env;
     final size = MediaQuery.sizeOf(context);
     final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
-    final spacing = isTablet ? 8.0 : 3.0;
-    final gridRadius = isTablet ? 12.0 : 14.0;
+    // 平板端按列数动态收紧缝隙与圆角：高密度 8 列不显零碎，4 列大图保持通透呼吸感。
+    final spacing =
+        isTablet
+            ? (widget.crossAxisCount >= 7
+                ? 3.0
+                : (widget.crossAxisCount >= 5 ? 5.0 : 8.0))
+            : 3.0;
+    final gridRadius =
+        isTablet
+            ? (widget.crossAxisCount >= 7
+                ? 6.0
+                : (widget.crossAxisCount >= 5 ? 8.0 : 12.0))
+            : 14.0;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
 
     final selection = ref.watch(
@@ -202,28 +213,34 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
               if (widget.isFavorites) ...[
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
-                    isTablet ? (size.width * 0.036).clamp(24.0, 56.0) : 20.0,
+                    isTablet ? TabletV2Tokens.gutterFor(size.width) : 20.0,
                     8,
-                    isTablet ? (size.width * 0.036).clamp(24.0, 56.0) : 20.0,
+                    isTablet ? TabletV2Tokens.gutterFor(size.width) : 20.0,
                     10,
                   ),
                   sliver: SliverToBoxAdapter(
-                    child: Text(
-                      '${AppLocalizations.of(context).photosTabFavorites.toUpperCase()} · ${widget.photos.length}',
-                      style: TextStyle(
-                        color: context.env.groupLabelInk,
-                        fontSize: AppTypography.labelNano,
-                        letterSpacing: 1.5,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    child: Builder(
+                      builder: (context) {
+                        final tb = isTablet ? TabletV2Tokens.of(context) : null;
+                        return Text(
+                          '${AppLocalizations.of(context).photosTabFavorites.toUpperCase()} · ${widget.photos.length}',
+                          style: TextStyle(
+                            color: tb?.canvasMuted ?? context.env.groupLabelInk,
+                            fontSize: AppTypography.labelNano,
+                            letterSpacing: 1.5,
+                            fontWeight: FontWeight.w700,
+                            shadows: tb?.canvasShadows,
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
-                    isTablet ? (size.width * 0.036).clamp(24.0, 56.0) : 20.0,
+                    isTablet ? TabletV2Tokens.gutterFor(size.width) : 20.0,
                     0,
-                    isTablet ? (size.width * 0.036).clamp(24.0, 56.0) : 20.0,
+                    isTablet ? TabletV2Tokens.gutterFor(size.width) : 20.0,
                     0,
                   ),
                   sliver: SliverGrid(
@@ -291,9 +308,9 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
                 for (var i = 0; i < dayGroups.length; i++) ...[
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(
-                      isTablet ? (size.width * 0.036).clamp(24.0, 56.0) : 20.0,
+                      isTablet ? TabletV2Tokens.gutterFor(size.width) : 20.0,
                       i == 0 ? 4 : 14,
-                      isTablet ? (size.width * 0.036).clamp(24.0, 56.0) : 20.0,
+                      isTablet ? TabletV2Tokens.gutterFor(size.width) : 20.0,
                       6,
                     ),
                     sliver: SliverToBoxAdapter(
@@ -339,7 +356,7 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
                     padding: EdgeInsets.symmetric(
                       horizontal:
                           isTablet
-                              ? (size.width * 0.036).clamp(24.0, 56.0)
+                              ? TabletV2Tokens.gutterFor(size.width)
                               : 20.0,
                     ),
                     sliver: SliverGrid(
@@ -437,6 +454,7 @@ class _DaySectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final env = context.env;
     final l10n = AppLocalizations.of(context);
+    final tb = isTablet ? TabletV2Tokens.of(context) : null;
     final all = totalCount > 0 && selectedCount >= totalCount;
     final some = !all && selectedCount > 0;
     return ConstrainedBox(
@@ -461,7 +479,8 @@ class _DaySectionHeader extends StatelessWidget {
                             : AppTypography.titleLarge,
                     height: 1.0,
                     fontWeight: FontWeight.w400,
-                    color: env.ink,
+                    color: tb?.canvasInk ?? env.ink,
+                    shadows: tb?.canvasShadows,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -469,7 +488,8 @@ class _DaySectionHeader extends StatelessWidget {
                   countLabel,
                   style: TextStyle(
                     fontSize: AppTypography.labelSmall,
-                    color: env.inkMuted,
+                    color: tb?.canvasMuted ?? env.inkMuted,
+                    shadows: tb?.canvasShadows,
                   ),
                 ),
               ],

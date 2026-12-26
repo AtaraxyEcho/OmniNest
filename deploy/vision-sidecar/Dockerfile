@@ -12,8 +12,9 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get update \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
+ARG PIP_INDEX_URL=""
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt && python -m pip check
+RUN pip install --no-cache-dir ${PIP_INDEX_URL:+-i "${PIP_INDEX_URL}"} -r requirements.txt && python -m pip check
 
 COPY app.py .
 

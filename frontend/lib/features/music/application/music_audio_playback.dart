@@ -500,25 +500,41 @@ class MusicAudioPlayer implements MusicAudioPlayback {
       }
     }
     _soLoud.setGlobalVolume(1.0);
-    if (!_soLoud.getVisualizationEnabled()) {
-      _soLoud.setVisualizationEnabled(true);
+  }
+
+  /// 仅在播放活跃期开启原生 FFT 可视化与跨线程 FFI 回调，暂停或释放时关闭。
+  void _setVisualizationActive(bool active) {
+    if (active) {
+      if (_disposed || !_soLoud.isInitialized) return;
+      if (!_soLoud.getVisualizationEnabled()) {
+        _soLoud.setVisualizationEnabled(true);
+      }
+      _soLoud.setFftSmoothing(0);
+      _visualizationSub ??= _soLoud.audioVisualizationEvents.listen(
+        (data) => _latestVisualization = data,
+      );
+      return;
     }
-    _soLoud.setFftSmoothing(0);
-    _visualizationSub ??= _soLoud.audioVisualizationEvents.listen(
-      (data) => _latestVisualization = data,
-    );
+    unawaited(_visualizationSub?.cancel());
+    _visualizationSub = null;
+    _latestVisualization = null;
+    if (_soLoud.isInitialized && _soLoud.getVisualizationEnabled()) {
+      _soLoud.setVisualizationEnabled(false);
+    }
   }
 
   void _startTicker() {
     if (_disposed || !_state.playing) {
       return;
     }
+    _setVisualizationActive(true);
     _ticker ??= Timer.periodic(_tickInterval, (_) => _tick());
   }
 
   void _stopTicker() {
     _ticker?.cancel();
     _ticker = null;
+    _setVisualizationActive(false);
   }
 
   void _resetStallTracking(Duration position) {

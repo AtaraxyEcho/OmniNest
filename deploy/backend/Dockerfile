@@ -1,9 +1,88 @@
+# 阶段一：与运行时使用完全一致的 eclipse-temurin:25-jre 底座编译最新稳定版 FFmpeg（8.1.4），
+# 保证编译与运行阶段 Ubuntu LTS / glibc / 编解码共享库 SONAME 100% 一致，修复 6.1.1 历史高危
+# 解码器 RCE 漏洞并裁剪冷门/远古解码器，保留 libx264/aac/libwebp/libwebp_anim/gnutls(HTTPS) 能力。
+FROM eclipse-temurin:25-jre AS ffmpeg-builder
+
+ARG FFMPEG_VERSION=8.1.4
+ARG FFMPEG_SHA256=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
+ARG FFMPEG_DOWNLOAD_BASE=https://ffmpeg.org/releases
+ARG APT_MIRROR=""
+
+RUN if [ -n "${APT_MIRROR}" ] && [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
+        sed -i "s|http://archive.ubuntu.com/ubuntu|${APT_MIRROR}|g; s|http://security.ubuntu.com/ubuntu|${APT_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources; \
+    fi && \
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 update && \
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+        build-essential ca-certificates curl pkg-config nasm yasm xz-utils \
+        libgnutls28-dev libx264-dev libwebp-dev libopus-dev libmp3lame-dev \
+        libvorbis-dev libvpx-dev libdav1d-dev libass-dev libfreetype6-dev zlib1g-dev && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN for attempt in 1 2 3 4 5 6 7 8; do \
+        curl --fail --location --silent --show-error --http1.1 --continue-at - \
+            --connect-timeout 20 --speed-time 30 --speed-limit 1024 \
+            "${FFMPEG_DOWNLOAD_BASE}/ffmpeg-${FFMPEG_VERSION}.tar.xz" \
+            --output /tmp/ffmpeg.tar.xz && break; \
+        sleep 3; \
+    done && \
+    echo "${FFMPEG_SHA256}  /tmp/ffmpeg.tar.xz" | sha256sum --check --strict && \
+    tar --extract --xz --file /tmp/ffmpeg.tar.xz --directory /tmp && \
+    cd "/tmp/ffmpeg-${FFMPEG_VERSION}" && \
+    ./configure \
+        --prefix=/usr/local \
+        --enable-gpl \
+        --enable-version3 \
+        --enable-gnutls \
+        --enable-libx264 \
+        --enable-libwebp \
+        --enable-libopus \
+        --enable-libmp3lame \
+        --enable-libvorbis \
+        --enable-libvpx \
+        --enable-libdav1d \
+        --enable-libass \
+        --enable-libfreetype \
+        --disable-doc \
+        --disable-debug \
+        --disable-ffplay \
+        --disable-devices \
+        --disable-avdevice \
+        --disable-decoder=magicyuv,tdsc,mace3,mace6,bink,binkaudio_dct,binkaudio_rdft,smacker,smackaud,vmnc,qtrle,tscc,tscc2,cscd,fraps,lagarith,utvideo && \
+    make -j"$(nproc)" && \
+    make install && \
+    # 自动解析 ffmpeg/ffprobe 实际链接的共享库所属包名，避免跨 Ubuntu LTS 升级时硬编码 SONAME 漂移。
+    mkdir -p /usr/local/share && \
+    ldd /usr/local/bin/ffmpeg /usr/local/bin/ffprobe \
+        | awk '/=> \//{print $3}' | sort -u \
+        | while read -r lib; do \
+            dpkg-query -S "$lib" 2>/dev/null \
+            || dpkg-query -S "/usr${lib}" 2>/dev/null \
+            || dpkg-query -S "${lib#/usr}" 2>/dev/null \
+            || true; \
+        done \
+        | cut -d: -f1 | sort -u > /usr/local/share/ffmpeg-runtime-deps.txt && \
+    test -s /usr/local/share/ffmpeg-runtime-deps.txt && \
+    rm -rf /tmp/ffmpeg.tar.xz "/tmp/ffmpeg-${FFMPEG_VERSION}"
+
 FROM eclipse-temurin:25-jre
 
-# curl 供容器 healthcheck 使用；ffmpeg 供探测/转码。
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl ffmpeg && \
-    rm -rf /var/lib/apt/lists/*
+ARG APT_MIRROR=""
+
+COPY --from=ffmpeg-builder /usr/local/bin/ffmpeg /usr/local/bin/ffmpeg
+COPY --from=ffmpeg-builder /usr/local/bin/ffprobe /usr/local/bin/ffprobe
+COPY --from=ffmpeg-builder /usr/local/share/ffmpeg-runtime-deps.txt /tmp/ffmpeg-runtime-deps.txt
+
+# curl 供容器 healthcheck 使用；其余由编译阶段自动解析的最小运行时共享库清单安装，并做构建期冒烟校验。
+RUN if [ -n "${APT_MIRROR}" ] && [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
+        sed -i "s|http://archive.ubuntu.com/ubuntu|${APT_MIRROR}|g; s|http://security.ubuntu.com/ubuntu|${APT_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources; \
+    fi && \
+    DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 update && \
+    xargs -a /tmp/ffmpeg-runtime-deps.txt \
+        env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+        curl ca-certificates && \
+    rm -rf /var/lib/apt/lists/* /tmp/ffmpeg-runtime-deps.txt && \
+    ffmpeg -version >/dev/null && \
+    ffprobe -version >/dev/null
 
 # 非 root 运行且固定数字 UID/GID（10001:10001），与 rclone 共享卷属主一致，避免跨容器权限拒绝。
 RUN groupadd --system --gid 10001 omninest && \

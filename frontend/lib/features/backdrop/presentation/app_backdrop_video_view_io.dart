@@ -158,7 +158,9 @@ class _AppBackdropVideoViewState extends ConsumerState<AppBackdropVideoView>
               controls: NoVideoControls,
               wakelock: false,
               pauseUponEnteringBackgroundMode: true,
-              resumeUponEnteringForegroundMode: true,
+              // 恢复播放统一由 AppBackdropVideoSession 按作用域与可见性裁决，
+              // 避免停留在非壁纸页面时切回前台把背景视频误唤醒。
+              resumeUponEnteringForegroundMode: false,
             ),
           ),
         );

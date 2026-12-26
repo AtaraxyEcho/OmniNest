@@ -23,9 +23,9 @@ import 'package:omninest/core/window/window_chrome_controller.dart';
 ///    色），这是「一个产品一套壳」在颜色层的落点——模块间的割裂感主要
 ///    来自每模块一套强调色。
 abstract final class DesktopTheme {
-  /// 按 `(isDark, accent, fontScale)` 缓存已装配的 [ThemeData]，确保路由
+  /// 按 `(isDark, accent, fontScale, solidSurface)` 缓存已装配的 [ThemeData]，确保路由
   /// 切换时零重复构图、不触发全应用 `Theme.of` 依赖者重建。
-  static final Map<(bool, DesktopAccent, double), ThemeData> _cache = {};
+  static final Map<(bool, DesktopAccent, double, bool), ThemeData> _cache = {};
 
   /// 已向 Windows 原生窗口同步过的亮暗状态，用于跨重建去重。
   static bool? _lastSyncedIsDark;
@@ -65,13 +65,78 @@ abstract final class DesktopTheme {
     }
   }
 
+  /// 桌面端统一 Tooltip 样式：按 Glass / Solid 材质轻度区分通透度、描边与投影，
+  /// 不叠加实时毛玻璃以保证小字高对比与低帧开销。
+  static TooltipThemeData tooltipTheme(
+    DesktopSkin skin, {
+    bool solidSurface = false,
+  }) {
+    final shadowBase =
+        skin.isDark ? Colors.black : DesktopPalette.raiseBaseLight;
+    final decoration =
+        solidSurface
+            ? BoxDecoration(
+              color: skin.panelSolid,
+              borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
+              border: Border.all(color: skin.line2),
+              boxShadow: [
+                BoxShadow(
+                  color: shadowBase.withValues(
+                    alpha: skin.isDark ? 0.30 : 0.10,
+                  ),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            )
+            : BoxDecoration(
+              color:
+                  skin.isDark
+                      ? DesktopPalette.cardBaseDark.withValues(alpha: 0.88)
+                      : Colors.white.withValues(alpha: 0.92),
+              borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
+              border: Border.all(
+                color:
+                    skin.isDark
+                        ? Colors.white.withValues(alpha: 0.16)
+                        : DesktopPalette.raiseBaseLight.withValues(alpha: 0.10),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: shadowBase.withValues(
+                    alpha: skin.isDark ? 0.48 : 0.16,
+                  ),
+                  blurRadius: 20,
+                  spreadRadius: -4,
+                  offset: const Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: shadowBase.withValues(
+                    alpha: skin.isDark ? 0.20 : 0.06,
+                  ),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            );
+    return TooltipThemeData(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      margin: const EdgeInsets.symmetric(horizontal: 12),
+      verticalOffset: 12,
+      waitDuration: const Duration(milliseconds: 450),
+      decoration: decoration,
+      textStyle: DesktopType.caption(skin.text).copyWith(height: 1.2),
+    );
+  }
+
   static ThemeData resolve({
     required bool isDark,
     DesktopAccent accent = DesktopAccent.sage,
     double fontScale = 1,
+    bool solidSurface = false,
   }) {
     scheduleNativeBrightnessSync(isDark: isDark);
-    final cacheKey = (isDark, accent, fontScale);
+    final cacheKey = (isDark, accent, fontScale, solidSurface);
     final cached = _cache[cacheKey];
     if (cached != null) {
       return cached;
@@ -144,14 +209,7 @@ abstract final class DesktopTheme {
         interactive: true,
         minThumbLength: 36,
       ),
-      tooltipTheme: base.tooltipTheme.copyWith(
-        decoration: BoxDecoration(
-          color: skin.pop,
-          borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
-          border: Border.all(color: skin.line2),
-        ),
-        textStyle: DesktopType.caption(skin.text),
-      ),
+      tooltipTheme: tooltipTheme(skin, solidSurface: solidSurface),
       extensions: [...base.extensions.values, skin],
     );
     _cache[cacheKey] = resolved;

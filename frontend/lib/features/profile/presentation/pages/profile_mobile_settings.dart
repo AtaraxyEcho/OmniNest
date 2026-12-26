@@ -60,11 +60,12 @@ class _PmStorageSectionState extends ConsumerState<_PmStorageSection> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final stats = ref.watch(fileStorageStatsProvider);
+    final hPad = _pmSectionHPad(context);
     return ListView(
       padding: EdgeInsets.fromLTRB(
-        20,
+        hPad,
         8,
-        20,
+        hPad,
         24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
@@ -147,7 +148,6 @@ class _PmStorageDistribution extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final rows = <({String category, String label, int bytes, Color color})>[
       for (final entry in _categories(stats).entries)
         (
@@ -155,10 +155,10 @@ class _PmStorageDistribution extends StatelessWidget {
           label: _categoryLabel(l10n, entry.key),
           bytes: entry.value,
           color: switch (entry.key) {
-            'VIDEO' => scheme.primary,
-            'IMAGE' => scheme.tertiary,
-            'AUDIO' => scheme.secondary,
-            _ => context.env.accent,
+            'VIDEO' => TabletV2Tokens.kindDotVideo,
+            'IMAGE' => TabletV2Tokens.kindDotImage,
+            'AUDIO' => TabletV2Tokens.kindDotAudio,
+            _ => TabletV2Tokens.kindDotDocument,
           },
         ),
     ];
@@ -180,6 +180,7 @@ class _PmStorageDistribution extends StatelessWidget {
             fontWeight: FontWeight.w400,
             height: 1.0,
             color: context.env.ink,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
         const SizedBox(height: 3),
@@ -201,6 +202,7 @@ class _PmStorageDistribution extends StatelessWidget {
           child: SizedBox(
             height: 10,
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final row in rows)
                   if (row.bytes > 0 && denominator > 0)
@@ -244,7 +246,7 @@ class _PmStorageDistribution extends StatelessWidget {
               builder: (context, constraints) {
                 final itemWidth = ((constraints.maxWidth - 16) / 2).clamp(
                   110.0,
-                  220.0,
+                  double.infinity,
                 );
                 return Wrap(
                   spacing: 16,
@@ -282,6 +284,9 @@ class _PmStorageDistribution extends StatelessWidget {
                                 fontSize: AppTypography.labelMicro,
                                 fontWeight: FontWeight.w600,
                                 color: context.env.ink,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                           ],
@@ -353,11 +358,12 @@ class _PmServicesSection extends ConsumerWidget {
         trackCount == null
             ? scanDetail
             : '$trackCount ${l10n.desktopMusicTracks} · $scanDetail';
+    final hPad = _pmSectionHPad(context);
     return ListView(
       padding: EdgeInsets.fromLTRB(
-        20,
+        hPad,
         8,
-        20,
+        hPad,
         24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
@@ -368,6 +374,8 @@ class _PmServicesSection extends ConsumerWidget {
               icon: Icons.link_rounded,
               label: l10n.musicPlatformNeteaseName,
               subtitle: detail,
+              showChevron: false,
+              showDivider: false,
               onTap:
                   user == null
                       ? () => unawaited(PlatformLoginSheet.show(context))
@@ -389,6 +397,7 @@ class _PmServicesSection extends ConsumerWidget {
               icon: Icons.library_music_outlined,
               label: l10n.filesLocalLibrary,
               subtitle: localSubtitle,
+              showChevron: false,
               showDivider: false,
               onTap: () => context.push('/music/scan'),
               trailing: _PmServicePillButton(
@@ -582,11 +591,12 @@ class _PmAboutSectionState extends ConsumerState<_PmAboutSection> {
       version == null ? l10n.settingsAboutHint : 'v$version',
       if (host?.isNotEmpty == true) host!,
     ].join(' · ');
+    final hPad = _pmSectionHPad(context);
     return ListView(
       padding: EdgeInsets.fromLTRB(
-        20,
-        12,
-        20,
+        hPad,
+        8,
+        hPad,
         24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
@@ -651,7 +661,10 @@ class _PmAboutSectionState extends ConsumerState<_PmAboutSection> {
                   const SizedBox(height: 18),
                   Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 180),
+                      constraints: const BoxConstraints(
+                        minWidth: 180,
+                        maxWidth: 240,
+                      ),
                       child: _PmPrimaryButton(
                         label: l10n.settingsCheckUpdate,
                         onPressed: _checking ? null : () => unawaited(_check()),
@@ -662,7 +675,10 @@ class _PmAboutSectionState extends ConsumerState<_PmAboutSection> {
                     const SizedBox(height: 10),
                     Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(minWidth: 180),
+                        constraints: const BoxConstraints(
+                          minWidth: 180,
+                          maxWidth: 240,
+                        ),
                         child: _PmSecondaryButton(
                           label: l10n.settingsOpenDownloadPage,
                           onPressed: () => unawaited(_open(download)),

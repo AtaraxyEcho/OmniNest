@@ -26,12 +26,14 @@ import com.omninest.modules.file.service.DerivedAssetStorageService;
 import com.omninest.modules.file.service.FileIngressStagingService;
 import com.omninest.modules.file.service.FileQueryService;
 import com.omninest.modules.quota.service.StorageQuotaService;
+import com.omninest.modules.video.service.WebpThumbnailEncoder;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -503,6 +505,146 @@ class BackdropAssetServiceTest {
         Path thumbnailPath = pathCaptor.getAllValues().get(1);
         assertThat(thumbnailPath.getFileName().toString()).startsWith("backdrop-thumb-");
         assertThat(Files.exists(thumbnailPath)).isFalse();
+    }
+
+    @Test
+    void completeStagedWebpAssetDecodesViaPureJavaReaderAndPublishesThumbnail() throws IOException {
+        BackdropAsset processing = readyAsset();
+        processing.setStatus(BackdropAssetStatus.PROCESSING);
+        processing.setFileNodeId(null);
+        processing.setThumbFileId(null);
+        UUID ingressItemId = UUID.randomUUID();
+        UUID publishedNodeId = UUID.randomUUID();
+        UUID thumbFileId = UUID.randomUUID();
+        byte[] minimalWebp = Base64.getDecoder().decode(
+                "UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=");
+        Path tempFile = Files.createTempFile("staged-webp-test", ".webp");
+        Files.write(tempFile, minimalWebp);
+        when(ingressStagingService.copyToTempFile(ingressItemId)).thenReturn(tempFile);
+        when(backdropAssetRepository.findById(processing.getId()))
+                .thenReturn(Optional.of(processing));
+        when(derivedAssetStorageService.store(
+                eq(OWNER_ID), anyString(), eq(processing.getId()), anyString(), anyString(), anyString(),
+                any(Path.class)))
+                .thenReturn(publishedNodeId, thumbFileId);
+
+        service.completeStagedAsset(OWNER_ID, processing.getId(), ingressItemId, "original.webp");
+
+        assertThat(processing.getStatus()).isEqualTo(BackdropAssetStatus.READY);
+        assertThat(processing.getWidth()).isEqualTo(1);
+        assertThat(processing.getHeight()).isEqualTo(1);
+        assertThat(processing.getThumbFileId()).isEqualTo(thumbFileId);
+    }
+
+    @Test
+    void completeStagedAssetUsesWebpSubprocessEncoderWhenAvailableAndCleansTempFiles() throws IOException {
+        WebpThumbnailEncoder webpEncoder = mock(WebpThumbnailEncoder.class);
+        when(webpEncoder.isAvailable()).thenReturn(true);
+        AtomicReference<Path> intermediatePng = new AtomicReference<>();
+        AtomicReference<Path> webpOutput = new AtomicReference<>();
+        when(webpEncoder.encode(any(Path.class), any(Path.class), eq(82))).thenAnswer(invocation -> {
+            Path png = invocation.getArgument(0);
+            Path out = invocation.getArgument(1);
+            intermediatePng.set(png);
+            webpOutput.set(out);
+            assertThat(png).exists();
+            assertThat(Files.size(png)).isPositive();
+            Files.write(out, new byte[]{'R', 'I', 'F', 'F', 1, 2, 3, 4});
+            return true;
+        });
+        BackdropAssetService webpService = new BackdropAssetService(
+                backdropAssetRepository,
+                runtimeConfigService,
+                derivedAssetStorageService,
+                fileQueryService,
+                storageQuotaService,
+                ingressStagingService,
+                backdropScanTaskService,
+                rateLimitService,
+                videoThumbnailExtractor,
+                new TestTempStagingPort(),
+                afterCommitFiringTransactionManager(),
+                webpEncoder
+        );
+        BackdropAsset processing = readyAsset();
+        processing.setStatus(BackdropAssetStatus.PROCESSING);
+        processing.setFileNodeId(null);
+        processing.setThumbFileId(null);
+        UUID ingressItemId = UUID.randomUUID();
+        UUID publishedNodeId = UUID.randomUUID();
+        UUID thumbFileId = UUID.randomUUID();
+        Path tempFile = Files.createTempFile("staged-webp-encode-", ".png");
+        Files.write(tempFile, pngBytes());
+        when(ingressStagingService.copyToTempFile(ingressItemId)).thenReturn(tempFile);
+        when(backdropAssetRepository.findById(processing.getId()))
+                .thenReturn(Optional.of(processing));
+        when(derivedAssetStorageService.store(
+                eq(OWNER_ID), eq("BACKDROP"), eq(processing.getId()), eq("ORIGINAL"),
+                eq("original.png"), eq("image/png"), any(Path.class)))
+                .thenReturn(publishedNodeId);
+        when(derivedAssetStorageService.store(
+                eq(OWNER_ID), eq("BACKDROP"), eq(processing.getId()), eq("THUMBNAIL"),
+                eq("thumbnail.webp"), eq("image/webp"), any(Path.class)))
+                .thenReturn(thumbFileId);
+
+        webpService.completeStagedAsset(OWNER_ID, processing.getId(), ingressItemId, "original.png");
+
+        assertThat(processing.getStatus()).isEqualTo(BackdropAssetStatus.READY);
+        assertThat(processing.getThumbFileId()).isEqualTo(thumbFileId);
+        assertThat(intermediatePng.get()).doesNotExist();
+        assertThat(webpOutput.get()).doesNotExist();
+        verify(derivedAssetStorageService).store(
+                eq(OWNER_ID), eq("BACKDROP"), eq(processing.getId()), eq("THUMBNAIL"),
+                eq("thumbnail.webp"), eq("image/webp"), any(Path.class));
+    }
+
+    @Test
+    void completeStagedAssetFallsBackToJpegWhenWebpSubprocessFails() throws IOException {
+        WebpThumbnailEncoder webpEncoder = mock(WebpThumbnailEncoder.class);
+        when(webpEncoder.isAvailable()).thenReturn(true);
+        when(webpEncoder.encode(any(Path.class), any(Path.class), eq(82))).thenReturn(false);
+        BackdropAssetService webpService = new BackdropAssetService(
+                backdropAssetRepository,
+                runtimeConfigService,
+                derivedAssetStorageService,
+                fileQueryService,
+                storageQuotaService,
+                ingressStagingService,
+                backdropScanTaskService,
+                rateLimitService,
+                videoThumbnailExtractor,
+                new TestTempStagingPort(),
+                afterCommitFiringTransactionManager(),
+                webpEncoder
+        );
+        BackdropAsset processing = readyAsset();
+        processing.setStatus(BackdropAssetStatus.PROCESSING);
+        processing.setFileNodeId(null);
+        processing.setThumbFileId(null);
+        UUID ingressItemId = UUID.randomUUID();
+        UUID publishedNodeId = UUID.randomUUID();
+        UUID thumbFileId = UUID.randomUUID();
+        Path tempFile = Files.createTempFile("staged-webp-fallback-", ".png");
+        Files.write(tempFile, pngBytes());
+        when(ingressStagingService.copyToTempFile(ingressItemId)).thenReturn(tempFile);
+        when(backdropAssetRepository.findById(processing.getId()))
+                .thenReturn(Optional.of(processing));
+        when(derivedAssetStorageService.store(
+                eq(OWNER_ID), eq("BACKDROP"), eq(processing.getId()), eq("ORIGINAL"),
+                eq("original.png"), eq("image/png"), any(Path.class)))
+                .thenReturn(publishedNodeId);
+        when(derivedAssetStorageService.store(
+                eq(OWNER_ID), eq("BACKDROP"), eq(processing.getId()), eq("THUMBNAIL"),
+                eq("thumbnail.jpg"), eq("image/jpeg"), any(Path.class)))
+                .thenReturn(thumbFileId);
+
+        webpService.completeStagedAsset(OWNER_ID, processing.getId(), ingressItemId, "original.png");
+
+        assertThat(processing.getStatus()).isEqualTo(BackdropAssetStatus.READY);
+        assertThat(processing.getThumbFileId()).isEqualTo(thumbFileId);
+        verify(derivedAssetStorageService).store(
+                eq(OWNER_ID), eq("BACKDROP"), eq(processing.getId()), eq("THUMBNAIL"),
+                eq("thumbnail.jpg"), eq("image/jpeg"), any(Path.class));
     }
 
     @Test

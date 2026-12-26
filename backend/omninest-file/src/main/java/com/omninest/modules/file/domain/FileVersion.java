@@ -37,8 +37,8 @@ public class FileVersion {
     @Column(name = "version_no", nullable = false)
     private int versionNo;
 
-    @Column(name = "minio_version_id", length = 255)
-    private String minioVersionId;
+    @Column(name = "object_version_id", length = 255)
+    private String objectVersionId;
 
     @Column(name = "change_type", nullable = false, length = 32)
     private String changeType;

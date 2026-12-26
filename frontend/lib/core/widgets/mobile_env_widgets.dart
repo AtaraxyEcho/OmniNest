@@ -86,6 +86,7 @@ class MobileGlassIconButton extends StatelessWidget {
     this.icon,
     this.vector,
     this.iconSize = 20,
+    this.size,
     this.backgroundColor,
     this.compact = false,
     required this.onPressed,
@@ -96,6 +97,9 @@ class MobileGlassIconButton extends StatelessWidget {
   final IconData? icon;
   final OmniIconsData? vector;
   final double iconSize;
+
+  /// 可选显式外径（如平板弹窗 40dp 关闭按钮）；缺省时按 compact/标准 44/48dp。
+  final double? size;
 
   /// 浅色玻璃底可覆写；默认沿用 env.iconButtonGlass 以保持既有极性基线。
   final Color? backgroundColor;
@@ -129,7 +133,7 @@ class MobileGlassIconButton extends StatelessWidget {
         solidSurface
             ? env.line12
             : (crystal ? MobileSurfaceTokens.crystalGlassBorder : env.line10);
-    final dimension = compact ? 44.0 : 48.0;
+    final dimension = size ?? (compact ? 44.0 : 48.0);
     final button = SizedBox.square(
       dimension: dimension,
       child: Tooltip(
@@ -396,41 +400,46 @@ class MobileModuleHeader extends StatelessWidget {
     final disableBlur = tokens.isSolid || LowPerfScope.disablesBlur(context);
     final backLabel =
         backTooltip ?? MaterialLocalizations.of(context).backButtonTooltip;
-    Widget backButton = SizedBox.square(
-      dimension: 40,
-      child: Tooltip(
-        message: backLabel,
-        child: IconButton(
-          onPressed: onBack,
-          padding: EdgeInsets.zero,
-          icon: OmniIcon(
-            icon: OmniIcons.chevronLeft,
-            size: 20,
-            color: tokens.panelInk,
-          ),
-          style: IconButton.styleFrom(
-            backgroundColor: tokens.panelColor,
-            foregroundColor: tokens.panelInk,
-            side: BorderSide(color: tokens.line2),
-            minimumSize: const Size.square(40),
-            shape: const CircleBorder(),
-          ),
+    // 浅色玻璃下 panelColor 为 null（填充在 panelGradient），统一用 DecoratedBox 渲染圆钮。
+    final backCircle = Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: tokens.panelColor,
+        gradient: tokens.panelGradient,
+        shape: BoxShape.circle,
+        border: Border.all(color: tokens.line2),
+      ),
+      alignment: Alignment.center,
+      child: OmniIcon(
+        icon: OmniIcons.chevronLeft,
+        size: 20,
+        color: tokens.panelInk,
+      ),
+    );
+    final Widget backButton = Tooltip(
+      message: backLabel,
+      child: MobilePressable(
+        semanticLabel: backLabel,
+        pressedScale: 0.92,
+        onTap: onBack,
+        child: ClipOval(
+          child:
+              disableBlur
+                  ? backCircle
+                  : MobileEnvBlur(
+                    sigma: tokens.blurSigma,
+                    saturation: tokens.blurSaturation,
+                    child: backCircle,
+                  ),
         ),
       ),
     );
-    if (!disableBlur) {
-      backButton = ClipOval(
-        child: MobileEnvBlur(
-          sigma: tokens.blurSigma,
-          saturation: tokens.blurSaturation,
-          child: backButton,
-        ),
-      );
-    }
 
-    return MobileScrolledBarChrome(
-      scrolled: scrolled,
-      scrollProgress: scrollProgress,
+    // 对齐原型 tablet-v2.css:3647-3669 Section 14D：平板子页页头落于纯净 --tb-page，
+    // 仅保留 1120px 居中 1px 底部分隔线，不再叠加全宽双层 MobileScrolledBarChrome 边线。
+    return ColoredBox(
+      color: tokens.pageBg,
       child: SizedBox(
         height: barHeight,
         child: Align(
@@ -810,22 +819,32 @@ Future<T?> showMobileModalSheet<T>({
   assert(debugCheckHasMediaQuery(context));
   assert(debugCheckHasMaterialLocalizations(context));
 
-  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  final rootCheckMedia = MediaQuery.of(
+    Navigator.of(context, rootNavigator: true).context,
+  );
+  // 对齐原型 useLayout.ts:8 & tablet-v2.css:2326-2339：平板弹窗在根导航器全屏展开（覆盖侧轨）且遮罩 blur(20) + r=20。
+  final isTablet = ResponsiveBreakpoints.isTabletViewport(rootCheckMedia.size);
+  final navigator = Navigator.of(
+    context,
+    rootNavigator: useRootNavigator || isTablet,
+  );
   final localizations = MaterialLocalizations.of(context);
-  final disableBlur = LowPerfScope.disablesBlur(context);
-  final effectiveBlur = disableBlur ? 0.0 : (blurSigma ?? 8.0);
+  // 模态弹窗遮罩仅在低性能模式下关闭模糊；实底模式展开窗口时依然保留背景模糊遮罩以突出前景弹窗。
+  final disableScrimBlur = LowPerfScope.isLowPerf(context);
+  final media = MediaQuery.of(navigator.context);
+  final effectiveBlur =
+      disableScrimBlur ? 0.0 : (blurSigma ?? (isTablet ? 20.0 : 8.0));
   final env = context.env;
   final effectiveBarrierColor =
       barrierColor ??
-      (disableBlur ? env.modalScrim.withValues(alpha: 0.62) : env.modalScrim);
-  final media = MediaQuery.of(navigator.context);
+      (disableScrimBlur
+          ? env.modalScrim.withValues(alpha: 0.62)
+          : env.modalScrim);
   final defaultMaxWidth = switch (sheetSize) {
     MobileSheetSize.compact => 400.0,
     MobileSheetSize.standard => 560.0,
     MobileSheetSize.wide => 760.0,
   };
-  // 对齐原型 useLayout.ts:8 & tablet.css:117：以短边 >= 700 判定平板，避免手机横屏误切居中弹窗。
-  final isTablet = ResponsiveBreakpoints.isTabletViewport(media.size);
   if (isTablet) {
     final dialogMaxWidth =
         constraints?.maxWidth.isFinite == true
@@ -841,7 +860,10 @@ Future<T?> showMobileModalSheet<T>({
         settings: routeSettings,
         barrierDismissible: isDismissible,
         barrierLabel: localizations.scrimLabel,
-        barrierColor: effectiveBarrierColor,
+        // 遮罩着色与全屏 BackdropFilter 统一放在 transitionBuilder 的 Positioned.fill + ColoredBox 内：
+        // 仅用 BackdropFilter 包裹居中弹窗会导致 Skia/Impeller 将模糊裁切到弹窗卡片自身绘制边界，
+        // 卡片之外的整屏背景完全不模糊；barrier 透明但保留 barrierDismissible 点击关闭。
+        barrierColor: Colors.transparent,
         transitionDuration: duration,
         pageBuilder: (dialogContext, _, _) {
           // 响应式读取 MediaQuery，确保软键盘弹起与横竖屏旋转时实时重算抬升与限高，
@@ -871,7 +893,7 @@ Future<T?> showMobileModalSheet<T>({
                         color: backgroundColor ?? Colors.transparent,
                         elevation: elevation ?? 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(32),
+                          borderRadius: BorderRadius.circular(20),
                         ),
                         // 透明背景由内部自定义弹窗容器自行负责圆角裁剪与外投影，避免外层硬裁投影。
                         clipBehavior:
@@ -909,22 +931,40 @@ Future<T?> showMobileModalSheet<T>({
               ),
             ),
           );
-          if (effectiveBlur <= 0) {
-            return animatedChild;
-          }
-          return AnimatedBuilder(
-            animation: curved,
-            child: animatedChild,
-            builder: (context, modalChild) {
-              final sigma = effectiveBlur * curved.value;
-              if (sigma <= 0.05) {
-                return modalChild!;
-              }
-              return BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-                child: modalChild,
-              );
-            },
+          final Widget scrimLayer =
+              effectiveBlur > 0
+                  ? RepaintBoundary(
+                    child: ClipRect(
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(
+                          sigmaX: effectiveBlur,
+                          sigmaY: effectiveBlur,
+                          tileMode: TileMode.clamp,
+                        ),
+                        child: ColoredBox(color: effectiveBarrierColor),
+                      ),
+                    ),
+                  )
+                  : ColoredBox(color: effectiveBarrierColor);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap:
+                      isDismissible
+                          ? () => Navigator.of(dialogContext).maybePop()
+                          : null,
+                  child: FadeTransition(
+                    opacity: curved,
+                    alwaysIncludeSemantics: true,
+                    child: scrimLayer,
+                  ),
+                ),
+              ),
+              animatedChild,
+            ],
           );
         },
       ),

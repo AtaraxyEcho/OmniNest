@@ -4,12 +4,12 @@ The backend provides the shared API, authentication, file capabilities, media se
 
 ## Technology baseline
 
-- Java 21, Maven, and Spring Boot 4.0.x.
+- Java 25, Maven 3.9+, and Spring Boot 4.1.4.
 - Spring Web MVC, Spring Security, Spring Data JPA/Hibernate, and Flyway.
 - PostgreSQL for business metadata, permissions, configuration, tasks, and derived state.
 - RabbitMQ for background work that needs persistence, progress, retries, recovery, or scheduling.
 - Redis for caching, short-lived state, concurrency control, and rate limiting.
-- MinIO and controlled Storage Providers for original content and derived assets.
+- SeaweedFS (standard S3 API via AWS SDK v2) and controlled Storage Providers for original content and derived assets.
 - PostgreSQL `pg_trgm` for file-name search and Tika for content-type detection.
 
 ## Runtime roles
@@ -36,7 +36,7 @@ Select the runtime with `OMNINEST_ROLE` or a Spring profile. API, Worker, and Sc
 
 ## Storage boundaries
 
-Business modules keep business IDs and content capabilities. They do not directly use the MinIO client, Rclone, host absolute paths, or low-level `Path` values. The File module owns content access, permission prechecks, Range reads, staging, and Provider capability decisions.
+Business modules keep business IDs and content capabilities. They do not directly use the S3 client, Rclone, host absolute paths, or low-level `Path` values. The File module owns content access, permission prechecks, Range reads, staging, and Provider capability decisions.
 
 Video may use administrator-registered read-only `LOCAL_FILESYSTEM` sources. Such sources do not provide rename, move, delete, copy, share, or version semantics. Explicitly importing content into managed storage is required before those capabilities apply. Large content and derived files must use streaming or background-task paths.
 
@@ -46,7 +46,7 @@ The main configuration is `omninest-app/src/main/resources/application.yml`, whi
 
 - `OMNINEST_PROFILE`, defaulting to `dev`, for the Spring configuration.
 - `OMNINEST_ROLE`, defaulting to `api`, for the runtime role.
-- PostgreSQL, RabbitMQ, Redis, MinIO, Rclone, and image-analysis Sidecar connections.
+- PostgreSQL, RabbitMQ, Redis, SeaweedFS (S3), Rclone, and image-analysis Sidecar connections.
 - JWT, public URLs, CORS, upload limits, and media limits.
 
 Defaults support local development and configuration validation. Production deployments must explicitly review public URLs, credentials, private storage, and security policies. Never commit real passwords, tokens, keys, or production configuration.
@@ -74,7 +74,7 @@ For an empty database, Flyway applies `V001__init_schema.sql` and `V002__builtin
 - REST APIs use the `/api/v1` prefix and stable business error codes.
 - Identity comes from the local JWT `sub` mapped to a database user. Authorization uses database-backed roles, permissions, and mappings.
 - Work that continues across requests is persisted before it is published to RabbitMQ after transaction commit. Task state, retries, and dead-letter records remain queryable.
-- MinIO buckets are private by default. Downloads and media streams use controlled access or short-lived signed URLs.
+- Managed object storage buckets are private by default. Downloads and media streams use controlled access or short-lived signed URLs.
 - External URL fetching, subtitles, and metadata requests must validate protocols, DNS results, IP ranges, and redirects.
 
 ## Verification

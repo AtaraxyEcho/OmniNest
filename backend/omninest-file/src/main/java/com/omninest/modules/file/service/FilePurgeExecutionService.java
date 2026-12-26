@@ -135,8 +135,8 @@ public class FilePurgeExecutionService {
     private void deleteEntry(FilePurgeEntry entry) {
         ObjectStorageKey key = new ObjectStorageKey(entry.getBucketName(), entry.getObjectKey());
         try {
-            if (entry.getMinioVersionId() != null && !entry.getMinioVersionId().isBlank()) {
-                objectStorageClient.removeObjectVersion(key, entry.getMinioVersionId());
+            if (entry.getObjectVersionId() != null && !entry.getObjectVersionId().isBlank()) {
+                objectStorageClient.removeObjectVersion(key, entry.getObjectVersionId());
                 stateService.markEntryCompleted(entry.getId(), "DELETED");
                 return;
             }

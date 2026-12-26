@@ -639,10 +639,12 @@ class _PlayerPanelFrame extends StatelessWidget {
                 ? mobileSheetBorderRadius(context)
                 : BorderRadius.circular(12),
         side:
-            bottomSheet
+            bottomSheet && !isTablet
                 ? BorderSide.none
                 : BorderSide(
-                  color: colors.playerControlForeground.withValues(alpha: 0.12),
+                  color: colors.playerControlForeground.withValues(
+                    alpha: bottomSheet ? 0.14 : 0.12,
+                  ),
                 ),
       ),
       clipBehavior: Clip.antiAlias,

@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart'
+    show PointerScrollEvent, PointerSignalEvent;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -28,11 +31,15 @@ import 'package:omninest/app/desktop/widgets/desktop_np_style_panel.dart';
 import 'package:omninest/app/desktop/widgets/desktop_track_hue.dart';
 import 'package:omninest/app/desktop/widgets/desktop_visualizer.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/utils/fullscreen_helper.dart' as fs;
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
+import 'package:omninest/app/theme/desktop/desktop_theme.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
@@ -77,6 +84,11 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
   double? _dragValue;
   bool _styleOpen = false;
   bool _showTranslation = true;
+  bool _webFullscreen = false;
+  bool _lastFullscreen = false;
+  bool _topBarHovered = false;
+  bool _fullscreenChromeVisible = true;
+  Timer? _fullscreenIdleTimer;
   double _lastAudibleVolume = 100;
   bool Function(KeyEvent)? _keyHandler;
 
@@ -86,6 +98,73 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
     HardwareKeyboard.instance.addHandler(_handleHardwareKey);
     unawaited(ref.read(desktopNpStyleProvider.notifier).load());
     unawaited(_loadBilingualPref());
+    if (kIsWeb) {
+      _webFullscreen = fs.isFullscreen;
+      fs.addFullscreenChangeListener(_handleWebFullscreenChange);
+    }
+  }
+
+  void _handleWebFullscreenChange(bool active) {
+    if (mounted) {
+      setState(() => _webFullscreen = active);
+    } else {
+      _webFullscreen = active;
+    }
+  }
+
+  void _toggleFullscreen() {
+    if (kIsWeb) {
+      fs.toggleFullscreen();
+      return;
+    }
+    unawaited(
+      ref.read(windowChromeControllerProvider.notifier).toggleFullscreen(),
+    );
+  }
+
+  void _syncFullscreenIdle(bool isFullscreen) {
+    if (isFullscreen == _lastFullscreen) return;
+    _lastFullscreen = isFullscreen;
+    _fullscreenIdleTimer?.cancel();
+    _fullscreenIdleTimer = null;
+    if (isFullscreen) {
+      _fullscreenChromeVisible = true;
+      _armFullscreenIdleTimer();
+    } else {
+      _fullscreenChromeVisible = true;
+    }
+  }
+
+  void _armFullscreenIdleTimer() {
+    _fullscreenIdleTimer?.cancel();
+    if (!_lastFullscreen || _topBarHovered || _styleOpen) return;
+    _fullscreenIdleTimer = Timer(DesktopMotion.slideshowIdle, () {
+      if (!mounted || !_lastFullscreen || _topBarHovered || _styleOpen) return;
+      if (_fullscreenChromeVisible) {
+        setState(() => _fullscreenChromeVisible = false);
+      }
+    });
+  }
+
+  void _revealFullscreenChrome() {
+    if (!_lastFullscreen) return;
+    if (!_fullscreenChromeVisible) {
+      setState(() => _fullscreenChromeVisible = true);
+    }
+    _armFullscreenIdleTimer();
+  }
+
+  void _setTopBarHovered(bool hovered) {
+    if (_topBarHovered == hovered) return;
+    setState(() => _topBarHovered = hovered);
+    if (hovered) {
+      _fullscreenIdleTimer?.cancel();
+      if (!_fullscreenChromeVisible) {
+        setState(() => _fullscreenChromeVisible = true);
+      }
+    } else {
+      _armFullscreenIdleTimer();
+    }
   }
 
   bool _handleHardwareKey(KeyEvent event) {
@@ -167,6 +246,10 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
 
   @override
   void dispose() {
+    _fullscreenIdleTimer?.cancel();
+    if (kIsWeb) {
+      fs.removeFullscreenChangeListener(_handleWebFullscreenChange);
+    }
     HardwareKeyboard.instance.removeHandler(_handleHardwareKey);
     _spin.dispose();
     super.dispose();
@@ -179,6 +262,12 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
     final accent = ref.watch(
       desktopAppearanceProvider.select((appearance) => appearance.accent),
     );
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final nativeFullscreen = ref.watch(
+      windowChromeControllerProvider.select((state) => state.isFullscreen),
+    );
+    final isFullscreen = kIsWeb ? _webFullscreen : nativeFullscreen;
+    _syncFullscreenIdle(isFullscreen);
     final canManageOwnActivity = ref.watch(
       userCapabilitiesProvider.select((caps) => caps.canManageOwnActivity),
     );
@@ -228,7 +317,6 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
 
     final cover = track?.coverUrl;
     final duration = Duration(seconds: track?.durationSeconds ?? 0);
-    final audioSpecBadge = _audioSpecBadge(track);
     final queueIndex =
         queue.isEmpty
             ? 0
@@ -283,7 +371,15 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
       if (!isDown && !isRepeat) return false;
       final key = event.logicalKey;
       if (isDown && key == LogicalKeyboardKey.escape) {
-        _styleOpen ? setState(() => _styleOpen = false) : _close();
+        if (_styleOpen) {
+          setState(() => _styleOpen = false);
+          _armFullscreenIdleTimer();
+        } else if (isFullscreen) {
+          // 逐层退出：全屏态先退出全屏回到播放详情页，再次按 Esc 才收起详情页回曲库。
+          _toggleFullscreen();
+        } else {
+          _close();
+        }
         return true;
       }
       if (isDown && key == LogicalKeyboardKey.space && track != null) {
@@ -313,9 +409,19 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
       return false;
     };
 
+    final topBarVisible =
+        !isFullscreen ||
+        _fullscreenChromeVisible ||
+        _topBarHovered ||
+        _styleOpen;
+
     return Theme(
       data: outerTheme.copyWith(
         brightness: Brightness.dark,
+        tooltipTheme: DesktopTheme.tooltipTheme(
+          darkSkin,
+          solidSurface: solidSurface,
+        ),
         extensions: mergedExtensions,
       ),
       child: DesktopSurfaceContext(
@@ -323,290 +429,295 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
         onCardSurface: true,
         child: Focus(
           autofocus: true,
-          child: ColoredBox(
-            color: const Color(0xFF07090B),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _NpBackdrop(
-                  style: npStyle,
-                  cover: cover,
-                  playing: playing && track != null,
-                  hueColor: hueColor,
-                  seed: track?.id ?? '',
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _NowPlayingTopBar(
-                      eyebrow: l10n.musicNowPlayingEyebrow,
-                      albumTitle:
-                          track?.albumTitle ?? l10n.desktopDockNowPlaying,
-                      audioSpecBadge: audioSpecBadge,
-                      accent: darkSkin.accent,
-                      styleOpen: _styleOpen,
-                      showStyleToggle: track != null,
-                      closeTooltip: l10n.photosClose,
-                      appearanceTooltip: l10n.desktopNpAppearance,
-                      onClose: _close,
-                      onToggleStyle:
-                          () => setState(() => _styleOpen = !_styleOpen),
-                    ),
-                    if (track == null)
-                      Expanded(
-                        child: _NowPlayingEmptyState(
-                          title: l10n.desktopNothingPlaying,
-                          browseLabel: l10n.desktopMusicBrowseMusic,
-                          onBrowse: _browseMusic,
-                        ),
-                      )
-                    else
-                      Expanded(
-                        child: Padding(
-                          // 对齐原型 desktop.css:376：宽屏左右边距 clamp(30, 5vw, 90)。
-                          padding: EdgeInsets.fromLTRB(
-                            (MediaQuery.sizeOf(context).width * 0.05).clamp(
-                              30.0,
-                              90.0,
-                            ),
-                            8,
-                            (MediaQuery.sizeOf(context).width * 0.05).clamp(
-                              30.0,
-                              90.0,
-                            ),
-                            22,
+          child: MouseRegion(
+            onHover: isFullscreen ? (_) => _revealFullscreenChrome() : null,
+            child: ColoredBox(
+              color: const Color(0xFF07090B),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _NpBackdrop(
+                    style: npStyle,
+                    cover: cover,
+                    playing: playing && track != null,
+                    hueColor: hueColor,
+                    seed: track?.id ?? '',
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _NowPlayingTopBar(
+                        eyebrow: l10n.musicNowPlayingEyebrow,
+                        accent: darkSkin.accent,
+                        styleOpen: _styleOpen,
+                        showStyleToggle: track != null,
+                        isFullscreen: isFullscreen,
+                        visible: topBarVisible,
+                        closeTooltip: l10n.photosClose,
+                        appearanceTooltip: l10n.desktopNpAppearance,
+                        fullscreenTooltip:
+                            isFullscreen
+                                ? l10n.fullscreenExitShortcut
+                                : l10n.fullscreenEnterShortcut,
+                        onClose: _close,
+                        onToggleStyle: () {
+                          setState(() => _styleOpen = !_styleOpen);
+                          if (!_styleOpen) {
+                            _armFullscreenIdleTimer();
+                          }
+                        },
+                        onToggleFullscreen: _toggleFullscreen,
+                        onHoverChanged: _setTopBarHovered,
+                      ),
+                      if (track == null)
+                        Expanded(
+                          child: _NowPlayingEmptyState(
+                            title: l10n.desktopNothingPlaying,
+                            browseLabel: l10n.desktopMusicBrowseMusic,
+                            onBrowse: _browseMusic,
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    if (MediaQuery.sizeOf(context).width >
-                                        1000) ...[
-                                      Expanded(
-                                        flex: 105,
-                                        child: _Deck(
-                                          spin: _spin,
-                                          cover: cover,
-                                          playing: playing,
-                                          hueColor: hueColor,
-                                          index: queueIndex,
-                                          total: queue.length,
-                                        ),
-                                      ),
-                                      SizedBox(
-                                        width: (MediaQuery.sizeOf(
-                                                  context,
-                                                ).width *
-                                                0.04)
-                                            .clamp(24.0, 72.0),
-                                      ),
-                                    ],
-                                    Expanded(
-                                      flex: 100,
-                                      child: Consumer(
-                                        builder: (context, panelRef, _) {
-                                          final timeline = panelRef.watch(
-                                            musicPortalPlaybackTimelineProvider,
-                                          );
-                                          return _SidePanel(
-                                            track: track,
-                                            title: track.title,
-                                            artist: track.artistName,
-                                            album: track.albumTitle,
-                                            compactArtUrl:
-                                                MediaQuery.sizeOf(
-                                                          context,
-                                                        ).width <=
-                                                        1000
-                                                    ? (cover ?? '')
-                                                    : null,
-                                            duration: duration,
-                                            format: track.format,
-                                            bitrate: track.bitrate,
-                                            sampleRate: track.sampleRate,
-                                            fileSize: track.fileSize,
-                                            position: timeline.position,
-                                            positionStream:
-                                                timeline.positionStream,
+                        )
+                      else
+                        Expanded(
+                          child: Padding(
+                            // 对齐原型 desktop.css:376：宽屏左右边距 clamp(30, 5vw, 90)。
+                            padding: EdgeInsets.fromLTRB(
+                              (MediaQuery.sizeOf(context).width * 0.05).clamp(
+                                30.0,
+                                90.0,
+                              ),
+                              8,
+                              (MediaQuery.sizeOf(context).width * 0.05).clamp(
+                                30.0,
+                                90.0,
+                              ),
+                              22,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (MediaQuery.sizeOf(context).width >
+                                          1000) ...[
+                                        Expanded(
+                                          flex: 105,
+                                          child: _Deck(
+                                            spin: _spin,
+                                            cover: cover,
                                             playing: playing,
                                             hueColor: hueColor,
-                                            tab: _tab,
-                                            onTab:
-                                                (value) => setState(
-                                                  () => _tab = value,
-                                                ),
-                                            showTranslation: _showTranslation,
-                                            onToggleTranslation:
-                                                () => unawaited(
-                                                  _toggleTranslation(),
-                                                ),
-                                            onSeek:
-                                                (value) => unawaited(
-                                                  timeline.seek(value),
-                                                ),
-                                            queue: queue,
-                                            currentKey: item?.playableKey,
-                                            onPickQueue:
-                                                (index) => unawaited(
-                                                  actions.playQueueAt(index),
-                                                ),
-                                            onToggleFavorite: () {
-                                              _toggleFavorite(
-                                                item: item,
-                                                track: track,
-                                                canManageOwnActivity:
-                                                    canManageOwnActivity,
-                                              );
-                                            },
-                                            onBrowseMusic: _browseMusic,
-                                            onEdit:
-                                                () => unawaited(
-                                                  _editMetadata(track),
-                                                ),
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-                              Consumer(
-                                builder: (context, transportRef, _) {
-                                  final timeline = transportRef.watch(
-                                    musicPortalPlaybackTimelineProvider,
-                                  );
-                                  return _Transport(
-                                    trackId: track.id,
-                                    playing: playing,
-                                    hueColor: hueColor,
-                                    playMode: playMode,
-                                    queueLength: queue.length,
-                                    queueIndex: queueIndex,
-                                    queueActive: _tab == 1,
-                                    position: timeline.position,
-                                    positionStream: timeline.positionStream,
-                                    duration: duration,
-                                    dragging: _dragging,
-                                    dragValue: _dragValue,
-                                    volumeStream:
-                                        engine?.stream.volume ??
-                                        const Stream<double>.empty(),
-                                    initialVolume: initialVolume,
-                                    onSeek:
-                                        (value) =>
-                                            unawaited(timeline.seek(value)),
-                                    onDragStart:
-                                        () => setState(() => _dragging = true),
-                                    onDragUpdate:
-                                        (value) =>
-                                            setState(() => _dragValue = value),
-                                    onDragEnd: () {
-                                      setState(() {
-                                        _dragging = false;
-                                        _dragValue = null;
-                                      });
-                                    },
-                                    onCyclePlayMode:
-                                        () =>
-                                            ref
-                                                .read(
-                                                  musicCenterControllerProvider
-                                                      .notifier,
-                                                )
-                                                .cyclePlayMode(),
-                                    onPrevious:
-                                        () =>
-                                            unawaited(actions.previousTrack()),
-                                    onToggle:
-                                        () =>
-                                            unawaited(actions.togglePlayback()),
-                                    onNext:
-                                        () => unawaited(actions.nextTrack()),
-                                    onToggleQueue:
-                                        () => setState(
-                                          () => _tab = _tab == 1 ? 0 : 1,
+                                            index: queueIndex,
+                                            total: queue.length,
+                                          ),
                                         ),
-                                    onToggleMute: toggleMute,
-                                    onVolumeChanged: setEngineVolume,
-                                  );
-                                },
-                              ),
-                            ],
+                                        SizedBox(
+                                          width: (MediaQuery.sizeOf(
+                                                    context,
+                                                  ).width *
+                                                  0.04)
+                                              .clamp(24.0, 72.0),
+                                        ),
+                                      ],
+                                      Expanded(
+                                        flex: 100,
+                                        child: Consumer(
+                                          builder: (context, panelRef, _) {
+                                            final timeline = panelRef.watch(
+                                              musicPortalPlaybackTimelineProvider,
+                                            );
+                                            final viewportWidth =
+                                                MediaQuery.sizeOf(
+                                                  context,
+                                                ).width;
+                                            final hasTranslation = track
+                                                .lyricLines
+                                                .any(
+                                                  (line) => line.hasTranslation,
+                                                );
+                                            return _SidePanel(
+                                              track: track,
+                                              title: track.title,
+                                              artist: track.artistName,
+                                              album: track.albumTitle,
+                                              compactArtUrl:
+                                                  viewportWidth <= 1000
+                                                      ? (cover ?? '')
+                                                      : null,
+                                              compactArtSize:
+                                                  viewportWidth >= 760
+                                                      ? 84.0
+                                                      : 58.0,
+                                              duration: duration,
+                                              format: track.format,
+                                              bitrate: track.bitrate,
+                                              sampleRate: track.sampleRate,
+                                              fileSize: track.fileSize,
+                                              favorite: track.favorite,
+                                              hasTranslation: hasTranslation,
+                                              position: timeline.position,
+                                              positionStream:
+                                                  timeline.positionStream,
+                                              playbackSpeed:
+                                                  engine?.state.speed ?? 1.0,
+                                              playing: playing,
+                                              hueColor: hueColor,
+                                              tab: _tab,
+                                              onTab:
+                                                  (value) => setState(
+                                                    () => _tab = value,
+                                                  ),
+                                              showTranslation: _showTranslation,
+                                              onToggleFavorite: () {
+                                                _toggleFavorite(
+                                                  item: item,
+                                                  track: track,
+                                                  canManageOwnActivity:
+                                                      canManageOwnActivity,
+                                                );
+                                              },
+                                              onToggleTranslation:
+                                                  () => unawaited(
+                                                    _toggleTranslation(),
+                                                  ),
+                                              onSeek:
+                                                  (value) => unawaited(
+                                                    timeline.seek(value),
+                                                  ),
+                                              queue: queue,
+                                              currentKey: item?.playableKey,
+                                              onPickQueue:
+                                                  (index) => unawaited(
+                                                    actions.playQueueAt(index),
+                                                  ),
+                                              onBrowseMusic: _browseMusic,
+                                              onEdit:
+                                                  () => unawaited(
+                                                    _editMetadata(track),
+                                                  ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                Consumer(
+                                  builder: (context, transportRef, _) {
+                                    final timeline = transportRef.watch(
+                                      musicPortalPlaybackTimelineProvider,
+                                    );
+                                    return _Transport(
+                                      trackId: track.id,
+                                      playing: playing,
+                                      hueColor: hueColor,
+                                      playMode: playMode,
+                                      position: timeline.position,
+                                      positionStream: timeline.positionStream,
+                                      duration: duration,
+                                      dragging: _dragging,
+                                      dragValue: _dragValue,
+                                      volumeStream:
+                                          engine?.stream.volume ??
+                                          const Stream<double>.empty(),
+                                      initialVolume: initialVolume,
+                                      onSeek:
+                                          (value) =>
+                                              unawaited(timeline.seek(value)),
+                                      onDragStart:
+                                          () =>
+                                              setState(() => _dragging = true),
+                                      onDragUpdate:
+                                          (value) => setState(
+                                            () => _dragValue = value,
+                                          ),
+                                      onDragEnd: () {
+                                        setState(() {
+                                          _dragging = false;
+                                          _dragValue = null;
+                                        });
+                                      },
+                                      onCyclePlayMode:
+                                          () =>
+                                              ref
+                                                  .read(
+                                                    musicCenterControllerProvider
+                                                        .notifier,
+                                                  )
+                                                  .cyclePlayMode(),
+                                      onPrevious:
+                                          () => unawaited(
+                                            actions.previousTrack(),
+                                          ),
+                                      onToggle:
+                                          () => unawaited(
+                                            actions.togglePlayback(),
+                                          ),
+                                      onNext:
+                                          () => unawaited(actions.nextTrack()),
+                                      onToggleMute: toggleMute,
+                                      onVolumeChanged: setEngineVolume,
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
                         ),
+                    ],
+                  ),
+                  if (_styleOpen && track != null) ...[
+                    // 点击抽屉外透明区域即收起。
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTap: () => setState(() => _styleOpen = false),
+                        child: const SizedBox.expand(),
                       ),
+                    ),
+                    // 全高右侧抽屉（top/right/bottom: 0，400ms 右侧滑入）。
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(begin: 0, end: 1),
+                        duration: MotionToken.reduced(
+                          context,
+                          const Duration(milliseconds: 400),
+                        ),
+                        curve: DesktopMotion.ease,
+                        builder: (context, t, child) {
+                          return Opacity(
+                            opacity: t.clamp(0.0, 1.0),
+                            alwaysIncludeSemantics: true,
+                            child: Transform.translate(
+                              offset: Offset(24 * (1 - t), 0),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: DesktopNpStylePanel(
+                          hueColor: hueColor,
+                          onClose: () {
+                            setState(() => _styleOpen = false);
+                            _armFullscreenIdleTimer();
+                          },
+                        ),
+                      ),
+                    ),
                   ],
-                ),
-                if (_styleOpen && track != null) ...[
-                  // 点击抽屉外透明区域即收起。
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onTap: () => setState(() => _styleOpen = false),
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                  // 全高右侧抽屉（top/right/bottom: 0，400ms 右侧滑入）。
-                  Positioned(
-                    top: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween<double>(begin: 0, end: 1),
-                      duration: MotionToken.reduced(
-                        context,
-                        const Duration(milliseconds: 400),
-                      ),
-                      curve: DesktopMotion.ease,
-                      builder: (context, t, child) {
-                        return Opacity(
-                          opacity: t.clamp(0.0, 1.0),
-                          alwaysIncludeSemantics: true,
-                          child: Transform.translate(
-                            offset: Offset(24 * (1 - t), 0),
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: DesktopNpStylePanel(
-                        hueColor: hueColor,
-                        onClose: () => setState(() => _styleOpen = false),
-                      ),
-                    ),
-                  ),
                 ],
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
-  }
-
-  String? _audioSpecBadge(MusicTrack? track) {
-    if (track == null) return null;
-    final parts = <String>[];
-    final fmt = track.format.trim().toUpperCase();
-    if (fmt.isNotEmpty && fmt != 'AUDIO') {
-      parts.add(fmt);
-    }
-    final sr = track.sampleRate;
-    if (sr != null && sr > 0) {
-      final khz = sr / 1000.0;
-      parts.add(
-        '${khz.toStringAsFixed(khz.truncateToDouble() == khz ? 0 : 1)} kHz',
-      );
-    }
-    final br = track.bitrate;
-    if (br != null && br > 0) {
-      parts.add('$br kbps');
-    }
-    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   void _close() {
@@ -650,144 +761,207 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
   }
 }
 
-/// 顶栏全宽贴顶 64px 布局：底层铺满 `DesktopWindowDragRegion`（含顶部与两侧边缘），
-/// 居中专辑标题与非交互规格徽章透传手势，左右交互按钮与右上角三键位于同级上方。
+/// 顶栏全宽贴顶 56px 布局：
+/// - 非全屏：左收起 `⌄` · 中「正在播放」· 右 `[外观] [全屏] | 窗口三键`；
+/// - 全屏沉浸：隐藏左收起 `⌄` 与窗口三键，顶栏静置自动淡出，移鼠后仅保留
+///   `[外观] [退出全屏]`，保持单一逐层退出心智。
 class _NowPlayingTopBar extends StatelessWidget {
   const _NowPlayingTopBar({
     required this.eyebrow,
-    required this.albumTitle,
-    required this.audioSpecBadge,
     required this.accent,
     required this.styleOpen,
     required this.showStyleToggle,
+    required this.isFullscreen,
+    required this.visible,
     required this.closeTooltip,
     required this.appearanceTooltip,
+    required this.fullscreenTooltip,
     required this.onClose,
     required this.onToggleStyle,
+    required this.onToggleFullscreen,
+    required this.onHoverChanged,
   });
 
   final String eyebrow;
-  final String albumTitle;
-  final String? audioSpecBadge;
   final Color accent;
   final bool styleOpen;
   final bool showStyleToggle;
+  final bool isFullscreen;
+  final bool visible;
   final String closeTooltip;
   final String appearanceTooltip;
+  final String fullscreenTooltip;
   final VoidCallback onClose;
   final VoidCallback onToggleStyle;
+  final VoidCallback onToggleFullscreen;
+  final ValueChanged<bool> onHoverChanged;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 64,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const DesktopWindowDragRegion(child: SizedBox.expand()),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const SizedBox(width: 24),
-              DesktopIconButton(
-                key: const ValueKey('desktop-np-close'),
-                icon: DesktopIcons.chevDown,
-                size: 40,
-                iconSize: 20,
-                color: Colors.white.withValues(alpha: 0.88),
-                tooltip: closeTooltip,
-                onPressed: onClose,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: IgnorePointer(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+    return MouseRegion(
+      onEnter: (_) => onHoverChanged(true),
+      onExit: (_) => onHoverChanged(false),
+      child: SizedBox(
+        height: 56,
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: AnimatedSlide(
+            offset: visible ? Offset.zero : const Offset(0, -0.65),
+            duration: DesktopMotion.of(context, DesktopMotion.fast),
+            curve: DesktopMotion.ease,
+            child: AnimatedOpacity(
+              opacity: visible ? 1.0 : 0.0,
+              duration: DesktopMotion.of(context, DesktopMotion.fast),
+              curve: DesktopMotion.ease,
+              // 全屏淡出时保留语义子树，避免 Windows 辅助功能桥反复重建 AXTree。
+              alwaysIncludeSemantics: true,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  const DesktopWindowDragRegion(child: SizedBox.expand()),
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Text(
-                        eyebrow,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DesktopType.eyebrow(
-                          Colors.white.withValues(alpha: 0.6),
+                      const SizedBox(width: 24),
+                      if (!isFullscreen)
+                        DesktopIconButton(
+                          key: const ValueKey('desktop-np-close'),
+                          icon: DesktopIcons.chevDown,
+                          size: 38,
+                          iconSize: 20,
+                          color: Colors.white.withValues(alpha: 0.88),
+                          tooltip: closeTooltip,
+                          onPressed: onClose,
+                        )
+                      else
+                        const SizedBox(width: 38),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: IgnorePointer(
+                          child: Center(
+                            child: Text(
+                              eyebrow,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.eyebrow(
+                                Colors.white.withValues(alpha: 0.62),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                      Text(
-                        albumTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DesktopType.npTopTitle(
-                          Colors.white.withValues(alpha: 0.92),
+                      const SizedBox(width: 12),
+                      if (showStyleToggle) ...[
+                        DesktopIconButton(
+                          key: const ValueKey('desktop-np-appearance'),
+                          icon: DesktopIcons.palette,
+                          size: 34,
+                          iconSize: 18,
+                          active: styleOpen,
+                          color:
+                              styleOpen
+                                  ? accent
+                                  : Colors.white.withValues(alpha: 0.88),
+                          tooltip: appearanceTooltip,
+                          onPressed: onToggleStyle,
                         ),
+                        const SizedBox(width: 6),
+                      ],
+                      if (isFullscreen)
+                        _FullscreenExitChip(
+                          key: const ValueKey('desktop-np-fullscreen'),
+                          accent: accent,
+                          tooltip: fullscreenTooltip,
+                          onTap: onToggleFullscreen,
+                        )
+                      else
+                        DesktopIconButton(
+                          key: const ValueKey('desktop-np-fullscreen'),
+                          icon: DesktopIcons.fullscreen,
+                          size: 34,
+                          iconSize: 19,
+                          color: Colors.white.withValues(alpha: 0.88),
+                          tooltip: fullscreenTooltip,
+                          onPressed: onToggleFullscreen,
+                        ),
+                      if (!isFullscreen) ...[
+                        const SizedBox(width: 10),
+                        Container(
+                          width: 1,
+                          height: 16,
+                          color: Colors.white.withValues(alpha: 0.14),
+                        ),
+                        const SizedBox(width: 10),
+                        const DesktopImmersiveWindowControls(),
+                      ] else
+                        const SizedBox(width: 20),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 全屏沉浸态右上角退出全屏胶囊：强调色描边确保大屏沉浸中一眼可寻。
+class _FullscreenExitChip extends StatelessWidget {
+  const _FullscreenExitChip({
+    required this.accent,
+    required this.tooltip,
+    required this.onTap,
+    super.key,
+  });
+
+  final Color accent;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: DesktopHover(
+          cursor: SystemMouseCursors.click,
+          builder:
+              (context, hovered) => GestureDetector(
+                onTap: onTap,
+                behavior: HitTestBehavior.opaque,
+                child: AnimatedContainer(
+                  duration: DesktopMotion.of(context, DesktopMotion.fast),
+                  curve: DesktopMotion.ease,
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 11),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(
+                      alpha: hovered ? 0.20 : 0.12,
+                    ),
+                    borderRadius: BorderRadius.circular(
+                      DesktopMetrics.radiusSmall,
+                    ),
+                    border: Border.all(
+                      color: accent.withValues(alpha: hovered ? 0.80 : 0.58),
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        DesktopIcons.fullscreenExit,
+                        size: 18,
+                        color: Colors.white,
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              if (showStyleToggle)
-                DesktopIconButton(
-                  key: const ValueKey('desktop-np-appearance'),
-                  icon: DesktopIcons.palette,
-                  size: 34,
-                  iconSize: 18,
-                  active: styleOpen,
-                  color:
-                      styleOpen ? accent : Colors.white.withValues(alpha: 0.88),
-                  tooltip: appearanceTooltip,
-                  onPressed: onToggleStyle,
-                ),
-              if (audioSpecBadge != null) ...[
-                const SizedBox(width: 10),
-                IgnorePointer(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.14),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: accent,
-                            boxShadow: [
-                              BoxShadow(
-                                color: accent.withValues(alpha: 0.7),
-                                blurRadius: 8,
-                                spreadRadius: 0.5,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 7),
-                        Text(
-                          audioSpecBadge!,
-                          style: DesktopType.nano(
-                            Colors.white.withValues(alpha: 0.82),
-                          ).copyWith(letterSpacing: 0.6),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(width: 12),
-              const DesktopImmersiveWindowControls(),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -20,6 +20,7 @@ import 'package:omninest/core/utils/image_decode_width.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/features/backdrop/application/app_backdrop_controller.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
 import 'package:omninest/features/files/application/media_import_queue_controller.dart';
@@ -260,7 +261,7 @@ class _OmniAccountSheet extends ConsumerWidget {
         isTablet ? 560.0 : (size.width >= 600 ? 520.0 : double.infinity);
     final radius =
         isTablet
-            ? BorderRadius.circular(32)
+            ? BorderRadius.circular(20)
             : const BorderRadius.vertical(top: Radius.circular(28));
     return Align(
       alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
@@ -270,56 +271,61 @@ class _OmniAccountSheet extends ConsumerWidget {
           maxHeight: maxHeight,
           maxWidth: sheetMaxWidth,
         ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: MobileEnvBlur(
-            sigma: 30,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color:
-                    LowPerfScope.isSolidSurface(context)
-                        ? context.env.sheetSolid
-                        : (context.env.brightness == Brightness.light
-                            ? MobileSurfaceTokens.g3SheetLight
-                            : MobileSurfaceTokens.g3SheetDark),
-                borderRadius: radius,
-                border:
-                    isTablet
-                        ? Border.all(color: context.env.line13)
-                        : Border(top: BorderSide(color: context.env.line13)),
-                boxShadow: [
-                  BoxShadow(
-                    color: context.env.sheetGlow,
-                    blurRadius: 50,
-                    offset: Offset(0, isTablet ? 20 : -20),
-                  ),
-                ],
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            boxShadow: [
+              BoxShadow(
+                color: context.env.sheetGlow,
+                blurRadius: 50,
+                offset: Offset(0, isTablet ? 20 : -20),
               ),
-              child: SafeArea(
-                top: false,
-                bottom: !isTablet,
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    isTablet ? 26 : 16,
-                    isTablet ? 22 : 10,
-                    isTablet ? 26 : 16,
-                    isTablet ? 24 : 14,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!isTablet) const _SheetHandle(),
-                      _AccountSheetHeader(isTablet: isTablet),
-                      const _AccountProfileRow(),
-                      _AccountQuickThemeRow(
-                        onThemeModeSelected: onThemeModeSelected,
-                      ),
-                      const _AccountQuickSurfaceRow(),
-                      const _AccountQuickLanguageRow(),
-                      const _AccountStatusRow(),
-                      _AccountNavRows(ownerContext: ownerContext),
-                    ],
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: MobileEnvBlur(
+              sigma: 30,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color:
+                      LowPerfScope.isSolidSurface(context)
+                          ? context.env.sheetSolid
+                          : (context.env.brightness == Brightness.light
+                              ? MobileSurfaceTokens.g3SheetLight
+                              : MobileSurfaceTokens.g3SheetDark),
+                  borderRadius: radius,
+                  border:
+                      isTablet
+                          ? Border.all(color: context.env.line13)
+                          : Border(top: BorderSide(color: context.env.line13)),
+                ),
+                child: SafeArea(
+                  top: false,
+                  bottom: !isTablet,
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(
+                      isTablet ? 26 : 16,
+                      isTablet ? 22 : 10,
+                      isTablet ? 26 : 16,
+                      isTablet ? 24 : 14,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!isTablet) const _SheetHandle(),
+                        _AccountSheetHeader(isTablet: isTablet),
+                        const _AccountProfileRow(),
+                        _AccountQuickThemeRow(
+                          onThemeModeSelected: onThemeModeSelected,
+                        ),
+                        const _AccountQuickSurfaceRow(),
+                        const _AccountQuickLanguageRow(),
+                        const _AccountStatusRow(),
+                        _AccountNavRows(ownerContext: ownerContext),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -381,6 +387,7 @@ class _AccountSheetHeader extends StatelessWidget {
           MobileGlassIconButton(
             vector: OmniIcons.close,
             tooltip: l10n.coreClose,
+            size: isTablet ? 40 : 36,
             iconSize: 18,
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -516,13 +523,12 @@ class _AccountQuickThemeRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final current = ref.watch(appearanceControllerProvider);
     // 对齐原型 `App.tsx:597`：深色 / 浅色 / 跟随系统（Dark / Light / System）。
     final items = <(ThemeMode, String)>[
-      (ThemeMode.dark, isZh ? '深色' : 'Dark'),
-      (ThemeMode.light, isZh ? '浅色' : 'Light'),
-      (ThemeMode.system, isZh ? '系统' : 'System'),
+      (ThemeMode.dark, l10n.settingsThemeDark),
+      (ThemeMode.light, l10n.settingsThemeLight),
+      (ThemeMode.system, l10n.settingsThemeSystem),
     ];
     return _AccountQuickSegmentedRow<ThemeMode>(
       icon: OmniIcons.sun,
@@ -694,9 +700,19 @@ class _AccountQuickSegmentedRow<T> extends StatelessWidget {
       margin: const EdgeInsets.only(top: 13),
       padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
       decoration: BoxDecoration(
-        color: solidSurface ? env.surfaceRaised : env.surfaceTint,
+        color:
+            solidSurface
+                ? env.surfaceRaised
+                : (env.brightness == Brightness.light
+                    ? env.surfaceGlass
+                    : env.surfaceTint),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: solidSurface ? env.line09 : env.line07),
+        border: Border.all(
+          color:
+              solidSurface || env.brightness == Brightness.light
+                  ? env.line09
+                  : env.line07,
+        ),
       ),
       child:
           stackVertical
@@ -815,6 +831,19 @@ class _AccountNavRows extends ConsumerWidget {
     final running = counts.running;
     final role = ref.watch(authSessionProvider).value?.user?.role ?? 'MEMBER';
     final isAdmin = role == 'ADMIN' || role == 'SUPER_ADMIN';
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    var backdropSubtitle =
+        isZh ? '壁纸与环境氛围' : l10n.accountEntryEnvironmentDefault;
+    if (ref.exists(appBackdropControllerProvider)) {
+      final bd = ref.watch(appBackdropControllerProvider).asData?.value;
+      if (bd != null && bd.settings.enabled) {
+        final title = bd.selectedBackdrop?.title.trim() ?? '';
+        backdropSubtitle =
+            title.isNotEmpty
+                ? (isZh ? '当前壁纸 · $title' : 'Active · $title')
+                : l10n.desktopBackdropUseOn;
+      }
+    }
     return Container(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: context.env.line13)),
@@ -860,6 +889,7 @@ class _AccountNavRows extends ConsumerWidget {
           _AccountSheetRow(
             icon: OmniIcons.image,
             label: l10n.desktopBackdropLibrary,
+            subtitle: backdropSubtitle,
             onTap:
                 () => _closeAnd(
                   context,

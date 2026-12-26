@@ -1,5 +1,102 @@
 part of 'music_immersive_lyrics.dart';
 
+/// 自由浏览时间准星显示格式：`mm:ss`。
+String _formatGuideClock(Duration position) {
+  final totalSeconds = position.inSeconds < 0 ? 0 : position.inSeconds;
+  final minutes = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+  final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
+  return '$minutes:$seconds';
+}
+
+/// 自由滚动浏览期间的居中时间准星线：左细线 + 右侧可点按 `▶ mm:ss` 跳转胶囊。
+///
+/// 细线部分透传手势不阻挡继续滑屏，仅右侧胶囊响应点击立即 seek 到准星行。
+class _LyricScrollGuide extends StatelessWidget {
+  const _LyricScrollGuide({
+    required this.palette,
+    required this.timestamp,
+    required this.onSeek,
+  });
+
+  final MusicImmersivePalette palette;
+  final String timestamp;
+  final VoidCallback onSeek;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 40,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: IgnorePointer(
+              child: Container(
+                height: 1,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: <Color>[
+                      palette.text.withValues(alpha: 0.0),
+                      palette.text.withValues(alpha: 0.22),
+                      palette.text.withValues(alpha: 0.28),
+                    ],
+                    stops: const <double>[0.0, 0.25, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Semantics(
+            button: true,
+            label: '${AppLocalizations.of(context).musicPlay} $timestamp',
+            child: Material(
+              color: palette.surfaceStrong,
+              borderRadius: BorderRadius.circular(999),
+              child: InkWell(
+                key: const ValueKey<String>('music-lyric-scroll-guide-seek'),
+                borderRadius: BorderRadius.circular(999),
+                onTap: onSeek,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.play_arrow_rounded,
+                          size: 16,
+                          color: palette.accent,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          timestamp,
+                          style: TextStyle(
+                            color: palette.text.withValues(alpha: 0.90),
+                            fontSize: AppTypography.bodySmall,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const <ui.FontFeature>[
+                              ui.FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// "回到当前播放"按钮：手动滚动暂停跟随后浮出，点击恢复跟随并滚回焦点行。
 class _BackToCurrentButton extends StatelessWidget {
   const _BackToCurrentButton({

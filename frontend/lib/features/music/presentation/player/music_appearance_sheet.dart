@@ -32,6 +32,7 @@ Future<void> showMusicAppearanceSheet(
   required Color followCoverColor,
   String? coverUrl,
   String? coverTitle,
+  int initialTab = 0,
   required ValueChanged<PortalMusicVisualizerSettings> onChanged,
 }) {
   // 捕获深色 NowPlaying 的环境极性，避免浅色模式下弹出亮白外观抽屉破坏沉浸舞台。
@@ -50,6 +51,7 @@ Future<void> showMusicAppearanceSheet(
               followCoverColor: followCoverColor,
               coverUrl: coverUrl,
               coverTitle: coverTitle,
+              initialTab: initialTab,
               onChanged: onChanged,
             ),
           ),
@@ -63,6 +65,7 @@ class MusicAppearanceSheet extends ConsumerStatefulWidget {
     required this.followCoverColor,
     this.coverUrl,
     this.coverTitle,
+    this.initialTab = 0,
     required this.onChanged,
     super.key,
   });
@@ -71,6 +74,7 @@ class MusicAppearanceSheet extends ConsumerStatefulWidget {
   final Color followCoverColor;
   final String? coverUrl;
   final String? coverTitle;
+  final int initialTab;
   final ValueChanged<PortalMusicVisualizerSettings> onChanged;
 
   @override
@@ -80,7 +84,7 @@ class MusicAppearanceSheet extends ConsumerStatefulWidget {
 
 class _MusicAppearanceSheetState extends ConsumerState<MusicAppearanceSheet> {
   late PortalMusicVisualizerSettings _draft = widget.visual;
-  int _tabIndex = 0;
+  late int _tabIndex = widget.initialTab.clamp(0, 1);
   int _colourTarget = 0;
 
   void _update(PortalMusicVisualizerSettings next) {
@@ -131,10 +135,15 @@ class _MusicAppearanceSheetState extends ConsumerState<MusicAppearanceSheet> {
           maxWidth: isTablet ? 560 : 520,
           maxHeight: MediaQuery.sizeOf(context).height * 0.88,
         ),
-        child: ClipRRect(
-          borderRadius: mobileSheetBorderRadius(context),
-          child: Material(
+        child: Container(
+          decoration: BoxDecoration(
             color: env.sheetSolid,
+            borderRadius: mobileSheetBorderRadius(context),
+            border: isTablet ? Border.all(color: env.line13) : null,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Material(
+            color: Colors.transparent,
             child: SafeArea(
               top: false,
               bottom: !isTablet,
@@ -142,7 +151,8 @@ class _MusicAppearanceSheetState extends ConsumerState<MusicAppearanceSheet> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const MobileSheetDragHandle(topMargin: 10, bottomMargin: 0),
+                  if (!isTablet)
+                    const MobileSheetDragHandle(topMargin: 10, bottomMargin: 0),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 14, 16, 10),
                     child: Row(

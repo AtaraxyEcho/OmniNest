@@ -159,55 +159,61 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
           if (didPop) return;
           _returnToRoot();
         },
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          body: MobilePageSurface(
-            child: MobileOverlayScaffold(
-              title: headerTitle,
-              subtitle: headerSubtitle,
-              scrollResetKey: effectiveSection,
-              headerHorizontalPadding:
-                  twoPane
-                      ? ((size.width - 1120.0) / 2.0 + 20.0).clamp(20.0, 400.0)
-                      : null,
-              onBack: () {
-                if (!twoPane && _section != null && !_openedDirectSection) {
-                  _returnToRoot();
-                  return;
-                }
-                if (context.canPop()) {
-                  context.pop();
-                } else {
-                  context.go('/portal');
-                }
-              },
-              bodyBuilder:
-                  (context, topInset) => Align(
-                    alignment: Alignment.topCenter,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: twoPane ? 1120 : 650,
-                      ),
-                      child: NestedScrollView(
-                        controller: _nestedScrollController,
-                        headerSliverBuilder:
-                            (context, _) => [
-                              SliverToBoxAdapter(
-                                child: SizedBox(height: topInset),
-                              ),
-                            ],
-                        body:
+        child: Builder(
+          builder: (context) {
+            final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
+            final tabletPad = (size.width * 0.04).clamp(28.0, 52.0);
+            final scaffoldBody = Scaffold(
+              backgroundColor:
+                  isTablet
+                      ? TabletV2Tokens.of(context).pageBg
+                      : Colors.transparent,
+              body: MobileOverlayScaffold(
+                title: headerTitle,
+                subtitle: headerSubtitle,
+                scrollResetKey: effectiveSection,
+                headerHorizontalPadding:
+                    twoPane
+                        ? ((size.width - 1120.0) / 2.0 + tabletPad).clamp(
+                          tabletPad,
+                          400.0,
+                        )
+                        : null,
+                onBack: () {
+                  if (!twoPane && _section != null && !_openedDirectSection) {
+                    _returnToRoot();
+                    return;
+                  }
+                  if (context.canPop()) {
+                    context.pop();
+                  } else {
+                    context.go('/portal');
+                  }
+                },
+                bodyBuilder:
+                    (context, topInset) => Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: twoPane ? 1120 : 650,
+                        ),
+                        child:
                             twoPane
+                                // 平板双栏不再套 NestedScrollView：左右两栏各自在 topInset 下方独立滚动，
+                                // 滚动右栏详情时左侧身份栏与分区导航始终稳定锚定，不被顶栏遮挡。
                                 ? Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 20,
+                                  padding: EdgeInsets.fromLTRB(
+                                    tabletPad,
+                                    topInset + 14,
+                                    tabletPad,
+                                    0,
                                   ),
                                   child: Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
                                     children: [
                                       SizedBox(
-                                        width: 280,
+                                        width: 272,
                                         child: _buildGroupList(
                                           context,
                                           l10n,
@@ -228,44 +234,60 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
                                     ],
                                   ),
                                 )
-                                : ClipRect(
-                                  child: AnimatedSwitcher(
-                                    duration: MotionToken.reduced(
-                                      context,
-                                      MotionToken.pageSwitch,
-                                    ),
-                                    reverseDuration: MotionToken.reduced(
-                                      context,
-                                      MotionToken.fast,
-                                    ),
-                                    switchInCurve: MotionToken.curve,
-                                    switchOutCurve: MotionToken.curveIn,
-                                    layoutBuilder: excludeExitingSemanticsStack,
-                                    transitionBuilder: (child, animation) {
-                                      return FadeTransition(
-                                        opacity: animation,
-                                        alwaysIncludeSemantics: true,
-                                        child: child,
-                                      );
-                                    },
-                                    child: KeyedSubtree(
-                                      key: activeKey,
-                                      child:
-                                          _section == null
-                                              ? _buildGroupList(context, l10n)
-                                              : _buildSectionBody(
-                                                context,
-                                                l10n,
-                                                _section!,
-                                              ),
+                                : NestedScrollView(
+                                  controller: _nestedScrollController,
+                                  headerSliverBuilder:
+                                      (context, _) => [
+                                        SliverToBoxAdapter(
+                                          child: SizedBox(height: topInset),
+                                        ),
+                                      ],
+                                  body: ClipRect(
+                                    child: AnimatedSwitcher(
+                                      duration: MotionToken.reduced(
+                                        context,
+                                        MotionToken.pageSwitch,
+                                      ),
+                                      reverseDuration: MotionToken.reduced(
+                                        context,
+                                        MotionToken.fast,
+                                      ),
+                                      switchInCurve: MotionToken.curve,
+                                      switchOutCurve: MotionToken.curveIn,
+                                      layoutBuilder:
+                                          excludeExitingSemanticsStack,
+                                      transitionBuilder: (child, animation) {
+                                        return FadeTransition(
+                                          opacity: animation,
+                                          alwaysIncludeSemantics: true,
+                                          child: child,
+                                        );
+                                      },
+                                      child: KeyedSubtree(
+                                        key: activeKey,
+                                        child:
+                                            _section == null
+                                                ? _buildGroupList(context, l10n)
+                                                : _buildSectionBody(
+                                                  context,
+                                                  l10n,
+                                                  _section!,
+                                                ),
+                                      ),
                                     ),
                                   ),
                                 ),
                       ),
                     ),
-                  ),
-            ),
-          ),
+              ),
+            );
+            return isTablet
+                ? BackdropVisualScope(
+                  data: BackdropVisualData.inactive,
+                  child: scaffoldBody,
+                )
+                : MobilePageSurface(child: scaffoldBody);
+          },
         ),
       ),
     );
@@ -308,11 +330,15 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
           roleLabel: roleLabel,
         ),
         MobileSettingsGroupCard(
+          showDividers: !isWide,
+          padding:
+              isWide ? const EdgeInsets.symmetric(vertical: 6) : EdgeInsets.zero,
           children: [
             _PmRow(
               icon: Icons.person_outline_rounded,
               label: l10n.profileRowAccountInfo,
               selected: selectedSection == _MobileProfileSection.account,
+              sidebarRail: isWide,
               showChevron: !isWide,
               showDivider: false,
               onTap: () => _openSection(_MobileProfileSection.account),
@@ -323,6 +349,7 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
               selected:
                   selectedSection == _MobileProfileSection.appearance ||
                   selectedSection == _MobileProfileSection.weather,
+              sidebarRail: isWide,
               showChevron: !isWide,
               showDivider: false,
               onTap: () => _openSection(_MobileProfileSection.appearance),
@@ -331,6 +358,7 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
               icon: Icons.wallpaper_rounded,
               label: l10n.desktopBackdropLibrary,
               selected: selectedSection == _MobileProfileSection.backdrop,
+              sidebarRail: isWide,
               trailing: const _PmBackdropLiveDot(),
               showChevron: !isWide,
               showDivider: false,
@@ -340,6 +368,7 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
               icon: Icons.notifications_outlined,
               label: l10n.notificationTitle,
               selected: selectedSection == _MobileProfileSection.notifications,
+              sidebarRail: isWide,
               showChevron: !isWide,
               showDivider: false,
               onTap: () => _openSection(_MobileProfileSection.notifications),
@@ -348,6 +377,7 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
               icon: Icons.shield_outlined,
               label: l10n.profileGroupSecurity,
               selected: selectedSection == _MobileProfileSection.security,
+              sidebarRail: isWide,
               showChevron: !isWide,
               showDivider: false,
               onTap: () => _openSection(_MobileProfileSection.security),
@@ -356,6 +386,7 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
               icon: Icons.storage_rounded,
               label: l10n.desktopStorage,
               selected: selectedSection == _MobileProfileSection.storage,
+              sidebarRail: isWide,
               showChevron: !isWide,
               showDivider: false,
               onTap: () => _openSection(_MobileProfileSection.storage),
@@ -364,6 +395,7 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
               icon: Icons.link_rounded,
               label: l10n.desktopConnectedServices,
               selected: selectedSection == _MobileProfileSection.services,
+              sidebarRail: isWide,
               showChevron: !isWide,
               showDivider: false,
               onTap: () => _openSection(_MobileProfileSection.services),
@@ -372,18 +404,23 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
               icon: Icons.info_outline_rounded,
               label: l10n.profileRowAbout,
               selected: selectedSection == _MobileProfileSection.about,
+              sidebarRail: isWide,
               showChevron: !isWide,
               showDivider: false,
               onTap: () => _openSection(_MobileProfileSection.about),
             ),
           ],
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 16),
         MobileSettingsGroupCard(
+          showDividers: false,
+          padding:
+              isWide ? const EdgeInsets.symmetric(vertical: 4) : EdgeInsets.zero,
           children: [
             _PmRow(
               icon: Icons.logout_rounded,
               label: l10n.coreSignOut,
+              sidebarRail: isWide,
               danger: true,
               showChevron: false,
               showDivider: false,
@@ -434,6 +471,12 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
 }
 
 // ── 通用件 ─────────────────────────────────────────────────────────────
+
+/// 平板双栏右栏已由父级施加外边距，子分区自身不再叠加 20px 内缩，避免与顶栏错位。
+double _pmSectionHPad(BuildContext context) =>
+    ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))
+        ? 0.0
+        : 20.0;
 
 /// 分组眉标（样例 `.notif-group`）。
 class _PmGroupLabel extends StatelessWidget {
@@ -579,6 +622,7 @@ class _PmRow extends StatelessWidget {
     this.onTap,
     this.trailing,
     this.selected = false,
+    this.sidebarRail = false,
     this.danger = false,
     this.showChevron = true,
     this.showDivider = true,
@@ -590,6 +634,7 @@ class _PmRow extends StatelessWidget {
   final VoidCallback? onTap;
   final Widget? trailing;
   final bool selected;
+  final bool sidebarRail;
   final bool danger;
   final bool showChevron;
   final bool showDivider;
@@ -597,7 +642,82 @@ class _PmRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
-    final fg = danger ? env.statusDanger : env.ink;
+    final tb = TabletV2Tokens.of(context);
+    final fg = danger ? env.statusDanger : (sidebarRail ? tb.panelInk : env.ink);
+    final iconBg =
+        sidebarRail && selected
+            ? tb.btnAccent
+            : (danger
+                ? env.statusDanger.withValues(alpha: 0.12)
+                : env.ink.withValues(alpha: 0.08));
+    final iconFg = sidebarRail && selected ? tb.btnAccentInk : fg;
+
+    if (sidebarRail) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: AnimatedContainer(
+              duration: MotionToken.reduced(context, MotionToken.fast),
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: selected ? tb.selFill : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  AnimatedContainer(
+                    duration: MotionToken.reduced(context, MotionToken.fast),
+                    width: 3,
+                    height: selected ? 18 : 0,
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: BoxDecoration(
+                      color: tb.progAccent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                  Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: iconBg,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: _buildPmRowIcon(icon, iconFg),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: AppTypography.titleSmall,
+                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                        color:
+                            danger
+                                ? env.statusDanger
+                                : (selected ? tb.panelInk : tb.panelInk2),
+                      ),
+                    ),
+                  ),
+                  if (trailing != null) ...[
+                    const SizedBox(width: 8),
+                    trailing!,
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -617,7 +737,7 @@ class _PmRow extends StatelessWidget {
               height: 34,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: env.ink.withValues(alpha: 0.08),
+                color: iconBg,
                 borderRadius: BorderRadius.circular(11),
               ),
               child: _buildPmRowIcon(icon, fg),
@@ -667,16 +787,21 @@ class _PmRow extends StatelessWidget {
       Icons.palette_outlined => OmniIcons.sparkle,
       Icons.wallpaper_rounded => OmniIcons.image,
       Icons.person_outline_rounded => OmniIcons.user,
-      Icons.shield_outlined => OmniIcons.shield,
-      Icons.notifications_outlined => OmniIcons.bell,
+      Icons.shield_outlined || Icons.verified_user_outlined => OmniIcons.shield,
+      Icons.notifications_outlined ||
+      Icons.notifications_active_outlined => OmniIcons.bell,
       Icons.storage_rounded => OmniIcons.cloud,
       Icons.wb_sunny_outlined => OmniIcons.sun,
       Icons.link_rounded => OmniIcons.link,
       Icons.info_outline_rounded => OmniIcons.info,
-      Icons.password_rounded => OmniIcons.key,
+      Icons.password_rounded || Icons.key_outlined => OmniIcons.key,
       Icons.density_medium_rounded => OmniIcons.list,
       Icons.motion_photos_off_outlined => OmniIcons.sparkle,
       Icons.vibration_rounded => OmniIcons.bell,
+      Icons.logout_rounded => OmniIcons.logout,
+      Icons.library_music_outlined || Icons.music_note_outlined =>
+        OmniIcons.music,
+      Icons.visibility_outlined => OmniIcons.eye,
       _ => null,
     };
     if (vector != null) {

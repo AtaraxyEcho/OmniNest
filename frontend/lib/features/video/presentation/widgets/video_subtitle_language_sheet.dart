@@ -75,12 +75,13 @@ class _VideoSubtitleLanguageSheetState
             top: false,
             bottom: !isTablet,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+              padding: EdgeInsets.fromLTRB(20, isTablet ? 20 : 10, 20, 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const MobileSheetDragHandle(topMargin: 0, bottomMargin: 12),
+                  if (!isTablet)
+                    const MobileSheetDragHandle(topMargin: 0, bottomMargin: 12),
                   Text(
                     l10n.videoRedesignLanguage.toUpperCase(),
                     style: TextStyle(

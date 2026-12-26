@@ -210,14 +210,19 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
       _ => l10n.profileRoleMember,
     };
     final emailText = _email.text.trim();
-    final heroCardBg = solidSurface ? env.surfaceGlass : env.surfaceTint;
+    final isLight = env.brightness == Brightness.light;
+    final heroCardBg =
+        (solidSurface || isLight) ? env.surfaceGlass : env.surfaceTint;
+    final hPad = _pmSectionHPad(context);
+    final isTablet = hPad == 0.0;
+    final tb = TabletV2Tokens.of(context);
     return Form(
       key: _formKey,
       child: ListView(
         padding: EdgeInsets.fromLTRB(
-          20,
-          12,
-          20,
+          hPad,
+          8,
+          hPad,
           28 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
@@ -525,6 +530,12 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
                       children: [
                         TextButton(
                           onPressed: _saving || !_isDirty ? null : _reset,
+                          style: TextButton.styleFrom(
+                            foregroundColor: env.ink,
+                            disabledForegroundColor: env.inkMuted.withValues(
+                              alpha: 0.48,
+                            ),
+                          ),
                           child: Text(l10n.profileResetChanges),
                         ),
                         const SizedBox(width: 6),
@@ -534,11 +545,23 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
                                   ? null
                                   : () => unawaited(_save()),
                           style: FilledButton.styleFrom(
-                            backgroundColor: env.accent,
-                            foregroundColor: env.onAccent,
+                            backgroundColor: isTablet ? tb.btnAccent : env.accent,
+                            foregroundColor:
+                                isTablet ? tb.btnAccentInk : env.onAccent,
+                            disabledBackgroundColor: (isTablet
+                                    ? tb.btnAccent
+                                    : env.accent)
+                                .withValues(alpha: 0.28),
+                            disabledForegroundColor: (isTablet
+                                    ? tb.btnAccentInk
+                                    : env.onAccent)
+                                .withValues(alpha: 0.55),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: 10,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(999),
                             ),
                           ),
                           child: Text(l10n.profileSaveChanges),
@@ -551,10 +574,18 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
             ),
           ),
           const SizedBox(height: 14),
-          _PmSecondaryButton(
-            label: l10n.profileSwitchServer,
-            onPressed:
-                () => unawaited(_confirmAndChangeServer(context, ref, l10n)),
+          Align(
+            alignment: isTablet ? Alignment.centerLeft : Alignment.center,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: isTablet ? 240 : double.infinity,
+              ),
+              child: _PmSecondaryButton(
+                label: l10n.profileSwitchServer,
+                onPressed:
+                    () => unawaited(_confirmAndChangeServer(context, ref, l10n)),
+              ),
+            ),
           ),
         ],
       ),

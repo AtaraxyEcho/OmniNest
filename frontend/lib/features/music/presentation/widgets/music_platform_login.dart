@@ -132,9 +132,14 @@ class _LoginSheetChrome extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.musicColors;
     final isLight = Theme.of(context).brightness == Brightness.light;
+    final isTablet = isMobileTabletModal(context);
+    final radius =
+        isTablet
+            ? BorderRadius.circular(20)
+            : const BorderRadius.vertical(top: Radius.circular(24));
     return Container(
       foregroundDecoration: BoxDecoration(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: radius,
         border: Border.all(
           color:
               isLight
@@ -145,20 +150,20 @@ class _LoginSheetChrome extends StatelessWidget {
       decoration: BoxDecoration(
         color:
             isLight ? PlatformLoginSheet._lightSheetFill : colors.windowSurface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: radius,
         boxShadow:
             isLight
                 ? <BoxShadow>[
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.18),
                     blurRadius: 60,
-                    offset: const Offset(0, -12),
+                    offset: Offset(0, isTablet ? 20 : -12),
                   ),
                 ]
                 : const <BoxShadow>[],
       ),
       child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: radius,
         child: Builder(
           builder: (context) {
             final content = Column(
@@ -179,22 +184,23 @@ class _LoginSheetChrome extends StatelessWidget {
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color:
-                            isLight
-                                ? Colors.black.withValues(alpha: 0.16)
-                                : colors.outline.withValues(alpha: 0.4),
-                        borderRadius: BorderRadius.circular(2),
+                if (!isTablet)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color:
+                              isLight
+                                  ? Colors.black.withValues(alpha: 0.16)
+                                  : colors.outline.withValues(alpha: 0.4),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
                       ),
                     ),
                   ),
-                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 14, 16, 12),
                   child: Row(

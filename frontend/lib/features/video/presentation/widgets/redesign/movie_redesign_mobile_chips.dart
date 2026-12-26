@@ -49,6 +49,86 @@ class MovieRedesignMobileChips extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    if (isTablet) {
+      const sortValues = <MovieSortBy>[
+        MovieSortBy.dateAdded,
+        MovieSortBy.rating,
+        MovieSortBy.releaseDate,
+      ];
+      final sortLabels = <String>[
+        l10n.videoMobileSortRecent,
+        l10n.videoRating,
+        l10n.videoYear,
+      ];
+      final activeSortIdx = sortValues.indexOf(sortBy);
+      return Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: [
+                  TabletSegmentedTabs(
+                    compact: true,
+                    selectedIndex: activeSortIdx < 0 ? 0 : activeSortIdx,
+                    items: [
+                      for (final label in sortLabels)
+                        TabletTabItem(label: label),
+                    ],
+                    onSelected: (index) => onSortBy(sortValues[index]),
+                  ),
+                  const SizedBox(width: 10),
+                  TabletFilterChip(
+                    label: l10n.videoSectionFavorites,
+                    selected: favoritesOnly,
+                    onTap: () => onFavoritesOnly(!favoritesOnly),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          _StatusFilterEntry(filter: filter, onFilter: onFilter),
+        ],
+      );
+    }
+    final segWell = Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: env.surfaceTint,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: env.line09),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _segment(
+            env: env,
+            label: l10n.videoMobileSortRecent,
+            selected: sortBy == MovieSortBy.dateAdded,
+            onTap: () => onSortBy(MovieSortBy.dateAdded),
+          ),
+          const SizedBox(width: 2),
+          _segment(
+            env: env,
+            label: l10n.videoRating,
+            selected: sortBy == MovieSortBy.rating,
+            onTap: () => onSortBy(MovieSortBy.rating),
+          ),
+          const SizedBox(width: 2),
+          _segment(
+            env: env,
+            label: l10n.videoYear,
+            selected: sortBy == MovieSortBy.releaseDate,
+            onTap: () => onSortBy(MovieSortBy.releaseDate),
+          ),
+        ],
+      ),
+    );
     return Row(
       children: [
         Expanded(
@@ -56,39 +136,9 @@ class MovieRedesignMobileChips extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                // 对齐原型分段排序条：Recent / Rating / Year 统一收入圆角玻璃槽，避免离散描边芯片。
-                Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: env.surfaceTint,
-                    borderRadius: BorderRadius.circular(13),
-                    border: Border.all(color: env.line09),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _segment(
-                        env: env,
-                        label: l10n.videoMobileSortRecent,
-                        selected: sortBy == MovieSortBy.dateAdded,
-                        onTap: () => onSortBy(MovieSortBy.dateAdded),
-                      ),
-                      const SizedBox(width: 2),
-                      _segment(
-                        env: env,
-                        label: l10n.videoRating,
-                        selected: sortBy == MovieSortBy.rating,
-                        onTap: () => onSortBy(MovieSortBy.rating),
-                      ),
-                      const SizedBox(width: 2),
-                      _segment(
-                        env: env,
-                        label: l10n.videoYear,
-                        selected: sortBy == MovieSortBy.releaseDate,
-                        onTap: () => onSortBy(MovieSortBy.releaseDate),
-                      ),
-                    ],
-                  ),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(13),
+                  child: segWell,
                 ),
                 const SizedBox(width: 8),
                 _chip(
@@ -148,12 +198,6 @@ class MovieRedesignMobileChips extends StatelessWidget {
     required bool selected,
     required VoidCallback onTap,
   }) {
-    // 样例 `.chip`：r11、白 5% 底 + 白 9% 描边、inkMuted 前景；
-    // 选中态换成酸绿 10% 底 + 38% 描边 + ink 前景。
-    // 字号取短标签档 10 而不是样例的 9px：样例 9px 是大写拉丁短词，
-    // 中文两字词压到 9px 即回到 S1 那一类不可读。
-    // 行高取 38 与同排的筛选钮对齐：样例 32 的命中区落在次级控件
-    // 35-45 档之下，扩命中必然撑行，故按行高档落地。
     final accent = env.accentInk;
     return Material(
       color: selected ? accent.withValues(alpha: 0.10) : env.surfaceTint,
@@ -167,8 +211,6 @@ class MovieRedesignMobileChips extends StatelessWidget {
         borderRadius: BorderRadius.circular(11),
         onTap: onTap,
         child: Container(
-          // 定高而非 minHeight：只给下限时容器会跟随父级有界高度拉伸，
-          // 胶囊底色与描边会整块变形。
           height: 38,
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -490,7 +532,10 @@ class MovieMobileCinemaHero extends StatelessWidget {
                 ),
               ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 14, 22, 23),
+              padding:
+                  isTablet
+                      ? const EdgeInsets.fromLTRB(28, 14, 28, 24)
+                      : const EdgeInsets.fromLTRB(22, 14, 22, 23),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -509,7 +554,13 @@ class MovieMobileCinemaHero extends StatelessWidget {
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: _heroTitleStyle(photoPalette),
+                    style: _heroTitleStyle(
+                      photoPalette,
+                      fontSize:
+                          isTablet
+                              ? (viewport.width * 0.042).clamp(38.0, 50.0)
+                              : 36.0,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   if (metaLine != null && metaLine!.isNotEmpty)
@@ -546,7 +597,10 @@ class MovieMobileCinemaHero extends StatelessWidget {
                 child: LinearProgressIndicator(
                   value: progress!.clamp(0.0, 1.0),
                   minHeight: 3,
-                  color: photoPalette.accent,
+                  color:
+                      isTablet
+                          ? TabletV2Tokens.of(context).progAccent
+                          : photoPalette.accent,
                   backgroundColor: MovieOverlayColors.hairline,
                 ),
               ),
@@ -575,13 +629,12 @@ TextStyle _heroMonoStyle({
   );
 }
 
-/// hero 标题：Instrument Serif 36，样例 cinema-info h2。
-TextStyle _heroTitleStyle(MobileEnvPalette env) {
+/// hero 标题：Instrument Serif 36（平板 38–50），样例 cinema-info h2。
+TextStyle _heroTitleStyle(MobileEnvPalette env, {double fontSize = 36}) {
   return TextStyle(
     fontFamily: AppTypography.serifFamily,
     fontFamilyFallback: AppTypography.serifFamilyFallback,
-    // ignore: font_size_whitelist
-    fontSize: 36,
+    fontSize: fontSize,
     height: 1.05,
     fontWeight: FontWeight.w400,
     color: env.ink,

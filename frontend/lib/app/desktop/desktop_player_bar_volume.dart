@@ -269,18 +269,22 @@ class _DesktopVolumeControlState extends State<_DesktopVolumeControl>
                 onChanged: widget.onVolumeChanged,
               ),
               const SizedBox(height: 9),
-              DesktopIconButton(
-                key: const ValueKey('desktop-player-mute'),
-                icon: icon,
-                size: 30,
-                iconSize: 15,
-                active: widget.volume <= 0,
-                tooltip: l10n.desktopMute,
-                color:
-                    widget.volume <= 0
-                        ? skin.accent
-                        : fg.withValues(alpha: 0.8),
-                onPressed: widget.onToggleMute,
+              Tooltip(
+                message: l10n.desktopMute,
+                preferBelow: true,
+                verticalOffset: 18,
+                child: DesktopIconButton(
+                  key: const ValueKey('desktop-player-mute'),
+                  icon: icon,
+                  size: 30,
+                  iconSize: 15,
+                  active: widget.volume <= 0,
+                  color:
+                      widget.volume <= 0
+                          ? skin.accent
+                          : fg.withValues(alpha: 0.8),
+                  onPressed: widget.onToggleMute,
+                ),
               ),
             ],
           ),
@@ -368,7 +372,8 @@ class _DesktopVolumeControlState extends State<_DesktopVolumeControl>
               iconSize: 17,
               active: _open,
               color: widget.volume <= 0 ? skin.text3 : null,
-              tooltip: '${l10n.desktopMute} · $pct%',
+              // 胶囊展开时收起触发按钮自身 Tooltip，避免与向上弹出的垂直滑条重叠遮挡。
+              tooltip: _open ? null : '${l10n.desktopMute} · $pct%',
               onPressed: widget.enabled ? _toggle : null,
             ),
           ),

@@ -22,6 +22,7 @@ export 'package:omninest/core/widgets/mobile_floating_glass_chrome.dart';
 export 'package:omninest/core/widgets/mobile_meta_form_kit.dart';
 export 'package:omninest/core/widgets/mobile_sheet_chrome.dart';
 export 'package:omninest/core/widgets/mobile_space_header_kit.dart';
+export 'package:omninest/core/widgets/tablet_tab_kit.dart';
 
 part 'mobile_env_widgets.dart';
 
@@ -63,7 +64,8 @@ class MobilePageSurface extends StatelessWidget {
       // "内页关窗" 22px/34px 环境层（Light Glass 零白雾）；Solid 模式下仅在未开启自定义壁纸时
       // 铺纯净硬件实底，开启自定义壁纸（.has-backdrop）时保持透明让壁纸透出。
       if (MobileShellScope.isTabletEmbedded(context)) {
-        final hasCustomBackdrop = BackdropVisualScope.of(context).isCustomBackdrop;
+        final hasCustomBackdrop =
+            BackdropVisualScope.of(context).isCustomBackdrop;
         if (solidSurface && !hasCustomBackdrop) {
           return ColoredBox(
             color:
@@ -179,6 +181,7 @@ class MobileSegmentedControl<T> extends StatefulWidget {
     this.shrinkToFit = false,
     this.expand = false,
     this.tabletFloatingPills,
+    this.onDarkStage = false,
     super.key,
   });
 
@@ -193,8 +196,11 @@ class MobileSegmentedControl<T> extends StatefulWidget {
   /// 强制等分铺满可用宽度（如 Music 4 项满宽分段或平板横屏左侧固定筛选栏）。
   final bool expand;
 
-  /// 平板端是否渲染为原型第 7 节独立悬浮 34px 药丸（默认在平板内嵌空间且非满宽时启用）。
+  /// 平板端是否渲染为五态材质分段条（默认在平板内嵌空间且非满宽时启用）。
   final bool? tabletFloatingPills;
+
+  /// 是否处于全屏暗色沉浸舞台（如 Now Playing 播放页），用于匹配暗舞台玻璃/实底控件色板。
+  final bool onDarkStage;
 
   @override
   State<MobileSegmentedControl<T>> createState() =>
@@ -203,6 +209,16 @@ class MobileSegmentedControl<T> extends StatefulWidget {
 
 class _MobileSegmentedControlState<T> extends State<MobileSegmentedControl<T>> {
   final ScrollController _scrollController = ScrollController();
+
+  bool _usesTabletStyle(BuildContext context) {
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    return widget.tabletFloatingPills ??
+        (isTablet &&
+            MobileShellScope.isTabletEmbedded(context) &&
+            !widget.expand);
+  }
 
   @override
   void initState() {
@@ -236,10 +252,16 @@ class _MobileSegmentedControlState<T> extends State<MobileSegmentedControl<T>> {
     final selectedIndex = widget.values.indexOf(widget.selected);
     if (selectedIndex < 0) return;
     final labels = [for (final v in widget.values) widget.labelBuilder(v)];
+    final tabletStyle = _usesTabletStyle(context);
     final centerX = MobileSlidingSegmentRow.segmentCenterOffset(
       context: context,
       labels: labels,
       selectedIndex: selectedIndex,
+      gap: tabletStyle ? 2 : 4,
+      containerPadding: tabletStyle ? 3.5 : 4,
+      minimumSegmentWidth: tabletStyle ? 64 : 66,
+      labelPadding: tabletStyle ? 15 : 14,
+      labelSize: tabletStyle ? AppTypography.bodySmall : 12,
     );
     final target = (centerX - position.viewportDimension / 2).clamp(
       0.0,
@@ -305,11 +327,7 @@ class _MobileSegmentedControlState<T> extends State<MobileSegmentedControl<T>> {
     final isTablet = ResponsiveBreakpoints.isTabletViewport(
       MediaQuery.sizeOf(context),
     );
-    final useFloatingPills =
-        widget.tabletFloatingPills ??
-        (isTablet &&
-            MobileShellScope.isTabletEmbedded(context) &&
-            !widget.expand);
+    final useFloatingPills = _usesTabletStyle(context);
     if (useFloatingPills) {
       return _buildTabletFloatingPills(context, labels: labels);
     }
@@ -405,109 +423,88 @@ class _MobileSegmentedControlState<T> extends State<MobileSegmentedControl<T>> {
     );
   }
 
-  /// 平板 v2 独立悬浮药丸标签组（严格对齐原型 `tablet-v2.css:1426-1474`）：
-  /// 无外层灰色胶囊槽，单项 34px 高圆角药丸，激活态使用高对比白底黑字 / 黑底白字。
+  /// 平板端五态材质分段栏（对标桌面 `DesktopSeg`）：
+  /// 按 Glass / Solid × 亮暗 × 开放壁纸 / 卡片内 / 沉浸舞台自动解析柔和提亮滑块，
+  /// 采用 r=13 外槽 + 3.5px 内衬 + r=9.5 滑块 + 弹簧曲线，彻底消除刺眼纯黑白反色与锯齿贴边。
   Widget _buildTabletFloatingPills(
     BuildContext context, {
     required List<String> labels,
   }) {
     final tokens = TabletV2Tokens.of(context);
-    final disableBlur = tokens.isSolid || LowPerfScope.disablesBlur(context);
-    final duration = MotionToken.reduced(context, MotionToken.fast);
+    final surface = tokens.controlSurface(
+      context,
+      onDarkStage: widget.onDarkStage,
+    );
+    final selectedIndex = widget.values.indexOf(widget.selected);
+    final safeIdx = selectedIndex < 0 ? 0 : selectedIndex;
+    const outerRadius = BorderRadius.all(Radius.circular(13));
+    const innerRadius = BorderRadius.all(Radius.circular(9.5));
+
+    final trackDecoration = BoxDecoration(
+      color: surface.trackFill,
+      borderRadius: outerRadius,
+      border: Border.all(color: surface.trackBorder),
+    );
+
+    final row = MobileSlidingSegmentRow(
+      labels: labels,
+      selectedIndex: safeIdx,
+      onTap: (index) {
+        if (index == safeIdx) return;
+        OmniHaptic.select();
+        widget.onSelected(widget.values[index]);
+      },
+      pill: BoxDecoration(
+        color: surface.indicatorFill,
+        borderRadius: innerRadius,
+        border:
+            surface.indicatorTopHighlight != null
+                ? Border(top: BorderSide(color: surface.indicatorTopHighlight!))
+                : null,
+        boxShadow: surface.indicatorShadows,
+      ),
+      activeInk: surface.activeInk,
+      idleInk: surface.idleInk,
+      hoverColor: surface.hoverFill,
+      textShadows: surface.textShadows,
+      splashless: true,
+      slideDuration: MotionToken.tabletRailGlider,
+      slideCurve: MotionToken.tabletRailCurve,
+      gap: 2,
+      containerPadding: 3.5,
+      segmentHeight: 38,
+      minimumSegmentWidth: 64,
+      labelPadding: 15,
+      labelSize: AppTypography.bodySmall,
+      cornerRadius: 9.5,
+    );
+
+    final track = DecoratedBox(
+      decoration: trackDecoration,
+      child: SingleChildScrollView(
+        controller: _scrollController,
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: row,
+      ),
+    );
+
     return Semantics(
       container: true,
       child: Align(
         alignment: Alignment.centerLeft,
-        child: SingleChildScrollView(
-          controller: _scrollController,
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < widget.values.length; i++) ...[
-                if (i > 0) const SizedBox(width: 6),
-                _buildTabletPill(
-                  context,
-                  label: labels[i],
-                  active: widget.values[i] == widget.selected,
-                  tokens: tokens,
-                  disableBlur: disableBlur,
-                  duration: duration,
-                  onTap: () {
-                    OmniHaptic.select();
-                    widget.onSelected(widget.values[i]);
-                  },
-                ),
-              ],
-            ],
-          ),
+        child: ClipRRect(
+          borderRadius: outerRadius,
+          child:
+              surface.useBlur
+                  ? MobileEnvBlur(
+                    sigma: tokens.blurSigma,
+                    saturation: tokens.blurSaturation,
+                    child: track,
+                  )
+                  : track,
         ),
       ),
-    );
-  }
-
-  Widget _buildTabletPill(
-    BuildContext context, {
-    required String label,
-    required bool active,
-    required TabletV2Tokens tokens,
-    required bool disableBlur,
-    required Duration duration,
-    required VoidCallback onTap,
-  }) {
-    final borderRadius = BorderRadius.circular(17);
-    final bgColor =
-        active
-            ? tokens.tabActiveBg
-            : (tokens.isSolid ? Colors.transparent : tokens.panelColor);
-    final bgGradient = active || tokens.isSolid ? null : tokens.panelGradient;
-    final borderColor =
-        active
-            ? tokens.tabActiveBg
-            : (tokens.isSolid ? tokens.line2 : tokens.panelBorder);
-    final fgColor = active ? tokens.tabActiveInk : tokens.panelInk2;
-
-    Widget pill = AnimatedContainer(
-      duration: duration,
-      curve: MotionToken.curve,
-      constraints: const BoxConstraints(minHeight: 34),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-      decoration: BoxDecoration(
-        color: bgColor,
-        gradient: bgGradient,
-        borderRadius: borderRadius,
-        border: Border.all(color: borderColor),
-      ),
-      child: Text(
-        label,
-        maxLines: 1,
-        softWrap: false,
-        style: TextStyle(
-          fontSize: AppTypography.pageScrollHeadSubtitle,
-          fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-          height: 1.2,
-          color: fgColor,
-        ),
-      ),
-    );
-
-    if (!active && !disableBlur) {
-      pill = ClipRRect(
-        borderRadius: borderRadius,
-        child: MobileEnvBlur(
-          sigma: tokens.blurSigma,
-          saturation: tokens.blurSaturation,
-          child: pill,
-        ),
-      );
-    }
-
-    return Semantics(
-      button: true,
-      selected: active,
-      label: label,
-      child: InkWell(onTap: onTap, borderRadius: borderRadius, child: pill),
     );
   }
 }

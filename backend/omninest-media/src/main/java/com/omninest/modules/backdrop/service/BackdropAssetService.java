@@ -17,6 +17,7 @@ import com.omninest.modules.file.service.FileIngressRejectedException;
 import com.omninest.modules.file.service.FileIngressStagingService;
 import com.omninest.modules.file.service.FileQueryService;
 import com.omninest.modules.quota.service.StorageQuotaService;
+import com.omninest.modules.video.service.WebpThumbnailEncoder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -45,6 +46,7 @@ import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import lombok.extern.slf4j.Slf4j;
 import net.coobird.thumbnailator.Thumbnails;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -90,22 +92,12 @@ public class BackdropAssetService {
     private static final int MAX_IMAGE_DIMENSION = 16384;
     private static final long MAX_IMAGE_PIXELS = 64_000_000L;
     private static final double THUMBNAIL_QUALITY = 0.82;
+    private static final int THUMBNAIL_WEBP_QUALITY = 82;
     private static final Duration VIDEO_THUMBNAIL_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration VIDEO_PLAYBACK_ENCODE_TIMEOUT = Duration.ofSeconds(90);
     private static final Duration VIDEO_CODEC_PROBE_TIMEOUT = Duration.ofSeconds(15);
     private static final Duration RESERVATION_TTL = Duration.ofHours(6);
     private static final Duration UPLOAD_RATE_WINDOW = Duration.ofHours(1);
-
-    private static final boolean WEBP_AVAILABLE;
-    static {
-        boolean available = false;
-        try {
-            available = ImageIO.getImageWritersByFormatName("webp").hasNext();
-        } catch (Exception exception) {
-            log.debug("WebP 编码器探测失败，回退到 JPEG", exception);
-        }
-        WEBP_AVAILABLE = available;
-    }
 
     private final BackdropAssetRepository backdropAssetRepository;
     private final BackdropRuntimeConfigService runtimeConfigService;
@@ -118,19 +110,10 @@ public class BackdropAssetService {
     private final BackdropVideoThumbnailExtractor videoThumbnailExtractor;
     private final TempStagingPort tempStagingPort;
     private final TransactionTemplate transactionTemplate;
+    private final WebpThumbnailEncoder webpThumbnailEncoder;
 
     /**
-     * 创建背景素材应用服务。
-     *
-     * @param backdropAssetRepository 素材仓储
-     * @param runtimeConfigService 运行时配置服务
-     * @param derivedAssetStorageService 派生资产存储服务
-     * @param fileQueryService 文件查询服务
-     * @param storageQuotaService 存储配额服务
-     * @param ingressStagingService 隔离暂存与扫描服务
-     * @param backdropScanTaskService 扫描任务服务
-     * @param rateLimitService 限流服务
-     * @param transactionManager 事务管理器
+     * 创建背景素材应用服务（兼容不注入 FFmpeg WebP 编码器的既有单元测试）。
      */
     public BackdropAssetService(
             BackdropAssetRepository backdropAssetRepository,
@@ -145,6 +128,53 @@ public class BackdropAssetService {
             TempStagingPort tempStagingPort,
             PlatformTransactionManager transactionManager
     ) {
+        this(
+                backdropAssetRepository,
+                runtimeConfigService,
+                derivedAssetStorageService,
+                fileQueryService,
+                storageQuotaService,
+                ingressStagingService,
+                backdropScanTaskService,
+                rateLimitService,
+                videoThumbnailExtractor,
+                tempStagingPort,
+                transactionManager,
+                null
+        );
+    }
+
+    /**
+     * 创建背景素材应用服务。
+     *
+     * @param backdropAssetRepository 素材仓储
+     * @param runtimeConfigService 运行时配置服务
+     * @param derivedAssetStorageService 派生资产存储服务
+     * @param fileQueryService 文件查询服务
+     * @param storageQuotaService 存储配额服务
+     * @param ingressStagingService 隔离暂存与扫描服务
+     * @param backdropScanTaskService 扫描任务服务
+     * @param rateLimitService 限流服务
+     * @param videoThumbnailExtractor 视频抽帧器
+     * @param tempStagingPort 临时文件端口
+     * @param transactionManager 事务管理器
+     * @param webpThumbnailEncoder 隔离的 FFmpeg WebP 缩略图编码器
+     */
+    @Autowired
+    public BackdropAssetService(
+            BackdropAssetRepository backdropAssetRepository,
+            BackdropRuntimeConfigService runtimeConfigService,
+            DerivedAssetStorageService derivedAssetStorageService,
+            FileQueryService fileQueryService,
+            StorageQuotaService storageQuotaService,
+            FileIngressStagingService ingressStagingService,
+            BackdropScanTaskService backdropScanTaskService,
+            RateLimitService rateLimitService,
+            BackdropVideoThumbnailExtractor videoThumbnailExtractor,
+            TempStagingPort tempStagingPort,
+            PlatformTransactionManager transactionManager,
+            WebpThumbnailEncoder webpThumbnailEncoder
+    ) {
         this.backdropAssetRepository = backdropAssetRepository;
         this.runtimeConfigService = runtimeConfigService;
         this.derivedAssetStorageService = derivedAssetStorageService;
@@ -156,6 +186,7 @@ public class BackdropAssetService {
         this.videoThumbnailExtractor = videoThumbnailExtractor;
         this.tempStagingPort = tempStagingPort;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.webpThumbnailEncoder = webpThumbnailEncoder;
     }
 
     /**
@@ -537,23 +568,54 @@ public class BackdropAssetService {
                 && media.mediaType() != BackdropMediaType.GIF) {
             return null;
         }
+        Path intermediatePng = null;
         Path thumbnailFile = null;
         try {
-            thumbnailFile = tempStagingPort.createTempFile(
-                    "backdrop", "backdrop-thumb-", thumbnailExtension());
-            Thumbnails.of(stagingFile.toFile())
-                    .size(THUMBNAIL_MAX_WIDTH, THUMBNAIL_MAX_HEIGHT)
-                    .keepAspectRatio(true)
-                    .outputQuality(THUMBNAIL_QUALITY)
-                    .outputFormat(thumbnailFormat())
-                    .toFile(thumbnailFile.toFile());
+            String format = "jpg";
+            String mimeType = "image/jpeg";
+            if (isWebpEnabled()) {
+                intermediatePng = tempStagingPort.createTempFile(
+                        "backdrop", "backdrop-thumb-stage-", ".png");
+                Thumbnails.of(stagingFile.toFile())
+                        .size(THUMBNAIL_MAX_WIDTH, THUMBNAIL_MAX_HEIGHT)
+                        .keepAspectRatio(true)
+                        .outputFormat("png")
+                        .toFile(intermediatePng.toFile());
+                Path webpFile = tempStagingPort.createTempFile(
+                        "backdrop", "backdrop-thumb-", ".webp");
+                if (webpThumbnailEncoder.encode(intermediatePng, webpFile, THUMBNAIL_WEBP_QUALITY)) {
+                    thumbnailFile = webpFile;
+                    format = "webp";
+                    mimeType = "image/webp";
+                } else {
+                    tempStagingPort.deleteQuietly(webpFile);
+                    log.debug("壁纸 WebP 缩略图子进程编码失败，自动回退 JPEG: assetId={}", assetId);
+                    thumbnailFile = tempStagingPort.createTempFile(
+                            "backdrop", "backdrop-thumb-", ".jpg");
+                    Thumbnails.of(intermediatePng.toFile())
+                            .scale(1.0)
+                            .outputQuality(THUMBNAIL_QUALITY)
+                            .outputFormat("jpg")
+                            .toFile(thumbnailFile.toFile());
+                }
+            } else {
+                thumbnailFile = tempStagingPort.createTempFile(
+                        "backdrop", "backdrop-thumb-", ".jpg");
+                Thumbnails.of(stagingFile.toFile())
+                        .size(THUMBNAIL_MAX_WIDTH, THUMBNAIL_MAX_HEIGHT)
+                        .keepAspectRatio(true)
+                        .outputQuality(THUMBNAIL_QUALITY)
+                        .outputFormat("jpg")
+                        .toFile(thumbnailFile.toFile());
+            }
             return derivedAssetStorageService.store(
                     ownerUserId, RESOURCE_TYPE, assetId, ASSET_TYPE_THUMBNAIL,
-                    THUMBNAIL_BASE_NAME + "." + thumbnailFormat(),
-                    thumbnailMimeType(), thumbnailFile);
+                    THUMBNAIL_BASE_NAME + "." + format,
+                    mimeType, thumbnailFile);
         } catch (IOException ex) {
             throw new UncheckedIOException("背景素材缩略图生成失败", ex);
         } finally {
+            tempStagingPort.deleteQuietly(intermediatePng);
             tempStagingPort.deleteQuietly(thumbnailFile);
         }
     }
@@ -901,16 +963,8 @@ public class BackdropAssetService {
         }
     }
 
-    private String thumbnailFormat() {
-        return WEBP_AVAILABLE ? "webp" : "jpg";
-    }
-
-    private String thumbnailMimeType() {
-        return WEBP_AVAILABLE ? "image/webp" : "image/jpeg";
-    }
-
-    private String thumbnailExtension() {
-        return "." + thumbnailFormat();
+    private boolean isWebpEnabled() {
+        return webpThumbnailEncoder != null && webpThumbnailEncoder.isAvailable();
     }
 
     private void deleteStagingQuietly(Path stagingFile) {

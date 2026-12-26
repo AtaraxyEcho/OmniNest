@@ -210,38 +210,45 @@ class _PlayingMicroEqState extends State<_PlayingMicroEq>
       padding: EdgeInsets.only(left: widget.playing ? 7 : 0),
       clipBehavior: Clip.hardEdge,
       decoration: const BoxDecoration(),
-      child: RepaintBoundary(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) {
-            double barHeight(double phase) {
-              if (!widget.playing || _reduced) {
-                return 6;
+      child: OverflowBox(
+        alignment: Alignment.centerLeft,
+        minWidth: 11,
+        maxWidth: 11,
+        minHeight: 11,
+        maxHeight: 11,
+        child: RepaintBoundary(
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              double barHeight(double phase) {
+                if (!widget.playing || _reduced) {
+                  return 6;
+                }
+                final wave =
+                    0.5 +
+                    0.5 * math.sin((_controller.value * 2 * math.pi) + phase);
+                return 4 + 7 * wave;
               }
-              final wave =
-                  0.5 +
-                  0.5 * math.sin((_controller.value * 2 * math.pi) + phase);
-              return 4 + 7 * wave;
-            }
 
-            return Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final phase in const [0.0, 2.1, 4.2])
-                  Container(
-                    width: 2,
-                    height: barHeight(phase),
-                    decoration: BoxDecoration(
-                      color: widget.color,
-                      borderRadius: BorderRadius.circular(
-                        DesktopMetrics.radiusPill,
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final phase in const [0.0, 2.1, 4.2])
+                    Container(
+                      width: 2,
+                      height: barHeight(phase),
+                      decoration: BoxDecoration(
+                        color: widget.color,
+                        borderRadius: BorderRadius.circular(
+                          DesktopMetrics.radiusPill,
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

@@ -1,7 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,20 +13,26 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/features/music/domain/music_models.dart';
+import 'package:omninest/features/music/music_portal.dart'
+    show LyricScrollController;
 
 part 'desktop_now_playing_lyric_fill.dart';
+part 'desktop_now_playing_lyric_row.dart';
 
 /// 双语对照副行字号（样例译文按原文 `0.62×` 呈现，11.5 是 18.5px 原文的对齐值）。
 const _translationSize = 11.5;
 
-/// 桌面播放页歌词组件（对齐新版样例 `Music.tsx:197-244` 与 `npstyle.css:9-17, 86-98`）：
-/// - 60fps `positionStream` + 帧间 `Ticker` 插值驱动；
-/// - 换句平滑居中滚动 + 手动滚屏暂停跟随 3s 与「回到当前」胶囊按钮；
+/// 桌面端歌词行外边距与内边距的纵向固定高度（margin 4×2 + padding 8×2）。
+const double _desktopRowVerticalChrome = 24.0;
+
+/// 桌面播放页歌词组件：
+/// - `ListView.builder` 虚拟化渲染 + 逐行预测量缓存（仅挂载视口内可见行）；
+/// - 单一 VSync `Ticker` 单调时钟 + 低频漂移校准，消除 60Hz 双重驱动锯齿；
+/// - 物理弹簧速度连续换句跟随 + 离散鼠标滚轮平滑阻尼 + 零竞态用户打断；
 /// - 上下 `style.lyricFade%` 渐隐与隐藏滚动条；
 /// - 单行 `RepaintBoundary` + 仅对 `1 <= d <= 3` 近邻行施加 `ImageFiltered(d * 0.7)` 景深模糊；
-/// - 双层 `Paint` 与可视行切片逐字填充共存（支持折行逐行扫过 + 上下分色/渐变）；
+/// - 纯色逐字填充零 `ShaderMask` 单层绘制，渐变/分色支持可视行切片按词级/行宽权重扫过；
 /// - 悬停非当前行去模糊并浮现 `▶ mm:ss` 跳转胶囊，点击精准 `seekTo`；
-/// - 双语对照译文渲染（`0.62×` 字号，当前行整行提亮）；
 /// - 无歌词空态提供「编辑详情与歌词」入口按钮。
 class DesktopNowPlayingLyrics extends StatefulWidget {
   const DesktopNowPlayingLyrics({
@@ -40,6 +46,7 @@ class DesktopNowPlayingLyrics extends StatefulWidget {
     required this.hueColor,
     required this.showTranslation,
     required this.onSeek,
+    this.playbackSpeed = 1.0,
     this.onEdit,
     super.key,
   });
@@ -54,6 +61,7 @@ class DesktopNowPlayingLyrics extends StatefulWidget {
   final Color hueColor;
   final bool showTranslation;
   final ValueChanged<Duration> onSeek;
+  final double playbackSpeed;
   final VoidCallback? onEdit;
 
   @override
@@ -63,9 +71,15 @@ class DesktopNowPlayingLyrics extends StatefulWidget {
 
 class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
     with SingleTickerProviderStateMixin {
-  final ScrollController _scrollController = ScrollController();
-  final Map<int, GlobalKey> _lineKeys = <int, GlobalKey>{};
+  late final LyricScrollController _scrollController = LyricScrollController(
+    smoothWheelScroll: true,
+    onUserScrollInterrupt: _onUserScroll,
+  );
   final ValueNotifier<double> _activeLineProgress = ValueNotifier<double>(0.0);
+
+  /// 手动浏览状态用 ValueNotifier 局部驱动「回到当前」胶囊，
+  /// 避免滚轮/拖拽起手第一帧触发整列歌词 rebuild。
+  final ValueNotifier<bool> _userScrolling = ValueNotifier<bool>(false);
 
   StreamSubscription<Duration>? _positionSub;
   late final Ticker _ticker;
@@ -73,10 +87,16 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
 
   Duration _samplePosition = Duration.zero;
   int _activeIndex = -1;
-  bool _userScrolling = false;
-  bool _programmaticScrolling = false;
-  int _scrollToken = 0;
   Timer? _resumeFollowTimer;
+
+  // 逐行排版高度缓存：使 ListView.builder 无需挂载离屏行即可精确居中任意行。
+  Object? _metricsKey;
+  Object? _lastLayoutFollowKey;
+  List<double> _lineHeights = const <double>[];
+  List<double> _lineOffsets = const <double>[];
+  double _viewportHeight = 0.0;
+  double _padY = 64.0;
+  bool _hasCompletedInitialFollow = false;
 
   static bool _lyricLinesEqual(List<MusicLyricLine> a, List<MusicLyricLine> b) {
     if (identical(a, b)) return true;
@@ -108,6 +128,7 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
     _syncTicker();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _activeIndex >= 0) {
+        _hasCompletedInitialFollow = true;
         _scrollToIndex(_activeIndex, animate: false);
       }
     });
@@ -120,9 +141,13 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
       _subscribeStream();
     }
     if (!_lyricLinesEqual(oldWidget.lines, widget.lines)) {
-      _lineKeys.clear();
-      _userScrolling = false;
+      _metricsKey = null;
+      _lineHeights = const <double>[];
+      _lineOffsets = const <double>[];
+      _hasCompletedInitialFollow = false;
+      _userScrolling.value = false;
       _resumeFollowTimer?.cancel();
+      _scrollController.resetWheelTarget();
       _samplePosition = widget.position;
       _sampleWatch
         ..reset()
@@ -139,6 +164,7 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
             _scrollController.jumpTo(0);
           }
         } else if (_activeIndex >= 0) {
+          _hasCompletedInitialFollow = true;
           _scrollToIndex(_activeIndex, animate: false);
         }
       });
@@ -152,6 +178,10 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
     } else if (oldWidget.position != widget.position &&
         (widget.position - _currentInterpolatedPosition()).abs() >
             const Duration(milliseconds: 220)) {
+      // 外部进度条拖动或快捷键 seek：立即退出手动浏览态并平滑跟到目标句。
+      _resumeFollowTimer?.cancel();
+      _scrollController.resetWheelTarget();
+      _userScrolling.value = false;
       _samplePosition = widget.position;
       _sampleWatch
         ..reset()
@@ -161,8 +191,16 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
         scrollIfChanged: true,
         allowSetState: false,
       );
+      if (_activeIndex >= 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_userScrolling.value && _activeIndex >= 0) {
+            _scrollToIndex(_activeIndex, animate: true);
+          }
+        });
+      }
     }
-    if (oldWidget.playing != widget.playing) {
+    if (oldWidget.playing != widget.playing ||
+        oldWidget.playbackSpeed != widget.playbackSpeed) {
       _samplePosition = _currentInterpolatedPosition();
       _sampleWatch
         ..reset()
@@ -175,11 +213,17 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
     _positionSub?.cancel();
     _positionSub = widget.positionStream.listen((pos) {
       if (!mounted) return;
-      _samplePosition = pos;
-      _sampleWatch
-        ..reset()
-        ..start();
-      _syncPosition(pos, scrollIfChanged: true);
+      final predicted = _currentInterpolatedPosition();
+      final driftMs = (pos - predicted).inMilliseconds;
+      // 播放中由 VSync Ticker 单一驱动；位置流仅在漂移超过 45ms、向后 seek 或
+      // 未启动 Ticker 时重锚时钟，消除 60Hz 流与刷新率拍频抖动。
+      if (!widget.playing || !_ticker.isActive || driftMs.abs() > 45) {
+        _samplePosition = pos;
+        _sampleWatch
+          ..reset()
+          ..start();
+        _syncPosition(pos, scrollIfChanged: true);
+      }
     });
   }
 
@@ -194,8 +238,9 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
 
   Duration _currentInterpolatedPosition() {
     if (!widget.playing) return _samplePosition;
-    final elapsed = _sampleWatch.elapsed;
-    final next = _samplePosition + elapsed;
+    final speed = widget.playbackSpeed.clamp(0.5, 2.0);
+    final scaledUs = (_sampleWatch.elapsedMicroseconds * speed).round();
+    final next = _samplePosition + Duration(microseconds: scaledUs);
     if (widget.duration > Duration.zero && next > widget.duration) {
       return widget.duration;
     }
@@ -250,10 +295,11 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
       } else {
         _activeIndex = index;
       }
-      if (scrollIfChanged && !_userScrolling && index >= 0) {
+      if (scrollIfChanged && !_userScrolling.value && index >= 0) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && !_userScrolling && _activeIndex == index) {
-            _scrollToIndex(index, animate: true);
+          if (mounted && !_userScrolling.value && _activeIndex == index) {
+            _scrollToIndex(index, animate: _hasCompletedInitialFollow);
+            _hasCompletedInitialFollow = true;
           }
         });
       }
@@ -279,72 +325,146 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
     return result;
   }
 
+  /// 复用单个 [TextPainter] 预计算每行真实高度与前缀和，供虚拟化列表精确居中。
+  void _syncLineMetrics({
+    required List<MusicLyricLine> lines,
+    required double maxWidth,
+    required double lyricSize,
+    required bool showTranslation,
+    required TextStyle ambientStyle,
+    required TextDirection textDirection,
+    required TextScaler textScaler,
+  }) {
+    final textWidth = math.max(1.0, maxWidth - 20.0);
+    final key = (
+      lines: lines,
+      widthBucket: textWidth.round(),
+      sizeBucket: (lyricSize * 10).round(),
+      showTranslation: showTranslation,
+      ambientStyle: ambientStyle,
+      textScaler: textScaler,
+      textDirection: textDirection,
+    );
+    if (key == _metricsKey && _lineHeights.length == lines.length) {
+      return;
+    }
+    final mainStyle = ambientStyle.merge(
+      DesktopType.sectionTitle(Colors.white).copyWith(
+        fontSize: lyricSize,
+        height: 1.28,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    final transStyle = ambientStyle.merge(
+      DesktopType.dense(
+        Colors.white,
+      ).copyWith(fontSize: lyricSize * 0.62, height: 1.35),
+    );
+
+    final heights = List<double>.filled(lines.length, 0.0);
+    final offsets = List<double>.filled(lines.length, 0.0);
+    final painter = TextPainter(
+      textDirection: textDirection,
+      textScaler: textScaler,
+    );
+    var cursor = 0.0;
+    try {
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i];
+        painter
+          ..text = TextSpan(text: line.text, style: mainStyle)
+          ..layout(maxWidth: textWidth);
+        var h = painter.height;
+        if (showTranslation && line.hasTranslation) {
+          painter
+            ..text = TextSpan(text: line.translation!, style: transStyle)
+            ..layout(maxWidth: textWidth);
+          h += 5.0 + painter.height;
+        }
+        // 额外 2px 吸收不同缩放因子下的字形行盒取整误差，确保锁定行高不溢出。
+        final rowHeight = (h + _desktopRowVerticalChrome + 2.0).ceilToDouble();
+        offsets[i] = cursor;
+        heights[i] = rowHeight;
+        cursor += rowHeight;
+      }
+    } finally {
+      painter.dispose();
+    }
+    _metricsKey = key;
+    _lineHeights = heights;
+    _lineOffsets = offsets;
+  }
+
   void _scrollToIndex(int index, {required bool animate}) {
     if (!_scrollController.hasClients) return;
-    final key = _lineKeys[index];
-    final itemContext = key?.currentContext;
-    if (itemContext == null || !itemContext.mounted) return;
-    final itemBox = itemContext.findRenderObject();
-    final viewportBox = context.findRenderObject();
-    if (itemBox is! RenderBox ||
-        viewportBox is! RenderBox ||
-        !itemBox.hasSize ||
-        !viewportBox.hasSize) {
-      return;
-    }
-    final itemTop =
-        itemBox.localToGlobal(Offset.zero, ancestor: viewportBox).dy;
-    final itemCenter = itemTop + itemBox.size.height / 2;
-    final viewportCenter = viewportBox.size.height * 0.44;
+    if (index < 0 || index >= _lineOffsets.length) return;
+    final lineCenter = _padY + _lineOffsets[index] + _lineHeights[index] / 2;
+    final viewportCenter = _viewportHeight * 0.44;
     final targetOffset =
-        (_scrollController.offset + (itemCenter - viewportCenter)).clamp(
-          _scrollController.position.minScrollExtent,
-          _scrollController.position.maxScrollExtent,
-        );
+        (lineCenter - viewportCenter)
+            .clamp(
+              _scrollController.position.minScrollExtent,
+              _scrollController.position.maxScrollExtent,
+            )
+            .toDouble();
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (!animate || reduceMotion) {
-      _programmaticScrolling = true;
-      try {
-        _scrollController.jumpTo(targetOffset);
-      } finally {
-        _programmaticScrolling = false;
-      }
-      return;
-    }
-    final token = ++_scrollToken;
-    _programmaticScrolling = true;
-    unawaited(
-      _scrollController
-          .animateTo(
-            targetOffset,
-            duration: DesktopMotion.of(context, DesktopMotion.lyricsFollow),
-            curve: const Cubic(0.22, 0.7, 0.2, 1),
-          )
-          .whenComplete(() {
-            if (_scrollToken == token) {
-              _programmaticScrolling = false;
-            }
-          }),
+    _scrollController.scrollToTarget(
+      targetOffset,
+      animate: animate && !reduceMotion,
     );
   }
 
   void _onUserScroll() {
-    if (!_userScrolling && mounted) {
-      setState(() => _userScrolling = true);
+    if (!_userScrolling.value) {
+      _userScrolling.value = true;
     }
+    _scheduleResumeFollow();
+  }
+
+  void _scheduleResumeFollow() {
     _resumeFollowTimer?.cancel();
     _resumeFollowTimer = Timer(const Duration(seconds: 3), () {
       if (!mounted) return;
-      setState(() => _userScrolling = false);
+      _userScrolling.value = false;
       if (_activeIndex >= 0) {
         _scrollToIndex(_activeIndex, animate: true);
       }
     });
   }
 
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification is UserScrollNotification &&
+        !_scrollController.isProgrammaticFollowing &&
+        notification.direction != ScrollDirection.idle) {
+      if (!_userScrolling.value) {
+        _userScrolling.value = true;
+      }
+      _resumeFollowTimer?.cancel();
+    } else if (notification is ScrollStartNotification &&
+        notification.dragDetails != null) {
+      if (!_userScrolling.value) {
+        _userScrolling.value = true;
+      }
+      _resumeFollowTimer?.cancel();
+    } else if (notification is ScrollUpdateNotification) {
+      if (notification.dragDetails != null && !_userScrolling.value) {
+        _userScrolling.value = true;
+      }
+      if (_userScrolling.value) {
+        _resumeFollowTimer?.cancel();
+      }
+    } else if (notification is ScrollEndNotification) {
+      if (_userScrolling.value) {
+        _scheduleResumeFollow();
+      }
+    }
+    return false;
+  }
+
   void _jumpBackToCurrent() {
     _resumeFollowTimer?.cancel();
-    setState(() => _userScrolling = false);
+    _scrollController.resetWheelTarget();
+    _userScrolling.value = false;
     if (_activeIndex >= 0) {
       _scrollToIndex(_activeIndex, animate: true);
     }
@@ -357,6 +477,7 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
     _ticker.dispose();
     _scrollController.dispose();
     _activeLineProgress.dispose();
+    _userScrolling.dispose();
     super.dispose();
   }
 
@@ -417,6 +538,8 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
     return LayoutBuilder(
       builder: (context, constraints) {
         final padY = (constraints.maxHeight * 0.36).clamp(64.0, 220.0);
+        _viewportHeight = constraints.maxHeight;
+        _padY = padY;
 
         Widget listContent;
         if (timed.isEmpty) {
@@ -443,67 +566,77 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
             },
           );
         } else {
-          listContent = Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerSignal: (event) {
-              if (event is PointerScrollEvent) {
-                _programmaticScrolling = false;
-                _onUserScroll();
+          _syncLineMetrics(
+            lines: timed,
+            maxWidth: constraints.maxWidth,
+            lyricSize: lyricSize,
+            showTranslation: widget.showTranslation,
+            ambientStyle: DefaultTextStyle.of(context).style,
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          );
+          final layoutKey = (_metricsKey, constraints.maxHeight.round());
+          if (_hasCompletedInitialFollow &&
+              !_userScrolling.value &&
+              _activeIndex >= 0 &&
+              _lastLayoutFollowKey != null &&
+              _lastLayoutFollowKey != layoutKey) {
+            final targetIdx = _activeIndex;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted &&
+                  !_userScrolling.value &&
+                  _activeIndex == targetIdx) {
+                _scrollToIndex(targetIdx, animate: false);
               }
-            },
-            child: NotificationListener<UserScrollNotification>(
-              onNotification: (notification) {
-                if (!_programmaticScrolling &&
-                    notification.direction != ScrollDirection.idle) {
-                  _onUserScroll();
-                }
-                return false;
+            });
+          }
+          _lastLayoutFollowKey = layoutKey;
+          listContent = NotificationListener<ScrollNotification>(
+            onNotification: _handleScrollNotification,
+            child: ListView.builder(
+              controller: _scrollController,
+              padding: EdgeInsets.symmetric(vertical: padY),
+              itemCount: timed.length,
+              itemBuilder: (context, index) {
+                final rowHeight =
+                    index < _lineHeights.length ? _lineHeights[index] : 0.0;
+                return ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: rowHeight),
+                  child: RepaintBoundary(
+                    key: ValueKey<String>('desktop-lyric-row-$index'),
+                    child: _LyricRowItem(
+                      line: timed[index],
+                      isCurrent: index == _activeIndex,
+                      distance:
+                          _activeIndex < 0 ? 0 : (index - _activeIndex).abs(),
+                      lyricSize: lyricSize,
+                      style: style,
+                      fillPaint: fillPaint,
+                      baseOpacity: baseOp,
+                      showTranslation: widget.showTranslation,
+                      activeProgress: _activeLineProgress,
+                      userScrolling: _userScrolling,
+                      onSeek: () {
+                        final targetPos = timed[index].position;
+                        _resumeFollowTimer?.cancel();
+                        _scrollController.resetWheelTarget();
+                        _userScrolling.value = false;
+                        _samplePosition = targetPos;
+                        _sampleWatch
+                          ..reset()
+                          ..start();
+                        _syncPosition(targetPos, scrollIfChanged: false);
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) {
+                            _scrollToIndex(index, animate: true);
+                          }
+                        });
+                        widget.onSeek(targetPos);
+                      },
+                    ),
+                  ),
+                );
               },
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                padding: EdgeInsets.symmetric(vertical: padY),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var index = 0; index < timed.length; index++)
-                      RepaintBoundary(
-                        key: _lineKeys.putIfAbsent(index, GlobalKey.new),
-                        child: _LyricRowItem(
-                          line: timed[index],
-                          isCurrent: index == _activeIndex,
-                          distance:
-                              _activeIndex < 0
-                                  ? 0
-                                  : (index - _activeIndex).abs(),
-                          lyricSize: lyricSize,
-                          style: style,
-                          fillPaint: fillPaint,
-                          baseOpacity: baseOp,
-                          showTranslation: widget.showTranslation,
-                          activeProgress: _activeLineProgress,
-                          onSeek: () {
-                            final targetPos = timed[index].position;
-                            _resumeFollowTimer?.cancel();
-                            if (_userScrolling) {
-                              setState(() => _userScrolling = false);
-                            }
-                            _samplePosition = targetPos;
-                            _sampleWatch
-                              ..reset()
-                              ..start();
-                            _syncPosition(targetPos, scrollIfChanged: false);
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (mounted) {
-                                _scrollToIndex(index, animate: true);
-                              }
-                            });
-                            widget.onSeek(targetPos);
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              ),
             ),
           );
         }
@@ -538,47 +671,55 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
               ).copyWith(scrollbars: false),
               child: masked,
             ),
-            if (_userScrolling && timed.isNotEmpty && _activeIndex >= 0)
+            if (timed.isNotEmpty)
               Positioned(
                 right: 8,
                 bottom: 14,
-                child: GestureDetector(
-                  onTap: _jumpBackToCurrent,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xCC12161B),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.22),
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _userScrolling,
+                  builder: (context, userScrolling, _) {
+                    if (!userScrolling || _activeIndex < 0) {
+                      return const SizedBox.shrink();
+                    }
+                    return GestureDetector(
+                      onTap: _jumpBackToCurrent,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xCC12161B),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.22),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.45),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              DesktopIcons.play,
+                              size: 13,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              l10n.desktopMusicCurrentLyric,
+                              style: DesktopType.chip(Colors.white),
+                            ),
+                          ],
+                        ),
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.45),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          DesktopIcons.play,
-                          size: 13,
-                          color: Colors.white,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          l10n.desktopMusicCurrentLyric,
-                          style: DesktopType.chip(Colors.white),
-                        ),
-                      ],
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
           ],
@@ -587,198 +728,3 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
     );
   }
 }
-
-class _LyricRowItem extends StatelessWidget {
-  const _LyricRowItem({
-    required this.line,
-    required this.isCurrent,
-    required this.distance,
-    required this.lyricSize,
-    required this.style,
-    required this.fillPaint,
-    required this.baseOpacity,
-    required this.showTranslation,
-    required this.activeProgress,
-    required this.onSeek,
-  });
-
-  final MusicLyricLine line;
-  final bool isCurrent;
-  final int distance;
-  final double lyricSize;
-  final DesktopNpStyle style;
-  final DesktopNpPaint fillPaint;
-  final double baseOpacity;
-  final bool showTranslation;
-  final ValueNotifier<double> activeProgress;
-  final VoidCallback onSeek;
-
-  @override
-  Widget build(BuildContext context) {
-    final textStyle = DesktopType.sectionTitle(Colors.white).copyWith(
-      fontSize: lyricSize,
-      height: 1.28,
-      fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
-    );
-    final plainSolidBase =
-        !style.basePaint.split && !style.basePaint.top.gradient;
-
-    return DesktopHover(
-      cursor: SystemMouseCursors.click,
-      builder: (context, isHovered) {
-        final effectiveBaseOp =
-            isHovered
-                ? (baseOpacity + 0.35).clamp(0.45, 0.92)
-                : (distance >= 4
-                    ? (baseOpacity * 0.65).clamp(0.08, 1.0)
-                    : baseOpacity);
-
-        Widget lyricBody;
-        if (isCurrent) {
-          lyricBody = ValueListenableBuilder<double>(
-            valueListenable: activeProgress,
-            builder: (context, progress, _) {
-              return _VisualLineWordFillText(
-                text: line.text,
-                textStyle: textStyle,
-                progress: style.wordFill ? progress : 1.0,
-                wordFill: style.wordFill,
-                fillPaint: fillPaint,
-                basePaint: style.basePaint,
-                baseOpacity: baseOpacity,
-                glow: style.glow,
-              );
-            },
-          );
-        } else if (plainSolidBase) {
-          // 纯色非当前行直接绘制带透明度文本，跳过逐行 ShaderMask 离屏合成层。
-          lyricBody = Text(
-            line.text,
-            style: textStyle.copyWith(
-              color: style.basePaint.top.start.withValues(
-                alpha: style.basePaint.top.start.a * effectiveBaseOp,
-              ),
-            ),
-          );
-        } else {
-          lyricBody = ShaderMask(
-            blendMode: BlendMode.srcIn,
-            shaderCallback:
-                (rect) => style.basePaint.createShader(
-                  rect,
-                  opacity: effectiveBaseOp,
-                ),
-            child: Text(line.text, style: textStyle),
-          );
-        }
-
-        Widget content = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            lyricBody,
-            if (showTranslation && line.hasTranslation) ...[
-              const SizedBox(height: 5),
-              Text(
-                line.translation!,
-                style: DesktopType.dense(
-                  Colors.white.withValues(
-                    alpha: isCurrent ? 0.78 : (isHovered ? 0.62 : 0.34),
-                  ),
-                ).copyWith(fontSize: lyricSize * 0.62, height: 1.35),
-              ),
-            ],
-          ],
-        );
-
-        // 仅对当前行附近（distance <= 6）施加景深模糊，远距离离屏行改由低透明度承担层次，
-        // 避免百行歌曲同时维护上百层 GPU 离屏 ImageFiltered.blur 表面。
-        final blurSigma =
-            (!isCurrent && !isHovered && distance >= 1 && distance <= 6)
-                ? (distance * 0.7).clamp(0.0, 2.1)
-                : 0.0;
-        if (blurSigma > 0) {
-          content = ImageFiltered(
-            imageFilter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-            child: content,
-          );
-        }
-
-        // 当前行轻度放大 1.06×（左对齐原点）。
-        content = AnimatedScale(
-          scale: isCurrent ? 1.06 : 1.0,
-          alignment: Alignment.centerLeft,
-          duration: DesktopMotion.of(context, DesktopMotion.lyricLineScale),
-          curve: DesktopMotion.ease,
-          child: content,
-        );
-
-        return GestureDetector(
-          onTap: onSeek,
-          behavior: HitTestBehavior.opaque,
-          child: AnimatedContainer(
-            duration: DesktopMotion.of(context, DesktopMotion.fast),
-            margin: const EdgeInsets.symmetric(vertical: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color:
-                  isHovered && !isCurrent
-                      ? Colors.white.withValues(alpha: 0.06)
-                      : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: content),
-                if (isHovered && !isCurrent) ...[
-                  const SizedBox(width: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.18),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          DesktopIcons.play,
-                          size: 11,
-                          color: Colors.white,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          _formatTimestamp(line.position),
-                          style: DesktopType.numeric(
-                            Colors.white,
-                          ).copyWith(fontSize: _translationSize),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  String _formatTimestamp(Duration value) {
-    final totalSec = value.inSeconds < 0 ? 0 : value.inSeconds;
-    final minutes = (totalSec ~/ 60).toString().padLeft(2, '0');
-    final seconds = (totalSec % 60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
-  }
-}
-
-/// 可视行切片双层渲染组件：将折行后的文本拆成独立可视行，
-/// 底层绘 `basePaint`（含 `baseOpacity`），顶层按 `fillPaint` 结合
-/// `BlendMode.dstIn` 做水平逐字裁切，实现上下分色/渐变与折行逐字填充完美共存。

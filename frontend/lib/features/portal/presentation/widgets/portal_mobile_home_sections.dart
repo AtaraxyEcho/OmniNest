@@ -518,7 +518,11 @@ class _SpatialRecentPhotosSection extends ConsumerWidget {
                               );
                               final side = math.min(
                                 renderObject.size.width,
-                                132.0,
+                                ResponsiveBreakpoints.isTabletViewport(
+                                      MediaQuery.sizeOf(context),
+                                    )
+                                    ? 168.0
+                                    : 132.0,
                               );
                               PhotoTransitionRegistry.capture(
                                 context: tileContext,
@@ -944,21 +948,33 @@ class _SpatialHomeSectionHeading extends StatelessWidget {
             builder: (context) {
               final size = MediaQuery.sizeOf(context);
               final isTablet = size.width >= 700 && size.height > 480;
+              final tb = isTablet ? TabletV2Tokens.of(context) : null;
+              final fg = isTablet ? tb!.panelInk2 : pillInk;
+              final bg =
+                  isTablet
+                      ? (tb!.panelColor ??
+                          tb.panelGradient?.colors.first ??
+                          backdropVisual.actionPillFill(
+                            env,
+                            solidSurface: solidSurface,
+                          ))
+                      : backdropVisual.actionPillFill(
+                        env,
+                        solidSurface: solidSurface,
+                      );
+              final border =
+                  isTablet
+                      ? tb!.panelBorder
+                      : backdropVisual.actionPillBorder(
+                        env,
+                        solidSurface: solidSurface,
+                      );
               return TextButton(
                 onPressed: onAction,
                 style: TextButton.styleFrom(
-                  // 对齐原型 Home / Library `.mx-sect-head > button`：实底走卡片实色+描边，玻璃走透明护底。
-                  backgroundColor: backdropVisual.actionPillFill(
-                    env,
-                    solidSurface: solidSurface,
-                  ),
-                  foregroundColor: pillInk,
-                  side: BorderSide(
-                    color: backdropVisual.actionPillBorder(
-                      env,
-                      solidSurface: solidSurface,
-                    ),
-                  ),
+                  backgroundColor: bg,
+                  foregroundColor: fg,
+                  side: BorderSide(color: border),
                   minimumSize: Size(48, isTablet ? 36 : 32),
                   padding: EdgeInsets.symmetric(horizontal: isTablet ? 14 : 11),
                   shape: const StadiumBorder(),
@@ -975,7 +991,7 @@ class _SpatialHomeSectionHeading extends StatelessWidget {
                   children: [
                     Text(actionLabel!),
                     const SizedBox(width: 2),
-                    OmniIcon(icon: OmniIcons.chevron, size: 14, color: pillInk),
+                    OmniIcon(icon: OmniIcons.chevron, size: 14, color: fg),
                   ],
                 ),
               );

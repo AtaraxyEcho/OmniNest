@@ -78,26 +78,44 @@ class _LibraryHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    // 移动端子 chip 对齐样例三档；genres 仅桌面保留（分段隐藏后 hosted
-    // 下不可达，无需回落）。
     final hosted = MobileShellScope.isHosted(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    // 平板端开放「歌曲 / 专辑 / 艺人」完整三视图；手机维持「歌曲 / 专辑」紧凑两档。
     final selectedView =
-        (hosted &&
-                (view == MusicDeckLibraryView.artists ||
-                    view == MusicDeckLibraryView.genres))
-            ? MusicDeckLibraryView.tracks
+        hosted
+            ? (view == MusicDeckLibraryView.genres ||
+                    (!isTablet && view == MusicDeckLibraryView.artists)
+                ? MusicDeckLibraryView.tracks
+                : view)
             : view;
+    // 平板端直接以画布上无外盒的紧凑分段条切换「歌曲 / 专辑 / 艺人」，彻底消除此前 80% 空白的 r=20 玻璃长条。
+    if (hosted && isTablet) {
+      const tabletViews = <MusicDeckLibraryView>[
+        MusicDeckLibraryView.tracks,
+        MusicDeckLibraryView.albums,
+        MusicDeckLibraryView.artists,
+      ];
+      final idx = tabletViews.indexOf(selectedView);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: TabletSegmentedTabs(
+          compact: true,
+          selectedIndex: idx < 0 ? 0 : idx,
+          onSelected: (i) => onViewChanged(tabletViews[i]),
+          items: [
+            TabletTabItem(label: l10n.musicNavSongs),
+            TabletTabItem(label: l10n.musicNavAlbums),
+            TabletTabItem(label: l10n.musicNavArtists),
+          ],
+        ),
+      );
+    }
     final Widget selector =
         hosted
             ? ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth:
-                    ResponsiveBreakpoints.isTabletViewport(
-                          MediaQuery.sizeOf(context),
-                        )
-                        ? 300.0
-                        : 240.0,
-              ),
+              constraints: const BoxConstraints(maxWidth: 240.0),
               child: MobileSegmentedControl<MusicDeckLibraryView>(
                 values: const <MusicDeckLibraryView>[
                   MusicDeckLibraryView.tracks,
@@ -139,11 +157,6 @@ class _LibraryHeader extends StatelessWidget {
                 onSelectionChanged: (value) => onViewChanged(value.first),
               ),
             );
-    // 平板托管曲库直接左对齐渲染「歌曲 | 专辑」毛玻璃分段槽，去掉冗余的「曲库」副标题头（对齐原型 Music.tsx:317）。
-    if (hosted &&
-        ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))) {
-      return Align(alignment: Alignment.centerLeft, child: selector);
-    }
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 620) {
@@ -751,10 +764,15 @@ ValueChanged<MusicPlayableItem> _enqueueTrackHandler(
   WidgetRef ref,
 ) {
   return (item) {
+    OmniHaptic.tap();
     ref.read(musicCenterControllerProvider.notifier).enqueue(item);
-    _showPlaylistMessage(
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    showOmniFeedback(
       context,
-      AppLocalizations.of(context).musicPlayNextAdded,
+      isZh
+          ? '已设为下一首播放：${item.track.title}'
+          : '${AppLocalizations.of(context).musicPlayNextAdded}: ${item.track.title}',
+      severity: OmniFeedbackSeverity.success,
     );
   };
 }

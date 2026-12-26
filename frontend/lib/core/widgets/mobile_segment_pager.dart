@@ -51,9 +51,12 @@ class _MobileSegmentPagerState<T> extends State<MobileSegmentPager<T>>
   PageController? _ownedController;
   late final AnimationController _switchController = AnimationController(
     vsync: this,
-    duration: MotionToken.tabEnter,
+    duration: MotionToken.pageSwitch,
     value: 1,
   );
+
+  /// 切换方向（+1 向右切、-1 向左切），用于对齐桌面 `DesktopTabTransition` 的轻量水平方向引导。
+  double _switchDirection = 1.0;
 
   PageController get _controller => widget.controller ?? _ownedController!;
 
@@ -99,6 +102,7 @@ class _MobileSegmentPagerState<T> extends State<MobileSegmentPager<T>>
       // 落页由本组件发起，调用方只是把同一个值回灌：不再动画，避免回声。
       return;
     }
+    _switchDirection = target >= _lastReported ? 1.0 : -1.0;
     _lastReported = target;
     if (MotionToken.prefersReduced(context)) {
       _switchController.value = 1;
@@ -159,14 +163,16 @@ class _MobileSegmentPagerState<T> extends State<MobileSegmentPager<T>>
                 widget.pageBuilder(context, widget.sections[index]),
       ),
       builder: (context, child) {
-        final progress = MotionToken.easeSmooth
+        final progress = MotionToken.curve
             .transform(_switchController.value.clamp(0.0, 1.0))
             .clamp(0.0, 1.0);
+        // 快速柔和交叉淡入（0.25→1.0 防整页闪白）+ 14px 方向性水平微移，消除 420ms 整屏闪空上浮感。
+        final opacity = (0.25 + 0.75 * progress).clamp(0.0, 1.0);
         return Opacity(
-          opacity: progress,
+          opacity: opacity,
           alwaysIncludeSemantics: true,
           child: Transform.translate(
-            offset: Offset(0, 10 * (1 - progress)),
+            offset: Offset(14.0 * (1 - progress) * _switchDirection, 0),
             child: child,
           ),
         );

@@ -116,12 +116,17 @@ class _TabletV2Home extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: solidPhotoWindow ? 360.0 : 320.0,
+              // 竖屏实底摄影窗必须给定明确 360dp 高度，否则 Align 仅包紧文字导致相框高度塌陷。
+              if (solidPhotoWindow)
+                SizedBox(height: 360.0, child: leftBlock)
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 320.0),
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: leftBlock,
+                  ),
                 ),
-                child: Align(alignment: Alignment.bottomLeft, child: leftBlock),
-              ),
               const SizedBox(height: 24),
               homeCard,
               const SizedBox(height: 24),
@@ -129,6 +134,7 @@ class _TabletV2Home extends ConsumerWidget {
             ],
           );
         } else {
+          final rightCardWidth = (viewportW * 0.33).clamp(360.0, 440.0);
           final mainRow = Row(
             crossAxisAlignment:
                 solidPhotoWindow
@@ -143,7 +149,7 @@ class _TabletV2Home extends ConsumerWidget {
               ),
               SizedBox(width: solidPhotoWindow ? 24 : 40),
               SizedBox(
-                width: 372,
+                width: rightCardWidth,
                 child: Padding(
                   padding: EdgeInsets.only(bottom: solidPhotoWindow ? 24 : 28),
                   child: homeCard,
@@ -169,14 +175,16 @@ class _TabletV2Home extends ConsumerWidget {
                 child:
                     isPortrait
                         ? ConstrainedBox(
-                          constraints: BoxConstraints(minHeight: viewportH),
+                          constraints: BoxConstraints(
+                            minHeight: math.max(viewportH - 48.0, 560.0),
+                          ),
                           child: Padding(
                             padding: heroPadding,
                             child: heroContent,
                           ),
                         )
                         : SizedBox(
-                          height: math.max(viewportH, 600.0),
+                          height: math.max(viewportH - 48.0, 560.0),
                           child: Padding(
                             padding: heroPadding,
                             child: heroContent,
@@ -527,11 +535,16 @@ class _TabletV2HomeCard extends ConsumerWidget {
           fit: StackFit.expand,
           children: [
             if (watchPoster != null && watchPoster.isNotEmpty)
-              PortalMediaThumbnail(
-                imageUrl: watchPoster,
-                fit: BoxFit.cover,
-                borderRadius: BorderRadius.zero,
-                fallback: const ColoredBox(color: TabletV2Tokens.watchStillBg),
+              Positioned.fill(
+                child: PortalMediaThumbnail(
+                  imageUrl: watchPoster,
+                  fit: BoxFit.cover,
+                  cacheWidth: 1024,
+                  borderRadius: BorderRadius.zero,
+                  fallback: const ColoredBox(
+                    color: TabletV2Tokens.watchStillBg,
+                  ),
+                ),
               ),
             const DecoratedBox(
               decoration: BoxDecoration(

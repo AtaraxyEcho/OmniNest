@@ -33,6 +33,8 @@ public class ProductionSecretsValidator implements ApplicationRunner {
             "CHANGE_ME_RABBITMQ_PASSWORD",
             "CHANGE_ME_MINIO_USER",
             "CHANGE_ME_MINIO_PASSWORD",
+            "CHANGE_ME_S3_ACCESS_KEY",
+            "CHANGE_ME_S3_SECRET_KEY",
             "CHANGE_ME_RCLONE_RC_PASS",
             "CHANGE_ME_JWT_SECRET_AT_LEAST_32_BYTES",
             "CHANGE_ME_AI_SIDECAR_SECRET",
@@ -48,7 +50,7 @@ public class ProductionSecretsValidator implements ApplicationRunner {
      * 众所周知的服务默认口令与通用弱词，命中即拒绝启动。
      */
     private static final Set<String> WEAK_SECRET_VALUES = Set.of(
-            "omninest", "minioadmin", "minio", "secret", "password", "changeme",
+            "omninest", "minioadmin", "minio", "seaweedfs", "secret", "password", "changeme",
             "rabbitmq", "postgres", "redis", "admin", "omninest123", "123456"
     );
 
@@ -61,8 +63,8 @@ public class ProductionSecretsValidator implements ApplicationRunner {
         REQUIRED_SECRETS.put("spring.datasource.password", "OMNINEST_DB_PASSWORD");
         REQUIRED_SECRETS.put("spring.rabbitmq.password", "OMNINEST_RABBITMQ_PASSWORD");
         REQUIRED_SECRETS.put("spring.data.redis.password", "OMNINEST_REDIS_PASSWORD");
-        REQUIRED_SECRETS.put("omninest.minio.access-key", "OMNINEST_MINIO_ACCESS_KEY");
-        REQUIRED_SECRETS.put("omninest.minio.secret-key", "OMNINEST_MINIO_SECRET_KEY");
+        REQUIRED_SECRETS.put("omninest.object-storage.access-key", "OMNINEST_S3_ACCESS_KEY");
+        REQUIRED_SECRETS.put("omninest.object-storage.secret-key", "OMNINEST_S3_SECRET_KEY");
         REQUIRED_SECRETS.put("omninest.rclone.password", "OMNINEST_RCLONE_RC_PASS");
         REQUIRED_SECRETS.put("omninest.security.credential-encryption-key", "OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY");
     }
@@ -112,7 +114,7 @@ public class ProductionSecretsValidator implements ApplicationRunner {
 
     /**
      * 拦截"非文档示例值但仍然众所周知"的弱口令（服务默认名、通用词）。
-     * 访问密钥类用户名（MinIO access-key）只做黑名单不做长度要求。
+     * 访问密钥类用户名（对象存储 access-key）只做黑名单不做长度要求。
      */
     private void requireNotWeakSecret(String propertyKey, String envName) {
         String value = environment.getProperty(propertyKey);
@@ -125,7 +127,7 @@ public class ProductionSecretsValidator implements ApplicationRunner {
                     "生产环境禁止使用弱口令：%s（%s）的值是服务默认名或通用词，请用 openssl rand -base64 32 生成独立凭据"
                             .formatted(envName, propertyKey));
         }
-        if ("omninest.minio.access-key".equals(propertyKey)) {
+        if ("omninest.object-storage.access-key".equals(propertyKey)) {
             return;
         }
         if (value.trim().length() < MIN_SECRET_LENGTH) {

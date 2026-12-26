@@ -30,10 +30,10 @@ OmniNest Backend 是统一的服务端入口，负责 REST API、身份认证、
 | 层次 | 技术 |
 | --- | --- |
 | 语言与构建 | Java 25、Maven |
-| 应用框架 | Spring Boot 4.1.1、Spring Web MVC、Spring Security |
+| 应用框架 | Spring Boot 4.1.4、Spring Web MVC、Spring Security |
 | 数据访问 | Spring Data JPA、Hibernate、Flyway、PostgreSQL |
 | 后台任务 | Spring AMQP、RabbitMQ、Redis |
-| 内容与媒体 | MinIO SDK、受控 Storage Provider、Apache Tika |
+| 内容与媒体 | AWS S3 SDK v2（SeaweedFS / 兼容 S3）、受控 Storage Provider、Apache Tika、TwelveMonkeys WebP、FFmpeg 8.1.4 |
 | 搜索 | PostgreSQL `pg_trgm` 文件名包含匹配 |
 | 接口文档 | SpringDoc OpenAPI |
 
@@ -108,21 +108,21 @@ OmniNest Backend 是统一的服务端入口，负责 REST API、身份认证、
 | 组件 | 保存或提供的内容 |
 | --- | --- |
 | PostgreSQL | 用户、角色权限、配置、任务、通知、媒体元数据、内容引用和派生状态 |
-| MinIO | 默认托管的原始文件、海报、背景图、缩略图、字幕和其他派生资产；Bucket 默认私有 |
+| SeaweedFS（S3） | 默认托管的原始文件、海报、背景图、缩略图、字幕和其他派生资产；Bucket 默认私有 |
 | Storage Provider | File 模块统一执行权限预检、流式读取、Range 读取、staging 和 Provider 能力判断 |
 | `LOCAL_FILESYSTEM` | 管理员登记的只读影视来源；只保存受控 `mountKey`，不暴露宿主机绝对路径 |
 | RabbitMQ | 需要跨请求执行、进度跟踪、失败重试、恢复或调度的后台任务 |
 | Redis | 缓存、短期状态、限流和并发控制 |
 
-业务模块不得直接操作 MinIO Client、Rclone、宿主机绝对路径或底层 `Path`。本地影视来源默认只读，不提供重命名、移动、删除、复制、分享、版本语义；显式导入为受管内容后才具备托管存储能力。大型文件、媒体探测和派生输出必须使用流式或后台任务路径。
+业务模块不得直接操作 S3 Client、Rclone、宿主机绝对路径或底层 `Path`。本地影视来源默认只读，不提供重命名、移动、删除、复制、分享、版本语义；显式导入为受管内容后才具备托管存储能力。大型文件、媒体探测和派生输出必须使用流式或后台任务路径。
 
 ## 安装与配置
 
 ### 前置依赖
 
-- JDK 21、Maven 3.9 或兼容版本。
+- JDK 25、Maven 3.9 或兼容版本。
 - Docker Desktop 与 Docker Compose v2，用于启动开发依赖。
-- PostgreSQL、Redis、RabbitMQ 和 MinIO；可直接使用 [开发编排](../deploy/README.md)。
+- PostgreSQL、Redis、RabbitMQ 和 SeaweedFS；可直接使用 [开发编排](../deploy/README.md)。
 - 若启用图像分析，需要同时配置并启动 [vision-sidecar](../deploy/vision-sidecar/README.md)。
 
 ### 创建本地配置
@@ -144,7 +144,7 @@ cp .env.example .env
 | `OMNINEST_DB_URL`、`OMNINEST_DB_USER`、`OMNINEST_DB_PASSWORD` | PostgreSQL 连接 | `localhost:5432` 上的开发数据库 |
 | `OMNINEST_REDIS_HOST` | Redis 地址 | `localhost` |
 | `OMNINEST_RABBITMQ_HOST`、`OMNINEST_RABBITMQ_USER`、`OMNINEST_RABBITMQ_PASSWORD` | RabbitMQ 连接 | `localhost` 与模板默认账号 |
-| `OMNINEST_MINIO_ENDPOINT`、`OMNINEST_MINIO_ACCESS_KEY`、`OMNINEST_MINIO_SECRET_KEY` | MinIO 连接 | `http://localhost:9000` 与开发账号 |
+| `OMNINEST_S3_ENDPOINT`、`OMNINEST_S3_ACCESS_KEY`、`OMNINEST_S3_SECRET_KEY` | 对象存储（SeaweedFS / S3）连接 | `http://localhost:9000` 与开发账号 |
 | `OMNINEST_SECURITY_JWT_SECRET` | 本地 JWT 签名密钥 | 仅使用随机开发值 |
 | `OMNINEST_LOCAL_MEDIA_ROOT` | 本地影视只读根目录 | 项目外受控目录 |
 | `OMNINEST_PHOTO_AI_ENDPOINT`、`OMNINEST_AI_SIDECAR_SECRET` | 图像分析 Sidecar 地址与共享密钥 | 按本地编排配置 |
@@ -195,7 +195,7 @@ mvn -q test
 git diff --check
 ```
 
-涉及数据库、权限、任务、存储、安全或消息投递时，应补充对应的单元测试或 Testcontainers 集成测试。需要 Docker 的集成测试必须确认 PostgreSQL、RabbitMQ、Redis 和 MinIO 可用；未执行的验证项应在交付说明中明确列出。
+涉及数据库、权限、任务、存储、安全或消息投递时，应补充对应的单元测试或 Testcontainers 集成测试。需要 Docker 的集成测试必须确认 PostgreSQL、RabbitMQ、Redis 和 SeaweedFS 可用；未执行的验证项应在交付说明中明确列出。
 
 ## 相关入口
 

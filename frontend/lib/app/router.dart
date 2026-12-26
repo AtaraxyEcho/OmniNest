@@ -276,9 +276,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           // scope，页面分叉移动形态且页内弹窗走底部面板。极性随外观设置。
           _animatedRoute(
             '/tasks',
-            (state) => const DesktopFormSwitch(
-              desktop: DesktopTasksPage(),
-              mobile: MobileHostedRoute(child: MobileTasksPage()),
+            (state) => DesktopFormSwitch(
+              desktop: const DesktopTasksPage(),
+              mobile: MobileHostedRoute(
+                child: MobileTasksPage(
+                  initialScope: state.uri.queryParameters['scope'],
+                  initialFilter: state.uri.queryParameters['filter'],
+                ),
+              ),
             ),
           ),
           _animatedRoute(

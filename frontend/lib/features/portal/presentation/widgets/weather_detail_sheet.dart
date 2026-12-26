@@ -1,4 +1,5 @@
 import 'dart:math' show max, min;
+import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
@@ -8,6 +9,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -122,7 +124,7 @@ class _WeatherSheetRoute extends PopupRoute<void> {
         MobileSheetSemantics(
           child: Stack(
             children: [
-              // 遮罩：低性能或实底模式下关闭模糊，否则先 blur(8) 再压宿主捕获的 modalScrim。
+              // 遮罩：仅低性能模式下关闭模糊，其余模式（含实底）均做背景模糊 + 压暗遮罩。
               Positioned.fill(
                 child: Semantics(
                   button: true,
@@ -130,15 +132,33 @@ class _WeatherSheetRoute extends PopupRoute<void> {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => Navigator.of(context).pop(),
-                    child: MobileEnvBlur(
-                      sigma: 8,
-                      child: DecoratedBoxTransition(
-                        decoration: DecorationTween(
-                          begin: const BoxDecoration(color: Colors.transparent),
-                          end: BoxDecoration(color: modalScrim),
-                        ).animate(progress),
-                        child: const SizedBox.expand(),
-                      ),
+                    child: Builder(
+                      builder: (scrimContext) {
+                        final scrimBox = DecoratedBoxTransition(
+                          decoration: DecorationTween(
+                            begin: const BoxDecoration(
+                              color: Colors.transparent,
+                            ),
+                            end: BoxDecoration(color: modalScrim),
+                          ).animate(progress),
+                          child: const SizedBox.expand(),
+                        );
+                        if (LowPerfScope.isLowPerf(scrimContext)) {
+                          return scrimBox;
+                        }
+                        final sigma =
+                            isMobileTabletModal(scrimContext) ? 20.0 : 8.0;
+                        return ClipRect(
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(
+                              sigmaX: sigma,
+                              sigmaY: sigma,
+                              tileMode: TileMode.clamp,
+                            ),
+                            child: scrimBox,
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -316,7 +336,7 @@ class _WeatherDetailSheet extends ConsumerWidget {
         isTablet ? 20.0 : max(12.0, MediaQuery.paddingOf(context).bottom);
     final sheetRadius =
         isTablet
-            ? BorderRadius.circular(32)
+            ? BorderRadius.circular(20)
             : const BorderRadius.vertical(top: Radius.circular(30));
     final sheetBorder =
         isTablet

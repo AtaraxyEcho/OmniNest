@@ -26,6 +26,8 @@ export 'package:omninest/features/music/application/music_playback_session.dart'
     show musicAudioPlaybackProvider;
 export 'package:omninest/features/music/presentation/widgets/music_platform_login.dart'
     show PlatformLoginSheet;
+export 'package:omninest/features/music/presentation/player/music_lyric_scroll_controller.dart'
+    show LyricScrollController;
 export 'package:omninest/features/music/domain/music_models.dart'
     show MusicAlbum, MusicPlaylist, MusicTrack;
 export 'package:omninest/features/music/domain/music_playable_item.dart'

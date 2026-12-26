@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import com.omninest.OmniNestApplication;
 import com.omninest.common.security.Permissions;
 import com.omninest.modules.video.service.VideoProcessExecutor;
-import io.minio.MinioClient;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,6 +47,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.springframework.test.annotation.DirtiesContext;
+import software.amazon.awssdk.services.s3.S3Client;
 
 /**
  * 任务权限 API 隔离集成测试。
@@ -334,8 +334,8 @@ class AdminTaskPermissionApiIT {
 
         @Bean
         @Primary
-        MinioClient minioClient() {
-            return mock(MinioClient.class);
+        S3Client s3Client() {
+            return mock(S3Client.class);
         }
 
         @Bean

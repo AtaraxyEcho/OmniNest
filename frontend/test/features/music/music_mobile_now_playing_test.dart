@@ -58,10 +58,11 @@ void main() {
     expect(omniIcon(OmniIcons.next), findsOneWidget);
     expect(omniIcon(OmniIcons.pause), findsOneWidget);
 
-    // 头部只剩收起/⋯；队列在五键右端（原型同样只有这一枚），
-    // 播放设置改由 ⋯ 抽屉进入 —— 原型封面页没有底部工具行。
+    // 头部含收起 / 封面·歌词切换胶囊 / ⋯；队列在五键右端，播放设置收进 ⋯ 抽屉。
     expect(omniIcon(OmniIcons.down), findsOneWidget);
     expect(omniIcon(OmniIcons.more), findsOneWidget);
+    expect(find.byKey(const ValueKey('mobile-np-tab-cover')), findsOneWidget);
+    expect(find.byKey(const ValueKey('mobile-np-tab-lyrics')), findsOneWidget);
     expect(omniIcon(OmniIcons.queue), findsOneWidget);
     expect(
       omniIcon(OmniIcons.settings),
@@ -163,18 +164,35 @@ void main() {
     await tester.tap(omniIcon(OmniIcons.sparkle));
     await tester.pumpAndSettle();
     expect(find.byType(MusicAppearanceSheet), findsOneWidget);
-    expect(find.text('背景'), findsOneWidget);
-    expect(find.text('歌词'), findsOneWidget);
+    final sheetFinder = find.byType(MusicAppearanceSheet);
+    expect(
+      find.descendant(of: sheetFinder, matching: find.text('背景')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheetFinder, matching: find.text('歌词')),
+      findsOneWidget,
+    );
     expect(find.text('自动'), findsOneWidget);
     expect(find.text('恢复默认'), findsOneWidget);
     // 原型外观抽屉采用背景 / 歌词双下划线标签，切换到歌词标签后展示发光开关。
-    await tester.tap(find.text('歌词'));
+    await tester.tap(
+      find.descendant(of: sheetFinder, matching: find.text('歌词')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('发光'), findsOneWidget);
     expect(find.text('恢复默认'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(MusicAppearanceSheet), findsNothing);
+
+    // 歌词页右侧 Aa 快捷按钮可直达外观抽屉的歌词标签。
+    await tester.tap(find.byKey(const ValueKey('mobile-np-lyric-style')));
+    await tester.pumpAndSettle();
+    expect(find.byType(MusicAppearanceSheet), findsOneWidget);
+    expect(find.text('发光'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
 
     // 滑回封面页（歌词页只有歌名艺人行，曲名标题在封面页）后切短横屏不抛异常。
     await tester.drag(find.byType(PageView), const Offset(320, 0));
@@ -263,13 +281,96 @@ void main() {
     expect(closed, 1);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('手机双语歌词页渲染「译」开关并支持顶栏点击切页', (tester) async {
+    final player = _FakeMusicAudioPlayback();
+    addTearDown(player.dispose);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+
+    await tester.pumpWidget(_testApp(player, track: _bilingualTrack));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+
+    // 点击顶栏「歌词」切到歌词页。
+    await tester.tap(find.byKey(const ValueKey('mobile-np-tab-lyrics')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('mobile-np-translation')), findsOneWidget);
+    expect(find.byKey(const ValueKey('mobile-np-lyric-style')), findsOneWidget);
+    // 精简歌词底栏只保留三键，不再重复渲染队列按钮。
+    expect(omniIcon(OmniIcons.queue), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('平板横屏（含 960×600 小平板）采用左控右沉浸双栏，右栏内联译文开关', (tester) async {
+    final player = _FakeMusicAudioPlayback();
+    addTearDown(player.dispose);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(960, 600);
+
+    await tester.pumpWidget(
+      _testApp(player, track: _bilingualTrack, directMobile: true),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+
+    // 平板横屏直接进入左右双栏，不挂载 PageView。
+    expect(find.byType(PageView), findsNothing);
+    expect(find.byType(MusicDeckArtwork), findsAtLeastNWidgets(1));
+    expect(find.byKey(const ValueKey('mobile-np-translation')), findsOneWidget);
+    expect(find.byKey(const ValueKey('mobile-np-lyric-style')), findsOneWidget);
+    // 左栏去掉了与右栏分段重复的队列图标，改用播放设置入口。
+    expect(omniIcon(OmniIcons.queue), findsNothing);
+    expect(omniIcon(OmniIcons.clock), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('平板竖屏采用上播控下常驻歌词沉浸布局，无需横滑翻页', (tester) async {
+    final player = _FakeMusicAudioPlayback();
+    addTearDown(player.dispose);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(820, 1180);
+
+    await tester.pumpWidget(
+      _testApp(player, track: _bilingualTrack, directMobile: true),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+
+    expect(find.byType(PageView), findsNothing);
+    expect(find.byKey(const ValueKey('mobile-np-translation')), findsOneWidget);
+    expect(find.byKey(const ValueKey('mobile-np-lyric-style')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('music-lyric-active')),
+      findsOneWidget,
+    );
+    expect(omniIcon(OmniIcons.queue), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
 
-Widget _testApp(MusicAudioPlayback player) {
-  final item = MusicPlayableItem.local(_track);
+Widget _testApp(
+  MusicAudioPlayback player, {
+  MusicTrack track = _track,
+  bool directMobile = false,
+}) {
+  final item = MusicPlayableItem.local(track);
   final center = MusicCenterState(
     dashboard: MusicDashboard.empty(),
-    tracks: const [_track],
+    tracks: [track],
     albums: const [],
     artists: const [],
     playlists: const [],
@@ -293,7 +394,13 @@ Widget _testApp(MusicAudioPlayback player) {
       locale: const Locale('zh'),
       localizationsDelegates: kOmniNestLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      home: MusicImmersiveOverlay(onClose: () {}),
+      home:
+          directMobile
+              ? Material(
+                type: MaterialType.transparency,
+                child: MusicMobileNowPlaying(onClose: () {}),
+              )
+              : MusicImmersiveOverlay(onClose: () {}),
     ),
   );
 }
@@ -310,6 +417,24 @@ const MusicTrack _track = MusicTrack(
   hue: 180,
   favorite: false,
   lyricsRaw: '[00:00.00]Opening lyric\n[00:10.00]Current lyric',
+);
+
+const MusicTrack _bilingualTrack = MusicTrack(
+  id: 'track-2',
+  fileNodeId: 'file-2',
+  title: 'Bilingual Track',
+  artistName: 'Bilingual Artist',
+  albumTitle: 'Bilingual Album',
+  format: 'FLAC',
+  sampleRate: 96000,
+  bitrate: 2400,
+  hue: 180,
+  favorite: false,
+  lyricsRaw:
+      '[00:00.00]Opening lyric\n'
+      '[00:00.00]开场歌词\n'
+      '[00:10.00]Current lyric\n'
+      '[00:10.00]当前歌词译文',
 );
 
 class _FakeMusicCenterController extends MusicCenterController {

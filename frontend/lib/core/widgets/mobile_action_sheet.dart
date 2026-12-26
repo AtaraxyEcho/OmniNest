@@ -59,6 +59,7 @@ class MobileActionQuickTile {
     this.icon,
     this.vector,
     this.active = false,
+    this.activeColor,
     this.destructive = false,
     this.enabled = true,
   }) : assert(icon == null || vector == null, '图标二选一：IconData 或 OmniIconsData');
@@ -68,6 +69,7 @@ class MobileActionQuickTile {
   final IconData? icon;
   final OmniIconsData? vector;
   final bool active;
+  final Color? activeColor;
   final bool destructive;
   final bool enabled;
 }
@@ -270,15 +272,16 @@ class _ActionQuickTileButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final accent = tile.activeColor ?? env.accent;
     final fg =
         tile.destructive
             ? env.statusDanger
             : tile.active
-            ? env.accentInk
+            ? (tile.activeColor ?? env.accentInk)
             : env.ink;
     final bg =
         tile.active
-            ? env.accent.withValues(alpha: 0.14)
+            ? accent.withValues(alpha: 0.14)
             : tile.destructive
             ? env.statusDanger.withValues(alpha: 0.10)
             : cardBg;
@@ -296,7 +299,7 @@ class _ActionQuickTileButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color:
-                  tile.active ? env.accent.withValues(alpha: 0.32) : env.line07,
+                  tile.active ? accent.withValues(alpha: 0.34) : env.line07,
             ),
           ),
           child: Column(
@@ -304,7 +307,12 @@ class _ActionQuickTileButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (tile.vector != null)
-                OmniIcon(icon: tile.vector!, size: 20, color: fg)
+                OmniIcon(
+                  icon: tile.vector!,
+                  size: 20,
+                  filled: tile.active,
+                  color: fg,
+                )
               else if (tile.icon != null)
                 Icon(tile.icon, size: 20, color: fg),
               const SizedBox(height: 6),

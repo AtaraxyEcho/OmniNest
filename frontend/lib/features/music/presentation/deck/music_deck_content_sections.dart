@@ -26,13 +26,22 @@ class _TrackSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final hosted = MobileShellScope.isHosted(context);
+    if (favoritesBanner && hosted) {
+      return _HostedFavoritesSection(
+        items: items,
+        center: center,
+        onSectionChanged: onSectionChanged,
+        onOpenCollection: onOpenCollection,
+      );
+    }
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final header =
-        (favoritesBanner && hosted)
-            ? _HostedFavoritesBanner(
-              // 原型 .mu-fav-head 固定「Liked songs」头卡，而非分区页签标题。
-              title: l10n.musicFavoritesHeadTitle,
+        (isRecentSection && hosted)
+            ? _HostedRecentBanner(
+              title: l10n.musicHistoryTitle,
               countLabel: l10n.musicDeckTrackCount(items.length),
               playLabel: l10n.musicPlay,
+              viewAllLabel: isZh ? '完整历史' : l10n.musicHistoryViewAll,
               onPlay:
                   items.isEmpty
                       ? null
@@ -42,6 +51,7 @@ class _TrackSection extends ConsumerWidget {
                             .playItems(items, startIndex: 0);
                         context.push('/music/now-playing');
                       },
+              onViewAll: () => context.push('/music/history'),
             )
             : _ContentHeader(
               title: title,
@@ -123,6 +133,8 @@ class _CollectionDetailHeader extends ConsumerWidget {
     this.detailSubtitle,
     this.onShuffle,
     this.onEnqueue,
+    this.onEdit,
+    this.onDelete,
   });
 
   final String title;
@@ -133,6 +145,8 @@ class _CollectionDetailHeader extends ConsumerWidget {
   final VoidCallback? onPlay;
   final VoidCallback? onShuffle;
   final VoidCallback? onEnqueue;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   /// 原型详情页的 PLAYLIST / ALBUM 眉标与「N tracks · 时长」副行。
   final String? eyebrow;
@@ -274,11 +288,15 @@ class _CollectionDetailHeader extends ConsumerWidget {
       );
       final tb = TabletV2Tokens.of(context, accent: accent);
       final noBlur = tb.isSolid || LowPerfScope.disablesBlur(context);
+      final coverDim = (MediaQuery.sizeOf(context).width * 0.19).clamp(
+        160.0,
+        220.0,
+      );
       final tabletArtwork = Container(
-        width: 232,
-        height: 232,
+        width: coverDim,
+        height: coverDim,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(color: tb.line),
           boxShadow:
               tb.isSolid
@@ -293,7 +311,7 @@ class _CollectionDetailHeader extends ConsumerWidget {
                   ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
           child: MusicDeckArtwork(
             title: title,
             imageUrl: imageUrl,
@@ -399,8 +417,10 @@ class _CollectionDetailHeader extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: 18),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Semantics(
                               button: true,
@@ -408,9 +428,9 @@ class _CollectionDetailHeader extends ConsumerWidget {
                               child: Material(
                                 color:
                                     onPlay != null ? tb.btnAccent : tb.selFill,
-                                borderRadius: BorderRadius.circular(20),
+                                borderRadius: BorderRadius.circular(11),
                                 child: InkWell(
-                                  borderRadius: BorderRadius.circular(20),
+                                  borderRadius: BorderRadius.circular(11),
                                   onTap: onPlay,
                                   child: SizedBox(
                                     height: 40,
@@ -450,12 +470,11 @@ class _CollectionDetailHeader extends ConsumerWidget {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
                             Semantics(
                               button: true,
                               enabled: onShuffle != null,
                               child: glassControl(
-                                radius: BorderRadius.circular(20),
+                                radius: BorderRadius.circular(11),
                                 child: Material(
                                   color: Colors.transparent,
                                   child: InkWell(
@@ -492,12 +511,11 @@ class _CollectionDetailHeader extends ConsumerWidget {
                                 ),
                               ),
                             ),
-                            if (onEnqueue != null) ...[
-                              const SizedBox(width: 8),
+                            if (onEnqueue != null)
                               Tooltip(
                                 message: l10n.musicAddToQueue,
                                 child: glassControl(
-                                  radius: BorderRadius.circular(20),
+                                  radius: BorderRadius.circular(11),
                                   child: Material(
                                     color: Colors.transparent,
                                     child: InkWell(
@@ -509,7 +527,7 @@ class _CollectionDetailHeader extends ConsumerWidget {
                                           child: OmniIcon(
                                             icon: OmniIcons.queue,
                                             size: 17,
-                                            color: tb.panelMuted,
+                                            color: tb.panelInk2,
                                           ),
                                         ),
                                       ),
@@ -517,7 +535,53 @@ class _CollectionDetailHeader extends ConsumerWidget {
                                   ),
                                 ),
                               ),
-                            ],
+                            if (onEdit != null || onDelete != null)
+                              Tooltip(
+                                message: l10n.coreMore,
+                                child: glassControl(
+                                  radius: BorderRadius.circular(11),
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      onTap: () {
+                                        unawaited(
+                                          showMobileActionSheet(
+                                            context,
+                                            title: title,
+                                            actions: [
+                                              if (onEdit != null)
+                                                MobileActionItem(
+                                                  label: l10n.musicEditPlaylist,
+                                                  vector: OmniIcons.edit,
+                                                  onTap: onEdit!,
+                                                ),
+                                              if (onDelete != null)
+                                                MobileActionItem(
+                                                  label:
+                                                      l10n.musicDeletePlaylist,
+                                                  vector: OmniIcons.trash,
+                                                  destructive: true,
+                                                  onTap: onDelete!,
+                                                ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                      child: SizedBox(
+                                        width: 40,
+                                        height: 40,
+                                        child: Center(
+                                          child: OmniIcon(
+                                            icon: OmniIcons.more,
+                                            size: 17,
+                                            color: tb.panelInk2,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                       ],
@@ -906,6 +970,52 @@ class _CollectionDetail extends ConsumerWidget {
     }
 
     final hosted = MobileShellScope.isHosted(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    final currentSelection = selection;
+    final localPlaylist =
+        currentSelection is LocalMusicDeckCollection
+            ? currentSelection.playlist
+            : null;
+    final l10n = AppLocalizations.of(context);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    Future<void> handleDeleteLocalPlaylist() async {
+      final playlist = localPlaylist;
+      if (playlist == null) return;
+      final confirmed = await showMobileConfirmSheet(
+        context,
+        title: isZh ? '删除歌单' : 'Delete playlist',
+        message:
+            isZh
+                ? '确认删除歌单「${playlist.name}」？歌单内曲目文件不会被删除。'
+                : 'Delete playlist "${playlist.name}"? Track files will remain in your library.',
+        confirmLabel: l10n.coreDelete,
+        destructive: true,
+      );
+      if (!confirmed || !context.mounted) return;
+      try {
+        await ref
+            .read(musicCenterControllerProvider.notifier)
+            .deletePlaylist(playlist);
+        if (context.mounted) {
+          onBack();
+        }
+      } on Exception catch (error) {
+        if (context.mounted) {
+          showOmniFeedback(
+            context,
+            failureToast(
+              l10n,
+              isZh ? '删除歌单失败' : 'Failed to delete playlist',
+              error,
+            ),
+            severity: OmniFeedbackSeverity.error,
+          );
+        }
+      }
+    }
+
     final header = _CollectionDetailHeader(
       title: title,
       subtitle: subtitle,
@@ -946,6 +1056,16 @@ class _CollectionDetail extends ConsumerWidget {
       imageUrl: imageUrl,
       source: source,
       onBack: onBack,
+      onEdit:
+          hosted && isTablet && localPlaylist != null
+              ? () => unawaited(
+                _showEditPlaylistDialog(context, ref, localPlaylist),
+              )
+              : null,
+      onDelete:
+          hosted && isTablet && localPlaylist != null
+              ? () => unawaited(handleDeleteLocalPlaylist())
+              : null,
       onPlay: items.isEmpty ? null : () => playAt(0),
       onShuffle:
           items.isEmpty
@@ -1065,61 +1185,31 @@ class _CollectionDetail extends ConsumerWidget {
           items.isEmpty
               ? null
               : () {
+                OmniHaptic.tap();
                 final notifier = ref.read(
                   musicCenterControllerProvider.notifier,
                 );
                 for (final item in items) {
                   notifier.enqueue(item);
                 }
+                final zh = Localizations.localeOf(context).languageCode == 'zh';
+                showOmniFeedback(
+                  context,
+                  zh
+                      ? '已将 ${items.length} 首歌曲加入播放队列'
+                      : 'Added ${items.length} tracks to queue',
+                  severity: OmniFeedbackSeverity.success,
+                );
               },
     );
-    final l10n = AppLocalizations.of(context);
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
-    final currentSelection = selection;
-    final localPlaylist =
-        currentSelection is LocalMusicDeckCollection
-            ? currentSelection.playlist
-            : null;
+    // 平板端已把「编辑/删除歌单」收进头卡 `···` 菜单，不再在宽屏底部拉出 1000px 通栏红框条。
     final deletePlaylistSliver =
-        hosted && localPlaylist != null
+        hosted && !isTablet && localPlaylist != null
             ? SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
                 child: OutlinedButton.icon(
-                  onPressed: () async {
-                    final playlist = localPlaylist;
-                    final confirmed = await showMobileConfirmSheet(
-                      context,
-                      title: isZh ? '删除歌单' : 'Delete playlist',
-                      message:
-                          isZh
-                              ? '确认删除歌单「${playlist.name}」？歌单内曲目文件不会被删除。'
-                              : 'Delete playlist "${playlist.name}"? Track files will remain in your library.',
-                      confirmLabel: l10n.coreDelete,
-                      destructive: true,
-                    );
-                    if (!confirmed || !context.mounted) return;
-                    try {
-                      await ref
-                          .read(musicCenterControllerProvider.notifier)
-                          .deletePlaylist(playlist);
-                      if (context.mounted) {
-                        onBack();
-                      }
-                    } on Exception catch (error) {
-                      if (context.mounted) {
-                        showOmniFeedback(
-                          context,
-                          failureToast(
-                            l10n,
-                            isZh ? '删除歌单失败' : 'Failed to delete playlist',
-                            error,
-                          ),
-                          severity: OmniFeedbackSeverity.error,
-                        );
-                      }
-                    }
-                  },
+                  onPressed: handleDeleteLocalPlaylist,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: context.env.statusDanger,
                     side: BorderSide(
@@ -1140,9 +1230,6 @@ class _CollectionDetail extends ConsumerWidget {
               ),
             )
             : null;
-    final isTablet = ResponsiveBreakpoints.isTabletViewport(
-      MediaQuery.sizeOf(context),
-    );
     final moreAlbums =
         hosted && isTablet && currentSelection is AlbumMusicDeckCollection
             ? center.albums
@@ -1301,6 +1388,32 @@ class _CollectionDetail extends ConsumerWidget {
                 if (deletePlaylistSliver != null) deletePlaylistSliver,
               ],
               onPlay: playAt,
+              onReorder:
+                  selection is LocalMusicDeckCollection
+                      ? (oldIndex, newIndex) {
+                        unawaited(() async {
+                          try {
+                            await ref
+                                .read(musicCenterControllerProvider.notifier)
+                                .reorderSelectedPlaylistTracks(
+                                  oldIndex,
+                                  newIndex,
+                                );
+                          } on Exception catch (error) {
+                            if (!context.mounted) return;
+                            showOmniFeedback(
+                              context,
+                              failureToast(
+                                l10n,
+                                l10n.musicDeckPlaylists,
+                                error,
+                              ),
+                              severity: OmniFeedbackSeverity.error,
+                            );
+                          }
+                        }());
+                      }
+                      : null,
               onMore:
                   hosted
                       ? (item) => unawaited(
@@ -1474,45 +1587,302 @@ Widget _hostedHomeBody(
           ? Duration.zero
           : Duration(seconds: track.durationSeconds ?? 0);
   final controller = ref.read(musicCenterControllerProvider.notifier);
+  final vp = MediaQuery.sizeOf(context);
+  final isTablet = ResponsiveBreakpoints.isTabletViewport(vp);
+  final useBentoTop = isTablet && vp.width >= 960;
+  final isZh = Localizations.localeOf(context).languageCode == 'zh';
+
+  final queue = center.playbackItems;
+  final currentKey = center.currentItem?.playableKey;
+  final currentIdx =
+      currentKey == null
+          ? -1
+          : queue.indexWhere((e) => e.playableKey == currentKey);
+  final upcomingFromQueue =
+      currentIdx >= 0 && currentIdx + 1 < queue.length
+          ? queue.sublist(currentIdx + 1)
+          : (currentIdx < 0 ? queue : const <MusicPlayableItem>[]);
+  final upNextList = upcomingFromQueue.take(6).toList();
+
+  Widget buildHeroWidget() {
+    if (track == null && !isTablet) {
+      return const SizedBox.shrink();
+    }
+    if (track == null) {
+      return _HostedMusicNowHero(
+        eyebrow: l10n.musicDeckLibraryReady,
+        title: l10n.musicNotPlaying,
+        subtitle: l10n.musicDeckLibrarySummary(
+          center.tracks.length,
+          center.albums.length,
+        ),
+        imageUrl: null,
+        isPlaying: false,
+        progress: 0,
+        playTooltip: l10n.musicPlay,
+        onTap: () => onSectionChanged(MusicDeckSection.library),
+        onTogglePlay:
+            center.tracks.isEmpty
+                ? () => onSectionChanged(MusicDeckSection.library)
+                : () {
+                  OmniHaptic.tap();
+                  unawaited(
+                    controller.playItems(
+                      center.tracks
+                          .map(MusicPlayableItem.local)
+                          .toList(growable: false),
+                      startIndex: 0,
+                    ),
+                  );
+                },
+      );
+    }
+    return MusicThrottledPositionBuilder(
+      player: player,
+      builder:
+          (context, position) => _HostedMusicNowHero(
+            eyebrow:
+                center.isPlaying
+                    ? l10n.musicDeckNowPlaying
+                    : (isZh ? '已暂停' : 'PAUSED'),
+            title: track.title,
+            subtitle:
+                track.albumTitle.trim().isEmpty
+                    ? track.artistName
+                    : '${track.artistName} · ${track.albumTitle}',
+            imageUrl: track.coverUrl,
+            isPlaying: center.isPlaying,
+            progress:
+                duration.inMilliseconds > 0
+                    ? (position.inMilliseconds / duration.inMilliseconds).clamp(
+                      0.0,
+                      1.0,
+                    )
+                    : 0,
+            playTooltip: center.isPlaying ? l10n.musicPause : l10n.musicPlay,
+            onTap: () => context.push('/music/now-playing'),
+            onTogglePlay: () {
+              OmniHaptic.tap();
+              unawaited(controller.togglePlayback());
+            },
+            onPrevious:
+                isTablet
+                    ? () {
+                      OmniHaptic.tap();
+                      unawaited(controller.previousTrack());
+                    }
+                    : null,
+            onNext:
+                isTablet
+                    ? () {
+                      OmniHaptic.tap();
+                      unawaited(controller.nextTrack());
+                    }
+                    : null,
+          ),
+    );
+  }
+
+  Widget? bentoUpNextPanel;
+  if (useBentoTop) {
+    final accent = ref.watch(
+      desktopAppearanceProvider.select((value) => value.accent),
+    );
+    final tb = TabletV2Tokens.of(context, accent: accent);
+    final sideItems =
+        upNextList.isNotEmpty
+            ? upNextList.take(3).toList()
+            : recent.take(3).toList();
+    final sideIsQueue = upNextList.isNotEmpty;
+    const panelRadius = BorderRadius.all(Radius.circular(20));
+    final panelBody = Container(
+      height: (vp.width * 0.24).clamp(210.0, 256.0),
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 12),
+      decoration: tb.panelDecoration(borderRadius: panelRadius, dense: true),
+      child: TabletSurfaceContext(
+        onCardSurface: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    sideIsQueue ? l10n.musicHomeUpNext : l10n.musicHistoryTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tb.panelInk,
+                      fontSize: AppTypography.titleSmall,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap:
+                      sideIsQueue
+                          ? () => unawaited(showMusicDeckQueue(context))
+                          : () => unawaited(context.push('/music/history')),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 3,
+                    ),
+                    child: Text(
+                      sideIsQueue
+                          ? l10n.musicQueueTitle
+                          : l10n.musicViewAllSimple,
+                      style: TextStyle(
+                        color: tb.accText,
+                        fontSize: AppTypography.labelSmall,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child:
+                  sideItems.isEmpty
+                      ? Center(
+                        child: Text(
+                          l10n.musicDeckRecentEmpty,
+                          style: TextStyle(
+                            color: tb.panelMuted,
+                            fontSize: AppTypography.bodySmall,
+                          ),
+                        ),
+                      )
+                      : ListView.separated(
+                        padding: EdgeInsets.zero,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: sideItems.length,
+                        separatorBuilder:
+                            (_, _) => Divider(height: 1, color: tb.line),
+                        itemBuilder: (ctx, i) {
+                          final item = sideItems[i];
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              if (sideIsQueue) {
+                                final qIdx = queue.indexWhere(
+                                  (e) => e.playableKey == item.playableKey,
+                                );
+                                if (qIdx >= 0) {
+                                  controller.playQueueIndex(qIdx);
+                                  unawaited(context.push('/music/now-playing'));
+                                  return;
+                                }
+                              }
+                              controller.playItems(sideItems, startIndex: i);
+                              unawaited(context.push('/music/now-playing'));
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 7,
+                                horizontal: 4,
+                              ),
+                              child: Row(
+                                children: [
+                                  SizedBox.square(
+                                    dimension: 40,
+                                    child: MusicDeckArtwork(
+                                      title: item.track.title,
+                                      imageUrl:
+                                          item.track.listCoverUrl ??
+                                          item.track.coverUrl,
+                                      borderRadius: 9,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          item.track.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: tb.panelInk,
+                                            fontSize: AppTypography.bodySmall,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          item.track.artistName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: tb.panelMuted,
+                                            fontSize: AppTypography.labelMicro,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    _formatShortDuration(
+                                      Duration(
+                                        seconds:
+                                            item.track.durationSeconds ?? 0,
+                                      ),
+                                    ),
+                                    style: TextStyle(
+                                      color: tb.panelMuted,
+                                      fontSize: AppTypography.labelMicro,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+            ),
+          ],
+        ),
+      ),
+    );
+    bentoUpNextPanel = ClipRRect(
+      borderRadius: panelRadius,
+      child:
+          tb.isSolid || LowPerfScope.disablesBlur(context)
+              ? panelBody
+              : MobileEnvBlur(
+                sigma: tb.blurSigma,
+                saturation: tb.blurSaturation,
+                child: panelBody,
+              ),
+    );
+  }
+
   return SingleChildScrollView(
     padding: const EdgeInsets.only(bottom: 96),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (track != null)
-          // 进度跟随播放会话的实时位置，而不是恒为 0:00。
-          MusicThrottledPositionBuilder(
-            player: player,
-            builder:
-                (context, position) => _HostedMusicNowHero(
-                  eyebrow:
-                      center.isPlaying
-                          ? l10n.musicDeckNowPlaying
-                          : (Localizations.localeOf(context).languageCode ==
-                                  'zh'
-                              ? '已暂停'
-                              : 'PAUSED'),
-                  title: track.title,
-                  subtitle:
-                      track.albumTitle.trim().isEmpty
-                          ? track.artistName
-                          : '${track.artistName} · ${track.albumTitle}',
-                  imageUrl: track.coverUrl,
-                  isPlaying: center.isPlaying,
-                  progress:
-                      duration.inMilliseconds > 0
-                          ? (position.inMilliseconds / duration.inMilliseconds)
-                              .clamp(0.0, 1.0)
-                          : 0,
-                  playTooltip:
-                      center.isPlaying ? l10n.musicPause : l10n.musicPlay,
-                  onTap: () => context.push('/music/now-playing'),
-                  onTogglePlay: () {
-                    OmniHaptic.tap();
-                    unawaited(controller.togglePlayback());
-                  },
-                ),
-          ),
+        if (useBentoTop && bentoUpNextPanel != null)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 13, child: buildHeroWidget()),
+              const SizedBox(width: 16),
+              Expanded(flex: 9, child: bentoUpNextPanel),
+            ],
+          )
+        else
+          buildHeroWidget(),
         if (dailyVisible) ...[
           const SizedBox(height: 24),
           // 每日推荐用在线平台的推荐结果；没有推荐时才整栏隐藏。
@@ -1532,10 +1902,7 @@ Widget _hostedHomeBody(
         ),
         const SizedBox(height: 12),
         SampleRail(
-          height:
-              ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))
-                  ? 234.0
-                  : 196.0,
+          height: isTablet ? 224.0 : 196.0,
           children: [
             _MusicNewPlaylistCard(
               onTap: () => _showCreatePlaylistDialog(context, ref),
@@ -1567,12 +1934,7 @@ Widget _hostedHomeBody(
           _InlineEmpty(message: l10n.musicNoAlbums)
         else
           SampleRail(
-            height:
-                ResponsiveBreakpoints.isTabletViewport(
-                      MediaQuery.sizeOf(context),
-                    )
-                    ? 234.0
-                    : 196.0,
+            height: isTablet ? 224.0 : 196.0,
             children: [
               for (final album in center.albums.take(8))
                 _MusicAlbumRailCard(
@@ -1586,18 +1948,8 @@ Widget _hostedHomeBody(
             ],
           ),
         const SizedBox(height: 26),
-        _MusicSectionHeader(
-          eyebrow: l10n.musicHomeFromYourQueue,
-          title: l10n.musicHomeUpNext,
-          action: _MusicSectionAction(
-            label: l10n.musicHistoryTitle,
-            onTap: () => unawaited(context.push('/music/history')),
-          ),
-        ),
-        const SizedBox(height: 8),
         Builder(
           builder: (context) {
-            // 对齐原型 Music.tsx:83-84：Up next 读取真实播放队列中当前曲之后的项目，无队列时才退回最近播放。
             final queue = center.playbackItems;
             final currentKey = center.currentItem?.playableKey;
             final currentIdx =
@@ -1611,11 +1963,8 @@ Widget _hostedHomeBody(
             final useQueue = upcomingFromQueue.isNotEmpty;
             final upNextList =
                 useQueue
-                    ? upcomingFromQueue.take(5).toList()
-                    : recent.take(5).toList();
-            if (upNextList.isEmpty) {
-              return _InlineEmpty(message: l10n.musicQueueEmpty);
-            }
+                    ? upcomingFromQueue.take(6).toList()
+                    : const <MusicPlayableItem>[];
             final vp = MediaQuery.sizeOf(context);
             final isTablet = ResponsiveBreakpoints.isTabletViewport(vp);
             final isLandscapeTablet = isTablet && vp.width > vp.height;
@@ -1624,105 +1973,157 @@ Widget _hostedHomeBody(
             );
             final tb =
                 isTablet ? TabletV2Tokens.of(context, accent: accent) : null;
-            final upNextRows = <Widget>[
-              for (final (index, item) in upNextList.indexed)
-                _MusicUpNextRow(
-                  key: ValueKey<String>('up-next-${item.playableKey}'),
-                  title: item.track.title,
-                  subtitle:
-                      '${item.track.artistName} · ${item.track.albumTitle}',
-                  imageUrl: item.track.listCoverUrl ?? item.track.coverUrl,
-                  duration: _formatShortDuration(
-                    Duration(seconds: item.track.durationSeconds ?? 0),
-                  ),
-                  isCurrent:
-                      item.playableKey == center.currentItem?.playableKey,
-                  isPlaying: center.isPlaying,
-                  onTap: () {
-                    if (useQueue) {
-                      final targetQueueIndex = queue.indexWhere(
-                        (e) => e.playableKey == item.playableKey,
-                      );
-                      if (targetQueueIndex >= 0) {
-                        controller.playQueueIndex(targetQueueIndex);
-                        unawaited(context.push('/music/now-playing'));
-                        return;
-                      }
-                    }
-                    controller.playItems(upNextList, startIndex: index);
-                    unawaited(context.push('/music/now-playing'));
-                  },
-                  onMore:
-                      () => unawaited(
-                        showMusicHostedTrackActionsSheet(
-                          context,
-                          ref,
-                          item: item,
-                          center: center,
-                          onSectionChanged: onSectionChanged,
-                          onOpenCollection: onOpenCollection,
-                        ),
-                      ),
-                ),
-            ];
-            final Widget rowsBody;
-            if (isLandscapeTablet && upNextRows.length > 1) {
-              rowsBody = Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var i = 0; i < upNextRows.length; i += 2)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: upNextRows[i]),
-                        const SizedBox(width: 28),
-                        Expanded(
-                          child:
-                              i + 1 < upNextRows.length
-                                  ? upNextRows[i + 1]
-                                  : const SizedBox.shrink(),
-                        ),
-                      ],
+            final isZh = Localizations.localeOf(context).languageCode == 'zh';
+
+            Widget buildTrackCard(
+              List<MusicPlayableItem> list, {
+              required bool fromQueue,
+            }) {
+              final rows = <Widget>[
+                for (final (index, item) in list.indexed)
+                  _MusicUpNextRow(
+                    key: ValueKey<String>(
+                      '${fromQueue ? 'up-next' : 'recent-home'}-${item.playableKey}-$index',
                     ),
-                ],
-              );
-            } else {
-              rowsBody = Column(
-                mainAxisSize: MainAxisSize.min,
-                children: upNextRows,
-              );
-            }
-            final wrapCrystal =
-                tb != null &&
-                tb.isLight &&
-                (!tb.isSolid ||
-                    BackdropVisualScope.of(context).isCustomBackdrop);
-            if (wrapCrystal) {
-              const radius = BorderRadius.all(Radius.circular(20));
-              final card = Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: tb.panelDecoration(
+                    title: item.track.title,
+                    subtitle:
+                        item.track.albumTitle.trim().isEmpty
+                            ? item.track.artistName
+                            : '${item.track.artistName} · ${item.track.albumTitle}',
+                    imageUrl: item.track.listCoverUrl ?? item.track.coverUrl,
+                    duration: _formatShortDuration(
+                      Duration(seconds: item.track.durationSeconds ?? 0),
+                    ),
+                    isCurrent:
+                        item.playableKey == center.currentItem?.playableKey,
+                    isPlaying: center.isPlaying,
+                    favorite: item.track.favorite,
+                    onToggleFavorite:
+                        item.ref is LocalMusicRef
+                            ? () =>
+                                unawaited(controller.toggleFavorite(item.track))
+                            : null,
+                    onTap: () {
+                      if (fromQueue) {
+                        final targetQueueIndex = queue.indexWhere(
+                          (e) => e.playableKey == item.playableKey,
+                        );
+                        if (targetQueueIndex >= 0) {
+                          controller.playQueueIndex(targetQueueIndex);
+                          unawaited(context.push('/music/now-playing'));
+                          return;
+                        }
+                      }
+                      controller.playItems(list, startIndex: index);
+                      unawaited(context.push('/music/now-playing'));
+                    },
+                    onMore:
+                        () => unawaited(
+                          showMusicHostedTrackActionsSheet(
+                            context,
+                            ref,
+                            item: item,
+                            center: center,
+                            onSectionChanged: onSectionChanged,
+                            onOpenCollection: onOpenCollection,
+                          ),
+                        ),
+                  ),
+              ];
+              final Widget rowsBody;
+              if (isLandscapeTablet && rows.length > 1) {
+                rowsBody = Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < rows.length; i += 2)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: rows[i]),
+                          const SizedBox(width: 24),
+                          Expanded(
+                            child:
+                                i + 1 < rows.length
+                                    ? rows[i + 1]
+                                    : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ),
+                  ],
+                );
+              } else {
+                rowsBody = Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: rows,
+                );
+              }
+              if (tb != null) {
+                const radius = BorderRadius.all(Radius.circular(20));
+                final card = Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: tb.panelDecoration(
+                    borderRadius: radius,
+                    dense: true,
+                  ),
+                  child: rowsBody,
+                );
+                return ClipRRect(
                   borderRadius: radius,
-                  dense: true,
+                  child:
+                      tb.isSolid || LowPerfScope.disablesBlur(context)
+                          ? card
+                          : MobileEnvBlur(
+                            sigma: tb.blurSigma,
+                            saturation: tb.blurSaturation,
+                            child: card,
+                          ),
+                );
+              }
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  color: context.env.surfaceTint,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: context.env.line09),
                 ),
                 child: rowsBody,
               );
-              return ClipRRect(
-                borderRadius: radius,
-                child:
-                    LowPerfScope.disablesBlur(context)
-                        ? card
-                        : MobileEnvBlur(
-                          sigma: tb.blurSigma,
-                          saturation: tb.blurSaturation,
-                          child: card,
-                        ),
-              );
             }
-            return rowsBody;
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (upNextList.isNotEmpty && !useBentoTop) ...[
+                  _MusicSectionHeader(
+                    eyebrow: l10n.musicHomeFromYourQueue,
+                    title: l10n.musicHomeUpNext,
+                    action: _MusicSectionAction(
+                      label: l10n.musicQueueTitle,
+                      onTap: () => unawaited(showMusicDeckQueue(context)),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  buildTrackCard(upNextList, fromQueue: true),
+                  const SizedBox(height: 26),
+                ],
+                _MusicSectionHeader(
+                  eyebrow: isZh ? '最近听过' : 'RECENTLY PLAYED',
+                  title: l10n.musicHistoryTitle,
+                  action: _MusicSectionAction(
+                    label: isZh ? '全部历史' : l10n.musicHistoryViewAll,
+                    onTap: () => unawaited(context.push('/music/history')),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (recent.isEmpty)
+                  _InlineEmpty(message: l10n.musicHistoryEmpty)
+                else
+                  buildTrackCard(recent.take(6).toList(), fromQueue: false),
+              ],
+            );
           },
         ),
       ],
@@ -1766,6 +2167,8 @@ class _HostedMusicNowHero extends ConsumerWidget {
     required this.playTooltip,
     required this.onTap,
     required this.onTogglePlay,
+    this.onPrevious,
+    this.onNext,
   });
 
   final String eyebrow;
@@ -1777,6 +2180,8 @@ class _HostedMusicNowHero extends ConsumerWidget {
   final String playTooltip;
   final VoidCallback onTap;
   final VoidCallback onTogglePlay;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1792,17 +2197,24 @@ class _HostedMusicNowHero extends ConsumerWidget {
         isTablet ? TabletV2Tokens.of(context, accent: appearanceAccent) : null;
     final cardRadius = isTablet ? 20.0 : 26.0;
     // 平板对齐原型 tablet-v2.css:1607 `clamp(210px, 24vw, 256px)`；手机收紧至 132dp。
-    final cardHeight =
-        isTablet ? (vp.width * 0.24).clamp(210.0, 256.0) : 132.0;
+    final cardHeight = isTablet ? (vp.width * 0.24).clamp(210.0, 256.0) : 132.0;
     final artDim = isTablet ? (vp.width * 0.15).clamp(120.0, 160.0) : 76.0;
     final artRadius = isTablet ? 14.0 : 18.0;
     final sidePad = isTablet ? (vp.width * 0.034).clamp(26.0, 44.0) : 16.0;
     final bottomPad = isTablet ? (vp.width * 0.03).clamp(24.0, 36.0) : 0.0;
     final contentGap = isTablet ? (vp.width * 0.03).clamp(20.0, 32.0) : 14.0;
     final heroTitleSize =
-        isTablet ? (vp.width * 0.046).clamp(36.0, 56.0) : 26.0;
-    final playDim = isTablet ? 68.0 : 52.0;
-    return DecoratedBox(
+        isTablet ? (vp.width * 0.036).clamp(30.0, 44.0) : 26.0;
+    final playDim = isTablet ? 56.0 : 52.0;
+    final stageBtnBg =
+        tb?.isSolid == true
+            ? TabletV2Tokens.stageSolidGlassFill
+            : TabletV2Tokens.stageGlassBtnBg;
+    final stageBtnBorder =
+        tb?.isSolid == true
+            ? TabletV2Tokens.stageSolidGlassBorder
+            : TabletV2Tokens.stageGlassBtnBorder;
+    return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(cardRadius),
         boxShadow: [
@@ -1814,6 +2226,15 @@ class _HostedMusicNowHero extends ConsumerWidget {
             offset: const Offset(0, 20),
           ),
         ],
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(cardRadius),
+        border: Border.all(
+          color:
+              tb?.isSolid == true
+                  ? TabletV2Tokens.stageSolidGlassBorder
+                  : TabletV2Tokens.stageChipBorder,
+        ),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(cardRadius),
@@ -1955,38 +2376,87 @@ class _HostedMusicNowHero extends ConsumerWidget {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Tooltip(
-                            message: playTooltip,
-                            child: Semantics(
-                              button: true,
-                              label: playTooltip,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: onTogglePlay,
-                                child: Container(
-                                  width: playDim,
-                                  height: playDim,
-                                  decoration: BoxDecoration(
-                                    color:
-                                        tb?.btnAccent ??
-                                        MusicChromeColors.nowHeroButtonFill,
-                                    shape: BoxShape.circle,
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (onPrevious != null) ...[
+                                GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: onPrevious,
+                                  child: Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      color: stageBtnBg,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: stageBtnBorder),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Icon(
+                                      Icons.skip_previous_rounded,
+                                      size: 20,
+                                      color: TabletV2Tokens.stageSolidGlassInk,
+                                    ),
                                   ),
-                                  alignment: Alignment.center,
-                                  child: OmniIcon(
-                                    icon:
-                                        isPlaying
-                                            ? OmniIcons.pause
-                                            : OmniIcons.play,
-                                    size: isTablet ? 26 : 22,
-                                    filled: true,
-                                    color:
-                                        tb?.btnAccentInk ??
-                                        MusicChromeColors.nowHeroButtonInk,
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                              Tooltip(
+                                message: playTooltip,
+                                child: Semantics(
+                                  button: true,
+                                  label: playTooltip,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: onTogglePlay,
+                                    child: Container(
+                                      width: playDim,
+                                      height: playDim,
+                                      decoration: BoxDecoration(
+                                        color:
+                                            tb?.btnAccent ??
+                                            MusicChromeColors.nowHeroButtonFill,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: OmniIcon(
+                                        icon:
+                                            isPlaying
+                                                ? OmniIcons.pause
+                                                : OmniIcons.play,
+                                        size: isTablet ? 22 : 22,
+                                        filled: true,
+                                        color:
+                                            tb?.btnAccentInk ??
+                                            MusicChromeColors.nowHeroButtonInk,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
+                              if (onNext != null) ...[
+                                const SizedBox(width: 8),
+                                GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: onNext,
+                                  child: Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      color: stageBtnBg,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: stageBtnBorder),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Icon(
+                                      Icons.skip_next_rounded,
+                                      size: 20,
+                                      color: TabletV2Tokens.stageSolidGlassInk,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ],
                       ),

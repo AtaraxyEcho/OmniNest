@@ -15,6 +15,14 @@ class _StatusFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).shortestSide >= 700) {
+      return TabletFilterChip(
+        label: label,
+        count: count,
+        selected: selected,
+        onTap: onTap,
+      );
+    }
     final env = context.env;
     final isLight = Theme.of(context).brightness == Brightness.light;
     final idleBg =
@@ -76,6 +84,9 @@ class _TagFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).shortestSide >= 700) {
+      return TabletFilterChip(label: label, selected: selected, onTap: onTap);
+    }
     final env = context.env;
     final activeBg = env.ink;
     final activeFg = env.stageSolid;

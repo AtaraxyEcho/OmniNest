@@ -119,12 +119,14 @@ class _SearchHeader extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final size = MediaQuery.sizeOf(context);
     final shortLandscape = size.height <= 480 && size.width > size.height;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
     final headerMaxWidth =
-        size.width >= ResponsiveBreakpoints.tabletRail
+        isTablet
             ? 760.0
             : (size.width >= ResponsiveBreakpoints.tabletRailStart
                 ? ResponsiveBreakpoints.moduleMainMaxWidth
                 : double.infinity);
+    final hPad = isTablet ? 20.0 : 14.0;
     return SizedBox(
       height: shortLandscape ? 60 : 90,
       child: Center(
@@ -132,9 +134,9 @@ class _SearchHeader extends StatelessWidget {
           constraints: BoxConstraints(maxWidth: headerMaxWidth),
           child: Padding(
             padding: EdgeInsets.fromLTRB(
-              14,
+              hPad,
               shortLandscape ? 6 : 18,
-              14,
+              hPad,
               shortLandscape ? 6 : 7,
             ),
             child: Center(
@@ -144,7 +146,8 @@ class _SearchHeader extends StatelessWidget {
                     tooltip:
                         MaterialLocalizations.of(context).backButtonTooltip,
                     vector: OmniIcons.arrow,
-                    iconSize: 21,
+                    size: isTablet ? 40 : null,
+                    iconSize: isTablet ? 19 : 21,
                     compact: shortLandscape,
                     onPressed: onClose,
                   ),
@@ -182,8 +185,9 @@ class _SearchHeader extends StatelessWidget {
                                 ? context.env.surfaceGlass
                                 : (isLight
                                     ? (focused
-                                        ? Colors.white
-                                        : Colors.white.withValues(alpha: 0.90))
+                                        ? TabletV2Tokens.photoWindowInk
+                                        : TabletV2Tokens.photoWindowInk
+                                            .withValues(alpha: 0.90))
                                     : context.env.line07);
                         // 用外层描边环模拟 CSS `box-shadow: 0 0 0 3px ...`，避免 Flutter
                         // `BoxShadow(spreadRadius: 3)` 穿透半透明内底造成整块灰绿实心发白。
@@ -354,8 +358,12 @@ class _RecentRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: context.env.ink,
-                  // ignore: font_size_whitelist
-                  fontSize: 12,
+                  fontSize:
+                      ResponsiveBreakpoints.isTabletViewport(
+                            MediaQuery.sizeOf(context),
+                          )
+                          ? AppTypography.bodyLarge
+                          : AppTypography.bodySmall,
                 ),
               ),
             ),
@@ -417,8 +425,12 @@ class _CommandRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: context.env.ink,
-                  // ignore: font_size_whitelist
-                  fontSize: 12,
+                  fontSize:
+                      ResponsiveBreakpoints.isTabletViewport(
+                            MediaQuery.sizeOf(context),
+                          )
+                          ? AppTypography.bodyLarge
+                          : AppTypography.bodySmall,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -632,7 +644,7 @@ class _ScopeGridState extends State<_ScopeGrid>
         const columns = 3;
         final viewportWidth = MediaQuery.sizeOf(context).width;
         final baseTileHeight =
-            viewportWidth <= 360 ? 72.0 : (viewportWidth >= 720 ? 78.0 : 84.0);
+            viewportWidth <= 360 ? 72.0 : (viewportWidth >= 720 ? 92.0 : 84.0);
         final tileHeight = MobileLayoutTokens.scaleHeight(
           context,
           baseTileHeight,
@@ -743,8 +755,8 @@ class _ScopeGridState extends State<_ScopeGrid>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.env.inkMuted,
-                        fontSize: AppTypography.labelMicro,
+                        color: active ? context.env.ink : context.env.inkMuted,
+                        fontSize: AppTypography.labelSmall,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

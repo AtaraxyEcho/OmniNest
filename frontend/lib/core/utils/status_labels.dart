@@ -31,7 +31,7 @@ String scopeTypeLabel(AppLocalizations l10n, String scopeType) {
 String providerTypeLabel(AppLocalizations l10n, String providerType) {
   return switch (providerType.toUpperCase()) {
     'LOCAL_FILESYSTEM' => l10n.statusProviderLocalFilesystem,
-    'MINIO' => l10n.statusProviderMinio,
+    'OBJECT_STORAGE' || 'MINIO' => l10n.statusProviderObjectStorage,
     'S3_EXTERNAL' => l10n.statusProviderS3External,
     'RCLONE_EXTERNAL' => l10n.statusProviderRcloneExternal,
     _ => providerType,

@@ -427,3 +427,24 @@ bool _isSensitiveConfigEntry(AdminConfigEntry entry) {
   return sensitiveDisplayCodes.contains(entry.displayCode) ||
       sensitiveKeys.contains(entry.key);
 }
+
+/// 供移动/平板端轻量管理台复用的公开配置中心标签与摘要映射，确保三端配置展示口径一致。
+bool adminConfigIsRemovedKey(String key) => _isRemovedConfigKey(key);
+
+String adminConfigGroupLabel(AppLocalizations l10n, AdminConfigEntry entry) =>
+    _configGroup(l10n, entry);
+
+String adminConfigTitle(AppLocalizations l10n, AdminConfigEntry entry) =>
+    _configTitle(l10n, entry);
+
+String adminConfigDescription(AppLocalizations l10n, AdminConfigEntry entry) =>
+    _configDescription(l10n, entry);
+
+String adminConfigValueSummary(AppLocalizations l10n, AdminConfigEntry entry) =>
+    _configValueSummary(l10n, entry);
+
+bool adminConfigIsSensitive(AdminConfigEntry entry) =>
+    _isSensitiveConfigEntry(entry);
+
+String adminConfigFormatValue(String key, String value) =>
+    _formatConfigValue(key, value);

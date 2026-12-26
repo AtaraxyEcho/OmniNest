@@ -80,6 +80,8 @@ abstract final class DesktopType {
   static const double sizeBigNum = 56;
   static const double sizeDisplayXlMin = 38;
   static const double sizeDisplayXlMax = 64;
+  static const double sizeNpTrackTitleMin = 24;
+  static const double sizeNpTrackTitleMax = 34;
   static const double sizeQuietHeroMin = 38;
   static const double sizeQuietHeroMax = 68;
   static const double sizeQuietWindowMin = 25;
@@ -90,6 +92,14 @@ abstract final class DesktopType {
   /// `.display.xl` 的 `clamp(38px, 4.2vw, 64px)`。
   static double displayXlSize(double viewportWidth) {
     return (viewportWidth * 0.042).clamp(sizeDisplayXlMin, sizeDisplayXlMax);
+  }
+
+  /// 桌面播放详情页右侧曲名标题字号：`clamp(24px, 2.2vw, 34px)`，克制留白让位给歌词舞台。
+  static double npTrackTitleSize(double viewportWidth) {
+    return (viewportWidth * 0.022).clamp(
+      sizeNpTrackTitleMin,
+      sizeNpTrackTitleMax,
+    );
   }
 
   /// `.quiet-intro h1` 的 `clamp(38px, 4.6vw, 68px)`（`quiet.css:49`）。
@@ -300,6 +310,15 @@ abstract final class DesktopType {
     displayXlSize(viewportWidth),
     color,
     tracking: -0.028,
+    opticalDisplay: true,
+  );
+
+  /// 桌面播放详情页右侧曲名标题：克制衬线标题，避免双行长歌名挤占歌词舞台。
+  static TextStyle npTrackTitle(Color color, double viewportWidth) => _serif(
+    npTrackTitleSize(viewportWidth),
+    color,
+    height: 1.16,
+    tracking: -0.022,
     opticalDisplay: true,
   );
 

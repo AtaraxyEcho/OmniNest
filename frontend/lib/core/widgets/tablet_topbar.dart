@@ -7,31 +7,107 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 
-/// 平板 v2 悬浮控件顶栏容器（对齐原型 `tablet-v2.css:459-468` `.tb-head`）：
-/// 底层为全高滚动区，顶栏本身透明无底板、仅内部控件带毛玻璃；页面内容（含分页胶囊栏）
-/// 随滚动直接从悬浮控件背后平滑穿过，而非被顶部固定区域硬裁切。
+/// 平板 v2 悬浮控件顶栏容器（方案 1：同源手机端 `MobileContentTopFade` 线性顶部羽化）：
+/// 顶栏自身永久保持透明无框、无硬切边线；滚动内容层在滑入顶栏区域前经由约 38dp 的
+/// 柔和线性羽化带自然消隐（无壁纸纯实底模式退化为同色顶缘渐变，零离屏开销），
+/// 既保留整屏动态壁纸呼吸感，又确保顶栏大标题与控件永不与下方滚动文字重叠。
 class TabletFloatingTopbarViewport extends StatelessWidget {
   const TabletFloatingTopbarViewport({
     required this.topbar,
     required this.child,
     this.horizontalPadding = 0.0,
+    this.hasSubtitle = true,
+    this.scrollResetKey,
     super.key,
   });
 
   final Widget topbar;
   final Widget child;
   final double horizontalPadding;
+  final bool hasSubtitle;
+
+  /// 保留接口兼容调用方传入（羽化按静态几何定位，无需随滚动重建状态）。
+  final Object? scrollResetKey;
 
   @override
   Widget build(BuildContext context) {
+    final tb = TabletV2Tokens.of(context);
+    final bv = BackdropVisualScope.of(context);
+    final topbarHeight = TabletTopbar.estimatedHeight(
+      context,
+      hasSubtitle: hasSubtitle,
+    );
+    final fadeStartPx = (topbarHeight - 36.0).clamp(12.0, topbarHeight);
+    final fadeEndPx = topbarHeight + 4.0;
+    final flatSolidStage = tb.isSolid && !bv.isCustomBackdrop;
+
+    final Widget contentLayer;
+    if (flatSolidStage) {
+      final bg = tb.pageBg;
+      final startStop = (fadeStartPx / fadeEndPx).clamp(0.0, 0.90);
+      contentLayer = Stack(
+        fit: StackFit.expand,
+        children: [
+          child,
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: fadeEndPx,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: <double>[0.0, startStop, 1.0],
+                    colors: <Color>[bg, bg, bg.withValues(alpha: 0.0)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    } else {
+      contentLayer = ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (bounds) {
+          final h = bounds.height;
+          if (h <= 0) {
+            return const LinearGradient(
+              colors: <Color>[Colors.black, Colors.black],
+            ).createShader(bounds);
+          }
+          final start = (fadeStartPx / h).clamp(0.0, 0.25);
+          final end = (fadeEndPx / h).clamp(start + 0.01, 0.35);
+          final mid = start + (end - start) * 0.55;
+          return LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: <double>[0.0, start, mid, end],
+            colors: <Color>[
+              Colors.transparent,
+              Colors.transparent,
+              Colors.black.withValues(alpha: 0.45),
+              Colors.black,
+            ],
+          ).createShader(bounds);
+        },
+        child: child,
+      );
+    }
+
     return Stack(
       fit: StackFit.expand,
       children: [
-        Positioned.fill(child: child),
+        Positioned.fill(child: contentLayer),
         Positioned(
           top: 0,
           left: horizontalPadding,
@@ -73,7 +149,9 @@ class TabletTopbar extends ConsumerStatefulWidget {
     final viewportWidth = MediaQuery.sizeOf(context).width;
     final topSafe = MediaQuery.paddingOf(context).top;
     final titleSize = (viewportWidth * 0.034).clamp(32.0, 40.0);
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.4);
+    final textScale = MediaQuery.textScalerOf(
+      context,
+    ).scale(1.0).clamp(1.0, 1.4);
     final contentHeight =
         hasSubtitle
             ? math.max(42.0, (titleSize + 4.0 + 17.0) * textScale)
@@ -146,8 +224,13 @@ class _TabletTopbarState extends ConsumerState<TabletTopbar> {
     final collapseSearch = viewportWidth <= 900;
     final hasValue = (widget.searchValue ?? _controller.text).isNotEmpty;
     final inlineExpanded = _searchExpanded || hasValue;
+    // 窄平板（<=860dp）展开内联搜索时临时让位播放胶囊，避免左侧大标题被挤压至 2–3 字截断。
+    final hideCapsuleForNarrowSearch =
+        viewportWidth <= 860 &&
+        widget.onSearchChanged != null &&
+        inlineExpanded;
     final resolvedCapsule =
-        widget.hideCapsule
+        widget.hideCapsule || hideCapsuleForNarrowSearch
             ? null
             : (widget.capsule ??
                 MobileShellScope.buildTabletNowCapsule(context));
@@ -286,6 +369,7 @@ class TabletTopbarActionButton extends ConsumerWidget {
     this.diameter = 42,
     this.iconSize = 18,
     this.active = false,
+    this.flat = false,
     super.key,
   }) : assert(icon != null || materialIcon != null);
 
@@ -296,6 +380,9 @@ class TabletTopbarActionButton extends ConsumerWidget {
   final double diameter;
   final double iconSize;
   final bool active;
+
+  /// 平板 14D 纯色子页顶栏启用平面样式（对齐左侧返回钮：line2 描边 + 无重投影）。
+  final bool flat;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -312,8 +399,8 @@ class TabletTopbarActionButton extends ConsumerWidget {
               color: tb.panelColor,
               gradient: tb.panelGradient,
               shape: BoxShape.circle,
-              border: Border.all(color: tb.panelBorder),
-              boxShadow: tb.panelShadows,
+              border: Border.all(color: flat ? tb.line2 : tb.panelBorder),
+              boxShadow: flat ? const <BoxShadow>[] : tb.panelShadows,
             );
     final glyph =
         icon != null
@@ -382,8 +469,10 @@ class _TabletSearchButtonPill extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 6),
-          _KbdBadge(tokens: tokens),
+          if (!isMobilePlatform) ...[
+            const SizedBox(width: 6),
+            _KbdBadge(tokens: tokens),
+          ],
         ],
       ),
     );
@@ -484,8 +573,8 @@ class _TabletInlineSearchField extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 6),
-            if (controller.text.isNotEmpty)
+            if (controller.text.isNotEmpty) ...[
+              const SizedBox(width: 6),
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onClear,
@@ -503,9 +592,11 @@ class _TabletInlineSearchField extends StatelessWidget {
                     color: tokens.panelInk,
                   ),
                 ),
-              )
-            else
+              ),
+            ] else if (!isMobilePlatform) ...[
+              const SizedBox(width: 6),
               _KbdBadge(tokens: tokens),
+            ],
           ],
         ),
       ),

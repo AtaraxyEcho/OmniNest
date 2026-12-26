@@ -4,125 +4,197 @@ extension _ReaderMetadataCover on _ReaderMetadataEditPageState {
   Widget _buildCoverSection(ReaderItem item) {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
-    // 对齐原型 `MetaFields.tsx` `MCover`：左侧 2:3 封面预览 + 右侧操作按钮列。
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: env.surfaceTint,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: env.line10),
+    final coverArt =
+        item.hasCover
+            ? AuthCoverImage(
+              itemId: item.id,
+              coverUrl: item.coverUrl,
+              thumbnailWidth: 400,
+              fit: BoxFit.cover,
+              fallback: ReaderBookCover(item: item, size: ReaderCoverSize.grid),
+            )
+            : ReaderBookCover(item: item, size: ReaderCoverSize.grid);
+
+    final uploadBtn = FilledButton.tonalIcon(
+      onPressed: _pickAndUpload,
+      icon: Icon(Icons.upload_rounded, size: 16, color: env.accentInk),
+      label: Text(
+        l10n.readerUploadCover,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: AppTypography.bodySmall,
+          color: env.ink,
+          fontWeight: FontWeight.w600,
+        ),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          GestureDetector(
-            onTap: _pickAndUpload,
-            child: Container(
-              width: 84,
-              height: 122,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                color: env.surfaceRaised,
-                border: Border.all(color: env.line12),
-              ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (item.hasCover)
-                    AuthCoverImage(
-                      itemId: item.id,
-                      coverUrl: item.coverUrl,
-                      thumbnailWidth: 400,
-                      fit: BoxFit.cover,
-                      fallback: ReaderBookCover(
-                        item: item,
-                        size: ReaderCoverSize.grid,
-                      ),
-                    )
-                  else
-                    ReaderBookCover(item: item, size: ReaderCoverSize.grid),
-                  Positioned(
-                    right: 5,
-                    bottom: 5,
-                    child: Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.64),
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        Icons.camera_alt_outlined,
-                        size: 13,
-                        color: MobileEnvPalette.dark.ink,
-                      ),
+      style: FilledButton.styleFrom(
+        backgroundColor: env.surfaceTint,
+        minimumSize: const Size.fromHeight(40),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: env.line12),
+        ),
+      ),
+    );
+    final filesBtn = OutlinedButton.icon(
+      onPressed: _pickFromFiles,
+      icon: Icon(Icons.folder_open_rounded, size: 16, color: env.inkMuted),
+      label: Text(
+        l10n.readerSelectFromFile,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: AppTypography.bodySmall,
+          color: env.ink,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: env.ink,
+        minimumSize: const Size.fromHeight(40),
+        side: BorderSide(color: env.line12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 平板双栏左侧窄列（<= 260dp）纵向铺满 2:3 封面与全宽操作钮，避免横向挤占折行。
+        if (constraints.maxWidth <= 260) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              GestureDetector(
+                onTap: _pickAndUpload,
+                child: AspectRatio(
+                  aspectRatio: 2 / 3,
+                  child: Container(
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      color: env.surfaceRaised,
+                      border: Border.all(color: env.line12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.24),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FilledButton.tonalIcon(
-                  onPressed: _pickAndUpload,
-                  icon: Icon(
-                    Icons.upload_rounded,
-                    size: 16,
-                    color: env.accentInk,
-                  ),
-                  label: Text(
-                    l10n.readerUploadCover,
-                    style: TextStyle(
-                      fontSize: AppTypography.bodySmall,
-                      color: env.ink,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: env.surfaceRaised,
-                    minimumSize: const Size.fromHeight(40),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: env.line12),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        coverArt,
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(10, 22, 10, 9),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.transparent,
+                                  Colors.black.withValues(alpha: 0.72),
+                                ],
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.camera_alt_outlined,
+                                  size: 13,
+                                  color: MobileEnvPalette.dark.ink,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  l10n.readerUploadCover,
+                                  style: TextStyle(
+                                    fontSize: AppTypography.labelSmall,
+                                    fontWeight: FontWeight.w600,
+                                    color: MobileEnvPalette.dark.ink,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _pickFromFiles,
-                  icon: Icon(
-                    Icons.folder_open_rounded,
-                    size: 16,
-                    color: env.inkMuted,
+              ),
+              const SizedBox(height: 12),
+              uploadBtn,
+              const SizedBox(height: 8),
+              filesBtn,
+            ],
+          );
+        }
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: env.surfaceTint,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: env.line10),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              GestureDetector(
+                onTap: _pickAndUpload,
+                child: Container(
+                  width: 84,
+                  height: 122,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: env.surfaceRaised,
+                    border: Border.all(color: env.line12),
                   ),
-                  label: Text(
-                    l10n.readerSelectFromFile,
-                    style: TextStyle(
-                      fontSize: AppTypography.bodySmall,
-                      color: env.ink,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: env.ink,
-                    minimumSize: const Size.fromHeight(40),
-                    side: BorderSide(color: env.line12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      coverArt,
+                      Positioned(
+                        right: 5,
+                        bottom: 5,
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.64),
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.camera_alt_outlined,
+                            size: 13,
+                            color: MobileEnvPalette.dark.ink,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [uploadBtn, const SizedBox(height: 8), filesBtn],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 

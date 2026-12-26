@@ -80,14 +80,15 @@ class FileQueryServiceTest {
     private final SharedSpaceQuotaService sharedSpaceQuotaService =
             Mockito.mock(SharedSpaceQuotaService.class);
     private final TransactionTemplate transactionTemplate = transactionTemplate();
-    private final MinioFileContentProvider minioFileContentProvider = new MinioFileContentProvider(
-            fileObjectRepository,
-            objectStorageClient
-    );
+    private final ObjectStorageFileContentProvider objectStorageFileContentProvider =
+            new ObjectStorageFileContentProvider(
+                    fileObjectRepository,
+                    objectStorageClient
+            );
     private final FileShareRecipientAccessService shareRecipientAccessService =
             Mockito.mock(FileShareRecipientAccessService.class);
     private final FileContentAccessService fileContentAccessService = new FileContentAccessService(
-            List.of(minioFileContentProvider),
+            List.of(objectStorageFileContentProvider),
             fileNodeRepository,
             fileObjectRepository,
             new LocalContentAccessTokenService("test-local-content-secret"),

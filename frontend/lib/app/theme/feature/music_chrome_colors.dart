@@ -48,6 +48,9 @@ abstract final class MusicChromeColors {
   /// 原型 Now Playing 喜欢心形填充色。
   static const Color heartLike = Color(0xFFFF8F9C);
 
+  /// 音乐收藏红心统一强调色（与桌面端及相册红心保持一致）。
+  static const Color favoriteHeart = Color(0xFFFF3B52);
+
   /// 暗红（浅色模式破坏性文字）。
   static const Color redDeep = Color(0xFF9A3037);
 

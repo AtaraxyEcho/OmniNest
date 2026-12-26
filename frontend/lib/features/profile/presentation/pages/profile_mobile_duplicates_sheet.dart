@@ -5,7 +5,9 @@ Future<bool?> _showMobileDuplicatesSheet(BuildContext context) {
   final ambience = MobileSheetAmbience.capture(context);
   return showMobileModalSheet<bool>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
+    sheetSize: MobileSheetSize.standard,
     backgroundColor: Colors.transparent,
     builder:
         (_) => ambience.wrap(
@@ -155,6 +157,7 @@ class _PmDuplicatesSheetState extends ConsumerState<_PmDuplicatesSheet> {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.82;
+    final isTablet = isMobileTabletModal(context);
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
       child: DecoratedBox(
@@ -162,44 +165,26 @@ class _PmDuplicatesSheetState extends ConsumerState<_PmDuplicatesSheet> {
           color: env.sheetSolid,
           borderRadius: mobileSheetBorderRadius(context),
           border:
-              isMobileTabletModal(context)
-                  ? Border.all(color: env.line09)
-                  : Border(top: BorderSide(color: env.line09)),
+              isTablet
+                  ? Border.all(color: env.line13)
+                  : Border(top: BorderSide(color: env.line13)),
         ),
         child: SafeArea(
           top: false,
-          bottom: !isMobileTabletModal(context),
+          bottom: !isTablet,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const MobileSheetDragHandle(topMargin: 0, bottomMargin: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.filesDuplicateGroupsTitle,
-                            style: TextStyle(
-                              fontSize: AppTypography.headlineSection,
-                              fontWeight: FontWeight.w500,
-                              color: env.ink,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: l10n.coreCancel,
-                          onPressed: () => Navigator.of(context).pop(false),
-                          icon: Icon(Icons.close_rounded, color: env.inkMuted),
-                        ),
-                      ],
-                    ),
-                  ],
+              if (!isTablet)
+                const Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: MobileSheetDragHandle(topMargin: 0, bottomMargin: 4),
                 ),
+              MobileSheetTitleBar(
+                title: l10n.filesDuplicateGroupsTitle,
+                padding: EdgeInsets.fromLTRB(20, isTablet ? 18 : 6, 16, 10),
+                onClose: () => Navigator.of(context).pop(false),
               ),
               Flexible(child: _buildBody(env, l10n)),
               Padding(

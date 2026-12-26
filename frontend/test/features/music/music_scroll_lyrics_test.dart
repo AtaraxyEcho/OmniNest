@@ -68,7 +68,7 @@ void main() {
     );
   });
 
-  testWidgets('拖动列表暂停跟随并在松手后跳转到焦点行', (tester) async {
+  testWidgets('拖动列表自由惯性浏览不强制跳进度，点准星播放钮才跳转并恢复跟随', (tester) async {
     final player = MusicScrollLyricsFakeAudioPlayback(
       initialPosition: const Duration(seconds: 10),
     );
@@ -90,6 +90,10 @@ void main() {
         tester.widget<ListView>(find.byType(ListView)).controller!.offset;
     expect(draggedOffset, greaterThan(0));
     expect(find.text('回到当前播放'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('music-lyric-scroll-guide-seek')),
+      findsOneWidget,
+    );
 
     player.emit(const Duration(seconds: 20));
     await tester.pump();
@@ -100,11 +104,28 @@ void main() {
       reason: '拖动期间播放推进不得回拉列表',
     );
 
-    // 松手：跳转到焦点位命中的歌词行，并恢复跟随。
+    // 松手停稳：不得强制 seek 切歌进度，继续保留自由浏览态与准星胶囊。
     await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      player.state.position,
+      const Duration(seconds: 20),
+      reason: '松手后应保持自由浏览，不得强制跳转或倒弹',
+    );
+    expect(find.text('回到当前播放'), findsOneWidget);
+
+    // 点击准星胶囊：按准星指向行 seek 并恢复跟随。
+    await tester.tap(
+      find.byKey(const ValueKey<String>('music-lyric-scroll-guide-seek')),
+    );
     await advanceFrames(tester);
     expect(player.state.position, isNot(const Duration(seconds: 20)));
     expect(find.text('回到当前播放'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('music-lyric-scroll-guide-seek')),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   });
 

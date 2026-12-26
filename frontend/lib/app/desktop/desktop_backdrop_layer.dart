@@ -5,7 +5,9 @@ import 'package:omninest/app/desktop/desktop_backdrop_scope.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
+import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_tone_sampler.dart';
+import 'package:omninest/features/backdrop/application/app_backdrop_video_session.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 
 /// 统一桌面壁纸范围判断，让常规工作区与沉浸路由切换到壁纸时使用同一条路由规则。
@@ -87,6 +89,15 @@ class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
 
   @override
   Widget build(BuildContext context) {
+    // 窗口最小化后 Windows 会停掉 vsync，不经过帧尾回调，直接同步到视频会话触发休眠倒计时。
+    ref.listen<bool>(
+      windowChromeControllerProvider.select((s) => s.isMinimized),
+      (_, minimized) {
+        ref
+            .read(appBackdropVideoSessionProvider.notifier)
+            .setWindowMinimized(minimized);
+      },
+    );
     final state = ref.watch(appBackdropControllerProvider).asData?.value;
     if (state == null || !state.hasActiveBackdrop) {
       _pauseScheduleSeq++;
@@ -115,7 +126,11 @@ class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
     final motionAllowed =
         !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     final routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
-    final desiredActive = inScope && motionAllowed && routeCurrent;
+    final isMinimized = ref.watch(
+      windowChromeControllerProvider.select((s) => s.isMinimized),
+    );
+    final desiredActive =
+        inScope && motionAllowed && routeCurrent && !isMinimized;
     _syncActiveState(desiredActive);
 
     // 切出壁纸作用域时不再返回空盒子：那样会把 AppBackdropSurface 连同

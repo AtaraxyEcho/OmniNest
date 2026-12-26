@@ -23,6 +23,8 @@ class _MusicLyricsLayout {
   double? _blockWidthValue;
   int _maxTextLines = 1;
   int _maxTranslationLines = 1;
+  List<double> _lineSlotHeights = const <double>[];
+  List<double> _lineOffsets = const <double>[];
 
   /// 统一块宽：滚动形态返回实测值（含 1px 舍入保护），其余返回 null
   /// （各行按内容收窄）。
@@ -33,6 +35,49 @@ class _MusicLyricsLayout {
 
   /// 译文行的最大折行数。
   int get maxTranslationLines => _maxTranslationLines;
+
+  /// 当前是否已为词表计算逐行自适应行高表。
+  bool hasVariableHeights(int count) =>
+      _lineSlotHeights.length == count && _lineOffsets.length == count;
+
+  /// 第 [index] 行的自适应行槽高度；无逐行表时回落 [fallback]。
+  double slotHeightAt(int index, double fallback) {
+    if (index < 0 || index >= _lineSlotHeights.length) {
+      return fallback;
+    }
+    return _lineSlotHeights[index];
+  }
+
+  /// 第 [index] 行相对首行顶部的累计纵向偏移。
+  double offsetAt(int index) {
+    if (index < 0 || index >= _lineOffsets.length) {
+      return 0.0;
+    }
+    return _lineOffsets[index];
+  }
+
+  /// 在逐行高度表中按焦点偏移 [focusOffset] 二分定位行下标。
+  int indexAtOffset(double focusOffset, int count) {
+    if (count <= 0 || _lineOffsets.length != count) {
+      return 0;
+    }
+    if (focusOffset <= 0) {
+      return 0;
+    }
+    var low = 0;
+    var high = count - 1;
+    var result = 0;
+    while (low <= high) {
+      final mid = (low + high) >> 1;
+      if (_lineOffsets[mid] <= focusOffset) {
+        result = mid;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return result;
+  }
 
   /// 测量词表排版：整块宽度、逐行宽度与最大折行数，命中缓存时跳过。
   void syncMetrics({
@@ -47,6 +92,7 @@ class _MusicLyricsLayout {
     String? fontFamily,
     List<String>? fontFamilyFallback,
     MusicLyricSpec? spec,
+    int extraLineCount = 0,
   }) {
     if (!availableWidth.isFinite || availableWidth <= 0) {
       return;
@@ -65,6 +111,7 @@ class _MusicLyricsLayout {
       fontFamily: fontFamily,
       fontFamilyFallback: fontFamilyFallback?.join(','),
       spec: spec,
+      extraLineCount: extraLineCount,
     );
     if (key == _metricsKey) {
       return;
@@ -91,79 +138,163 @@ class _MusicLyricsLayout {
         spec?.translationFontSize ?? baseFont * _translationFontScale;
     final translationHeight =
         spec?.translationLineHeight ?? _translationLineHeight;
+    final computePerLineHeights =
+        scrollMode && (spec?.mobilePrototypeStyle ?? false);
+    final perLineHeights =
+        computePerLineHeights
+            ? List<double>.filled(lyrics.length, 0.0)
+            : const <double>[];
+    final perLineOffsets =
+        computePerLineHeights
+            ? List<double>.filled(lyrics.length, 0.0)
+            : const <double>[];
+
+    // 复用单个 TextPainter 降低切歌/转屏首帧对象分配开销。
+    final painter = TextPainter(
+      maxLines: 3,
+      textDirection: textDirection,
+      textScaler: textScaler,
+    );
+    final baseTextStyle = ambientStyle.merge(
+      TextStyle(
+        fontSize: baseFont,
+        height: baseHeight,
+        fontWeight: spec?.fontWeight ?? FontWeight.w800,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+      ),
+    );
+    final mediumTextStyle =
+        spec == null
+            ? ambientStyle.merge(
+              TextStyle(
+                fontSize: baseFont,
+                height: baseHeight,
+                fontWeight: FontWeight.w500,
+                fontFamily: fontFamily,
+                fontFamilyFallback: fontFamilyFallback,
+              ),
+            )
+            : null;
+    final activeTextStyle =
+        activeFont != baseFont
+            ? ambientStyle.merge(
+              TextStyle(
+                fontSize: activeFont,
+                height: activeHeight,
+                fontWeight: spec?.activeFontWeight ?? FontWeight.w800,
+                fontFamily: fontFamily,
+                fontFamilyFallback: fontFamilyFallback,
+              ),
+            )
+            : null;
+    final translationTextStyle = ambientStyle.merge(
+      TextStyle(
+        fontSize: translationFont,
+        height: translationHeight,
+        fontWeight: spec?.translationFontWeight ?? FontWeight.w600,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+      ),
+    );
+
     var widest = 0.0;
     var maxLines = 1;
     var maxTranslationLineCount = 1;
-    for (final line in lyrics) {
-      // 逐行按最宽字重测量：滚动形态在读行是 w800、其余 w500，
-      // 取两者较大值可同时覆盖填充遮罩的实测边界。
-      final measurements = <(double, int)>[
-        _measureText(
+    var runningOffset = 0.0;
+    try {
+      for (var i = 0; i < lyrics.length; i++) {
+        final line = lyrics[i];
+        var mainWidth = 0.0;
+        var lineMainLines = 1;
+
+        painter.maxLines = 3;
+        final m1 = _measureWithPainter(
+          painter,
           line.text,
-          fontSize: baseFont,
-          fontWeight: spec?.fontWeight ?? FontWeight.w800,
-          maxWidth: availableWidth,
-          textDirection: textDirection,
-          ambientStyle: ambientStyle,
-          fontFamily: fontFamily,
-          fontFamilyFallback: fontFamilyFallback,
-          textScaler: textScaler,
-          height: baseHeight,
-        ),
-        if (spec == null)
-          _measureText(
-            line.text,
-            fontSize: baseFont,
-            fontWeight: FontWeight.w500,
-            maxWidth: availableWidth,
-            textDirection: textDirection,
-            ambientStyle: ambientStyle,
-            fontFamily: fontFamily,
-            fontFamilyFallback: fontFamilyFallback,
-            textScaler: textScaler,
-            height: baseHeight,
-          ),
-        if (activeFont != baseFont)
-          _measureText(
-            line.text,
-            fontSize: activeFont,
-            fontWeight: spec?.activeFontWeight ?? FontWeight.w800,
-            maxWidth: availableWidth,
-            textDirection: textDirection,
-            ambientStyle: ambientStyle,
-            fontFamily: fontFamily,
-            fontFamilyFallback: fontFamilyFallback,
-            textScaler: textScaler,
-            height: activeHeight,
-          ),
-      ];
-      var mainWidth = 0.0;
-      for (final (width, lines) in measurements) {
-        mainWidth = math.max(mainWidth, width);
-        maxLines = math.max(maxLines, lines);
-      }
-      final translation = line.translation?.trim();
-      var translationWidth = 0.0;
-      if (translation != null && translation.isNotEmpty) {
-        final measured = _measureText(
-          translation,
-          fontSize: translationFont,
-          fontWeight: spec?.translationFontWeight ?? FontWeight.w600,
-          maxWidth: availableWidth,
-          textDirection: textDirection,
-          ambientStyle: ambientStyle,
-          fontFamily: fontFamily,
-          fontFamilyFallback: fontFamilyFallback,
-          textScaler: textScaler,
-          height: translationHeight,
+          baseTextStyle,
+          availableWidth,
         );
-        translationWidth = measured.$1;
-        maxTranslationLineCount = math.max(
-          maxTranslationLineCount,
-          measured.$2,
-        );
+        mainWidth = math.max(mainWidth, m1.$1);
+        lineMainLines = math.max(lineMainLines, m1.$2);
+
+        if (mediumTextStyle != null) {
+          final m2 = _measureWithPainter(
+            painter,
+            line.text,
+            mediumTextStyle,
+            availableWidth,
+          );
+          mainWidth = math.max(mainWidth, m2.$1);
+          lineMainLines = math.max(lineMainLines, m2.$2);
+        }
+        if (activeTextStyle != null) {
+          final m3 = _measureWithPainter(
+            painter,
+            line.text,
+            activeTextStyle,
+            availableWidth,
+          );
+          mainWidth = math.max(mainWidth, m3.$1);
+          lineMainLines = math.max(lineMainLines, m3.$2);
+        }
+        maxLines = math.max(maxLines, lineMainLines);
+
+        final translation = line.translation?.trim();
+        var translationWidth = 0.0;
+        var lineTransLines = 0;
+        if (translation != null && translation.isNotEmpty) {
+          // 与渲染层 `_MusicImmersiveLyricPaint` 译文 `maxLines: 2` 保持一致。
+          painter.maxLines = 2;
+          final measured = _measureWithPainter(
+            painter,
+            translation,
+            translationTextStyle,
+            availableWidth,
+          );
+          translationWidth = measured.$1;
+          lineTransLines = measured.$2;
+          maxTranslationLineCount = math.max(
+            maxTranslationLineCount,
+            lineTransLines,
+          );
+        }
+        widest = math.max(widest, math.max(mainWidth, translationWidth));
+
+        if (computePerLineHeights && spec != null) {
+          final mainBox = math.max(
+            spec.activeFontSize * spec.activeLineHeight * lineMainLines,
+            spec.fontSize * spec.lineHeight * lineMainLines,
+          );
+          final hasTransForLine = extraLineCount > 0 && lineTransLines > 0;
+          final transBox =
+              hasTransForLine
+                  ? math.max(
+                        spec.activeTranslationFontSize *
+                            spec.activeTranslationLineHeight *
+                            lineTransLines,
+                        spec.translationFontSize *
+                            spec.translationLineHeight *
+                            lineTransLines,
+                      ) +
+                      math.max(spec.activeTranslationGap, spec.translationGap)
+                  : 0.0;
+          final height =
+              (mainBox +
+                      transBox +
+                      spec.activeAuxGap +
+                      spec.activeAuxReserve +
+                      spec.lineGap +
+                      2)
+                  .clamp(24.0, 480.0)
+                  .toDouble();
+          perLineOffsets[i] = runningOffset;
+          perLineHeights[i] = height;
+          runningOffset += height;
+        }
       }
-      widest = math.max(widest, math.max(mainWidth, translationWidth));
+    } finally {
+      painter.dispose();
     }
     // +1 为舍入保护：文字宽度与容器宽度相等时，浮点误差会让最后一字折行。
     // 在读行的时间参考行比短句宽，块宽按下限抬升，否则 meta 行溢出行块。
@@ -171,6 +302,8 @@ class _MusicLyricsLayout {
     _metricsKey = key;
     _maxTextLines = maxLines;
     _maxTranslationLines = maxTranslationLineCount;
+    _lineSlotHeights = perLineHeights;
+    _lineOffsets = perLineOffsets;
     _blockWidthValue =
         !scrollMode || widest <= 0
             ? null
@@ -291,45 +424,21 @@ class _MusicLyricsLayout {
     );
   }
 
-  /// 测量一段文本，返回（宽度, 折行数）。
-  (double, int) _measureText(
-    String text, {
-    required double fontSize,
-    required FontWeight fontWeight,
-    required double maxWidth,
-    required TextDirection textDirection,
-    required TextStyle ambientStyle,
-    String? fontFamily,
-    List<String>? fontFamilyFallback,
-    required TextScaler textScaler,
-    double height = _lyricLineHeight,
-  }) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: ambientStyle.merge(
-          TextStyle(
-            fontSize: fontSize,
-            height: height,
-            fontWeight: fontWeight,
-            fontFamily: fontFamily,
-            fontFamilyFallback: fontFamilyFallback,
-          ),
-        ),
-      ),
-      maxLines: 3,
-      textDirection: textDirection,
-      textScaler: textScaler,
-    )..layout(maxWidth: maxWidth);
-    // 折行时 TextPainter.width 是被钳制到 maxWidth 的排版宽度，不是真实
-    // 最宽行；块宽必须取实际行度量，否则块被撑到可用宽度、填充边界映射
-    // 与行盒不一致。
+  /// 复用单个 [TextPainter] 测量文本，返回（真实最宽可视行宽, 折行数）。
+  (double, int) _measureWithPainter(
+    TextPainter painter,
+    String text,
+    TextStyle style,
+    double maxWidth,
+  ) {
+    painter
+      ..text = TextSpan(text: text, style: style)
+      ..layout(maxWidth: maxWidth);
     final metrics = painter.computeLineMetrics();
     var width = 0.0;
     for (final metric in metrics) {
       width = math.max(width, metric.width);
     }
-    painter.dispose();
     return (width, math.max(1, metrics.length));
   }
 }

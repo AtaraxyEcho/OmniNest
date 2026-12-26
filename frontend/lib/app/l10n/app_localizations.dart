@@ -4692,7 +4692,7 @@ abstract class AppLocalizations {
   /// No description provided for @filesEndpointHint.
   ///
   /// In en, this message translates to:
-  /// **'e.g. http://omninest-minio:9000'**
+  /// **'e.g. http://omninest-seaweedfs:8333'**
   String get filesEndpointHint;
 
   /// No description provided for @filesRegion.
@@ -7314,7 +7314,7 @@ abstract class AppLocalizations {
   /// No description provided for @adminComponentHealthSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Current snapshot of database, Redis, RabbitMQ, MinIO and index components.'**
+  /// **'Current snapshot of database, Redis, RabbitMQ, object storage and index components.'**
   String get adminComponentHealthSubtitle;
 
   /// No description provided for @adminMiddlewareTopologyTitle.
@@ -9453,11 +9453,11 @@ abstract class AppLocalizations {
   /// **'Local filesystem'**
   String get statusProviderLocalFilesystem;
 
-  /// No description provided for @statusProviderMinio.
+  /// No description provided for @statusProviderObjectStorage.
   ///
   /// In en, this message translates to:
   /// **'Object storage'**
-  String get statusProviderMinio;
+  String get statusProviderObjectStorage;
 
   /// No description provided for @statusManagementManaged.
   ///
@@ -9876,7 +9876,7 @@ abstract class AppLocalizations {
   /// No description provided for @adminStorageManagementSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Manage MinIO buckets and local media locations; use local locations for 4K playback.'**
+  /// **'Manage object storage buckets and local media locations; use local locations for 4K playback.'**
   String get adminStorageManagementSubtitle;
 
   /// No description provided for @adminStorageAddAction.
@@ -9969,11 +9969,11 @@ abstract class AppLocalizations {
   /// **'Bucket Config'**
   String get adminBucketConfig;
 
-  /// No description provided for @adminMinioBuckets.
+  /// No description provided for @adminObjectStorageBuckets.
   ///
   /// In en, this message translates to:
-  /// **'MinIO Buckets'**
-  String get adminMinioBuckets;
+  /// **'Object Storage Buckets'**
+  String get adminObjectStorageBuckets;
 
   /// No description provided for @adminRecentRecords.
   ///
@@ -9996,7 +9996,7 @@ abstract class AppLocalizations {
   /// No description provided for @adminObjectBucketsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'From backend MinIO config.'**
+  /// **'From backend object storage config.'**
   String get adminObjectBucketsSubtitle;
 
   /// No description provided for @adminNoBucketConfig.
@@ -12004,7 +12004,7 @@ abstract class AppLocalizations {
   /// No description provided for @adminStorageSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Manage MinIO buckets, capacity, and index maintenance.'**
+  /// **'Manage object storage buckets, capacity, and index maintenance.'**
   String get adminStorageSubtitle;
 
   /// No description provided for @adminExternalStorageTitle.
@@ -20697,7 +20697,7 @@ abstract class AppLocalizations {
   /// No description provided for @videoLocalLibrarySourcesSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Reference read-only deployment mounts directly; original movies are not copied to MinIO.'**
+  /// **'Reference read-only deployment mounts directly; original movies are not copied to object storage.'**
   String get videoLocalLibrarySourcesSubtitle;
 
   /// No description provided for @videoLibrarySourcesTitle.

@@ -209,8 +209,9 @@ public class AdminConsoleService {
 
     private String storageStatus() {
         return healthProbeCache.get(() -> Map.of(
-                        "minio", new AdminHealthProbeCache.HealthSnapshot(componentStatus("minio"), "")))
-                .get("minio")
+                        "objectStorage",
+                        new AdminHealthProbeCache.HealthSnapshot(componentStatus("objectStorage"), "")))
+                .get("objectStorage")
                 .status();
     }
 

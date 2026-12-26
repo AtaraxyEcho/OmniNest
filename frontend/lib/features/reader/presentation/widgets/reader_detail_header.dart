@@ -3,10 +3,11 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
+import 'package:omninest/core/widgets/tablet_topbar.dart';
 
-/// 空间子页固定页头（样例 `.detail-header.rl-top`：静止时透明，滚动超过阈值后
-/// 过渡为毛玻璃底 + 1px 底边线，Solid 态不模糊直接走实底；左右各一枚 48 圆钮，
-/// 中间单行标题 12/600）。
+/// 空间子页固定页头（手机居中 12/600；平板对齐原型 `tablet-v2.css:3600-3644`
+/// 左对齐 26px Instrument Serif 标题 + 40px 圆形返回钮）。
 class ReaderDetailHeader extends StatelessWidget {
   const ReaderDetailHeader({
     required this.title,
@@ -38,6 +39,9 @@ class ReaderDetailHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final size = MediaQuery.sizeOf(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
+    final sidePad = isTablet ? (size.width * 0.04).clamp(28.0, 52.0) : 14.0;
     return MobileScrolledBarChrome(
       scrolled: scrolled,
       scrollProgress: scrollProgress,
@@ -45,29 +49,47 @@ class ReaderDetailHeader extends StatelessWidget {
       child: SafeArea(
         bottom: false,
         child: Container(
-          height: 56,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          height: isTablet ? 64 : 56,
+          padding: EdgeInsets.symmetric(horizontal: sidePad, vertical: 4),
           child: Row(
             children: [
-              MobileGlassIconButton(
-                tooltip:
-                    backTooltip ??
-                    MaterialLocalizations.of(context).backButtonTooltip,
-                vector: OmniIcons.chevronLeft,
-                onPressed: onBack,
-              ),
+              if (isTablet)
+                TabletTopbarActionButton(
+                  tooltip:
+                      backTooltip ??
+                      MaterialLocalizations.of(context).backButtonTooltip,
+                  icon: OmniIcons.chevronLeft,
+                  diameter: 40,
+                  iconSize: 20,
+                  onTap: onBack,
+                )
+              else
+                MobileGlassIconButton(
+                  tooltip:
+                      backTooltip ??
+                      MaterialLocalizations.of(context).backButtonTooltip,
+                  vector: OmniIcons.chevronLeft,
+                  onPressed: onBack,
+                ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isTablet ? 14 : 10,
+                  ),
                   child: Text(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
+                    textAlign: isTablet ? TextAlign.left : TextAlign.center,
                     style: TextStyle(
                       color: env.ink,
-                      fontSize: AppTypography.bodySmall,
-                      fontWeight: FontWeight.w600,
+                      fontFamily: isTablet ? AppTypography.serifFamily : null,
+                      fontFamilyFallback:
+                          isTablet ? AppTypography.serifFamilyFallback : null,
+                      // ignore: font_size_whitelist
+                      fontSize: isTablet ? 26 : AppTypography.bodySmall,
+                      fontWeight:
+                          isTablet ? FontWeight.w400 : FontWeight.w600,
                     ),
                   ),
                 ),

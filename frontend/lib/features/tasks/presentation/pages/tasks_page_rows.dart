@@ -7,44 +7,56 @@ Future<void> _showTaskDetails(BuildContext context, TaskRecord task) {
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    sheetSize: MobileSheetSize.standard,
     backgroundColor: Colors.transparent,
     barrierColor: env.modalScrim,
-    builder:
-        (sheetContext) => ambience.wrap(
+    builder: (sheetContext) {
+      final isTablet = isMobileTabletModal(sheetContext);
+      return BackdropVisualScope(
+        data: BackdropVisualData.inactive,
+        child: ambience.wrap(
           MobileSheetSemantics(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: env.sheetSolid,
                 borderRadius: mobileSheetBorderRadius(sheetContext),
                 border:
-                    isMobileTabletModal(sheetContext)
+                    isTablet
                         ? Border.all(color: env.line13)
                         : Border(top: BorderSide(color: env.line13)),
                 boxShadow: [
                   BoxShadow(
                     color: env.sheetGlow,
                     blurRadius: 48,
-                    offset: const Offset(0, -16),
+                    offset: Offset(0, isTablet ? 20 : -16),
                   ),
                 ],
               ),
               child: SafeArea(
                 top: false,
+                bottom: !isTablet,
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                  padding: EdgeInsets.fromLTRB(
+                    22,
+                    isTablet ? 20 : 10,
+                    22,
+                    24,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const MobileSheetDragHandle(
-                        topMargin: 0,
-                        bottomMargin: 12,
-                      ),
+                      if (!isTablet)
+                        const MobileSheetDragHandle(
+                          topMargin: 0,
+                          bottomMargin: 12,
+                        ),
                       MobileSheetTitleBar(
                         title:
                             AppLocalizations.of(
                               sheetContext,
                             ).adminTaskDetailTitle,
                         padding: const EdgeInsets.fromLTRB(0, 0, 0, 14),
+                        onClose: () => Navigator.of(sheetContext).pop(),
                       ),
                       _TaskDetailField(
                         label:
@@ -105,6 +117,8 @@ Future<void> _showTaskDetails(BuildContext context, TaskRecord task) {
             ),
           ),
         ),
+      );
+    },
   );
 }
 
@@ -232,8 +246,13 @@ class MobileTaskRow extends StatelessWidget {
             : task.isRunning && task.progress > 0
             ? '${task.progress}% · $createdLabel'
             : createdLabel;
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
+    final tb = TabletV2Tokens.of(context);
     final content = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      padding: EdgeInsets.symmetric(
+        horizontal: grouped && isTablet ? 0 : 14,
+        vertical: 13,
+      ),
       decoration:
           grouped
               ? BoxDecoration(
@@ -370,7 +389,7 @@ class MobileTaskRow extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: env.accent,
+                  color: isTablet ? tb.btnAccent : env.accent,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
@@ -378,7 +397,7 @@ class MobileTaskRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: AppTypography.labelSmall,
                     fontWeight: FontWeight.w700,
-                    color: env.onAccent,
+                    color: isTablet ? tb.btnAccentInk : env.onAccent,
                   ),
                 ),
               ),

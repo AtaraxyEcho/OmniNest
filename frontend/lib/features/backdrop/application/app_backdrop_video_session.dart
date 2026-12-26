@@ -7,88 +7,14 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/media/media_kit_ready.dart';
+import 'package:omninest/features/backdrop/application/app_backdrop_video_tuning.dart';
+
+part 'app_backdrop_video_session_models.dart';
 
 final appBackdropVideoSessionProvider =
     NotifierProvider<AppBackdropVideoSessionNotifier, AppBackdropVideoState>(
       AppBackdropVideoSessionNotifier.new,
     );
-
-/// 应用背景视频会话可观察状态。
-class AppBackdropVideoState {
-  const AppBackdropVideoState({
-    this.controller,
-    this.renderable = true,
-    this.openError,
-    this.opening = false,
-    this.generation = 0,
-    this.sourceIdentity = '',
-    this.diagnostics,
-  });
-
-  final VideoController? controller;
-  final bool renderable;
-  final Object? openError;
-  final bool opening;
-  final int generation;
-  final String sourceIdentity;
-  final AppBackdropVideoDiagnostics? diagnostics;
-
-  bool get ready => controller != null;
-
-  AppBackdropVideoState copyWith({
-    VideoController? controller,
-    bool? renderable,
-    Object? openError,
-    bool? opening,
-    int? generation,
-    String? sourceIdentity,
-    AppBackdropVideoDiagnostics? diagnostics,
-  }) {
-    return AppBackdropVideoState(
-      controller: controller ?? this.controller,
-      renderable: renderable ?? this.renderable,
-      openError: openError ?? this.openError,
-      opening: opening ?? this.opening,
-      generation: generation ?? this.generation,
-      sourceIdentity: sourceIdentity ?? this.sourceIdentity,
-      diagnostics: diagnostics ?? this.diagnostics,
-    );
-  }
-}
-
-class AppBackdropVideoSessionNotifier extends Notifier<AppBackdropVideoState> {
-  AppBackdropVideoSessionNotifier() : _session = AppBackdropVideoSession._();
-
-  final AppBackdropVideoSession _session;
-
-  @override
-  AppBackdropVideoState build() {
-    ref.onDispose(_session.dispose);
-    _session._onStateChanged = () => state = _session._snapshot();
-    return _session._snapshot();
-  }
-
-  void configure({
-    required String? path,
-    required bool muted,
-    required bool active,
-  }) {
-    _session.configure(path: path, muted: muted, active: active);
-  }
-
-  void setLayoutUsable(bool usable) => _session.setLayoutUsable(usable);
-
-  void updateLifecycleState(AppLifecycleState lifecycleState) {
-    _session.updateLifecycleState(lifecycleState);
-  }
-
-  void retry() => _session.retry();
-
-  static void retryPath(String path) => AppBackdropVideoSession.retryPath(path);
-
-  static String sourceIdentityOf(String path) =>
-      AppBackdropVideoSession.sourceIdentityOf(path);
-}
 
 /// 应用动态背景视频播放会话内部实现。
 class AppBackdropVideoSession {
@@ -98,6 +24,10 @@ class AppBackdropVideoSession {
   static const Duration _openTimeout = Duration(seconds: 12);
   static const Duration _stopTimeout = Duration(seconds: 3);
   static const Duration _disposeTimeout = Duration(seconds: 5);
+
+  /// 切出壁纸作用域或窗口不可见后保留解码器的宽限时长；超时自动释放原生会话。
+  @visibleForTesting
+  static Duration idleHibernateDelay = const Duration(seconds: 30);
   static const List<Duration> _retryDelays = <Duration>[
     Duration(milliseconds: 700),
     Duration(milliseconds: 1400),
@@ -138,6 +68,7 @@ class AppBackdropVideoSession {
   Timer? _retryTimer;
   Timer? _resumeRecoveryTimer;
   Timer? _resumeGraceTimer;
+  Timer? _idleHibernateTimer;
   String _path = '';
   String? _activePath;
   Object? _openError;
@@ -146,6 +77,8 @@ class AppBackdropVideoSession {
   bool _layoutUsable = false;
   bool _sceneActive = false;
   bool _appVisible = true;
+  bool _appBackgrounded = false;
+  bool _windowMinimized = false;
   bool _opening = false;
   bool _ready = false;
   bool _renderable = true;
@@ -275,6 +208,9 @@ class AppBackdropVideoSession {
     if (mutedChanged) {
       final player = _player;
       if (player != null) {
+        unawaited(
+          player.setAudioTrack(_muted ? AudioTrack.no() : AudioTrack.auto()),
+        );
         unawaited(player.setVolume(_muted ? 0 : 100));
       }
     }
@@ -286,12 +222,35 @@ class AppBackdropVideoSession {
         _pauseCurrentPlayer();
       }
     }
+    _syncIdleHibernate();
     if (identityChanged) {
       _notifySafely();
     }
-    if (_path.isNotEmpty && _sceneActive) {
+    if (_path.isNotEmpty && _sceneActive && !_isHiddenFromView) {
       _scheduleOpenIfNeeded();
     }
+  }
+
+  /// 同步桌面原生窗口最小化态（Windows 最小化可能不触发 `AppLifecycleState.hidden` 且暂停 vsync）。
+  void setWindowMinimized(bool minimized) {
+    if (_disposed || _windowMinimized == minimized) {
+      return;
+    }
+    _windowMinimized = minimized;
+    _syncIdleHibernate();
+    if (minimized) {
+      _cancelRetry();
+      _cancelResumeGrace();
+      _cancelResumeRecovery();
+      _resumeBaselinePosition = null;
+      _pauseCurrentPlayer();
+      return;
+    }
+    if (_player == null && _path.isNotEmpty && _sceneActive && _layoutUsable) {
+      _scheduleOpenIfNeeded();
+      return;
+    }
+    _resumeCurrentPlayerIfNeeded();
   }
 
   /// 同步当前窗口是否有可用的渲染尺寸。
@@ -303,8 +262,10 @@ class AppBackdropVideoSession {
     if (!usable || !_sceneActive) {
       _cancelRetry();
       _pauseCurrentPlayer();
+      _syncIdleHibernate();
       return;
     }
+    _syncIdleHibernate();
     _resumeCurrentPlayerIfNeeded();
     if (_openError != null && _openAttempts < _maxOpenAttempts) {
       _scheduleRetry(_generation);
@@ -318,14 +279,27 @@ class AppBackdropVideoSession {
       return;
     }
     final visible = state == AppLifecycleState.resumed;
-    if (_appVisible == visible) {
+    // Windows 分屏点击其他窗口触发 inactive（壁纸依然可见），仅 hidden/paused/detached
+    // 属于真正不可见后台态，休眠释放只对不可见态生效。
+    final backgrounded =
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached;
+    if (_appVisible == visible && _appBackgrounded == backgrounded) {
       return;
     }
     _appVisible = visible;
+    _appBackgrounded = backgrounded;
+    _syncIdleHibernate();
     if (visible) {
+      if (_player == null &&
+          _path.isNotEmpty &&
+          _sceneActive &&
+          _layoutUsable) {
+        _scheduleOpenIfNeeded();
+        return;
+      }
       _resumeBaselinePosition = _player?.state.position;
-      // Keep the current texture through a short grace period on resume;
-      // fall back to the poster only if position never advances.
       _resumeCurrentPlayerIfNeeded();
       _scheduleResumeGrace();
       _scheduleResumeRecovery();
@@ -334,9 +308,41 @@ class AppBackdropVideoSession {
       _resumeRecoveryTimer?.cancel();
       _resumeRecoveryTimer = null;
       _resumeBaselinePosition = null;
-      // Not visible while backgrounded; keep renderable and probe on resume.
       _pauseCurrentPlayer();
     }
+  }
+
+  bool get _isHiddenFromView => _appBackgrounded || _windowMinimized;
+
+  bool get _shouldHibernate =>
+      !_sceneActive || !_layoutUsable || _isHiddenFromView;
+
+  void _syncIdleHibernate() {
+    if (_disposed || !_shouldHibernate) {
+      _cancelIdleHibernate();
+      return;
+    }
+    if (_player == null || _idleHibernateTimer != null) {
+      return;
+    }
+    _idleHibernateTimer = Timer(idleHibernateDelay, _hibernateIfIdle);
+  }
+
+  void _cancelIdleHibernate() {
+    _idleHibernateTimer?.cancel();
+    _idleHibernateTimer = null;
+  }
+
+  void _hibernateIfIdle() {
+    _idleHibernateTimer = null;
+    if (_disposed || !_shouldHibernate || _player == null) {
+      return;
+    }
+    _cancelRetry();
+    _cancelResumeGrace();
+    _cancelResumeRecovery();
+    _resumeBaselinePosition = null;
+    unawaited(_disposeCurrentSession());
   }
 
   /// Resume grace: keep texture or fall back to poster based on position.
@@ -432,6 +438,7 @@ class AppBackdropVideoSession {
     if (_disposed ||
         !_layoutUsable ||
         !_sceneActive ||
+        _isHiddenFromView ||
         _path.isEmpty ||
         _openScheduled ||
         _opening ||
@@ -485,19 +492,25 @@ class AppBackdropVideoSession {
           return null;
         }
         ensureMediaKitReady();
-        // 壁纸是 4K 长循环、常年不关：把 demuxer 缓存从默认 32MB 收到 16MB，
-        // 一台机器只留这一条会话语义不变，省下的常驻内存留给前景页。
+        final isLocalFile = !path.startsWith('http');
         final player = Player(
-          configuration: const PlayerConfiguration(
-            bufferSize: 16 * 1024 * 1024,
+          configuration: PlayerConfiguration(
+            bufferSize: kBackdropVideoBufferBytes,
+            muted: _muted,
           ),
         );
-        final controller = VideoController(player);
         try {
+          await configureBackdropNativePlayer(player, isLocalFile: isLocalFile);
+          final controller = VideoController(
+            player,
+            configuration: backdropVideoControllerConfiguration(),
+          );
+          await player.setAudioTrack(
+            _muted ? AudioTrack.no() : AudioTrack.auto(),
+          );
           await player.setVolume(_muted ? 0 : 100);
           await player.setPlaylistMode(PlaylistMode.single);
-          final resource =
-              path.startsWith('http') ? Uri.parse(path) : Uri.file(path);
+          final resource = isLocalFile ? Uri.file(path) : Uri.parse(path);
           await player
               .open(Media(resource.toString()), play: _shouldPlay)
               .timeout(_openTimeout);
@@ -573,13 +586,15 @@ class AppBackdropVideoSession {
         _sceneActive;
   }
 
-  bool get _shouldPlay => _layoutUsable && _appVisible && _sceneActive;
+  bool get _shouldPlay =>
+      _layoutUsable && _appVisible && !_windowMinimized && _sceneActive;
 
   void _finishOpening(int generation) {
     if (_openingGeneration == generation) {
       _opening = false;
       _openingGeneration = null;
     }
+    _syncIdleHibernate();
     _notifySafely();
     _scheduleOpenIfNeeded();
   }
@@ -745,38 +760,11 @@ class AppBackdropVideoSession {
     _cancelRetry();
     _cancelResumeGrace();
     _cancelResumeRecovery();
+    _cancelIdleHibernate();
     _unregisterPath(_path);
     final detached = _takeCurrentSession();
     if (detached != null) {
       unawaited(_disposeDetachedSession(detached));
     }
   }
-}
-
-/// 应用背景视频会话的只读诊断快照。
-class AppBackdropVideoDiagnostics {
-  const AppBackdropVideoDiagnostics({
-    required this.activePath,
-    required this.successfulOpenCount,
-    required this.retryCount,
-    required this.textureCount,
-    required this.active,
-    this.disposeFailureCount = 0,
-  });
-
-  final String? activePath;
-  final int successfulOpenCount;
-  final int retryCount;
-  final int textureCount;
-  final bool active;
-
-  /// 累计的原生播放器释放失败次数；非 0 时应查显存是否残留解码器。
-  final int disposeFailureCount;
-}
-
-class _DetachedVideoSession {
-  const _DetachedVideoSession({required this.player, this.positionSub});
-
-  final Player player;
-  final StreamSubscription<Duration>? positionSub;
 }

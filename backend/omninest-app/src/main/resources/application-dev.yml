@@ -105,9 +105,9 @@ omninest:
     local-host-path: ${OMNINEST_RCLONE_LOCAL_HOST_PATH:../.omninest/local-files}
     import-host-path: ${OMNINEST_RCLONE_IMPORT_HOST_PATH:../.omninest/rclone-imports}
     import-container-path: ${OMNINEST_RCLONE_IMPORT_CONTAINER_PATH:/mnt/imports}
-  minio:
-    endpoint: ${OMNINEST_MINIO_ENDPOINT:http://localhost:9000}
-    public-endpoint: ${OMNINEST_MINIO_PUBLIC_ENDPOINT:${OMNINEST_MINIO_ENDPOINT:http://localhost:9000}}
-    docker-endpoint: ${OMNINEST_MINIO_DOCKER_ENDPOINT:http://omninest-minio:9000}
-    access-key: ${OMNINEST_MINIO_ACCESS_KEY:minioadmin}
-    secret-key: ${OMNINEST_MINIO_SECRET_KEY:minioadmin}
+  object-storage:
+    endpoint: ${OMNINEST_S3_ENDPOINT:http://localhost:9000}
+    public-endpoint: ${OMNINEST_S3_PUBLIC_ENDPOINT:${OMNINEST_S3_ENDPOINT:http://localhost:9000}}
+    docker-endpoint: ${OMNINEST_S3_DOCKER_ENDPOINT:http://seaweedfs:8333}
+    access-key: ${OMNINEST_S3_ACCESS_KEY:omninest-dev-s3}
+    secret-key: ${OMNINEST_S3_SECRET_KEY:omninest-dev-s3-secret}

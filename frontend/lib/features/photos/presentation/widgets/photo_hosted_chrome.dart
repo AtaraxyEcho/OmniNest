@@ -4,6 +4,7 @@ import 'package:omninest/app/navigation/photo_transition_registry.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/photos_chrome_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -368,6 +369,7 @@ class PhotoHostedPhotoGrid extends StatelessWidget {
     required this.itemBuilder,
     this.crossAxisCount = 3,
     this.padding = const EdgeInsets.fromLTRB(20, 0, 20, 24),
+    this.header,
     super.key,
   });
 
@@ -376,48 +378,66 @@ class PhotoHostedPhotoGrid extends StatelessWidget {
   final int crossAxisCount;
   final EdgeInsets padding;
 
+  /// 可选随网格一同滚动的顶部头块（如平板 14C 224px 相册 Hero），避免把 Hero 锁死挤压网格。
+  final Widget? header;
+
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final width = size.width;
     final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
-    final resolvedPadding =
-        padding == const EdgeInsets.fromLTRB(20, 0, 20, 24) && isTablet
-            ? EdgeInsets.fromLTRB(
-              (width * 0.036).clamp(24.0, 56.0),
-              0,
-              (width * 0.036).clamp(24.0, 56.0),
-              24,
-            )
-            : padding;
-    final spacing = isTablet ? 8.0 : 3.0;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        resolvedPadding.left,
-        resolvedPadding.top,
-        resolvedPadding.right,
-        0,
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(isTablet ? 16 : 14),
-        child: GridView.builder(
-          padding: EdgeInsets.only(
-            bottom: resolvedPadding.bottom + bottomInset,
+    if (isTablet) {
+      // 平板相册详情水平留白与主页 `TabletV2Tokens.gutterFor` 保持完全一致，消除进入相册时左右边距跳缩。
+      final horizPad = TabletV2Tokens.gutterFor(width);
+      final tileSpacing =
+          crossAxisCount >= 7 ? 3.0 : (crossAxisCount >= 5 ? 5.0 : 8.0);
+      final tileRadius =
+          crossAxisCount >= 7 ? 6.0 : (crossAxisCount >= 5 ? 8.0 : 12.0);
+      return CustomScrollView(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        slivers: [
+          if (header != null) SliverToBoxAdapter(child: header!),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              horizPad,
+              0,
+              horizPad,
+              28 + bottomInset,
+            ),
+            sliver: SliverGrid(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: crossAxisCount,
+                mainAxisSpacing: tileSpacing,
+                crossAxisSpacing: tileSpacing,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) => ClipRRect(
+                  borderRadius: BorderRadius.circular(tileRadius),
+                  child: itemBuilder(context, index),
+                ),
+                childCount: itemCount,
+              ),
+            ),
           ),
+        ],
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.fromLTRB(padding.left, padding.top, padding.right, 0),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: GridView.builder(
+          padding: EdgeInsets.only(bottom: padding.bottom + bottomInset),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            mainAxisSpacing: spacing,
-            crossAxisSpacing: spacing,
+            mainAxisSpacing: 3.0,
+            crossAxisSpacing: 3.0,
           ),
           itemCount: itemCount,
-          itemBuilder:
-              isTablet
-                  ? (context, index) => ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: itemBuilder(context, index),
-                  )
-                  : itemBuilder,
+          itemBuilder: itemBuilder,
         ),
       ),
     );

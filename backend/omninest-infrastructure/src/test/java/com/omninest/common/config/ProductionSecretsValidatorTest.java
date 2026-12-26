@@ -112,8 +112,8 @@ class ProductionSecretsValidatorTest {
                         "spring.datasource.password", "db-secret-0123456789abcdef",
                         "spring.rabbitmq.password", "mq-secret-0123456789abcdef",
                         "spring.data.redis.password", "redis-secret-0123456789ab",
-                        "omninest.minio.access-key", "minio-access",
-                        "omninest.minio.secret-key", "minio-secret-0123456789abcd",
+                        "omninest.object-storage.access-key", "s3-access-key",
+                        "omninest.object-storage.secret-key", "s3-secret-key-0123456789abcd",
                         "omninest.rclone.password", "rclone-secret-0123456789ab",
                         "omninest.security.credential-encryption-key",
                                 "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
@@ -135,8 +135,8 @@ class ProductionSecretsValidatorTest {
         environment.setProperty("spring.datasource.password", "db-secret-0123456789abcdef");
         environment.setProperty("spring.rabbitmq.password", "mq-secret-0123456789abcdef");
         environment.setProperty("spring.data.redis.password", "redis-secret-0123456789ab");
-        environment.setProperty("omninest.minio.access-key", "minio-access");
-        environment.setProperty("omninest.minio.secret-key", "minio-secret-0123456789abcd");
+        environment.setProperty("omninest.object-storage.access-key", "s3-access-key");
+        environment.setProperty("omninest.object-storage.secret-key", "s3-secret-key-0123456789abcd");
         environment.setProperty("omninest.rclone.password", "rclone-secret-0123456789ab");
         environment.setProperty("omninest.security.credential-encryption-key",
                 "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=");
@@ -167,14 +167,14 @@ class ProductionSecretsValidatorTest {
     }
 
     @Test
-    @DisplayName("MinIO access-key 豁免长度要求但不豁免弱词黑名单")
+    @DisplayName("对象存储 access-key 豁免长度要求但不豁免弱词黑名单")
     void accessKeyExemptFromLengthButNotBlacklist() {
         MockEnvironment environment = completeProdEnvironment();
-        environment.setProperty("omninest.minio.access-key", "mn-ak");
+        environment.setProperty("omninest.object-storage.access-key", "s3-ak");
         assertThatCode(() -> new ProductionSecretsValidator(environment).validate())
                 .doesNotThrowAnyException();
 
-        environment.setProperty("omninest.minio.access-key", "minioadmin");
+        environment.setProperty("omninest.object-storage.access-key", "seaweedfs");
         assertThatThrownBy(() -> new ProductionSecretsValidator(environment).validate())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("弱口令");

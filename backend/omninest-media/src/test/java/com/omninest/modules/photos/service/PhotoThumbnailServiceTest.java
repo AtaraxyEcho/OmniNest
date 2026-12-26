@@ -15,6 +15,7 @@ import com.omninest.modules.file.service.DerivedAssetStorageService;
 import com.omninest.modules.file.service.FileLifecycleGuard;
 import com.omninest.modules.file.service.FileQueryService;
 import com.omninest.modules.photos.config.PhotoMediaLimitsProperties;
+import com.omninest.modules.video.service.WebpThumbnailEncoder;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -202,6 +203,130 @@ class PhotoThumbnailServiceTest {
             assertThat(storedPath.get()).doesNotExist();
         } finally {
             Files.deleteIfExists(source);
+        }
+    }
+
+    @Test
+    void generateAndStoreUsesWebpSubprocessEncoderWhenAvailableAndCleansIntermediateFiles() throws Exception {
+        WebpThumbnailEncoder webpEncoder = mock(WebpThumbnailEncoder.class);
+        when(webpEncoder.isAvailable()).thenReturn(true);
+        PhotoThumbnailService webpService = new PhotoThumbnailService(
+                storageService,
+                fileLifecycleGuard,
+                sourceFileService,
+                inputGuard,
+                tempStagingPort,
+                webpEncoder
+        );
+        UUID ownerUserId = UUID.randomUUID();
+        UUID fileNodeId = UUID.randomUUID();
+        UUID thumbnailId = UUID.randomUUID();
+        when(fileLifecycleGuard.isOwnedProcessable(ownerUserId, fileNodeId)).thenReturn(true);
+        Path source = createImage("png");
+        AtomicReference<Path> intermediatePng = new AtomicReference<>();
+        AtomicReference<Path> webpOutput = new AtomicReference<>();
+        when(webpEncoder.encode(any(Path.class), any(Path.class), eq(82))).thenAnswer(invocation -> {
+            Path png = invocation.getArgument(0);
+            Path out = invocation.getArgument(1);
+            intermediatePng.set(png);
+            webpOutput.set(out);
+            assertThat(png).exists();
+            assertThat(Files.size(png)).isPositive();
+            Files.write(out, new byte[]{'R', 'I', 'F', 'F', 1, 2, 3, 4});
+            return true;
+        });
+        when(storageService.store(
+                eq(ownerUserId),
+                eq("PHOTO_ITEM"),
+                eq(fileNodeId),
+                eq("POSTER"),
+                eq("thumb.webp"),
+                eq("image/webp"),
+                any(Path.class)
+        )).thenReturn(thumbnailId);
+
+        try {
+            UUID result = webpService.generateAndStoreFile(ownerUserId, fileNodeId, source, "photo.png");
+
+            assertThat(result).isEqualTo(thumbnailId);
+            assertThat(intermediatePng.get()).doesNotExist();
+            assertThat(webpOutput.get()).doesNotExist();
+            verify(storageService).store(
+                    eq(ownerUserId),
+                    eq("PHOTO_ITEM"),
+                    eq(fileNodeId),
+                    eq("POSTER"),
+                    eq("thumb.webp"),
+                    eq("image/webp"),
+                    any(Path.class)
+            );
+        } finally {
+            Files.deleteIfExists(source);
+        }
+    }
+
+    @Test
+    void generateAndStoreFallsBackToJpegWhenWebpSubprocessFails() throws Exception {
+        WebpThumbnailEncoder webpEncoder = mock(WebpThumbnailEncoder.class);
+        when(webpEncoder.isAvailable()).thenReturn(true);
+        when(webpEncoder.encode(any(Path.class), any(Path.class), eq(82))).thenReturn(false);
+        PhotoThumbnailService webpService = new PhotoThumbnailService(
+                storageService,
+                fileLifecycleGuard,
+                sourceFileService,
+                inputGuard,
+                tempStagingPort,
+                webpEncoder
+        );
+        UUID ownerUserId = UUID.randomUUID();
+        UUID fileNodeId = UUID.randomUUID();
+        UUID thumbnailId = UUID.randomUUID();
+        when(fileLifecycleGuard.isOwnedProcessable(ownerUserId, fileNodeId)).thenReturn(true);
+        Path source = createImage("png");
+        when(storageService.store(
+                eq(ownerUserId),
+                eq("PHOTO_ITEM"),
+                eq(fileNodeId),
+                eq("POSTER"),
+                eq("thumb.jpg"),
+                eq("image/jpeg"),
+                any(Path.class)
+        )).thenReturn(thumbnailId);
+
+        try {
+            UUID result = webpService.generateAndStoreFile(ownerUserId, fileNodeId, source, "photo.png");
+
+            assertThat(result).isEqualTo(thumbnailId);
+            verify(storageService).store(
+                    eq(ownerUserId),
+                    eq("PHOTO_ITEM"),
+                    eq(fileNodeId),
+                    eq("POSTER"),
+                    eq("thumb.jpg"),
+                    eq("image/jpeg"),
+                    any(Path.class)
+            );
+        } finally {
+            Files.deleteIfExists(source);
+        }
+    }
+
+    @Test
+    void generateAndStoreHandlesMinimum1x1Image() throws Exception {
+        UUID ownerUserId = UUID.randomUUID();
+        UUID fileNodeId = UUID.randomUUID();
+        UUID thumbnailId = UUID.randomUUID();
+        when(fileLifecycleGuard.isOwnedProcessable(ownerUserId, fileNodeId)).thenReturn(true);
+        when(storageService.store(any(), any(), any(), any(), any(), any(), any(Path.class)))
+                .thenReturn(thumbnailId);
+
+        Path tinySource = createImage(1, 1, "png");
+        try {
+            UUID result = service.generateAndStoreFile(ownerUserId, fileNodeId, tinySource, "pixel.png");
+
+            assertThat(result).isEqualTo(thumbnailId);
+        } finally {
+            Files.deleteIfExists(tinySource);
         }
     }
 

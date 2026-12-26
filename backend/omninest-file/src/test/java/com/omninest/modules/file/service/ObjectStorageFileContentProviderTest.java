@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,29 +29,29 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 /**
- * MinIO 内容提供者下载地址安全测试。
+ * 托管对象存储内容提供者下载地址安全测试。
  * 重点覆盖危险类型强制附件下载。
  *
  * @author OmniNest
  */
-@DisplayName("MinioFileContentProvider 下载地址安全测试")
-class MinioFileContentProviderTest {
+@DisplayName("ObjectStorageFileContentProvider 下载地址安全测试")
+class ObjectStorageFileContentProviderTest {
 
     private static final UUID NODE_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID OBJECT_ID = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
     private final FileObjectRepository fileObjectRepository = mock(FileObjectRepository.class);
     private final ObjectStorageClient objectStorageClient = mock(ObjectStorageClient.class);
-    private final MinioFileContentProvider provider =
-            new MinioFileContentProvider(fileObjectRepository, objectStorageClient);
+    private final ObjectStorageFileContentProvider provider =
+            new ObjectStorageFileContentProvider(fileObjectRepository, objectStorageClient);
 
     @BeforeEach
     void setUp() {
         when(objectStorageClient.createDownloadUrl(any(ObjectStorageKey.class), any(Duration.class)))
-                .thenReturn(URI.create("https://minio/plain"));
+                .thenReturn(URI.create("https://s3/plain"));
         when(objectStorageClient.createDownloadUrl(
                         any(ObjectStorageKey.class), any(Duration.class), anyString(), anyString()))
-                .thenReturn(URI.create("https://minio/attachment"));
+                .thenReturn(URI.create("https://s3/attachment"));
     }
 
     @Test
@@ -60,7 +61,7 @@ class MinioFileContentProviderTest {
 
         FileDownloadUrlDto result = provider.createDownloadUrl(node);
 
-        assertThat(result.downloadUrl()).isEqualTo("https://minio/plain");
+        assertThat(result.downloadUrl()).isEqualTo("https://s3/plain");
         verify(objectStorageClient, never()).createDownloadUrl(
                 any(ObjectStorageKey.class), any(Duration.class), anyString(), anyString());
     }
@@ -71,11 +72,11 @@ class MinioFileContentProviderTest {
         FileNode html = node("page.html", "text/html");
         FileNode svg = node("icon.svg", "image/svg+xml");
 
-        assertThat(provider.createDownloadUrl(html).downloadUrl()).isEqualTo("https://minio/attachment");
-        assertThat(provider.createDownloadUrl(svg).downloadUrl()).isEqualTo("https://minio/attachment");
+        assertThat(provider.createDownloadUrl(html).downloadUrl()).isEqualTo("https://s3/attachment");
+        assertThat(provider.createDownloadUrl(svg).downloadUrl()).isEqualTo("https://s3/attachment");
 
         ArgumentCaptor<String> disposition = ArgumentCaptor.forClass(String.class);
-        verify(objectStorageClient, org.mockito.Mockito.times(2)).createDownloadUrl(
+        verify(objectStorageClient, times(2)).createDownloadUrl(
                 any(ObjectStorageKey.class), any(Duration.class), eq("application/octet-stream"),
                 disposition.capture());
         assertThat(disposition.getAllValues())

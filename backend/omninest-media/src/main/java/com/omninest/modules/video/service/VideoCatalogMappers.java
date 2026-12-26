@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
  * 影视目录条目映射工具：演职员、下载地址与类型名的单点实现。
  *
  * <p>供 {@link MovieLibraryService} 与 {@link VideoItemDtoConverter} 共用，
- * 保证头像解析（MinIO 优先、TMDB 降级）等逻辑只维护一份。</p>
+ * 保证头像解析（对象存储优先、TMDB 降级）等逻辑只维护一份。</p>
  *
  * @author OmniNest
  */
@@ -33,7 +33,7 @@ public class VideoCatalogMappers {
         try {
             return fileQueryService.createDownloadUrlAs(ownerUserId, fileId).downloadUrl();
         } catch (RuntimeException ex) {
-            log.debug("MinIO 资源 URL 解析失败，降级到外部 URL: fileId={}, message={}", fileId, ex.getMessage());
+            log.debug("对象存储资源 URL 解析失败，降级到外部 URL: fileId={}, message={}", fileId, ex.getMessage());
             return null;
         }
     }

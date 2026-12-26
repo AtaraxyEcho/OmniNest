@@ -675,7 +675,7 @@ public class ContentAssetService {
                         fileQueryService.createDownloadUrlAs(ownerUserId, asset.getFileNodeId());
                 return downloadUrl.downloadUrl();
             } catch (RuntimeException ex) {
-                log.debug("MinIO 资源 URL 解析失败，降级到外部 URL: assetId={}, fileNodeId={}, message={}",
+                log.debug("对象存储资源 URL 解析失败，降级到外部 URL: assetId={}, fileNodeId={}, message={}",
                         asset.getId(), asset.getFileNodeId(), ex.getMessage());
             }
         }

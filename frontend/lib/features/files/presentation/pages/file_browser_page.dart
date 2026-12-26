@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui show ImageFilter;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
@@ -377,9 +378,9 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
         if (!FilesInspectorAdaptive.sectionHasFileList(widget.state.section)) {
           return;
         }
-        // 平板 v2 >1020dp 已有常驻 292px 右侧检查栏，不再额外弹出遮挡式检查抽屉。
-        if (MobileShellScope.isTabletEmbedded(context) &&
-            MediaQuery.sizeOf(context).width > 1020) {
+        // 平板 v2（横屏 292px 常驻检查栏 + 竖屏右侧滑出检查抽屉）均由工作台自身承载，
+        // 不再额外弹出遮挡式底部模态抽屉，消除竖屏同时弹双详情面板的问题。
+        if (MobileShellScope.isTabletEmbedded(context)) {
           return;
         }
         if (!_inspectorSheetOpen) {

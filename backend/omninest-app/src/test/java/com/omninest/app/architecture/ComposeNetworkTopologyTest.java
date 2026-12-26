@@ -49,12 +49,12 @@ class ComposeNetworkTopologyTest {
     /** 每张 compose 允许出现的全部服务，以及它们在 egress 上的成员；不在 egress 的服务即留在 default。 */
     private static final Map<String, ExpectedTopology> FILES = Map.of(
             "deploy/dev/docker-compose.yml", new ExpectedTopology(
-                    Set.of("postgres", "redis", "rabbitmq", "minio", "clamav", "netease-music-api",
+                    Set.of("postgres", "redis", "rabbitmq", "seaweedfs", "clamav", "netease-music-api",
                             "rclone", "vision-sidecar"),
                     Set.of("rclone", "netease-music-api")),
             "deploy/prod/docker-compose.yml", new ExpectedTopology(
                     Set.of("nginx", "certbot", "backend-api", "backend-worker", "backend-scheduler", "postgres",
-                            "redis", "rabbitmq", "minio", "clamav", "netease-music-api",
+                            "redis", "rabbitmq", "seaweedfs", "clamav", "netease-music-api",
                             "rclone", "vision-sidecar"),
                     Set.of("rclone", "backend-api", "backend-worker", "backend-scheduler",
                             "netease-music-api"))
@@ -169,11 +169,36 @@ class ComposeNetworkTopologyTest {
 
         Map<String, Set<String>> membership = readMembership(root);
         assertEquals(new TreeSet<>(Set.of("nginx", "rclone")), membersOf(membership, RCLONE_SERVE),
-                "rclone-serve 只允许桥接 nginx 与 rclone，不得接入数据库、Redis、MinIO 或其他容器");
+                "rclone-serve 只允许桥接 nginx 与 rclone，不得接入数据库、Redis、SeaweedFS 或其他容器");
         assertFalse(membership.get("nginx").contains(EGRESS),
                 "nginx 不得加入 egress 出网网络");
         assertFalse(membership.get("rclone").contains("default"),
                 "rclone 不得加入 default 数据面网络");
+    }
+
+    @Test
+    @DisplayName("SeaweedFS 必须启用管理面登录鉴权并关闭未认证 WebDAV")
+    void seaweedfsRequiresAdminAuthAndDisablesUnauthenticatedWebDav() throws IOException {
+        for (String file : FILES.keySet()) {
+            Map<String, Object> root = load(REPO_ROOT.resolve(file));
+            Object seaweedfs = services(root).get("seaweedfs");
+            assertTrue(seaweedfs instanceof Map<?, ?>, file + " 缺少 seaweedfs 服务定义");
+
+            Map<String, Object> definition = (Map<String, Object>) seaweedfs;
+            List<String> command = stringList(definition.get("command"));
+            assertTrue(command.contains("-admin.allowInsecureBind=false"),
+                    file + " 的 seaweedfs 必须显式设置 -admin.allowInsecureBind=false，防止空密码暴露管理面");
+            assertTrue(command.contains("-webdav=false"),
+                    file + " 的 seaweedfs 必须显式关闭未认证 WebDAV (-webdav=false)");
+            assertFalse(command.stream().anyMatch(arg -> arg.startsWith("-admin.password")),
+                    file + " 的 seaweedfs 不得通过命令行参数传递管理员密码，应改用 WEED_ADMIN_PASSWORD 环境变量");
+
+            Map<String, Object> env = environment(seaweedfs);
+            assertTrue(env.containsKey("WEED_ADMIN_USER"),
+                    file + " 的 seaweedfs 缺少 WEED_ADMIN_USER");
+            assertTrue(env.containsKey("WEED_ADMIN_PASSWORD"),
+                    file + " 的 seaweedfs 缺少 WEED_ADMIN_PASSWORD");
+        }
     }
 
     private static Map<String, Object> services(Map<String, Object> root) {

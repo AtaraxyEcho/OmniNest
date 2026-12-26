@@ -604,6 +604,11 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
     final accent = ref.watch(
       desktopAppearanceProvider.select((appearance) => appearance.accent),
     );
+    final solidSurface = ref.watch(
+      desktopAppearanceProvider.select(
+        (appearance) => appearance.mobileChromeSolid,
+      ),
+    );
     final reduceMotion = ref.watch(
       desktopAppearanceProvider.select((appearance) => appearance.reduceMotion),
     );
@@ -613,7 +618,11 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
         themeMode == ThemeMode.dark ||
         (themeMode == ThemeMode.system &&
             media.platformBrightness == Brightness.dark);
-    final theme = DesktopTheme.resolve(isDark: isDark, accent: accent);
+    final theme = DesktopTheme.resolve(
+      isDark: isDark,
+      accent: accent,
+      solidSurface: solidSurface,
+    );
     final bodyTextStyle = DesktopType.body(
       theme.extension<DesktopSkin>()!.text,
     );
@@ -699,6 +708,11 @@ class _DesktopThemeScopeState extends ConsumerState<DesktopThemeScope> {
     final accent = ref.watch(
       desktopAppearanceProvider.select((appearance) => appearance.accent),
     );
+    final solidSurface = ref.watch(
+      desktopAppearanceProvider.select(
+        (appearance) => appearance.mobileChromeSolid,
+      ),
+    );
     final reduceMotion = ref.watch(
       desktopAppearanceProvider.select((appearance) => appearance.reduceMotion),
     );
@@ -708,7 +722,11 @@ class _DesktopThemeScopeState extends ConsumerState<DesktopThemeScope> {
         themeMode == ThemeMode.dark ||
         (themeMode == ThemeMode.system &&
             media.platformBrightness == Brightness.dark);
-    final theme = DesktopTheme.resolve(isDark: isDark, accent: accent);
+    final theme = DesktopTheme.resolve(
+      isDark: isDark,
+      accent: accent,
+      solidSurface: solidSurface,
+    );
     return MediaQuery(
       data:
           effectiveDisableAnimations == media.disableAnimations

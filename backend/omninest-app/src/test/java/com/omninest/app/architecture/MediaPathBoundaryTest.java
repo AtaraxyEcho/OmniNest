@@ -39,6 +39,7 @@ class MediaPathBoundaryTest {
             "omninest-media/src/main/java/com/omninest/modules/video/service/VideoProbeService.java",
             "omninest-media/src/main/java/com/omninest/modules/video/service/MoviePlaybackService.java",
             "omninest-media/src/main/java/com/omninest/modules/video/service/VideoLibrarySourceService.java",
+            "omninest-media/src/main/java/com/omninest/modules/video/service/WebpThumbnailEncoder.java",
             "omninest-media/src/main/java/com/omninest/modules/photos/service/PhotoInputGuard.java",
             "omninest-media/src/main/java/com/omninest/modules/photos/service/PhotoSourceFileService.java",
             "omninest-media/src/main/java/com/omninest/modules/photos/service/PhotoThumbnailService.java",

@@ -50,11 +50,10 @@ class _OverviewTabState extends State<_OverviewTab> {
             style:
                 editorial
                     ? TextStyle(
-                      fontFamily: AppTypography.serifFamily,
-                      fontFamilyFallback: AppTypography.serifFamilyFallback,
-                      fontSize: AppTypography.titleLarge,
-                      height: 1.66,
-                      color: env.ink,
+                      fontSize: AppTypography.bodyLarge,
+                      height: 1.72,
+                      letterSpacing: 0.1,
+                      color: env.ink.withValues(alpha: 0.90),
                     )
                     : TextStyle(
                       fontSize: AppTypography.bodyLarge,

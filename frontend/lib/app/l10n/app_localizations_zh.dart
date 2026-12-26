@@ -2430,7 +2430,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get filesEndpoint => '端点地址';
 
   @override
-  String get filesEndpointHint => '如 http://omninest-minio:9000';
+  String get filesEndpointHint => '如 http://omninest-seaweedfs:8333';
 
   @override
   String get filesRegion => '区域';
@@ -3833,7 +3833,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get adminComponentHealthSubtitle =>
-      '数据库、Redis、RabbitMQ、MinIO 和索引组件的当前快照。';
+      '数据库、Redis、RabbitMQ、对象存储和索引组件的当前快照。';
 
   @override
   String get adminMiddlewareTopologyTitle => '中间件与底层连接拓扑';
@@ -4968,7 +4968,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get statusProviderLocalFilesystem => '本机文件系统';
 
   @override
-  String get statusProviderMinio => '对象存储';
+  String get statusProviderObjectStorage => '对象存储';
 
   @override
   String get statusManagementManaged => '托管';
@@ -5197,7 +5197,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get adminStorageManagementSubtitle =>
-      '管理 MinIO 桶与本地媒体位置；4K 等重片源使用本地位置直连播放。';
+      '管理对象存储桶与本地媒体位置；4K 等重片源使用本地位置直连播放。';
 
   @override
   String get adminStorageAddAction => '添加';
@@ -5245,7 +5245,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get adminBucketConfig => '桶配置';
 
   @override
-  String get adminMinioBuckets => 'MinIO 存储桶';
+  String get adminObjectStorageBuckets => '对象存储桶';
 
   @override
   String get adminRecentRecords => '最近记录';
@@ -5257,7 +5257,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get adminObjectBuckets => '对象桶';
 
   @override
-  String get adminObjectBucketsSubtitle => '来自后端 MinIO 配置。';
+  String get adminObjectBucketsSubtitle => '来自后端对象存储配置。';
 
   @override
   String get adminNoBucketConfig => '当前没有桶配置。';
@@ -6343,7 +6343,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get adminMediaLibrarySubtitle => '库源、发现扫描与最近一次匹配结果。';
 
   @override
-  String get adminStorageSubtitle => '管理 MinIO 桶、容量与索引维护。';
+  String get adminStorageSubtitle => '管理对象存储桶、容量与索引维护。';
 
   @override
   String get adminExternalStorageTitle => '外部存储';
@@ -11022,7 +11022,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get videoLocalLibrarySourcesSubtitle =>
-      '直接引用部署白名单内的只读目录，原始影片不会复制到 MinIO。';
+      '直接引用部署白名单内的只读目录，原始影片不会复制到对象存储。';
 
   @override
   String get videoLibrarySourcesTitle => '媒体来源';

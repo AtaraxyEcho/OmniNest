@@ -131,6 +131,8 @@ class OutboundExecutorRegistryTest {
                     "ffmpeg Animated WebP 预览动图生成；经 VideoProcessExecutor 与逐输入 VideoFfmpegRuntime 协议白名单受控执行，产物仅落 TempStagingPort 有界 LRU 缓存"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/video/service/VideoTranscodeService.java",
                     "ffmpeg 转码；输入为我们自己的预签名地址（L2：待评估本地暂存）"),
+            Map.entry("omninest-media/src/main/java/com/omninest/modules/video/service/WebpThumbnailEncoder.java",
+                    "ffmpeg 静态 WebP 缩略图编码；仅读本地受控临时文件，经 VideoFfmpegRuntime 协议白名单与 VideoProcessExecutor 超时受控执行"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/backdrop/service/BackdropVideoThumbnailExtractor.java",
                     "ffmpeg 截帧；优先读本地 staging 文件"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/weather/service/WeatherService.java",

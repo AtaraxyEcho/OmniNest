@@ -189,29 +189,41 @@ Future<void> showMovieDetailManagementSheet({
   final env = context.env;
   return showMobileModalSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
-    useSafeArea: true,
+    useSafeArea: false,
     backgroundColor: Colors.transparent,
     barrierColor: env.modalScrim,
-    builder:
-        (sheetContext) => MobileSheetSemantics(
-          child: ambience.wrap(
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: 560,
-                maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.82,
-              ),
-              child: Material(
+    builder: (sheetContext) {
+      final isTablet = isMobileTabletModal(sheetContext);
+      return MobileSheetSemantics(
+        child: ambience.wrap(
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 560,
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.82,
+            ),
+            child: Container(
+              decoration: BoxDecoration(
                 color: env.sheetSolid,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
-                ),
+                borderRadius: mobileSheetBorderRadius(sheetContext),
+                border: isTablet ? Border.all(color: env.line13) : null,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Material(
+                color: Colors.transparent,
                 child: SafeArea(
                   top: false,
+                  bottom: !isTablet,
                   child: Column(
                     children: [
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          isTablet ? 14 : 8,
+                          12,
+                          8,
+                        ),
                         child: Row(
                           children: [
                             Expanded(
@@ -246,5 +258,7 @@ Future<void> showMovieDetailManagementSheet({
             ),
           ),
         ),
+      );
+    },
   );
 }

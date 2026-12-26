@@ -47,8 +47,8 @@ public class FilePurgeEntry {
     @Column(name = "object_key", nullable = false)
     private String objectKey;
 
-    @Column(name = "minio_version_id", length = 255)
-    private String minioVersionId;
+    @Column(name = "object_version_id", length = 255)
+    private String objectVersionId;
 
     @Column(name = "entry_type", nullable = false, length = 32)
     private String entryType;

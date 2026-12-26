@@ -40,7 +40,7 @@ for vol in ${VOLUMES}; do
     full_name="${PROJECT_NAME}_${vol}"
     if docker volume inspect "${full_name}" >/dev/null 2>&1; then
         echo "迁移命名卷属主至 10001:10001: ${full_name}"
-        docker run --rm -v "${full_name}:/data" alpine:3.21 \
+        docker run --rm -v "${full_name}:/data" alpine:3.25 \
             sh -c 'chown -R "$1" /data' -- "10001:10001"
     else
         echo "跳过不存在的命名卷: ${full_name}"

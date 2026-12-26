@@ -13,10 +13,12 @@ import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/tablet_topbar.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
 import 'package:omninest/features/notifications/domain/notification_models.dart';
@@ -86,42 +88,44 @@ class _NotificationMobileViewState
     final viewportWidth = MediaQuery.sizeOf(context).width;
     final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
     final horizontalPad =
-        isTablet ? (viewportWidth * 0.04).clamp(28.0, 56.0) : 20.0;
+        isTablet ? (viewportWidth * 0.04).clamp(28.0, 52.0) : 20.0;
     final headerHorizontalPad =
         isTablet
             ? (((viewportWidth - 1120.0) / 2.0).clamp(0.0, double.infinity) +
                 horizontalPad)
             : 14.0;
-    // 重进通知分支时节流刷新列表与未读数：此前该面既无下拉刷新也无
-    // 进入刷新，通知只靠实时推送更新，从其他端产生的新通知要等下次全量拉取。
-    return ModuleEntryRefreshListener(
-      modulePath: '/notifications',
-      onRefresh: () => unawaited(_refreshOnEntry()),
-      child: MobilePageSurface(
-        exposeBackdrop: true,
-        backdropOpacity: 0.92,
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          body: MobileOverlayScaffold(
-            title: l10n.notificationTitle,
-            subtitle:
-                unreadCount > 0
-                    ? l10n.notificationUnreadCount(unreadCount)
-                    : l10n.notificationSubtitleAllRead,
-            headerHorizontalPadding: headerHorizontalPad,
-            onBack:
-                () => context.canPop() ? context.pop() : context.go('/portal'),
-            scrollResetKey: state.filter,
-            actions: [
-              MobileGlassIconButton(
-                tooltip: l10n.profileNotificationSettings,
-                vector: OmniIcons.settings,
-                // push 而非 go：`/profile/notifications` 只是重定向入口，
-                // 用 go 会换掉整条栈，之后侧滑没有可弹层直接结束 Activity。
-                onPressed:
-                    () => unawaited(context.push('/profile/notifications')),
-              ),
-            ],
+    final tabletBg = isTablet ? TabletV2Tokens.of(context).pageBg : null;
+    final bodyScaffold = Scaffold(
+      backgroundColor: tabletBg ?? Colors.transparent,
+      body: MobileOverlayScaffold(
+        title: l10n.notificationTitle,
+        subtitle:
+            unreadCount > 0
+                ? l10n.notificationUnreadCount(unreadCount)
+                : l10n.notificationSubtitleAllRead,
+        headerHorizontalPadding: headerHorizontalPad,
+        onBack:
+            () => context.canPop() ? context.pop() : context.go('/portal'),
+        scrollResetKey: state.filter,
+        actions: [
+          if (isTablet)
+            TabletTopbarActionButton(
+              tooltip: l10n.profileNotificationSettings,
+              icon: OmniIcons.settings,
+              diameter: 40,
+              flat: true,
+              onTap: () => unawaited(context.push('/profile/notifications')),
+            )
+          else
+            MobileGlassIconButton(
+              tooltip: l10n.profileNotificationSettings,
+              vector: OmniIcons.settings,
+              // push 而非 go：`/profile/notifications` 只是重定向入口，
+              // 用 go 会换掉整条栈，之后侧滑没有可弹层直接结束 Activity。
+              onPressed:
+                  () => unawaited(context.push('/profile/notifications')),
+            ),
+        ],
             bodyBuilder:
                 (context, topInset) => Align(
                   alignment: Alignment.topCenter,
@@ -140,7 +144,7 @@ class _NotificationMobileViewState
                               child: Padding(
                                 padding: EdgeInsets.fromLTRB(
                                   horizontalPad,
-                                  2,
+                                  isTablet ? 20 : 2,
                                   horizontalPad,
                                   14,
                                 ),
@@ -200,8 +204,22 @@ class _NotificationMobileViewState
                   ),
                 ),
           ),
-        ),
-      ),
+        );
+    // 重进通知分支时节流刷新列表与未读数；平板 14D 子页使用纯净 --tb-page，不叠半透模糊层。
+    return ModuleEntryRefreshListener(
+      modulePath: '/notifications',
+      onRefresh: () => unawaited(_refreshOnEntry()),
+      child:
+          isTablet
+              ? BackdropVisualScope(
+                data: BackdropVisualData.inactive,
+                child: bodyScaffold,
+              )
+              : MobilePageSurface(
+                exposeBackdrop: true,
+                backdropOpacity: 0.92,
+                child: bodyScaffold,
+              ),
     );
   }
 
@@ -278,11 +296,11 @@ class _NotificationMobileViewState
     final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
     final horizontalPad =
         isTablet
-            ? (MediaQuery.sizeOf(context).width * 0.04).clamp(28.0, 56.0)
+            ? (MediaQuery.sizeOf(context).width * 0.04).clamp(28.0, 52.0)
             : 20.0;
     if (isTablet) {
-      // 对齐原型 tablet-v2.css 第 13 节：平板通知中心采用单列无框发丝线行，
-      // 按日期分组展示，移除厚重双列圆角卡片。
+      // 对齐原型 tablet.css:226 + tablet-v2.css:2308-2324：平板宽屏通知中心使用
+      // 2 列无框发丝线网格（>=900dp 双列并排、窄屏单列），按日期分组展示。
       final tb = TabletV2Tokens.of(context);
       final groups = <({String? label, List<NotificationDto> items})>[];
       for (final entry in entries) {
@@ -295,50 +313,71 @@ class _NotificationMobileViewState
           groups.last.items.add(entry.notification!);
         }
       }
+      Widget buildCell(NotificationDto item) => Container(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: tb.line)),
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: _NotificationMobileRow(
+          notification: item,
+          canManage: canManage,
+          onTap: () => _markRead(item),
+          onDelete: () => _deleteNotification(item),
+        ),
+      );
       return RefreshIndicator(
         onRefresh: _refreshOnEntry,
         child: NotificationListener<ScrollNotification>(
           onNotification: _onBodyScrollNotification,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              horizontalPad,
-              6,
-              horizontalPad,
-              24 + MediaQuery.paddingOf(context).bottom,
-            ),
-            children: [
-              for (final group in groups) ...[
-                if (group.label != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
-                    child: Text(
-                      group.label!,
-                      style: TextStyle(
-                        fontSize: AppTypography.labelMicro,
-                        height: 1.45,
-                        letterSpacing: 1.5,
-                        fontWeight: FontWeight.w700,
-                        color: tb.panelMuted,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final twoCols = constraints.maxWidth >= 900;
+              return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPad,
+                  6,
+                  horizontalPad,
+                  24 + MediaQuery.paddingOf(context).bottom,
+                ),
+                children: [
+                  for (final group in groups) ...[
+                    if (group.label != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
+                        child: Text(
+                          group.label!,
+                          style: TextStyle(
+                            fontSize: AppTypography.labelMicro,
+                            height: 1.45,
+                            letterSpacing: 1.5,
+                            fontWeight: FontWeight.w700,
+                            color: tb.panelMuted,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                for (final item in group.items)
-                  Container(
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: tb.line)),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: _NotificationMobileRow(
-                      notification: item,
-                      canManage: canManage,
-                      onTap: () => _markRead(item),
-                      onDelete: () => _deleteNotification(item),
-                    ),
-                  ),
-              ],
-              if (state.isLoading) const _NotificationListLoadingFooter(),
-            ],
+                    if (twoCols)
+                      for (var i = 0; i < group.items.length; i += 2)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: buildCell(group.items[i])),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child:
+                                  i + 1 < group.items.length
+                                      ? buildCell(group.items[i + 1])
+                                      : const SizedBox.shrink(),
+                            ),
+                          ],
+                        )
+                    else
+                      for (final item in group.items) buildCell(item),
+                  ],
+                  if (state.isLoading) const _NotificationListLoadingFooter(),
+                ],
+              );
+            },
           ),
         ),
       );
@@ -495,6 +534,9 @@ class _NotificationMarkAllButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final tb = TabletV2Tokens.of(context);
+    final isLight = env.brightness == Brightness.light;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     return IgnorePointer(
       ignoring: !enabled,
       child: AnimatedOpacity(
@@ -503,12 +545,12 @@ class _NotificationMarkAllButton extends StatelessWidget {
         duration: MotionToken.reduced(context, MotionToken.fast),
         child: Material(
           color:
-              LowPerfScope.isSolidSurface(context)
+              solidSurface || isLight
                   ? env.surfaceGlass
-                  : env.line07,
+                  : (tb.panelColor ?? env.line07),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: env.line10),
+            side: BorderSide(color: isLight ? tb.line2 : env.line10),
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
@@ -597,9 +639,14 @@ class _NotificationMobileRow extends StatelessWidget {
     final env = context.env;
     final l10n = AppLocalizations.of(context);
     final isUnread = !notification.read;
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
+    final tb = TabletV2Tokens.of(context);
     final row = Container(
       constraints: const BoxConstraints(minHeight: 68),
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: EdgeInsets.symmetric(
+        horizontal: isTablet ? 8 : 0,
+        vertical: 12,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -646,10 +693,13 @@ class _NotificationMobileRow extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13, // ignore: font_size_whitelist
+                    fontSize:
+                        isTablet
+                            ? AppTypography.miniPlayerTabletWideTitle
+                            : AppTypography.bodyMedium,
                     fontWeight: FontWeight.w700,
                     height: 1.35,
-                    color: env.ink,
+                    color: isTablet ? tb.panelInk : env.ink,
                   ),
                 ),
                 if (notification.message?.isNotEmpty == true) ...[
@@ -659,9 +709,12 @@ class _NotificationMobileRow extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11, // ignore: font_size_whitelist
+                      fontSize:
+                          isTablet
+                              ? AppTypography.bodyMedium
+                              : AppTypography.labelSmall,
                       height: 1.45,
-                      color: env.inkMuted,
+                      color: isTablet ? tb.panelMuted : env.inkMuted,
                     ),
                   ),
                 ],
@@ -684,8 +737,9 @@ class _NotificationMobileRow extends StatelessWidget {
               Text(
                 formatNotificationTime(context, notification.createdAt),
                 style: TextStyle(
-                  fontSize: 11, // ignore: font_size_whitelist
-                  color: env.ink40,
+                  fontSize: AppTypography.labelSmall,
+                  color: isTablet ? tb.panelMuted : env.inkMuted,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
               if (isUnread) ...[
@@ -693,9 +747,11 @@ class _NotificationMobileRow extends StatelessWidget {
                 Builder(
                   builder: (context) {
                     final dotColor =
-                        env.brightness == Brightness.light
-                            ? env.accentInk
-                            : env.accent;
+                        isTablet
+                            ? tb.progAccent
+                            : (env.brightness == Brightness.light
+                                ? env.accentInk
+                                : env.accent);
                     return Container(
                       width: 7,
                       height: 7,
@@ -704,8 +760,8 @@ class _NotificationMobileRow extends StatelessWidget {
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: dotColor.withValues(alpha: 0.45),
-                            blurRadius: 8,
+                            color: dotColor.withValues(alpha: 0.30),
+                            blurRadius: 4,
                           ),
                         ],
                       ),
@@ -722,7 +778,11 @@ class _NotificationMobileRow extends StatelessWidget {
         canManage
             ? Material(
               color: Colors.transparent,
-              child: InkWell(onTap: onTap, child: row),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: onTap,
+                child: row,
+              ),
             )
             : row;
     final dimmedRow =

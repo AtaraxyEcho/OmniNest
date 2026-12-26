@@ -6,13 +6,13 @@ import lombok.ToString;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * MinIO 对象存储配置属性。
+ * S3 兼容主对象存储配置属性。
  *
  * @author OmniNest
  */
 @Data
-@ConfigurationProperties(prefix = "omninest.minio")
-public class MinioProperties implements ObjectStorageBuckets {
+@ConfigurationProperties(prefix = "omninest.object-storage")
+public class ObjectStorageProperties implements ObjectStorageBuckets {
     private String endpoint;
 
     /**
@@ -21,7 +21,7 @@ public class MinioProperties implements ObjectStorageBuckets {
     private String publicEndpoint;
 
     /**
-     * Docker 内部网络访问 MinIO 的端点（如 http://omninest-minio:9000）。
+     * Docker 内部网络访问对象存储的端点（如 http://seaweedfs:8333）。
      * 为空时回退到 endpoint。
      */
     private String dockerEndpoint;
@@ -41,12 +41,12 @@ public class MinioProperties implements ObjectStorageBuckets {
     private int apiCallAttemptTimeoutSeconds = 900;
 
     /**
-     * S3 区域标识，默认兼容本地 MinIO，可按阿里云 OSS / AWS S3 / R2 覆盖。
+     * S3 区域标识，默认兼容自建 S3，可按阿里云 OSS / AWS S3 / R2 覆盖。
      */
     private String region = "us-east-1";
 
     /**
-     * 是否启用 Path-Style 访问，MinIO/Ceph 默认开启，公有云 Virtual-Host 模式可关闭。
+     * 是否启用 Path-Style 访问，SeaweedFS/Ceph 等自建 S3 默认开启，公有云 Virtual-Host 模式可关闭。
      */
     private boolean pathStyleAccessEnabled = true;
 
@@ -56,7 +56,7 @@ public class MinioProperties implements ObjectStorageBuckets {
     private boolean autoCreateBuckets = true;
 
     /**
-     * 启动时是否下发私有桶策略；不接受空 Statement 策略的公有云 S3 可关闭。
+     * 启动时是否清理桶公开策略以确保私有；无策略管理权限的公有云子账号可关闭。
      */
     private boolean enforcePrivateBucketPolicy = true;
 
@@ -93,7 +93,7 @@ public class MinioProperties implements ObjectStorageBuckets {
     }
 
     /**
-     * MinIO 存储桶名称配置。
+     * 对象存储桶名称配置。
      *
      * @author OmniNest
      */
@@ -104,6 +104,5 @@ public class MinioProperties implements ObjectStorageBuckets {
         private String derivedAssets = "derived-assets";
 
         private String quarantine = "file-quarantine";
-
     }
 }

@@ -2,6 +2,8 @@
 class AppBackdropLocalVideoCache {
   String? cachedPathFor(String assetId) => null;
 
+  Future<String?> resolveExistingCachedPath(String assetId) async => null;
+
   Future<String?> ensureCached({
     required String assetId,
     required String remoteUrl,

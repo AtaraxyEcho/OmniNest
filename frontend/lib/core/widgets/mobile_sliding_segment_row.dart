@@ -36,6 +36,11 @@ class MobileSlidingSegmentRow extends StatelessWidget {
     this.cornerRadius = 12,
     this.equalSegmentWidth,
     this.idleItemDecoration,
+    this.slideDuration,
+    this.slideCurve,
+    this.hoverColor,
+    this.textShadows,
+    this.splashless = false,
     super.key,
   });
 
@@ -78,6 +83,15 @@ class MobileSlidingSegmentRow extends StatelessWidget {
   /// 可选未选中段独立底壳（对齐原型 `.mf-segs button:not(.on)` 独立圆角胶囊）。
   /// 绘制在滑块层之下，使滑动胶囊在独立芯片间平滑穿梭。
   final BoxDecoration? idleItemDecoration;
+
+  /// 滑块与文字颜色同步使用的动画时长与曲线（避免滑块到位而文字变色滞后）。
+  final Duration? slideDuration;
+  final Curve? slideCurve;
+  final Color? hoverColor;
+  final List<Shadow>? textShadows;
+
+  /// 平板端关闭生硬的 Material 圆形水波纹，改用柔和悬停与按压缩放。
+  final bool splashless;
 
   /// 计算指定选中段中心在行内的横向偏移，供外层横向滚动容器自动居中（对齐原型 `kit.tsx:useInk`）。
   static double segmentCenterOffset({
@@ -184,6 +198,12 @@ class MobileSlidingSegmentRow extends StatelessWidget {
       pillRect = _segmentRect(target, lefts, widths);
     }
 
+    final effectiveSlideDuration = MotionToken.reduced(
+      context,
+      slideDuration ?? MotionToken.pageSwitch,
+    );
+    final effectiveSlideCurve = slideCurve ?? MobileLayoutTokens.motionCurve;
+
     return Stack(
       children: [
         if (idleItemDecoration != null)
@@ -222,11 +242,8 @@ class MobileSlidingSegmentRow extends StatelessWidget {
         else
           AnimatedPositioned(
             key: segmentPillKey,
-            duration: MotionToken.reduced(
-              context,
-              MobileLayoutTokens.stateDuration,
-            ),
-            curve: MobileLayoutTokens.motionCurve,
+            duration: effectiveSlideDuration,
+            curve: effectiveSlideCurve,
             left: pillRect.left,
             top: pillRect.top,
             width: pillRect.width,
@@ -250,6 +267,11 @@ class MobileSlidingSegmentRow extends StatelessWidget {
                   idleInk: idleInk,
                   labelSize: labelSize,
                   cornerRadius: cornerRadius,
+                  colorDuration: effectiveSlideDuration,
+                  colorCurve: effectiveSlideCurve,
+                  hoverColor: hoverColor,
+                  textShadows: textShadows,
+                  splashless: splashless,
                   onTap: () => onTap(index),
                 ),
                 if (index != last) SizedBox(width: gap),
@@ -304,7 +326,7 @@ class MobileSlidingSegmentRow extends StatelessWidget {
 /// 分段本体：只保留命中区与文字配色，选中底色归滑块层。
 ///
 /// 否则滑块滑过来时会出现两层胶囊叠加，边界处露出一圈深色边。
-class _MobileSegment extends StatelessWidget {
+class _MobileSegment extends StatefulWidget {
   const _MobileSegment({
     required this.label,
     required this.width,
@@ -314,7 +336,12 @@ class _MobileSegment extends StatelessWidget {
     required this.idleInk,
     required this.labelSize,
     required this.cornerRadius,
+    required this.colorDuration,
+    required this.colorCurve,
     required this.onTap,
+    this.hoverColor,
+    this.textShadows,
+    this.splashless = false,
   });
 
   final String label;
@@ -325,38 +352,74 @@ class _MobileSegment extends StatelessWidget {
   final Color idleInk;
   final double labelSize;
   final double cornerRadius;
+  final Duration colorDuration;
+  final Curve colorCurve;
+  final Color? hoverColor;
+  final List<Shadow>? textShadows;
+  final bool splashless;
   final VoidCallback onTap;
 
   @override
+  State<_MobileSegment> createState() => _MobileSegmentState();
+}
+
+class _MobileSegmentState extends State<_MobileSegment> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
+    final fg = widget.selected || _hovered ? widget.activeInk : widget.idleInk;
+    final pressDuration = MotionToken.reduced(context, MotionToken.fast);
     return Semantics(
       button: true,
       // 样例 `.segmented` 是 role="tablist"，选中态用 aria-selected 而非 aria-checked。
-      selected: selected,
+      selected: widget.selected,
       // 不另写 label：子级 Text 已提供名称，重复写会让合并节点的 label 变成 "y\ny"，
       // 读屏把段名播两遍。
       child: SizedBox(
-        width: width,
-        height: height,
+        width: widget.width,
+        height: widget.height,
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(cornerRadius),
-            onTap: onTap,
-            child: Center(
-              child: AnimatedDefaultTextStyle(
-                duration: MotionToken.reduced(context, MotionToken.normal),
-                curve: Curves.ease,
-                style: TextStyle(
-                  color: selected ? activeInk : idleInk,
-                  fontSize: labelSize,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                ),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
+            borderRadius: BorderRadius.circular(widget.cornerRadius),
+            hoverColor:
+                widget.selected ? Colors.transparent : widget.hoverColor,
+            splashFactory: widget.splashless ? NoSplash.splashFactory : null,
+            highlightColor: widget.splashless ? Colors.transparent : null,
+            onHover: (hovered) {
+              if (_hovered != hovered) {
+                setState(() => _hovered = hovered);
+              }
+            },
+            onHighlightChanged: (pressed) {
+              if (widget.splashless && _pressed != pressed) {
+                setState(() => _pressed = pressed);
+              }
+            },
+            onTap: widget.onTap,
+            child: AnimatedScale(
+              scale: widget.splashless && _pressed ? 0.97 : 1.0,
+              duration: pressDuration,
+              curve: MotionToken.curve,
+              child: Center(
+                child: AnimatedDefaultTextStyle(
+                  duration: widget.colorDuration,
+                  curve: widget.colorCurve,
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: widget.labelSize,
+                    fontWeight:
+                        widget.selected ? FontWeight.w600 : FontWeight.w500,
+                    shadows: widget.textShadows,
+                  ),
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
             ),

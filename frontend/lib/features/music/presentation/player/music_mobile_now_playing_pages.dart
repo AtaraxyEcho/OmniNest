@@ -50,39 +50,17 @@ class _MobileCoverPage extends StatelessWidget {
         final viewport = MediaQuery.sizeOf(context);
         final landscape = constraints.maxWidth > constraints.maxHeight;
         final shortLandscape =
+            !isTabletSplitStage &&
             viewport.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
             landscape;
-        // 仅在非外部双栏舞台时启用单页内左右分栏，防止宽横屏平板左栏被二次劈裂成三栏。
-        final tabletLandscape =
-            !isTabletSplitStage &&
-            landscape &&
-            ResponsiveBreakpoints.isTabletViewport(viewport);
-        if (shortLandscape || tabletLandscape) {
+        if (shortLandscape) {
           final coverSize =
-              (shortLandscape
-                      ? math.min(
-                        190.0,
-                        math.max(120.0, constraints.maxHeight - 28.0),
-                      )
-                      : math
-                          .min(
-                            400.0,
-                            math.min(
-                              constraints.maxHeight - 96.0,
-                              constraints.maxWidth * 0.42,
-                            ),
-                          )
-                          .clamp(180.0, 400.0))
+              math
+                  .min(190.0, math.max(120.0, constraints.maxHeight - 28.0))
                   .toDouble();
-          final splitGap =
-              tabletLandscape
-                  ? (constraints.maxWidth * 0.045).clamp(24.0, 56.0)
-                  : 28.0;
           return Center(
             child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: tabletLandscape ? 1040.0 : 720.0,
-              ),
+              constraints: const BoxConstraints(maxWidth: 720.0),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.center,
@@ -93,7 +71,7 @@ class _MobileCoverPage extends StatelessWidget {
                     isPlaying: isPlaying,
                     onShowLyrics: onShowLyrics,
                   ),
-                  SizedBox(width: splitGap),
+                  const SizedBox(width: 28.0),
                   Expanded(
                     child: SingleChildScrollView(
                       physics: const ClampingScrollPhysics(),
@@ -105,14 +83,8 @@ class _MobileCoverPage extends StatelessWidget {
                             item: item,
                             track: track,
                             onToggleFavorite: onToggleFavorite,
-                            compact: shortLandscape,
+                            compact: true,
                           ),
-                          if (tabletLandscape && !isTabletSplitStage)
-                            _MobileLyricPeekPill(
-                              lyrics: lyrics,
-                              player: player,
-                              onTap: onShowLyrics,
-                            ),
                           _MobileProgress(
                             player: player,
                             enabled: enabled,
@@ -127,8 +99,8 @@ class _MobileCoverPage extends StatelessWidget {
                             onNext: onNext,
                             onTogglePlayback: onTogglePlayback,
                             onOpenQueue: onOpenQueue,
-                            primaryDiameter: tabletLandscape ? 72.0 : 52.0,
-                            compactButtons: shortLandscape,
+                            primaryDiameter: 52.0,
+                            compactButtons: true,
                           ),
                         ],
                       ),
@@ -140,10 +112,10 @@ class _MobileCoverPage extends StatelessWidget {
           );
         }
         // 原型 .np-cover：封面区 flex:1 居中吃满剩余高度，信息/进度/五键
-        // 固定沉底；矮屏 <=640px 启用紧凑尺寸，宽屏竖向按 560/640px 居中限宽。
+        // 固定沉底；矮屏 <=640px 启用紧凑尺寸；平板横屏左栏由父级分栏约束宽度。
+        final l10n = AppLocalizations.of(context);
         final shortPortrait = constraints.maxHeight <= 640;
-        final maxColumnWidth =
-            ResponsiveBreakpoints.isTabletViewport(viewport) ? 640.0 : 560.0;
+        final maxColumnWidth = isTabletSplitStage ? 480.0 : 560.0;
         return Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxColumnWidth),
@@ -165,7 +137,8 @@ class _MobileCoverPage extends StatelessWidget {
                           track: track,
                           coverSize: side,
                           isPlaying: isPlaying,
-                          onShowLyrics: onShowLyrics,
+                          onShowLyrics:
+                              isTabletSplitStage ? null : onShowLyrics,
                         ),
                       );
                     },
@@ -188,6 +161,7 @@ class _MobileCoverPage extends StatelessWidget {
                   enabled: enabled,
                   onSeek: onSeek,
                 ),
+                // 平板横屏双栏的右列已常驻「歌词 / 队列」切换，左栏去掉重复队列钮改为播放设置入口。
                 _MobileTransportRow(
                   enabled: enabled,
                   isPlaying: isPlaying,
@@ -197,6 +171,12 @@ class _MobileCoverPage extends StatelessWidget {
                   onNext: onNext,
                   onTogglePlayback: onTogglePlayback,
                   onOpenQueue: onOpenQueue,
+                  showQueueButton: !isTabletSplitStage,
+                  trailingActionIcon:
+                      isTabletSplitStage ? OmniIcons.clock : null,
+                  trailingActionTooltip:
+                      isTabletSplitStage ? l10n.musicPlaybackSettings : null,
+                  onTrailingAction: isTabletSplitStage ? onOpenSettings : null,
                   primaryDiameter: shortPortrait ? 62.0 : 72.0,
                   compactButtons: shortPortrait,
                 ),
@@ -222,8 +202,8 @@ class _MobileLyricsPage extends StatelessWidget {
     required this.scrollMode,
     required this.translationEnabled,
     required this.onBackToCover,
-    required this.onToggleFavorite,
     required this.onToggleTranslation,
+    required this.onOpenLyricStyle,
     required this.onScrollAtTopChanged,
     required this.trackOffsetMs,
     required this.onAdjustLyricOffset,
@@ -237,14 +217,16 @@ class _MobileLyricsPage extends StatelessWidget {
     required this.onRequestPlayMode,
     required this.onOpenQueue,
     required this.lyricSpec,
-    this.isTabletSplitStage = false,
+    this.isTabletEmbedded = false,
   });
 
   final MusicPlayableItem? item;
   final MusicAudioPlayback player;
   final MusicTrack? track;
   final List<MusicLyricLine> lyrics;
-  final bool isTabletSplitStage;
+
+  /// 平板横屏右栏与竖屏下半区共用内嵌歌词流：头部与底部播控由外层舞台提供。
+  final bool isTabletEmbedded;
   final bool lyricsLoadFailed;
 
   /// 复刻级歌词参数：注入后启用样例的距离透明度阶梯、景深模糊
@@ -254,24 +236,19 @@ class _MobileLyricsPage extends StatelessWidget {
   final bool scrollMode;
   final bool translationEnabled;
   final VoidCallback onBackToCover;
-  final VoidCallback? onToggleFavorite;
   final VoidCallback onToggleTranslation;
-  final ValueChanged<bool> onScrollAtTopChanged;
+  final VoidCallback onOpenLyricStyle;
+  final ValueChanged<bool>? onScrollAtTopChanged;
   final int? trackOffsetMs;
   final void Function(int deltaMs)? onAdjustLyricOffset;
   final VoidCallback onTogglePlayback;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final Future<void> Function(Duration position) onSeek;
-
-  /// 歌词页底部控制坞与封面页共用同一套进度/五键控件，
-  /// 样例 `.np-lyr-foot` 两页都有完整进度条 + 时间 + 5 键。
   final bool enabled;
   final bool isPlaying;
   final MusicPlayMode playMode;
   final void Function(MusicPlayMode mode) onRequestPlayMode;
-
-  /// 原型 5 键右端是队列入口，歌词页与封面页共用。
   final VoidCallback onOpenQueue;
 
   @override
@@ -281,8 +258,7 @@ class _MobileLyricsPage extends StatelessWidget {
         final viewport = MediaQuery.sizeOf(context);
         final isTablet = ResponsiveBreakpoints.isTabletViewport(viewport);
         final landscape = constraints.maxWidth > constraints.maxHeight;
-        // 严格对齐原型 nowplaying.css:115-124 `.np-lyr`：平板竖屏限宽 640px、横屏限宽 720px 居中。
-        if (isTablet) {
+        if (isTablet && !isTabletEmbedded) {
           return Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: landscape ? 720 : 640),
@@ -301,15 +277,19 @@ class _MobileLyricsPage extends StatelessWidget {
     final env = context.env;
     final viewport = MediaQuery.sizeOf(context);
     final shortLandscape =
+        !isTabletEmbedded &&
         viewport.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
         viewport.width > viewport.height;
+    final hasTranslation = lyrics.any((line) => line.hasTranslation);
     return Padding(
       padding: EdgeInsets.fromLTRB(0, shortLandscape ? 0 : 4, 0, 2),
       child: Column(
         children: [
-          if (!shortLandscape && !isTabletSplitStage) ...[
+          // 手机歌词页顶部：左曲目缩略图（点按返回封面）+ 右侧歌词专属控件（译 / 样式），
+          // 移除重复的收藏按钮避免与封面页和 ⋯ 抽屉三处堆叠。
+          if (!shortLandscape && !isTabletEmbedded) ...[
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               child: Row(
                 children: [
                   Expanded(
@@ -324,14 +304,14 @@ class _MobileLyricsPage extends StatelessWidget {
                         child: Row(
                           children: [
                             SizedBox.square(
-                              dimension: 52,
+                              dimension: 46,
                               child: MusicDeckArtwork(
                                 title: track?.title ?? '',
                                 imageUrl: track?.coverUrl,
-                                borderRadius: 13,
+                                borderRadius: 11,
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -347,7 +327,7 @@ class _MobileLyricsPage extends StatelessWidget {
                                       fontFamilyFallback:
                                           AppTypography.serifFamilyFallback,
                                       // ignore: font_size_whitelist
-                                      fontSize: 22,
+                                      fontSize: 20,
                                       fontWeight: FontWeight.w400,
                                       height: 1.1,
                                     ),
@@ -372,61 +352,66 @@ class _MobileLyricsPage extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (item?.ref is LocalMusicRef) ...[
-                    const SizedBox(width: 8),
-                    _CoralHeartButton(
-                      diameter: 40,
-                      iconSize: 19,
-                      favorite: track?.favorite == true,
-                      tooltip:
-                          track?.favorite == true
-                              ? l10n.musicUnfavorite
-                              : l10n.musicFavorite,
-                      onPressed: onToggleFavorite,
+                  if (hasTranslation) ...[
+                    const SizedBox(width: 6),
+                    _MobileTranslationChip(
+                      active: translationEnabled,
+                      onTap: onToggleTranslation,
                     ),
                   ],
+                  const SizedBox(width: 6),
+                  _MobileLyricStyleButton(onPressed: onOpenLyricStyle),
                 ],
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
           ],
           Expanded(
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (notification) {
-                if (notification.metrics.axis == Axis.vertical) {
-                  onScrollAtTopChanged(notification.metrics.pixels <= 0.5);
+            child: Builder(
+              builder: (context) {
+                final lyricsWidget = MusicImmersiveLyrics(
+                  palette: MusicImmersivePalette.digital,
+                  player: player,
+                  track: track,
+                  lyrics: lyrics,
+                  lyricsLoadFailed: lyricsLoadFailed,
+                  lyricSpec: lyricSpec,
+                  scale: 0.86,
+                  // 对齐原型：移动端整屏歌词左对齐大号衬线体。
+                  textAlign: TextAlign.start,
+                  blockAnchor: Alignment.centerLeft,
+                  lyricSettings: lyricSettings,
+                  scrollMode: scrollMode,
+                  // 样例歌词页是衬线体，与封面页的衬线曲名同一身份。
+                  fontFamily: AppTypography.serifFamily,
+                  fontFamilyFallback: AppTypography.serifFamilyFallback,
+                  lineWidthFactor: 0.94,
+                  trackOffsetMs: trackOffsetMs,
+                  onAdjustLyricOffset: onAdjustLyricOffset,
+                  onTogglePlayback: onTogglePlayback,
+                  onPrevious: onPrevious,
+                  onNext: onNext,
+                  onSeek: onSeek,
+                );
+                final onTopChanged = onScrollAtTopChanged;
+                if (onTopChanged == null) {
+                  return lyricsWidget;
                 }
-                return false;
+                return NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (notification.metrics.axis == Axis.vertical) {
+                      onTopChanged(notification.metrics.pixels <= 0.5);
+                    }
+                    return false;
+                  },
+                  child: lyricsWidget,
+                );
               },
-              child: MusicImmersiveLyrics(
-                palette: MusicImmersivePalette.digital,
-                player: player,
-                track: track,
-                lyrics: lyrics,
-                lyricsLoadFailed: lyricsLoadFailed,
-                lyricSpec: lyricSpec,
-                scale: 0.86,
-                // 对齐原型：移动端整屏歌词左对齐大号衬线体。
-                textAlign: TextAlign.start,
-                blockAnchor: Alignment.centerLeft,
-                lyricSettings: lyricSettings,
-                scrollMode: scrollMode,
-                // 样例歌词页是衬线体，与封面页的衬线曲名同一身份。
-                fontFamily: AppTypography.serifFamily,
-                fontFamilyFallback: AppTypography.serifFamilyFallback,
-                lineWidthFactor: 0.94,
-                trackOffsetMs: trackOffsetMs,
-                onAdjustLyricOffset: onAdjustLyricOffset,
-                onTogglePlayback: onTogglePlayback,
-                onPrevious: onPrevious,
-                onNext: onNext,
-                onSeek: onSeek,
-              ),
             ),
           ),
-          // 样例 `.np-lyr-foot`：手机/平板竖屏独立歌词页底部呈现进度条与五键；
-          // 平板横屏真双栏舞台左栏已有完整控制区，右栏仅保留纯净全高同步歌词流避免重复控制条。
-          if (!isTabletSplitStage) ...[
+          // 手机歌词页保留精简进度条 + 核心三键，避免把完整五键复制到歌词页挤压阅读高度；
+          // 平板横/竖屏内嵌歌词流不渲染底部控制坞。
+          if (!isTabletEmbedded) ...[
             _MobileProgress(player: player, enabled: enabled, onSeek: onSeek),
             _MobileTransportRow(
               enabled: enabled,
@@ -437,12 +422,11 @@ class _MobileLyricsPage extends StatelessWidget {
               onNext: onNext,
               onTogglePlayback: onTogglePlayback,
               onOpenQueue: onOpenQueue,
-              primaryDiameter: shortLandscape ? 48.0 : 66.0,
-              sideDiameterOverride: shortLandscape ? 42 : 52,
-              sideIconSize: shortLandscape ? 22 : 26,
-              compactButtons:
-                  shortLandscape ||
-                  (viewport.width > viewport.height && viewport.width < 760),
+              minimal: true,
+              primaryDiameter: shortLandscape ? 46.0 : 54.0,
+              sideDiameterOverride: shortLandscape ? 40 : 48,
+              sideIconSize: shortLandscape ? 20 : 24,
+              compactButtons: shortLandscape,
             ),
           ],
         ],
@@ -519,82 +503,83 @@ class _MobileArtwork extends StatelessWidget {
   final MusicTrack? track;
   final double coverSize;
   final bool isPlaying;
-  final VoidCallback onShowLyrics;
+  final VoidCallback? onShowLyrics;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Semantics(
-        button: true,
-        label: AppLocalizations.of(context).musicNowPlayingLyrics,
-        child: GestureDetector(
-          onTap: onShowLyrics,
-          child: AnimatedScale(
-            scale: isPlaying ? 1.0 : 0.92,
-            duration: MotionToken.reduced(context, MotionToken.coverPause),
-            curve: MotionToken.easeOutMobile,
-            child: AnimatedSwitcher(
-              duration: MotionToken.reduced(context, MotionToken.pageSwitch),
-              switchInCurve: MotionToken.curve,
-              // 退场子树排除语义，避免与入场子树同批更新触发桥失败。
-              layoutBuilder: excludeExitingSemanticsStack,
-              transitionBuilder: semanticsSafeFadeTransition,
-              child: DecoratedBox(
-                key: ValueKey<String?>('mobile-cover-${track?.id}'),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  boxShadow: [
-                    BoxShadow(
-                      // polarity-stable：压在封面影像上的高光描边，两极性同值。
-                      color: Colors.white.withValues(alpha: 0.08),
-                      blurRadius: 0,
-                      spreadRadius: 1,
-                    ),
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.45),
-                      blurRadius: 20,
-                      spreadRadius: -8,
-                      offset: Offset(0, 10),
-                    ),
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.6),
-                      blurRadius: 56,
-                      spreadRadius: -22,
-                      offset: Offset(0, 36),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(28),
-                  child: SizedBox.square(
-                    dimension: coverSize,
-                    child:
-                        track == null
-                            ? const MusicDeckArtwork(
-                              title: '',
-                              imageUrl: null,
-                              borderRadius: 0,
-                            )
-                            : Hero(
-                              tag: 'music-now-playing-cover-${track!.id}',
-                              child: MusicDeckArtwork(
-                                title: track!.title,
-                                imageUrl: track!.coverUrl,
-                                borderRadius: 0,
-                              ),
-                            ),
-                  ),
-                ),
+    final artwork = AnimatedScale(
+      scale: isPlaying ? 1.0 : 0.92,
+      duration: MotionToken.reduced(context, MotionToken.coverPause),
+      curve: MotionToken.easeOutMobile,
+      child: AnimatedSwitcher(
+        duration: MotionToken.reduced(context, MotionToken.pageSwitch),
+        switchInCurve: MotionToken.curve,
+        // 退场子树排除语义，避免与入场子树同批更新触发桥失败。
+        layoutBuilder: excludeExitingSemanticsStack,
+        transitionBuilder: semanticsSafeFadeTransition,
+        child: DecoratedBox(
+          key: ValueKey<String?>('mobile-cover-${track?.id}'),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: [
+              BoxShadow(
+                // polarity-stable：压在封面影像上的高光描边，两极性同值。
+                color: Colors.white.withValues(alpha: 0.08),
+                blurRadius: 0,
+                spreadRadius: 1,
               ),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.45),
+                blurRadius: 20,
+                spreadRadius: -8,
+                offset: const Offset(0, 10),
+              ),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.6),
+                blurRadius: 56,
+                spreadRadius: -22,
+                offset: const Offset(0, 36),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(28),
+            child: SizedBox.square(
+              dimension: coverSize,
+              child:
+                  track == null
+                      ? const MusicDeckArtwork(
+                        title: '',
+                        imageUrl: null,
+                        borderRadius: 0,
+                      )
+                      : Hero(
+                        tag: 'music-now-playing-cover-${track!.id}',
+                        child: MusicDeckArtwork(
+                          title: track!.title,
+                          imageUrl: track!.coverUrl,
+                          borderRadius: 0,
+                        ),
+                      ),
             ),
           ),
         ),
       ),
     );
+    if (onShowLyrics == null) {
+      return Center(child: artwork);
+    }
+    return Center(
+      child: Semantics(
+        button: true,
+        label: AppLocalizations.of(context).musicNowPlayingLyrics,
+        child: GestureDetector(onTap: onShowLyrics, child: artwork),
+      ),
+    );
   }
 }
 
-/// 曲目信息行（样例 `track-meta`）：酸绿眉标 + 衬线曲名 + 艺人 · 专辑 + 收藏。
+/// 曲目信息行（样例 `track-meta`）：音频格式眉标 + 衬线曲名 + 艺人 · 专辑 + 收藏。
 class _MobileTrackHeader extends StatelessWidget {
   const _MobileTrackHeader({
     required this.item,
@@ -608,9 +593,23 @@ class _MobileTrackHeader extends StatelessWidget {
   final VoidCallback? onToggleFavorite;
   final bool compact;
 
+  String? _formatEyebrow(MusicTrack? track) {
+    if (track == null) return null;
+    final fmt = track.format.trim().toUpperCase();
+    if (fmt.isEmpty || fmt == 'AUDIO') return null;
+    final sr = track.sampleRate;
+    if (sr != null && sr > 0) {
+      final khz = sr / 1000.0;
+      final srText = khz.toStringAsFixed(khz.truncateToDouble() == khz ? 0 : 1);
+      return '$fmt · $srText kHz';
+    }
+    return fmt;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final eyebrow = _formatEyebrow(track);
     return Padding(
       padding:
           compact
@@ -622,16 +621,20 @@ class _MobileTrackHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  l10n.musicNowPlayingEyebrow.toUpperCase(),
-                  style: TextStyle(
-                    color: context.env.accent,
-                    fontSize: AppTypography.labelMicro,
-                    letterSpacing: 2.0,
-                    fontWeight: FontWeight.w700,
+                if (eyebrow != null) ...[
+                  Text(
+                    eyebrow,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: context.env.accent,
+                      fontSize: AppTypography.labelMicro,
+                      letterSpacing: 1.6,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
+                  const SizedBox(height: 6),
+                ],
                 Text(
                   track?.title ?? l10n.musicNotPlaying,
                   maxLines: 1,

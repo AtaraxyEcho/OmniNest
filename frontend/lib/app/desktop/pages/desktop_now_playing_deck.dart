@@ -103,27 +103,28 @@ class _DeckState extends State<_Deck> with TickerProviderStateMixin {
                   top: -size * 0.14,
                   bottom: -size * 0.14,
                   child: IgnorePointer(
-                    child: RepaintBoundary(
-                      child: AnimatedBuilder(
-                        animation: _aura,
-                        builder: (context, child) {
-                          final wave =
-                              playing
-                                  ? Curves.easeInOutSine.transform(_aura.value)
-                                  : 0.0;
-                          final auraOpacity =
-                              playing ? (0.36 + 0.12 * wave) : 0.30;
-                          final auraScale =
-                              playing ? (1.00 + 0.025 * wave) : 1.00;
-                          return Transform.scale(
-                            scale: auraScale,
-                            child: Opacity(
-                              opacity: auraOpacity,
-                              alwaysIncludeSemantics: true,
-                              child: child,
-                            ),
-                          );
-                        },
+                    child: AnimatedBuilder(
+                      animation: _aura,
+                      builder: (context, child) {
+                        final wave =
+                            playing
+                                ? Curves.easeInOutSine.transform(_aura.value)
+                                : 0.0;
+                        final auraOpacity =
+                            playing ? (0.36 + 0.12 * wave) : 0.30;
+                        final auraScale =
+                            playing ? (1.00 + 0.025 * wave) : 1.00;
+                        return Transform.scale(
+                          scale: auraScale,
+                          child: Opacity(
+                            opacity: auraOpacity,
+                            alwaysIncludeSemantics: true,
+                            child: child,
+                          ),
+                        );
+                      },
+                      // RepaintBoundary 放在 ImageFiltered 内部缓存层，避免 40σ 模糊每帧重算。
+                      child: RepaintBoundary(
                         child: ImageFiltered(
                           imageFilter: ImageFilter.blur(sigmaX: 40, sigmaY: 40),
                           child: DecoratedBox(
@@ -579,7 +580,7 @@ class _WaveSeekState extends State<_WaveSeek> with TickerProviderStateMixin {
               widget.onDragCancel?.call();
             },
             child: SizedBox(
-              height: 52,
+              height: 42,
               width: double.infinity,
               child: Stack(
                 clipBehavior: Clip.none,

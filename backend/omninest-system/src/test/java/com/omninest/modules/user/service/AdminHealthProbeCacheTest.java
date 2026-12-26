@@ -35,7 +35,7 @@ class AdminHealthProbeCacheTest {
         Map<String, HealthSnapshot> second = cache.get(() -> probe(loads));
 
         assertThat(loads).hasValue(1);
-        assertThat(second).containsKey("minio");
+        assertThat(second).containsKey("objectStorage");
     }
 
     @Test
@@ -70,7 +70,7 @@ class AdminHealthProbeCacheTest {
 
     private static Map<String, HealthSnapshot> probe(AtomicInteger loads) {
         loads.incrementAndGet();
-        return Map.of("minio", new HealthSnapshot("UP", "ok"));
+        return Map.of("objectStorage", new HealthSnapshot("UP", "ok"));
     }
 
     /** 可推进的测试时钟。 */

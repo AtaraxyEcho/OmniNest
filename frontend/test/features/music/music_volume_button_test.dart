@@ -64,9 +64,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     // 旧实现的面板经 CompositedTransformFollower 定位，Tooltip 在布局期
-    // 计算 paint transform 触发 RenderFollowerLayer 断言。
+    // 计算 paint transform 触发 RenderFollowerLayer 断言；同时展开面板时
+    // 外层触发按钮 Tooltip 应隐藏避免重叠，由面板内静音按钮独立承接提示。
     expect(tester.takeException(), isNull);
-    expect(find.text('音量'), findsOneWidget);
+    expect(find.text('音量'), findsNothing);
+    expect(find.text('静音'), findsOneWidget);
   });
 }
 

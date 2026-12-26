@@ -6,15 +6,14 @@ class _CoralHeartButton extends StatefulWidget {
     required this.favorite,
     required this.tooltip,
     required this.onPressed,
-    this.diameter = 44.0,
-    this.iconSize = 20.0,
   });
+
+  static const double _diameter = 44.0;
+  static const double _iconSize = 20.0;
 
   final bool favorite;
   final String tooltip;
   final VoidCallback? onPressed;
-  final double diameter;
-  final double iconSize;
 
   @override
   State<_CoralHeartButton> createState() => _CoralHeartButtonState();
@@ -51,12 +50,9 @@ class _CoralHeartButtonState extends State<_CoralHeartButton>
 
   @override
   Widget build(BuildContext context) {
-    final isTablet = ResponsiveBreakpoints.isTabletViewport(
-      MediaQuery.sizeOf(context),
-    );
     final env = context.env;
-    // 原型 tablet-v2.css:2182-2185：平板正在播放已收藏爱心采用纯白高亮（rgba(255,255,255,.16) 底）。
-    final activeColor = isTablet ? env.ink : MusicChromeColors.heartLike;
+    // 统一采用音乐红心强调色，确保已收藏状态在手机与平板端均清晰醒目。
+    const activeColor = MusicChromeColors.favoriteHeart;
     return Semantics(
       button: true,
       toggled: widget.favorite,
@@ -85,8 +81,8 @@ class _CoralHeartButtonState extends State<_CoralHeartButton>
                 child: AnimatedContainer(
                   duration: MotionToken.reduced(context, MotionToken.press),
                   curve: MotionToken.easeOutMobile,
-                  width: widget.diameter,
-                  height: widget.diameter,
+                  width: _CoralHeartButton._diameter,
+                  height: _CoralHeartButton._diameter,
                   alignment: Alignment.center,
                   // 对齐原型 nowplaying.css:142,157 `.np-heart`：仅半透毛玻璃圆底，无边框与发光投影。
                   decoration: BoxDecoration(
@@ -119,8 +115,8 @@ class _CoralHeartButtonState extends State<_CoralHeartButton>
                             Transform.scale(
                               scale: ringScale,
                               child: Container(
-                                width: widget.diameter * 0.56,
-                                height: widget.diameter * 0.56,
+                                width: _CoralHeartButton._diameter * 0.56,
+                                height: _CoralHeartButton._diameter * 0.56,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   border: Border.all(
@@ -138,7 +134,7 @@ class _CoralHeartButtonState extends State<_CoralHeartButton>
                     },
                     child: OmniIcon(
                       icon: OmniIcons.heart,
-                      size: widget.iconSize,
+                      size: _CoralHeartButton._iconSize,
                       color: widget.favorite ? activeColor : env.ink,
                       filled: widget.favorite,
                     ),
@@ -278,6 +274,11 @@ class _MobileTransportRow extends StatelessWidget {
     this.compactButtons = false,
     this.sideDiameterOverride,
     this.sideIconSize = 30.0,
+    this.showQueueButton = true,
+    this.trailingActionIcon,
+    this.trailingActionTooltip,
+    this.onTrailingAction,
+    this.minimal = false,
   });
 
   final bool enabled;
@@ -288,7 +289,7 @@ class _MobileTransportRow extends StatelessWidget {
   final VoidCallback onNext;
   final VoidCallback onTogglePlayback;
 
-  /// 原型 5 键的右端是队列入口。
+  /// 原型 5 键的右端是队列入口；平板分栏已有常驻队列标签时可改用 [trailingActionIcon]。
   final VoidCallback onOpenQueue;
   final double primaryDiameter;
 
@@ -300,6 +301,13 @@ class _MobileTransportRow extends StatelessWidget {
 
   /// 切歌图标字号：封面页 30px、歌词页 26px（对齐原型 NowPlaying）。
   final double sideIconSize;
+  final bool showQueueButton;
+  final OmniIconsData? trailingActionIcon;
+  final String? trailingActionTooltip;
+  final VoidCallback? onTrailingAction;
+
+  /// 手机歌词页精简三键模式：只保留上一首 / 播放 / 下一首，腾出更多歌词高度。
+  final bool minimal;
 
   @override
   Widget build(BuildContext context) {
@@ -318,8 +326,62 @@ class _MobileTransportRow extends StatelessWidget {
     };
     final modeActive = playMode != MusicPlayMode.sequential;
     final env = context.env;
+    if (minimal) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(0, primaryDiameter <= 50 ? 6 : 10, 0, 10),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton(
+              tooltip: l10n.musicDeckPrevious,
+              onPressed: enabled ? onPrevious : null,
+              style: IconButton.styleFrom(
+                foregroundColor: env.ink,
+                minimumSize: Size.square(sideDiameter),
+              ),
+              icon: OmniIcon(icon: OmniIcons.previous, size: sideIconSize),
+            ),
+            const SizedBox(width: 28),
+            _MobilePrimaryPlayButton(
+              isPlaying: isPlaying,
+              tooltip: isPlaying ? l10n.musicPause : l10n.musicPlay,
+              onPressed: enabled ? onTogglePlayback : null,
+              diameter: primaryDiameter,
+            ),
+            const SizedBox(width: 28),
+            IconButton(
+              tooltip: l10n.musicDeckNext,
+              onPressed: enabled ? onNext : null,
+              style: IconButton.styleFrom(
+                foregroundColor: env.ink,
+                minimumSize: Size.square(sideDiameter),
+              ),
+              icon: OmniIcon(icon: OmniIcons.next, size: sideIconSize),
+            ),
+          ],
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
+        final trailing =
+            showQueueButton
+                ? _MobileModeButton(
+                  tooltip: l10n.musicQueueTitle,
+                  vector: OmniIcons.queue,
+                  active: false,
+                  diameter: modeDiameter,
+                  onPressed: enabled ? onOpenQueue : null,
+                )
+                : trailingActionIcon != null
+                ? _MobileModeButton(
+                  tooltip: trailingActionTooltip ?? '',
+                  vector: trailingActionIcon!,
+                  active: false,
+                  diameter: modeDiameter,
+                  onPressed: onTrailingAction,
+                )
+                : SizedBox.square(dimension: modeDiameter);
         final row = Padding(
           padding: EdgeInsets.fromLTRB(
             0,
@@ -327,55 +389,56 @@ class _MobileTransportRow extends StatelessWidget {
             0,
             14,
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _MobileModeButton(
-                tooltip: modeLabel,
-                vector: modeIcon,
-                active: modeActive,
-                diameter: modeDiameter,
-                onPressed:
-                    enabled
-                        ? () => onRequestPlayMode(_nextMode(playMode))
-                        : null,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _MobileModeButton(
+                    tooltip: modeLabel,
+                    vector: modeIcon,
+                    active: modeActive,
+                    diameter: modeDiameter,
+                    onPressed:
+                        enabled
+                            ? () => onRequestPlayMode(_nextMode(playMode))
+                            : null,
+                  ),
+                  IconButton(
+                    tooltip: l10n.musicDeckPrevious,
+                    onPressed: enabled ? onPrevious : null,
+                    style: IconButton.styleFrom(
+                      foregroundColor: env.ink,
+                      minimumSize: Size.square(sideDiameter),
+                    ),
+                    icon: OmniIcon(
+                      icon: OmniIcons.previous,
+                      size: sideIconSize,
+                    ),
+                  ),
+                  _MobilePrimaryPlayButton(
+                    isPlaying: isPlaying,
+                    tooltip: isPlaying ? l10n.musicPause : l10n.musicPlay,
+                    onPressed: enabled ? onTogglePlayback : null,
+                    diameter: primaryDiameter,
+                  ),
+                  IconButton(
+                    tooltip: l10n.musicDeckNext,
+                    onPressed: enabled ? onNext : null,
+                    style: IconButton.styleFrom(
+                      foregroundColor: env.ink,
+                      minimumSize: Size.square(sideDiameter),
+                    ),
+                    icon: OmniIcon(icon: OmniIcons.next, size: sideIconSize),
+                  ),
+                  trailing,
+                ],
               ),
-              IconButton(
-                tooltip: l10n.musicDeckPrevious,
-                onPressed: enabled ? onPrevious : null,
-                style: IconButton.styleFrom(
-                  foregroundColor: env.ink,
-                  minimumSize: Size.square(sideDiameter),
-                ),
-                icon: OmniIcon(icon: OmniIcons.previous, size: sideIconSize),
-              ),
-              _MobilePrimaryPlayButton(
-                isPlaying: isPlaying,
-                tooltip: isPlaying ? l10n.musicPause : l10n.musicPlay,
-                onPressed: enabled ? onTogglePlayback : null,
-                diameter: primaryDiameter,
-              ),
-              IconButton(
-                tooltip: l10n.musicDeckNext,
-                onPressed: enabled ? onNext : null,
-                style: IconButton.styleFrom(
-                  foregroundColor: env.ink,
-                  minimumSize: Size.square(sideDiameter),
-                ),
-                icon: OmniIcon(icon: OmniIcons.next, size: sideIconSize),
-              ),
-              _MobileModeButton(
-                tooltip: l10n.musicQueueTitle,
-                vector: OmniIcons.queue,
-                active: false,
-                diameter: modeDiameter,
-                onPressed: enabled ? onOpenQueue : null,
-              ),
-            ],
+            ),
           ),
         );
-        // 原型 .np-ctl 是 full-width space-between；只有 320 级窄屏才整体缩放，
-        // 不能在所有屏幕上把控制行 shrink-wrap 到中间。
+        // 320 级极窄屏才整体缩放，其余宽度由 maxWidth 420 居中限宽保持紧凑节奏。
         if (constraints.maxWidth < 280) {
           return FittedBox(
             fit: BoxFit.scaleDown,

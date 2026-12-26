@@ -43,21 +43,30 @@ class ReaderDetailActionSheet extends StatelessWidget {
       heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: isTablet ? 560 : 520),
-        child: ClipRRect(
-          borderRadius: mobileSheetBorderRadius(context),
-          child: ColoredBox(
+        child: Container(
+          decoration: BoxDecoration(
             color: context.env.sheetSolid,
-            child: SafeArea(
-              top: false,
-              bottom: !isTablet,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+            borderRadius: mobileSheetBorderRadius(context),
+            border: isTablet ? Border.all(color: context.env.line13) : null,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SafeArea(
+            top: false,
+            bottom: !isTablet,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                isTablet ? 20 : 16,
+                isTablet ? 18 : 10,
+                isTablet ? 20 : 16,
+                16,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!isTablet)
                     const MobileSheetDragHandle(topMargin: 0, bottomMargin: 12),
-                    _SheetHead(eyebrow: eyebrow, title: title),
+                  _SheetHead(eyebrow: eyebrow, title: title),
                     for (var index = 0; index < rows.length; index++)
                       _ActionRowView(
                         row: rows[index],
@@ -69,8 +78,7 @@ class ReaderDetailActionSheet extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }
 

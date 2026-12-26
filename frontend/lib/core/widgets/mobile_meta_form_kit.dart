@@ -111,7 +111,7 @@ class MobileSettingsGroupCard extends StatelessWidget {
 /// 移动端元数据编辑表单响应式容器（对齐原型 `MetaFields.tsx` `MForm` + `metaform.css`）。
 ///
 /// - 手机（`< 700dp`）：封面置顶单列垂直排布；
-/// - 平板（`>= 700dp`）：最大宽度 720dp，左侧 210dp 封面列与右侧表单列双栏排布（间距 28dp）。
+/// - 平板（`>= 700dp`）：最大宽度 740dp，左侧 216dp 纵向封面栏与右侧表单列双栏排布（间距 32dp）。
 class MobileMetaForm extends StatelessWidget {
   const MobileMetaForm({
     required this.coverAside,
@@ -123,12 +123,12 @@ class MobileMetaForm extends StatelessWidget {
   final List<Widget> fields;
 
   static double maxWidthForSize(Size viewport) {
-    return ResponsiveBreakpoints.isTabletViewport(viewport) ? 720.0 : 520.0;
+    return ResponsiveBreakpoints.isTabletViewport(viewport) ? 740.0 : 520.0;
   }
 
   static double maxWidthFor(double viewportWidth) {
     return viewportWidth >= ResponsiveBreakpoints.tabletRailStart
-        ? 720.0
+        ? 740.0
         : 520.0;
   }
 
@@ -149,8 +149,8 @@ class MobileMetaForm extends StatelessWidget {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(width: 210, child: coverAside),
-            const SizedBox(width: 28),
+            SizedBox(width: 216, child: coverAside),
+            const SizedBox(width: 32),
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -161,6 +161,347 @@ class MobileMetaForm extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// 平板/手机自适应元数据编辑弹窗统一框架（对齐原型 `tablet-v2.css` + `metaform.css`）。
+///
+/// - 平板端（`shortestSide >= 700`）：居中 `740dp` 宽、全圆角 `r=20` 玻璃/实底面板，
+///   无手机拖拽条，顶部 `28px` 编辑眉标 + `24px` 衬线标题 + 38px 圆形关闭钮，
+///   底部左置可选「恢复原始」与右对齐紧凑「取消 / 保存」动作组；
+/// - 手机端：底部上滑 `r=28` 抽屉、保留拖拽条与底部 `1:2` 全宽按钮组。
+class MobileMetaModalShell extends StatelessWidget {
+  const MobileMetaModalShell({
+    required this.eyebrow,
+    required this.title,
+    required this.onClose,
+    required this.body,
+    required this.cancelLabel,
+    required this.saveLabel,
+    required this.onCancel,
+    required this.onSave,
+    this.saving = false,
+    this.closeTooltip,
+    this.leadingHeaderWidget,
+    this.restoreOriginalLabel,
+    this.onRestoreOriginal,
+    this.expandBody = false,
+    super.key,
+  });
+
+  final String eyebrow;
+  final String title;
+  final VoidCallback? onClose;
+  final Widget body;
+  final String cancelLabel;
+  final String saveLabel;
+  final VoidCallback? onCancel;
+  final VoidCallback? onSave;
+  final bool saving;
+  final String? closeTooltip;
+  final Widget? leadingHeaderWidget;
+  final String? restoreOriginalLabel;
+  final VoidCallback? onRestoreOriginal;
+  final bool expandBody;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final isTablet = isMobileTabletModal(context);
+    final isSolid = LowPerfScope.isSolidSurface(context);
+    final isLight = env.brightness == Brightness.light;
+    final radius = mobileSheetBorderRadius(context);
+    final size = MediaQuery.sizeOf(context);
+    final bottomInset = isTablet ? 0.0 : MediaQuery.viewInsetsOf(context).bottom;
+    final maxHeight =
+        isTablet
+            ? (size.height - 56.0).clamp(320.0, 820.0)
+            : size.height * 0.90;
+    final hPad = isTablet ? 28.0 : 20.0;
+
+    final surfaceColor =
+        isSolid
+            ? env.sheetSolid
+            : (isLight
+                ? MobileSurfaceTokens.g3SheetLight
+                : MobileSurfaceTokens.g3SheetDark);
+
+    final header = Padding(
+      padding: EdgeInsets.fromLTRB(
+        hPad,
+        isTablet ? 22 : 4,
+        isTablet ? 22 : 16,
+        isTablet ? 16 : 12,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (leadingHeaderWidget != null) ...[
+            leadingHeaderWidget!,
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  eyebrow.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTypography.monoFamily,
+                    fontFamilyFallback: AppTypography.monoFamilyFallback,
+                    fontSize: AppTypography.labelNano,
+                    letterSpacing: 1.5,
+                    fontWeight: FontWeight.w700,
+                    color: env.groupLabelInk,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTypography.serifFamily,
+                    fontFamilyFallback: AppTypography.serifFamilyFallback,
+                    fontSize:
+                        isTablet
+                            ? AppTypography.headlineSection
+                            : AppTypography.titleLarge,
+                    height: 1.12,
+                    color: env.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          IconButton(
+            tooltip:
+                closeTooltip ??
+                MaterialLocalizations.of(context).closeButtonTooltip,
+            onPressed: onClose,
+            style: IconButton.styleFrom(
+              backgroundColor: env.surfaceTint,
+              foregroundColor: env.ink,
+              side: BorderSide(color: env.line10),
+              minimumSize: Size.square(isTablet ? 38 : 36),
+              shape: const CircleBorder(),
+            ),
+            icon: OmniIcon(
+              icon: OmniIcons.close,
+              size: 17,
+              color: env.ink,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final footer = Padding(
+      padding: EdgeInsets.fromLTRB(
+        hPad,
+        isTablet ? 14 : 12,
+        hPad,
+        isTablet ? 18 : 14,
+      ),
+      child:
+          isTablet
+              ? Row(
+                children: [
+                  if (restoreOriginalLabel != null &&
+                      onRestoreOriginal != null)
+                    TextButton.icon(
+                      onPressed: saving ? null : onRestoreOriginal,
+                      style: TextButton.styleFrom(
+                        foregroundColor: env.accentInk,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
+                        ),
+                      ),
+                      icon: const Icon(Icons.restore_rounded, size: 16),
+                      label: Text(
+                        restoreOriginalLabel!,
+                        style: const TextStyle(
+                          fontSize: AppTypography.bodySmall,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  const Spacer(),
+                  OutlinedButton(
+                    onPressed: onCancel,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: env.ink,
+                      side: BorderSide(color: env.line15),
+                      minimumSize: const Size(104, 42),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(cancelLabel),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton(
+                    onPressed: onSave,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: env.actionFill,
+                      foregroundColor: env.actionFillInk,
+                      minimumSize: const Size(136, 42),
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child:
+                        saving
+                            ? SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: env.actionFillInk,
+                              ),
+                            )
+                            : Text(
+                              saveLabel,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                  ),
+                ],
+              )
+              : Row(
+                children: [
+                  if (restoreOriginalLabel != null &&
+                      onRestoreOriginal != null) ...[
+                    TextButton.icon(
+                      onPressed: saving ? null : onRestoreOriginal,
+                      style: TextButton.styleFrom(
+                        foregroundColor: env.accentInk,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
+                        ),
+                      ),
+                      icon: const Icon(Icons.restore_rounded, size: 16),
+                      label: Text(
+                        restoreOriginalLabel!,
+                        style: const TextStyle(
+                          fontSize: AppTypography.labelSmall,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: onCancel,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: env.ink,
+                        side: BorderSide(color: env.line15),
+                        minimumSize: const Size.fromHeight(46),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: Text(cancelLabel),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton(
+                      onPressed: onSave,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: env.actionFill,
+                        foregroundColor: env.actionFillInk,
+                        minimumSize: const Size.fromHeight(46),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child:
+                          saving
+                              ? SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: env.actionFillInk,
+                                ),
+                              )
+                              : Text(saveLabel),
+                    ),
+                  ),
+                ],
+              ),
+    );
+
+    final modalCard = DecoratedBox(
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: radius,
+        border:
+            isTablet
+                ? Border.all(color: env.line13)
+                : Border(top: BorderSide(color: env.line13)),
+        boxShadow: [
+          BoxShadow(
+            color: env.sheetGlow,
+            blurRadius: 48,
+            offset: Offset(0, isTablet ? 20 : -16),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        bottom: !isTablet,
+        child: Column(
+          mainAxisSize: expandBody ? MainAxisSize.max : MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!isTablet)
+              const MobileSheetDragHandle(topMargin: 10, bottomMargin: 8),
+            header,
+            Divider(height: 1, color: env.line09),
+            if (expandBody)
+              Expanded(child: body)
+            else
+              Flexible(child: body),
+            Divider(height: 1, color: env.line09),
+            footer,
+          ],
+        ),
+      ),
+    );
+
+    final clipped = ClipRRect(
+      borderRadius: radius,
+      child:
+          isSolid
+              ? modalCard
+              : MobileEnvBlur(sigma: 28, saturation: 1.5, child: modalCard),
+    );
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Align(
+        alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
+        heightFactor: 1.0,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: MobileMetaForm.maxWidthForSize(size),
+            maxHeight: maxHeight,
+          ),
+          child: clipped,
+        ),
+      ),
     );
   }
 }

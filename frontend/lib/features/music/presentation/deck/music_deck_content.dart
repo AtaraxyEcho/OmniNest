@@ -17,7 +17,7 @@ import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
-import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
+import 'package:omninest/core/widgets/mobile_action_sheet.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -48,6 +48,7 @@ import 'package:omninest/features/music/presentation/deck/music_deck_cover_grid.
 import 'package:omninest/features/music/presentation/deck/music_deck_create_playlist_dialog.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_models.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
+import 'package:omninest/features/music/presentation/deck/music_deck_queue_sheet.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_track_list.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
@@ -413,7 +414,14 @@ class _DailyRecommendationSection extends ConsumerWidget {
                   },
                 ),
             ];
-            return MusicDeckCoverShelf(items: items);
+            final shelfItemWidth =
+                hosted &&
+                        ResponsiveBreakpoints.isTabletViewport(
+                          MediaQuery.sizeOf(context),
+                        )
+                    ? 164.0
+                    : 142.0;
+            return MusicDeckCoverShelf(items: items, itemWidth: shelfItemWidth);
           },
           error:
               (error, stackTrace) => _PartialFailureBanner(
@@ -667,6 +675,8 @@ class _LibraryContent extends ConsumerWidget {
           const <MusicTrack>[];
       return MusicHostedLibraryTracksView(
         header: header,
+        view: view,
+        onViewChanged: onViewChanged,
         allItems: _libraryItems(center, platform, sources),
         favoriteItems: _favoriteItems(platform, sources, favoriteTracks),
         center: center,

@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.1</version>
+        <version>4.1.4</version>
         <relativePath/>
     </parent>
 
@@ -34,16 +34,15 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <omninest.version>${project.version}</omninest.version>
-        <!-- Spring Boot 4.1.1 的 BOM 仍管理 amqp-client 5.30.0，落后 spring-rabbit 4.1.1 声明的 5.31.0 -->
-        <rabbit-amqp-client.version>5.31.0</rabbit-amqp-client.version>
+        <!-- 与 spring-rabbit 4.1.4 声明的 amqp-client 5.37.1 对齐，满足 RequireUpperBoundDeps -->
+        <rabbit-amqp-client.version>5.37.1</rabbit-amqp-client.version>
         <lombok.version>1.18.48</lombok.version>
-        <minio.version>8.5.12</minio.version>
-        <aws.sdk.version>2.55.10</aws.sdk.version>
+        <aws.sdk.version>2.61.7</aws.sdk.version>
         <testcontainers.version>1.21.4</testcontainers.version>
         <springdoc.version>3.1.1</springdoc.version>
         <swagger.annotations.version>2.2.55</swagger.annotations.version>
         <commons.compress.version>1.28.0</commons.compress.version>
-        <commons.io.version>2.21.0</commons.io.version>
+        <commons.io.version>2.22.0</commons.io.version>
         <!-- 以下版本与 Tika 3.3.0 传递依赖的最高请求版本对齐，满足 RequireUpperBoundDeps 基线 -->
         <bouncycastle.version>1.86</bouncycastle.version>
         <commons.codec.version>1.21.0</commons.codec.version>
@@ -103,11 +102,6 @@
                 <groupId>com.omninest</groupId>
                 <artifactId>omninest-worker</artifactId>
                 <version>${omninest.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.minio</groupId>
-                <artifactId>minio</artifactId>
-                <version>${minio.version}</version>
             </dependency>
             <dependency>
                 <groupId>software.amazon.awssdk</groupId>
@@ -232,14 +226,14 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <argLine>-Djava.io.tmpdir="${project.build.directory}" --enable-native-access=ALL-UNNAMED</argLine>
+                    <argLine>-Djava.io.tmpdir="${project.build.directory}"</argLine>
                 </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
                 <configuration>
-                    <argLine>-Djava.io.tmpdir="${project.build.directory}" --enable-native-access=ALL-UNNAMED</argLine>
+                    <argLine>-Djava.io.tmpdir="${project.build.directory}"</argLine>
                     <includes>
                         <include>**/*IT.java</include>
                     </includes>

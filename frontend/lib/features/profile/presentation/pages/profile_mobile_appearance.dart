@@ -55,11 +55,12 @@ class _PmAppearanceSection extends ConsumerWidget {
       ThemeMode.light,
       ThemeMode.system,
     ];
+    final hPad = _pmSectionHPad(context);
     return ListView(
       padding: EdgeInsets.fromLTRB(
-        20,
+        hPad,
         8,
-        20,
+        hPad,
         24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
@@ -271,7 +272,7 @@ class _PmAppearanceSection extends ConsumerWidget {
         ),
         const SizedBox(height: 22),
         MobileSettingsGroupCard(
-          title: l10n.weatherSettingsLocation,
+          title: l10n.weatherSettingsTitle,
           padding: const EdgeInsets.all(16),
           showDividers: false,
           children: const [_PmWeatherSection(embedded: true)],
@@ -310,6 +311,10 @@ class _PmThemePreviewCard extends StatelessWidget {
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
+        border:
+            mode == ThemeMode.light
+                ? Border.all(color: MobileEnvPalette.light.line15)
+                : null,
         color:
             mode == ThemeMode.light
                 ? lightBg
@@ -418,9 +423,7 @@ class _PmAccentSwatchCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
-    final swatchColor = accent.resolve(
-      isDark: Theme.of(context).brightness == Brightness.dark,
-    );
+    final swatchColor = accent.resolve(isDark: env.brightness == Brightness.dark);
     return Semantics(
       button: true,
       selected: selected,

@@ -256,12 +256,12 @@ server {
     server_name ${OMNINEST_PUBLIC_HOST};
     client_max_body_size 0;
     resolver 127.0.0.11 valid=30s ipv6=off;
-    set $omninest_minio minio:9000;
+    set $omninest_s3 seaweedfs:8333;
 
     ssl_certificate /etc/letsencrypt/live/${CERTBOT_CERT_NAME}/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/${CERTBOT_CERT_NAME}/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
-    ssl_session_cache shared:OmniNestMinioTLS:10m;
+    ssl_session_cache shared:OmniNestS3TLS:10m;
     ssl_session_timeout 1d;
     ssl_session_tickets off;
 
@@ -271,13 +271,8 @@ server {
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header Referrer-Policy "no-referrer" always;
 
-    # S3 预签名端口只服务对象读写，管理面（含 /minio/admin）不得直通公网。
-    location ^~ /minio/ {
-        return 403;
-    }
-
     location / {
-        proxy_pass http://$omninest_minio;
+        proxy_pass http://$omninest_s3;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;

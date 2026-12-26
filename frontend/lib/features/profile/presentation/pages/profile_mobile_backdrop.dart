@@ -38,9 +38,10 @@ class _PmBackdropSectionState extends ConsumerState<_PmBackdropSection> {
         (value) => value.hasError && !value.hasValue,
       ),
     );
+    final hPad = _pmSectionHPad(context);
     if (isLoading) {
       return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 24),
         children: [
           _PmGroupLabel(l10n.desktopBackdropLibrary),
           const MobileSkeletonBlock(height: 180),
@@ -49,7 +50,7 @@ class _PmBackdropSectionState extends ConsumerState<_PmBackdropSection> {
     }
     if (hasError) {
       return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 24),
         children: [
           _PmGroupLabel(l10n.desktopBackdropLibrary),
           Text(
@@ -69,9 +70,9 @@ class _PmBackdropSectionState extends ConsumerState<_PmBackdropSection> {
     }
     return ListView(
       padding: EdgeInsets.fromLTRB(
-        20,
+        hPad,
         8,
-        20,
+        hPad,
         24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: const [
@@ -151,58 +152,68 @@ class _PmBackdropPreviewCard extends ConsumerWidget {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(14),
-                child: AspectRatio(
-                  aspectRatio: 16 / 10,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ColoredBox(color: env.stageSolid),
-                      Opacity(
-                        opacity: settings.enabled ? 1.0 : 0.28,
-                        alwaysIncludeSemantics: true,
-                        child:
-                            selected == null
-                                ? BundledWallpaperPoster(
-                                  fit: boxFit,
-                                  alignment: boxAlignment,
-                                )
-                                : BackdropTilePreview(
-                                  backdrop: selected,
-                                  blurSigma: previewBlur,
-                                  fit: boxFit,
-                                  alignment: boxAlignment,
-                                  maxDecodeWidth: 720,
-                                ),
-                      ),
-                      if (settings.enabled && settings.dimAmount > 0.01)
-                        ColoredBox(
-                          color: Colors.black.withValues(
-                            alpha: settings.dimAmount.clamp(0.0, 0.9),
-                          ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight:
+                        ResponsiveBreakpoints.isTabletViewport(
+                              MediaQuery.sizeOf(context),
+                            )
+                            ? 240
+                            : double.infinity,
+                  ),
+                  child: AspectRatio(
+                    aspectRatio: 16 / 10,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ColoredBox(color: env.stageSolid),
+                        Opacity(
+                          opacity: settings.enabled ? 1.0 : 0.28,
+                          alwaysIncludeSemantics: true,
+                          child:
+                              selected == null
+                                  ? BundledWallpaperPoster(
+                                    fit: boxFit,
+                                    alignment: boxAlignment,
+                                  )
+                                  : BackdropTilePreview(
+                                    backdrop: selected,
+                                    blurSigma: previewBlur,
+                                    fit: boxFit,
+                                    alignment: boxAlignment,
+                                    maxDecodeWidth: 720,
+                                  ),
                         ),
-                      if (!settings.enabled)
-                        Center(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
+                        if (settings.enabled && settings.dimAmount > 0.01)
+                          ColoredBox(
+                            color: Colors.black.withValues(
+                              alpha: settings.dimAmount.clamp(0.0, 0.9),
                             ),
-                            decoration: BoxDecoration(
-                              color: env.stageSolid.withValues(alpha: 0.78),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: env.line12),
-                            ),
-                            child: Text(
-                              l10n.desktopBackdropUseOff,
-                              style: TextStyle(
-                                fontSize: AppTypography.labelSmall,
-                                fontWeight: FontWeight.w600,
-                                color: env.ink,
+                          ),
+                        if (!settings.enabled)
+                          Center(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: env.stageSolid.withValues(alpha: 0.78),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: env.line12),
+                              ),
+                              child: Text(
+                                l10n.desktopBackdropUseOff,
+                                style: TextStyle(
+                                  fontSize: AppTypography.labelSmall,
+                                  fontWeight: FontWeight.w600,
+                                  color: env.ink,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -527,7 +538,9 @@ class _PmBackdropLibraryPaneState
                 final tileW =
                     (constraints.maxWidth - spacing * (gridColumns - 1)) /
                     gridColumns;
-                final tileH = tileW * 3 / 4;
+                const footerH = 38.0;
+                final tileH = tileW * 3 / 4 + footerH;
+                final tileAspect = tileW / tileH;
                 final pagerHeight = maxRows * tileH + (maxRows - 1) * spacing;
                 return Column(
                   mainAxisSize: MainAxisSize.min,
@@ -556,7 +569,7 @@ class _PmBackdropLibraryPaneState
                             gridDelegate:
                                 SliverGridDelegateWithFixedCrossAxisCount(
                                   crossAxisCount: gridColumns,
-                                  childAspectRatio: 4 / 3,
+                                  childAspectRatio: tileAspect,
                                   crossAxisSpacing: spacing,
                                   mainAxisSpacing: spacing,
                                 ),
@@ -895,72 +908,75 @@ class _PmBackdropThumbCard extends StatelessWidget {
               width: selected ? 2.5 : 1,
             ),
           ),
+          decoration: BoxDecoration(
+            color:
+                env.brightness == Brightness.light
+                    ? env.surfaceGlass
+                    : env.surfaceTint,
+            borderRadius: BorderRadius.circular(14),
+          ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(14),
-            child: Stack(
-              fit: StackFit.expand,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                BackdropTilePreview(backdrop: asset, maxDecodeWidth: 480),
-                // 原型仅在动图/视频/实况上盖角标，静态图不盖 "IMG"。
-                if (asset.mediaType != AppBackdropMediaType.image)
-                  Positioned(
-                    top: 7,
-                    left: 7,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scrim.withValues(alpha: 0.52),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        kindLabel,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: AppTypography.labelNano,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.5,
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      BackdropTilePreview(backdrop: asset, maxDecodeWidth: 480),
+                      // 原型仅在动图/视频/实况上盖角标，静态图不盖 "IMG"。
+                      if (asset.mediaType != AppBackdropMediaType.image)
+                        Positioned(
+                          top: 7,
+                          left: 7,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scrim.withValues(alpha: 0.56),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              kindLabel,
+                              style: const TextStyle(
+                                color: TabletV2Tokens.photoWindowInk,
+                                fontSize: AppTypography.labelNano,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
+                      if (selected)
+                        Positioned(
+                          top: 6,
+                          right: 6,
+                          child: Container(
+                            width: 22,
+                            height: 22,
+                            decoration: BoxDecoration(
+                              color: env.accent,
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: OmniIcon(
+                              icon: OmniIcons.check,
+                              size: 13,
+                              color: env.onAccent,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                if (selected)
-                  Positioned(
-                    top: 6,
-                    right: 6,
-                    child: Container(
-                      width: 22,
-                      height: 22,
-                      decoration: BoxDecoration(
-                        color: env.accent,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: OmniIcon(
-                        icon: OmniIcons.check,
-                        size: 13,
-                        color: env.onAccent,
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(8, 12, 4, 6),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          scrim.withValues(alpha: 0.72),
-                        ],
-                      ),
-                    ),
+                ),
+                // 标题与预览/删除动作独立排在图片下方，避免遮挡壁纸画面并保证双极性可读性。
+                SizedBox(
+                  height: 38,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 0, 4, 0),
                     child: Row(
                       children: [
                         Expanded(
@@ -968,9 +984,9 @@ class _PmBackdropThumbCard extends StatelessWidget {
                             asset.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: AppTypography.labelNano,
+                            style: TextStyle(
+                              color: env.ink,
+                              fontSize: AppTypography.labelSmall,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -986,14 +1002,14 @@ class _PmBackdropThumbCard extends StatelessWidget {
                                 ),
                               ),
                           borderRadius: BorderRadius.circular(10),
-                          child: const SizedBox(
-                            width: 36,
-                            height: 36,
+                          child: SizedBox(
+                            width: 32,
+                            height: 32,
                             child: Center(
-                              child: Icon(
-                                Icons.visibility_outlined,
-                                size: 16,
-                                color: Colors.white,
+                              child: OmniIcon(
+                                icon: OmniIcons.eye,
+                                size: 15,
+                                color: env.inkMuted,
                               ),
                             ),
                           ),
@@ -1004,14 +1020,14 @@ class _PmBackdropThumbCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(10),
                             child: Tooltip(
                               message: l10n.portalLocalBackdropRemove,
-                              child: const SizedBox(
-                                width: 36,
-                                height: 36,
+                              child: SizedBox(
+                                width: 32,
+                                height: 32,
                                 child: Center(
-                                  child: Icon(
-                                    Icons.delete_outline_rounded,
-                                    size: 16,
-                                    color: Colors.white,
+                                  child: OmniIcon(
+                                    icon: OmniIcons.trash,
+                                    size: 15,
+                                    color: env.inkMuted,
                                   ),
                                 ),
                               ),
@@ -1043,6 +1059,7 @@ Future<void> _showBackdropPreviewSheet(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    sheetSize: MobileSheetSize.wide,
     backgroundColor: Colors.transparent,
     barrierColor: env.modalScrim,
     builder:

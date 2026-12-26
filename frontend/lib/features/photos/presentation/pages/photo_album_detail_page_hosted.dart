@@ -18,6 +18,9 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
       }
     }
 
+    final isTabletViewport = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     return PopScope(
       canPop: !selectionMode,
       onPopInvokedWithResult: (didPop, result) {
@@ -28,7 +31,11 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
       child: MobilePageSurface(
         backdropOpacity: 0.92,
         child: MobileOverlayScaffold(
-          title: album.name,
+          // 平板横幅已以 36px 衬线展示相册名，顶栏改显示「相册」避免零偏移下双标题重复。
+          title:
+              !selectionMode && isTabletViewport
+                  ? l10n.photosAlbums
+                  : album.name,
           subtitle:
               selectionMode
                   ? l10n.photosSelectedCount(_selectedPhotoIds.length)
@@ -74,56 +81,68 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
                         onPressed: () => _startPhotoSelection(photos.first),
                       ),
                   ],
-          bodyBuilder:
-              (context, topInset) => Column(
-                children: [
-                  SizedBox(height: topInset),
-                  if (!selectionMode &&
-                      ResponsiveBreakpoints.isTabletViewport(
-                        MediaQuery.sizeOf(context),
-                      ))
-                    _buildTabletAlbumHero(context, l10n, album, photos)
-                  else if (!selectionMode)
-                    PhotoHostedToolbarRow(
-                      label: _hostedMetaText(context, l10n),
-                      actions: [
+          bodyBuilder: (context, topInset) {
+            final isTablet = ResponsiveBreakpoints.isTabletViewport(
+              MediaQuery.sizeOf(context),
+            );
+            final tabletHero =
+                !selectionMode && isTablet
+                    ? _buildTabletAlbumHero(context, l10n, album, photos)
+                    : null;
+            return Column(
+              children: [
+                SizedBox(height: topInset),
+                if (!selectionMode && !isTablet)
+                  PhotoHostedToolbarRow(
+                    label: _hostedMetaText(context, l10n),
+                    actions: [
+                      PhotoHostedPillButton(
+                        icon:
+                            _compactDensity
+                                ? Icons.grid_view_rounded
+                                : Icons.view_module_rounded,
+                        label: l10n.desktopCompactDensity,
+                        onTap: _toggleDensity,
+                      ),
+                      if (photos.isNotEmpty)
                         PhotoHostedPillButton(
-                          icon:
-                              _compactDensity
-                                  ? Icons.grid_view_rounded
-                                  : Icons.view_module_rounded,
-                          label: l10n.desktopCompactDensity,
-                          onTap: _toggleDensity,
+                          icon: Icons.slideshow_outlined,
+                          label: l10n.photosSlideshow,
+                          onTap: _startSlideshow,
                         ),
-                        if (photos.isNotEmpty)
-                          PhotoHostedPillButton(
-                            icon: Icons.slideshow_outlined,
-                            label: l10n.photosSlideshow,
-                            onTap: _startSlideshow,
-                          ),
-                        PhotoHostedPillButton(
-                          icon: Icons.share_outlined,
-                          label: l10n.photosShareAlbum,
-                          onTap:
-                              () => unawaited(
-                                _showShareDialog(context, ref, album.id),
-                              ),
-                        ),
-                        PhotoHostedPillButton(
-                          icon: Icons.delete_outline_rounded,
-                          label: l10n.photosDelete,
-                          onTap: () => unawaited(_confirmDelete(context, ref)),
-                        ),
-                      ],
-                    ),
-                  Expanded(
-                    child:
-                        photos.isEmpty
-                            ? _hostedEmptyState(context, l10n)
-                            : _hostedPhotoGrid(context, l10n),
+                      PhotoHostedPillButton(
+                        icon: Icons.share_outlined,
+                        label: l10n.photosShareAlbum,
+                        onTap:
+                            () => unawaited(
+                              _showShareDialog(context, ref, album.id),
+                            ),
+                      ),
+                      PhotoHostedPillButton(
+                        icon: Icons.delete_outline_rounded,
+                        label: l10n.photosDelete,
+                        onTap: () => unawaited(_confirmDelete(context, ref)),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                Expanded(
+                  child:
+                      photos.isEmpty
+                          ? Column(
+                            children: [
+                              if (tabletHero != null) tabletHero,
+                              Expanded(child: _hostedEmptyState(context, l10n)),
+                            ],
+                          )
+                          : _hostedPhotoGrid(
+                            context,
+                            l10n,
+                            header: tabletHero,
+                          ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -310,6 +329,57 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
                                 shape: const StadiumBorder(),
                               ),
                             ),
+                            Tooltip(
+                              message: l10n.desktopCompactDensity,
+                              child: OutlinedButton(
+                                onPressed: _toggleDensity,
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor:
+                                      TabletV2Tokens.stageGlassBtnBg,
+                                  foregroundColor:
+                                      TabletV2Tokens.photoWindowInk,
+                                  side: const BorderSide(
+                                    color: TabletV2Tokens.stageChipBorder,
+                                  ),
+                                  minimumSize: const Size(40, 40),
+                                  padding: EdgeInsets.zero,
+                                  shape: const CircleBorder(),
+                                ),
+                                child: Icon(
+                                  _compactDensity
+                                      ? Icons.grid_view_rounded
+                                      : Icons.view_module_rounded,
+                                  size: 17,
+                                  color: TabletV2Tokens.photoWindowInk,
+                                ),
+                              ),
+                            ),
+                            Tooltip(
+                              message: l10n.photosDelete,
+                              child: OutlinedButton(
+                                onPressed:
+                                    () => unawaited(
+                                      _confirmDelete(context, ref),
+                                    ),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor:
+                                      TabletV2Tokens.stageGlassBtnBg,
+                                  foregroundColor:
+                                      TabletV2Tokens.photoWindowInk,
+                                  side: const BorderSide(
+                                    color: TabletV2Tokens.stageChipBorder,
+                                  ),
+                                  minimumSize: const Size(40, 40),
+                                  padding: EdgeInsets.zero,
+                                  shape: const CircleBorder(),
+                                ),
+                                child: const OmniIcon(
+                                  icon: OmniIcons.trash,
+                                  size: 16,
+                                  color: TabletV2Tokens.photoWindowInk,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ],
@@ -357,13 +427,18 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
   }
 
   /// 三列网格：首格加卡，末格按分页状态给加载指示或重试钮。
-  Widget _hostedPhotoGrid(BuildContext context, AppLocalizations l10n) {
+  Widget _hostedPhotoGrid(
+    BuildContext context,
+    AppLocalizations l10n, {
+    Widget? header,
+  }) {
     final photos = _photos;
     final hasFooter = _isLoadingMore || _loadMoreError != null;
     final leadingCount = _selectionMode ? 0 : 1;
     return NotificationListener<ScrollNotification>(
       onNotification: _handleGridScrollNotification,
       child: PhotoHostedPhotoGrid(
+        header: header,
         crossAxisCount: () {
           final w = MediaQuery.sizeOf(context).width;
           if (w >= 1000) return _compactDensity ? 7 : 6;

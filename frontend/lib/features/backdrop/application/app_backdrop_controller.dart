@@ -778,6 +778,17 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
     AppBackdropRepository repository,
   ) async {
     final loaded = await repository.loadState();
+    final target = ref.read(appBackdropSelectionTargetProvider);
+    final selected = loaded.copyWith(selectionTarget: target).selectedBackdrop;
+    if (selected != null &&
+        selected.isVideo &&
+        selected.sourceType == AppBackdropSourceType.server &&
+        !_localVideoPaths.containsKey(selected.id)) {
+      final existing = await ref
+          .read(appBackdropLocalVideoCacheProvider)
+          .resolveExistingCachedPath(selected.id);
+      if (existing != null) _localVideoPaths[selected.id] = existing;
+    }
     final assets = loaded.backdrops
         .map((backdrop) {
           final local = _localVideoPaths[backdrop.id];
@@ -788,7 +799,7 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
         .toList(growable: false);
     final withLocal = loaded.copyWith(
       backdrops: assets,
-      selectionTarget: ref.read(appBackdropSelectionTargetProvider),
+      selectionTarget: target,
     );
     _scheduleLocalVideoCache(withLocal);
     return withLocal;

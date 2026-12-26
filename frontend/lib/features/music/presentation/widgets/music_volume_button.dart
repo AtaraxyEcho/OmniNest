@@ -245,45 +245,47 @@ class _MusicVolumeButtonState extends State<MusicVolumeButton> {
   }
 
   Widget _buildStyledButton(String message, Widget icon) {
+    final showTooltip = !_portal.isShowing;
     switch (widget.style) {
       case MusicVolumeButtonStyle.glass:
-        return Tooltip(
-          message: message,
-          child: MouseRegion(
-            onEnter: (_) => _setButtonHovered(true),
-            onExit: (_) => _setButtonHovered(false),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(999),
-              onTap: _togglePanel,
-              child: SizedBox.square(
-                dimension: widget.buttonSize,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
+        final child = MouseRegion(
+          onEnter: (_) => _setButtonHovered(true),
+          onExit: (_) => _setButtonHovered(false),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: _togglePanel,
+            child: SizedBox.square(
+              dimension: widget.buttonSize,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(
+                    alpha: _portal.isShowing || _hovered ? 0.14 : 0.08,
+                  ),
+                  border: Border.all(
                     color: Colors.white.withValues(
-                      alpha: _portal.isShowing || _hovered ? 0.14 : 0.08,
-                    ),
-                    border: Border.all(
-                      color: Colors.white.withValues(
-                        alpha: _portal.isShowing ? 0.22 : 0.0,
-                      ),
+                      alpha: _portal.isShowing ? 0.22 : 0.0,
                     ),
                   ),
-                  child: Center(child: icon),
                 ),
+                child: Center(child: icon),
               ),
             ),
           ),
         );
+        if (!showTooltip) {
+          return Semantics(label: message, child: child);
+        }
+        return Tooltip(message: message, child: child);
       case MusicVolumeButtonStyle.flat:
-        // tooltip 交给 IconButton 自带语义节点：外层再包 Tooltip 会分裂出
-        // 两个提示层，读屏器在同一按钮上播报两次。
-        return MouseRegion(
+        // tooltip 交给 IconButton 自带语义节点；面板展开时改由 Semantics 保留读屏标签，
+        // 避免 Tooltip 浮层与上方音量柱重叠。
+        final button = MouseRegion(
           onEnter: (_) => _setButtonHovered(true),
           onExit: (_) => _setButtonHovered(false),
           child: IconButton(
             onPressed: _togglePanel,
-            tooltip: message,
+            tooltip: showTooltip ? message : null,
             style:
                 _portal.isShowing
                     ? IconButton.styleFrom(
@@ -293,6 +295,7 @@ class _MusicVolumeButtonState extends State<MusicVolumeButton> {
             icon: icon,
           ),
         );
+        return showTooltip ? button : Semantics(label: message, child: button);
     }
   }
 }
@@ -366,20 +369,25 @@ class _MusicVolumeColumn extends StatelessWidget {
                   button: true,
                   toggled: muted,
                   label: muted ? l10n.musicUnmute : l10n.musicMute,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(999),
-                    onTap: onToggleMute,
-                    child: SizedBox.square(
-                      dimension: 22,
-                      child: Icon(
-                        muted
-                            ? Icons.volume_off_rounded
-                            : Icons.volume_up_rounded,
-                        size: 14,
-                        color:
-                            muted
-                                ? iconColor.withValues(alpha: 0.7)
-                                : iconColor,
+                  child: Tooltip(
+                    message: muted ? l10n.musicUnmute : l10n.musicMute,
+                    preferBelow: true,
+                    verticalOffset: 18,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: onToggleMute,
+                      child: SizedBox.square(
+                        dimension: 22,
+                        child: Icon(
+                          muted
+                              ? Icons.volume_off_rounded
+                              : Icons.volume_up_rounded,
+                          size: 14,
+                          color:
+                              muted
+                                  ? iconColor.withValues(alpha: 0.7)
+                                  : iconColor,
+                        ),
                       ),
                     ),
                   ),

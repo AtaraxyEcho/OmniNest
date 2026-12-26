@@ -665,7 +665,7 @@ public class FilePurgeStateService {
         }
         FileObject object = objects.get(objectId);
         if (object != null) {
-            addEntry(entries, event, version.getFileNodeId(), object, version.getMinioVersionId(), "VERSION");
+            addEntry(entries, event, version.getFileNodeId(), object, version.getObjectVersionId(), "VERSION");
         }
     }
 
@@ -674,10 +674,10 @@ public class FilePurgeStateService {
             FilePurgeRequestedEvent event,
             UUID fileNodeId,
             FileObject object,
-            String minioVersionId,
+            String objectVersionId,
             String entryType
     ) {
-        EntryKey key = new EntryKey(object.getBucketName(), object.getObjectKey(), minioVersionId);
+        EntryKey key = new EntryKey(object.getBucketName(), object.getObjectKey(), objectVersionId);
         entries.computeIfAbsent(key, ignored -> {
             FilePurgeEntry entry = new FilePurgeEntry();
             entry.setTaskId(event.taskId());
@@ -686,7 +686,7 @@ public class FilePurgeStateService {
             entry.setObjectId(object.getId());
             entry.setBucketName(object.getBucketName());
             entry.setObjectKey(object.getObjectKey());
-            entry.setMinioVersionId(minioVersionId);
+            entry.setObjectVersionId(objectVersionId);
             entry.setEntryType(entryType);
             return entry;
         });
@@ -715,7 +715,7 @@ public class FilePurgeStateService {
     }
 
     private EntryKey entryKey(FilePurgeEntry entry) {
-        return new EntryKey(entry.getBucketName(), entry.getObjectKey(), entry.getMinioVersionId());
+        return new EntryKey(entry.getBucketName(), entry.getObjectKey(), entry.getObjectVersionId());
     }
 
     private void invalidateCacheAfterCommit(List<String> cacheKeys) {
@@ -734,7 +734,7 @@ public class FilePurgeStateService {
         cacheKeys.forEach(readThroughCache::invalidate);
     }
 
-    private record EntryKey(String bucketName, String objectKey, String minioVersionId) {
+    private record EntryKey(String bucketName, String objectKey, String objectVersionId) {
     }
 
     private record FinalizationResult(

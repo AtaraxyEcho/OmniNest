@@ -220,14 +220,23 @@ class _StatsOverview extends StatelessWidget {
                 final narrowHighScale =
                     constraints.maxWidth < 400 &&
                     MediaQuery.textScalerOf(context).scale(1) > 1.25;
-                if ((hosted && !narrowHighScale) ||
+                final tabletPortraitFold =
+                    ResponsiveBreakpoints.isTabletViewport(
+                      MediaQuery.sizeOf(context),
+                    ) &&
+                    constraints.maxWidth <= 820;
+                final isTablet = ResponsiveBreakpoints.isTabletViewport(
+                  MediaQuery.sizeOf(context),
+                );
+                if ((hosted && !narrowHighScale && !tabletPortraitFold) ||
                     constraints.maxWidth >= 1024) {
                   return IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         for (var i = 0; i < cards.length; i++) ...[
-                          if (i > 0) SizedBox(width: hosted ? 8 : 16),
+                          if (i > 0)
+                            SizedBox(width: isTablet ? 14 : (hosted ? 8 : 16)),
                           Expanded(child: cards[i]),
                         ],
                       ],

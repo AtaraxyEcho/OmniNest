@@ -1,35 +1,34 @@
 package com.omninest.modules.photos.service;
 
+import com.omninest.common.error.BusinessException;
+import com.omninest.common.processing.TempStagingPort;
+import com.omninest.modules.file.service.DerivedAssetStorageService;
+import com.omninest.modules.file.service.FileLifecycleGuard;
 import com.omninest.modules.media.domain.AssetType;
 import com.omninest.modules.media.domain.ResourceType;
-import com.omninest.common.error.BusinessException;
-import com.omninest.modules.file.service.DerivedAssetStorageService;
-import com.omninest.common.processing.TempStagingPort;
-import com.omninest.modules.file.service.FileLifecycleGuard;
+import com.omninest.modules.video.service.WebpThumbnailEncoder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
-import javax.imageio.ImageIO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.coobird.thumbnailator.Thumbnails;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
  * 图片缩略图生成服务。
  *
- * <p>使用 Thumbnailator 将原始图片压缩为 1024×1024 以内的 WebP 缩略图，
- * 并通过 {@link DerivedAssetStorageService} 持久化到 MinIO。
- * WebP 编码器由 webp-imageio 依赖提供；若 JVM 缺少该编码器则自动回退到 JPEG。</p>
+ * <p>使用 Thumbnailator 将原始图片缩放为 1024×1024 以内，并通过 {@link DerivedAssetStorageService}
+ * 持久化到对象存储。当隔离的 FFmpeg {@code libwebp} 编码器可用时输出 {@code thumb.webp}，
+ * 避免在 JVM 内加载原生 JNI libwebp 库；不可用或编码失败时自动回退到 JPEG。</p>
  *
  * @author OmniNest
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class PhotoThumbnailService {
 
     private final DerivedAssetStorageService derivedAssetStorageService;
@@ -37,26 +36,48 @@ public class PhotoThumbnailService {
     private final PhotoSourceFileService sourceFileService;
     private final PhotoInputGuard inputGuard;
     private final TempStagingPort tempStagingPort;
+    private final WebpThumbnailEncoder webpThumbnailEncoder;
 
     // 1024 长边在高 DPI 屏幕的网格/列表场景达到视网膜级清晰度。
     private static final int MAX_THUMBNAIL_WIDTH = 1024;
     private static final int MAX_THUMBNAIL_HEIGHT = 1024;
-    private static final double QUALITY = 0.82;
+    private static final double JPEG_QUALITY = 0.82;
+    private static final int WEBP_QUALITY = 82;
 
-    private static final boolean WEBP_AVAILABLE;
-    static {
-        boolean available = false;
-        try {
-            available = ImageIO.getImageWritersByFormatName("webp").hasNext();
-        } catch (Exception exception) {
-            log.debug("WebP 编码器探测失败，回退到 JPEG", exception);
-        }
-        WEBP_AVAILABLE = available;
+    private static final String WEBP_MIME_TYPE = "image/webp";
+    private static final String WEBP_FILE_NAME = "thumb.webp";
+    private static final String JPEG_MIME_TYPE = "image/jpeg";
+    private static final String JPEG_FILE_NAME = "thumb.jpg";
+
+    /**
+     * 兼容不启用 FFmpeg WebP 编码器的单元测试构造函数。
+     */
+    PhotoThumbnailService(
+            DerivedAssetStorageService derivedAssetStorageService,
+            FileLifecycleGuard fileLifecycleGuard,
+            PhotoSourceFileService sourceFileService,
+            PhotoInputGuard inputGuard,
+            TempStagingPort tempStagingPort
+    ) {
+        this(derivedAssetStorageService, fileLifecycleGuard, sourceFileService, inputGuard, tempStagingPort, null);
     }
 
-    private static final String OUTPUT_FORMAT = WEBP_AVAILABLE ? "webp" : "jpg";
-    private static final String MIME_TYPE = WEBP_AVAILABLE ? "image/webp" : "image/jpeg";
-    private static final String FILE_NAME = WEBP_AVAILABLE ? "thumb.webp" : "thumb.jpg";
+    @Autowired
+    public PhotoThumbnailService(
+            DerivedAssetStorageService derivedAssetStorageService,
+            FileLifecycleGuard fileLifecycleGuard,
+            PhotoSourceFileService sourceFileService,
+            PhotoInputGuard inputGuard,
+            TempStagingPort tempStagingPort,
+            WebpThumbnailEncoder webpThumbnailEncoder
+    ) {
+        this.derivedAssetStorageService = derivedAssetStorageService;
+        this.fileLifecycleGuard = fileLifecycleGuard;
+        this.sourceFileService = sourceFileService;
+        this.inputGuard = inputGuard;
+        this.tempStagingPort = tempStagingPort;
+        this.webpThumbnailEncoder = webpThumbnailEncoder;
+    }
 
     /**
      * 检查指定源照片的缩略图元数据和物理对象是否可用。
@@ -71,7 +92,7 @@ public class PhotoThumbnailService {
                 ResourceType.PHOTO_ITEM.getValue(),
                 fileNodeId,
                 AssetType.POSTER.getValue(),
-                FILE_NAME
+                preferredFileName()
         );
     }
 
@@ -88,7 +109,7 @@ public class PhotoThumbnailService {
                 ResourceType.PHOTO_ITEM.getValue(),
                 fileNodeId,
                 AssetType.POSTER.getValue(),
-                FILE_NAME
+                preferredFileName()
         );
     }
 
@@ -101,12 +122,12 @@ public class PhotoThumbnailService {
                 ResourceType.PHOTO_ITEM.getValue(),
                 fileNodeId,
                 AssetType.POSTER.getValue(),
-                FILE_NAME
+                preferredFileName()
         );
     }
 
     /**
-     * 从图片输入流生成缩略图并存储到 MinIO。
+     * 从图片输入流生成缩略图并存储到对象存储。
      *
      * @param ownerUserId 所有者用户 ID
      * @param fileNodeId  关联的文件节点 ID
@@ -131,7 +152,7 @@ public class PhotoThumbnailService {
     }
 
     /**
-     * 从本地照片文件生成缩略图并存储到 MinIO。
+     * 从本地照片文件生成缩略图并存储到对象存储。
      *
      * @param ownerUserId 所有者用户 ID
      * @param fileNodeId 关联的文件节点 ID
@@ -140,6 +161,7 @@ public class PhotoThumbnailService {
      * @return 缩略图的 FileNode UUID，失败时返回 null
      */
     public UUID generateAndStoreFile(UUID ownerUserId, UUID fileNodeId, Path sourceFile, String fileName) {
+        Path intermediatePng = null;
         Path outputFile = null;
         try {
             if (!fileLifecycleGuard.isOwnedProcessable(ownerUserId, fileNodeId)) {
@@ -147,13 +169,41 @@ public class PhotoThumbnailService {
                 return null;
             }
             inputGuard.inspectForDecode(sourceFile, fileName);
-            outputFile = createOutputPath();
-            Thumbnails.of(sourceFile.toFile())
-                    .size(MAX_THUMBNAIL_WIDTH, MAX_THUMBNAIL_HEIGHT)
-                    .keepAspectRatio(true)
-                    .outputFormat(OUTPUT_FORMAT)
-                    .outputQuality(QUALITY)
-                    .toFile(outputFile.toFile());
+
+            String targetFileName = JPEG_FILE_NAME;
+            String targetMimeType = JPEG_MIME_TYPE;
+            if (isWebpEnabled()) {
+                intermediatePng = createOutputPath("png");
+                Thumbnails.of(sourceFile.toFile())
+                        .size(MAX_THUMBNAIL_WIDTH, MAX_THUMBNAIL_HEIGHT)
+                        .keepAspectRatio(true)
+                        .outputFormat("png")
+                        .toFile(intermediatePng.toFile());
+                Path webpOutput = createOutputPath("webp");
+                if (webpThumbnailEncoder.encode(intermediatePng, webpOutput, WEBP_QUALITY)) {
+                    outputFile = webpOutput;
+                    targetFileName = WEBP_FILE_NAME;
+                    targetMimeType = WEBP_MIME_TYPE;
+                } else {
+                    deleteQuietly(webpOutput);
+                    log.debug("WebP 子进程编码失败，自动回退 JPEG 缩略图: fileNodeId={}", fileNodeId);
+                    outputFile = createOutputPath("jpg");
+                    Thumbnails.of(intermediatePng.toFile())
+                            .scale(1.0)
+                            .outputFormat("jpg")
+                            .outputQuality(JPEG_QUALITY)
+                            .toFile(outputFile.toFile());
+                }
+            } else {
+                outputFile = createOutputPath("jpg");
+                Thumbnails.of(sourceFile.toFile())
+                        .size(MAX_THUMBNAIL_WIDTH, MAX_THUMBNAIL_HEIGHT)
+                        .keepAspectRatio(true)
+                        .outputFormat("jpg")
+                        .outputQuality(JPEG_QUALITY)
+                        .toFile(outputFile.toFile());
+            }
+
             if (!fileLifecycleGuard.isOwnedProcessable(ownerUserId, fileNodeId)) {
                 log.info("源文件在缩略图生成期间进入永久删除流程，放弃写入: fileNodeId={}", fileNodeId);
                 return null;
@@ -163,8 +213,8 @@ public class PhotoThumbnailService {
                     ResourceType.PHOTO_ITEM.getValue(),
                     fileNodeId,
                     AssetType.POSTER.getValue(),
-                    FILE_NAME,
-                    MIME_TYPE,
+                    targetFileName,
+                    targetMimeType,
                     outputFile
             );
         } catch (BusinessException ex) {
@@ -174,13 +224,22 @@ public class PhotoThumbnailService {
             log.warn("Thumbnailator 处理失败: fileNodeId={}", fileNodeId, ex);
             return null;
         } finally {
+            deleteQuietly(intermediatePng);
             deleteQuietly(outputFile);
         }
     }
 
-    private Path createOutputPath() throws IOException {
+    private boolean isWebpEnabled() {
+        return webpThumbnailEncoder != null && webpThumbnailEncoder.isAvailable();
+    }
+
+    private String preferredFileName() {
+        return isWebpEnabled() ? WEBP_FILE_NAME : JPEG_FILE_NAME;
+    }
+
+    private Path createOutputPath(String format) throws IOException {
         Path outputFile = tempStagingPort.createTempFile(
-                "photo-thumbnail", "omninest-photo-thumbnail-", "." + OUTPUT_FORMAT);
+                "photo-thumbnail", "omninest-photo-thumbnail-", "." + format);
         Files.deleteIfExists(outputFile);
         return outputFile;
     }

@@ -64,14 +64,16 @@ class _MusicDeckAddToPlaylistSheetState
     final playlists =
         ref.watch(musicCenterControllerProvider).asData?.value.playlists ??
         const <MusicPlaylist>[];
-    final sheetRadius =
-        isTablet
-            ? BorderRadius.circular(32)
-            : const BorderRadius.vertical(top: Radius.circular(28));
-    return ClipRRect(
-      borderRadius: sheetRadius,
-      child: Material(
+    final sheetRadius = mobileSheetBorderRadius(context);
+    return Container(
+      decoration: BoxDecoration(
         color: env.sheetSolid,
+        borderRadius: sheetRadius,
+        border: isTablet ? Border.all(color: env.line13) : null,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
         child: SafeArea(
           top: false,
           bottom: !isTablet,
@@ -81,7 +83,8 @@ class _MusicDeckAddToPlaylistSheetState
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const MobileSheetDragHandle(topMargin: 10, bottomMargin: 4),
+                if (!isTablet)
+                  const MobileSheetDragHandle(topMargin: 10, bottomMargin: 4),
                 Padding(
                   padding: EdgeInsets.fromLTRB(20, isTablet ? 20 : 10, 16, 12),
                   child: Row(

@@ -1,5 +1,5 @@
-fastapi==0.115.12
-uvicorn[standard]==0.34.2
+fastapi==0.168.5
+uvicorn[standard]==0.58.0
 numpy==2.4.4
 opencv-python==5.0.0.93
 onnxruntime==1.26.0

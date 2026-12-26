@@ -8,10 +8,10 @@ fi
 public_host="${OMNINEST_PUBLIC_HOST:-localhost}"
 http_port="${OMNINEST_PUBLIC_HTTP_PORT:-80}"
 https_port="${OMNINEST_PUBLIC_HTTPS_PORT:-443}"
-minio_port="${OMNINEST_PUBLIC_MINIO_PORT:-9000}"
+s3_port="${OMNINEST_PUBLIC_S3_PORT:-9000}"
 allowed_origins="${OMNINEST_SECURITY_ALLOWED_ORIGINS:-}"
 setup_web_base_url="${OMNINEST_SETUP_WEB_BASE_URL:-}"
-minio_public_endpoint="${OMNINEST_MINIO_PUBLIC_ENDPOINT:-}"
+s3_public_endpoint="${OMNINEST_S3_PUBLIC_ENDPOINT:-}"
 web_base_href="${OMNINEST_WEB_BASE_HREF:-/}"
 
 # 站点子路径前缀：根部署为空串，子路径部署为去掉尾部斜杠的 "/omninest"。
@@ -48,7 +48,7 @@ if [ "$https_port" = "443" ]; then
 else
     public_origin="https://${public_host}:${https_port}"
 fi
-minio_origin="https://${public_host}:${minio_port}"
+s3_origin="https://${public_host}:${s3_port}"
 
 origin_configured=false
 previous_ifs="$IFS"
@@ -74,7 +74,7 @@ if [ "$actual_setup_base_url" != "$expected_setup_base_url" ]; then
     echo "HTTPS 模式要求 OMNINEST_SETUP_WEB_BASE_URL=${expected_setup_base_url}" >&2
     exit 1
 fi
-if [ "$minio_public_endpoint" != "$minio_origin" ]; then
-    echo "HTTPS 模式要求 OMNINEST_MINIO_PUBLIC_ENDPOINT=${minio_origin}" >&2
+if [ "$s3_public_endpoint" != "$s3_origin" ]; then
+    echo "HTTPS 模式要求 OMNINEST_S3_PUBLIC_ENDPOINT=${s3_origin}" >&2
     exit 1
 fi

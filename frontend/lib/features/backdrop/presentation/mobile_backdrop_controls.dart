@@ -257,8 +257,8 @@ class _MobileBackdropLabel extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     label,
     style: TextStyle(
-      color: context.env.inkMuted,
-      fontSize: AppTypography.bodySmall,
+      color: context.env.ink,
+      fontSize: AppTypography.titleSmall,
       fontWeight: FontWeight.w600,
     ),
   );
@@ -284,7 +284,16 @@ class _MobileBackdropToggle extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     child: Row(
       children: [
-        Icon(icon, size: 20, color: context.env.accentInk),
+        Container(
+          width: 34,
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: context.env.ink.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Icon(icon, size: 18, color: context.env.ink),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -347,6 +356,7 @@ class _MobileBackdropSlider extends StatelessWidget {
               style: TextStyle(
                 color: context.env.inkMuted,
                 fontSize: AppTypography.bodySmall,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],

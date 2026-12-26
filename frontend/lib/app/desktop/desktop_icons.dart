@@ -60,6 +60,8 @@ abstract final class DesktopIcons {
   static const IconData forward = Icons.fast_forward_rounded;
   static const IconData quote = Icons.format_quote_rounded;
   static const IconData expand = Icons.open_in_full_rounded;
+  static const IconData fullscreen = Icons.fullscreen_rounded;
+  static const IconData fullscreenExit = Icons.fullscreen_exit_rounded;
   static const IconData pin = Icons.place_outlined;
   static const IconData edit = Icons.edit_outlined;
   static const IconData sparkle = Icons.auto_awesome_outlined;

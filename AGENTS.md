@@ -4,7 +4,7 @@
 
 ## 1. 项目定位与事实优先级
 
-OmniNest 是自托管的个人与家庭数字媒体中心（文件、影视、音乐、相册、阅读、同步、离线与系统管理）。后端采用 Spring Boot 4.1.1 + Java 25 模块化单体架构（单镜像通过 `OMNINEST_ROLE=api|worker|scheduler` 区分运行角色），前端使用 Flutter 统一构建 Web、Android 与 Desktop 客户端，图像分析由独立 Python Sidecar（RapidOCR + MobileCLIP2 / 可选 RAM++）提供。
+OmniNest 是自托管的个人与家庭数字媒体中心（文件、影视、音乐、相册、阅读、同步、离线与系统管理）。后端采用 Spring Boot 4.1.4 + Java 25 模块化单体架构（单镜像通过 `OMNINEST_ROLE=api|worker|scheduler` 区分运行角色），前端使用 Flutter 统一构建 Web、Android 与 Desktop 客户端，图像分析由独立 Python Sidecar（RapidOCR + MobileCLIP2 / 可选 RAM++）提供。
 
 设计与实现冲突时，按以下优先级裁决（发现真实冲突须先向用户说明取舍与影响，严禁静默改向）：
 

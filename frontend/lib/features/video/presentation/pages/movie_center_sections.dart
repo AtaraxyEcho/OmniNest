@@ -282,7 +282,7 @@ class _ContinueSection extends ConsumerWidget {
       final sideContinueItems =
           state.continueWatching.where((e) => e.id != heroId).take(4).toList();
       final portraitContinueItems =
-          state.continueWatching.where((e) => e.id != heroId).take(6).toList();
+          state.continueWatching.where((e) => e.id != heroId).take(4).toList();
       final showTabletSplitStage =
           isTabletLandscapeStage &&
           heroId != null &&
@@ -463,7 +463,10 @@ class _ContinueSection extends ConsumerWidget {
                       desktopAppearanceProvider.select((value) => value.accent),
                     );
                     final tb = TabletV2Tokens.of(context, accent: accent);
-                    final isLightGlass = tb.isLight && !tb.isSolid;
+                    final isLightGlass =
+                        tb.isLight &&
+                        (!tb.isSolid ||
+                            BackdropVisualScope.of(context).isCustomBackdrop);
                     final noBlur =
                         tb.isSolid || LowPerfScope.disablesBlur(context);
                     final sideList = Column(
@@ -596,54 +599,98 @@ class _ContinueSection extends ConsumerWidget {
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(horizPad, 0, horizPad, 26),
                 sliver: SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.videoSectionContinueWatching.toUpperCase(),
-                        style: TextStyle(
-                          color: context.env.eyebrowInk,
-                          fontSize: AppTypography.labelFloor,
-                          letterSpacing: 1.4,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      LayoutBuilder(
-                        builder: (context, gridConstraints) {
-                          final textScale = MediaQuery.textScalerOf(
-                            context,
-                          ).scale(1.0).clamp(1.0, 1.6);
-                          const cols = 4;
-                          final tileW =
-                              (gridConstraints.maxWidth - 14.0 * (cols - 1)) /
-                              cols;
-                          final tileH =
-                              tileW * 0.62 + (28.0 * textScale).ceilToDouble();
-                          return GridView.builder(
-                            padding: EdgeInsets.zero,
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            itemCount: portraitContinueItems.length,
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: cols,
-                                  mainAxisSpacing: 14,
-                                  crossAxisSpacing: 14,
-                                  mainAxisExtent: tileH,
+                  child: Builder(
+                    builder: (context) {
+                      final tb = TabletV2Tokens.of(context);
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                l10n.videoSectionContinueWatching.toUpperCase(),
+                                style: TextStyle(
+                                  color: tb.canvasMuted,
+                                  fontSize: AppTypography.labelMicro,
+                                  letterSpacing: 1.3,
+                                  fontWeight: FontWeight.w600,
+                                  shadows: tb.canvasShadows,
                                 ),
-                            itemBuilder: (context, index) {
-                              final item = portraitContinueItems[index];
-                              final progress = (item.progressPercent / 100.0)
-                                  .clamp(0.0, 1.0);
-                              return MobilePressable(
-                                semanticLabel: item.title,
-                                pressedScale: 0.98,
+                              ),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(8),
                                 onTap:
-                                    () => context.push(moviePlayRoute(item.id)),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
+                                    () => ref
+                                        .read(
+                                          movieCenterControllerProvider
+                                              .notifier,
+                                        )
+                                        .selectSection(MovieSection.history),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 2,
+                                  ),
+                                  child: Text(
+                                    l10n.portalMobileViewAll,
+                                    style: TextStyle(
+                                      color: tb.canvasInk2,
+                                      fontSize: AppTypography.bodySmall,
+                                      shadows: tb.canvasShadows,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          LayoutBuilder(
+                            builder: (context, gridConstraints) {
+                              final textScale = MediaQuery.textScalerOf(
+                                context,
+                              ).scale(1.0).clamp(1.0, 1.6);
+                              const cols = 4;
+                              final tileW =
+                                  (gridConstraints.maxWidth -
+                                      14.0 * (cols - 1)) /
+                                  cols;
+                              final tileH =
+                                  tileW * (9 / 16) +
+                                  (32.0 * textScale).ceilToDouble();
+                              return GridView.builder(
+                                padding: EdgeInsets.zero,
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: portraitContinueItems.length,
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: cols,
+                                      mainAxisSpacing: 14,
+                                      crossAxisSpacing: 14,
+                                      mainAxisExtent: tileH,
+                                    ),
+                                itemBuilder: (context, index) {
+                                  final item = portraitContinueItems[index];
+                                  final progress = (item.progressPercent /
+                                          100.0)
+                                      .clamp(0.0, 1.0);
+                                  return MobilePressable(
+                                    semanticLabel: item.title,
+                                    pressedScale: 0.98,
+                                    onTap:
+                                        () => context.push(
+                                          movieDetailRouteFromIds(
+                                            videoItemId: item.id,
+                                            seriesId: item.seriesId,
+                                          ),
+                                        ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
                                     Expanded(
                                       child: ClipRRect(
                                         borderRadius: BorderRadius.circular(14),
@@ -673,8 +720,7 @@ class _ContinueSection extends ConsumerWidget {
                                                     child: FractionallySizedBox(
                                                       widthFactor: progress,
                                                       child: ColoredBox(
-                                                        color:
-                                                            context.env.accent,
+                                                        color: tb.progAccent,
                                                         child:
                                                             const SizedBox.expand(),
                                                       ),
@@ -692,9 +738,10 @@ class _ContinueSection extends ConsumerWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: context.env.ink,
+                                        color: tb.canvasInk,
                                         fontSize: AppTypography.bodySmall,
                                         fontWeight: FontWeight.w600,
+                                        shadows: tb.canvasShadows,
                                       ),
                                     ),
                                   ],
@@ -705,6 +752,8 @@ class _ContinueSection extends ConsumerWidget {
                         },
                       ),
                     ],
+                  );
+                    },
                   ),
                 ),
               )

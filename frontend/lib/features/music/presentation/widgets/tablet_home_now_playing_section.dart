@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
 import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
@@ -340,7 +341,10 @@ class _TabletHomeNowPlayingSectionState
                         icon: OmniIcons.heart,
                         size: 18,
                         filled: liked,
-                        color: liked ? tb.panelInk : tb.panelMuted,
+                        color:
+                            liked
+                                ? MusicChromeColors.favoriteHeart
+                                : tb.panelMuted,
                       ),
                     ),
                   ),

@@ -13,11 +13,12 @@ import org.springframework.boot.health.contributor.Status;
  *
  * @author OmniNest
  */
-class MinioHealthIndicatorTest {
+class ObjectStorageHealthIndicatorTest {
 
     private final ObjectStorageClient objectStorageClient = mock(ObjectStorageClient.class);
     private final ObjectStorageBuckets buckets = mock(ObjectStorageBuckets.class);
-    private final MinioHealthIndicator indicator = new MinioHealthIndicator(objectStorageClient, buckets);
+    private final ObjectStorageHealthIndicator indicator =
+            new ObjectStorageHealthIndicator(objectStorageClient, buckets);
 
     @Test
     void reportsUpWhenStorageAnswersProbe() {
@@ -31,7 +32,7 @@ class MinioHealthIndicatorTest {
     void reportsDownWhenStorageThrows() {
         when(buckets.userFiles()).thenReturn("user-files");
         when(objectStorageClient.objectExists(any(ObjectStorageKey.class)))
-                .thenThrow(new IllegalStateException("minio unreachable"));
+                .thenThrow(new IllegalStateException("object storage unreachable"));
 
         assertThat(indicator.health().getStatus()).isEqualTo(Status.DOWN);
     }

@@ -86,6 +86,7 @@ class MusicLyricSpec {
     this.activeLineGlowColor,
     this.inactiveOpacityScale = 1,
     this.depthBlurPerStep = kMusicLyricDepthBlurPerStep,
+    this.mobilePrototypeStyle = false,
   });
 
   final double fontSize;
@@ -133,6 +134,9 @@ class MusicLyricSpec {
   /// 景深模糊：每远离在读行一行增加的模糊半径（原型
   /// `nowplaying.css:228` 的 `filter: blur(calc(var(--d) * .6px))`）。
   final double depthBlurPerStep;
+
+  /// 是否为移动端/平板全屏歌词形态（启用逐行自适应自然行高与居中准星浏览）。
+  final bool mobilePrototypeStyle;
 
   /// 非在读译文的额外压暗系数（近端/远端），见 [translationAlpha]。
   final double translationBaseAlpha;
@@ -379,5 +383,6 @@ MusicLyricSpec resolveMusicLyricSpec(
     // 否则短句的时间标签会溢出行块。
     activeAuxMinBlockWidth: showTimeTag ? px(124) : 0,
     inactiveOpacityScale: opacityScale,
+    mobilePrototypeStyle: mobilePrototypeStyle,
   );
 }

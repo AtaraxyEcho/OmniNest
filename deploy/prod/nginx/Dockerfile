@@ -39,7 +39,7 @@ RUN flutter config --no-analytics --enable-web \
     && mkdir -p "/staged${WEB_BASE_HREF}" \
     && cp -a /workspace/frontend/build/web/. "/staged${WEB_BASE_HREF}"
 
-FROM nginx:1.28-alpine
+FROM nginx:1.30-alpine
 
 RUN apk add --no-cache gettext
 

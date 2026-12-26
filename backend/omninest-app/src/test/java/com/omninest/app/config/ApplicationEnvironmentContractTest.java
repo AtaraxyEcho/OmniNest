@@ -125,7 +125,7 @@ class ApplicationEnvironmentContractTest {
         assertThat(common.getProperty("spring.datasource.url")).isNull();
         assertThat(common.getProperty("spring.rabbitmq.host")).isNull();
         assertThat(common.getProperty("music.providers.netease-base-url")).isNull();
-        assertThat(common.getProperty("omninest.minio.endpoint")).isNull();
+        assertThat(common.getProperty("omninest.object-storage.endpoint")).isNull();
         assertThat(common.getProperty("omninest.setup.enabled")).isNull();
         // 日志路径只由公共配置决定，dev/prod 都不覆盖它；放进下面的 dev/prod 同步清单
         // 只会得到“两边都是 null”的恒真断言，因此在这里单独钉住。
@@ -195,9 +195,9 @@ class ApplicationEnvironmentContractTest {
                 "omninest.rclone.local-host-path",
                 "omninest.rclone.import-host-path",
                 "omninest.rclone.import-container-path",
-                "omninest.minio.endpoint",
-                "omninest.minio.public-endpoint",
-                "omninest.minio.docker-endpoint"
+                "omninest.object-storage.endpoint",
+                "omninest.object-storage.public-endpoint",
+                "omninest.object-storage.docker-endpoint"
         );
         // 口令/密钥项允许 dev 与 prod 默认值不同：prod 禁止弱默认，运行时由
         // ProductionSecretsValidator / JwtSecretValidator 拒绝空白或示例值。
@@ -220,10 +220,10 @@ class ApplicationEnvironmentContractTest {
                 .isEqualTo("${OMNINEST_DB_PASSWORD:}");
         assertThat(prod.getProperty("spring.rabbitmq.password"))
                 .isEqualTo("${OMNINEST_RABBITMQ_PASSWORD:}");
-        assertThat(prod.getProperty("omninest.minio.access-key"))
-                .isEqualTo("${OMNINEST_MINIO_ACCESS_KEY:}");
-        assertThat(prod.getProperty("omninest.minio.secret-key"))
-                .isEqualTo("${OMNINEST_MINIO_SECRET_KEY:}");
+        assertThat(prod.getProperty("omninest.object-storage.access-key"))
+                .isEqualTo("${OMNINEST_S3_ACCESS_KEY:}");
+        assertThat(prod.getProperty("omninest.object-storage.secret-key"))
+                .isEqualTo("${OMNINEST_S3_SECRET_KEY:}");
         assertThat(prod.getProperty("omninest.rclone.password"))
                 .isEqualTo("${OMNINEST_RCLONE_RC_PASS:}");
         // 凭据加密密钥：dev 提供固定的公开测试密钥，保证分享/2FA 开箱可用；

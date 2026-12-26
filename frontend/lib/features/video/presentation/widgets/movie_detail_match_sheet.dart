@@ -55,35 +55,40 @@ Future<void> showMovieDetailActionsSheet(
     builder: (sheetContext) {
       final l10n = AppLocalizations.of(context);
       final env = context.env;
+      final isTablet = isMobileTabletModal(sheetContext);
       return ambience.wrap(
         MobileSheetSemantics(
           child: Container(
             decoration: BoxDecoration(
               color: env.sheetSolid,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(28),
-              ),
-              border: Border(top: BorderSide(color: env.line13)),
+              borderRadius: mobileSheetBorderRadius(sheetContext),
+              border:
+                  isTablet
+                      ? Border.all(color: env.line13)
+                      : Border(top: BorderSide(color: env.line13)),
             ),
+            clipBehavior: Clip.antiAlias,
             child: SafeArea(
               top: false,
+              bottom: !isTablet,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
+                padding: EdgeInsets.fromLTRB(16, isTablet ? 14 : 10, 16, 18),
                 // 面板条目增多后必须可滚：原型 `.m-sheet` 限高 `92dvh`、
                 // `.m-sheet-body` 可滚，否则矮屏上靠后的条目点不到。
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        width: 38,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 12),
-                        decoration: BoxDecoration(
-                          color: env.line25,
-                          borderRadius: BorderRadius.circular(99),
+                      if (!isTablet)
+                        Container(
+                          width: 38,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: env.line25,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
                         ),
-                      ),
                       // 原型详情页是单列滚动，没有「文件 / 字幕」这一行 chip；
                       // 这两个管理入口按「以原型为准」收进本面板，功能不删只改入口。
                       MobileSettingsTile(

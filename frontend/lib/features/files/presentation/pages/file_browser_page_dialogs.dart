@@ -268,30 +268,35 @@ Future<void> _showVersionsDialog({
       isScrollControlled: true,
       builder: (sheetContext) {
         final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.72;
+        final isTablet = isMobileTabletModal(sheetContext);
         return MobileSheetSemantics(
           child: ambience.wrap(
             StatefulBuilder(
               builder:
-                  (stateContext, setSheetState) => ClipRRect(
-                    borderRadius: mobileSheetBorderRadius(sheetContext),
-                    child: ColoredBox(
+                  (stateContext, setSheetState) => Container(
+                    decoration: BoxDecoration(
                       color: env.sheetSolid,
-                      child: SafeArea(
-                        top: false,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(maxHeight: maxHeight),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const MobileSheetDragHandle(),
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  20,
-                                  4,
-                                  12,
-                                  12,
-                                ),
+                      borderRadius: mobileSheetBorderRadius(sheetContext),
+                      border: isTablet ? Border.all(color: env.line13) : null,
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: SafeArea(
+                      top: false,
+                      bottom: !isTablet,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: maxHeight),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (!isTablet) const MobileSheetDragHandle(),
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                20,
+                                isTablet ? 16 : 4,
+                                12,
+                                12,
+                              ),
                                 child: Row(
                                   children: [
                                     Expanded(
@@ -566,10 +571,9 @@ Future<void> _showVersionsDialog({
                         ),
                       ),
                     ),
-                  ),
+              ),
             ),
-          ),
-        );
+          );
       },
     );
     return;

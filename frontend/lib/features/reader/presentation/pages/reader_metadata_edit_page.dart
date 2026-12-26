@@ -349,178 +349,47 @@ class _ReaderMetadataEditPageState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final detailAsync = ref.watch(readerItemDetailProvider(widget.itemId));
     final original = detailAsync.asData?.value.item;
     final body = detailAsync.when(
       data: _buildForm,
       error:
           (e, _) => AppErrorView(
-            message:
-                describeUserFacingError(
-                  e,
-                  l10n: AppLocalizations.of(context),
-                ).displayMessage,
+            message: describeUserFacingError(e, l10n: l10n).displayMessage,
           ),
-      loading: () => const AppLoading(),
+      loading: () => const Center(child: AppLoading()),
     );
     return PopScope(
       canPop: _allowPop || !_hasUnsavedChanges(original),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_handleCloseRequest());
       },
-      child: ClipRRect(
-        borderRadius: mobileSheetBorderRadius(context),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: context.env.sheetSolid,
-            borderRadius: mobileSheetBorderRadius(context),
-            border: Border(top: BorderSide(color: context.env.line13)),
-          ),
-          child: SafeArea(
-            top: false,
-            bottom: !isMobileTabletModal(context),
-            child: SizedBox(
-              height: MediaQuery.sizeOf(context).height * 0.90,
-              child: Column(
-                children: [
-                  const MobileSheetDragHandle(topMargin: 10, bottomMargin: 8),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 16, 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                AppLocalizations.of(
-                                  context,
-                                ).videoMetaEyebrow.toUpperCase(),
-                                style: TextStyle(
-                                  fontFamily: AppTypography.monoFamily,
-                                  fontFamilyFallback:
-                                      AppTypography.monoFamilyFallback,
-                                  fontSize: AppTypography.labelNano,
-                                  letterSpacing: 1.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: context.env.groupLabelInk,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                AppLocalizations.of(
-                                  context,
-                                ).videoMetaEditDetails,
-                                style: TextStyle(
-                                  fontFamily: AppTypography.serifFamily,
-                                  fontFamilyFallback:
-                                      AppTypography.serifFamilyFallback,
-                                  color: context.env.ink,
-                                  fontSize: AppTypography.titleLarge,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        IconButton(
-                          tooltip: AppLocalizations.of(context).coreClose,
-                          onPressed: () => unawaited(_handleCloseRequest()),
-                          style: IconButton.styleFrom(
-                            backgroundColor: context.env.surfaceTint,
-                            foregroundColor: context.env.ink,
-                            minimumSize: const Size.square(36),
-                            shape: const CircleBorder(),
-                          ),
-                          icon: const Icon(Icons.close_rounded, size: 18),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Divider(height: 1, color: context.env.line09),
-                  Expanded(child: body),
-                  Divider(height: 1, color: context.env.line09),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
-                    child: Row(
-                      children: [
-                        if (original?.hasManualMetadataOverride == true) ...[
-                          TextButton.icon(
-                            onPressed: _saving ? null : _restoreOriginal,
-                            style: TextButton.styleFrom(
-                              foregroundColor: context.env.accentInk,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 10,
-                              ),
-                            ),
-                            icon: const Icon(Icons.restore_rounded, size: 16),
-                            label: Text(
-                              AppLocalizations.of(
-                                context,
-                              ).readerRestoreOriginalMetadata,
-                              style: const TextStyle(
-                                fontSize: AppTypography.labelSmall,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed:
-                                _saving
-                                    ? null
-                                    : () => unawaited(_handleCloseRequest()),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: context.env.ink,
-                              side: BorderSide(color: context.env.line15),
-                              minimumSize: const Size.fromHeight(46),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            child: Text(
-                              AppLocalizations.of(context).coreCancel,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          flex: 2,
-                          child: ValueListenableBuilder<TextEditingValue>(
-                            valueListenable: _titleCtrl,
-                            builder: (context, titleValue, _) {
-                              final canSave =
-                                  !_saving && titleValue.text.trim().isNotEmpty;
-                              return FilledButton(
-                                onPressed: canSave ? _save : null,
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: context.env.actionFill,
-                                  foregroundColor: context.env.actionFillInk,
-                                  minimumSize: const Size.fromHeight(46),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                ),
-                                child: Text(
-                                  _saving
-                                      ? '…'
-                                      : AppLocalizations.of(context).readerSave,
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _titleCtrl,
+        builder: (context, titleValue, _) {
+          final canSave = !_saving && titleValue.text.trim().isNotEmpty;
+          return MobileMetaModalShell(
+            eyebrow: l10n.videoMetaEyebrow,
+            title: l10n.videoMetaEditDetails,
+            closeTooltip: l10n.coreClose,
+            onClose: () => unawaited(_handleCloseRequest()),
+            restoreOriginalLabel:
+                original?.hasManualMetadataOverride == true
+                    ? l10n.readerRestoreOriginalMetadata
+                    : null,
+            onRestoreOriginal:
+                original?.hasManualMetadataOverride == true
+                    ? _restoreOriginal
+                    : null,
+            cancelLabel: l10n.coreCancel,
+            saveLabel: l10n.readerSave,
+            saving: _saving,
+            onCancel: _saving ? null : () => unawaited(_handleCloseRequest()),
+            onSave: canSave ? _save : null,
+            body: body,
+          );
+        },
       ),
     );
   }
@@ -528,14 +397,16 @@ class _ReaderMetadataEditPageState
   Widget _buildForm(ReaderItemDetail detail) {
     final l10n = AppLocalizations.of(context);
     final item = detail.item;
+    final isTablet = isMobileTabletModal(context);
     return Form(
       key: _formKey,
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
-          24,
-          20,
-          24,
-          40 + MediaQuery.viewInsetsOf(context).bottom,
+          isTablet ? 28 : 20,
+          isTablet ? 22 : 16,
+          isTablet ? 28 : 20,
+          (isTablet ? 22 : 24) +
+              (isTablet ? 0.0 : MediaQuery.viewInsetsOf(context).bottom),
         ),
         child: Center(
           child: ConstrainedBox(

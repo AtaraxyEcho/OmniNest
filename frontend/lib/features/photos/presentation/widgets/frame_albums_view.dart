@@ -8,12 +8,15 @@ import 'package:intl/intl.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
 import 'package:omninest/core/widgets/mobile_action_sheet.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/photos/domain/photo_album.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_thumb_image.dart';
@@ -153,7 +156,7 @@ class FrameAlbumsView extends StatelessWidget {
           final width =
               constraints.maxWidth.isFinite ? constraints.maxWidth : 390.0;
           final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
-          final hPad = isTablet ? (width * 0.036).clamp(24.0, 56.0) : 20.0;
+          final hPad = isTablet ? TabletV2Tokens.gutterFor(width) : 20.0;
           final crossSpacing = isTablet ? 20.0 : 14.0;
           final mainSpacing = isTablet ? 26.0 : 18.0;
           final columns =
@@ -335,25 +338,40 @@ class _HostedStackedAlbumCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          Text(
-            album.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: env.ink,
-              fontSize: AppTypography.bodyMedium,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            l10n.photosAlbumPhotoCountLabel(album.photoCount),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: env.inkMuted,
-              fontSize: AppTypography.labelMicro,
-            ),
+          Builder(
+            builder: (context) {
+              final isTablet = ResponsiveBreakpoints.isTabletViewport(
+                MediaQuery.sizeOf(context),
+              );
+              final tb = isTablet ? TabletV2Tokens.of(context) : null;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    album.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tb?.canvasInk ?? env.ink,
+                      fontSize: AppTypography.bodyMedium,
+                      fontWeight: FontWeight.w600,
+                      shadows: tb?.canvasShadows,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    l10n.photosAlbumPhotoCountLabel(album.photoCount),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tb?.canvasMuted ?? env.inkMuted,
+                      fontSize: AppTypography.labelMicro,
+                      shadows: tb?.canvasShadows,
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -371,6 +389,32 @@ class _HostedNewAlbumTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    final tb = isTablet ? TabletV2Tokens.of(context) : null;
+    final noBlur =
+        tb == null || tb.isSolid || LowPerfScope.disablesBlur(context);
+    final tileBox = CustomPaint(
+      painter: _AlbumDashedBorderPainter(
+        color: tb?.line2 ?? env.line25,
+        radius: 18,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: tb?.panelColor,
+          gradient: tb?.panelGradient,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Center(
+          child: OmniIcon(
+            icon: OmniIcons.plus,
+            size: 24,
+            color: tb?.panelInk2 ?? env.inkMuted,
+          ),
+        ),
+      ),
+    );
     return MobilePressable(
       semanticLabel: label,
       onTap: onTap,
@@ -379,15 +423,16 @@ class _HostedNewAlbumTile extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 1,
-            child: CustomPaint(
-              painter: _AlbumDashedBorderPainter(color: env.line25, radius: 18),
-              child: Center(
-                child: OmniIcon(
-                  icon: OmniIcons.plus,
-                  size: 24,
-                  color: env.inkMuted,
-                ),
-              ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child:
+                  noBlur
+                      ? tileBox
+                      : MobileEnvBlur(
+                        sigma: tb.blurSigma,
+                        saturation: tb.blurSaturation,
+                        child: tileBox,
+                      ),
             ),
           ),
           const SizedBox(height: 8),
@@ -396,9 +441,10 @@ class _HostedNewAlbumTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: env.ink,
+              color: tb?.canvasInk ?? env.ink,
               fontSize: AppTypography.bodyMedium,
               fontWeight: FontWeight.w600,
+              shadows: tb?.canvasShadows,
             ),
           ),
         ],

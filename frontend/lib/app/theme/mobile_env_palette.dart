@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/appearance/domain/appearance_accent.dart';
+import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_accent.dart';
 
 part 'mobile_env_palette_ops.dart';
@@ -561,10 +562,43 @@ extension MobileEnvPaletteContext on BuildContext {
 /// 且丢掉墨绿色相。桌面端不注册极性表，保持 Flutter 默认。
 extension MobileEnvPaletteTheme on ThemeData {
   ThemeData withEnvPalette(MobileEnvPalette palette) {
+    final isDark = palette.brightness == Brightness.dark;
+    final isSolid = palette.surfaceGlass.a >= 0.99;
+    final tooltipBg =
+        isSolid
+            ? palette.sheetSolid
+            : palette.sheetSolid.withValues(alpha: isDark ? 0.88 : 0.92);
     return copyWith(
       extensions: [...extensions.values, palette],
       bottomSheetTheme: bottomSheetTheme.copyWith(
         modalBarrierColor: palette.modalScrim,
+      ),
+      tooltipTheme: TooltipThemeData(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        margin: const EdgeInsets.symmetric(horizontal: 12),
+        verticalOffset: 12,
+        waitDuration: const Duration(milliseconds: 450),
+        decoration: BoxDecoration(
+          color: tooltipBg,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: palette.line10),
+          boxShadow: [
+            BoxShadow(
+              color: palette.elevShadow.withValues(
+                alpha:
+                    isSolid ? (isDark ? 0.24 : 0.08) : (isDark ? 0.42 : 0.14),
+              ),
+              blurRadius: isSolid ? 10 : 18,
+              spreadRadius: isSolid ? 0 : -4,
+              offset: Offset(0, isSolid ? 4 : 6),
+            ),
+          ],
+        ),
+        textStyle: TextStyle(
+          color: palette.ink,
+          fontSize: AppTypography.labelSmall,
+          height: 1.2,
+        ),
       ),
     );
   }

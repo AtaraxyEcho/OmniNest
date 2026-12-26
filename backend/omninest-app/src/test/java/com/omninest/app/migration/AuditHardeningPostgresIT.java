@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 import com.omninest.OmniNestApplication;
 import com.omninest.modules.sync.repository.SyncEventRepository;
 import com.omninest.modules.user.repository.AuthTotpCredentialRepository;
-import io.minio.MinioClient;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -257,12 +256,6 @@ class AuditHardeningPostgresIT {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class ExternalDependencyOverrides {
-
-        @Bean
-        @Primary
-        MinioClient itMinioClient() {
-            return mock(MinioClient.class);
-        }
 
         @Bean
         @Primary

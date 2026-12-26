@@ -457,16 +457,21 @@ class _BookAbout extends StatelessWidget {
                   tabletEditorial || expanded
                       ? TextOverflow.visible
                       : TextOverflow.ellipsis,
-              style: TextStyle(
-                color: tabletEditorial ? env.ink : env.inkMuted,
-                fontFamily: AppTypography.serifFamily,
-                fontFamilyFallback: AppTypography.serifFamilyFallback,
-                fontSize:
-                    tabletEditorial
-                        ? AppTypography.titleLarge
-                        : AppTypography.titleMedium,
-                height: tabletEditorial ? 1.68 : 1.5,
-              ),
+              style:
+                  tabletEditorial
+                      ? TextStyle(
+                        color: env.ink.withValues(alpha: 0.90),
+                        fontSize: AppTypography.bodyLarge,
+                        height: 1.72,
+                        letterSpacing: 0.1,
+                      )
+                      : TextStyle(
+                        color: env.inkMuted,
+                        fontFamily: AppTypography.serifFamily,
+                        fontFamilyFallback: AppTypography.serifFamilyFallback,
+                        fontSize: AppTypography.titleMedium,
+                        height: 1.5,
+                      ),
             ),
           ),
           if (!tabletEditorial) ...[

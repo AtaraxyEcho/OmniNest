@@ -207,16 +207,18 @@ class _PmSecuritySectionState extends ConsumerState<_PmSecuritySection> {
         strength >= 2 &&
         !sameAsCurrent &&
         next == confirm;
+    final hPad = _pmSectionHPad(context);
     return ListView(
       padding: EdgeInsets.fromLTRB(
-        20,
+        hPad,
         8,
-        20,
+        hPad,
         24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         MobileSettingsGroupCard(
           title: l10n.profileRowChangePassword,
+          showDividers: false,
           children: [
             _buildPasswordField(
               context,
@@ -333,9 +335,11 @@ class _PmSecuritySectionState extends ConsumerState<_PmSecuritySection> {
         ),
         const SizedBox(height: 22),
         if (sessions.isLoading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 14),
-            child: MobileSkeletonBlock(height: 56),
+          MobileSettingsGroupCard(
+            title: l10n.profileRowSessions,
+            padding: const EdgeInsets.all(16),
+            showDividers: false,
+            children: const [MobileSkeletonBlock(height: 56)],
           )
         else if (sessions.hasError)
           MobileSettingsGroupCard(
@@ -475,6 +479,7 @@ class _PmTwoFactorRowState extends ConsumerState<_PmTwoFactorRow> {
               icon: Icons.verified_user_outlined,
               label: l10n.profileTwoFactorTitle,
               subtitle: subtitle,
+              showDivider: value.enabled,
               showChevron: value.required && !value.enabled,
               onTap:
                   (value.required && !value.enabled)
@@ -539,6 +544,7 @@ class _PmBackupCodesEntryRow extends ConsumerWidget {
       icon: Icons.key_outlined,
       label: l10n.twoFactorEnrollBackupTitle,
       subtitle: subtitle,
+      showDivider: false,
       onTap: onTap,
     );
   }
@@ -684,10 +690,11 @@ class _PmNotificationsSectionState
     final l10n = AppLocalizations.of(context);
     final preferences = ref.watch(notificationPreferencesProvider);
     final types = ref.watch(notificationTypesProvider);
+    final hPad = _pmSectionHPad(context);
     return preferences.when(
       loading:
           () => ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 24),
             children: const [
               MobileSkeletonBlock(height: 52),
               SizedBox(height: 12),
@@ -697,18 +704,37 @@ class _PmNotificationsSectionState
             ],
           ),
       error:
-          (_, _) => Center(
-            child: TextButton(
-              onPressed: () => ref.invalidate(notificationPreferencesProvider),
-              child: Text(l10n.coreRetry),
-            ),
+          (error, _) => ListView(
+            padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 24),
+            children: [
+              MobileSettingsGroupCard(
+                title: l10n.profileNotificationSettings,
+                padding: const EdgeInsets.all(18),
+                showDividers: false,
+                children: [
+                  Text(
+                    describeUserFacingError(error, l10n: l10n).displayMessage,
+                    style: TextStyle(
+                      fontSize: AppTypography.labelSmall,
+                      color: context.env.statusDanger,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _PmSecondaryButton(
+                    label: l10n.coreRetry,
+                    onPressed:
+                        () => ref.invalidate(notificationPreferencesProvider),
+                  ),
+                ],
+              ),
+            ],
           ),
       data: (prefs) {
         return ListView(
           padding: EdgeInsets.fromLTRB(
-            20,
+            hPad,
             8,
-            20,
+            hPad,
             24 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [

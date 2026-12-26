@@ -374,7 +374,7 @@ public class AdminOperationsService {
         List<AdminConsoleSummaryDto.HealthItem> healthItems = List.of(
                 healthItem("数据库", health.get("db").status(), health.get("db").detail()),
                 healthItem("任务队列", queueStatus, queueDetail(runningTasks, failedTasks, dlqTasks)),
-                healthItem("对象存储", health.get("minio").status(), health.get("minio").detail()),
+                healthItem("对象存储", health.get("objectStorage").status(), health.get("objectStorage").detail()),
                 healthItem("病毒防护", health.get("clamAv").status(), health.get("clamAv").detail())
         );
         List<AdminOperationsDto.MonitoringMetric> metrics = List.of(
@@ -410,7 +410,7 @@ public class AdminOperationsService {
                         "failed", failedTasks,
                         "dlq", dlqTasks
                 )),
-                component("MinIO", health.get("minio").status(), Map.of(
+                component("对象存储", health.get("objectStorage").status(), Map.of(
                         "userFilesBucket", objectStorageBuckets.userFiles()
                 )),
                 component("ClamAV", health.get("clamAv").status(), Map.of(
@@ -648,12 +648,12 @@ public class AdminOperationsService {
     /**
      * 真正执行一轮探测。
      *
-     * <p>MinIO 与 ClamAV 是网络往返，单次超时以秒计；监控页每次刷新都串行跑一遍，
+     * <p>对象存储与 ClamAV 是网络往返，单次超时以秒计；监控页每次刷新都串行跑一遍，
      * 多人同时打开时会把被探测组件打穿，因此结果交给短时缓存复用。</p>
      */
     private Map<String, HealthSnapshot> probeAllHealth() {
         Map<String, HealthSnapshot> results = new LinkedHashMap<>();
-        for (String componentName : List.of("db", "redis", "minio", "clamAv")) {
+        for (String componentName : List.of("db", "redis", "objectStorage", "clamAv")) {
             results.put(componentName, probeHealth(componentName));
         }
         return results;

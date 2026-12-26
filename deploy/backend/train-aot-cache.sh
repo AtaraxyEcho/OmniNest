@@ -3,7 +3,7 @@
 #
 #   ./deploy/backend/train-aot-cache.sh [prod|single]
 #
-# 需 PostgreSQL/Redis/RabbitMQ/MinIO 在线。缓存按 classpath 指纹命名，镜像变化后
+# 需 PostgreSQL/Redis/RabbitMQ/SeaweedFS 在线。缓存按 classpath 指纹命名，镜像变化后
 # 自动不匹配并回退普通启动，重跑本脚本即可恢复。
 # 必须复用运行时 JAVA_OPTS：缓存与 UseCompactObjectHeaders、GC 等 flag 绑定。
 set -eu
@@ -37,7 +37,7 @@ case "$MODE" in
 esac
 
 echo "==> 启动依赖服务并等待健康"
-run_compose up -d --wait postgres redis rabbitmq minio
+run_compose up -d --wait postgres redis rabbitmq seaweedfs
 
 echo "==> 读取镜像 classpath 指纹"
 FP=$(run_compose run --rm --no-deps --entrypoint cat \

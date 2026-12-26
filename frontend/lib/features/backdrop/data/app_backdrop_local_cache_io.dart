@@ -37,6 +37,31 @@ class AppBackdropLocalVideoCache {
   /// 已缓存的本地路径；未就绪或非 IO 时返回 null。
   String? cachedPathFor(String assetId) => _readyById[assetId];
 
+  /// 仅检查磁盘上是否已有完整缓存文件（不触发网络下载）。
+  ///
+  /// 用于冷启动首帧提前命中本机缓存，避免先用远端 URL 开一次原生播放器、
+  /// 几毫秒后发现本地缓存再销毁重建第二次 `VideoOutput`。
+  Future<String?> resolveExistingCachedPath(String assetId) async {
+    final ready = _readyById[assetId];
+    if (ready != null && await File(ready).exists()) {
+      return ready;
+    }
+    final epoch = _cacheEpoch;
+    try {
+      final root = await _ensureRoot();
+      final target = File('${root.path}${Platform.pathSeparator}$assetId.mp4');
+      if (await target.exists() && await target.length() > 0) {
+        if (epoch == _cacheEpoch) {
+          _readyById[assetId] = target.path;
+        }
+        return target.path;
+      }
+    } on Object {
+      return null;
+    }
+    return null;
+  }
+
   /// 确保 [assetId] 的视频落在本机；成功返回本地路径，失败返回 null。
   ///
   /// 同一 asset 并发调用会复用同一下载任务。

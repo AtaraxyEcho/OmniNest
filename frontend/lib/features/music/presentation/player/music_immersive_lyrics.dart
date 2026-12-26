@@ -7,11 +7,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/features/music/application/music_audio_playback.dart';
 import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/domain/music_visualizer_preset.dart';
 import 'package:omninest/features/music/presentation/player/music_immersive_layout_spec.dart';
 import 'package:omninest/features/music/presentation/player/music_immersive_style.dart';
+import 'package:omninest/features/music/presentation/player/music_lyric_scroll_controller.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 
@@ -140,30 +142,37 @@ class _MusicImmersiveLyricsState extends State<MusicImmersiveLyrics>
   int _activeIndex = 0;
   int? _hoveredIndex;
 
-  /// 滚动模式资源：连续列表控制器与「手动滚动暂停跟随」状态。
-  final ScrollController _scrollController = ScrollController();
+  /// 滚动模式资源：物理弹簧列表控制器与「手动滚动暂停跟随」状态。
+  late final LyricScrollController _scrollController = LyricScrollController(
+    onUserScrollInterrupt: _pauseFollow,
+  );
   bool _userScrolling = false;
   Timer? _followResumeTimer;
   static const Duration _followResumeDelay = Duration(seconds: 3);
 
-  /// 拖动预览：手指/指针拖动列表时高亮并准备跳转到的行。
-  int? _previewIndex;
+  /// 自由滚动浏览期间准星命中的歌词行下标：以 ValueNotifier 驱动准星层局部重绘，
+  /// 避免手指滑动与惯性滑行期间每帧 setState 重建整列歌词。
+  final ValueNotifier<int?> _guideLineIndex = ValueNotifier<int?>(null);
 
-  /// 跟随动画合并：动画进行中只保留最后一个目标，避免快速 seek 时排队。
-  bool _followAnimating = false;
-  double? _pendingFollowTarget;
+  /// 上一次触发自动跟随的定位指纹，避免 build() 期间无条件重复调度跟随滚动。
+  int _lastFollowedIndex = -1;
+  Object? _lastFollowGeometryKey;
+  bool _hasCompletedInitialFollow = false;
 
   Duration _lastKnownPosition = Duration.zero;
 
   /// 词表是否含翻译行：行高预留据此决定（避免每帧扫描词表）。
   bool _hasTranslation = false;
 
-  /// 逐字填充动画：0..1 的填充比例。位置事件逐帧重锚，事件之间按剩余
+  /// 逐字填充动画：0..1 的填充比例。由 vsync 控制器连续推进，仅在漂移超阈值或
+  /// 切行/词段切换时重锚，消除 60Hz 定时器的反复 stop/restart 抖动。
   late final AnimationController _fillController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1),
   );
   bool _fillActive = false;
+  int _fillLineIndex = -1;
+  double _fillTarget = 0.0;
 
   /// 排版度量器：实测整块宽度与最大折行数（含缓存），见 layout part。
   final _MusicLyricsLayout _layout = _MusicLyricsLayout();
@@ -172,6 +181,7 @@ class _MusicImmersiveLyricsState extends State<MusicImmersiveLyrics>
   double _slotHeight = 0;
   double _leadPadding = 0;
   double _focusAnchor = 0.5;
+  bool _useVariableHeights = false;
 
   @override
   void initState() {
@@ -179,6 +189,7 @@ class _MusicImmersiveLyricsState extends State<MusicImmersiveLyrics>
     _lastKnownPosition = widget.player.state.position;
     _activeIndex = _activeLyricIndex(_lastKnownPosition);
     _syncExtraLyrics();
+    _syncFill(_lastKnownPosition, forceReanchor: true, allowSetState: false);
     _bindPositionStream();
   }
 
@@ -195,13 +206,18 @@ class _MusicImmersiveLyricsState extends State<MusicImmersiveLyrics>
         _lyricsChanged(oldWidget.lyrics, widget.lyrics)) {
       _activeIndex = _activeLyricIndex(widget.player.state.position);
       _hoveredIndex = null;
-      _previewIndex = null;
+      _userScrolling = false;
+      _followResumeTimer?.cancel();
+      _guideLineIndex.value = null;
+      _lastFollowedIndex = -1;
+      _hasCompletedInitialFollow = false;
+      _fillLineIndex = -1;
       _syncExtraLyrics();
       // 曲目或词表变化后旧填充数据全部失效，等待下一次位置事件重锚。
       if (_fillController.isAnimating) {
         _fillController.stop();
       }
-      _syncFill(widget.player.state.position);
+      _syncFill(widget.player.state.position, forceReanchor: true);
       return;
     }
     // 生效延迟变化（曲目级覆盖或全局校准）后当前行可能落到别的行上，
@@ -211,6 +227,8 @@ class _MusicImmersiveLyricsState extends State<MusicImmersiveLyrics>
         ) !=
         _effectiveOffsetMs(settings, trackOffsetMs: widget.trackOffsetMs)) {
       _activeIndex = _activeLyricIndex(widget.player.state.position);
+      _syncFill(widget.player.state.position, forceReanchor: true);
+      return;
     }
     _syncFill(widget.player.state.position);
   }
@@ -237,6 +255,7 @@ class _MusicImmersiveLyricsState extends State<MusicImmersiveLyrics>
   void dispose() {
     _positionSubscription?.cancel();
     _followResumeTimer?.cancel();
+    _guideLineIndex.dispose();
     _scrollController.dispose();
     _fillController.dispose();
     super.dispose();
@@ -301,7 +320,7 @@ class _MusicImmersiveLyricsState extends State<MusicImmersiveLyrics>
         child: LayoutBuilder(
           builder: (context, constraints) {
             final availableHeight = math.max(1.0, constraints.maxHeight);
-            // 排版度量必须先于行槽高度：行槽要按最长一行的折行数预留。
+            // 排版度量必须先于行槽高度：行槽要按折行数预留。
             _layout.syncMetrics(
               lyrics: widget.lyrics,
               availableWidth:
@@ -316,6 +335,7 @@ class _MusicImmersiveLyricsState extends State<MusicImmersiveLyrics>
               fontFamily: widget.fontFamily,
               fontFamilyFallback: widget.fontFamilyFallback,
               spec: spec,
+              extraLineCount: _extraLineCount(settings),
             );
             // 行高由内容决定（基准文字行高 + 行距间隙），"行数"只属于
             final slotHeight = _layout.contentSlotHeight(
@@ -378,19 +398,48 @@ class _MusicImmersiveLyricsState extends State<MusicImmersiveLyrics>
     required double slotHeight,
     required PortalLyricVisualSettings settings,
   }) {
+    final variableHeights =
+        (widget.lyricSpec?.mobilePrototypeStyle ?? false) &&
+        _layout.hasVariableHeights(widget.lyrics.length);
     // 首尾留白等于"焦点位到边缘的距离"：首行与末行同样能滚到焦点位。
     final anchor = settings.focusAnchor.clamp(0.35, 0.65).toDouble();
-    final listPadding = math.max(
+    final firstHeight =
+        variableHeights ? _layout.slotHeightAt(0, slotHeight) : slotHeight;
+    final lastHeight =
+        variableHeights
+            ? _layout.slotHeightAt(widget.lyrics.length - 1, slotHeight)
+            : slotHeight;
+    final leadPadding = math.max(
       8.0,
-      availableHeight * anchor - slotHeight / 2,
+      availableHeight * anchor - firstHeight / 2,
+    );
+    final tailPadding = math.max(
+      8.0,
+      availableHeight * (1.0 - anchor) - lastHeight / 2,
     );
     _slotHeight = slotHeight;
-    _leadPadding = listPadding;
+    _leadPadding = leadPadding;
     _focusAnchor = anchor;
-    _scheduleFollowActive();
+    _useVariableHeights = variableHeights;
+
+    final geometryKey = (
+      availableHeight.round(),
+      slotHeight.round(),
+      (anchor * 100).round(),
+      variableHeights,
+      widget.lyrics.length,
+    );
+    if (!_userScrolling &&
+        (_lastFollowedIndex != _activeIndex ||
+            _lastFollowGeometryKey != geometryKey)) {
+      final isInitial = !_hasCompletedInitialFollow;
+      _lastFollowedIndex = _activeIndex;
+      _lastFollowGeometryKey = geometryKey;
+      _scheduleFollowActive(animate: !isInitial);
+    }
     return Stack(
       children: [
-        // 渐隐遮罩只作用于歌词列表：回到当前按钮放在遮罩之外，不被压淡。
+        // 渐隐遮罩只作用于歌词列表：准星与回到当前按钮放在遮罩之外，不被压淡。
         _LyricEdgeFade(
           mask: widget.lyricSpec?.mask,
           child: ExcludeSemantics(
@@ -400,7 +449,7 @@ class _MusicImmersiveLyricsState extends State<MusicImmersiveLyrics>
                   (notification) => _handleScrollNotification(
                     notification,
                     slotHeight: slotHeight,
-                    leadPadding: listPadding,
+                    leadPadding: leadPadding,
                     anchor: anchor,
                   ),
               child: ScrollConfiguration(
@@ -411,15 +460,62 @@ class _MusicImmersiveLyricsState extends State<MusicImmersiveLyrics>
                 ).copyWith(scrollbars: false),
                 child: ListView.builder(
                   controller: _scrollController,
-                  physics: const ClampingScrollPhysics(),
-                  padding: EdgeInsets.symmetric(vertical: listPadding),
+                  physics: const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
+                  padding: EdgeInsets.only(
+                    top: leadPadding,
+                    bottom: tailPadding,
+                  ),
                   itemCount: widget.lyrics.length,
-                  // 行槽等高：给出固定 extent 让列表跳过逐项布局测量。
-                  itemExtent: slotHeight,
-                  itemBuilder:
-                      (context, index) =>
-                          _buildSlot(index, slotHeight, settings),
+                  // 移动端/平板端按行自然高度排版，其余形态保持等高 extent。
+                  itemExtent: variableHeights ? null : slotHeight,
+                  itemBuilder: (context, index) {
+                    final height =
+                        variableHeights
+                            ? _layout.slotHeightAt(index, slotHeight)
+                            : slotHeight;
+                    return _buildSlot(index, height, settings);
+                  },
                 ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: (availableHeight * anchor - 20).clamp(
+            8.0,
+            math.max(8.0, availableHeight - 48),
+          ),
+          child: IgnorePointer(
+            ignoring: !_userScrolling,
+            child: AnimatedOpacity(
+              opacity: _userScrolling ? 1.0 : 0.0,
+              duration: MotionToken.reduced(
+                context,
+                MotionToken.lyricScrollGuide,
+              ),
+              curve: MotionToken.curve,
+              alwaysIncludeSemantics: true,
+              child: ValueListenableBuilder<int?>(
+                valueListenable: _guideLineIndex,
+                builder: (context, guideIndex, _) {
+                  if (!_userScrolling ||
+                      guideIndex == null ||
+                      guideIndex < 0 ||
+                      guideIndex >= widget.lyrics.length) {
+                    return const SizedBox.shrink();
+                  }
+                  return _LyricScrollGuide(
+                    palette: widget.palette,
+                    timestamp: _formatGuideClock(
+                      widget.lyrics[guideIndex].position,
+                    ),
+                    onSeek: () => _seekFromGuide(guideIndex),
+                  );
+                },
               ),
             ),
           ),
@@ -478,8 +574,10 @@ class _MusicImmersiveLyricsState extends State<MusicImmersiveLyrics>
       settings: settings,
       textAlign: widget.scrollMode ? _effectiveTextAlign : TextAlign.center,
       scrollMode: widget.scrollMode,
-      // 拖动预览命中行轻放大；焦点带只挂在滚动形态的在读行上。
-      preview: index == _previewIndex,
+      // 自由滚动浏览态暂停景深模糊，保证滑屏查阅远行歌词清晰可读。
+      browsing: _userScrolling,
+      // 自由滚动期不再通过全列表 setState 改写预览行，由居中准星层局部展示。
+      preview: false,
       // 复刻形态的在读行自带样例底衬，不再叠加焦点带。
       focusBand:
           spec == null &&
@@ -506,15 +604,12 @@ class _MusicImmersiveLyricsState extends State<MusicImmersiveLyrics>
       onTap: () => _seekTo(index),
       onMenu: (position) => _showLineMenu(index, position),
     );
-    // 行状态切换（在读 ⇆ 非当前句）必须原地更新：逐字填充让两份文本
-    // 视觉可区分（在读色 + 填充边界 vs 非当前句色），若走 AnimatedSwitcher
-    // 交叉淡化，新旧两份同文异色副本会在淡化期间错位堆叠（"叠字"）。
-    // 换行的滚动动效由跟随滚动动画承担，行内不再叠加二次动画。
+    // 行状态切换（在读 ⇆ 非当前句）必须原地更新：Key 严禁包含 `$active`，
+    // 否则每次换句都会销毁并重建 `_MusicLyricLineState`、清空排版缓存并造成
+    // 换句瞬间掉帧与硬切闪烁。滚动模式下每行用 RepaintBoundary 隔离重绘。
     final lineContent = KeyedSubtree(
-      key: ValueKey<String>(
-        'music-lyric-slot-${widget.track?.id}-$index-$active',
-      ),
-      child: lyricLine,
+      key: ValueKey<String>('music-lyric-slot-${widget.track?.id}-$index'),
+      child: widget.scrollMode ? RepaintBoundary(child: lyricLine) : lyricLine,
     );
     // 行槽高度已包含内容裕量与行距；极矮窗口下由 multiline 分支把行槽
     // 钳制到可用高度以内，保证不产生 RenderFlex 溢出。

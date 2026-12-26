@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 
 /// living-glass 空态族：描边图标 + 衬线标题 + 引导句 + 可选行动。
 ///
@@ -35,6 +37,16 @@ class EnvEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    final tb = TabletV2Tokens.of(context);
+    final titleColor = isTablet ? tb.canvasInk : context.env.ink;
+    final bodyColor = isTablet ? tb.canvasMuted : context.env.inkMuted;
+    final iconColor = isTablet ? tb.canvasAccent : context.env.accentInk;
+    final shadows = isTablet ? tb.canvasShadows : null;
+    final btnFill = isTablet ? tb.btnAccent : context.env.actionFill;
+    final btnInk = isTablet ? tb.btnAccentInk : context.env.actionFillInk;
     return Padding(
       padding: EdgeInsets.fromLTRB(20, compact ? 18 : 38, 20, 10),
       // 宽度取满宿主可用宽：Column 默认收缩到最宽子项，放任其 shrink-wrap
@@ -50,14 +62,14 @@ class EnvEmptyState extends StatelessWidget {
               width: compact ? 40 : 54,
               height: compact ? 40 : 54,
               decoration: BoxDecoration(
-                color: context.env.accentInk.withValues(alpha: 0.08),
+                color: iconColor.withValues(alpha: isTablet ? 0.14 : 0.08),
                 borderRadius: BorderRadius.circular(compact ? 14 : 18),
               ),
               alignment: Alignment.center,
               child: OmniIcon(
                 icon: icon,
                 size: compact ? 18 : 24,
-                color: context.env.accentInk,
+                color: iconColor,
               ),
             ),
             SizedBox(height: compact ? 10 : 12),
@@ -65,7 +77,7 @@ class EnvEmptyState extends StatelessWidget {
               title,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: context.env.ink,
+                color: titleColor,
                 fontFamily: AppTypography.serifFamily,
                 fontFamilyFallback: AppTypography.serifFamilyFallback,
                 // 原型 .empty-action strong 为衬线 400 字重 20 号；紧凑档
@@ -73,6 +85,7 @@ class EnvEmptyState extends StatelessWidget {
                 fontSize: compact ? AppTypography.titleLarge : 20,
                 fontWeight: FontWeight.w400,
                 height: 1.1,
+                shadows: shadows,
               ),
             ),
             if (message != null) ...[
@@ -81,10 +94,11 @@ class EnvEmptyState extends StatelessWidget {
                 message!,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: context.env.inkMuted,
+                  color: bodyColor,
                   // 空态引导句是整句中文，取句子档；样例的 9px 只服务拉丁短标签。
                   fontSize: AppTypography.labelSmall,
                   height: 1.55,
+                  shadows: shadows,
                 ),
               ),
             ],
@@ -99,7 +113,7 @@ class EnvEmptyState extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: context.env.actionFill,
+                    color: btnFill,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
@@ -107,7 +121,7 @@ class EnvEmptyState extends StatelessWidget {
                     style: TextStyle(
                       fontSize: AppTypography.labelMicro,
                       fontWeight: FontWeight.w700,
-                      color: context.env.actionFillInk,
+                      color: btnInk,
                     ),
                   ),
                 ),

@@ -35,10 +35,11 @@ Future<bool?> showMusicMetadataEditMobileSheet({
     backgroundColor: Colors.transparent,
     barrierColor: env.modalScrim,
     builder: (sheetContext) {
+      final isTablet = isMobileTabletModal(sheetContext);
       return MobileSheetSemantics(
         child: Padding(
           padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+            bottom: isTablet ? 0 : MediaQuery.viewInsetsOf(sheetContext).bottom,
           ),
           child: MusicMetadataEditMobileSheet(
             trackId: trackId,
@@ -127,12 +128,13 @@ class _MusicMetadataEditMobileSheetState
   Widget build(BuildContext context) {
     final state = ref.watch(musicCenterControllerProvider);
     final track = _resolveTrack(state);
+    if (track != null) {
+      return _MobileMetadataEditForm(track: track);
+    }
     final env = context.env;
     final l10n = AppLocalizations.of(context);
     final Widget body;
-    if (track != null) {
-      body = _MobileMetadataEditForm(track: track);
-    } else if (_loading) {
+    if (_loading) {
       body = const SizedBox(height: 220, child: Center(child: AppLoading()));
     } else {
       body = Padding(
@@ -167,27 +169,19 @@ class _MusicMetadataEditMobileSheetState
       );
     }
     final tabletModal = isMobileTabletModal(context);
-    if (tabletModal) {
-      return ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.86,
-        ),
-        child: Material(color: env.sheetSolid, child: body),
-      );
-    }
     return Align(
-      alignment: Alignment.bottomCenter,
+      alignment: tabletModal ? Alignment.center : Alignment.bottomCenter,
       heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: 560,
-          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+          maxWidth: tabletModal ? 560 : 520,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.86,
         ),
         child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: mobileSheetBorderRadius(context),
           child: Material(
             color: env.sheetSolid,
-            child: SafeArea(top: false, child: body),
+            child: SafeArea(top: false, bottom: !tabletModal, child: body),
           ),
         ),
       ),
@@ -443,243 +437,179 @@ class _MobileMetadataEditFormState
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const MobileSheetDragHandle(topMargin: 10, bottomMargin: 0),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 16, 12),
-          child: Row(
-            children: [
-              SizedBox.square(
-                dimension: 40,
-                child: MusicDeckArtwork(
-                  title: widget.track.title,
-                  imageUrl: widget.track.listCoverUrl,
-                  borderRadius: 10,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.videoMetaEyebrow.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AppTypography.monoFamily,
-                        fontFamilyFallback: AppTypography.monoFamilyFallback,
-                        fontSize: AppTypography.labelNano,
-                        letterSpacing: 1.5,
-                        fontWeight: FontWeight.w700,
-                        color: env.groupLabelInk,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      l10n.musicEditMetadata,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AppTypography.serifFamily,
-                        fontFamilyFallback: AppTypography.serifFamilyFallback,
-                        color: env.ink,
-                        fontSize: AppTypography.titleLarge,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (widget.track.hasManualOverride)
-                TextButton(
-                  onPressed: _saving ? null : _restoreOriginal,
-                  style: TextButton.styleFrom(foregroundColor: env.accentInk),
-                  child: Text(l10n.musicRestoreOriginal),
-                ),
-              const SizedBox(width: 4),
-              IconButton(
-                tooltip: l10n.musicClose,
-                onPressed: _saving ? null : () => unawaited(_confirmClose()),
-                style: IconButton.styleFrom(
-                  backgroundColor: env.surfaceTint,
-                  foregroundColor: env.ink,
-                  minimumSize: const Size.square(36),
-                  shape: const CircleBorder(),
-                ),
-                icon: const Icon(Icons.close_rounded, size: 18),
-              ),
-            ],
-          ),
-        ),
-        Divider(height: 1, color: env.line10),
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-            child: MobileMetaForm(
-              coverAside: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: SizedBox.square(
-                      dimension: 156,
-                      child: MusicDeckArtwork(
-                        title: widget.track.title,
-                        imageUrl:
-                            _coverUrlController.text.trim().isNotEmpty
-                                ? _coverUrlController.text.trim()
-                                : (widget.track.coverUrl ??
-                                    widget.track.listCoverUrl),
-                        borderRadius: 16,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _EnvTextField(
-                    controller: _coverUrlController,
-                    label: l10n.musicCoverImageUrl,
-                    enabled: !_saving,
-                    keyboardType: TextInputType.url,
-                  ),
-                ],
-              ),
-              fields: [
-                _EnvTextField(
-                  controller: _titleController,
-                  label: l10n.musicFieldTitle,
-                  enabled: !_saving,
-                ),
-                const SizedBox(height: 12),
-                _EnvTextField(
-                  controller: _artistController,
-                  label: l10n.musicFieldArtist,
-                  enabled: !_saving,
-                ),
-                const SizedBox(height: 12),
-                _EnvTextField(
-                  controller: _albumController,
-                  label: l10n.musicFieldAlbum,
-                  enabled: !_saving,
-                ),
-                const SizedBox(height: 12),
-                _EnvTextField(
-                  controller: _genreController,
-                  label: l10n.musicFieldGenre,
-                  enabled: !_saving,
-                ),
-                const SizedBox(height: 12),
-                _EnvTextField(
-                  controller: _lyricsController,
-                  label: l10n.musicLyricsFile,
-                  hintText: l10n.musicLyricsEditHint,
-                  enabled: !_saving && !_lyricsLoading,
-                  maxLines: 5,
-                  minLines: 3,
-                  onChanged: (_) {
-                    if (!_lyricsEdited) {
-                      setState(() => _lyricsEdited = true);
-                    }
-                  },
-                ),
-                const SizedBox(height: 12),
-                // 对齐原型 MetaSheets.tsx:160-169：展示只读音频文件规格信息。
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: env.surfaceTint,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: env.line07),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        Localizations.localeOf(context).languageCode == 'zh'
-                            ? '文件信息'
-                            : 'FILE DETAILS',
-                        style: TextStyle(
-                          color: env.eyebrowInk,
-                          fontSize: AppTypography.labelNano,
-                          letterSpacing: 1.4,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        [
-                          widget.track.durationText,
-                          if (widget.track.format.isNotEmpty)
-                            widget.track.format.toUpperCase(),
-                          if ((widget.track.bitrate ?? 0) > 0)
-                            '${widget.track.bitrate} kbps',
-                          if ((widget.track.fileSize ?? 0) > 0)
-                            '${(widget.track.fileSize! / (1024 * 1024)).toStringAsFixed(1)} MB',
-                        ].join(' · '),
-                        style: TextStyle(
-                          color: env.inkMuted,
-                          fontSize: AppTypography.labelSmall,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  l10n.musicMetadataScopeNote,
-                  style: TextStyle(
-                    color: env.inkFaint,
-                    fontSize: AppTypography.labelSmall,
-                  ),
-                ),
-              ],
+    final isTablet = isMobileTabletModal(context);
+    final fileDetailsCard = Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: env.surfaceTint,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: env.line07),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            Localizations.localeOf(context).languageCode == 'zh'
+                ? '文件信息'
+                : 'FILE DETAILS',
+            style: TextStyle(
+              color: env.eyebrowInk,
+              fontSize: AppTypography.labelNano,
+              letterSpacing: 1.4,
+              fontWeight: FontWeight.w700,
             ),
           ),
+          const SizedBox(height: 8),
+          Text(
+            [
+              widget.track.durationText,
+              if (widget.track.format.isNotEmpty)
+                widget.track.format.toUpperCase(),
+              if ((widget.track.bitrate ?? 0) > 0)
+                '${widget.track.bitrate} kbps',
+              if ((widget.track.fileSize ?? 0) > 0)
+                '${(widget.track.fileSize! / (1024 * 1024)).toStringAsFixed(1)} MB',
+            ].join(' · '),
+            style: TextStyle(
+              color: env.inkMuted,
+              fontSize: AppTypography.labelSmall,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return MobileMetaModalShell(
+      eyebrow: l10n.videoMetaEyebrow,
+      title: l10n.musicEditMetadata,
+      closeTooltip: l10n.musicClose,
+      leadingHeaderWidget: SizedBox.square(
+        dimension: 40,
+        child: MusicDeckArtwork(
+          title: widget.track.title,
+          imageUrl: widget.track.listCoverUrl,
+          borderRadius: 10,
         ),
-        Divider(height: 1, color: env.line10),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-          child: Row(
+      ),
+      onClose: _saving ? null : () => unawaited(_confirmClose()),
+      restoreOriginalLabel:
+          widget.track.hasManualOverride ? l10n.musicRestoreOriginal : null,
+      onRestoreOriginal:
+          widget.track.hasManualOverride ? _restoreOriginal : null,
+      cancelLabel: l10n.musicCancel,
+      saveLabel: l10n.musicSave,
+      saving: _saving,
+      onCancel: _saving ? null : () => unawaited(_confirmClose()),
+      onSave:
+          _saving || !_isDirty || _titleController.text.trim().isEmpty
+              ? null
+              : _save,
+      body: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          isTablet ? 28 : 20,
+          isTablet ? 22 : 16,
+          isTablet ? 28 : 20,
+          isTablet ? 22 : 16,
+        ),
+        child: MobileMetaForm(
+          coverAside: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _saving ? null : _confirmClose,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: env.ink,
-                    side: BorderSide(color: env.line15),
-                  ),
-                  child: Text(l10n.musicCancel),
+              AspectRatio(
+                aspectRatio: 1,
+                child: MusicDeckArtwork(
+                  title: widget.track.title,
+                  imageUrl:
+                      _coverUrlController.text.trim().isNotEmpty
+                          ? _coverUrlController.text.trim()
+                          : (widget.track.coverUrl ??
+                              widget.track.listCoverUrl),
+                  borderRadius: 14,
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  onPressed:
-                      _saving ||
-                              !_isDirty ||
-                              _titleController.text.trim().isEmpty
-                          ? null
-                          : _save,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: env.accent,
-                    foregroundColor: env.onAccent,
-                  ),
-                  child:
-                      _saving
-                          ? SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: env.onAccent,
-                            ),
-                          )
-                          : Text(l10n.musicSave),
-                ),
+              const SizedBox(height: 12),
+              _EnvTextField(
+                controller: _coverUrlController,
+                label: l10n.musicCoverImageUrl,
+                enabled: !_saving,
+                keyboardType: TextInputType.url,
               ),
+              if (isTablet) ...[
+                const SizedBox(height: 14),
+                fileDetailsCard,
+              ],
             ],
           ),
+          fields: [
+            _EnvTextField(
+              controller: _titleController,
+              label: l10n.musicFieldTitle,
+              enabled: !_saving,
+            ),
+            const SizedBox(height: 12),
+            if (isTablet)
+              MobileMetaRow(
+                children: [
+                  _EnvTextField(
+                    controller: _artistController,
+                    label: l10n.musicFieldArtist,
+                    enabled: !_saving,
+                  ),
+                  _EnvTextField(
+                    controller: _albumController,
+                    label: l10n.musicFieldAlbum,
+                    enabled: !_saving,
+                  ),
+                ],
+              )
+            else ...[
+              _EnvTextField(
+                controller: _artistController,
+                label: l10n.musicFieldArtist,
+                enabled: !_saving,
+              ),
+              const SizedBox(height: 12),
+              _EnvTextField(
+                controller: _albumController,
+                label: l10n.musicFieldAlbum,
+                enabled: !_saving,
+              ),
+            ],
+            const SizedBox(height: 12),
+            _EnvTextField(
+              controller: _genreController,
+              label: l10n.musicFieldGenre,
+              enabled: !_saving,
+            ),
+            const SizedBox(height: 12),
+            _EnvTextField(
+              controller: _lyricsController,
+              label: l10n.musicLyricsFile,
+              hintText: l10n.musicLyricsEditHint,
+              enabled: !_saving && !_lyricsLoading,
+              maxLines: 5,
+              minLines: 3,
+              onChanged: (_) {
+                if (!_lyricsEdited) {
+                  setState(() => _lyricsEdited = true);
+                }
+              },
+            ),
+            if (!isTablet) ...[
+              const SizedBox(height: 12),
+              fileDetailsCard,
+            ],
+            const SizedBox(height: 10),
+            Text(
+              l10n.musicMetadataScopeNote,
+              style: TextStyle(
+                color: env.inkFaint,
+                fontSize: AppTypography.labelSmall,
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

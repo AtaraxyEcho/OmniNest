@@ -143,38 +143,34 @@ class _FileTabletV2WorkbenchState
     final mediaSize = MediaQuery.sizeOf(context);
     final gutter = TabletV2Tokens.gutterFor(mediaSize.width);
     final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final showRightInspector = mediaSize.width > 1020;
+    // 10–11 寸常见横屏平板（1024–1239dp）减去 72px 全局轨与 184px 文件侧栏后，
+    // 默认收起 292px 右侧检查器以保障中间文件列表宽敞不截断，点选文件时再平滑滑出。
+    final showRightInspector = mediaSize.width >= 1240;
     final sidebarWidth = showRightInspector ? 196.0 : 184.0;
     final visibleNodes = _filteredNodes(state.visibleNodes);
     final inspected = state.inspectedNode;
-    final isLightGlass = tb.isLight && !tb.isSolid;
+    final isLightGlass =
+        tb.isLight &&
+        (!tb.isSolid || BackdropVisualScope.of(context).isCustomBackdrop);
     final noBlur = tb.isSolid || LowPerfScope.disablesBlur(context);
 
-    final sectionLabel = _sectionTitle(l10n, state.section);
-    final canWrite =
+    final canWrite = state.section == FileManagerSection.allFiles;
+    final canUpload =
         state.section == FileManagerSection.allFiles ||
         state.section == FileManagerSection.sharedSpace;
+    final spaceSubtitle =
+        state.section == FileManagerSection.sharedSpace
+            ? 'OmniCloud · ${l10n.filesSharedSpace}'
+            : 'OmniCloud · ${l10n.filesHomeTabMyFiles}';
 
     // 三个窗格各自底色：Light Glass 按原型 0.60/0.74/0.66 三级阶梯；
-    // Light Solid 统一纯白；Dark Glass / Dark Solid 保持通透画布配合 1px 竖线分隔。
+    // Light Solid（无壁纸）/ Dark Glass / Dark Solid 保持通透画布配合 1px 竖线分隔。
     final sideBg =
-        isLightGlass
-            ? TabletV2Tokens.lightFilesSideBg
-            : (tb.isSolid && tb.isLight
-                ? tb.panelColor ?? Colors.transparent
-                : Colors.transparent);
+        isLightGlass ? TabletV2Tokens.lightFilesSideBg : Colors.transparent;
     final centerBg =
-        isLightGlass
-            ? TabletV2Tokens.lightFilesCenterBg
-            : (tb.isSolid && tb.isLight
-                ? tb.panelColor ?? Colors.transparent
-                : Colors.transparent);
+        isLightGlass ? TabletV2Tokens.lightFilesCenterBg : Colors.transparent;
     final previewBg =
-        isLightGlass
-            ? TabletV2Tokens.lightFilesPreviewBg
-            : (tb.isSolid && tb.isLight
-                ? tb.panelColor ?? Colors.transparent
-                : Colors.transparent);
+        isLightGlass ? TabletV2Tokens.lightFilesPreviewBg : Colors.transparent;
 
     Widget wrapPaneSurface(Color bg, Widget child) {
       if (!isLightGlass || noBlur) {
@@ -223,6 +219,7 @@ class _FileTabletV2WorkbenchState
               visibleNodes: visibleNodes,
               showRightInspector: showRightInspector,
               canWrite: canWrite,
+              canUpload: canUpload,
               narrowTable: !showRightInspector,
             ),
           ),
@@ -253,52 +250,95 @@ class _FileTabletV2WorkbenchState
       ],
     );
 
+    final drawerWidth = (mediaSize.width * 0.82).clamp(280.0, 320.0);
+    final showPortraitDrawer = !showRightInspector && inspected != null;
     final Widget workspaceStack = Stack(
       fit: StackFit.expand,
       children: [
         threePaneRow,
-        // 竖屏 / 窄平板（<=1020dp）：点选文件时从右侧滑出预览抽屉（对齐 tablet-v2.css:2182-2204）
-        if (!showRightInspector && inspected != null)
-          Positioned(
-            top: 0,
-            right: 0,
-            bottom: 0,
-            width: (mediaSize.width * 0.82).clamp(280.0, 320.0),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color:
-                    isLightGlass
-                        ? TabletV2Tokens.lightFilesCenterBg
-                        : tb.pageBg,
-                border: Border(left: BorderSide(color: tb.line2)),
-                boxShadow: tb.panelShadows,
-              ),
+        // 竖屏 / 窄平板（<=1020dp）：点击模糊遮罩关闭右侧滑出预览抽屉（对齐 tablet-v2.css:2182-2204）
+        if (showPortraitDrawer)
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => controller.inspectNode(null),
               child:
-                  (isLightGlass && !noBlur)
-                      ? MobileEnvBlur(
-                        sigma: 28,
-                        saturation: 1.85,
-                        child: _buildInspectorPane(
-                          context,
-                          l10n: l10n,
-                          tokens: tb,
-                          state: state,
-                          controller: controller,
-                          inspected: inspected,
-                          rightPad: 20,
-                          showCloseButton: true,
+                  LowPerfScope.isLowPerf(context)
+                      ? ColoredBox(
+                        color: Colors.black.withValues(
+                          alpha: tb.isLight ? 0.24 : 0.44,
                         ),
                       )
-                      : _buildInspectorPane(
-                        context,
-                        l10n: l10n,
-                        tokens: tb,
-                        state: state,
-                        controller: controller,
-                        inspected: inspected,
-                        rightPad: 20,
-                        showCloseButton: true,
+                      : ClipRect(
+                        child: BackdropFilter(
+                          filter: ui.ImageFilter.blur(
+                            sigmaX: 12,
+                            sigmaY: 12,
+                            tileMode: TileMode.clamp,
+                          ),
+                          child: ColoredBox(
+                            color: Colors.black.withValues(
+                              alpha: tb.isLight ? 0.20 : 0.38,
+                            ),
+                          ),
+                        ),
                       ),
+            ),
+          ),
+        if (!showRightInspector)
+          AnimatedPositioned(
+            duration: MotionToken.reduced(context, MotionToken.sheetEnter),
+            curve: MotionToken.easeOutMobile,
+            top: 0,
+            bottom: 0,
+            right: showPortraitDrawer ? 0 : -drawerWidth - 16,
+            width: drawerWidth,
+            child: IgnorePointer(
+              ignoring: !showPortraitDrawer,
+              child: ClipRect(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color:
+                        isLightGlass
+                            ? TabletV2Tokens.photoWindowInk.withValues(
+                              alpha: 0.90,
+                            )
+                            : (!tb.isSolid && !noBlur
+                                ? (tb.panelDenseColor ?? tb.pageBg)
+                                : tb.pageBg),
+                    border: Border(left: BorderSide(color: tb.line2)),
+                    boxShadow: tb.panelShadows,
+                  ),
+                  child:
+                      inspected == null
+                          ? const SizedBox.shrink()
+                          : ((!tb.isSolid && !noBlur)
+                              ? MobileEnvBlur(
+                                sigma: tb.blurSigma,
+                                saturation: tb.blurSaturation,
+                                child: _buildInspectorPane(
+                                  context,
+                                  l10n: l10n,
+                                  tokens: tb,
+                                  state: state,
+                                  controller: controller,
+                                  inspected: inspected,
+                                  rightPad: 20,
+                                  showCloseButton: true,
+                                ),
+                              )
+                              : _buildInspectorPane(
+                                context,
+                                l10n: l10n,
+                                tokens: tb,
+                                state: state,
+                                controller: controller,
+                                inspected: inspected,
+                                rightPad: 20,
+                                showCloseButton: true,
+                              )),
+                ),
+              ),
             ),
           ),
         if (state.hasSelection)
@@ -347,10 +387,7 @@ class _FileTabletV2WorkbenchState
           padding: EdgeInsets.symmetric(horizontal: gutter),
           child: TabletTopbar(
             title: l10n.mobileNavFiles,
-            subtitle:
-                state.breadcrumbs.isNotEmpty
-                    ? state.breadcrumbs.last.name
-                    : sectionLabel,
+            subtitle: spaceSubtitle,
             searchPlaceholder: l10n.filesSearch,
             searchValue: _searchQuery,
             onSearchChanged: (value) => setState(() => _searchQuery = value),
@@ -395,6 +432,11 @@ class _FileTabletV2WorkbenchState
             section: FileManagerSection.myShares,
             label: l10n.filesMyShares,
             icon: OmniIcons.share,
+          ),
+          (
+            section: FileManagerSection.sharedWithMe,
+            label: l10n.filesSharedWithMe,
+            icon: OmniIcons.users,
           ),
           (
             section: FileManagerSection.recycleBin,
@@ -502,7 +544,14 @@ class _FileTabletV2WorkbenchState
                   count: _countForKind(state.visibleNodes, k.kind),
                   selected: _kindFilter == k.kind,
                   tokens: tokens,
-                  onTap: () => setState(() => _kindFilter = k.kind),
+                  onTap:
+                      () => setState(
+                        () =>
+                            _kindFilter =
+                                _kindFilter == k.kind
+                                    ? _TabletFileKindFilter.all
+                                    : k.kind,
+                      ),
                 ),
             ],
           ),
@@ -574,6 +623,7 @@ class _FileTabletV2WorkbenchState
     required List<FileNode> visibleNodes,
     required bool showRightInspector,
     required bool canWrite,
+    required bool canUpload,
     required bool narrowTable,
   }) {
     // 存储统计虽被旧桌面检视器归入 sectionHasFileList，但在平板 v2 工作台中栏
@@ -653,6 +703,8 @@ class _FileTabletV2WorkbenchState
                             ),
                       ),
                       const SizedBox(width: 6),
+                    ],
+                    if (canUpload) ...[
                       _ToolbarSquareButton(
                         tooltip: l10n.filesUploadFile,
                         icon: OmniIcons.upload,
@@ -661,6 +713,52 @@ class _FileTabletV2WorkbenchState
                             () => unawaited(
                               _pickAndUploadFiles(context, controller),
                             ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    if (state.uploadQueueBadgeCount > 0) ...[
+                      MobilePressable(
+                        semanticLabel: l10n.filesUploadQueue,
+                        onTap:
+                            () => unawaited(
+                              _runFileAction(
+                                context,
+                                () => controller.loadSection(
+                                  FileManagerSection.uploadQueue,
+                                ),
+                              ),
+                            ),
+                        child: Container(
+                          height: 32,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            color: tokens.selFill,
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(color: tokens.line2),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              OmniIcon(
+                                icon: OmniIcons.upload,
+                                size: 14,
+                                color: tokens.accText,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                '${state.uploadQueueBadgeCount}',
+                                style: TextStyle(
+                                  color: tokens.accText,
+                                  fontSize: AppTypography.labelSmall,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                       const SizedBox(width: 6),
                     ],
@@ -740,7 +838,16 @@ class _FileTabletV2WorkbenchState
     FileBrowserState state,
     FileBrowserController controller,
   ) {
-    return _FileSectionBody(state: state);
+    // 特殊分区（与他人共享 / 我的分享 / 上传队列 / 存储统计）位于浅色晶体白纸上，
+    // 强制关闭开放壁纸文字极性，杜绝浅色玻璃+暗壁纸下出现白底白字。
+    final child = _FileSectionBody(state: state);
+    if (TabletV2Tokens.of(context).isLight) {
+      return BackdropVisualScope(
+        data: BackdropVisualData.inactive,
+        child: child,
+      );
+    }
+    return child;
   }
 
   void _handleNodeTap(
@@ -754,8 +861,13 @@ class _FileTabletV2WorkbenchState
       controller.toggleSelection(node.id);
       return;
     }
+    // 原型 Files.tsx：单击文件夹先在右栏选中检查属性，再次点击进入目录。
     if (node.isFolder) {
-      unawaited(_runFileAction(context, () => controller.openFolder(node)));
+      if (state.inspectedFileId == node.id) {
+        unawaited(_runFileAction(context, () => controller.openFolder(node)));
+      } else {
+        controller.inspectNode(node.id);
+      }
       return;
     }
     if (state.inspectedFileId == node.id) {
@@ -1339,81 +1451,113 @@ class _FileTabletV2WorkbenchState
             ),
           ),
         const SizedBox(height: 16),
-        // 4. 38px 单行药丸操作行（.tb-facts）
-        Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                button: true,
-                child: Material(
-                  color: tokens.btnAccent,
-                  borderRadius: BorderRadius.circular(19),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(19),
-                    onTap: () {
-                      if (inspected.isFolder) {
-                        unawaited(
-                          _runFileAction(
-                            context,
-                            () => controller.openFolder(inspected),
-                          ),
-                        );
-                      } else {
-                        _openFilePreview(context, inspected);
-                      }
-                    },
-                    child: SizedBox(
-                      height: 38,
-                      child: Center(
-                        child: Text(
-                          inspected.isFolder
-                              ? (isZh ? '打开' : 'Open')
-                              : l10n.filesPreview,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: tokens.btnAccentInk,
-                            fontSize: AppTypography.bodySmall,
-                            fontWeight: FontWeight.w600,
+        // 4. 38px 单行药丸操作行（.tb-facts）：回收站展示「恢复 / 彻底删除」替代失效预览。
+        if (state.section == FileManagerSection.recycleBin)
+          Row(
+            children: [
+              if (actions.onRestore != null)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    child: Material(
+                      color: tokens.btnAccent,
+                      borderRadius: BorderRadius.circular(19),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(19),
+                        onTap: () => actions.onRestore!(inspected),
+                        child: SizedBox(
+                          height: 38,
+                          child: Center(
+                            child: Text(
+                              l10n.filesRestore,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: tokens.btnAccentInk,
+                                fontSize: AppTypography.bodySmall,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            if (actions.onShare != null || actions.onDownload != null) ...[
-              const SizedBox(width: 8),
+              if (actions.onRestore != null && actions.onPurge != null)
+                const SizedBox(width: 8),
+              if (actions.onPurge != null)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    child: Material(
+                      color: context.env.statusDanger.withValues(alpha: 0.12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(19),
+                        side: BorderSide(
+                          color: context.env.statusDanger.withValues(
+                            alpha: 0.34,
+                          ),
+                        ),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(19),
+                        onTap: () => actions.onPurge!(inspected),
+                        child: SizedBox(
+                          height: 38,
+                          child: Center(
+                            child: Text(
+                              l10n.filesPurge,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: context.env.statusDanger,
+                                fontSize: AppTypography.bodySmall,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          )
+        else
+          Row(
+            children: [
               Expanded(
                 child: Semantics(
                   button: true,
                   child: Material(
-                    color: Colors.transparent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(19),
-                      side: BorderSide(color: tokens.line2),
-                    ),
+                    color: tokens.btnAccent,
+                    borderRadius: BorderRadius.circular(19),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(19),
                       onTap: () {
-                        if (actions.onShare != null) {
-                          actions.onShare!(inspected);
+                        if (inspected.isFolder) {
+                          unawaited(
+                            _runFileAction(
+                              context,
+                              () => controller.openFolder(inspected),
+                            ),
+                          );
                         } else {
-                          actions.onDownload?.call(inspected);
+                          _openFilePreview(context, inspected);
                         }
                       },
                       child: SizedBox(
                         height: 38,
                         child: Center(
                           child: Text(
-                            actions.onShare != null
-                                ? l10n.filesShare
-                                : l10n.filesDownload,
+                            inspected.isFolder
+                                ? (isZh ? '打开' : 'Open')
+                                : l10n.filesPreview,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: tokens.panelInk,
+                              color: tokens.btnAccentInk,
                               fontSize: AppTypography.bodySmall,
                               fontWeight: FontWeight.w600,
                             ),
@@ -1424,37 +1568,78 @@ class _FileTabletV2WorkbenchState
                   ),
                 ),
               ),
-            ],
-            if (!inspected.isFolder && actions.onToggleFavorite != null) ...[
-              const SizedBox(width: 8),
-              _InspectorCircularButton(
-                tooltip:
-                    isFav ? l10n.filesRemoveFavorite : l10n.filesAddFavorite,
-                icon: OmniIcons.heart,
-                filled: isFav,
-                iconColor: isFav ? context.env.statusDanger : tokens.panelInk,
-                tokens: tokens,
-                onTap: () => actions.onToggleFavorite!(inspected),
-              ),
-            ],
-            const SizedBox(width: 8),
-            _InspectorCircularButton(
-              tooltip: l10n.filesMoreActions,
-              icon: OmniIcons.more,
-              tokens: tokens,
-              onTap:
-                  () => unawaited(
-                    _showMobileFileActions(
-                      context,
-                      ref: ref,
-                      file: inspected,
-                      controller: controller,
-                      state: state,
+              if (actions.onShare != null || actions.onDownload != null) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    child: Material(
+                      color: Colors.transparent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(19),
+                        side: BorderSide(color: tokens.line2),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(19),
+                        onTap: () {
+                          if (actions.onShare != null) {
+                            actions.onShare!(inspected);
+                          } else {
+                            actions.onDownload?.call(inspected);
+                          }
+                        },
+                        child: SizedBox(
+                          height: 38,
+                          child: Center(
+                            child: Text(
+                              actions.onShare != null
+                                  ? l10n.filesShare
+                                  : l10n.filesDownload,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: tokens.panelInk,
+                                fontSize: AppTypography.bodySmall,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-            ),
-          ],
-        ),
+                ),
+              ],
+              if (!inspected.isFolder && actions.onToggleFavorite != null) ...[
+                const SizedBox(width: 8),
+                _InspectorCircularButton(
+                  tooltip:
+                      isFav ? l10n.filesRemoveFavorite : l10n.filesAddFavorite,
+                  icon: OmniIcons.heart,
+                  filled: isFav,
+                  iconColor: isFav ? context.env.statusDanger : tokens.panelInk,
+                  tokens: tokens,
+                  onTap: () => actions.onToggleFavorite!(inspected),
+                ),
+              ],
+              const SizedBox(width: 8),
+              _InspectorCircularButton(
+                tooltip: l10n.filesMoreActions,
+                icon: OmniIcons.more,
+                tokens: tokens,
+                onTap:
+                    () => unawaited(
+                      _showMobileFileActions(
+                        context,
+                        ref: ref,
+                        file: inspected,
+                        controller: controller,
+                        state: state,
+                      ),
+                    ),
+              ),
+            ],
+          ),
       ],
     );
   }
@@ -1466,7 +1651,9 @@ class _FileTabletV2WorkbenchState
       FileManagerSection.recent => l10n.filesRecent,
       FileManagerSection.favorites => l10n.filesFavorites,
       FileManagerSection.myShares => l10n.filesMyShares,
+      FileManagerSection.sharedWithMe => l10n.filesSharedWithMe,
       FileManagerSection.recycleBin => l10n.filesRecycleBin,
+      FileManagerSection.uploadQueue => l10n.filesUploadQueue,
       FileManagerSection.storageStats => l10n.desktopStorage,
       _ => l10n.mobileNavFiles,
     };

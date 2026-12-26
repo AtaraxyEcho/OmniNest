@@ -2523,7 +2523,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filesEndpoint => 'Endpoint';
 
   @override
-  String get filesEndpointHint => 'e.g. http://omninest-minio:9000';
+  String get filesEndpointHint => 'e.g. http://omninest-seaweedfs:8333';
 
   @override
   String get filesRegion => 'Region';
@@ -3956,7 +3956,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminComponentHealthSubtitle =>
-      'Current snapshot of database, Redis, RabbitMQ, MinIO and index components.';
+      'Current snapshot of database, Redis, RabbitMQ, object storage and index components.';
 
   @override
   String get adminMiddlewareTopologyTitle =>
@@ -5152,7 +5152,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusProviderLocalFilesystem => 'Local filesystem';
 
   @override
-  String get statusProviderMinio => 'Object storage';
+  String get statusProviderObjectStorage => 'Object storage';
 
   @override
   String get statusManagementManaged => 'Managed';
@@ -5390,7 +5390,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminStorageManagementSubtitle =>
-      'Manage MinIO buckets and local media locations; use local locations for 4K playback.';
+      'Manage object storage buckets and local media locations; use local locations for 4K playback.';
 
   @override
   String get adminStorageAddAction => 'Add';
@@ -5440,7 +5440,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminBucketConfig => 'Bucket Config';
 
   @override
-  String get adminMinioBuckets => 'MinIO Buckets';
+  String get adminObjectStorageBuckets => 'Object Storage Buckets';
 
   @override
   String get adminRecentRecords => 'Recent records';
@@ -5452,7 +5452,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminObjectBuckets => 'Object Buckets';
 
   @override
-  String get adminObjectBucketsSubtitle => 'From backend MinIO config.';
+  String get adminObjectBucketsSubtitle =>
+      'From backend object storage config.';
 
   @override
   String get adminNoBucketConfig => 'No bucket config.';
@@ -6574,7 +6575,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminStorageSubtitle =>
-      'Manage MinIO buckets, capacity, and index maintenance.';
+      'Manage object storage buckets, capacity, and index maintenance.';
 
   @override
   String get adminExternalStorageTitle => 'External Storage';
@@ -11383,7 +11384,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get videoLocalLibrarySourcesSubtitle =>
-      'Reference read-only deployment mounts directly; original movies are not copied to MinIO.';
+      'Reference read-only deployment mounts directly; original movies are not copied to object storage.';
 
   @override
   String get videoLibrarySourcesTitle => 'Media sources';

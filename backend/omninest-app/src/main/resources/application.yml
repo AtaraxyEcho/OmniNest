@@ -280,12 +280,12 @@ omninest:
     connect-timeout-seconds: 10
     read-timeout-seconds: 300
     metadata-cache-ttl: 60m
-  minio:
+  object-storage:
     api-call-timeout-seconds: 1800
-    region: ${OMNINEST_MINIO_REGION:us-east-1}
-    path-style-access-enabled: ${OMNINEST_MINIO_PATH_STYLE_ACCESS:true}
-    auto-create-buckets: ${OMNINEST_MINIO_AUTO_CREATE_BUCKETS:true}
-    enforce-private-bucket-policy: ${OMNINEST_MINIO_ENFORCE_PRIVATE_BUCKET_POLICY:true}
+    region: ${OMNINEST_S3_REGION:us-east-1}
+    path-style-access-enabled: ${OMNINEST_S3_PATH_STYLE_ACCESS:true}
+    auto-create-buckets: ${OMNINEST_S3_AUTO_CREATE_BUCKETS:true}
+    enforce-private-bucket-policy: ${OMNINEST_S3_ENFORCE_PRIVATE_BUCKET_POLICY:true}
     buckets:
       user-files: user-files
       derived-assets: derived-assets

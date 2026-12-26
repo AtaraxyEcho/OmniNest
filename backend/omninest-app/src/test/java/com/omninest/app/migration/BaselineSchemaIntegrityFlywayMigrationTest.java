@@ -240,6 +240,53 @@ class BaselineSchemaIntegrityFlywayMigrationTest {
         }
     }
 
+    @Test
+    void v012RenamesObjectVersionIdAndKeepsPurgeUniqueIndexEnforced() throws SQLException {
+        Assertions.assertThat(countObjects("""
+                SELECT count(*)
+                FROM information_schema.columns
+                WHERE table_schema = 'omni'
+                  AND table_name IN ('file_versions', 'file_purge_entries')
+                  AND column_name = 'object_version_id'
+                """)).isEqualTo(2);
+        Assertions.assertThat(countObjects("""
+                SELECT count(*)
+                FROM information_schema.columns
+                WHERE table_schema = 'omni'
+                  AND table_name IN ('file_versions', 'file_purge_entries')
+                  AND column_name = 'minio_version_id'
+                """)).isZero();
+
+        String taskId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+        try (Connection connection = POSTGRES.createConnection("");
+             Statement statement = connection.createStatement()) {
+            // 表达式唯一索引 uq_file_purge_entries_object 在列名改为 object_version_id 后必须同时拦截同一 task 下重复的显式版本与 NULL 版本。
+            statement.executeUpdate("""
+                    INSERT INTO omni.file_purge_entries
+                        (id, task_id, owner_user_id, bucket_name, object_key, object_version_id, entry_type, status)
+                    VALUES
+                        (gen_random_uuid(), '%s', gen_random_uuid(), 'user-files', 'v012/a.bin', 'v1', 'VERSION', 'PENDING'),
+                        (gen_random_uuid(), '%s', gen_random_uuid(), 'user-files', 'v012/b.bin', NULL, 'SOURCE', 'PENDING')
+                    """.formatted(taskId, taskId));
+            Assertions.assertThatThrownBy(() -> statement.executeUpdate("""
+                            INSERT INTO omni.file_purge_entries
+                                (id, task_id, owner_user_id, bucket_name, object_key, object_version_id, entry_type, status)
+                            VALUES
+                                (gen_random_uuid(), '%s', gen_random_uuid(), 'user-files', 'v012/a.bin', 'v1', 'VERSION', 'PENDING')
+                            """.formatted(taskId)))
+                    .isInstanceOf(SQLException.class)
+                    .hasMessageContaining("uq_file_purge_entries_object");
+            Assertions.assertThatThrownBy(() -> statement.executeUpdate("""
+                            INSERT INTO omni.file_purge_entries
+                                (id, task_id, owner_user_id, bucket_name, object_key, object_version_id, entry_type, status)
+                            VALUES
+                                (gen_random_uuid(), '%s', gen_random_uuid(), 'user-files', 'v012/b.bin', NULL, 'SOURCE', 'PENDING')
+                            """.formatted(taskId)))
+                    .isInstanceOf(SQLException.class)
+                    .hasMessageContaining("uq_file_purge_entries_object");
+        }
+    }
+
     private int countObjects(String sql) throws SQLException {
         try (Connection connection = POSTGRES.createConnection("");
              Statement statement = connection.createStatement();

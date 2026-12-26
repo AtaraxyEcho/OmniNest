@@ -4,6 +4,81 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 
+/// 向子树声明控件是否位于玻璃/实底面板或吸顶条内部（对齐桌面 `DesktopSurfaceContext`）。
+///
+/// - `onCardSurface == false`：控件直接浮于开放壁纸或页面画布上，按壁纸明暗自适应水晶/烟熏质感；
+/// - `onCardSurface == true`：控件落在卡片、工具栏或已吸顶的磨砂条内，锁定面板自身极性并关闭冗余模糊。
+class TabletSurfaceContext extends InheritedWidget {
+  const TabletSurfaceContext({
+    required this.onCardSurface,
+    required super.child,
+    super.key,
+  });
+
+  final bool onCardSurface;
+
+  static bool isOnCardSurface(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<TabletSurfaceContext>()
+            ?.onCardSurface ??
+        false;
+  }
+
+  @override
+  bool updateShouldNotify(TabletSurfaceContext oldWidget) =>
+      onCardSurface != oldWidget.onCardSurface;
+}
+
+/// 平板五态材质控件色板（对齐桌面 `DesktopSeg` / `DesktopChipButton`）：
+/// 按 `Glass / Solid × Dark / Light × 开放壁纸 / 卡片内 / 沉浸暗舞台` 一次性解析，
+/// 彻底取代生硬的纯黑白反转药丸，并消除“玻璃卡内再套双层模糊槽”的脏叠感。
+@immutable
+class TabletControlSurface {
+  const TabletControlSurface({
+    required this.useBlur,
+    required this.trackFill,
+    required this.trackBorder,
+    required this.indicatorFill,
+    required this.indicatorTopHighlight,
+    required this.indicatorShadows,
+    required this.activeInk,
+    required this.idleInk,
+    required this.hoverFill,
+    required this.textShadows,
+    required this.chipActiveFill,
+    required this.chipActiveBorder,
+    required this.chipActiveInk,
+    required this.chipIdleFill,
+    required this.chipIdleBorder,
+    required this.chipIdleInk,
+    required this.badgeActiveFill,
+    required this.badgeIdleFill,
+    required this.badgeIdleInk,
+  });
+
+  final bool useBlur;
+  final Color trackFill;
+  final Color trackBorder;
+  final Color indicatorFill;
+  final Color? indicatorTopHighlight;
+  final List<BoxShadow> indicatorShadows;
+  final Color activeInk;
+  final Color idleInk;
+  final Color hoverFill;
+  final List<Shadow>? textShadows;
+
+  /// 二级轻筛选 Chip 颜色（对齐桌面 `DesktopChipButton(soft: true)`，自动跟随用户强调色）。
+  final Color chipActiveFill;
+  final Color chipActiveBorder;
+  final Color chipActiveInk;
+  final Color chipIdleFill;
+  final Color chipIdleBorder;
+  final Color chipIdleInk;
+  final Color badgeActiveFill;
+  final Color badgeIdleFill;
+  final Color badgeIdleInk;
+}
+
 /// 向子树透传当前用户主色的轻量作用域，确保所有 `TabletV2Tokens.of(context)` 调用
 /// 自动跟随 Mist / Copper / Iris / Sage，无需每个调用点手传 `accent`。
 class TabletV2AccentScope extends InheritedWidget {
@@ -61,6 +136,7 @@ class TabletV2Tokens {
     required this.canvasMuted,
     required this.canvasLine,
     required this.canvasShadows,
+    required this.usesLightCanvasInk,
     required this.btnAccent,
     required this.btnAccentInk,
     required this.progAccent,
@@ -97,6 +173,9 @@ class TabletV2Tokens {
   final Color canvasMuted;
   final Color canvasLine;
   final List<Shadow>? canvasShadows;
+
+  /// 开放画布（含悬浮顶栏大标题）当前是否使用亮白墨色，供滚动模糊玻璃遮罩匹配极性。
+  final bool usesLightCanvasInk;
 
   /// 跨明暗统一的柔和粉彩按钮填色（播放钮、侧轨胶囊、主 CTA）及其深墨前景。
   final Color btnAccent;
@@ -159,10 +238,13 @@ class TabletV2Tokens {
   static const Color goldRatingFill = Color(0x24F3D489);
   static const Color goldRatingBorder = Color(0x52F3D489);
 
-  /// 详情页顶部舞台暗色底与透明按钮表面（对齐 `tablet-v2.css:2368-2381`）。
+  /// 详情页顶部舞台暗色底与透明按钮表面（对齐 `tablet-v2.css:2368-2381` 与桌面 `solidGlassFill`）。
   static const Color stageDarkBg = Color(0xFF0D1211);
   static const Color stageGlassBtnBg = Color(0x700C100F);
   static const Color stageGlassBtnBorder = Color(0x33FFFFFF);
+  static const Color stageSolidGlassFill = Color(0xBD080A0C);
+  static const Color stageSolidGlassBorder = Color(0x29FFFFFF);
+  static const Color stageSolidGlassInk = Color(0xFFF6F6F2);
   static const Color stageChipBg = Color(0x24FFFFFF);
   static const Color stageChipBorder = Color(0x33FFFFFF);
   static const Color stageWatchlistOnBg = Color(0x3DB8C4A6);
@@ -170,6 +252,41 @@ class TabletV2Tokens {
   static const Color albumHeroScrimLeft = Color(0xC20A0E0D);
   static const Color albumHeroScrimMid = Color(0x570A0E0D);
   static const Color albumHeroScrimRight = Color(0x750A0E0D);
+
+  /// 滚动曲目表等大面积 Sliver 面板深色玻璃底（不依赖高开销全表模糊也能保证文字高对比）。
+  static const Color darkGlassTableSurface = Color(0x9C0B100F);
+
+  /// 吸顶条滚动浮现底色（对齐桌面 `DesktopStickySliver`：深态 52% 烟熏 / 浅态 78% 日光柔雾）。
+  static const Color stickyBarDarkGlass = Color(0x850A0F0E);
+  static const Color stickyBarLightGlass = Color(0xC7F4F6F3);
+
+  /// 五态分段控件与筛选芯片常量（收敛于 app/theme，严禁展示层散落 Color 字面量）。
+  static const Color _segDarkGlassTrack = Color(0xAD080C0C);
+  static const Color _segDarkGlassBorder = Color(0x30FFFFFF);
+  static const Color _segDarkGlassIndicator = Color(0x29FFFFFF);
+  static const Color _segDarkGlassTopRim = Color(0x29FFFFFF);
+  static const Color _segDarkGlassIdleInk = Color(0xBFF6F6F2);
+
+  static const Color _segLightOnDarkTrack = Color(0x26FFFFFF);
+  static const Color _segLightOnDarkBorder = Color(0x42FFFFFF);
+  static const Color _segLightOnDarkIndicator = Color(0x47FFFFFF);
+  static const Color _segLightOnDarkIdleInk = Color(0xE0FFFFFF);
+
+  static const Color _segLightOnBrightTrack = Color(0xC2FAFCF8);
+  static const Color _segLightOnBrightBorder = Color(0x8FFFFFFF);
+  static const Color _segLightOnBrightInk = Color(0xFF151C19);
+  static const Color _segLightOnBrightIdleInk = Color(0xFF2F3C35);
+
+  static const Color _segSolidDarkTrack = Color(0xFF171719);
+  static const Color _segSolidDarkOnCardTrack = Color(0x12FFFFFF);
+  static const Color _segSolidDarkIndicator = Color(0xFF2E2E32);
+  static const Color _segGlassDarkOnCardIndicator = Color(0x24FFFFFF);
+  static const Color _segSolidLightTrack = Color(0xFFE6E6EC);
+  static const Color _segSolidLightOnCardTrack = Color(0x1118241E);
+  static const Color _segSolidLightOverBdTrack = Color(0xF5FFFFFF);
+  static const Color _segSolidLightIndicatorShadow = Color(0x1F111113);
+  static const Color _segDarkIndicatorShadow = Color(0x3D000000);
+  static const Color _segWallpaperTextShadow = Color(0x85000000);
 
   /// Files 侧栏类型彩色圆点（对齐原型 `Files.tsx` `tb-fdot`）。
   static const Color kindDotImage = Color(0xFF63C28A);
@@ -239,6 +356,272 @@ class TabletV2Tokens {
   /// 当前主题下平板独立药丸分页选中态前景色。
   Color get tabActiveInk => isLight ? tabActiveLightInk : tabActiveDarkInk;
 
+  /// 解析当前上下文（Glass / Solid × 亮暗 × 开放壁纸 / 卡片内 / 沉浸暗舞台）的统一控件表面。
+  TabletControlSurface controlSurface(
+    BuildContext context, {
+    bool? onCardSurfaceOverride,
+    bool onDarkStage = false,
+  }) {
+    final bv = BackdropVisualScope.of(context);
+    final noBlur = isSolid || LowPerfScope.disablesBlur(context);
+    final onCard =
+        onCardSurfaceOverride ?? TabletSurfaceContext.isOnCardSurface(context);
+    final hasOpenBackdrop =
+        !onCard && bv.active && (!isSolid || bv.isCustomBackdrop);
+
+    if (onDarkStage) {
+      return TabletControlSurface(
+        useBlur: !noBlur,
+        trackFill: isSolid ? stageSolidGlassFill : const Color(0x1FFFFFFF),
+        trackBorder: isSolid ? stageSolidGlassBorder : stageGlassBtnBorder,
+        indicatorFill:
+            isSolid ? const Color(0x2EFFFFFF) : const Color(0x38FFFFFF),
+        indicatorTopHighlight: isSolid ? null : _segDarkGlassTopRim,
+        indicatorShadows:
+            isSolid
+                ? const <BoxShadow>[]
+                : const <BoxShadow>[
+                  BoxShadow(
+                    color: _segDarkIndicatorShadow,
+                    blurRadius: 8,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+        activeInk: photoWindowInk,
+        idleInk: const Color(0xCCF6F6F2),
+        hoverFill: const Color(0x16FFFFFF),
+        textShadows: null,
+        chipActiveFill: btnAccent.withValues(alpha: 0.22),
+        chipActiveBorder: btnAccent.withValues(alpha: 0.56),
+        chipActiveInk: photoWindowInk,
+        chipIdleFill: isSolid ? stageSolidGlassFill : const Color(0x17FFFFFF),
+        chipIdleBorder: isSolid ? stageSolidGlassBorder : stageChipBorder,
+        chipIdleInk: const Color(0xD6F6F6F2),
+        badgeActiveFill: btnAccent.withValues(alpha: 0.28),
+        badgeIdleFill: const Color(0x1CFFFFFF),
+        badgeIdleInk: const Color(0xB8F6F6F2),
+      );
+    }
+
+    // 1. Dark Glass · 浮于开放壁纸
+    if (!isSolid && !isLight && hasOpenBackdrop) {
+      return TabletControlSurface(
+        useBlur: !noBlur,
+        trackFill: _segDarkGlassTrack,
+        trackBorder: _segDarkGlassBorder,
+        indicatorFill: _segDarkGlassIndicator,
+        indicatorTopHighlight: _segDarkGlassTopRim,
+        indicatorShadows: const <BoxShadow>[
+          BoxShadow(
+            color: _segDarkIndicatorShadow,
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+        activeInk: panelInk,
+        idleInk: _segDarkGlassIdleInk,
+        hoverFill: const Color(0x14FFFFFF),
+        textShadows: null,
+        chipActiveFill: btnAccent.withValues(alpha: 0.20),
+        chipActiveBorder: btnAccent.withValues(alpha: 0.52),
+        chipActiveInk: panelInk,
+        chipIdleFill: _segDarkGlassTrack,
+        chipIdleBorder: _segDarkGlassBorder,
+        chipIdleInk: _segDarkGlassIdleInk,
+        badgeActiveFill: btnAccent.withValues(alpha: 0.28),
+        badgeIdleFill: const Color(0x18FFFFFF),
+        badgeIdleInk: panelMuted,
+      );
+    }
+
+    // 2. Light Glass · 浮于暗/中暗壁纸（透亮白霜，参考桌面 overDarkBd）
+    if (!isSolid && isLight && hasOpenBackdrop && usesLightCanvasInk) {
+      return TabletControlSurface(
+        useBlur: !noBlur,
+        trackFill: _segLightOnDarkTrack,
+        trackBorder: _segLightOnDarkBorder,
+        indicatorFill: _segLightOnDarkIndicator,
+        indicatorTopHighlight: _segLightOnDarkBorder,
+        indicatorShadows: const <BoxShadow>[
+          BoxShadow(
+            color: _segDarkIndicatorShadow,
+            blurRadius: 8,
+            offset: Offset(0, 1),
+          ),
+        ],
+        activeInk: photoWindowInk,
+        idleInk: _segLightOnDarkIdleInk,
+        hoverFill: const Color(0x1FFFFFFF),
+        textShadows: const <Shadow>[
+          Shadow(
+            color: _segWallpaperTextShadow,
+            blurRadius: 8,
+            offset: Offset(0, 1),
+          ),
+        ],
+        chipActiveFill: btnAccent.withValues(alpha: 0.28),
+        chipActiveBorder: btnAccent.withValues(alpha: 0.72),
+        chipActiveInk: photoWindowInk,
+        chipIdleFill: _segLightOnDarkTrack,
+        chipIdleBorder: _segLightOnDarkBorder,
+        chipIdleInk: _segLightOnDarkIdleInk,
+        badgeActiveFill: const Color(0x33FFFFFF),
+        badgeIdleFill: const Color(0x21FFFFFF),
+        badgeIdleInk: _segLightOnDarkIdleInk,
+      );
+    }
+
+    // 3. Light Glass · 浮于浅亮壁纸（温润日光玻璃 + 纯白浮起滑块）
+    if (!isSolid && isLight && hasOpenBackdrop && !usesLightCanvasInk) {
+      return TabletControlSurface(
+        useBlur: !noBlur,
+        trackFill: _segLightOnBrightTrack,
+        trackBorder: _segLightOnBrightBorder,
+        indicatorFill: photoWindowInk,
+        indicatorTopHighlight: null,
+        indicatorShadows: const <BoxShadow>[
+          BoxShadow(
+            color: _segSolidLightIndicatorShadow,
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+        activeInk: _segLightOnBrightInk,
+        idleInk: _segLightOnBrightIdleInk,
+        hoverFill: const Color(0x12111113),
+        textShadows: null,
+        chipActiveFill: progAccent.withValues(alpha: 0.16),
+        chipActiveBorder: progAccent.withValues(alpha: 0.48),
+        chipActiveInk: accText,
+        chipIdleFill: _segLightOnBrightTrack,
+        chipIdleBorder: _segLightOnBrightBorder,
+        chipIdleInk: _segLightOnBrightIdleInk,
+        badgeActiveFill: progAccent.withValues(alpha: 0.16),
+        badgeIdleFill: const Color(0x12111113),
+        badgeIdleInk: panelMuted,
+      );
+    }
+
+    // 4. Dark Solid 或 深色卡片/吸顶条内部
+    if (!isLight) {
+      final solidOverWallpaper = isSolid && hasOpenBackdrop && !onCard;
+      return TabletControlSurface(
+        useBlur: false,
+        trackFill:
+            onCard
+                ? _segSolidDarkOnCardTrack
+                : (solidOverWallpaper
+                    ? (panelColor ?? _segSolidDarkTrack)
+                    : _segSolidDarkTrack),
+        trackBorder: line2,
+        indicatorFill:
+            isSolid ? _segSolidDarkIndicator : _segGlassDarkOnCardIndicator,
+        indicatorTopHighlight: _segDarkGlassTopRim,
+        indicatorShadows: const <BoxShadow>[
+          BoxShadow(
+            color: _segDarkIndicatorShadow,
+            blurRadius: 6,
+            offset: Offset(0, 1),
+          ),
+        ],
+        activeInk: panelInk,
+        idleInk: panelMuted,
+        hoverFill: const Color(0x12FFFFFF),
+        textShadows: null,
+        chipActiveFill: btnAccent.withValues(alpha: 0.18),
+        chipActiveBorder: btnAccent.withValues(alpha: 0.48),
+        chipActiveInk: accText,
+        chipIdleFill:
+            onCard
+                ? Colors.transparent
+                : (solidOverWallpaper
+                    ? (panelColor ?? _segSolidDarkTrack)
+                    : _segSolidDarkOnCardTrack),
+        chipIdleBorder: line2,
+        chipIdleInk: panelInk2,
+        badgeActiveFill: btnAccent.withValues(alpha: 0.22),
+        badgeIdleFill: line,
+        badgeIdleInk: panelMuted,
+      );
+    }
+
+    // 5. Light Solid 或 浅色卡片/吸顶条内部（经典浅石凹槽 + 纯白浮起滑块）
+    final solidOverWallpaper = isSolid && hasOpenBackdrop && !onCard;
+    return TabletControlSurface(
+      useBlur: false,
+      trackFill:
+          onCard
+              ? _segSolidLightOnCardTrack
+              : (solidOverWallpaper
+                  ? _segSolidLightOverBdTrack
+                  : _segSolidLightTrack),
+      trackBorder: line,
+      indicatorFill: photoWindowInk,
+      indicatorTopHighlight: null,
+      indicatorShadows: const <BoxShadow>[
+        BoxShadow(
+          color: _segSolidLightIndicatorShadow,
+          blurRadius: 6,
+          offset: Offset(0, 1),
+        ),
+      ],
+      activeInk: panelInk,
+      idleInk: panelMuted,
+      hoverFill: const Color(0x0D111113),
+      textShadows: null,
+      chipActiveFill: progAccent.withValues(alpha: 0.14),
+      chipActiveBorder: progAccent.withValues(alpha: 0.44),
+      chipActiveInk: accText,
+      chipIdleFill:
+          onCard
+              ? Colors.transparent
+              : (solidOverWallpaper
+                  ? _segSolidLightOverBdTrack
+                  : const Color(0x0A111113)),
+      chipIdleBorder: line2,
+      chipIdleInk: panelInk2,
+      badgeActiveFill: progAccent.withValues(alpha: 0.14),
+      badgeIdleFill: line,
+      badgeIdleInk: panelMuted,
+    );
+  }
+
+  /// 大面积滚动列表（如平板曲目表）专用卡片装饰：
+  /// Dark Glass 提升至高可读烟熏底，避免未套模糊时透明穿帮；Light Glass 与 Solid 保持同源。
+  BoxDecoration tableCardDecoration({
+    BorderRadius borderRadius = const BorderRadius.all(Radius.circular(20)),
+  }) {
+    if (!isSolid && !isLight) {
+      return BoxDecoration(
+        color: darkGlassTableSurface,
+        borderRadius: borderRadius,
+        border: Border.all(color: panelBorder),
+        boxShadow: panelShadows,
+      );
+    }
+    return panelDecoration(borderRadius: borderRadius, dense: true);
+  }
+
+  /// 吸顶条在滚入吸顶态时的背板装饰（Glass 柔雾 / Solid 实底）。
+  BoxDecoration stickyBarDecoration({required double opacity}) {
+    final t = opacity.clamp(0.0, 1.0);
+    if (isSolid) {
+      return BoxDecoration(
+        color: pageBg.withValues(alpha: t),
+        border: Border(
+          bottom: BorderSide(color: line.withValues(alpha: line.a * t)),
+        ),
+      );
+    }
+    final base = isLight ? stickyBarLightGlass : stickyBarDarkGlass;
+    return BoxDecoration(
+      color: base.withValues(alpha: base.a * t),
+      border: Border(
+        bottom: BorderSide(color: line.withValues(alpha: line.a * t)),
+      ),
+    );
+  }
+
   /// 面板盒装饰（自动匹配 Dark/Light × Glass/Solid）。
   BoxDecoration panelDecoration({
     BorderRadius borderRadius = const BorderRadius.all(Radius.circular(20)),
@@ -282,6 +665,65 @@ class TabletV2Tokens {
     final progAccent = isLight ? accentSpec.lightProg : accentSpec.btnAccent;
     final accText = isLight ? accentSpec.lightText : accentSpec.darkText;
 
+    // 参照桌面端 `DesktopCanvasTextTone` 统一解析开放画布裸文字墨色与投影：
+    // 玻璃模式或「实底 + 自定义壁纸」均处于开放壁纸画布上，必须按壁纸整体亮度自适应
+    // 亮白 / 深墨及双层文字投影；仅无壁纸的纯色画布退回当前主题极性，杜绝浅色实底+暗壁纸黑字失读。
+    final hasOpenBackdrop = hasBackdrop && (!isSolid || bv.isCustomBackdrop);
+    final useLightCanvasInk =
+        hasOpenBackdrop ? bv.tone.isOverallDark : !isLight;
+    final Color canvasInk;
+    final Color canvasInk2;
+    final Color canvasMuted;
+    final Color canvasLine;
+    final List<Shadow>? canvasShadows;
+    final Color canvasAccent;
+
+    if (useLightCanvasInk) {
+      canvasInk =
+          hasOpenBackdrop
+              ? (isLight ? const Color(0xFFFFFFFF) : const Color(0xFFF6F6F2))
+              : const Color(0xFFF5F5F7);
+      canvasInk2 =
+          hasOpenBackdrop ? const Color(0xE0FFFFFF) : const Color(0xD1F5F5F7);
+      canvasMuted =
+          hasOpenBackdrop ? const Color(0xC7FFFFFF) : const Color(0xFF8E8E93);
+      canvasLine =
+          hasOpenBackdrop ? const Color(0x38FFFFFF) : const Color(0x17FFFFFF);
+      canvasShadows =
+          hasOpenBackdrop
+              ? const <Shadow>[
+                Shadow(
+                  color: Color(0x8A000000),
+                  blurRadius: 2,
+                  offset: Offset(0, 1),
+                ),
+                Shadow(color: Color(0x78000000), blurRadius: 12),
+              ]
+              : null;
+      canvasAccent = hasOpenBackdrop ? btnAccent : accText;
+    } else {
+      canvasInk =
+          hasOpenBackdrop ? const Color(0xFF0F1412) : const Color(0xFF111113);
+      canvasInk2 =
+          hasOpenBackdrop ? const Color(0xFF1A241F) : const Color(0xFF2A2A2F);
+      canvasMuted =
+          hasOpenBackdrop ? const Color(0xFF222E28) : const Color(0xFF6C6C70);
+      canvasLine =
+          hasOpenBackdrop ? const Color(0x2E111113) : const Color(0x17000000);
+      canvasShadows =
+          hasOpenBackdrop
+              ? const <Shadow>[
+                Shadow(
+                  color: Color(0xBDFFFFFF),
+                  blurRadius: 14,
+                  offset: Offset(0, 1),
+                ),
+                Shadow(color: Color(0x94FFFFFF), blurRadius: 4),
+              ]
+              : null;
+      canvasAccent = accText;
+    }
+
     if (isSolid && !isLight) {
       return TabletV2Tokens(
         isLight: false,
@@ -304,16 +746,17 @@ class TabletV2Tokens {
         blurSigma: 0,
         blurSaturation: 1.0,
         selFill: const Color(0xFF262629),
-        canvasInk: const Color(0xFFF5F5F7),
-        canvasInk2: const Color(0xD1F5F5F7),
-        canvasMuted: const Color(0xFF8E8E93),
-        canvasLine: const Color(0x17FFFFFF),
-        canvasShadows: null,
+        canvasInk: canvasInk,
+        canvasInk2: canvasInk2,
+        canvasMuted: canvasMuted,
+        canvasLine: canvasLine,
+        canvasShadows: canvasShadows,
+        usesLightCanvasInk: useLightCanvasInk,
         btnAccent: btnAccent,
         btnAccentInk: btnAccentInk,
         progAccent: progAccent,
         accText: accText,
-        canvasAccent: accText,
+        canvasAccent: canvasAccent,
       );
     }
 
@@ -346,75 +789,18 @@ class TabletV2Tokens {
         blurSigma: 0,
         blurSaturation: 1.0,
         selFill: Color.lerp(const Color(0xFFFFFFFF), progAccent, 0.14)!,
-        canvasInk: const Color(0xFF111113),
-        canvasInk2: const Color(0xFF2A2A2F),
-        canvasMuted: const Color(0xFF6C6C70),
-        canvasLine: const Color(0x17000000),
-        canvasShadows: null,
+        canvasInk: canvasInk,
+        canvasInk2: canvasInk2,
+        canvasMuted: canvasMuted,
+        canvasLine: canvasLine,
+        canvasShadows: canvasShadows,
+        usesLightCanvasInk: useLightCanvasInk,
         btnAccent: btnAccent,
         btnAccentInk: btnAccentInk,
         progAccent: progAccent,
         accText: accText,
-        canvasAccent: accText,
+        canvasAccent: canvasAccent,
       );
-    }
-
-    // 开放画布裸文字：有活跃壁纸时按壁纸亮度自适应；无壁纸（如 homeOnly 作用域下的内页）
-    // 严格回落到当前主题极性（浅色用深墨，深色用亮白），禁止浅色内页白底白字。
-    final useLightCanvasInk = hasBackdrop ? bv.tone.isOverallDark : !isLight;
-    final Color canvasInk;
-    final Color canvasInk2;
-    final Color canvasMuted;
-    final Color canvasLine;
-    final List<Shadow>? canvasShadows;
-    final Color canvasAccent;
-
-    if (useLightCanvasInk) {
-      canvasInk = isLight ? const Color(0xFFFFFFFF) : const Color(0xFFF6F6F2);
-      canvasInk2 = isLight ? const Color(0xE6FFFFFF) : const Color(0xDBF6F6F2);
-      canvasMuted = isLight ? const Color(0xCCFFFFFF) : const Color(0xA3F6F6F2);
-      canvasLine = isLight ? const Color(0x42FFFFFF) : const Color(0x29FFFFFF);
-      canvasShadows =
-          !hasBackdrop
-              ? null
-              : isLight
-              ? const <Shadow>[
-                Shadow(
-                  color: Color(0x52000000),
-                  blurRadius: 10,
-                  offset: Offset(0, 1),
-                ),
-                Shadow(
-                  color: Color(0x70000000),
-                  blurRadius: 2,
-                  offset: Offset(0, 1),
-                ),
-              ]
-              : const <Shadow>[
-                Shadow(
-                  color: Color(0x7A000000),
-                  blurRadius: 3,
-                  offset: Offset(0, 1),
-                ),
-              ];
-      canvasAccent = btnAccent;
-    } else {
-      canvasInk = const Color(0xFF0F1412);
-      canvasInk2 = const Color(0xFF1A241F);
-      canvasMuted = const Color(0xFF222E28);
-      canvasLine = const Color(0x2E111113);
-      canvasShadows =
-          hasBackdrop
-              ? const <Shadow>[
-                Shadow(
-                  color: Color(0xBDFFFFFF),
-                  blurRadius: 14,
-                  offset: Offset(0, 1),
-                ),
-                Shadow(color: Color(0x94FFFFFF), blurRadius: 4),
-              ]
-              : null;
-      canvasAccent = accText;
     }
 
     if (isLight) {
@@ -469,6 +855,7 @@ class TabletV2Tokens {
         canvasMuted: canvasMuted,
         canvasLine: canvasLine,
         canvasShadows: canvasShadows,
+        usesLightCanvasInk: useLightCanvasInk,
         btnAccent: btnAccent,
         btnAccentInk: btnAccentInk,
         progAccent: progAccent,
@@ -511,6 +898,7 @@ class TabletV2Tokens {
       canvasMuted: canvasMuted,
       canvasLine: canvasLine,
       canvasShadows: canvasShadows,
+      usesLightCanvasInk: useLightCanvasInk,
       btnAccent: btnAccent,
       btnAccentInk: btnAccentInk,
       progAccent: progAccent,

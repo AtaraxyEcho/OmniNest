@@ -420,13 +420,35 @@ class OmniNestTheme {
         ),
       ),
       tooltipTheme: TooltipThemeData(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        margin: const EdgeInsets.symmetric(horizontal: 12),
+        verticalOffset: 12,
+        waitDuration: const Duration(milliseconds: 450),
         decoration: BoxDecoration(
-          color: isDark ? colors.surfaceContainerHighest : colors.onSurface,
-          borderRadius: BorderRadius.circular(6),
+          color:
+              isDark
+                  ? colors.surfaceContainerHighest.withValues(alpha: 0.90)
+                  : colors.onSurface.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color:
+                isDark
+                    ? colors.outlineVariant.withValues(alpha: 0.55)
+                    : colors.surface.withValues(alpha: 0.14),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.18),
+              blurRadius: 16,
+              spreadRadius: -4,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
         textStyle: TextStyle(
           color: isDark ? colors.onSurface : colors.surface,
-          fontSize: 12,
+          fontSize: AppTypography.labelSmall,
+          height: 1.2,
         ),
       ),
       scrollbarTheme: ScrollbarThemeData(

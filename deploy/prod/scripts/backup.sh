@@ -1,5 +1,5 @@
 #!/bin/sh
-# OmniNest 生产数据备份：PostgreSQL 逻辑备份 + MinIO/rclone 命名卷打包，全程流式加密。
+# OmniNest 生产数据备份：PostgreSQL 逻辑备份 + SeaweedFS/rclone 命名卷打包，全程流式加密。
 # 用法：在 deploy/prod 目录执行 sh scripts/backup.sh [备份目录]
 # 建议 crontab 每日运行；产物为 omninest-<时间戳>/ 目录。
 #
@@ -55,8 +55,15 @@ export BACKUP_PASSPHRASE
 umask 077
 mkdir -p "${BACKUP_DIR}"
 chmod 700 "${BACKUP_DIR}"
-# 中断或失败时清掉半成品，避免下次被误认为完整产物。
-trap 'rm -f "${BACKUP_DIR}"/*.tmp "${BACKUP_DIR}"/.status.* 2>/dev/null || true' EXIT
+SEAWEEDFS_WAS_RUNNING=false
+cleanup_backup() {
+    rm -f "${BACKUP_DIR}"/*.tmp "${BACKUP_DIR}"/.status.* 2>/dev/null || true
+    if [ "${SEAWEEDFS_WAS_RUNNING}" = "true" ]; then
+        docker compose -f "${COMPOSE_FILE}" start seaweedfs >/dev/null 2>&1 || true
+    fi
+}
+# 中断或失败时清掉半成品，并确保为一致性短暂暂停的 SeaweedFS 容器被拉起。
+trap cleanup_backup EXIT
 
 require_volume() {
     if ! docker volume inspect "${PROJECT_NAME}_$1" >/dev/null 2>&1; then
@@ -93,7 +100,7 @@ backup_volume() {
     require_volume "${volume}"
     # 只读挂载数据卷；tar 输出直接进宿主机 openssl，容器内不写任何备份文件。
     encrypt_to_file "${BACKUP_DIR}/${archive}.enc" \
-        docker run --rm -v "${PROJECT_NAME}_${volume}:/data:ro" alpine:3.21 \
+        docker run --rm -v "${PROJECT_NAME}_${volume}:/data:ro" alpine:3.25 \
         sh -c 'tar czf - -C /data .'
 }
 
@@ -102,10 +109,18 @@ encrypt_to_file "${BACKUP_DIR}/postgres.dump.enc" \
     docker compose -f "${COMPOSE_FILE}" exec -T postgres \
     pg_dump -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -Fc
 
-# MinIO 与 rclone 使用命名卷直接挂载，不依赖运行中的容器名；
-# compose down 之后 MinIO 容器不存在时同样可备份。
-echo "[2/6] MinIO 数据卷打包加密 (${PROJECT_NAME}_omninest-minio)..."
-backup_volume omninest-minio minio-data.tar.gz
+# SeaweedFS 内嵌 Filer 元数据 DB；打包前短暂停止容器确保元数据与卷文件一致，
+# 打包完成（或异常退出 trap）后立即拉起。compose down 状态则直接打包命名卷。
+echo "[2/6] SeaweedFS 数据卷一致性打包加密 (${PROJECT_NAME}_omninest-seaweedfs)..."
+if [ -n "$(docker compose -f "${COMPOSE_FILE}" ps -q --status running seaweedfs 2>/dev/null || true)" ]; then
+    SEAWEEDFS_WAS_RUNNING=true
+    docker compose -f "${COMPOSE_FILE}" stop seaweedfs >/dev/null
+fi
+backup_volume omninest-seaweedfs seaweedfs-data.tar.gz
+if [ "${SEAWEEDFS_WAS_RUNNING}" = "true" ]; then
+    docker compose -f "${COMPOSE_FILE}" start seaweedfs >/dev/null
+    SEAWEEDFS_WAS_RUNNING=false
+fi
 
 echo "[3/6] rclone 配置与本地卷打包加密..."
 backup_volume omninest-rclone rclone-config.tar.gz
@@ -129,7 +144,7 @@ emit_keycheck() {
 
 echo "[4/6] 生成加密密钥哨兵与 SHA-256 校验和..."
 encrypt_to_file "${BACKUP_DIR}/KEYCHECK.enc" emit_keycheck
-(cd "${BACKUP_DIR}" && sha256sum KEYCHECK.enc postgres.dump.enc minio-data.tar.gz.enc \
+(cd "${BACKUP_DIR}" && sha256sum KEYCHECK.enc postgres.dump.enc seaweedfs-data.tar.gz.enc \
     rclone-config.tar.gz.enc rclone-local-data.tar.gz.enc rclone-imports-data.tar.gz.enc \
     > SHA256SUMS)
 chmod 600 "${BACKUP_DIR}/SHA256SUMS"
@@ -138,7 +153,7 @@ echo "[5/6] 写入备份清单..."
 {
     echo "omninest backup ${STAMP}"
     echo "postgres: ${POSTGRES_DB} (custom format dump, encrypted)"
-    echo "minio: ${PROJECT_NAME}_omninest-minio volume tarball (encrypted)"
+    echo "seaweedfs: ${PROJECT_NAME}_omninest-seaweedfs volume tarball (encrypted)"
     echo "rclone: ${PROJECT_NAME}_omninest-rclone / -local / -imports volume tarballs (encrypted)"
     echo "encryption: aes-256-cbc-pbkdf2-600000"
     echo "integrity: sha256sum -c SHA256SUMS"
@@ -148,4 +163,4 @@ chmod 600 "${BACKUP_DIR}/MANIFEST.txt"
 
 echo "[6/6] 完成。备份目录: ${BACKUP_DIR}"
 echo "注意: 恢复时必须提供同一口令；credential 密钥不同会导致外部存储/OAuth/TOTP 无法解密。"
-echo "注意：MinIO 为运行中快照，恢复时以数据库为准校验对象一致性。"
+echo "注意: SeaweedFS 卷在备份前已短暂停止容器以确保 Filer 元数据一致性，恢复后可按需运行孤儿扫描核对。"

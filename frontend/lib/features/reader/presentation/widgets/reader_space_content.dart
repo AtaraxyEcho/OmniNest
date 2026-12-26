@@ -357,6 +357,11 @@ class _ContinueFeature extends StatelessWidget {
             )
             ? MobileEnvPalette.dark.accent
             : env.accentInk;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    final tb = isTablet ? TabletV2Tokens.of(context) : null;
+    final cardRadius = isTablet ? 20.0 : 26.0;
     return Padding(
       padding:
           compactMargins
@@ -367,21 +372,26 @@ class _ContinueFeature extends StatelessWidget {
                 0,
                 ReaderSpaceMetrics.continueBottomGap,
               ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
-        child: DecoratedBox(
-          decoration:
-              hasCover
-                  ? BoxDecoration(
-                    color: env.surfaceTint,
-                    borderRadius: BorderRadius.circular(26),
-                    border: Border.all(color: env.line12),
-                  )
-                  : backdropVisual.l1CardDecoration(
-                    env,
-                    solidSurface: solidSurface,
-                    borderRadius: BorderRadius.circular(26),
-                  ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(cardRadius),
+          boxShadow: tb?.panelShadows,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(cardRadius),
+          child: DecoratedBox(
+            decoration:
+                hasCover
+                    ? BoxDecoration(
+                      color: env.surfaceTint,
+                      borderRadius: BorderRadius.circular(cardRadius),
+                      border: Border.all(color: tb?.panelBorder ?? env.line12),
+                    )
+                    : backdropVisual.l1CardDecoration(
+                      env,
+                      solidSurface: solidSurface,
+                      borderRadius: BorderRadius.circular(cardRadius),
+                    ),
           child: Stack(
             children: [
               if (hasCover)
@@ -511,9 +521,10 @@ class _ContinueFeature extends StatelessWidget {
                                             value: fraction,
                                             minHeight: 3,
                                             color:
-                                                hasCover
+                                                tb?.progAccent ??
+                                                (hasCover
                                                     ? env.accent
-                                                    : env.accentInk,
+                                                    : env.accentInk),
                                             backgroundColor:
                                                 hasCover
                                                     // polarity-stable
@@ -613,6 +624,7 @@ class _ContinueFeature extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }
@@ -665,6 +677,46 @@ class _FeatureCover extends StatelessWidget {
                 )
               else
                 _PaperCover(title: item.title, author: item.authorName),
+              // 书脊暗缝与纸面斜向高光（对齐原型 .mr-spine / .mr-sheen）。
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 9,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          Colors.black.withValues(alpha: 0.34),
+                          Colors.black.withValues(alpha: 0.08),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        stops: const [0.0, 0.38, 1.0],
+                        colors: [
+                          TabletV2Tokens.photoWindowInk.withValues(alpha: 0.14),
+                          Colors.transparent,
+                          Colors.black.withValues(alpha: 0.16),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),

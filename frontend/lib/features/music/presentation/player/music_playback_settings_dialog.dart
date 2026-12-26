@@ -404,7 +404,15 @@ class _MusicPlaybackSettingsSheetState
       if (isMobileTabletModal(context)) {
         return ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxH),
-          child: Material(color: env.sheetSolid, child: sheetBody),
+          child: Container(
+            decoration: BoxDecoration(
+              color: env.sheetSolid,
+              borderRadius: mobileSheetBorderRadius(context),
+              border: Border.all(color: env.line13),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Material(color: Colors.transparent, child: sheetBody),
+          ),
         );
       }
       return Align(

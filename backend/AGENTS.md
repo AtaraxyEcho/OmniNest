@@ -4,11 +4,11 @@
 
 ## 1. 模块拓扑与依赖方向
 
-后端采用 Spring Boot 4.1.1 + Java 25 模块化单体架构，单镜像通过 `OMNINEST_ROLE=api|worker|scheduler`（配置键 `omninest.runtime.role`）与 `SPRING_PROFILES_ACTIVE=dev|prod` 区分运行职责：
+后端采用 Spring Boot 4.1.4 + Java 25 模块化单体架构，单镜像通过 `OMNINEST_ROLE=api|worker|scheduler`（配置键 `omninest.runtime.role`）与 `SPRING_PROFILES_ACTIVE=dev|prod` 区分运行职责：
 
 ```text
-omninest-common          纯领域契约、端口接口、通用异常与工具（严禁依赖 Spring/Jakarta/MinIO/RabbitMQ/Jackson2）
-  ├── omninest-infrastructure  基础设施实现（MinIO/S3、Redis、RabbitMQ、Security、SSRF、ClamAV、Rclone、AI Sidecar）
+omninest-common          纯领域契约、端口接口、通用异常与工具（严禁依赖 Spring/Jakarta/S3 SDK/RabbitMQ/Jackson2）
+  ├── omninest-infrastructure  基础设施实现（SeaweedFS/S3、Redis、RabbitMQ、Security、SSRF、ClamAV、Rclone、AI Sidecar）
   └── omninest-system          系统管理核心（用户/认证/RBAC、配额账本、配置中心、任务中心、审计、实时同步/通知）
         └── omninest-file            统一文件树、多 Provider 内容定位、可恢复上传会话、外部导入、共享空间、PostgreSQL 文件名搜索
               └── omninest-media           影视（Video）、音乐（Music）、相册（Photos）、阅读器（Reader）、壁纸（Backdrop）、天气
@@ -45,15 +45,15 @@ mvn test -pl omninest-app -am -Dtest="*MigrationTest,SharedSpaceLedgerIT,AuditQu
 | :--- | :--- | :--- |
 | **类行数与职责上限** | 普通生产 Java 类以 **800 行**作为软提醒阈值（超 800 行须评估职责内聚性，确需保留则在 `ALLOWED_SOFT_OVERSIZED_SOURCES` 登记；**不设 1,200 行硬性上限**，按实际职责边界决定是否拆分）；`omninest-worker` 下 `*Consumer.java` 硬上限 **150 行**，只做消息编排与幂等分发，复杂逻辑必须下沉至 Service。 | `ModuleDependencyBoundaryTest.java` |
 | **跨模块与基础设施隔离** | `controller` 仅可调用本模块 Service；严禁跨模块直接调用 `repository`（既有 JPQL JOIN `FileNode` 除外）；业务模块（`system`/`file`/`media`/`worker`）**严禁直接 import 基础设施实现类**（`SsrfSafeUrlValidator`、`TrustedProxyClientIpResolver`、`AesGcmCredentialCipher`、`RedisUtil`、`RedisTokenBucketRateLimiter`、`RedisRuntimeConfigCache`、`RcloneRcClient`、`AiSidecarClient`、`*Properties`），必须仅依赖 `omninest-common` 端口接口；严禁使用 Jackson 2 运行时（`com.fasterxml.jackson.core/databind`），统一使用 `tools.jackson` 与 `JsonSupport`。 | `ModuleDependencyBoundaryTest.java` |
-| **事务与远程 IO 边界** | **`@Transactional` 只允许标在 Service 方法或类上，严禁标在 Controller 或 Worker `*Consumer.java` 上**；**严禁在任何 `@Transactional` 方法内调用 `ObjectStorageClient`（MinIO）或 `RcloneGateway` 远程 IO**，避免网络阻塞占满 HikariCP 连接池；事务内触发缓存驱逐、MQ 广播或 `REQUIRES_NEW` 子事务通知（如配额预警）必须注册到 `TransactionSynchronization.afterCommit()` / `afterCompletion(STATUS_COMMITTED)`。 | `ArchitectureInvariantsTest.java`、`ModuleDependencyBoundaryTest.java` |
+| **事务与远程 IO 边界** | **`@Transactional` 只允许标在 Service 方法或类上，严禁标在 Controller 或 Worker `*Consumer.java` 上**；**严禁在任何 `@Transactional` 方法内调用 `ObjectStorageClient`（S3）或 `RcloneGateway` 远程 IO**，避免网络阻塞占满 HikariCP 连接池；事务内触发缓存驱逐、MQ 广播或 `REQUIRES_NEW` 子事务通知（如配额预警）必须注册到 `TransactionSynchronization.afterCommit()` / `afterCompletion(STATUS_COMMITTED)`。 | `ArchitectureInvariantsTest.java`、`ModuleDependencyBoundaryTest.java` |
 | **SQL 与 `pg_trgm` 索引保护** | Repository JPQL 模糊查询**严禁写 `lower(coalesce(col, '')) like ...`**（会导致 `gin_trgm_ops` 索引失效退化为全表扫描），必须写 `lower(col) like lower(concat('%', :escapedQuery, '%')) escape '\\'` 并使用 `LikePatterns.escapeSpecials`；严禁字符串拼接 SQL/JPQL；动态排序字段必须经白名单校验；批量更新/删除必须使用批量语句（如 `StorageQuotaService.batchUpdateQuota` 严禁退化为逐行查询更新）。 | `ArchitectureInvariantsTest.java` |
 | **出网执行体与 SSRF 闸门** | 任何新增使用 `HttpClient`、`Socket`、`ProcessBuilder`、`RestTemplate`、`RestClient`、`RcloneGateway` 或 `JavaMailSenderImpl` 的类，必须在 `REGISTERED_OUTBOUND_SOURCES` 中登记；外部请求必须禁用自动重定向（`HttpClient.Redirect.NEVER`），通过 `SafeUrlValidator` / `OutboundEndpointRules` 逐跳校验协议与解析后的公网 IP。 | `OutboundExecutorRegistryTest.java` |
-| **Flyway 迁移基线契约** | `db/migration` 沿用 `V001__init_schema.sql`（基线表/索引/约束）+ `V002__builtin_catalog.sql`（内置角色/权限/通知/配置）+ 增量演进迁移（当前至 `V011`），所有脚本受 `FlywayMigrationLayoutTest.java` 精确清单守卫；严禁在 `V001` 出现 `INSERT INTO` 或任意外键语法（`FOREIGN KEY`/`REFERENCES`/`ON DELETE`/`ON UPDATE`）。新增或修改迁移脚本及内置目录时，必须同步更新迁移布局与基线测试断言。 | `FlywayMigrationLayoutTest.java`、`BuiltinCatalogFlywayMigrationTest.java`、`JsonPayloadCapacityFlywayMigrationTest.java` |
+| **Flyway 迁移基线契约** | `db/migration` 沿用 `V001__init_schema.sql`（基线表/索引/约束）+ `V002__builtin_catalog.sql`（内置角色/权限/通知/配置）+ 增量演进迁移（当前至 `V012`），所有脚本受 `FlywayMigrationLayoutTest.java` 精确清单守卫；严禁在 `V001` 出现 `INSERT INTO` 或任意外键语法（`FOREIGN KEY`/`REFERENCES`/`ON DELETE`/`ON UPDATE`）。新增或修改迁移脚本及内置目录时，必须同步更新迁移布局与基线测试断言。 | `FlywayMigrationLayoutTest.java`、`BuiltinCatalogFlywayMigrationTest.java`、`JsonPayloadCapacityFlywayMigrationTest.java` |
 
 ## 4. 存储、权限与后台任务核心规范
 
 - **多 Provider 内容访问与本地路径边界（`MediaPathBoundaryTest` / `ContentAccessPrincipalBoundaryTest`）**：
-  - `Video`、`Music`、`Photos`、`Reader` 业务模块只持有 `fileNodeId` 与能力结果，严禁直接操作 `Path`、MinIO Client、Rclone 或 bucket/objectKey（`Files.createTempFile` 自有临时文件除外），必须通过 `File` 模块统一接口读取内容。
+  - `Video`、`Music`、`Photos`、`Reader` 业务模块只持有 `fileNodeId` 与能力结果，严禁直接操作 `Path`、S3 Client、Rclone 或 bucket/objectKey（`Files.createTempFile` 自有临时文件除外），必须通过 `File` 模块统一接口读取内容。
   - `LOCAL_FILESYSTEM` 来源只读，仅允许管理员按白名单 `mountKey` 挂载，访问前必须归一化路径并拒绝 `..`、符号链接、junction、盘符、UNC 与根目录逃逸；严禁向数据库、API 或前端暴露宿主机绝对路径。
   - 内容访问身份 `RequestPrincipal` 只能由 `CurrentUserContext.requirePrincipal()` 或已验证凭证 `RequestPrincipal.credential(AccessGrant)` 构造（新增调用点须登记至 `ContentAccessPrincipalBoundaryTest`），严禁将资源的 `ownerUserId` 伪装成请求主体。
 - **任务中心、Outbox 与恢复调度器**：

@@ -7,24 +7,28 @@ class _SidePanel extends ConsumerWidget {
     required this.artist,
     required this.album,
     this.compactArtUrl,
+    this.compactArtSize = 58.0,
     required this.duration,
     required this.format,
     required this.bitrate,
     required this.sampleRate,
     required this.fileSize,
+    required this.favorite,
+    required this.hasTranslation,
     required this.position,
     required this.positionStream,
+    required this.playbackSpeed,
     required this.playing,
     required this.hueColor,
     required this.tab,
     required this.onTab,
     required this.showTranslation,
+    required this.onToggleFavorite,
     required this.onToggleTranslation,
     required this.onSeek,
     required this.queue,
     required this.currentKey,
     required this.onPickQueue,
-    required this.onToggleFavorite,
     required this.onBrowseMusic,
     required this.onEdit,
   });
@@ -34,24 +38,28 @@ class _SidePanel extends ConsumerWidget {
   final String artist;
   final String album;
   final String? compactArtUrl;
+  final double compactArtSize;
   final Duration duration;
   final String? format;
   final int? bitrate;
   final int? sampleRate;
   final int? fileSize;
+  final bool favorite;
+  final bool hasTranslation;
   final Duration position;
   final Stream<Duration> positionStream;
+  final double playbackSpeed;
   final bool playing;
   final Color hueColor;
   final int tab;
   final ValueChanged<int> onTab;
   final bool showTranslation;
+  final VoidCallback onToggleFavorite;
   final VoidCallback onToggleTranslation;
   final ValueChanged<Duration> onSeek;
   final List<MusicPlayableItem> queue;
   final String? currentKey;
   final ValueChanged<int> onPickQueue;
-  final VoidCallback onToggleFavorite;
   final VoidCallback onBrowseMusic;
   final VoidCallback onEdit;
 
@@ -65,30 +73,36 @@ class _SidePanel extends ConsumerWidget {
         timedLyrics.isEmpty
             ? _plainLyricLines(track.lyricsRaw)
             : const <String>[];
-    final hasTranslation = timedLyrics.any((line) => line.hasTranslation);
     final activeColor = style.effectiveFillPaint(hueColor).primaryColor;
+    final metaParts = <String>[
+      if (artist.isNotEmpty) artist,
+      if (album.isNotEmpty) album,
+      if (duration > Duration.zero) formatDesktopClock(duration),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.start,
-          crossAxisAlignment: CrossAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             if (compactArtUrl != null) ...[
               ClipRRect(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(
+                  compactArtSize >= 76 ? 12 : 10,
+                ),
                 child: SizedBox(
-                  width: 64,
-                  height: 64,
+                  width: compactArtSize,
+                  height: compactArtSize,
                   child: DesktopCover(
                     url: compactArtUrl!.isEmpty ? null : compactArtUrl,
                     kind: DesktopCoverKind.music,
                     fallbackIcon: DesktopIcons.music,
                     cacheKey: 'desktop-np-compact-${track.id}',
-                    cacheWidth: 128,
-                    cacheHeight: 128,
-                    iconSize: 22,
+                    cacheWidth: 168,
+                    cacheHeight: 168,
+                    iconSize: compactArtSize >= 76 ? 26 : 22,
                   ),
                 ),
               ),
@@ -98,62 +112,58 @@ class _SidePanel extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    artist.isEmpty ? l10n.musicNowPlayingEyebrow : artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DesktopType.eyebrow(
-                      Colors.white.withValues(alpha: 0.6),
-                    ).copyWith(letterSpacing: 1.6),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.npTrackTitle(
+                            Colors.white,
+                            MediaQuery.sizeOf(context).width,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      DesktopIconButton(
+                        key: const ValueKey('desktop-np-favorite'),
+                        icon:
+                            favorite
+                                ? DesktopIcons.heartFilled
+                                : DesktopIcons.heart,
+                        size: 36,
+                        iconSize: 18,
+                        color:
+                            favorite
+                                ? DesktopPalette.likedImmersive
+                                : Colors.white.withValues(alpha: 0.72),
+                        tooltip: l10n.desktopFavorite,
+                        onPressed: onToggleFavorite,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: DesktopType.displayXl(
-                      Colors.white,
-                      MediaQuery.sizeOf(context).width,
+                  if (metaParts.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      metaParts.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DesktopType.dense(
+                        Colors.white.withValues(alpha: 0.68),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    [
-                      if (album.isNotEmpty) album,
-                      formatDesktopClock(duration),
-                    ].join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DesktopType.medium(
-                      Colors.white.withValues(alpha: 0.65),
-                    ).copyWith(fontSize: DesktopType.sizeLarge),
-                  ),
+                  ],
                 ],
               ),
             ),
-            const SizedBox(width: 14),
-            DesktopIconButton(
-              key: const ValueKey('desktop-np-favorite'),
-              icon:
-                  track.favorite
-                      ? DesktopIcons.heartFilled
-                      : DesktopIcons.heart,
-              size: 40,
-              iconSize: 22,
-              color:
-                  track.favorite
-                      ? DesktopPalette.likedImmersive
-                      : Colors.white.withValues(alpha: 0.78),
-              tooltip: l10n.desktopFavorite,
-              onPressed: onToggleFavorite,
-            ),
           ],
         ),
-        const SizedBox(height: 18),
-        Wrap(
-          spacing: 10,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        const SizedBox(height: 16),
+        // 分段栏与音质切换徽章同排齐平（12px 独立间隔，避免音质独占一行），
+        // 右端就近放置歌词专属控件（译文切换、歌词编辑），切换队列/关于时自动收起。
+        Row(
           children: [
             DesktopSeg<int>(
               options: const [0, 1, 2],
@@ -167,15 +177,32 @@ class _SidePanel extends ConsumerWidget {
               small: true,
               onChanged: onTab,
             ),
-            if (tab == 0 && hasTranslation)
-              _TranslationToggleChip(
-                active: showTranslation,
-                accent: skin.accent,
-                onTap: onToggleTranslation,
+            const SizedBox(width: 12),
+            const DesktopMusicQualityBadge(onStage: true),
+            const Spacer(),
+            if (tab == 0) ...[
+              if (hasTranslation || timedLyrics.isNotEmpty) ...[
+                _TranslationToggleChip(
+                  active: hasTranslation && showTranslation,
+                  enabled: hasTranslation,
+                  accent: skin.accent,
+                  onTap: hasTranslation ? onToggleTranslation : null,
+                ),
+                const SizedBox(width: 6),
+              ],
+              DesktopIconButton(
+                key: const ValueKey('desktop-np-edit-lyrics'),
+                icon: DesktopIcons.edit,
+                size: 30,
+                iconSize: 15,
+                color: Colors.white.withValues(alpha: 0.72),
+                tooltip: l10n.musicEditDetailsLyrics,
+                onPressed: onEdit,
               ),
+            ],
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         Expanded(
           child:
               tab == 0
@@ -184,6 +211,7 @@ class _SidePanel extends ConsumerWidget {
                     plainLines: plainLyrics,
                     position: position,
                     positionStream: positionStream,
+                    playbackSpeed: playbackSpeed,
                     duration: duration,
                     playing: playing,
                     style: style,
@@ -680,19 +708,19 @@ class _NowPlayingAbout extends StatelessWidget {
   }
 }
 
-/// 歌词双语翻译切换按钮：32px 与 `DesktopSeg(small: true)` 齐平，
-/// 圆角 `DesktopMetrics.radiusIconButton`（9px），强调色半透底+描边，
-/// 具备悬停反馈、指针手型、Tooltip、语义状态与中英文光学居中。
+/// 歌词双语翻译切换胶囊：归位到歌词分段栏右端，无译文时以禁用态占位防止切歌跳动。
 class _TranslationToggleChip extends StatelessWidget {
   const _TranslationToggleChip({
     required this.active,
     required this.accent,
     required this.onTap,
+    this.enabled = true,
   });
 
   final bool active;
   final Color accent;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -703,53 +731,68 @@ class _TranslationToggleChip extends StatelessWidget {
         active ? l10n.desktopNpHideTranslation : l10n.desktopNpShowTranslation;
     return Semantics(
       button: true,
+      enabled: enabled,
       toggled: active,
       label: tooltip,
       child: Tooltip(
         message: tooltip,
         child: DesktopHover(
-          cursor: SystemMouseCursors.click,
+          cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
           builder: (context, hovered) {
+            final isHovered = enabled && hovered;
             final bgColor =
-                active
-                    ? accent.withValues(alpha: hovered ? 0.24 : 0.18)
-                    : Colors.white.withValues(alpha: hovered ? 0.14 : 0.08);
+                !enabled
+                    ? Colors.white.withValues(alpha: 0.04)
+                    : active
+                    ? accent.withValues(alpha: isHovered ? 0.24 : 0.18)
+                    : Colors.white.withValues(alpha: isHovered ? 0.14 : 0.08);
             final borderColor =
-                active
-                    ? accent.withValues(alpha: hovered ? 0.72 : 0.55)
-                    : Colors.white.withValues(alpha: hovered ? 0.28 : 0.16);
+                !enabled
+                    ? Colors.white.withValues(alpha: 0.10)
+                    : active
+                    ? accent.withValues(alpha: isHovered ? 0.72 : 0.55)
+                    : Colors.white.withValues(alpha: isHovered ? 0.28 : 0.18);
             final fgColor =
-                active
+                !enabled
+                    ? Colors.white.withValues(alpha: 0.28)
+                    : active
                     ? accent
-                    : Colors.white.withValues(alpha: hovered ? 0.92 : 0.72);
+                    : Colors.white.withValues(alpha: isHovered ? 0.94 : 0.76);
             return GestureDetector(
-              onTap: onTap,
+              key: const ValueKey('desktop-np-translation'),
+              onTap: enabled ? onTap : null,
               behavior: HitTestBehavior.opaque,
               child: AnimatedContainer(
                 duration: DesktopMotion.of(context, DesktopMotion.fast),
                 curve: DesktopMotion.ease,
-                height: 32,
-                constraints: const BoxConstraints(minWidth: 32),
-                padding: EdgeInsets.symmetric(horizontal: singleGlyph ? 9 : 10),
-                alignment: Alignment.center,
+                height: 28,
+                padding: EdgeInsets.symmetric(
+                  horizontal: singleGlyph ? 10 : 11,
+                ),
                 decoration: BoxDecoration(
                   color: bgColor,
                   borderRadius: BorderRadius.circular(
-                    DesktopMetrics.radiusIconButton,
+                    DesktopMetrics.radiusPill,
                   ),
                   border: Border.all(color: borderColor),
                 ),
-                child: Text(
-                  badge,
-                  textHeightBehavior: const TextHeightBehavior(
-                    applyHeightToFirstAscent: false,
-                    applyHeightToLastDescent: false,
-                  ),
-                  style: DesktopType.chip(fgColor).copyWith(
-                    fontWeight: FontWeight.w600,
-                    height: 1.0,
-                    letterSpacing: singleGlyph ? 0.0 : 0.4,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      badge,
+                      textHeightBehavior: const TextHeightBehavior(
+                        applyHeightToFirstAscent: false,
+                        applyHeightToLastDescent: false,
+                      ),
+                      style: DesktopType.kbd(fgColor).copyWith(
+                        fontWeight: FontWeight.w600,
+                        height: 1.0,
+                        letterSpacing: singleGlyph ? 0.0 : 0.4,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             );

@@ -173,18 +173,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   flutter::DartProject project(L"data");
 
-  // Windows 端默认跑 Skia (ANGLE/D3D11)，不启用 Impeller (Vulkan)。
+  // Windows 端默认跟随 Flutter 3.50+ 启用 Impeller（OpenGLESSDF）。
   //
-  // Flutter 3.47 起 Windows 默认就是 Impeller。这里反向关掉，是因为实测环境
-  // 出现过「启动数秒内共享显存/系统内存冲到 20GB」：Impeller 的
-  // `BackdropFilter.grouped` + `ImageFilterConfig` 是较新的路径，配合 30~36σ
-  // 全窗口玻璃、动态环境光与 4K 视频壁纸时，每帧离屏回读/模糊金字塔的瞬态
-  // 纹理池会堆在 WDDM 共享内存里；同一台机器上 Skia 的 raster 只差约
-  // 0.3ms（`docs/2026-11-16/003` §11.1），远小于内存暴涨的代价。
+  // 此前在 Flutter 3.47 曾因共享显存暴涨临时强制回退 Skia（ANGLE/D3D11），但
+  // 升级至 3.50.1 后真机对照实测：Skia ANGLE/D3D11 在 4K 视频壁纸 + Music 动效
+  // 场景下存在独立显存持续单向泄漏（切页亦不回收）并反复触发 nvwgf2umx.dll
+  // 0xc0000005 崩溃；Impeller 下同一场景独立/共享显存完全平稳（零泄漏）。
   //
-  // 两个方向都保留开关，方便在同一台机器上对照：
-  //   OMNINEST_ENABLE_IMPELLER=1   → 重新启用 Impeller（诊断/对比）
-  //   OMNINEST_DISABLE_IMPELLER=1  → 显式关闭（默认已是关闭，等价写法）
+  // 保留应急回退开关以便排障对照：
+  //   OMNINEST_DISABLE_IMPELLER=1  → 强制回退 Skia (ANGLE/D3D11)
   {
     // 值只判首字符：`=1` 视为开，`=0` 或空视为关；超长值按「已设置」处理。
     auto env_flag_set = [](const wchar_t* name) {
@@ -192,8 +189,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       const DWORD length = ::GetEnvironmentVariableW(name, value, 8);
       return length > 0 && value[0] != L'0';
     };
-    if (!env_flag_set(L"OMNINEST_ENABLE_IMPELLER") ||
-        env_flag_set(L"OMNINEST_DISABLE_IMPELLER")) {
+    if (env_flag_set(L"OMNINEST_DISABLE_IMPELLER")) {
       project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
     }
   }

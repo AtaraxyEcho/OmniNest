@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
@@ -160,7 +161,13 @@ Future<void> showMusicHostedTrackActionsSheet(
       label: l10n.musicPlayNext,
       onTap: () {
         ref.read(musicCenterControllerProvider.notifier).enqueue(item);
-        showOmniFeedback(context, l10n.musicPlayNextAdded);
+        showOmniFeedback(
+          context,
+          isZh
+              ? '已设为下一首播放：${track.title}'
+              : '${l10n.musicPlayNextAdded}: ${track.title}',
+          severity: OmniFeedbackSeverity.success,
+        );
       },
     ),
     MobileActionQuickTile(
@@ -170,6 +177,7 @@ Future<void> showMusicHostedTrackActionsSheet(
               ? l10n.photosBatchUnfavorite
               : l10n.photosBatchFavorite,
       active: track.favorite,
+      activeColor: MusicChromeColors.favoriteHeart,
       enabled: isLocal,
       onTap: () {
         if (!isLocal) return;

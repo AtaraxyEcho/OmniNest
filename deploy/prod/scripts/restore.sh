@@ -1,18 +1,26 @@
 #!/bin/sh
 # OmniNest 生产数据恢复：将 backup.sh 的产物恢复到当前部署。
 # 用法：sh scripts/restore.sh <备份目录>
-# 兼容新版加密产物（*.enc）与旧版明文产物（postgres.dump / minio-data.tar.gz）。
+# 兼容新版加密产物（*.enc）与旧版明文产物（postgres.dump / seaweedfs-data.tar.gz）。
 # 前置：先 docker compose down 停止全部服务，恢复后 up -d。
 set -eu
 
 BACKUP_DIR="${1:?用法: restore.sh <备份目录>}"
 COMPOSE_FILE="docker-compose.yml"
 
+if [ -f "${BACKUP_DIR}/minio-data.tar.gz.enc" ] || [ -f "${BACKUP_DIR}/minio-data.tar.gz" ]; then
+    if [ ! -f "${BACKUP_DIR}/seaweedfs-data.tar.gz.enc" ] && [ ! -f "${BACKUP_DIR}/seaweedfs-data.tar.gz" ]; then
+        echo "错误: 检测到旧版 MinIO 备份归档（minio-data.tar.gz），不可直接解压进 SeaweedFS 卷。" >&2
+        echo "      请先用旧版 MinIO 恢复或按 deploy/README.md 迁移指引通过 rclone 同步对象至 SeaweedFS。" >&2
+        exit 1
+    fi
+fi
+
 ENCRYPTED_BACKUP=false
-if [ -f "${BACKUP_DIR}/postgres.dump.enc" ] && [ -f "${BACKUP_DIR}/minio-data.tar.gz.enc" ]; then
+if [ -f "${BACKUP_DIR}/postgres.dump.enc" ] && [ -f "${BACKUP_DIR}/seaweedfs-data.tar.gz.enc" ]; then
     ENCRYPTED_BACKUP=true
-elif [ ! -f "${BACKUP_DIR}/postgres.dump" ] || [ ! -f "${BACKUP_DIR}/minio-data.tar.gz" ]; then
-    echo "错误: ${BACKUP_DIR} 缺少 postgres.dump(.enc) 或 minio-data.tar.gz(.enc)" >&2
+elif [ ! -f "${BACKUP_DIR}/postgres.dump" ] || [ ! -f "${BACKUP_DIR}/seaweedfs-data.tar.gz" ]; then
+    echo "错误: ${BACKUP_DIR} 缺少 postgres.dump(.enc) 或 seaweedfs-data.tar.gz(.enc)" >&2
     exit 1
 fi
 
@@ -64,7 +72,7 @@ umask 077
 WORK_TMP="$(mktemp -d "${TMPDIR:-/tmp}/omninest-restore.XXXXXX")"
 trap 'rm -rf "${WORK_TMP}" 2>/dev/null || true' EXIT
 
-# 恢复前强校验容器已全部停止，避免在运行中的 MinIO/rclone/PostgreSQL 脚下覆写数据卷导致脏写或锁冲突。
+# 恢复前强校验容器已全部停止，避免在运行中的 SeaweedFS/rclone/PostgreSQL 脚下覆写数据卷导致脏写或锁冲突。
 running_containers="$(docker compose -f "${COMPOSE_FILE}" ps -q 2>/dev/null || true)"
 if [ -n "${running_containers}" ]; then
     echo "错误: 检测到当前部署仍有运行中的容器，请先执行 docker compose -f ${COMPOSE_FILE} down 停止全部服务后再恢复" >&2
@@ -171,7 +179,7 @@ restore_volume() {
         { openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
             -pass env:BACKUP_PASSPHRASE -in "${BACKUP_DIR}/${enc_archive}"
           echo $? > "${status_file}"; } \
-            | docker run --rm -i -v "${PROJECT_NAME}_${volume}:/data" alpine:3.21 \
+            | docker run --rm -i -v "${PROJECT_NAME}_${volume}:/data" alpine:3.25 \
                 sh -c "${RESTORE_INTO_VOLUME_SCRIPT}" -- "${owner}"
         extract_status=$?
         set -e
@@ -192,12 +200,12 @@ restore_volume() {
         return 0
     fi
     docker volume create "${PROJECT_NAME}_${volume}" >/dev/null
-    docker run --rm -i -v "${PROJECT_NAME}_${volume}:/data" alpine:3.21 \
+    docker run --rm -i -v "${PROJECT_NAME}_${volume}:/data" alpine:3.25 \
         sh -c "${RESTORE_INTO_VOLUME_SCRIPT}" -- "${owner}" < "${BACKUP_DIR}/${archive}"
 }
 
-echo "[1/6] 恢复 MinIO 数据卷..."
-restore_volume omninest-minio minio-data.tar.gz
+echo "[1/6] 恢复 SeaweedFS 数据卷..."
+restore_volume omninest-seaweedfs seaweedfs-data.tar.gz
 
 echo "[2/6] 恢复 rclone 配置与本地卷（对齐 UID/GID 10001:10001）..."
 restore_volume omninest-rclone rclone-config.tar.gz 10001:10001

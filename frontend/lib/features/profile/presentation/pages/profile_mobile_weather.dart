@@ -199,28 +199,33 @@ class _PmWeatherSectionState extends ConsumerState<_PmWeatherSection> {
         ),
       ],
       const SizedBox(height: 14),
-      _PmPrimaryButton(
-        label: l10n.weatherSettingsSaveLocation,
-        onPressed:
-            _saving || !_dirty
-                ? null
-                : () => unawaited(_save(_city.text.trim())),
-      ),
-      const SizedBox(height: 8),
-      _PmSecondaryButton(
-        label: l10n.weatherSettingsUseDevice,
-        onPressed: _saving ? null : () => unawaited(_save(null)),
-      ),
-      const SizedBox(height: 8),
-      _PmSecondaryButton(
-        label: l10n.desktopWeatherRefresh,
-        onPressed:
-            weather.isLoading
-                ? null
-                : () {
-                  ref.invalidate(userLocationProvider);
-                  ref.invalidate(realtimeWeatherProvider);
-                },
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final saveBtn = _PmPrimaryButton(
+            label: l10n.weatherSettingsSaveLocation,
+            onPressed:
+                _saving || !_dirty
+                    ? null
+                    : () => unawaited(_save(_city.text.trim())),
+          );
+          final deviceBtn = _PmSecondaryButton(
+            label: l10n.weatherSettingsUseDevice,
+            onPressed: _saving ? null : () => unawaited(_save(null)),
+          );
+          if (constraints.maxWidth >= 420) {
+            return Row(
+              children: [
+                Expanded(child: saveBtn),
+                const SizedBox(width: 10),
+                Expanded(child: deviceBtn),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [saveBtn, const SizedBox(height: 8), deviceBtn],
+          );
+        },
       ),
       const SizedBox(height: 16),
       _PmGroupLabel(l10n.desktopSettingsUnits),
@@ -236,8 +241,19 @@ class _PmWeatherSectionState extends ConsumerState<_PmWeatherSection> {
                   .setWeatherFahrenheit(value),
             ),
       ),
-      const SizedBox(height: 18),
-      _PmWeatherStatus(weather: weather, fahrenheit: fahrenheit),
+      const SizedBox(height: 16),
+      _PmWeatherStatus(
+        weather: weather,
+        fahrenheit: fahrenheit,
+        onRefresh:
+            weather.isLoading
+                ? null
+                : () {
+                  OmniHaptic.tap();
+                  ref.invalidate(userLocationProvider);
+                  ref.invalidate(realtimeWeatherProvider);
+                },
+      ),
       if (location.hasError)
         Padding(
           padding: const EdgeInsets.only(top: 12),
@@ -258,11 +274,12 @@ class _PmWeatherSectionState extends ConsumerState<_PmWeatherSection> {
         children: children,
       );
     }
+    final hPad = _pmSectionHPad(context);
     return ListView(
       padding: EdgeInsets.fromLTRB(
-        20,
+        hPad,
         8,
-        20,
+        hPad,
         24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: children,
@@ -271,10 +288,15 @@ class _PmWeatherSectionState extends ConsumerState<_PmWeatherSection> {
 }
 
 class _PmWeatherStatus extends StatelessWidget {
-  const _PmWeatherStatus({required this.weather, required this.fahrenheit});
+  const _PmWeatherStatus({
+    required this.weather,
+    required this.fahrenheit,
+    this.onRefresh,
+  });
 
   final AsyncValue<WeatherData> weather;
   final bool fahrenheit;
+  final VoidCallback? onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -332,13 +354,39 @@ class _PmWeatherStatus extends StatelessWidget {
               ],
             ),
           ),
-          if (temperature != null && value?.isDegraded == false)
+          if (temperature != null && value?.isDegraded == false) ...[
             Text(
               '$temperature°${fahrenheit ? 'F' : 'C'}',
               style: TextStyle(
                 fontSize: AppTypography.headlineSection,
                 fontWeight: FontWeight.w500,
                 color: context.env.ink,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(width: 10),
+          ],
+          if (onRefresh != null)
+            Tooltip(
+              message: l10n.desktopWeatherRefresh,
+              child: MobilePressable(
+                semanticLabel: l10n.desktopWeatherRefresh,
+                onTap: onRefresh,
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: context.env.surfaceTint,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: context.env.line10),
+                  ),
+                  child: OmniIcon(
+                    icon: OmniIcons.refresh,
+                    size: 16,
+                    color: context.env.inkMuted,
+                  ),
+                ),
               ),
             ),
         ],

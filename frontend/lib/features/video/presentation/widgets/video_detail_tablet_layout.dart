@@ -3,6 +3,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/tablet_v2_tokens.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
@@ -190,11 +191,12 @@ class _VideoDetailTabletShellState extends State<VideoDetailTabletShell> {
       posterCard = Hero(tag: widget.posterHeroTag!, child: posterCard);
     }
 
+    final isLightSolidStageCard = isLight && tokens.isSolid;
     return Stack(
       fit: StackFit.expand,
       children: [
-        // 平板 v2 始终暗调剧场舞台（对齐 tablet-v2.css:2408-2462 .mx-d-stage）：
-        // 顶区海报与剧照恒为影院暗底配高对比浅字，浅色模式下与下方纸面正文形成明确层次。
+        // 平板 v2 暗调剧场舞台：浅色 Solid 模式下以带边距的 r=20 独立影院卡呈现在浅纸画布上
+        // （对齐桌面 _FocusHero），消除半屏死黑直切半屏白纸的生硬断层。
         CustomScrollView(
           controller: _effectiveController,
           physics: const BouncingScrollPhysics(
@@ -204,111 +206,136 @@ class _VideoDetailTabletShellState extends State<VideoDetailTabletShell> {
             SliverToBoxAdapter(
               child: Theme(
                 data: darkStageTheme,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: TabletV2Tokens.stageDarkBg,
-                    border:
-                        isLight
-                            ? Border(bottom: BorderSide(color: tokens.line))
-                            : null,
-                  ),
-                  child: Stack(
-                    children: [
-                      if (artUrl != null && artUrl.isNotEmpty)
-                        Positioned.fill(
-                          child: RepaintBoundary(
-                            child: ClipRect(
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  Opacity(
-                                    opacity: 0.86,
-                                    alwaysIncludeSemantics: true,
-                                    child: Transform.scale(
-                                      scale: 1.04,
-                                      child: MoviePosterImage(
-                                        imageUrl: artUrl,
-                                        cacheKey: widget.backdropCacheKey,
-                                        cacheWidth: 1280,
-                                        alignment: const Alignment(0, -0.48),
-                                        fallback: const ColoredBox(
-                                          color: TabletV2Tokens.stageDarkBg,
+                child: Padding(
+                  padding:
+                      isLightSolidStageCard
+                          ? EdgeInsets.fromLTRB(
+                            horizPad,
+                            safeTop + 14,
+                            horizPad,
+                            8,
+                          )
+                          : EdgeInsets.zero,
+                  child: ClipRRect(
+                    borderRadius:
+                        isLightSolidStageCard
+                            ? BorderRadius.circular(20)
+                            : BorderRadius.zero,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: TabletV2Tokens.stageDarkBg,
+                        border:
+                            isLight && !isLightSolidStageCard
+                                ? Border(bottom: BorderSide(color: tokens.line))
+                                : null,
+                      ),
+                      foregroundDecoration:
+                          isLightSolidStageCard
+                              ? BoxDecoration(
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: TabletV2Tokens.stageSolidGlassBorder,
+                                ),
+                              )
+                              : null,
+                      child: Stack(
+                        children: [
+                          if (artUrl != null && artUrl.isNotEmpty)
+                            Positioned.fill(
+                              child: RepaintBoundary(
+                                child: ClipRect(
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      Opacity(
+                                        opacity: 0.86,
+                                        alwaysIncludeSemantics: true,
+                                        child: Transform.scale(
+                                          scale: 1.04,
+                                          child: MoviePosterImage(
+                                            imageUrl: artUrl,
+                                            cacheKey: widget.backdropCacheKey,
+                                            cacheWidth: 1280,
+                                            alignment: const Alignment(
+                                              0,
+                                              -0.48,
+                                            ),
+                                            fallback: const ColoredBox(
+                                              color: TabletV2Tokens.stageDarkBg,
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ),
-                                  // 双向影院灯光遮罩（对齐 tablet-v2.css:2434-2447）。
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.centerLeft,
-                                        end: Alignment.centerRight,
-                                        stops: const [0.0, 0.48, 1.0],
-                                        colors: [
-                                          TabletV2Tokens.stageDarkBg.withValues(
-                                            alpha: 0.74,
+                                      // 双向影院灯光遮罩（对齐 tablet-v2.css:2434-2447）。
+                                      DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.centerLeft,
+                                            end: Alignment.centerRight,
+                                            stops: const [0.0, 0.48, 1.0],
+                                            colors: [
+                                              TabletV2Tokens.stageDarkBg
+                                                  .withValues(alpha: 0.74),
+                                              TabletV2Tokens.stageDarkBg
+                                                  .withValues(alpha: 0.38),
+                                              TabletV2Tokens.stageDarkBg
+                                                  .withValues(alpha: 0.16),
+                                            ],
                                           ),
-                                          TabletV2Tokens.stageDarkBg.withValues(
-                                            alpha: 0.38,
-                                          ),
-                                          TabletV2Tokens.stageDarkBg.withValues(
-                                            alpha: 0.16,
-                                          ),
-                                        ],
+                                        ),
                                       ),
-                                    ),
-                                  ),
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        stops: const [0.0, 0.28, 0.72, 1.0],
-                                        colors: [
-                                          TabletV2Tokens.stageDarkBg.withValues(
-                                            alpha: 0.44,
+                                      DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            stops: const [0.0, 0.28, 0.72, 1.0],
+                                            colors: [
+                                              TabletV2Tokens.stageDarkBg
+                                                  .withValues(alpha: 0.44),
+                                              TabletV2Tokens.stageDarkBg
+                                                  .withValues(alpha: 0.16),
+                                              TabletV2Tokens.stageDarkBg
+                                                  .withValues(alpha: 0.76),
+                                              isLight
+                                                  ? TabletV2Tokens.stageDarkBg
+                                                      .withValues(alpha: 0.92)
+                                                  : tokens.pageBg,
+                                            ],
                                           ),
-                                          TabletV2Tokens.stageDarkBg.withValues(
-                                            alpha: 0.16,
-                                          ),
-                                          TabletV2Tokens.stageDarkBg.withValues(
-                                            alpha: 0.76,
-                                          ),
-                                          isLight
-                                              ? TabletV2Tokens.stageDarkBg
-                                                  .withValues(alpha: 0.92)
-                                              : tokens.pageBg,
-                                        ],
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ),
-                                ],
+                                ),
+                              ),
+                            ),
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              horizPad,
+                              isLightSolidStageCard ? 58.0 : topPad,
+                              horizPad,
+                              38,
+                            ),
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 1180,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    posterCard,
+                                    SizedBox(width: size.width < 900 ? 28 : 40),
+                                    Expanded(child: widget.rightColumn),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          horizPad,
-                          topPad,
-                          horizPad,
-                          38,
-                        ),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1180),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                posterCard,
-                                SizedBox(width: size.width < 900 ? 28 : 40),
-                                Expanded(child: widget.rightColumn),
-                              ],
-                            ),
-                          ),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -344,13 +371,13 @@ class _VideoDetailTabletShellState extends State<VideoDetailTabletShell> {
             builder: (context, offset, _) {
               final barProgress = MobileScrolledBarChrome.ramp(
                 offset,
-                start: 10,
-                end: 86,
+                start: 140,
+                end: 200,
               );
               final titleRaw = MobileScrolledBarChrome.ramp(
                 offset,
-                start: 84,
-                end: 164,
+                start: 150,
+                end: 200,
               );
               final titleOpacity = Curves.easeOut.transform(titleRaw);
               final titleDy =
@@ -358,37 +385,56 @@ class _VideoDetailTabletShellState extends State<VideoDetailTabletShell> {
                       ? 0.0
                       : (1.0 - Curves.easeOutCubic.transform(titleRaw)) * 6.0;
               final onDarkStage = barProgress < 0.5;
+              final noBlur =
+                  tokens.isSolid || LowPerfScope.disablesBlur(context);
               Widget circleBtn({
                 required String tooltip,
                 required OmniIconsData icon,
                 required double iconSize,
                 required VoidCallback onPressed,
               }) {
-                return SizedBox.square(
-                  dimension: 42,
-                  child: Tooltip(
-                    message: tooltip,
-                    child: IconButton(
-                      onPressed: onPressed,
-                      padding: EdgeInsets.zero,
-                      icon: OmniIcon(
-                        icon: icon,
-                        size: iconSize,
-                        color: onDarkStage ? Colors.white : tokens.panelInk,
-                      ),
-                      style: IconButton.styleFrom(
-                        backgroundColor:
-                            onDarkStage
-                                ? TabletV2Tokens.stageGlassBtnBg
-                                : tokens.panelColor,
-                        side: BorderSide(
-                          color:
-                              onDarkStage
-                                  ? TabletV2Tokens.stageGlassBtnBorder
-                                  : tokens.line2,
-                        ),
-                        shape: const CircleBorder(),
-                      ),
+                // 浅色玻璃下 panelColor 为 null（底色在 panelGradient），统一用 DecoratedBox 承接渐变/实底并套模糊。
+                final surface = Container(
+                  width: 42,
+                  height: 42,
+                  decoration:
+                      onDarkStage
+                          ? BoxDecoration(
+                            color: TabletV2Tokens.stageGlassBtnBg,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: TabletV2Tokens.stageGlassBtnBorder,
+                            ),
+                          )
+                          : BoxDecoration(
+                            color: tokens.panelColor,
+                            gradient: tokens.panelGradient,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: tokens.line2),
+                          ),
+                  alignment: Alignment.center,
+                  child: OmniIcon(
+                    icon: icon,
+                    size: iconSize,
+                    color: onDarkStage ? Colors.white : tokens.panelInk,
+                  ),
+                );
+                return Tooltip(
+                  message: tooltip,
+                  child: MobilePressable(
+                    semanticLabel: tooltip,
+                    pressedScale: 0.92,
+                    onTap: onPressed,
+                    child: ClipOval(
+                      child:
+                          noBlur
+                              ? surface
+                              : MobileEnvBlur(
+                                sigma: onDarkStage ? 18 : tokens.blurSigma,
+                                saturation:
+                                    onDarkStage ? 1.4 : tokens.blurSaturation,
+                                child: surface,
+                              ),
                     ),
                   ),
                 );

@@ -24,19 +24,19 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
- * MinIO 文件内容提供者。
+ * 托管对象存储文件内容提供者。
  *
  * @author OmniNest
  */
 @Service
 @RequiredArgsConstructor
-public class MinioFileContentProvider implements FileContentProvider {
+public class ObjectStorageFileContentProvider implements FileContentProvider {
     /**
      * 封面/缩略类派生资产的预签名有效期。取 2 小时以覆盖长会话场景；
      * 前端另有失败重签闭环兜底，不依赖无限延长。
      */
     private static final Duration DOWNLOAD_URL_TTL = Duration.ofHours(2);
-    private static final String PROVIDER_TYPE = "MINIO";
+    private static final String PROVIDER_TYPE = "OBJECT_STORAGE";
 
     private final FileObjectRepository fileObjectRepository;
     private final ObjectStorageClient objectStorageClient;

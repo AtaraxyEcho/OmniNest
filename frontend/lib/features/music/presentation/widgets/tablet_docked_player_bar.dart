@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
 import 'package:omninest/app/theme/mobile_chrome_tokens.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
@@ -179,10 +180,7 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
         useLightStyle
             ? MobileChromeTokens.tbpLightTrack
             : Colors.white.withValues(alpha: 0.20);
-    final heartActive =
-        useLightStyle
-            ? MobileChromeTokens.tbpHeartActiveLight
-            : MobileChromeTokens.tbpHeartActiveDark;
+    const heartActive = MusicChromeColors.favoriteHeart;
     final playFill = useLightStyle ? env.accentInk : env.accent;
     final playFg = useLightStyle ? Colors.white : env.onAccent;
     final textShadows =

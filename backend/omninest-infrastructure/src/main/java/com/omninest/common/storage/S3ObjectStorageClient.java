@@ -7,16 +7,19 @@ import java.net.URI;
 import java.net.URL;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
-import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -24,13 +27,15 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.ListPartsRequest;
 import software.amazon.awssdk.services.s3.model.MetadataDirective;
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.NoSuchUploadException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.UploadPartCopyRequest;
+import software.amazon.awssdk.services.s3.model.UploadPartCopyResponse;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
@@ -39,15 +44,29 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
 import software.amazon.awssdk.services.s3.presigner.model.UploadPartPresignRequest;
 
 /**
- * 基于 S3 兼容协议实现对象存储访问。
+ * 基于标准 S3 兼容协议实现对象存储访问。
  *
  * @author OmniNest
  */
+@Slf4j
 @Component
-public class MinioObjectStorageClient implements ObjectStorageClient {
+public class S3ObjectStorageClient implements ObjectStorageClient {
+
+    /**
+     * 标准 S3 单次 CopyObject 上限为 5 GiB，取 4 GiB 作为分片复制切换阈值以留出安全余量。
+     */
+    static final long MULTIPART_COPY_THRESHOLD_BYTES = 4L * 1024 * 1024 * 1024;
+
+    /**
+     * 分片服务端复制每段大小（256 MiB），100 GiB 文件仅需约 400 段，远低于 S3 10,000 段上限。
+     */
+    static final long MULTIPART_COPY_PART_SIZE_BYTES = 256L * 1024 * 1024;
+
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
     private final S3Presigner dockerS3Presigner;
+    private final long multipartCopyThresholdBytes;
+    private final long multipartCopyPartSizeBytes;
 
     /**
      * 创建对象存储客户端。
@@ -56,14 +75,33 @@ public class MinioObjectStorageClient implements ObjectStorageClient {
      * @param s3Presigner 服务端视角签名器
      * @param dockerS3Presigner 容器网络视角签名器（转码/探测容器访问用）
      */
-    public MinioObjectStorageClient(
+    @Autowired
+    public S3ObjectStorageClient(
             S3Client s3Client,
             @Qualifier("s3Presigner") S3Presigner s3Presigner,
             @Qualifier("dockerS3Presigner") S3Presigner dockerS3Presigner
     ) {
+        this(
+                s3Client,
+                s3Presigner,
+                dockerS3Presigner,
+                MULTIPART_COPY_THRESHOLD_BYTES,
+                MULTIPART_COPY_PART_SIZE_BYTES
+        );
+    }
+
+    S3ObjectStorageClient(
+            S3Client s3Client,
+            S3Presigner s3Presigner,
+            S3Presigner dockerS3Presigner,
+            long multipartCopyThresholdBytes,
+            long multipartCopyPartSizeBytes
+    ) {
         this.s3Client = s3Client;
         this.s3Presigner = s3Presigner;
         this.dockerS3Presigner = dockerS3Presigner;
+        this.multipartCopyThresholdBytes = multipartCopyThresholdBytes;
+        this.multipartCopyPartSizeBytes = multipartCopyPartSizeBytes;
     }
 
     /**
@@ -280,6 +318,13 @@ public class MinioObjectStorageClient implements ObjectStorageClient {
      */
     @Override
     public void copyObject(ObjectStorageKey source, ObjectStorageKey target) {
+        HeadObjectResponse sourceHead = headObjectQuietly(source);
+        if (sourceHead != null
+                && sourceHead.contentLength() != null
+                && sourceHead.contentLength() > multipartCopyThresholdBytes) {
+            multipartCopyObject(source, target, sourceHead.contentType(), null, sourceHead.contentLength());
+            return;
+        }
         s3Client.copyObject(CopyObjectRequest.builder()
                 .sourceBucket(source.bucket())
                 .sourceKey(source.objectKey())
@@ -306,6 +351,13 @@ public class MinioObjectStorageClient implements ObjectStorageClient {
             String contentType,
             String expectedSourceETag
     ) {
+        HeadObjectResponse sourceHead = headObjectQuietly(source);
+        if (sourceHead != null
+                && sourceHead.contentLength() != null
+                && sourceHead.contentLength() > multipartCopyThresholdBytes) {
+            multipartCopyObject(source, target, contentType, expectedSourceETag, sourceHead.contentLength());
+            return;
+        }
         CopyObjectRequest.Builder builder = CopyObjectRequest.builder()
                 .sourceBucket(source.bucket())
                 .sourceKey(source.objectKey())
@@ -323,6 +375,91 @@ public class MinioObjectStorageClient implements ObjectStorageClient {
                 throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "源文件在安全扫描后发生变更，已拒绝入库");
             }
             throw exception;
+        }
+    }
+
+    /**
+     * 超过单次 CopyObject 阈值的大对象改走 Multipart UploadPartCopy，
+     * 并在每一段透传 CopySourceIfMatch 以保持与单次复制一致的防 TOCTOU 语义。
+     */
+    private void multipartCopyObject(
+            ObjectStorageKey source,
+            ObjectStorageKey target,
+            String contentType,
+            String expectedSourceETag,
+            long sourceSize
+    ) {
+        String uploadId = initiateMultipartUpload(target, contentType);
+        List<CompletedPart> completedParts = new ArrayList<>();
+        try {
+            long offset = 0L;
+            int partNumber = 1;
+            while (offset < sourceSize) {
+                long end = Math.min(offset + multipartCopyPartSizeBytes - 1L, sourceSize - 1L);
+                UploadPartCopyRequest.Builder partBuilder = UploadPartCopyRequest.builder()
+                        .sourceBucket(source.bucket())
+                        .sourceKey(source.objectKey())
+                        .destinationBucket(target.bucket())
+                        .destinationKey(target.objectKey())
+                        .uploadId(uploadId)
+                        .partNumber(partNumber)
+                        .copySourceRange("bytes=" + offset + "-" + end);
+                if (expectedSourceETag != null && !expectedSourceETag.isBlank()) {
+                    partBuilder.copySourceIfMatch(expectedSourceETag);
+                }
+                UploadPartCopyResponse partResponse = s3Client.uploadPartCopy(partBuilder.build());
+                String partETag = partResponse.copyPartResult() == null
+                        ? ""
+                        : normalizeETag(partResponse.copyPartResult().eTag());
+                completedParts.add(CompletedPart.builder()
+                        .partNumber(partNumber)
+                        .eTag(partETag)
+                        .build());
+                offset = end + 1L;
+                partNumber++;
+            }
+            s3Client.completeMultipartUpload(CompleteMultipartUploadRequest.builder()
+                    .bucket(target.bucket())
+                    .key(target.objectKey())
+                    .uploadId(uploadId)
+                    .multipartUpload(CompletedMultipartUpload.builder()
+                            .parts(completedParts)
+                            .build())
+                    .build());
+        } catch (S3Exception exception) {
+            abortMultipartUploadQuietly(target, uploadId);
+            if (exception.statusCode() == 412) {
+                throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "源文件在安全扫描后发生变更，已拒绝入库");
+            }
+            throw exception;
+        } catch (RuntimeException exception) {
+            abortMultipartUploadQuietly(target, uploadId);
+            throw exception;
+        }
+    }
+
+    private HeadObjectResponse headObjectQuietly(ObjectStorageKey key) {
+        try {
+            return s3Client.headObject(HeadObjectRequest.builder()
+                    .bucket(key.bucket())
+                    .key(key.objectKey())
+                    .build());
+        } catch (NoSuchKeyException exception) {
+            return null;
+        } catch (S3Exception exception) {
+            if (exception.statusCode() == 404) {
+                return null;
+            }
+            throw exception;
+        }
+    }
+
+    private void abortMultipartUploadQuietly(ObjectStorageKey target, String uploadId) {
+        try {
+            abortMultipartUpload(target, uploadId);
+        } catch (RuntimeException abortException) {
+            log.warn("大对象分片复制失败后中止 multipart 失败: bucket={}, uploadId={}, errorType={}",
+                    target.bucket(), uploadId, abortException.getClass().getSimpleName());
         }
     }
 

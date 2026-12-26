@@ -190,13 +190,13 @@ void main() {
       });
     }
 
-    test('dev：MinIO API 独立绑定，默认不暴露数据面端口', () {
+    test('dev：对象存储 S3 API 独立绑定，默认不暴露数据面端口', () {
       final compose = _lines('../deploy/dev/docker-compose.yml').join('\n');
-      expect(compose, contains(r'${OMNINEST_MINIO_BIND:-127.0.0.1}:9000:9000'));
-      expect(compose, contains(r'${OMNINEST_DEV_BIND:-127.0.0.1}:9001:9001'));
+      expect(compose, contains(r'${OMNINEST_S3_BIND:-127.0.0.1}:9000:8333'));
+      expect(compose, contains(r'${OMNINEST_DEV_BIND:-127.0.0.1}:23646:23646'));
       expect(
         compose,
-        isNot(contains(r'${OMNINEST_DEV_BIND:-127.0.0.1}:9000:9000')),
+        isNot(contains(r'${OMNINEST_DEV_BIND:-127.0.0.1}:9000:8333')),
       );
     });
   });

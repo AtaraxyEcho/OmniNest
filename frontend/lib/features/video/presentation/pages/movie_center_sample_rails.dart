@@ -713,7 +713,8 @@ Widget _hostedCategoryPosterRail(
                   style: TextStyle(
                     fontFamily: AppTypography.serifFamily,
                     fontFamilyFallback: AppTypography.serifFamilyFallback,
-                    fontSize: AppTypography.headlineSmall,
+                    // ignore: font_size_whitelist
+                    fontSize: 26,
                     color: tb.canvasInk,
                     height: 1.1,
                     shadows: tb.canvasShadows,

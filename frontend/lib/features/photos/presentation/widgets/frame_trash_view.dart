@@ -4,6 +4,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/severity_colors.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
@@ -276,7 +277,8 @@ class _FrameTrashViewState extends State<FrameTrashView> {
     final size = MediaQuery.sizeOf(context);
     final width = size.width;
     final isTablet = size.shortestSide >= 700;
-    final hPad = isTablet ? (width * 0.036).clamp(24.0, 56.0) : 20.0;
+    final tb = TabletV2Tokens.of(context);
+    final hPad = isTablet ? TabletV2Tokens.gutterFor(width) : 20.0;
     final columns = isTablet ? (width >= 980 ? 5 : 4) : 3;
     final spacing = isTablet ? 4.0 : 3.0;
     final total = widget.totalCount ?? widget.photos.length;
@@ -297,24 +299,29 @@ class _FrameTrashViewState extends State<FrameTrashView> {
             sliver: SliverToBoxAdapter(
               child: Container(
                 padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-                decoration: BoxDecoration(
-                  color: env.surfaceTint,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: env.line09),
-                ),
+                decoration:
+                    isTablet
+                        ? tb.panelDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                        )
+                        : BoxDecoration(
+                          color: env.surfaceTint,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: env.line09),
+                        ),
                 child: Row(
                   children: [
                     OmniIcon(
                       icon: OmniIcons.info,
                       size: 18,
-                      color: env.inkMuted,
+                      color: isTablet ? tb.panelMuted : env.inkMuted,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         l10n.photosTrashSubtitle(total),
                         style: TextStyle(
-                          color: env.inkMuted,
+                          color: isTablet ? tb.panelInk2 : env.inkMuted,
                           fontSize: AppTypography.bodySmall,
                         ),
                       ),

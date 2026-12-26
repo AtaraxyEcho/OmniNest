@@ -10,10 +10,10 @@ bool isMobileTabletModal(BuildContext context) {
   return ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context));
 }
 
-/// 移动端抽屉/弹窗外框圆角：平板全圆角 `32`，手机顶部圆角 `28`（`tablet.css:120` / `detail.css:346`）。
+/// 移动端抽屉/弹窗外框圆角：平板 v2 全圆角 `20`（`--tb-r-l`），手机顶部圆角 `28`（`tablet-v2.css:2336` / `detail.css:346`）。
 BorderRadius mobileSheetBorderRadius(BuildContext context) {
   return isMobileTabletModal(context)
-      ? BorderRadius.circular(32)
+      ? BorderRadius.circular(20)
       : const BorderRadius.vertical(top: Radius.circular(28));
 }
 

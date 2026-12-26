@@ -105,8 +105,8 @@ class ModuleDependencyBoundaryTest {
             "^import (com\\.fasterxml\\.jackson\\.(?:core|databind|dataformat|datatype|module)[^;]*);",
             Pattern.MULTILINE
     );
-    private static final Pattern MINIO_PROPERTIES_IMPORT_PATTERN = Pattern.compile(
-            "^import com\\.omninest\\.common\\.config\\.MinioProperties;",
+    private static final Pattern OBJECT_STORAGE_PROPERTIES_IMPORT_PATTERN = Pattern.compile(
+            "^import com\\.omninest\\.common\\.config\\.ObjectStorageProperties;",
             Pattern.MULTILINE
     );
     private static final Pattern REDIS_TOKEN_BUCKET_IMPORT_PATTERN = Pattern.compile(
@@ -449,9 +449,9 @@ class ModuleDependencyBoundaryTest {
             }
         }
 
-        if (isBusinessModule(module) && MINIO_PROPERTIES_IMPORT_PATTERN.matcher(content).find()) {
-            violations.add("BUSINESS_MINIO_CONFIGURATION " + relativePath
-                    + " -> com.omninest.common.config.MinioProperties");
+        if (isBusinessModule(module) && OBJECT_STORAGE_PROPERTIES_IMPORT_PATTERN.matcher(content).find()) {
+            violations.add("BUSINESS_OBJECT_STORAGE_CONFIGURATION " + relativePath
+                    + " -> com.omninest.common.config.ObjectStorageProperties");
         }
 
         if (isBusinessModule(module) && REDIS_TOKEN_BUCKET_IMPORT_PATTERN.matcher(content).find()) {

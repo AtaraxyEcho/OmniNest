@@ -19,6 +19,7 @@ class _MusicLyricLine extends StatefulWidget {
     this.relativeIndex = 0,
     this.blockWidth,
     this.blockAnchor = Alignment.center,
+    this.browsing = false,
     this.preview = false,
     this.focusBand = false,
     this.gradientAllowed = true,
@@ -65,6 +66,9 @@ class _MusicLyricLine extends StatefulWidget {
 
   /// 文字块宽度（居左/居右形态传入）：各行按同一宽度渲染，
   final double? blockWidth;
+
+  /// 用户自由滚动浏览中：暂停景深模糊以保证全屏歌词清晰可读。
+  final bool browsing;
 
   /// 拖动预览命中行：轻微放大以示"松手将跳到这里"。
   final bool preview;
@@ -198,11 +202,15 @@ class _MusicLyricLineState extends State<_MusicLyricLine>
 
   /// 景深模糊：离在读行越远越虚（原型 `blur(calc(var(--d) * .6px))`）。
   ///
-  /// 只在复刻形态下生效，在读行恒为 0；用 [ImageFiltered] 而非
-  /// BackdropFilter —— 前者只作用于自身子树，不会把背后的壁纸一起糊掉。
+  /// 仅在复刻形态、非浏览态且非低性能实底档生效；限定在近邻 3 行内避免离屏
+  /// 远行占用额外 GPU 离屏 blur 表面（远行改由低透明度与边缘渐隐承担层次）。
   Widget _buildDepthBlurred(Widget child) {
     final spec = widget.spec;
-    if (spec == null || widget.active) {
+    if (spec == null || widget.active || widget.browsing) {
+      return child;
+    }
+    if (LowPerfScope.isSolidSurface(context) ||
+        widget.relativeIndex.abs() > 3) {
       return child;
     }
     final sigma = musicLyricDepthBlur(spec, widget.relativeIndex);
@@ -246,6 +254,44 @@ class _MusicLyricLineState extends State<_MusicLyricLine>
 
   /// 行主体（缩放/位移包装后的文字内容）。
   Widget _buildBody(Widget content, double breathing) {
+    final alignment =
+        widget.textAlign == TextAlign.center
+            ? Alignment.center
+            : (widget.textAlign == TextAlign.right ||
+                    widget.textAlign == TextAlign.end
+                ? Alignment.centerRight
+                : Alignment.centerLeft);
+    final targetScale = _lineScale(breathing);
+    final Widget scaled =
+        widget.scrollMode && (widget.spec?.activeLineScale ?? 1) != 1
+            ? TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: targetScale),
+              duration: MotionToken.reduced(
+                context,
+                MotionToken.lyricLineScale,
+              ),
+              curve: MotionToken.easeSmooth,
+              builder:
+                  (context, scale, child) => Transform.scale(
+                    key:
+                        widget.active
+                            ? const ValueKey('music-lyric-reactive-transform')
+                            : null,
+                    alignment: alignment,
+                    scale: scale,
+                    child: child,
+                  ),
+              child: content,
+            )
+            : Transform.scale(
+              key:
+                  widget.active
+                      ? const ValueKey('music-lyric-reactive-transform')
+                      : null,
+              alignment: alignment,
+              scale: targetScale,
+              child: content,
+            );
     return Transform.translate(
       key: widget.active ? const ValueKey('music-lyric-reactive-motion') : null,
       offset:
@@ -260,21 +306,7 @@ class _MusicLyricLineState extends State<_MusicLyricLine>
                         : 0),
               )
               : Offset.zero,
-      child: Transform.scale(
-        key:
-            widget.active
-                ? const ValueKey('music-lyric-reactive-transform')
-                : null,
-        alignment:
-            widget.textAlign == TextAlign.center
-                ? Alignment.center
-                : (widget.textAlign == TextAlign.right ||
-                        widget.textAlign == TextAlign.end
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft),
-        scale: _lineScale(breathing),
-        child: content,
-      ),
+      child: scaled,
     );
   }
 

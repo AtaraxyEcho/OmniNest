@@ -569,6 +569,39 @@ class _SeriesResumeStrip extends StatelessWidget {
     final env = context.env;
     final l10n = AppLocalizations.of(context);
     final progress = (watched / total).clamp(0.0, 1.0);
+    if (ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))) {
+      final tokens = TabletV2Tokens.of(context);
+      return Padding(
+        padding: const EdgeInsets.only(top: 18),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 4,
+                    backgroundColor: TabletV2Tokens.watchStillTrack,
+                    valueColor: AlwaysStoppedAnimation<Color>(tokens.btnAccent),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Text(
+                l10n.seriesEpisodesWatchedProgress(watched, total),
+                style: const TextStyle(
+                  fontSize: AppTypography.bodySmall,
+                  color: TabletV2Tokens.watchStillSubtitle,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 18),
       child: Column(
@@ -685,6 +718,99 @@ class _SeriesIssueBanner extends ConsumerWidget {
       onPressed = onAddSubtitle;
     } else {
       return const SizedBox.shrink();
+    }
+
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    if (isTablet) {
+      final tokens = TabletV2Tokens.of(context);
+      final noBlur = tokens.isSolid || LowPerfScope.disablesBlur(context);
+      final card = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: TabletV2Tokens.stageChipBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: TabletV2Tokens.stageWatchlistOnBorder),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            OmniIcon(icon: icon, size: 17, color: tokens.btnAccent),
+            const SizedBox(width: 11),
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: AppTypography.bodyMedium,
+                      fontWeight: FontWeight.w700,
+                      color: TabletV2Tokens.photoWindowInk,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    hint,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: AppTypography.labelSmall,
+                      height: 1.35,
+                      color: TabletV2Tokens.watchStillSubtitle,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+            FilledButton(
+              onPressed: onPressed,
+              style: FilledButton.styleFrom(
+                backgroundColor: tokens.btnAccent,
+                foregroundColor: tokens.btnAccentInk,
+                minimumSize: const Size(0, 32),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                shape: const StadiumBorder(),
+              ),
+              child: Text(
+                action,
+                style: const TextStyle(
+                  fontSize: AppTypography.labelMedium,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      return Semantics(
+        liveRegion: true,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child:
+                    noBlur
+                        ? card
+                        : MobileEnvBlur(
+                          sigma: 14,
+                          saturation: 1.3,
+                          child: card,
+                        ),
+              ),
+            ),
+          ),
+        ),
+      );
     }
 
     return Semantics(

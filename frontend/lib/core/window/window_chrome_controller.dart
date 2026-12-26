@@ -25,6 +25,7 @@ class WindowChromeState {
     this.isFullscreen = false,
     this.chromeHidden = false,
     this.isMaximized = false,
+    this.isMinimized = false,
   });
 
   final String? immersiveOwner;
@@ -37,11 +38,15 @@ class WindowChromeState {
   /// `Shell.tsx:64`）；拖到屏幕边缘由系统直接最大化时也要跟上。
   final bool isMaximized;
 
+  /// 原生窗口当前是否处于最小化态（Windows 最小化不一定触发 `AppLifecycleState.hidden`）。
+  final bool isMinimized;
+
   WindowChromeState copyWith({
     Object? immersiveOwner = _sentinel,
     bool? isFullscreen,
     bool? chromeHidden,
     bool? isMaximized,
+    bool? isMinimized,
   }) {
     return WindowChromeState(
       immersiveOwner:
@@ -51,6 +56,7 @@ class WindowChromeState {
       isFullscreen: isFullscreen ?? this.isFullscreen,
       chromeHidden: chromeHidden ?? this.chromeHidden,
       isMaximized: isMaximized ?? this.isMaximized,
+      isMinimized: isMinimized ?? this.isMinimized,
     );
   }
 
@@ -194,10 +200,22 @@ class WindowChromeController extends Notifier<WindowChromeState>
   }
 
   @override
-  void onWindowMaximize() => _syncMaximized(true);
+  void onWindowMaximize() {
+    _syncMinimized(false);
+    _syncMaximized(true);
+  }
 
   @override
   void onWindowUnmaximize() => _syncMaximized(false);
+
+  @override
+  void onWindowMinimize() => _syncMinimized(true);
+
+  @override
+  void onWindowRestore() => _syncMinimized(false);
+
+  @override
+  void onWindowFocus() => _syncMinimized(false);
 
   void _syncMaximized(bool maximized) {
     if (!ref.mounted || state.isMaximized == maximized) {
@@ -205,6 +223,13 @@ class WindowChromeController extends Notifier<WindowChromeState>
     }
     // 只更新字形依据，不重跑 _setState：无边框/全屏的施加与最大化无关。
     state = state.copyWith(isMaximized: maximized);
+  }
+
+  void _syncMinimized(bool minimized) {
+    if (!ref.mounted || state.isMinimized == minimized) {
+      return;
+    }
+    state = state.copyWith(isMinimized: minimized);
   }
 
   WindowChromeLease acquire({
