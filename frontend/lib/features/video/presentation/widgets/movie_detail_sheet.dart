@@ -81,7 +81,7 @@ class MovieDetailSliverHeader extends StatelessWidget {
         media.size.height <= 520 && media.size.width > media.size.height;
     // 对齐原型 media.css:58-66：正文起始于 y=280px 衔接头图底缘渐变，避免下方出现大段空白。
     final expandedHeight = landscapeCompact ? media.size.height * 0.5 : 292.0;
-    final wide = media.size.width >= 700;
+    final wide = media.size.shortestSide >= 700;
     final sideInset =
         wide ? (media.padding.left > 28 ? media.padding.left : 28.0) : 12.0;
     return SliverAppBar(

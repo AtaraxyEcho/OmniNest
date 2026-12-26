@@ -74,6 +74,7 @@ class PhotoEditorPage extends ConsumerWidget {
                   : Scaffold(
                     backgroundColor: context.env.stage,
                     body: SafeArea(
+                      top: false,
                       child: Column(
                         children: [
                           MobileModuleHeader(
@@ -115,6 +116,7 @@ class PhotoEditorPage extends ConsumerWidget {
           (error, _) => Scaffold(
             backgroundColor: context.env.stage,
             body: SafeArea(
+              top: false,
               child: Column(
                 children: [
                   MobileModuleHeader(
@@ -138,11 +140,20 @@ class PhotoEditorPage extends ConsumerWidget {
             ),
           ),
       loading:
-          () => const AnnotatedRegion<SystemUiOverlayStyle>(
-            value: SystemUiOverlayStyle.light,
-            child: Scaffold(
-              backgroundColor: Colors.black,
-              body: Center(child: AppLoading()),
+          () => Scaffold(
+            backgroundColor: context.env.stage,
+            body: SafeArea(
+              top: false,
+              child: Column(
+                children: [
+                  MobileModuleHeader(
+                    title: AppLocalizations.of(context).photosBackToPhotos,
+                    subtitle: '',
+                    onBack: () => context.popOrGo('/photos/$photoId'),
+                  ),
+                  const Expanded(child: Center(child: AppLoading())),
+                ],
+              ),
             ),
           ),
     );

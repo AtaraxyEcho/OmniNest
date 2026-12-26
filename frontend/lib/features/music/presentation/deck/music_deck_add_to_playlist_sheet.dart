@@ -36,7 +36,7 @@ Future<void> showMusicAddToPlaylistSheet(
   );
 }
 
-class MusicDeckAddToPlaylistSheet extends ConsumerWidget {
+class MusicDeckAddToPlaylistSheet extends ConsumerStatefulWidget {
   const MusicDeckAddToPlaylistSheet({
     required this.item,
     required this.onDismissed,
@@ -47,7 +47,16 @@ class MusicDeckAddToPlaylistSheet extends ConsumerWidget {
   final VoidCallback onDismissed;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MusicDeckAddToPlaylistSheet> createState() =>
+      _MusicDeckAddToPlaylistSheetState();
+}
+
+class _MusicDeckAddToPlaylistSheetState
+    extends ConsumerState<MusicDeckAddToPlaylistSheet> {
+  bool _submitting = false;
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
     final size = MediaQuery.sizeOf(context);
@@ -83,7 +92,7 @@ class MusicDeckAddToPlaylistSheet extends ConsumerWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              item.track.title.toUpperCase(),
+                              widget.item.track.title.toUpperCase(),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -115,7 +124,7 @@ class MusicDeckAddToPlaylistSheet extends ConsumerWidget {
                       MobileGlassIconButton(
                         tooltip: l10n.musicClose,
                         vector: OmniIcons.close,
-                        onPressed: onDismissed,
+                        onPressed: widget.onDismissed,
                       ),
                     ],
                   ),
@@ -137,6 +146,7 @@ class MusicDeckAddToPlaylistSheet extends ConsumerWidget {
                     itemBuilder: (context, index) {
                       if (index == playlists.length) {
                         return ListTile(
+                          enabled: !_submitting,
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 20,
                             vertical: 4,
@@ -163,11 +173,15 @@ class MusicDeckAddToPlaylistSheet extends ConsumerWidget {
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          onTap: () => _createAndAdd(context, ref),
+                          onTap:
+                              _submitting
+                                  ? null
+                                  : () => _createAndAdd(playlists),
                         );
                       }
                       final playlist = playlists[index];
                       return ListTile(
+                        enabled: !_submitting,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 20,
                           vertical: 4,
@@ -199,7 +213,8 @@ class MusicDeckAddToPlaylistSheet extends ConsumerWidget {
                             fontSize: AppTypography.labelSmall,
                           ),
                         ),
-                        onTap: () => _addToExisting(context, ref, playlist),
+                        onTap:
+                            _submitting ? null : () => _addToExisting(playlist),
                       );
                     },
                   ),
@@ -212,141 +227,203 @@ class MusicDeckAddToPlaylistSheet extends ConsumerWidget {
     );
   }
 
-  Future<void> _addToExisting(
-    BuildContext context,
-    WidgetRef ref,
-    MusicPlaylist playlist,
-  ) async {
-    onDismissed();
-    await _addAndReport(context, ref, playlist);
+  Future<void> _addToExisting(MusicPlaylist playlist) async {
+    if (_submitting) {
+      return;
+    }
+    setState(() => _submitting = true);
+    try {
+      final added = await _addAndReport(playlist);
+      if (added && mounted) {
+        widget.onDismissed();
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
+    }
   }
 
-  Future<void> _createAndAdd(BuildContext context, WidgetRef ref) async {
-    final l10n = AppLocalizations.of(context);
+  Future<void> _createAndAdd(List<MusicPlaylist> playlists) async {
+    if (_submitting) {
+      return;
+    }
+    final ambience = MobileSheetAmbience.capture(context);
     final env = context.env;
-    final ctrl = TextEditingController();
+    final existingNames =
+        playlists.map((item) => item.name.trim().toLowerCase()).toSet();
     final name = await showMobileModalSheet<String>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: env.sheetSolid,
-      builder: (sheetCtx) {
-        final sEnv = sheetCtx.env;
-        return MobileSheetSemantics(
-          child: SafeArea(
-            top: false,
-            bottom: !isMobileTabletModal(sheetCtx),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                0,
-                20,
-                20 + MediaQuery.viewInsetsOf(sheetCtx).bottom,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const MobileSheetDragHandle(),
-                  MobileSheetTitleBar(
-                    eyebrow: l10n.moduleMusicTitle,
-                    title: l10n.musicCreatePlaylist,
-                    padding: const EdgeInsets.fromLTRB(0, 2, 0, 12),
-                  ),
-                  TextField(
-                    controller: ctrl,
-                    autofocus: true,
-                    maxLength: 60,
-                    style: TextStyle(color: sEnv.ink),
-                    decoration: InputDecoration(
-                      hintText: l10n.musicPlaylistNamePlaceholder,
-                      hintStyle: TextStyle(color: sEnv.inkMuted),
-                      filled: true,
-                      fillColor: sEnv.surfaceTint,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: sEnv.line10),
-                      ),
-                    ),
-                    onSubmitted: (v) {
-                      if (v.trim().isNotEmpty) {
-                        Navigator.of(sheetCtx).pop(v.trim());
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: () {
-                      final trimmed = ctrl.text.trim();
-                      if (trimmed.isNotEmpty) {
-                        Navigator.of(sheetCtx).pop(trimmed);
-                      }
-                    },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: sEnv.accent,
-                      foregroundColor: sEnv.onAccent,
-                      minimumSize: const Size.fromHeight(46),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    child: Text(l10n.musicCreatePlaylist),
-                  ),
-                ],
-              ),
+      builder:
+          (sheetCtx) => MobileSheetSemantics(
+            child: ambience.wrap(
+              _CreatePlaylistNameSheet(existingNames: existingNames),
             ),
           ),
-        );
-      },
     );
-    ctrl.dispose();
-    if (name == null || name.isEmpty) {
+    if (name == null || name.isEmpty || !mounted) {
       return;
     }
+    setState(() => _submitting = true);
     try {
       final playlist = await ref
           .read(musicCenterControllerProvider.notifier)
           .createPlaylist(name: name);
-      if (playlist != null && context.mounted) {
-        await _addAndReport(context, ref, playlist);
+      if (playlist != null && mounted) {
+        final added = await _addAndReport(playlist);
+        if (added && mounted) {
+          widget.onDismissed();
+        }
       }
     } on Exception catch (error) {
-      if (context.mounted) {
-        _reportFailure(context, error);
+      if (mounted) {
+        _reportFailure(error);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
       }
     }
   }
 
-  Future<void> _addAndReport(
-    BuildContext context,
-    WidgetRef ref,
-    MusicPlaylist playlist,
-  ) async {
+  Future<bool> _addAndReport(MusicPlaylist playlist) async {
     try {
       await ref
           .read(musicCenterControllerProvider.notifier)
-          .addTrackToPlaylist(playlist, item.track);
-      if (context.mounted) {
+          .addTrackToPlaylist(playlist, widget.item.track);
+      if (mounted) {
         showOmniFeedback(
           context,
           AppLocalizations.of(context).musicAddToPlaylistSuccess(playlist.name),
           severity: OmniFeedbackSeverity.success,
         );
       }
+      return true;
     } on Exception catch (error) {
-      if (context.mounted) {
-        _reportFailure(context, error);
+      if (mounted) {
+        _reportFailure(error);
       }
+      return false;
     }
   }
 
-  void _reportFailure(BuildContext context, Object error) {
-    if (context.mounted) {
+  void _reportFailure(Object error) {
+    if (mounted) {
       showOmniFeedback(
         context,
         AppLocalizations.of(context).musicAddToPlaylistFailed,
         severity: OmniFeedbackSeverity.error,
       );
     }
+  }
+}
+
+/// 独立持有 [TextEditingController] 的新建歌单底部抽屉，确保控制器随退场动画结束后再释放。
+class _CreatePlaylistNameSheet extends StatefulWidget {
+  const _CreatePlaylistNameSheet({required this.existingNames});
+
+  final Set<String> existingNames;
+
+  @override
+  State<_CreatePlaylistNameSheet> createState() =>
+      _CreatePlaylistNameSheetState();
+}
+
+class _CreatePlaylistNameSheetState extends State<_CreatePlaylistNameSheet> {
+  final TextEditingController _controller = TextEditingController();
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final trimmed = _controller.text.trim();
+    final l10n = AppLocalizations.of(context);
+    if (trimmed.isEmpty) {
+      setState(() => _errorText = l10n.musicPlaylistNameRequired);
+      return;
+    }
+    if (widget.existingNames.contains(trimmed.toLowerCase())) {
+      setState(() => _errorText = l10n.musicPlaylistNameDuplicate);
+      return;
+    }
+    Navigator.of(context).pop(trimmed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final sEnv = context.env;
+    return SafeArea(
+      top: false,
+      bottom: !isMobileTabletModal(context),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            0,
+            20,
+            20 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const MobileSheetDragHandle(),
+              MobileSheetTitleBar(
+                eyebrow: l10n.moduleMusicTitle,
+                title: l10n.musicCreatePlaylist,
+                padding: const EdgeInsets.fromLTRB(0, 2, 0, 12),
+              ),
+              TextField(
+                controller: _controller,
+                autofocus: true,
+                maxLength: 60,
+                style: TextStyle(color: sEnv.ink),
+                onChanged: (_) {
+                  if (_errorText != null) {
+                    setState(() => _errorText = null);
+                  }
+                },
+                decoration: InputDecoration(
+                  hintText: l10n.musicPlaylistNamePlaceholder,
+                  hintStyle: TextStyle(color: sEnv.inkMuted),
+                  errorText: _errorText,
+                  filled: true,
+                  fillColor: sEnv.surfaceTint,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: sEnv.line10),
+                  ),
+                ),
+                onSubmitted: (_) => _submit(),
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _submit,
+                style: FilledButton.styleFrom(
+                  backgroundColor: sEnv.accent,
+                  foregroundColor: sEnv.onAccent,
+                  minimumSize: const Size.fromHeight(46),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Text(l10n.musicCreatePlaylist),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

@@ -59,4 +59,13 @@ public interface FileFavoriteRepository extends JpaRepository<FileFavorite, UUID
     @Modifying(clearAutomatically = true)
     @Query("DELETE FROM FileFavorite f WHERE f.fileNode.id IN :fileNodeIds")
     void deleteByFileNode_IdIn(@Param("fileNodeIds") Collection<UUID> fileNodeIds);
+
+    /**
+     * 清理非文件所有者的收藏行（共享空间文件移回个人空间时避免继续泄露他人私有元数据）。
+     */
+    @Modifying(clearAutomatically = true)
+    @Query("DELETE FROM FileFavorite f WHERE f.fileNode.id IN :fileNodeIds AND f.ownerUserId <> :ownerUserId")
+    void deleteByFileNode_IdInAndOwnerUserIdNot(
+            @Param("fileNodeIds") Collection<UUID> fileNodeIds,
+            @Param("ownerUserId") UUID ownerUserId);
 }

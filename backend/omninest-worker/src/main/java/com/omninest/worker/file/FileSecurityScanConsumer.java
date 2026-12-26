@@ -1,5 +1,6 @@
 package com.omninest.worker.file;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.file.event.FileSecurityScanRequestedEvent;
 import com.omninest.modules.file.service.FileIngressPromotionService;
@@ -44,7 +45,7 @@ public class FileSecurityScanConsumer {
         try {
             if (!taskRecordService.claimForExecution(event.taskId(), "SCANNING")) {
                 log.info("安全扫描任务已被其他执行者领取或到达终态，跳过: taskId={}", event.taskId());
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "FileSecurityScanConsumer");
                 return;
             }
             // claimForExecution 已置 RUNNING、写入阶段并补发过一次同步事件，
@@ -59,13 +60,15 @@ public class FileSecurityScanConsumer {
                 result.put("mediaAutoImportTaskId", outcome.mediaAutoImportTaskId().toString());
             }
             taskRecordService.markCompleted(event.taskId(), result);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "FileSecurityScanConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable executionException) {
             log.error("文件安全扫描执行失败: taskId={}, errorType={}",
                     event.taskId(), executionException.getClass().getSimpleName(), executionException);
             try {
                 retryService.handleFailure(event, executionException);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "FileSecurityScanConsumer");
             } catch (RuntimeException stateException) {
                 log.error("文件安全扫描失败状态写入失败，转入死信队列: taskId={}, errorType={}",
                         event.taskId(), stateException.getClass().getSimpleName(), stateException);

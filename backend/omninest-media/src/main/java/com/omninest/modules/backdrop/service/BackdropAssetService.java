@@ -13,6 +13,7 @@ import com.omninest.modules.backdrop.dto.BackdropDtos.BackdropAssetDto;
 import com.omninest.modules.backdrop.repository.BackdropAssetRepository;
 import com.omninest.modules.file.dto.FileDownloadUrlDto;
 import com.omninest.modules.file.service.DerivedAssetStorageService;
+import com.omninest.modules.file.service.FileIngressRejectedException;
 import com.omninest.modules.file.service.FileIngressStagingService;
 import com.omninest.modules.file.service.FileQueryService;
 import com.omninest.modules.quota.service.StorageQuotaService;
@@ -669,16 +670,34 @@ public class BackdropAssetService {
             log.info("背景素材异步发布完成: userId={}, assetId={}", ownerUserId, assetId);
         } catch (IOException ex) {
             deletePublishedOnFailure(ownerUserId, publishedNodeId, thumbNodeId);
-            BusinessException wrapped = new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "背景素材暂存对象读取失败");
-            failProcessingAsset(ownerUserId, assetId, wrapped);
-            throw wrapped;
+            // 暂存对象读取 IO 异常属于瞬态故障：保持 PROCESSING 状态交由重试与死信终态收敛，避免首错即置 FAILED 导致重试误判成功。
+            throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "背景素材暂存对象读取失败");
         } catch (RuntimeException ex) {
             deletePublishedOnFailure(ownerUserId, publishedNodeId, thumbNodeId);
-            failProcessingAsset(ownerUserId, assetId, ex);
+            if (isTerminalPublishFailure(ex)) {
+                failProcessingAsset(ownerUserId, assetId, ex);
+            }
             throw ex;
         } finally {
             deleteStagingQuietly(stagingFile);
         }
+    }
+
+    /**
+     * 判断发布异常是否属于不可重试的终态内容/业务错误；瞬态基础设施故障留待退避重试与死信收敛。
+     */
+    private boolean isTerminalPublishFailure(RuntimeException ex) {
+        if (ex instanceof FileIngressRejectedException) {
+            return true;
+        }
+        if (ex instanceof BusinessException businessException) {
+            ErrorCode code = businessException.errorCode();
+            return code == ErrorCode.BACKDROP_UNSUPPORTED_FORMAT
+                    || code == ErrorCode.BACKDROP_FILE_TOO_LARGE
+                    || code == ErrorCode.BACKDROP_NOT_FOUND
+                    || code == ErrorCode.PARAM_ERROR;
+        }
+        return false;
     }
 
     private void deletePublishedOnFailure(UUID ownerUserId, UUID publishedNodeId, UUID thumbNodeId) {

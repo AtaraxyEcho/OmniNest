@@ -56,6 +56,8 @@ import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class AuthServiceTest {
@@ -243,6 +245,7 @@ class AuthServiceTest {
             AuthUser user = localUser("admin", new BCryptPasswordEncoder().encode("correct"));
             user.getRoles().add(role(Roles.ADMIN, Permissions.SYSTEM_CONFIG_MANAGE));
             when(authUserRepository.findByUsernameWithPermissions("admin")).thenReturn(Optional.of(user));
+            when(authUserRepository.findWithRolesAndPermissionsById(user.getId())).thenReturn(Optional.of(user));
             when(authUserRepository.save(user)).thenReturn(user);
 
             var token = service.login(
@@ -280,6 +283,7 @@ class AuthServiceTest {
         void loginClampsOversizedSessionHeaders() {
             AuthUser user = localUser("admin", new BCryptPasswordEncoder().encode("correct"));
             when(authUserRepository.findByUsernameWithPermissions("admin")).thenReturn(Optional.of(user));
+            when(authUserRepository.findWithRolesAndPermissionsById(user.getId())).thenReturn(Optional.of(user));
             when(authUserRepository.save(user)).thenReturn(user);
 
             service.login(
@@ -312,6 +316,7 @@ class AuthServiceTest {
         void loginNormalizesKnownPlatformCase() {
             AuthUser user = localUser("admin", new BCryptPasswordEncoder().encode("correct"));
             when(authUserRepository.findByUsernameWithPermissions("admin")).thenReturn(Optional.of(user));
+            when(authUserRepository.findWithRolesAndPermissionsById(user.getId())).thenReturn(Optional.of(user));
             when(authUserRepository.save(user)).thenReturn(user);
 
             service.login(
@@ -397,6 +402,7 @@ class AuthServiceTest {
             user.getRoles().add(role(Roles.MEMBER, "file:read"));
             UUID oldSessionId = UUID.fromString("11111111-1111-1111-1111-111111111111");
             when(authUserRepository.findByUsernameWithPermissions("admin")).thenReturn(Optional.of(user));
+            when(authUserRepository.findWithRolesAndPermissionsById(user.getId())).thenReturn(Optional.of(user));
             when(authUserRepository.save(user)).thenReturn(user);
             AuthActiveSession oldSession = activeSession(user.getId());
             oldSession.setId(oldSessionId);
@@ -424,6 +430,7 @@ class AuthServiceTest {
             AuthUser user = localUser("admin", new BCryptPasswordEncoder().encode("pass"));
             user.getRoles().add(role(Roles.MEMBER, "file:read"));
             when(authUserRepository.findByUsernameWithPermissions("admin")).thenReturn(Optional.of(user));
+            when(authUserRepository.findWithRolesAndPermissionsById(user.getId())).thenReturn(Optional.of(user));
             when(authUserRepository.save(user)).thenReturn(user);
             // Android 没有旧会话
             when(activeSessionRepository.findByUserIdAndClientPlatformAndRevokedAtIsNull(
@@ -445,6 +452,7 @@ class AuthServiceTest {
             AuthUser user = localUser("admin", new BCryptPasswordEncoder().encode("pass"));
             user.getRoles().add(role(Roles.MEMBER, "file:read"));
             when(authUserRepository.findByUsernameWithPermissions("admin")).thenReturn(Optional.of(user));
+            when(authUserRepository.findWithRolesAndPermissionsById(user.getId())).thenReturn(Optional.of(user));
             when(authUserRepository.save(user)).thenReturn(user);
             when(activeSessionRepository.findByUserIdAndClientPlatformAndRevokedAtIsNull(
                     user.getId(), "android-tablet")).thenReturn(List.of());
@@ -469,6 +477,7 @@ class AuthServiceTest {
             AuthActiveSession knownSession = activeSession(user.getId());
             knownSession.setDeviceId("known-device");
             when(authUserRepository.findByUsernameWithPermissions("admin")).thenReturn(Optional.of(user));
+            when(authUserRepository.findWithRolesAndPermissionsById(user.getId())).thenReturn(Optional.of(user));
             when(authUserRepository.save(user)).thenReturn(user);
             when(activeSessionRepository.findByUserIdAndClientPlatformAndRevokedAtIsNull(
                     user.getId(), "android"))
@@ -493,6 +502,7 @@ class AuthServiceTest {
         void loginDoesNotNotifyKnownDeviceFromRevokedSession() {
             AuthUser user = localUser("admin", new BCryptPasswordEncoder().encode("pass"));
             when(authUserRepository.findByUsernameWithPermissions("admin")).thenReturn(Optional.of(user));
+            when(authUserRepository.findWithRolesAndPermissionsById(user.getId())).thenReturn(Optional.of(user));
             when(authUserRepository.save(user)).thenReturn(user);
             // 历史会话已撤销，不会出现在未撤销列表中；只要设备曾经登录过就不该再告警
             when(activeSessionRepository.findByUserIdAndClientPlatformAndRevokedAtIsNull(
@@ -517,6 +527,7 @@ class AuthServiceTest {
         void loginDoesNotNotifyWithoutDeviceId() {
             AuthUser user = localUser("admin", new BCryptPasswordEncoder().encode("pass"));
             when(authUserRepository.findByUsernameWithPermissions("admin")).thenReturn(Optional.of(user));
+            when(authUserRepository.findWithRolesAndPermissionsById(user.getId())).thenReturn(Optional.of(user));
             when(authUserRepository.save(user)).thenReturn(user);
 
             service.login(
@@ -529,6 +540,59 @@ class AuthServiceTest {
             );
 
             verifyNoInteractions(notificationService);
+        }
+
+        @Test
+        @DisplayName("建会话事务内重载权威用户：并发禁用/降权/改密不能被旧快照绕过")
+        void loginRevalidatesAuthoritativeUserStateInsideTransaction() {
+            String passwordHash = new BCryptPasswordEncoder().encode("pass");
+            AuthUser staleSnapshot = localUser("admin", passwordHash);
+            staleSnapshot.getRoles().add(role(Roles.ADMIN, Permissions.SYSTEM_CONFIG_MANAGE));
+
+            AuthUser disabledAuthoritative = localUser("admin", passwordHash);
+            disabledAuthoritative.setStatus("DISABLED");
+            when(authUserRepository.findByUsernameWithPermissions("admin")).thenReturn(Optional.of(staleSnapshot));
+            when(authUserRepository.findWithRolesAndPermissionsById(staleSnapshot.getId()))
+                    .thenReturn(Optional.of(disabledAuthoritative));
+
+            assertThatThrownBy(() -> service.login(
+                    new LoginRequest("admin", "pass"), "web", null, null, "127.0.0.1", "test"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("账号已被禁用");
+            verify(activeSessionRepository, never()).save(any(AuthActiveSession.class));
+
+            AuthUser demotedAuthoritative = localUser("admin", passwordHash);
+            demotedAuthoritative.getRoles().add(role(Roles.MEMBER, "file:read"));
+            when(authUserRepository.findWithRolesAndPermissionsById(staleSnapshot.getId()))
+                    .thenReturn(Optional.of(demotedAuthoritative));
+
+            var token = service.login(
+                    new LoginRequest("admin", "pass"), "web", null, null, "127.0.0.1", "test");
+
+            assertThat(token.user().roles()).containsExactly(Roles.MEMBER);
+            assertThat(jwtEncoder.claimsFor("access").getClaimAsStringList("roles"))
+                    .containsExactly(Roles.MEMBER);
+        }
+
+        @Test
+        @DisplayName("登录事务同步激活时 Redis 会话注册延后至 afterCommit 执行")
+        void loginDefersRedisSessionRegistrationUntilAfterCommit() {
+            AuthUser user = localUser("admin", new BCryptPasswordEncoder().encode("pass"));
+            user.getRoles().add(role(Roles.MEMBER, "file:read"));
+            when(authUserRepository.findByUsernameWithPermissions("admin")).thenReturn(Optional.of(user));
+            when(authUserRepository.findWithRolesAndPermissionsById(user.getId())).thenReturn(Optional.of(user));
+
+            TransactionSynchronizationManager.initSynchronization();
+            try {
+                service.login(new LoginRequest("admin", "pass"), "web", null, null, "127.0.0.1", "test");
+                verify(activeSessionRegistry, never()).register(any(), anyString(), any(), any());
+                for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
+                    synchronization.afterCommit();
+                }
+                verify(activeSessionRegistry).register(eq(user.getId()), eq("web"), any(UUID.class), any(Duration.class));
+            } finally {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
         }
     }
 
@@ -600,6 +664,7 @@ class AuthServiceTest {
             user.getRoles().add(role(Roles.MEMBER, "file:read"));
             when(authUserRepository.findWithRolesAndPermissionsById(user.getId())).thenReturn(Optional.of(user));
             when(authUserRepository.save(user)).thenReturn(user);
+            when(twoFactorService.isEnabled(user.getId())).thenReturn(true);
 
             var token = service.completeTwoFactorLogin(
                     "2fa-token", "123456", "web", null, null, "127.0.0.1", "test");
@@ -608,6 +673,24 @@ class AuthServiceTest {
             assertThat(token.refreshToken()).isEqualTo("refresh-token");
             verify(twoFactorService).verifyCode(user.getId(), "123456");
             verify(activeSessionRepository).save(any(AuthActiveSession.class));
+        }
+
+        @Test
+        @DisplayName("两步验证第二步：并发要求改密或重置密码在建会话事务内被拦截")
+        void completeTwoFactorLoginRejectsConcurrentPasswordReset() {
+            AuthUser snapshot = localUser("admin", "hash-v1");
+            AuthUser updated = localUser("admin", "hash-v2");
+            updated.setPasswordChangeRequired(true);
+            when(authUserRepository.findWithRolesAndPermissionsById(snapshot.getId()))
+                    .thenReturn(Optional.of(snapshot))
+                    .thenReturn(Optional.of(updated));
+            when(twoFactorService.isEnabled(snapshot.getId())).thenReturn(true);
+
+            assertThatThrownBy(() -> service.completeTwoFactorLogin(
+                    "2fa-token", "123456", "web", null, null, "127.0.0.1", "test"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("修改密码");
+            verify(activeSessionRepository, never()).save(any(AuthActiveSession.class));
         }
 
         @Test
@@ -654,6 +737,7 @@ class AuthServiceTest {
             user.getRoles().add(role(Roles.MEMBER, "file:read"));
             when(authUserRepository.findWithRolesAndPermissionsById(user.getId())).thenReturn(Optional.of(user));
             when(authUserRepository.save(user)).thenReturn(user);
+            when(twoFactorService.isEnabled(user.getId())).thenReturn(true);
             jtiByTokenUse.put("2fa", "challenge-jti");
             doThrow(new BusinessException(ErrorCode.TWO_FACTOR_INVALID_CODE, "两步验证码错误"))
                     .when(twoFactorService).verifyCode(user.getId(), "000000");
@@ -682,6 +766,7 @@ class AuthServiceTest {
             user.getRoles().add(role(Roles.MEMBER, "file:read"));
             when(authUserRepository.findWithRolesAndPermissionsById(user.getId())).thenReturn(Optional.of(user));
             when(authUserRepository.save(user)).thenReturn(user);
+            when(twoFactorService.isEnabled(user.getId())).thenReturn(true);
             jtiByTokenUse.put("2fa", "challenge-jti");
             when(rateLimitService.tryAcquire(eq("omninest:2fa:challenge:challenge-jti"), eq(1), any(Duration.class)))
                     .thenReturn(true)
@@ -1143,6 +1228,27 @@ class AuthServiceTest {
 
             verifyNoInteractions(sessionRevocationService);
             verify(activeSessionRepository, never()).revokeBySessionId(any(), anyString());
+        }
+
+        @Test
+        @DisplayName("刷新令牌对应会话已被清理时，仍须继续吊销当前活跃的 Bearer 会话")
+        void logoutStillRevokesActiveBearerSessionWhenRefreshSessionIsMissing() {
+            AuthUser user = localUser("admin", new BCryptPasswordEncoder().encode("pass"));
+            UUID staleRefreshSessionId = UUID.fromString("22222222-2222-2222-2222-222222222222");
+            UUID currentBearerSessionId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+            AuthActiveSession currentBearerSession = activeSession(user.getId());
+            currentBearerSession.setId(currentBearerSessionId);
+            when(activeSessionRepository.findSessionSnapshot(staleRefreshSessionId, user.getId()))
+                    .thenReturn(Optional.empty());
+            when(activeSessionRepository.findSessionSnapshot(currentBearerSessionId, user.getId()))
+                    .thenReturn(Optional.of(currentBearerSession));
+
+            service.logout("refresh-token", user.getId(), currentBearerSessionId);
+
+            verify(sessionRevocationService, never()).revokeSessionAndDeactivate(
+                    eq(user.getId()), eq(staleRefreshSessionId), anyString(), any(Duration.class));
+            verify(sessionRevocationService).revokeSessionAndDeactivate(
+                    user.getId(), currentBearerSessionId, "用户退出登录", Duration.ofDays(30));
         }
 
         @Test

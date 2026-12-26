@@ -61,11 +61,11 @@ public class NotificationEmailRenderer {
             String webBaseUrl,
             MessageFormat format
     ) {
-        String safeSubject = sanitize(subject);
-        String safeTitle = sanitize(title);
+        String safeSubject = sanitizeSingleLine(subject);
+        String safeTitle = sanitizeSingleLine(title);
         String safeBody = truncate(sanitize(body == null ? "" : body));
-        String safeType = sanitize(typeLabel);
-        String productName = sanitize(systemInstanceInfo.instanceName());
+        String safeType = sanitizeSingleLine(typeLabel);
+        String productName = sanitizeSingleLine(systemInstanceInfo.instanceName());
         String timestamp = TIMESTAMP_FORMAT
                 .withZone(systemInstanceInfo.timeZone())
                 .format(createdAt);
@@ -77,7 +77,37 @@ public class NotificationEmailRenderer {
                 safeSubject,
                 plainText,
                 html(safeTitle, safeBody, safeType, timestamp, webBaseUrl,
-                        productName, sanitize(systemInstanceInfo.defaultLocale())));
+                        productName, sanitizeSingleLine(systemInstanceInfo.defaultLocale())));
+    }
+
+    /**
+     * 净化单行邮件头与标题字段：剥离 CR/LF 与全部控制字符，阻断邮件头注入。
+     */
+    private String sanitizeSingleLine(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        StringBuilder cleaned = new StringBuilder(raw.length());
+        boolean previousSpace = false;
+        for (int index = 0; index < raw.length(); index++) {
+            char current = raw.charAt(index);
+            if (current == '\r' || current == '\n' || current == '\t') {
+                if (!previousSpace && cleaned.length() > 0) {
+                    cleaned.append(' ');
+                    previousSpace = true;
+                }
+                continue;
+            }
+            int type = Character.getType(current);
+            if (type == Character.FORMAT || type == Character.SURROGATE
+                    || type == Character.PRIVATE_USE || type == Character.UNASSIGNED
+                    || type == Character.CONTROL) {
+                continue;
+            }
+            cleaned.append(current);
+            previousSpace = current == ' ';
+        }
+        return cleaned.toString().trim();
     }
 
     /**

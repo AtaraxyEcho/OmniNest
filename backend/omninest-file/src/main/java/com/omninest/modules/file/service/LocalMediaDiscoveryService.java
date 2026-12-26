@@ -6,16 +6,18 @@ import com.omninest.modules.file.domain.StorageLocation;
 import com.omninest.modules.file.dto.LocalMediaDiscoveredFile;
 import com.omninest.modules.file.dto.LocalMediaDiscoveryResult;
 import java.io.IOException;
+import java.nio.file.FileVisitOption;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.Iterator;
+import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -81,26 +83,45 @@ public class LocalMediaDiscoveryService {
         Path scanRoot = pathResolver.resolveDirectory(location, sourceRelativeRoot);
         int maxScanDepth = runtimeConfigService.maxScanDepth();
         int maxFilesPerScan = runtimeConfigService.maxFilesPerScan();
-        int scanned = 0;
-        int videos = 0;
-        try (Stream<Path> paths = Files.walk(scanRoot, maxScanDepth)) {
-            Iterator<Path> iterator = paths.iterator();
-            while (iterator.hasNext()) {
-                Path path = iterator.next();
-                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-                    continue;
-                }
-                scanned++;
-                if (scanned > maxFilesPerScan) {
-                    throw new BusinessException(ErrorCode.FILE_SIZE_EXCEEDED, "本地媒体发现文件数量超过扫描限制");
-                }
-                if (!isVideoFile(path)) {
-                    continue;
-                }
-                visitor.accept(describe(locationRoot, path));
-                videos++;
-            }
-            return new LocalMediaDiscoveryResult(scanned, videos);
+        int[] counters = new int[2];
+        try {
+            // 使用 walkFileTree 显式跳过符号链接与 Windows NTFS Junction（attrs.isOther()），防止遍历逃逸。
+            Files.walkFileTree(
+                    scanRoot,
+                    EnumSet.noneOf(FileVisitOption.class),
+                    maxScanDepth,
+                    new SimpleFileVisitor<>() {
+                        @Override
+                        public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                            if (attrs.isSymbolicLink() || attrs.isOther()) {
+                                return FileVisitResult.SKIP_SUBTREE;
+                            }
+                            return FileVisitResult.CONTINUE;
+                        }
+
+                        @Override
+                        public FileVisitResult visitFile(Path path, BasicFileAttributes attrs) {
+                            if (!attrs.isRegularFile() || attrs.isSymbolicLink() || attrs.isOther()) {
+                                return FileVisitResult.CONTINUE;
+                            }
+                            counters[0]++;
+                            if (counters[0] > maxFilesPerScan) {
+                                throw new BusinessException(ErrorCode.FILE_SIZE_EXCEEDED, "本地媒体发现文件数量超过扫描限制");
+                            }
+                            if (isVideoFile(path)) {
+                                visitor.accept(describe(locationRoot, path));
+                                counters[1]++;
+                            }
+                            return FileVisitResult.CONTINUE;
+                        }
+
+                        @Override
+                        public FileVisitResult visitFileFailed(Path file, IOException exc) {
+                            return FileVisitResult.CONTINUE;
+                        }
+                    }
+            );
+            return new LocalMediaDiscoveryResult(counters[0], counters[1]);
         } catch (BusinessException e) {
             throw e;
         } catch (IOException e) {

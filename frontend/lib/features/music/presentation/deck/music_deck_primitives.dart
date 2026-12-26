@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -75,6 +76,7 @@ class MusicDeckArtwork extends ConsumerWidget {
     this.imageUrl,
     this.icon = Icons.music_note_rounded,
     this.borderRadius = 6,
+    this.darkFallback = false,
     super.key,
   });
 
@@ -82,6 +84,7 @@ class MusicDeckArtwork extends ConsumerWidget {
   final String? imageUrl;
   final IconData icon;
   final double borderRadius;
+  final bool darkFallback;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -92,8 +95,13 @@ class MusicDeckArtwork extends ConsumerWidget {
         return ClipRRect(
           borderRadius: BorderRadius.circular(borderRadius),
           child: ColoredBox(
-            color: colors.surfaceContainer,
-            child: image ?? _ArtworkFallback(icon: icon, size: 36),
+            color:
+                darkFallback
+                    ? MobileEnvPalette.dark.surfaceRaised
+                    : colors.surfaceContainer,
+            child:
+                image ??
+                _ArtworkFallback(icon: icon, size: 36, forceDark: darkFallback),
           ),
         );
       },
@@ -170,23 +178,53 @@ class MusicDeckArtwork extends ConsumerWidget {
       fadeInDuration: const Duration(milliseconds: 160),
       fadeOutDuration: const Duration(milliseconds: 80),
       filterQuality: FilterQuality.medium,
-      placeholder: (context, url) => _ArtworkFallback(icon: icon, size: 34),
+      placeholder:
+          (context, url) =>
+              _ArtworkFallback(icon: icon, size: 34, forceDark: darkFallback),
       errorWidget:
-          (context, url, error) => _ArtworkFallback(icon: icon, size: 34),
+          (context, url, error) =>
+              _ArtworkFallback(icon: icon, size: 34, forceDark: darkFallback),
     );
   }
 }
 
 /// 封面占位/加载失败的艺术兜底：对角渐变提亮深色场景，
-/// 避免无封面歌单在玻璃叠层下呈现纯黑观感。
+/// 避免无封面歌单在玻璃叠层下呈现纯黑观感；在暗调 Hero 舞台中通过 `forceDark` 锁死暗色兜底避免浅色发白。
 class _ArtworkFallback extends StatelessWidget {
-  const _ArtworkFallback({required this.icon, required this.size});
+  const _ArtworkFallback({
+    required this.icon,
+    required this.size,
+    this.forceDark = false,
+  });
 
   final IconData icon;
   final double size;
+  final bool forceDark;
 
   @override
   Widget build(BuildContext context) {
+    if (forceDark) {
+      const dark = MobileEnvPalette.dark;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: <Color>[
+                  dark.stage,
+                  dark.surfaceRaised,
+                  Color.lerp(dark.surfaceRaised, dark.accent, 0.22)!,
+                ],
+              ),
+            ),
+          ),
+          Center(child: Icon(icon, color: dark.inkMuted, size: size)),
+        ],
+      );
+    }
     final colors = context.musicColors;
     return Stack(
       fit: StackFit.expand,

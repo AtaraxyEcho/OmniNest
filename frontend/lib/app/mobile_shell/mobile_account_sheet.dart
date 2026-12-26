@@ -611,7 +611,7 @@ class _AccountQuickSegmentedRow<T> extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final narrow = width <= 380;
-    final stackVertical = narrow && textScale > 1.25;
+    final stackVertical = textScale > 1.25 || (narrow && textScale > 1.1);
     final pillHorizontalPadding = narrow ? 9.0 : 12.0;
     final labelHeader = Row(
       mainAxisSize: MainAxisSize.min,

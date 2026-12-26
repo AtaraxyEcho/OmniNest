@@ -429,6 +429,65 @@ class AdminRoleServiceTest {
                 .isEqualTo(ErrorCode.NOT_FOUND);
     }
 
+    @Test
+    @DisplayName("普通管理员不得清空权限超出自身范围的自定义角色")
+    void updateRolePermissionsRejectsClearingHigherPrivilegedCustomRole() {
+        givenRestrictedAdminActor();
+        AuthRole higher = role("ROLE_SUPER_OPS", permission(Permissions.SYSTEM_USER_MANAGE, "system"));
+        higher.setBuiltIn(false);
+        when(authRoleRepository.findByCode("ROLE_SUPER_OPS")).thenReturn(Optional.of(higher));
+
+        assertThatThrownBy(() -> service.updateRolePermissions(
+                actorUserId,
+                "ROLE_SUPER_OPS",
+                new AdminOperationsDto.UpdateRolePermissionsRequest(Set.of())
+        ))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).errorCode())
+                .isEqualTo(ErrorCode.FORBIDDEN);
+        verify(authRoleRepository, never()).save(any(AuthRole.class));
+    }
+
+    @Test
+    @DisplayName("普通管理员不得修改或删除包含权限管理特权的自定义角色")
+    void nonSuperAdminCannotModifyOrDeleteConfigManageCustomRole() {
+        givenRestrictedAdminActor();
+        AuthRole privileged = role("ROLE_CONFIG_ADMIN", permission(Permissions.SYSTEM_CONFIG_MANAGE, "system"));
+        privileged.setBuiltIn(false);
+        when(authRoleRepository.findByCode("ROLE_CONFIG_ADMIN")).thenReturn(Optional.of(privileged));
+        when(authRoleRepository.findWithPermissionsByCode("ROLE_CONFIG_ADMIN")).thenReturn(Optional.of(privileged));
+
+        assertThatThrownBy(() -> service.updateRolePermissions(
+                actorUserId,
+                "ROLE_CONFIG_ADMIN",
+                new AdminOperationsDto.UpdateRolePermissionsRequest(Set.of())
+        ))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).errorCode())
+                .isEqualTo(ErrorCode.FORBIDDEN);
+        assertThatThrownBy(() -> service.deleteRole(actorUserId, "ROLE_CONFIG_ADMIN"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).errorCode())
+                .isEqualTo(ErrorCode.FORBIDDEN);
+        verify(authRoleRepository, never()).save(any(AuthRole.class));
+        verify(authRoleRepository, never()).delete(any(AuthRole.class));
+    }
+
+    @Test
+    @DisplayName("普通管理员不得删除权限超出自身范围的自定义角色")
+    void deleteRoleRejectsHigherPrivilegedCustomRoleForNonSuperAdmin() {
+        givenRestrictedAdminActor();
+        AuthRole higher = role("ROLE_SUPER_OPS", permission(Permissions.SYSTEM_USER_MANAGE, "system"));
+        higher.setBuiltIn(false);
+        when(authRoleRepository.findWithPermissionsByCode("ROLE_SUPER_OPS")).thenReturn(Optional.of(higher));
+
+        assertThatThrownBy(() -> service.deleteRole(actorUserId, "ROLE_SUPER_OPS"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(exception -> ((BusinessException) exception).errorCode())
+                .isEqualTo(ErrorCode.FORBIDDEN);
+        verify(authRoleRepository, never()).delete(any(AuthRole.class));
+    }
+
     private AuthRole role(String code, AuthPermission... permissions) {
         AuthRole role = new AuthRole();
         role.setId(UUID.randomUUID());

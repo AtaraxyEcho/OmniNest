@@ -1,5 +1,6 @@
 package com.omninest.worker.photos;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
 
 import com.omninest.common.messaging.QueueNames;
@@ -32,7 +33,9 @@ public class PhotoBatchConsumer {
         try {
             log.info("收到照片批量任务: taskId={}, ownerUserId={}", event.taskId(), event.ownerUserId());
             photoBatchService.executeBatchTask(event.taskId(), event.ownerUserId());
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoBatchConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             log.error("照片批量处理失败: taskId={}", event.taskId(), e);
             handleFailure(event, deliveryTag, channel, e);
@@ -48,7 +51,7 @@ public class PhotoBatchConsumer {
         try {
             taskFailureRetryService.handleFailure(
                     event.taskId(), QueueNames.PHOTO_BATCH_ROUTING_KEY, event, exception);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoBatchConsumer");
         } catch (RuntimeException stateException) {
             log.error("照片批量失败状态写入失败，转入死信队列: taskId={}, errorType={}",
                     event.taskId(), stateException.getClass().getSimpleName(), stateException);

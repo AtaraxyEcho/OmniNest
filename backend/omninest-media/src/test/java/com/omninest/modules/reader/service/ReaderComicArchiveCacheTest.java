@@ -6,6 +6,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.github.benmanes.caffeine.cache.Cache;
 import com.omninest.common.processing.TempStagingPort;
 import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.service.FileQueryService;
@@ -121,6 +122,45 @@ class ReaderComicArchiveCacheTest {
                 assertThat(input.readAllBytes()).isEqualTo("image".getBytes(StandardCharsets.UTF_8));
             }
         }
+    }
+
+    @Test
+    void openKeepsStagedFileAliveUntilReaderClosesAfterEviction() throws Exception {
+        UUID ownerUserId = UUID.randomUUID();
+        UUID fileNodeId = UUID.randomUUID();
+        byte[] archiveBytes = createZip();
+        FileQueryService fileQueryService = mock(FileQueryService.class);
+        when(fileQueryService.openOwnedFileContent(ownerUserId, fileNodeId))
+                .thenAnswer(invocation -> new FileContentStream(
+                        new ByteArrayInputStream(archiveBytes),
+                        "comic.cbz",
+                        archiveBytes.length,
+                        "application/vnd.comicbook+zip"
+                ));
+        ReaderComicArchiveCache cache = new ReaderComicArchiveCache(
+                fileQueryService,
+                new ReaderArchiveSafetyPolicy(new ReaderArchiveLimitsProperties()),
+                stagingPort()
+        );
+        Path stagedPath = cache.acquire(ownerUserId, fileNodeId, archiveBytes.length, 0L);
+
+        try (ReaderComicArchiveCache.CachedArchive archive = cache.open(
+                ownerUserId, fileNodeId, archiveBytes.length, 0L)) {
+            // 通过反射或缓存清理模拟淘汰：只要读取者未关闭句柄，底层暂存文件必须仍在磁盘上。
+            var field = ReaderComicArchiveCache.class.getDeclaredField("archives");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            Cache<Object, Object> underlying = (Cache<Object, Object>) field.get(cache);
+            underlying.invalidateAll();
+            underlying.cleanUp();
+
+            assertThat(Files.exists(stagedPath)).isTrue();
+            ZipEntry entry = archive.findEntry("pages/1.jpg", 0);
+            assertThat(entry).isNotNull();
+        }
+
+        // 所有读取者关闭后，延迟删除立即生效。
+        assertThat(Files.exists(stagedPath)).isFalse();
     }
 
     private TempStagingPort stagingPort() {

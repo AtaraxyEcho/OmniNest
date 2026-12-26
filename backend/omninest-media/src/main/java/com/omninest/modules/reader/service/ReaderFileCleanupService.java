@@ -251,9 +251,25 @@ public class ReaderFileCleanupService implements
                 return;
             }
             ReaderItemSource nextPrimary = remaining.getFirst();
+            UUID previousOwnerId = item.getOwnerUserId();
             item.setFileNodeId(nextPrimary.getFileNodeId());
             item.setContentHash(nextPrimary.getContentHash());
+            if (nextPrimary.getFileFormat() != null && !nextPrimary.getFileFormat().isBlank()) {
+                item.setItemType(nextPrimary.getFileFormat());
+            }
+            if (nextPrimary.getFileNodeId() != null) {
+                fileMetadataQueryService.findById(nextPrimary.getFileNodeId())
+                        .map(FileDescriptor::ownerUserId)
+                        .ifPresent(item::setOwnerUserId);
+            }
             itemRepository.save(item);
+            if (previousOwnerId != null && !previousOwnerId.equals(item.getOwnerUserId())) {
+                syncEventService.invalidate(
+                        previousOwnerId,
+                        SyncScope.READER,
+                        "READER_LIBRARY",
+                        Map.of("reason", "PRIMARY_SOURCE_PROMOTED"));
+            }
         }
         if ("COMIC".equalsIgnoreCase(item.getContentKind())) {
             comicManifestService.rebuildComicManifest(item.getId());

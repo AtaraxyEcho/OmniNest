@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
@@ -280,7 +281,9 @@ class _NotificationMobileViewState
             ? (MediaQuery.sizeOf(context).width * 0.04).clamp(28.0, 56.0)
             : 20.0;
     if (isTablet) {
-      // 对齐原型 tablet.css:221-232：平板按分组渲染 2 列独立 r20 玻璃卡网格。
+      // 对齐原型 tablet-v2.css 第 13 节：平板通知中心采用单列无框发丝线行，
+      // 按日期分组展示，移除厚重双列圆角卡片。
+      final tb = TabletV2Tokens.of(context);
       final groups = <({String? label, List<NotificationDto> items})>[];
       for (final entry in entries) {
         if (entry.notification == null) {
@@ -296,69 +299,46 @@ class _NotificationMobileViewState
         onRefresh: _refreshOnEntry,
         child: NotificationListener<ScrollNotification>(
           onNotification: _onBodyScrollNotification,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final innerWidth = (constraints.maxWidth - horizontalPad * 2)
-                  .clamp(320.0, double.infinity);
-              final cols = innerWidth >= 896 ? 2 : 1;
-              final cardWidth = cols == 2 ? (innerWidth - 16) / 2 : innerWidth;
-              return ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPad,
-                  6,
-                  horizontalPad,
-                  24 + MediaQuery.paddingOf(context).bottom,
-                ),
-                children: [
-                  for (final group in groups) ...[
-                    if (group.label != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(0, 16, 0, 10),
-                        child: Text(
-                          group.label!,
-                          style: TextStyle(
-                            fontSize: 11, // ignore: font_size_whitelist
-                            height: 1.45,
-                            letterSpacing: 1.5,
-                            fontWeight: FontWeight.w700,
-                            color: env.groupLabelInk,
-                          ),
-                        ),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              horizontalPad,
+              6,
+              horizontalPad,
+              24 + MediaQuery.paddingOf(context).bottom,
+            ),
+            children: [
+              for (final group in groups) ...[
+                if (group.label != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
+                    child: Text(
+                      group.label!,
+                      style: TextStyle(
+                        fontSize: AppTypography.labelMicro,
+                        height: 1.45,
+                        letterSpacing: 1.5,
+                        fontWeight: FontWeight.w700,
+                        color: tb.panelMuted,
                       ),
-                    Wrap(
-                      spacing: 16,
-                      runSpacing: 12,
-                      children: [
-                        for (final item in group.items)
-                          SizedBox(
-                            width: cardWidth,
-                            child: Container(
-                              constraints: const BoxConstraints(minHeight: 88),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: env.surfaceTint,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: env.line09),
-                              ),
-                              child: _NotificationMobileRow(
-                                notification: item,
-                                canManage: canManage,
-                                onTap: () => _markRead(item),
-                                onDelete: () => _deleteNotification(item),
-                              ),
-                            ),
-                          ),
-                      ],
                     ),
-                  ],
-                  if (state.isLoading) const _NotificationListLoadingFooter(),
-                ],
-              );
-            },
+                  ),
+                for (final item in group.items)
+                  Container(
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: tb.line)),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: _NotificationMobileRow(
+                      notification: item,
+                      canManage: canManage,
+                      onTap: () => _markRead(item),
+                      onDelete: () => _deleteNotification(item),
+                    ),
+                  ),
+              ],
+              if (state.isLoading) const _NotificationListLoadingFooter(),
+            ],
           ),
         ),
       );

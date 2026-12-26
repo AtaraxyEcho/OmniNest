@@ -1,6 +1,7 @@
 package com.omninest.modules.music.service;
 
 import com.omninest.common.processing.TempStagingPort;
+import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.dto.FileDescriptor;
 import com.omninest.modules.file.service.DerivedAssetStorageService;
 import com.omninest.modules.media.config.MediaProcessingLimitsProperties;
@@ -8,6 +9,7 @@ import com.omninest.modules.media.domain.MetadataStatus;
 import com.omninest.modules.music.domain.MusicTrack;
 import com.omninest.modules.music.repository.MusicTrackRepository;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
@@ -87,6 +89,55 @@ public class MusicCoverAssetStore {
             return null;
         } finally {
             deleteQuietly(staged);
+        }
+    }
+
+    /**
+     * 将管理员已校验的封面内容复制到目标曲目所有者的派生空间，确保共享空间原主与成员可读且归属正确。
+     *
+     * @param targetOwnerUserId 曲目归属用户 ID
+     * @param spaceType 目标派生节点空间类型
+     * @param fileName 封面文件名
+     * @param mimeType 封面 MIME 类型
+     * @param contentStream 封面内容流
+     * @return 新建的派生封面文件节点 ID
+     */
+    public UUID storeCopiedCover(
+            UUID targetOwnerUserId,
+            SpaceType spaceType,
+            String fileName,
+            String mimeType,
+            InputStream contentStream
+    ) {
+        UUID resourceId = UUID.randomUUID();
+        String effectiveMime = (mimeType == null || mimeType.isBlank()) ? "image/jpeg" : mimeType;
+        String effectiveName = (fileName == null || fileName.isBlank())
+                ? "cover_" + resourceId + ".jpg"
+                : fileName;
+        return derivedAssetStorageService.store(
+                targetOwnerUserId,
+                COVER_RESOURCE_TYPE,
+                resourceId,
+                COVER_ASSET_TYPE,
+                effectiveName,
+                effectiveMime,
+                contentStream,
+                spaceType == null ? SpaceType.PERSONAL : spaceType
+        );
+    }
+
+    /**
+     * 事务失败时静默回收本次新写入的派生封面节点。
+     */
+    public void deleteCoverQuietly(UUID ownerUserId, UUID coverFileId) {
+        if (ownerUserId == null || coverFileId == null) {
+            return;
+        }
+        try {
+            derivedAssetStorageService.deleteOwned(ownerUserId, coverFileId);
+        } catch (RuntimeException ex) {
+            log.warn("派生音乐封面补偿删除失败: userId={}, coverFileId={}, errorType={}",
+                    ownerUserId, coverFileId, ex.getClass().getSimpleName());
         }
     }
 

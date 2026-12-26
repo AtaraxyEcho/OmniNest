@@ -6,9 +6,13 @@ import com.omninest.modules.file.service.FileMetadataQueryService;
 import com.omninest.modules.reader.domain.ReaderItem;
 import com.omninest.modules.reader.event.ReaderParseTaskEvent;
 import com.omninest.modules.reader.repository.ReaderItemRepository;
+import com.omninest.modules.task.domain.TaskRecord;
+import com.omninest.modules.task.domain.TaskStatus;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -37,6 +41,22 @@ public class ReaderTextParseSubmissionService {
      */
     @Transactional(rollbackFor = Exception.class)
     public UUID submit(ReaderItem item, boolean retry) {
+        // 同一条目已有排队/重试/运行中的文本解析任务时直接复用，防止并发重复提交产生双跑与状态互相覆盖。
+        Optional<TaskRecord> activeTask = taskRecordService.findActiveResourceTask(
+                item.getOwnerUserId(),
+                "READER_PARSE",
+                "READER_ITEM",
+                item.getId(),
+                Set.of(
+                        TaskStatus.QUEUED.getValue(),
+                        TaskStatus.RETRY_WAIT.getValue(),
+                        TaskStatus.RUNNING.getValue()
+                )
+        );
+        if (activeTask.isPresent()) {
+            return activeTask.get().getId();
+        }
+
         item.setImportStatus("PARSING");
         item.setParseErrorCode(null);
         item.setParseErrorMessage(null);

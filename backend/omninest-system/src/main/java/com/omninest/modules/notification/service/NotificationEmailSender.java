@@ -9,6 +9,7 @@ import jakarta.mail.internet.MimeBodyPart;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeMultipart;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,13 +64,17 @@ public class NotificationEmailSender {
         if (sender.isBlank()) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "邮件通道缺少发件人地址");
         }
+        String validatedSender = requireSafeAddress(sender, "发件人地址格式不正确");
+        String validatedRecipient = requireSafeAddress(recipient, "收件人地址格式不正确");
+        String safeSubject = stripHeaderLineBreaks(subject);
         JavaMailSenderImpl transport = buildTransport();
         if (html == null || html.isBlank()) {
-            transport.send(buildPlainMessage(sender, recipient, subject, plainText));
+            transport.send(buildPlainMessage(validatedSender, validatedRecipient, safeSubject, plainText));
             return;
         }
         try {
-            transport.send(buildMimeMessage(transport, sender, recipient, subject, plainText, html));
+            transport.send(buildMimeMessage(
+                    transport, validatedSender, validatedRecipient, safeSubject, plainText, html));
         } catch (MessagingException exception) {
             // 组装失败不是业务判定，保留原因交给消费端按失败重试处理。
             throw new IllegalStateException("邮件正文组装失败", exception);
@@ -89,7 +94,7 @@ public class NotificationEmailSender {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(sender);
         message.setTo(recipient);
-        message.setSubject(subject);
+        message.setSubject(stripHeaderLineBreaks(subject));
         message.setText(plainText);
         return message;
     }
@@ -120,7 +125,7 @@ public class NotificationEmailSender {
         MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
         helper.setFrom(sender);
         helper.setTo(recipient);
-        helper.setSubject(subject);
+        helper.setSubject(stripHeaderLineBreaks(subject));
         // helper 只在 multipart 模式下支持双部件，而那会把根内容类型写成 mixed。通知邮件没有附件，
         // 这里直接搭标准 alternative 根：客户端的"纯文本降级"与读屏取正文都依赖根类型正确。
         MimeMultipart alternative = new MimeMultipart("alternative");
@@ -142,13 +147,12 @@ public class NotificationEmailSender {
      * @return 已填入连接参数的传输实例
      */
     JavaMailSenderImpl buildTransport() {
-        String host = runtimeConfig.host();
+        String host = requireSafeHost(runtimeConfig.host());
         int port = runtimeConfig.port();
-        if (safeUrlValidator != null && host != null && !host.isBlank()) {
-            String normalizedHost = host.trim();
-            String authorityHost = normalizedHost.contains(":") && !normalizedHost.startsWith("[")
-                    ? "[" + normalizedHost + "]"
-                    : normalizedHost;
+        if (safeUrlValidator != null && !host.isBlank()) {
+            String authorityHost = host.contains(":") && !host.startsWith("[")
+                    ? "[" + host + "]"
+                    : host;
             safeUrlValidator.requireSelfHostedSafeHost(URI.create("smtp://" + authorityHost + ":" + port));
         }
         String username = runtimeConfig.username();
@@ -185,5 +189,74 @@ public class NotificationEmailSender {
             }
         }
         return transport;
+    }
+
+    /**
+     * 发送前复核 SMTP 主机不含控制字符、空白或非法 URI 片段，兜底历史脏配置导致的 CRLF/命令注入。
+     */
+    private String requireSafeHost(String rawHost) {
+        if (rawHost == null) {
+            return "";
+        }
+        if (rawHost.chars().anyMatch(Character::isISOControl)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "SMTP 主机不能包含控制字符或换行符");
+        }
+        String host = rawHost.trim();
+        if (host.isEmpty()) {
+            return "";
+        }
+        if (host.chars().anyMatch(Character::isWhitespace)
+                || host.indexOf('/') >= 0
+                || host.indexOf('?') >= 0
+                || host.indexOf('#') >= 0
+                || host.indexOf('@') >= 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "SMTP 主机格式不正确");
+        }
+        String authorityHost = host.contains(":") && !host.startsWith("[")
+                ? "[" + host + "]"
+                : host;
+        try {
+            URI uri = new URI("smtp://" + authorityHost + ":25");
+            if (uri.getHost() == null || uri.getHost().isBlank() || uri.getUserInfo() != null) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "SMTP 主机格式不正确");
+            }
+        } catch (URISyntaxException exception) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "SMTP 主机格式不正确");
+        }
+        return host;
+    }
+
+    /**
+     * 发送前复核发件人与收件人地址不含 CR/LF 控制字符与多地址分隔符，阻断 SMTP 头注入。
+     */
+    private String requireSafeAddress(String rawAddress, String errorMessage) {
+        if (rawAddress == null || rawAddress.isBlank()
+                || rawAddress.chars().anyMatch(Character::isISOControl)
+                || rawAddress.indexOf(',') >= 0
+                || rawAddress.indexOf(';') >= 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, errorMessage);
+        }
+        String value = rawAddress.trim();
+        String address = value;
+        int open = value.indexOf('<');
+        int close = value.indexOf('>');
+        if (open >= 0 || close >= 0) {
+            if (open < 0 || close != value.length() - 1 || close <= open + 1
+                    || value.indexOf('<', open + 1) >= 0) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, errorMessage);
+            }
+            address = value.substring(open + 1, close).trim();
+        }
+        if (!address.matches("^[^\\s@<>,;]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$")) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, errorMessage);
+        }
+        return value;
+    }
+
+    private String stripHeaderLineBreaks(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.replace('\r', ' ').replace('\n', ' ').trim();
     }
 }

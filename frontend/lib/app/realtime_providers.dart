@@ -57,7 +57,7 @@ final realtimeCoordinatorProvider = Provider<RealtimeCoordinator?>((ref) {
     stompClient: client,
     connectivity: ref.watch(connectivityListenerProvider).onlineStream,
     refreshSession:
-        () => ref.read(authSessionProvider.notifier).refreshSession(),
+        () => ref.read(authSessionProvider.notifier).ensureFreshSession(),
     suspendInBackground: isMobile,
     headInterval:
         isMobile ? const Duration(minutes: 5) : const Duration(minutes: 2),

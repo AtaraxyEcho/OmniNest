@@ -18,9 +18,10 @@ String _movieCardSubtitle(MovieVideoItem item) {
 
 /// film-row 尾部更多钮：弹出轻量 Quick Look 底部操作卡（播放/查看详情/收藏/想看）。
 class _FilmMoreButton extends ConsumerWidget {
-  const _FilmMoreButton({required this.item});
+  const _FilmMoreButton({required this.item, this.overlayCircle = false});
 
   final MovieVideoItem item;
+  final bool overlayCircle;
 
   Future<void> _openQuickLook(BuildContext hostContext, WidgetRef ref) async {
     final ambience = MobileSheetAmbience.capture(hostContext);
@@ -40,6 +41,12 @@ class _FilmMoreButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (overlayCircle) {
+      return _PosterOverlayMoreCircle(
+        tooltip: AppLocalizations.of(context).videoMore,
+        onTap: () => unawaited(_openQuickLook(context, ref)),
+      );
+    }
     return IconButton(
       tooltip: AppLocalizations.of(context).videoMore,
       onPressed: () => unawaited(_openQuickLook(context, ref)),
@@ -49,6 +56,99 @@ class _FilmMoreButton extends ConsumerWidget {
         color: context.env.inkFaint,
       ),
       visualDensity: VisualDensity.compact,
+    );
+  }
+}
+
+/// 剧集/动漫更多钮：与 `_FilmMoreButton` 保持同尺寸 40px 暗底毛玻璃圆钮，
+/// 确保平板海报网格上不遗漏剧集/动漫快捷操作入口。
+class _SeriesMoreButton extends StatelessWidget {
+  const _SeriesMoreButton({
+    required this.series,
+    required this.typeLabel,
+    required this.subtitle,
+    this.overlayCircle = false,
+  });
+
+  final MovieSeries series;
+  final String typeLabel;
+  final String subtitle;
+  final bool overlayCircle;
+
+  void _openSheet(BuildContext context) {
+    final detailLabel =
+        Localizations.localeOf(context).languageCode == 'zh'
+            ? '查看详情'
+            : 'View details';
+    unawaited(
+      showMobileActionSheet(
+        context,
+        eyebrow: typeLabel,
+        title: series.title,
+        subtitle: subtitle,
+        actions: [
+          MobileActionItem(
+            vector: OmniIcons.info,
+            label: detailLabel,
+            onTap: () => context.push(movieSeriesDetailRoute(series.id)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (overlayCircle) {
+      return _PosterOverlayMoreCircle(
+        tooltip: AppLocalizations.of(context).videoMore,
+        onTap: () => _openSheet(context),
+      );
+    }
+    return IconButton(
+      tooltip: AppLocalizations.of(context).videoMore,
+      onPressed: () => _openSheet(context),
+      icon: OmniIcon(
+        icon: OmniIcons.more,
+        size: 18,
+        color: context.env.inkFaint,
+      ),
+      visualDensity: VisualDensity.compact,
+    );
+  }
+}
+
+/// 海报右上角暗底毛玻璃 40px 更多圆钮：使用 `MobileEnvPalette.dark` 语义色而非裸白字面量。
+class _PosterOverlayMoreCircle extends StatelessWidget {
+  const _PosterOverlayMoreCircle({required this.tooltip, required this.onTap});
+
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: MobileEnvPalette.dark.stage.withValues(alpha: 0.62),
+        shape: CircleBorder(
+          side: BorderSide(color: MobileEnvPalette.dark.line15),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: 40,
+            child: Center(
+              child: OmniIcon(
+                icon: OmniIcons.more,
+                size: 18,
+                color: MobileEnvPalette.dark.ink,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -588,6 +688,96 @@ Widget _hostedCategoryPosterRail(
   if (cards.isEmpty) {
     return const SizedBox.shrink();
   }
+  final size = MediaQuery.sizeOf(context);
+  final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
+  final isLandscapeWide = isTablet && size.width >= 1024;
+  if (isTablet) {
+    // 对齐原型 tablet-v2.css:1598-1630：平板隐藏区段眉标、右端裸文本「查看全部」，
+    // 横屏（>=1024）以 7 列整齐网格铺满首屏海报行。
+    final tb = TabletV2Tokens.of(context);
+    final shownCards = isLandscapeWide ? cards.take(7).toList() : cards;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(right: headerRightPadding),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTypography.serifFamily,
+                    fontFamilyFallback: AppTypography.serifFamilyFallback,
+                    fontSize: AppTypography.headlineSmall,
+                    color: tb.canvasInk,
+                    height: 1.1,
+                    shadows: tb.canvasShadows,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: onSeeAll,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        actionLabel,
+                        style: TextStyle(
+                          color: tb.canvasInk2,
+                          fontSize: AppTypography.bodySmall,
+                          fontWeight: FontWeight.w500,
+                          shadows: tb.canvasShadows,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      OmniIcon(
+                        icon: OmniIcons.chevron,
+                        size: 14,
+                        color: tb.canvasInk2,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (isLandscapeWide)
+          Padding(
+            padding: EdgeInsets.only(right: headerRightPadding),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < 7; i++) ...[
+                  if (i > 0) const SizedBox(width: 14),
+                  Expanded(
+                    child:
+                        i < shownCards.length
+                            ? shownCards[i]
+                            : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
+            ),
+          )
+        else
+          SampleRail(children: shownCards),
+      ],
+    );
+  }
   final isZh = Localizations.localeOf(context).languageCode == 'zh';
   final normalizedEyebrow =
       isZh && eyebrow.toUpperCase() == 'MOVIES' ? '' : eyebrow;
@@ -633,7 +823,37 @@ Widget _hostedCategoryPosterRail(
   );
 }
 
-/// 托管 Films 档列表：平板（≥700dp）切换为 2:3 海报墙网格（`tablet.css:66-76`），
+/// 平板托管影视各分区统一水平边距（对齐原型 `tablet-v2.css:16` `--tb-gutter: clamp(24px, 3vw, 36px)`）。
+double _hostedMovieHorizPad(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  if (!ResponsiveBreakpoints.isTabletViewport(size)) {
+    return 20.0;
+  }
+  return TabletV2Tokens.gutterFor(size.width);
+}
+
+/// 平板海报墙网格代理：按系统字号缩放动态增加卡片底部标题预留高度，消除大字号 RenderFlex 溢出。
+SliverGridDelegate _tabletPosterGridDelegate(
+  BuildContext context, {
+  required double gridWidth,
+}) {
+  const crossSpacing = 14.0;
+  final columns = ((gridWidth + crossSpacing) / (176.0 + crossSpacing))
+      .ceil()
+      .clamp(3, 8);
+  final tileWidth = (gridWidth - crossSpacing * (columns - 1)) / columns;
+  final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.6);
+  final captionReserve = (48.0 * textScale).ceilToDouble();
+  final mainAxisExtent = tileWidth * 1.5 + captionReserve;
+  return SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: columns,
+    mainAxisSpacing: 18,
+    crossAxisSpacing: crossSpacing,
+    mainAxisExtent: mainAxisExtent,
+  );
+}
+
+/// 托管 Films 档列表：平板（短边≥700dp）切换为 2:3 海报墙网格（`tablet.css:66-76`），
 /// 手机保持 `.mx-row` 紧凑行列表。
 Widget _hostedFilmRows(List<MovieVideoItem> items) {
   return SliverLayoutBuilder(
@@ -642,19 +862,17 @@ Widget _hostedFilmRows(List<MovieVideoItem> items) {
         MediaQuery.sizeOf(context),
       );
       if (isTablet) {
-        final mediaWidth = MediaQuery.sizeOf(context).width;
-        final baseTabletPad = (mediaWidth * 0.04).clamp(24.0, 52.0);
-        final centeredPad = (mediaWidth - 1320.0) / 2.0;
-        final horizPad =
-            centeredPad > baseTabletPad ? centeredPad : baseTabletPad;
+        final horizPad = _hostedMovieHorizPad(context);
+        final gridWidth = (constraints.crossAxisExtent - horizPad * 2).clamp(
+          280.0,
+          1320.0,
+        );
         return SliverPadding(
           padding: EdgeInsets.fromLTRB(horizPad, 8, horizPad, 0),
           sliver: SliverGrid(
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 176,
-              mainAxisSpacing: 18,
-              crossAxisSpacing: 14,
-              childAspectRatio: 0.56,
+            gridDelegate: _tabletPosterGridDelegate(
+              context,
+              gridWidth: gridWidth,
             ),
             delegate: SliverChildBuilderDelegate((context, index) {
               final item = items[index];
@@ -662,8 +880,12 @@ Widget _hostedFilmRows(List<MovieVideoItem> items) {
                 imageUrl: item.posterUrl,
                 title: item.title,
                 subtitle: _movieCardSubtitle(item),
+                topRightAction: _FilmMoreButton(
+                  item: item,
+                  overlayCircle: true,
+                ),
                 onTap: () => context.push(movieDetailRoute(item)),
-                onPlay: () => context.push(moviePlayRoute(item.id)),
+                onPlay: null,
               );
             }, childCount: items.length),
           ),

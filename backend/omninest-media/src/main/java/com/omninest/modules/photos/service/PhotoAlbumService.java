@@ -116,8 +116,7 @@ public class PhotoAlbumService {
     public void deleteAlbum(UUID ownerUserId, UUID albumId) {
         PhotoAlbum album = requireAlbum(ownerUserId, albumId);
         resourceShareLinkService.revokeAll(albumId);
-        List<PhotoAlbumItem> items = albumItemRepository.findByOwnerUserIdAndAlbumIdOrderBySortOrderAsc(ownerUserId, albumId);
-        albumItemRepository.deleteAll(items);
+        albumItemRepository.deleteAllByAlbumId(albumId);
         albumRepository.delete(album);
         recordAlbumEvent(ownerUserId, album, SyncAction.DELETED);
     }
@@ -165,12 +164,7 @@ public class PhotoAlbumService {
                 .distinct()
                 .filter(activePhotoIds::contains)
                 .toList();
-        List<PhotoAlbumItem> currentItems =
-                albumItemRepository.findByOwnerUserIdAndAlbumIdOrderBySortOrderAsc(ownerUserId, albumId);
-        int nextSortOrder = currentItems.stream()
-                .mapToInt(PhotoAlbumItem::getSortOrder)
-                .max()
-                .orElse(-1) + 1;
+        int nextSortOrder = albumItemRepository.findMaxSortOrderByAlbumId(albumId).orElse(-1) + 1;
         Set<UUID> existing = findExistingPhotoIdsInBatches(albumId, candidates);
         List<PhotoAlbumItem> items = new ArrayList<>();
         for (UUID photoId : candidates) {
@@ -299,9 +293,11 @@ public class PhotoAlbumService {
                 .toList();
     }
 
+    private static final Set<String> PHOTO_SHARE_RESOURCE_TYPES = Set.of("PHOTO_ALBUM", "PHOTO_ITEM");
+
     @Transactional(rollbackFor = Exception.class)
     public void revokeAlbumShare(UUID ownerUserId, UUID shareId) {
-        resourceShareLinkService.revoke(ownerUserId, shareId);
+        resourceShareLinkService.revoke(ownerUserId, shareId, PHOTO_SHARE_RESOURCE_TYPES);
     }
 
     public PhotoShareLinkDto updatePhotoShare(
@@ -317,6 +313,7 @@ public class PhotoAlbumService {
         return toShareDto(resourceShareLinkService.update(
                 ownerUserId,
                 shareId,
+                PHOTO_SHARE_RESOURCE_TYPES,
                 request.password(),
                 request.expiresAt(),
                 request.maxAccessCount(),

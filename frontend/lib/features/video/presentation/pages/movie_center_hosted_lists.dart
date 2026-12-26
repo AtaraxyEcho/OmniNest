@@ -67,40 +67,64 @@ class _HostedFavoritesSectionState
               : ResponsiveBreakpoints.isTabletViewport(
                 MediaQuery.sizeOf(context),
               )
-              ? GridView.builder(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 176,
-                  mainAxisSpacing: 18,
-                  crossAxisSpacing: 14,
-                  childAspectRatio: 0.56,
-                ),
-                itemCount: movies.length + series.length,
-                itemBuilder: (context, index) {
-                  if (index < movies.length) {
-                    final item = movies[index];
-                    return SamplePosterCard(
-                      imageUrl: item.posterUrl,
-                      title: item.title,
-                      subtitle: _movieCardSubtitle(item),
-                      onTap: () => context.push(movieDetailRoute(item)),
-                      onPlay: () => context.push(moviePlayRoute(item.id)),
-                    );
-                  }
-                  final entry = series[index - movies.length];
-                  return SamplePosterCard(
-                    imageUrl: entry.posterUrl,
-                    title: entry.title,
-                    subtitle: entry.year,
-                    badge: SampleSeriesBadge(
-                      label:
+              ? LayoutBuilder(
+                builder: (context, constraints) {
+                  final horizPad = _hostedMovieHorizPad(context);
+                  final gridWidth = (constraints.maxWidth - horizPad * 2).clamp(
+                    280.0,
+                    1320.0,
+                  );
+                  return GridView.builder(
+                    padding: EdgeInsets.fromLTRB(
+                      horizPad,
+                      8,
+                      horizPad,
+                      48 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    gridDelegate: _tabletPosterGridDelegate(
+                      context,
+                      gridWidth: gridWidth,
+                    ),
+                    itemCount: movies.length + series.length,
+                    itemBuilder: (context, index) {
+                      if (index < movies.length) {
+                        final item = movies[index];
+                        return SamplePosterCard(
+                          imageUrl: item.posterUrl,
+                          title: item.title,
+                          subtitle: _movieCardSubtitle(item),
+                          topRightAction: _FilmMoreButton(
+                            item: item,
+                            overlayCircle: true,
+                          ),
+                          onTap: () => context.push(movieDetailRoute(item)),
+                          onPlay: () => context.push(moviePlayRoute(item.id)),
+                        );
+                      }
+                      final entry = series[index - movies.length];
+                      final seriesTypeLabel =
                           entry.seriesType.toUpperCase() == 'ANIME'
                               ? l10n.videoSectionAnime
-                              : l10n.videoSectionSeries,
-                    ),
-                    onTap: () => context.push(movieSeriesDetailRoute(entry.id)),
-                    onPlay:
-                        () => context.push(movieSeriesDetailRoute(entry.id)),
+                              : l10n.videoSectionSeries;
+                      return SamplePosterCard(
+                        imageUrl: entry.posterUrl,
+                        title: entry.title,
+                        subtitle: entry.year,
+                        badge: SampleSeriesBadge(label: seriesTypeLabel),
+                        topRightAction: _SeriesMoreButton(
+                          series: entry,
+                          typeLabel: seriesTypeLabel,
+                          subtitle: _seriesSubtitle(context, entry),
+                          overlayCircle: true,
+                        ),
+                        onTap:
+                            () =>
+                                context.push(movieSeriesDetailRoute(entry.id)),
+                        onPlay:
+                            () =>
+                                context.push(movieSeriesDetailRoute(entry.id)),
+                      );
+                    },
                   );
                 },
               )
@@ -240,29 +264,50 @@ class _HostedWatchlistSectionState
       );
     }
     if (ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))) {
-      return GridView.builder(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 176,
-          mainAxisSpacing: 18,
-          crossAxisSpacing: 14,
-          childAspectRatio: 0.56,
-        ),
-        itemCount: items.length,
-        itemBuilder: (context, index) {
-          final item = items[index];
-          return SamplePosterCard(
-            imageUrl: item.posterUrl,
-            title: item.title,
-            subtitle: _movieCardSubtitle(item),
-            onTap: () => context.push(movieDetailRoute(item)),
-            onPlay: () => context.push(moviePlayRoute(item.id)),
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final horizPad = _hostedMovieHorizPad(context);
+          final gridWidth = (constraints.maxWidth - horizPad * 2).clamp(
+            280.0,
+            1320.0,
+          );
+          return GridView.builder(
+            padding: EdgeInsets.fromLTRB(
+              horizPad,
+              8,
+              horizPad,
+              48 + MediaQuery.paddingOf(context).bottom,
+            ),
+            gridDelegate: _tabletPosterGridDelegate(
+              context,
+              gridWidth: gridWidth,
+            ),
+            itemCount: items.length,
+            itemBuilder: (context, index) {
+              final item = items[index];
+              return SamplePosterCard(
+                imageUrl: item.posterUrl,
+                title: item.title,
+                subtitle: _movieCardSubtitle(item),
+                topRightAction: _FilmMoreButton(
+                  item: item,
+                  overlayCircle: true,
+                ),
+                onTap: () => context.push(movieDetailRoute(item)),
+                onPlay: () => context.push(moviePlayRoute(item.id)),
+              );
+            },
           );
         },
       );
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 48),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        4,
+        20,
+        48 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         for (final item in items)
           SampleFilmRow(

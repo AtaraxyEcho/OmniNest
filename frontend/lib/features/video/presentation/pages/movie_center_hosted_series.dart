@@ -45,7 +45,12 @@ class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
         ),
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 2, 20, 14),
+            padding: EdgeInsets.fromLTRB(
+              _hostedMovieHorizPad(context),
+              2,
+              _hostedMovieHorizPad(context),
+              14,
+            ),
             sliver: SliverToBoxAdapter(
               child: MovieRedesignMobileChips(
                 sortBy: centerState.sortBy,
@@ -80,7 +85,7 @@ class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
             )
           else
             SliverLayoutBuilder(
-              builder: (context, _) {
+              builder: (context, constraints) {
                 final isTablet = ResponsiveBreakpoints.isTabletViewport(
                   MediaQuery.sizeOf(context),
                 );
@@ -89,23 +94,35 @@ class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
                         ? l10n.videoSectionAnime
                         : l10n.videoSectionSeries;
                 if (isTablet) {
+                  final horizPad = _hostedMovieHorizPad(context);
+                  final gridWidth = (constraints.crossAxisExtent - horizPad * 2)
+                      .clamp(280.0, 1320.0);
                   return SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                    padding: EdgeInsets.fromLTRB(horizPad, 8, horizPad, 0),
                     sliver: SliverGrid(
-                      gridDelegate:
-                          const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 176,
-                            mainAxisSpacing: 18,
-                            crossAxisSpacing: 14,
-                            childAspectRatio: 0.56,
-                          ),
+                      gridDelegate: _tabletPosterGridDelegate(
+                        context,
+                        gridWidth: gridWidth,
+                      ),
                       delegate: SliverChildBuilderDelegate((context, index) {
                         final item = effective[index];
+                        final parts = <String>[
+                          typeLabel,
+                          if (item.year.isNotEmpty) item.year,
+                          if (item.rating != null && item.rating! > 0)
+                            '★ ${item.rating!.toStringAsFixed(1)}',
+                        ];
                         return SamplePosterCard(
                           imageUrl: item.posterUrl,
                           title: item.title,
                           subtitle: item.year,
                           badge: SampleSeriesBadge(label: typeLabel),
+                          topRightAction: _SeriesMoreButton(
+                            series: item,
+                            typeLabel: typeLabel,
+                            subtitle: parts.join(' · '),
+                            overlayCircle: true,
+                          ),
                           onTap:
                               () =>
                                   context.push(movieSeriesDetailRoute(item.id)),
@@ -176,23 +193,25 @@ class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
                 );
               },
             ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-            sliver: SliverToBoxAdapter(
-              child: Center(
-                child: Text(
-                  l10n.videoSeriesLoadedCount(
-                    effective.length,
-                    paging.total > 0 ? paging.total : effective.length,
-                  ),
-                  style: TextStyle(
-                    color: context.env.inkMuted,
-                    fontSize: AppTypography.bodySmall,
+          if (!_favoritesOnly &&
+              (paging.hasMore || paging.total > effective.length))
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              sliver: SliverToBoxAdapter(
+                child: Center(
+                  child: Text(
+                    l10n.videoSeriesLoadedCount(
+                      effective.length,
+                      paging.total > 0 ? paging.total : effective.length,
+                    ),
+                    style: TextStyle(
+                      color: context.env.inkMuted,
+                      fontSize: AppTypography.bodySmall,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
           if (!_favoritesOnly && paging.hasMore)
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
@@ -210,7 +229,11 @@ class _HostedSeriesBodyState extends ConsumerState<_HostedSeriesBody> {
                 ),
               ),
             ),
-          const SliverPadding(padding: EdgeInsets.only(bottom: 48)),
+          SliverPadding(
+            padding: EdgeInsets.only(
+              bottom: 48 + MediaQuery.paddingOf(context).bottom,
+            ),
+          ),
         ],
       ),
     );

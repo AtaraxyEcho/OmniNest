@@ -1,5 +1,6 @@
 package com.omninest.modules.file.service;
 
+import com.omninest.common.concurrency.DistributedLock;
 import com.omninest.common.config.ConfigValueProvider;
 import com.omninest.common.config.RuntimeConfigCache;
 import com.omninest.common.storage.ObjectStorageClient;
@@ -9,14 +10,15 @@ import com.omninest.modules.file.domain.FileIngressStatus;
 import com.omninest.modules.file.repository.FileIngressItemRepository;
 import com.omninest.modules.file.repository.FileUploadSessionRepository;
 import com.omninest.modules.quota.service.StorageQuotaService;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.omninest.modules.task.runtime.ConditionalOnSchedulerRuntime;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -31,12 +33,13 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 @ConditionalOnSchedulerRuntime
 public class FileQuarantineReaperScheduler {
     private static final String RETENTION_DAYS_KEY = "security.quarantine.retention-days";
     private static final int DEFAULT_RETENTION_DAYS = 7;
     private static final int REAP_BATCH_SIZE = 200;
+    private static final String LOCK_KEY = "lock:scheduler:file-quarantine-reaper";
+    private static final Duration LOCK_TTL = Duration.ofMinutes(30);
     private static final List<FileIngressStatus> REAPABLE_STATUSES = List.of(
             FileIngressStatus.PENDING_SCAN,
             FileIngressStatus.SCANNING,
@@ -58,12 +61,85 @@ public class FileQuarantineReaperScheduler {
     private final StorageQuotaService storageQuotaService;
     private final ConfigValueProvider configValueProvider;
     private final RuntimeConfigCache runtimeConfigCache;
+    private final DistributedLock distributedLock;
+
+    @Autowired
+    public FileQuarantineReaperScheduler(
+            FileIngressItemRepository ingressItemRepository,
+            ObjectStorageClient objectStorageClient,
+            FileUploadCancellationService fileUploadCancellationService,
+            FileUploadSessionRepository uploadSessionRepository,
+            StorageQuotaService storageQuotaService,
+            ConfigValueProvider configValueProvider,
+            RuntimeConfigCache runtimeConfigCache,
+            DistributedLock distributedLock
+    ) {
+        this.ingressItemRepository = ingressItemRepository;
+        this.objectStorageClient = objectStorageClient;
+        this.fileUploadCancellationService = fileUploadCancellationService;
+        this.uploadSessionRepository = uploadSessionRepository;
+        this.storageQuotaService = storageQuotaService;
+        this.configValueProvider = configValueProvider;
+        this.runtimeConfigCache = runtimeConfigCache;
+        this.distributedLock = distributedLock;
+    }
+
+    FileQuarantineReaperScheduler(
+            FileIngressItemRepository ingressItemRepository,
+            ObjectStorageClient objectStorageClient,
+            FileUploadCancellationService fileUploadCancellationService,
+            FileUploadSessionRepository uploadSessionRepository,
+            StorageQuotaService storageQuotaService,
+            ConfigValueProvider configValueProvider,
+            RuntimeConfigCache runtimeConfigCache
+    ) {
+        this(
+                ingressItemRepository,
+                objectStorageClient,
+                fileUploadCancellationService,
+                uploadSessionRepository,
+                storageQuotaService,
+                configValueProvider,
+                runtimeConfigCache,
+                null
+        );
+    }
 
     /**
      * 每日回收滞留隔离对象。
      */
     @Scheduled(cron = "0 40 4 * * *")
     public void reapExpiredQuarantineItems() {
+        if (distributedLock == null) {
+            doReapExpiredQuarantineItems();
+            return;
+        }
+        String token = distributedLock.newToken();
+        boolean acquired;
+        try {
+            acquired = distributedLock.tryLock(LOCK_KEY, token, LOCK_TTL);
+        } catch (RuntimeException exception) {
+            log.warn("获取隔离对象回收分布式锁失败，跳过本轮执行: errorType={}",
+                    exception.getClass().getSimpleName());
+            return;
+        }
+        if (!acquired) {
+            log.debug("隔离对象回收锁已被其他调度节点持有，跳过本轮执行");
+            return;
+        }
+        try {
+            doReapExpiredQuarantineItems();
+        } finally {
+            try {
+                distributedLock.unlock(LOCK_KEY, token);
+            } catch (RuntimeException exception) {
+                log.warn("释放隔离对象回收分布式锁失败: errorType={}",
+                        exception.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private void doReapExpiredQuarantineItems() {
         Instant cutoff = Instant.now().minus(retentionDays(), ChronoUnit.DAYS);
         Page<FileIngressItem> expired = ingressItemRepository.findByStatusInAndUpdatedAtBefore(
                 REAPABLE_STATUSES,

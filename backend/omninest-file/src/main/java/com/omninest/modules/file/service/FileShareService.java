@@ -48,6 +48,8 @@ import org.springframework.data.domain.Slice;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -473,7 +475,20 @@ public class FileShareService {
         syncEventWriter.recordShareEvent(ownerUserId, shareId);
         recipientUserIds.forEach(recipientUserId -> syncEventWriter.recordShareEvent(recipientUserId, shareId));
         log.info("撤销分享链接: shareId={}, ownerUserId={}", shareId, ownerUserId);
-        readThroughCache.invalidate("omninest:share:link:" + share.getTokenHash());
+        invalidateShareLinkCacheAfterCommit("omninest:share:link:" + share.getTokenHash());
+    }
+
+    private void invalidateShareLinkCacheAfterCommit(String cacheKey) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    readThroughCache.invalidate(cacheKey);
+                }
+            });
+            return;
+        }
+        readThroughCache.invalidate(cacheKey);
     }
 
     /**
@@ -508,6 +523,7 @@ public class FileShareService {
     @Transactional(rollbackFor = Exception.class)
     public void toggleSharedRecursive(UUID ownerUserId, UUID folderId, boolean shared) {
         FileNode folder = fileNodeSupport.findOwnedNode(ownerUserId, folderId);
+        fileNodeSupport.requireShareable(folder);
         if (!NodeType.FOLDER.getValue().equals(folder.getNodeType())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "仅支持文件夹级联共享");
         }

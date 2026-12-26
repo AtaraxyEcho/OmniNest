@@ -1,5 +1,6 @@
 package com.omninest.modules.reader.service;
 
+import com.omninest.common.error.BusinessException;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -27,6 +28,9 @@ public class ReaderFileDetector {
     private static final String CONTENT_KIND_COMIC = "COMIC";
     private static final String CONTENT_KIND_TEXT = "TEXT";
     private static final int DEFAULT_TEXT_CHARS_THRESHOLD = 100;
+    /** 文本密度抽样上限，防止超大章节数 EPUB 在同步导入线程中耗尽 CPU/内存。 */
+    private static final int MAX_TEXT_DENSITY_SAMPLE_ENTRIES = 64;
+    private static final long MAX_TEXT_DENSITY_SAMPLE_BYTES = 8L * 1024 * 1024;
 
     private final ReaderArchiveSafetyPolicy archiveSafetyPolicy;
 
@@ -113,6 +117,8 @@ public class ReaderFileDetector {
                 return false;
             }
             return isComicDeclared(opf);
+        } catch (BusinessException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             log.debug("EPUB 固定版式文件检测失败: {}", e.getMessage());
             return false;
@@ -144,38 +150,50 @@ public class ReaderFileDetector {
         if (epubPath == null) {
             return CONTENT_KIND_TEXT;
         }
-        long textEntries = 0;
-        long textChars = 0;
         try (EpubArchive archive = new EpubArchive(epubPath, archiveSafetyPolicy)) {
-            var entries = archive.entryNames();
-            if (entries.isEmpty()) {
-                return CONTENT_KIND_TEXT;
-            }
-            for (String entry : entries) {
-                String lower = entry.toLowerCase(Locale.ROOT);
-                if (!lower.endsWith(".xhtml") && !lower.endsWith(".html")
-                        && !lower.endsWith(".htm")) {
-                    continue;
-                }
-                String content = archive.readSmallText(entry);
-                if (content == null) {
-                    continue;
-                }
-                textEntries++;
-                String stripped = content.replaceAll("<[^>]+>", " ")
-                        .replaceAll("\\s+", "");
-                textChars += stripped.length();
-            }
-            if (textEntries == 0) {
-                return CONTENT_KIND_COMIC;
-            }
-            return (textChars / textEntries) < textCharsThreshold
-                    ? CONTENT_KIND_COMIC
-                    : CONTENT_KIND_TEXT;
+            return detectContentKindByTextDensity(archive, textCharsThreshold);
+        } catch (BusinessException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             log.debug("EPUB 文本密度检测失败: {}", e.getMessage());
             return CONTENT_KIND_TEXT;
         }
+    }
+
+    private String detectContentKindByTextDensity(EpubArchive archive, int textCharsThreshold) {
+        long textEntries = 0;
+        long textChars = 0;
+        long scannedBytes = 0;
+        var entries = archive.entryNames();
+        if (entries.isEmpty()) {
+            return CONTENT_KIND_TEXT;
+        }
+        for (String entry : entries) {
+            if (textEntries >= MAX_TEXT_DENSITY_SAMPLE_ENTRIES
+                    || scannedBytes >= MAX_TEXT_DENSITY_SAMPLE_BYTES) {
+                break;
+            }
+            String lower = entry.toLowerCase(Locale.ROOT);
+            if (!lower.endsWith(".xhtml") && !lower.endsWith(".html")
+                    && !lower.endsWith(".htm")) {
+                continue;
+            }
+            String content = archive.readSmallText(entry);
+            if (content == null) {
+                continue;
+            }
+            scannedBytes += content.length();
+            textEntries++;
+            String stripped = content.replaceAll("<[^>]+>", " ")
+                    .replaceAll("\\s+", "");
+            textChars += stripped.length();
+        }
+        if (textEntries == 0) {
+            return CONTENT_KIND_COMIC;
+        }
+        return (textChars / textEntries) < textCharsThreshold
+                ? CONTENT_KIND_COMIC
+                : CONTENT_KIND_TEXT;
     }
 
     /**
@@ -186,23 +204,27 @@ public class ReaderFileDetector {
      * @return 内容形态（COMIC / TEXT）
      */
     public String detectContentKind(Path epubPath, int textCharsThreshold) {
+        if (epubPath == null) {
+            return CONTENT_KIND_TEXT;
+        }
         try (EpubArchive archive = new EpubArchive(epubPath, archiveSafetyPolicy)) {
             String container = archive.readSmallText("META-INF/container.xml");
-            if (container == null || container.isBlank()) {
-                return CONTENT_KIND_TEXT;
+            if (container != null && !container.isBlank()) {
+                String opfPath = extractOpfPath(container);
+                if (opfPath != null && !opfPath.isBlank()) {
+                    String opf = archive.readSmallText(opfPath);
+                    if (opf != null && isComicDeclared(opf)) {
+                        return CONTENT_KIND_COMIC;
+                    }
+                }
             }
-            String opfPath = extractOpfPath(container);
-            if (opfPath == null || opfPath.isBlank()) {
-                return CONTENT_KIND_TEXT;
-            }
-            String opf = archive.readSmallText(opfPath);
-            if (opf != null && isComicDeclared(opf)) {
-                return CONTENT_KIND_COMIC;
-            }
+            return detectContentKindByTextDensity(archive, textCharsThreshold);
+        } catch (BusinessException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
-            log.debug("EPUB 声明检测失败，回退文本密度: {}", e.getMessage());
+            log.debug("EPUB 内容形态检测失败，回退文本形态: {}", e.getMessage());
+            return CONTENT_KIND_TEXT;
         }
-        return detectContentKindByTextDensity(epubPath, textCharsThreshold);
     }
 
     /**

@@ -4,7 +4,9 @@ import com.omninest.common.config.ConfigValueProvider;
 import com.omninest.common.config.RuntimeConfigCache;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -110,19 +112,43 @@ public class LogRetentionService {
             log.warn("日志保留清理跳过越出日志基目录的扫描路径: path={}, base={}", rawPath, logBaseDirectory);
             return 0;
         }
-        if (!Files.isDirectory(dir)) {
+        if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
+            return 0;
+        }
+        if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+            log.warn("日志保留清理跳过符号链接或非目录扫描路径: path={}", rawPath);
+            return 0;
+        }
+        Path realDir;
+        Path realActiveLog;
+        try {
+            if (hasSymlinkOrReparseSegment(logBaseDirectory, dir)) {
+                log.warn("日志保留清理跳过含符号链接或重解析点的扫描路径: path={}", rawPath);
+                return 0;
+            }
+            Path realBase = logBaseDirectory.toRealPath();
+            realDir = dir.toRealPath();
+            if (!realDir.startsWith(realBase)) {
+                log.warn("日志保留清理跳过真实路径逃逸日志基目录的扫描路径: path={}, base={}", rawPath, logBaseDirectory);
+                return 0;
+            }
+            realActiveLog = Files.exists(activeLogPath, LinkOption.NOFOLLOW_LINKS)
+                    ? activeLogPath.toRealPath()
+                    : activeLogPath;
+        } catch (IOException e) {
+            log.warn("日志保留清理校验目录真实路径失败: dir={}", rawPath, e);
             return 0;
         }
         int deleted = 0;
-        try (Stream<Path> entries = Files.list(dir)) {
+        try (Stream<Path> entries = Files.list(realDir)) {
             for (Path entry : entries.toList()) {
                 if (Files.isSymbolicLink(entry)) {
                     continue;
                 }
-                if (!Files.isRegularFile(entry)) {
+                if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
                     continue;
                 }
-                if (entry.toAbsolutePath().normalize().equals(activeLogPath)) {
+                if (entry.toAbsolutePath().normalize().equals(realActiveLog)) {
                     continue;
                 }
                 if (!isDeletableLogFile(entry.getFileName().toString())) {
@@ -141,6 +167,29 @@ public class LogRetentionService {
             log.warn("日志保留清理扫描失败: dir={}", rawPath, e);
         }
         return deleted;
+    }
+
+    /**
+     * 逐段检查基目录之下的子路径是否包含符号链接或 Windows Junction 等重解析点。
+     */
+    private static boolean hasSymlinkOrReparseSegment(Path base, Path target) throws IOException {
+        Path relative = base.relativize(target);
+        Path current = base;
+        for (Path segment : relative) {
+            if (segment.toString().isEmpty()) {
+                continue;
+            }
+            current = current.resolve(segment);
+            if (Files.isSymbolicLink(current)) {
+                return true;
+            }
+            BasicFileAttributes attrs = Files.readAttributes(
+                    current, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (attrs.isSymbolicLink() || attrs.isOther()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

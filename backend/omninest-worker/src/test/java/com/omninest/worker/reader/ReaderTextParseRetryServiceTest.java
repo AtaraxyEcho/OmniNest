@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.omninest.modules.notification.port.NotificationPublisher;
 import com.omninest.modules.reader.event.ReaderParseTaskEvent;
 import com.omninest.modules.reader.service.ReaderTextManifestService;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.StaleTaskRecovery;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
@@ -61,26 +62,26 @@ class ReaderTextParseRetryServiceTest {
 
     @Test
     void retriesBeforeMaxKeepItemParsing() {
-        when(taskRecordService.retryCount(TASK_ID)).thenReturn(2);
-        when(taskRecordService.markRetryWait(eq(TASK_ID), anyString(), any()))
-                .thenReturn(1);
+        Instant nextRetryAt = Instant.now().plusSeconds(900);
+        when(taskRecordService.resolveFailure(eq(TASK_ID), anyString(), anyString(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, false, 3, nextRetryAt));
 
         retryService.handleFailure(event(false), new RuntimeException("boom"));
 
         verify(taskRecordService, never()).markDeadLetter(eq(TASK_ID), anyString(), any());
         verify(manifestService, never()).markFailed(any(), any(), any());
         verify(taskDispatchService).enqueueAt(
-                eq(TASK_ID), any(), any(), any(), any());
+                eq(TASK_ID), any(), any(), any(), eq(nextRetryAt));
     }
 
     @Test
     void maxRetriesMarksItemFailedAndDeadLetter() {
-        when(taskRecordService.retryCount(TASK_ID)).thenReturn(3);
-        when(taskRecordService.markDeadLetter(eq(TASK_ID), anyString(), any())).thenReturn(true);
+        when(taskRecordService.resolveFailure(eq(TASK_ID), anyString(), anyString(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, true, 3, null));
 
         retryService.handleFailure(event(false), new RuntimeException("boom"));
 
-        verify(taskRecordService).markDeadLetter(eq(TASK_ID), anyString(), anyString());
+        verify(taskRecordService).resolveFailure(eq(TASK_ID), anyString(), anyString(), any(Instant.class));
         verify(manifestService).markFailed(
                 eq(ITEM_ID),
                 eq("READER_PARSE_FAILED"),

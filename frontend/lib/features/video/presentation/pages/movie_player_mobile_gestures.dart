@@ -332,7 +332,7 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
     );
   }
 
-  /// 播放器内选集底部抽屉（MobileSheetSemantics）。
+  /// 播放器内选集底部抽屉（始终锁定深色播放器主题，避免浅色模式下白底穿透黑屏播放器）。
   void _showEpisodesPanel(MovieVideoItem currentItem) {
     final seriesId = currentItem.seriesId;
     final seasonNumber = currentItem.seasonNumber;
@@ -340,16 +340,23 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
       return;
     }
     _onPanelOpening();
-    final ambience = MobileSheetAmbience.capture(context);
+    final userAccent = ref.read(desktopAppearanceProvider).accent;
+    final darkEnv = MobileEnvPalette.resolveFor(
+      brightness: Brightness.dark,
+      accent: userAccent,
+      solidSurface: LowPerfScope.isSolidSurface(context),
+    );
+    final playerTheme = OmniNestTheme.dark().withEnvPalette(darkEnv);
     showMobileModalSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      barrierColor: context.env.modalScrim,
+      barrierColor: darkEnv.modalScrim,
       builder:
-          (sheetContext) => ambience.wrap(
-            MobileSheetSemantics(
+          (sheetContext) => Theme(
+            data: playerTheme,
+            child: MobileSheetSemantics(
               child: _PlayerEpisodesSheet(
                 seriesId: seriesId,
                 seasonNumber: seasonNumber,

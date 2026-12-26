@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.InvalidDataAccessResourceUsageException;
 import org.springframework.data.domain.Pageable;
 
 /**
@@ -95,6 +96,35 @@ class SyncEventQueryServiceTest {
         assertThat(result.resetRequired()).isTrue();
         assertThat(result.nextCursor()).isEqualTo(20L);
         verify(eventRepository, never()).findVisibleEvents(any(), eq(21L), eq(20L), any(Pageable.class));
+    }
+
+    @Test
+    void eventsCapsCursorAtMvccSafeCeilingToAvoidSkippingUncommittedGaps() {
+        UUID userId = UUID.randomUUID();
+        when(eventRepository.findMvccSafeLatestSequenceNo()).thenReturn(Optional.of(15L));
+        when(eventRepository.findVisibleEvents(eq(userId), eq(5L), eq(15L), any(Pageable.class)))
+                .thenReturn(List.of(event(8L), event(14L)));
+
+        SyncEventPageDto result = service.events(userId, 5L, 10);
+
+        assertThat(result.nextCursor()).isEqualTo(15L);
+        assertThat(result.latestCursor()).isEqualTo(15L);
+        assertThat(result.hasMore()).isFalse();
+        verify(eventRepository).findVisibleEvents(eq(userId), eq(5L), eq(15L), any(Pageable.class));
+    }
+
+    @Test
+    void eventsFallsBackToLatestSequenceNoWhenMvccQueryUnsupported() {
+        UUID userId = UUID.randomUUID();
+        when(eventRepository.findMvccSafeLatestSequenceNo())
+                .thenThrow(new InvalidDataAccessResourceUsageException("H2 does not support pg_snapshot_xmin"));
+        when(eventRepository.findVisibleEvents(eq(userId), eq(5L), eq(20L), any(Pageable.class)))
+                .thenReturn(List.of(event(8L)));
+
+        SyncEventPageDto result = service.events(userId, 5L, 10);
+
+        assertThat(result.nextCursor()).isEqualTo(20L);
+        assertThat(result.latestCursor()).isEqualTo(20L);
     }
 
     private SyncEvent event(long sequenceNo) {

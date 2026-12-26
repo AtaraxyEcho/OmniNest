@@ -3,7 +3,9 @@ part of 'music_deck_shell.dart';
 /// 样例 Music 页头右端的 + 导入钮：沿用统一媒体导入流程，导入完成后
 /// 先触发曲库扫描再刷新音乐中心，外观与其余 48px 玻璃圆钮一致。
 class _MusicImportGlassButton extends ConsumerWidget {
-  const _MusicImportGlassButton();
+  const _MusicImportGlassButton({this.onRegisterTrigger});
+
+  final ValueChanged<VoidCallback?>? onRegisterTrigger;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -40,14 +42,22 @@ class _MusicImportGlassButton extends ConsumerWidget {
             required spaceType,
             required matchMetadata,
           }) => _importExistingMusicFiles(context, ref, fileNodeIds),
-      buttonBuilder:
-          (buttonContext, {required onPressed, required busy}) =>
-              MobileGlassIconButton(
-                tooltip: l10n.filesImport,
-                vector: OmniIcons.plus,
-                iconSize: 20,
-                onPressed: busy ? () {} : () => onPressed?.call(),
-              ),
+      buttonBuilder: (buttonContext, {required onPressed, required busy}) {
+        onRegisterTrigger?.call(busy ? null : onPressed);
+        if (MobileShellScope.isTabletEmbedded(buttonContext)) {
+          return TabletTopbarActionButton(
+            tooltip: l10n.filesImport,
+            icon: OmniIcons.plus,
+            onTap: busy ? () {} : () => onPressed?.call(),
+          );
+        }
+        return MobileGlassIconButton(
+          tooltip: l10n.filesImport,
+          vector: OmniIcons.plus,
+          iconSize: 20,
+          onPressed: busy ? () {} : () => onPressed?.call(),
+        );
+      },
     );
   }
 }
@@ -139,11 +149,13 @@ class _WideNowPanel extends ConsumerWidget {
 class _HostedMusicMoreSheet extends ConsumerWidget {
   const _HostedMusicMoreSheet({
     required this.onToggleSource,
+    required this.onImport,
     required this.onOpenScan,
     required this.onOpenAccounts,
   });
 
   final ValueChanged<MusicPlatform> onToggleSource;
+  final VoidCallback onImport;
   final VoidCallback onOpenScan;
   final VoidCallback onOpenAccounts;
 
@@ -164,169 +176,133 @@ class _HostedMusicMoreSheet extends ConsumerWidget {
         MusicPlatform.fromApiValue(status.platform),
     ];
     final selectedSources = ref.watch(musicDeckSourceSelectionProvider);
+    final isTablet = isMobileTabletModal(context);
     return Align(
-      alignment:
-          isMobileTabletModal(context)
-              ? Alignment.center
-              : Alignment.bottomCenter,
-      heightFactor: isMobileTabletModal(context) ? null : 1.0,
+      alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
+      heightFactor: 1.0,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
+        constraints: BoxConstraints(
+          maxWidth: 520,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
         child: ClipRRect(
           borderRadius: mobileSheetBorderRadius(context),
           child: Material(
             color: env.sheetSolid,
             child: SafeArea(
               top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const MobileSheetDragHandle(topMargin: 10, bottomMargin: 0),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
-                    child: Text(
-                      l10n.musicDeckSources,
-                      style: TextStyle(
-                        color: env.inkMuted,
-                        fontSize: AppTypography.labelSmall,
-                        fontWeight: FontWeight.w700,
+              bottom: !isTablet,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const MobileSheetDragHandle(topMargin: 10, bottomMargin: 0),
+                    MobileSheetTitleBar(
+                      eyebrow: l10n.moduleMusicTitle,
+                      title: l10n.musicDeckSources,
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        isTablet ? 16 : 12,
+                        14,
+                        8,
                       ),
+                      onClose: () => Navigator.of(context).pop(),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final source in availableSources)
-                          FilterChip(
-                            selected: selectedSources.contains(source),
-                            showCheckmark: true,
-                            backgroundColor: env.surfaceRaised,
-                            selectedColor: env.accent.withValues(alpha: 0.18),
-                            side: BorderSide(
-                              color:
-                                  selectedSources.contains(source)
-                                      ? env.accentInk
-                                      : env.line12,
-                            ),
-                            label: MusicDeckSourceBadge(platform: source),
-                            onSelected: (_) => onToggleSource(source),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Divider(height: 1, color: env.line10),
-                  MediaImportButton(
-                    subsystemDirectory: 'Music',
-                    allowSharedSpace: true,
-                    acceptedExtensions: const [
-                      'mp3',
-                      'flac',
-                      'aac',
-                      'm4a',
-                      'ogg',
-                      'opus',
-                      'wav',
-                      'wma',
-                      'ape',
-                      'aiff',
-                      'aif',
-                      'alac',
-                    ],
-                    onImportComplete: () async {
-                      await ref
-                          .read(musicScanJobControllerProvider.notifier)
-                          .startScan();
-                      if (!context.mounted) {
-                        return;
-                      }
-                      await ref
-                          .read(musicCenterControllerProvider.notifier)
-                          .refresh();
-                    },
-                    onImportCompleteWithOptions:
-                        (result, {required matchMetadata}) =>
-                            _completeMobileMusicImport(context, ref, result),
-                    onExistingFilesPicked:
-                        ({
-                          required fileNodeIds,
-                          required spaceType,
-                          required matchMetadata,
-                        }) => _importExistingMusicFiles(
-                          context,
-                          ref,
-                          fileNodeIds,
-                        ),
-                    buttonBuilder:
-                        (btnContext, {required onPressed, required busy}) =>
-                            ListTile(
-                              leading: OmniIcon(
-                                icon: OmniIcons.upload,
-                                size: 20,
-                                color: env.ink,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final source in availableSources)
+                            FilterChip(
+                              selected: selectedSources.contains(source),
+                              showCheckmark: true,
+                              checkmarkColor: env.accentInk,
+                              backgroundColor: env.surfaceRaised,
+                              selectedColor: env.accent.withValues(alpha: 0.18),
+                              side: BorderSide(
+                                color:
+                                    selectedSources.contains(source)
+                                        ? env.accentInk
+                                        : env.line12,
                               ),
-                              title: Text(
-                                l10n.filesImport,
+                              label: Text(
+                                musicDeckSourceLabel(l10n, source),
                                 style: TextStyle(
-                                  color: env.ink,
-                                  fontSize: AppTypography.bodyMedium,
+                                  color:
+                                      selectedSources.contains(source)
+                                          ? env.accentInk
+                                          : env.ink,
+                                  fontSize: AppTypography.labelSmall,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              enabled: !busy,
-                              onTap:
-                                  onPressed == null
-                                      ? null
-                                      : () {
-                                        Navigator.of(context).pop();
-                                        onPressed();
-                                      },
+                              onSelected: (_) => onToggleSource(source),
                             ),
-                  ),
-                  ListTile(
-                    leading: OmniIcon(
-                      icon: OmniIcons.refresh,
-                      size: 20,
-                      color: env.ink,
-                    ),
-                    title: Text(
-                      l10n.musicStartScan,
-                      style: TextStyle(
-                        color: env.ink,
-                        fontSize: AppTypography.bodyMedium,
+                        ],
                       ),
                     ),
-                    subtitle: Text(
-                      l10n.musicDeckLocalManagement,
-                      style: TextStyle(
-                        color: env.inkMuted,
-                        fontSize: AppTypography.labelSmall,
-                      ),
-                    ),
-                    onTap: onOpenScan,
-                  ),
-                  ListTile(
-                    leading: Badge(
-                      isLabelVisible: statuses.isNotEmpty,
-                      child: OmniIcon(
-                        icon: OmniIcons.cloud,
+                    Divider(height: 1, color: env.line10),
+                    ListTile(
+                      leading: OmniIcon(
+                        icon: OmniIcons.upload,
                         size: 20,
                         color: env.ink,
                       ),
-                    ),
-                    title: Text(
-                      l10n.musicDeckManageAccounts,
-                      style: TextStyle(
-                        color: env.ink,
-                        fontSize: AppTypography.bodyMedium,
+                      title: Text(
+                        l10n.filesImport,
+                        style: TextStyle(
+                          color: env.ink,
+                          fontSize: AppTypography.bodyMedium,
+                        ),
                       ),
+                      onTap: onImport,
                     ),
-                    onTap: onOpenAccounts,
-                  ),
-                  const SizedBox(height: 8),
-                ],
+                    ListTile(
+                      leading: OmniIcon(
+                        icon: OmniIcons.refresh,
+                        size: 20,
+                        color: env.ink,
+                      ),
+                      title: Text(
+                        l10n.musicStartScan,
+                        style: TextStyle(
+                          color: env.ink,
+                          fontSize: AppTypography.bodyMedium,
+                        ),
+                      ),
+                      subtitle: Text(
+                        l10n.musicDeckLocalManagement,
+                        style: TextStyle(
+                          color: env.inkMuted,
+                          fontSize: AppTypography.labelSmall,
+                        ),
+                      ),
+                      onTap: onOpenScan,
+                    ),
+                    ListTile(
+                      leading: Badge(
+                        isLabelVisible: statuses.isNotEmpty,
+                        child: OmniIcon(
+                          icon: OmniIcons.cloud,
+                          size: 20,
+                          color: env.ink,
+                        ),
+                      ),
+                      title: Text(
+                        l10n.musicDeckManageAccounts,
+                        style: TextStyle(
+                          color: env.ink,
+                          fontSize: AppTypography.bodyMedium,
+                        ),
+                      ),
+                      onTap: onOpenAccounts,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ),
               ),
             ),
           ),

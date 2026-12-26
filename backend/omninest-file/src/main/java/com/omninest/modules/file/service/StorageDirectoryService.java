@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -134,8 +135,7 @@ public class StorageDirectoryService {
         int safeSize = PageClamps.safeSize(size);
         try (Stream<Path> children = Files.list(directory)) {
             List<Path> directories = children
-                    .filter(path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
-                    .filter(path -> !Files.isSymbolicLink(path))
+                    .filter(this::isSafeRealDirectory)
                     .sorted(Comparator.comparing(path -> path.getFileName().toString(), String.CASE_INSENSITIVE_ORDER))
                     .toList();
             List<StorageDirectoryDto> items = PageClamps.slice(directories, safePage, safeSize).stream()
@@ -167,8 +167,21 @@ public class StorageDirectoryService {
 
     private boolean hasDirectoryChild(Path directory) {
         try (Stream<Path> children = Files.list(directory)) {
-            return children.anyMatch(path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
-                    && !Files.isSymbolicLink(path));
+            return children.anyMatch(this::isSafeRealDirectory);
+        } catch (IOException exception) {
+            return false;
+        }
+    }
+
+    private boolean isSafeRealDirectory(Path path) {
+        try {
+            // 同步拒绝符号链接与 Windows NTFS Junction/重解析点（isOther）。
+            BasicFileAttributes attrs = Files.readAttributes(
+                    path,
+                    BasicFileAttributes.class,
+                    LinkOption.NOFOLLOW_LINKS
+            );
+            return attrs.isDirectory() && !attrs.isSymbolicLink() && !attrs.isOther();
         } catch (IOException exception) {
             return false;
         }

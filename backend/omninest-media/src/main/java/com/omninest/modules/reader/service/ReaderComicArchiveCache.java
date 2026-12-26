@@ -53,7 +53,7 @@ public class ReaderComicArchiveCache {
     private final ReaderArchiveSafetyPolicy archiveSafetyPolicy;
     private final TempStagingPort tempStagingPort;
 
-    private final Cache<CacheKey, Path> archives;
+    private final Cache<CacheKey, CachedFileEntry> archives;
 
     private final AtomicLong lastSweepAt = new AtomicLong(0L);
 
@@ -67,10 +67,14 @@ public class ReaderComicArchiveCache {
         this.tempStagingPort = tempStagingPort;
         this.archives = Caffeine.newBuilder()
                 .maximumWeight(MAX_CACHED_BYTES)
-                .weigher((CacheKey key, Path path) -> (int) Math.min(Integer.MAX_VALUE, key.sizeBytes()))
+                .weigher((CacheKey key, CachedFileEntry entry) ->
+                        (int) Math.min(Integer.MAX_VALUE, key.sizeBytes()))
                 .expireAfterAccess(ENTRY_TTL)
-                .removalListener((CacheKey key, Path path, RemovalCause cause) ->
-                        tempStagingPort.deleteQuietly(path))
+                .removalListener((CacheKey key, CachedFileEntry entry, RemovalCause cause) -> {
+                    if (entry != null) {
+                        entry.markEvicted();
+                    }
+                })
                 .build();
     }
 
@@ -84,23 +88,19 @@ public class ReaderComicArchiveCache {
      * @return 本地归档路径
      */
     public Path acquire(UUID ownerUserId, UUID fileNodeId, long sizeBytes, long updatedAtMillis) {
-        if (sizeBytes <= 0) {
-            throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "漫画来源文件不存在");
+        CachedFileEntry entry = acquireEntry(ownerUserId, fileNodeId, sizeBytes, updatedAtMillis);
+        try {
+            return entry.path;
+        } finally {
+            entry.release();
         }
-        sweepExpiredFiles();
-        CacheKey key = new CacheKey(fileNodeId, sizeBytes, updatedAtMillis);
-        Path path = archives.get(key, ignored -> stage(ownerUserId, fileNodeId, sizeBytes));
-        if (path == null || !Files.isRegularFile(path)) {
-            // 淘汰或外部清理可能只删掉了文件而条目尚未失效；重建一次而不是让本次读页失败。
-            archives.invalidate(key);
-            path = archives.get(key, ignored -> stage(ownerUserId, fileNodeId, sizeBytes));
-        }
-        touch(path);
-        return path;
     }
 
     /**
      * 打开缓存归档；调用方必须关闭返回对象，ZipFile 句柄不会跨请求复用。
+     *
+     * <p>通过引用计数租约阻止淘汰监听器在读取线程打开或使用 {@link ZipFile} 期间删除底层文件，
+     * 消除高并发缓存淘汰引发的 TOCTOU 偶发 404。</p>
      *
      * @param ownerUserId 文件所有者
      * @param fileNodeId 文件节点
@@ -109,8 +109,40 @@ public class ReaderComicArchiveCache {
      * @return 可关闭的归档视图
      */
     public CachedArchive open(UUID ownerUserId, UUID fileNodeId, long sizeBytes, long updatedAtMillis) {
-        Path path = acquire(ownerUserId, fileNodeId, sizeBytes, updatedAtMillis);
-        return new CachedArchive(openArchive(path));
+        CachedFileEntry entry = acquireEntry(ownerUserId, fileNodeId, sizeBytes, updatedAtMillis);
+        try {
+            ZipFile zipFile = openArchive(entry.path);
+            return new CachedArchive(zipFile, entry::release);
+        } catch (RuntimeException exception) {
+            entry.release();
+            throw exception;
+        }
+    }
+
+    private CachedFileEntry acquireEntry(UUID ownerUserId, UUID fileNodeId, long sizeBytes, long updatedAtMillis) {
+        if (sizeBytes <= 0) {
+            throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "漫画来源文件不存在");
+        }
+        sweepExpiredFiles();
+        CacheKey key = new CacheKey(fileNodeId, sizeBytes, updatedAtMillis);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            CachedFileEntry entry = archives.get(key, ignored ->
+                    new CachedFileEntry(stage(ownerUserId, fileNodeId, sizeBytes)));
+            if (entry != null && entry.tryRetain()) {
+                if (Files.isRegularFile(entry.path)) {
+                    touch(entry.path);
+                    return entry;
+                }
+                entry.release();
+            }
+            // 淘汰竞态或外部清理导致文件不可用时主动失效并重建，不让本次读页失败。
+            archives.invalidate(key);
+        }
+        CachedFileEntry fallback = new CachedFileEntry(stage(ownerUserId, fileNodeId, sizeBytes));
+        fallback.tryRetain();
+        fallback.markEvicted();
+        touch(fallback.path);
+        return fallback;
     }
 
     /**
@@ -191,9 +223,12 @@ public class ReaderComicArchiveCache {
     public static final class CachedArchive implements AutoCloseable {
 
         private final ZipFile zipFile;
+        private final Runnable releaseHook;
+        private boolean released;
 
-        private CachedArchive(ZipFile zipFile) {
+        private CachedArchive(ZipFile zipFile, Runnable releaseHook) {
             this.zipFile = zipFile;
+            this.releaseHook = releaseHook;
         }
 
         /**
@@ -230,7 +265,67 @@ public class ReaderComicArchiveCache {
 
         @Override
         public void close() throws IOException {
-            zipFile.close();
+            try {
+                zipFile.close();
+            } finally {
+                if (!released) {
+                    released = true;
+                    releaseHook.run();
+                }
+            }
+        }
+    }
+
+    /**
+     * 带引用计数的缓存文件租约：淘汰时若仍有活跃读取者，则延迟至最后一位读取者关闭句柄后再删盘。
+     */
+    private final class CachedFileEntry {
+
+        private final Path path;
+        private int activeReaders;
+        private boolean evicted;
+        private boolean deleted;
+
+        private CachedFileEntry(Path path) {
+            this.path = path;
+        }
+
+        synchronized boolean tryRetain() {
+            if (evicted || deleted) {
+                return false;
+            }
+            activeReaders++;
+            return true;
+        }
+
+        void release() {
+            boolean shouldDelete = false;
+            synchronized (this) {
+                if (activeReaders > 0) {
+                    activeReaders--;
+                }
+                if (evicted && activeReaders == 0 && !deleted) {
+                    deleted = true;
+                    shouldDelete = true;
+                }
+            }
+            if (shouldDelete) {
+                tempStagingPort.deleteQuietly(path);
+            }
+        }
+
+        void markEvicted() {
+            boolean shouldDelete = false;
+            synchronized (this) {
+                evicted = true;
+                if (activeReaders == 0 && !deleted) {
+                    deleted = true;
+                    shouldDelete = true;
+                }
+            }
+            if (shouldDelete) {
+                tempStagingPort.deleteQuietly(path);
+            }
         }
     }
 

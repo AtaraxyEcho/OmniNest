@@ -12,6 +12,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -163,6 +164,28 @@ class LogRetentionServiceTest {
 
         assertThat(service.cleanup(now)).isEqualTo(1);
         assertThat(oldArchive).doesNotExist();
+    }
+
+    @Test
+    void symlinkDirectoryInsideLogBasePointingOutsideIsNeverCleaned() throws IOException {
+        Path logs = Files.createDirectories(workDir.resolve("logs"));
+        Path outside = Files.createDirectories(workDir.resolve("outside"));
+        Path activeLog = Files.createFile(logs.resolve("omninest.log"));
+        Path outsideOldLog = aged(outside.resolve("escape.log"), 30);
+        Path linkedDir = logs.resolve("linked-outside");
+        try {
+            Files.createSymbolicLink(linkedDir, outside);
+        } catch (IOException | UnsupportedOperationException exception) {
+            Assumptions.assumeTrue(false, "当前环境无创建符号链接权限，跳过符号链接目录逃逸校验");
+        }
+
+        LogRetentionService service = service(activeLog, Map.of(
+                "log-retention.retention-days", "1",
+                "log-retention.scan-paths", linkedDir.toString()
+        ));
+
+        assertThat(service.cleanup(now)).isZero();
+        assertThat(outsideOldLog).exists();
     }
 
     private LogRetentionService service(Path activeLog, Map<String, String> overrides) {

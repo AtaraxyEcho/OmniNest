@@ -91,7 +91,10 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
           mobileShellSelectionActiveProvider(branch),
         );
         final routeUri = GoRouterState.of(context).uri;
+        final isTabletShell = tier == MobileViewportTier.tabletRail;
+        // 仅在手机形态下把书架/书库视作收起底栏的子页；平板 v2 书架与书库均常驻 72px 侧轨。
         final isReaderSubpage =
+            !isTabletShell &&
             branch == MobileNavigationConfig.readerBranch &&
             (routeUri.path == '/reader/bookshelf' ||
                 (routeUri.path == '/reader' &&
@@ -127,7 +130,7 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
             math.max(20.0, mediaPadding.top) +
             MobileLayoutTokens.scaleHeight(context, 64.0);
         final topInset =
-            subpageActive
+            (subpageActive || isTabletShell)
                 ? 0.0
                 : (slim
                     ? mediaPadding.top +
@@ -172,11 +175,11 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
             if (subpageActive) {
               bottomOverlay = bottomSafe;
             } else if (selectionActive) {
-              // 对齐原型 EXTENSION-NOTES.md：文件多选态保留迷你播放器，仅隐藏底栏；
-              // 批量条读取 bottomOverlay 自动上移至迷你播放器上方避让。
+              // 对齐原型 EXTENSION-NOTES.md：手机多选态保留迷你播放器，仅隐藏底栏；
+              // 平板左轨与短横屏多选态会卸载迷你播放器，此处不得再按旧 miniVisible 虚留空白。
               bottomOverlay =
                   math.max(bottomSafe, MobileLayoutTokens.bottomStackPadding) +
-                  (miniVisible ? miniHeight : 0.0);
+                  (!useRail && miniVisible ? miniHeight : 0.0);
             } else if (!useRail) {
               // 对齐 MobileBottomDock 底部边距（max(12, bottomSafe) + 16），避免内容区少预留 12-16dp。
               final dockBottomReserve =
@@ -186,15 +189,20 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
                   navHeight +
                   dockBottomReserve +
                   (miniVisible ? miniHeight : 0.0);
+            } else if (isTabletShell) {
+              // 平板 v2 取消底部停靠播放条，保持原型 max(28px, safe-bottom) 底部呼吸距。
+              bottomOverlay = math.max(28.0, bottomSafe);
             } else {
               bottomOverlay =
-                  slim
-                      ? math.max(bottomSafe, 5.0) +
-                          (miniVisible ? miniHeight : 12.0)
-                      : (miniVisible ? miniHeight : 16.0) + bottomSafe;
+                  math.max(bottomSafe, 5.0) + (miniVisible ? miniHeight : 12.0);
             }
             return MobileShellScope(
               hosted: true,
+              tabletEmbedded: isTabletShell,
+              tabletNowCapsuleBuilder:
+                  isTabletShell
+                      ? (_) => TabletNowCapsule(onOpen: _openNowPlaying)
+                      : null,
               overlayInsets: EdgeInsets.only(
                 top: topInset,
                 bottom: bottomOverlay,
@@ -283,7 +291,9 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
     required bool offline,
   }) {
     final l10n = AppLocalizations.of(context);
-    final solidChrome = ref.watch(desktopAppearanceProvider).mobileChromeSolid;
+    final solidChrome = ref.watch(
+      desktopAppearanceProvider.select((value) => value.mobileChromeSolid),
+    );
     final miniMaxWidth =
         tier == MobileViewportTier.tabletPortrait
             ? 560.0
@@ -364,44 +374,23 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
     required bool offline,
   }) {
     final l10n = AppLocalizations.of(context);
-    final solidChrome = ref.watch(desktopAppearanceProvider).mobileChromeSolid;
+    final solidChrome = ref.watch(
+      desktopAppearanceProvider.select((value) => value.mobileChromeSolid),
+    );
     final slim = tier == MobileViewportTier.phoneShortLandscape;
+    final hasSixTabletBranches =
+        widget.navigationShell.route.branches.length >= 7;
     final mediaPadding = MediaQuery.paddingOf(context);
-    final railWidth =
-        (slim
-            ? 64.0
-            : (ResponsiveBreakpoints.showsTabletRail(size.width)
-                ? 100.0
-                : 96.0)) +
-        mediaPadding.left;
+    final railWidth = (slim ? 64.0 : 72.0) + mediaPadding.left;
     final contentWidth = math.max(0.0, size.width - railWidth);
-    final miniWidth =
-        slim
-            ? math.min(400.0, contentWidth * 0.52)
-            : (size.width * MobileLayoutTokens.miniPlayerTabletWidthRatio)
-                .clamp(
-                  MobileLayoutTokens.miniPlayerTabletWidthMin,
-                  MobileLayoutTokens.miniPlayerTabletWidthMax,
-                )
-                .toDouble();
-    final miniRight =
-        slim
-            ? math.max(16.0, mediaPadding.right)
-            : math.max(
-              size.width >= ResponsiveBreakpoints.tabletRail
-                  ? MobileLayoutTokens.miniPlayerTabletWideGutter
-                  : MobileLayoutTokens.miniPlayerTabletGutter,
-              mediaPadding.right,
-            );
-    final miniBottom =
-        slim
-            ? math.max(5.0, mediaPadding.bottom)
-            : math.max(16.0, mediaPadding.bottom);
+    final miniWidth = math.min(400.0, contentWidth * 0.52);
+    final miniRight = math.max(16.0, mediaPadding.right);
+    final miniBottom = math.max(5.0, mediaPadding.bottom);
     return Stack(
       children: [
         Row(
           children: [
-            // 原型 polish.css:214-224：平板左轨进出子页 300ms 平滑收窄滑出，避免硬卸载跳变。
+            // 原型 tablet-v2.css:209-211：仅在沉浸阅读/全屏子页态收起 72px 左轨。
             AnimatedSize(
               duration: MotionToken.reduced(context, MotionToken.normal),
               curve: MotionToken.curve,
@@ -410,90 +399,45 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
                   subpageActive
                       ? const SizedBox.shrink()
                       : MobileTabletRail(
-                        selectedIndex: _destinationIndex,
-                        onSelected: _selectDestination,
+                        selectedIndex:
+                            !slim && hasSixTabletBranches
+                                ? _tabletDestinationIndex
+                                : _destinationIndex,
+                        onSelected:
+                            !slim && hasSixTabletBranches
+                                ? _selectTabletDestination
+                                : _selectDestination,
                         slim: slim,
                         solidChrome: solidChrome,
+                        useSixItemNav: !slim && hasSixTabletBranches,
                       ),
             ),
             Expanded(
               child: Stack(
                 children: [
                   Positioned.fill(child: widget.navigationShell),
-                  if (!subpageActive)
+                  // 平板 v2 彻底移除旧透明 _MobileTopBar（由各内页统一使用 TabletTopbar）；
+                  // 仅在手机矮横屏（slim）保留顶部状态条。
+                  if (slim && !subpageActive)
                     Positioned(
                       top: 0,
                       left: 0,
                       right: 0,
                       child: _MobileTopBar(
                         branch: widget.navigationShell.currentIndex,
-                        compactHeight: slim,
-                        hideTrailingActions: !slim,
+                        compactHeight: true,
+                        hideTrailingActions: false,
                         homeCompactNotifier: _homeCompact,
                       ),
                     ),
                   if (offline)
                     MobileOfflinePill(message: l10n.mobileOfflineBanner),
-                  // 原型 tablet.css:352-419：平板端在主内容区底部居中停靠 780×74 三栏播放条，
-                  // 并在首页焦点卡可见时平滑下滑隐藏，向下滚动后自动恢复。
-                  if (!slim && !selectionActive && !subpageActive)
-                    ValueListenableBuilder<bool>(
-                      valueListenable: _homeCompact,
-                      builder: (context, homeCompact, child) {
-                        final hideOnTabletHomeTop =
-                            widget.navigationShell.currentIndex ==
-                                MobileNavigationConfig.portalBranch &&
-                            !homeCompact;
-                        final dockGutter =
-                            MediaQuery.sizeOf(context).width >=
-                                    ResponsiveBreakpoints.tabletRail
-                                ? 40.0
-                                : 36.0;
-                        return Positioned(
-                          left: dockGutter,
-                          right: dockGutter + mediaPadding.right,
-                          bottom: miniBottom,
-                          child: IgnorePointer(
-                            ignoring: hideOnTabletHomeTop,
-                            child: AnimatedSlide(
-                              offset:
-                                  hideOnTabletHomeTop
-                                      ? const Offset(0, 0.32)
-                                      : Offset.zero,
-                              duration: MotionToken.reduced(
-                                context,
-                                MotionToken.tabletPlayerToggle,
-                              ),
-                              curve: MotionToken.curve,
-                              child: AnimatedOpacity(
-                                opacity: hideOnTabletHomeTop ? 0.0 : 1.0,
-                                duration: MotionToken.reduced(
-                                  context,
-                                  MotionToken.tabletPlayerToggle,
-                                ),
-                                alwaysIncludeSemantics: true,
-                                child: child,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                      child: TabletDockedPlayerBar(
-                        onOpenPlayer: _openNowPlaying,
-                        solidChrome: solidChrome,
-                        onVisibilityChanged: (visible) {
-                          if (_miniPlayerVisible.value != visible) {
-                            _miniPlayerVisible.value = visible;
-                          }
-                        },
-                      ),
-                    ),
                 ],
               ),
             ),
           ],
         ),
-        // 手机矮横屏沿用右下角迷你播放条。
+        // 手机矮横屏沿用右下角迷你播放条；平板 v2 改由 TabletTopbar 内嵌 TabletNowCapsule。
         if (slim && !selectionActive && !subpageActive)
           Positioned(
             right: miniRight,
@@ -521,9 +465,24 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
     );
   }
 
+  int get _tabletDestinationIndex {
+    return MobileNavigationConfig.tabletDestinationIndexForBranch(
+      widget.navigationShell.currentIndex,
+    );
+  }
+
   void _selectDestination(int index) {
     OmniHaptic.tap();
     final branch = MobileNavigationConfig.branchForDestination(index);
+    widget.navigationShell.goBranch(
+      branch,
+      initialLocation: branch == widget.navigationShell.currentIndex,
+    );
+  }
+
+  void _selectTabletDestination(int index) {
+    OmniHaptic.tap();
+    final branch = MobileNavigationConfig.branchForTabletDestination(index);
     widget.navigationShell.goBranch(
       branch,
       initialLocation: branch == widget.navigationShell.currentIndex,
@@ -560,8 +519,7 @@ class _MobileTopBar extends ConsumerWidget {
     final viewportWidth = size.width;
     final narrow = viewportWidth <= 360;
     final isTablet =
-        viewportWidth >= ResponsiveBreakpoints.tabletRailStart &&
-        !compactHeight;
+        ResponsiveBreakpoints.isTabletViewport(size) && !compactHeight;
     final horizontalPad =
         isTablet
             ? (viewportWidth * 0.04).clamp(28.0, 44.0)

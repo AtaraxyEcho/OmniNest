@@ -77,6 +77,9 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
   /// 当前 pager 页：只用于 `_selectView` 的幂等判断（封面点按跳歌词）。
   int _selectedView = _musicCoverPage;
 
+  /// 平板横屏双栏右列当前标签：false 显示同步歌词，true 显示播放队列。
+  bool _tabletRightQueue = false;
+
   /// 歌词样式面板的即时预览（未保存前只作用于当前播放页）。
   PortalMusicVisualizerSettings? _previewVisual;
 
@@ -259,189 +262,393 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
                           ),
                         ),
                         Expanded(
-                          child: MusicMobileNowPlayingPullDetector(
-                            pullController: _pullController,
-                            allowDrag: allowBodyPull,
-                            child: PageView(
-                              controller: _pageController,
-                              onPageChanged: (index) {
-                                setState(() {
-                                  _selectedView = index;
-                                  if (index != _musicLyricPage) {
-                                    _lyricsAtTop = true;
-                                  }
-                                });
-                              },
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 26,
-                                  ),
-                                  child: _MobileCoverPage(
-                                    item: item,
-                                    track: track,
-                                    lyrics: lyrics,
-                                    player: session.player,
-                                    enabled: track != null,
-                                    isPlaying: center?.isPlaying == true,
-                                    playMode:
-                                        center?.playMode ??
-                                        MusicPlayMode.sequential,
-                                    onShowLyrics:
-                                        () => _selectView(_musicLyricPage),
-                                    onToggleFavorite:
-                                        favoriteTarget == null
-                                            ? null
-                                            : () => _toggleFavorite(
-                                              darkContext,
-                                              favoriteTarget,
-                                            ),
-                                    onRequestPlayMode:
-                                        (mode) => ref
-                                            .read(
-                                              musicCenterControllerProvider
-                                                  .notifier,
-                                            )
-                                            .setPlayMode(mode),
-                                    onSeek:
-                                        (position) => ref
-                                            .read(
-                                              musicPlaybackSessionProvider
-                                                  .notifier,
-                                            )
-                                            .seekTo(position),
-                                    onPrevious:
-                                        () =>
-                                            ref
-                                                .read(
-                                                  musicCenterControllerProvider
-                                                      .notifier,
-                                                )
-                                                .previousTrack(),
-                                    onNext:
-                                        () =>
-                                            ref
-                                                .read(
-                                                  musicCenterControllerProvider
-                                                      .notifier,
-                                                )
-                                                .nextTrack(),
-                                    onTogglePlayback:
-                                        () =>
-                                            ref
-                                                .read(
-                                                  musicCenterControllerProvider
-                                                      .notifier,
-                                                )
-                                                .togglePlayback(),
-                                    onOpenSettings:
-                                        () => showMusicPlaybackSettingsDialog(
-                                          darkContext,
-                                          ref,
-                                        ),
-                                    onOpenQueue:
-                                        () => showMusicDeckQueue(darkContext),
-                                  ),
+                          child: Builder(
+                            builder: (bodyContext) {
+                              final vp = MediaQuery.sizeOf(bodyContext);
+                              final tabletSplitStage =
+                                  ResponsiveBreakpoints.isTabletViewport(vp) &&
+                                  vp.width > vp.height;
+                              final coverPage = Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: tabletSplitStage ? 18 : 26,
                                 ),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 26,
+                                child: _MobileCoverPage(
+                                  item: item,
+                                  track: track,
+                                  lyrics: lyrics,
+                                  player: session.player,
+                                  enabled: track != null,
+                                  isPlaying: center?.isPlaying == true,
+                                  playMode:
+                                      center?.playMode ??
+                                      MusicPlayMode.sequential,
+                                  isTabletSplitStage: tabletSplitStage,
+                                  onShowLyrics:
+                                      () => _selectView(_musicLyricPage),
+                                  onToggleFavorite:
+                                      favoriteTarget == null
+                                          ? null
+                                          : () => _toggleFavorite(
+                                            darkContext,
+                                            favoriteTarget,
+                                          ),
+                                  onRequestPlayMode:
+                                      (mode) => ref
+                                          .read(
+                                            musicCenterControllerProvider
+                                                .notifier,
+                                          )
+                                          .setPlayMode(mode),
+                                  onSeek:
+                                      (position) => ref
+                                          .read(
+                                            musicPlaybackSessionProvider
+                                                .notifier,
+                                          )
+                                          .seekTo(position),
+                                  onPrevious:
+                                      () =>
+                                          ref
+                                              .read(
+                                                musicCenterControllerProvider
+                                                    .notifier,
+                                              )
+                                              .previousTrack(),
+                                  onNext:
+                                      () =>
+                                          ref
+                                              .read(
+                                                musicCenterControllerProvider
+                                                    .notifier,
+                                              )
+                                              .nextTrack(),
+                                  onTogglePlayback:
+                                      () =>
+                                          ref
+                                              .read(
+                                                musicCenterControllerProvider
+                                                    .notifier,
+                                              )
+                                              .togglePlayback(),
+                                  onOpenSettings:
+                                      () => showMusicPlaybackSettingsDialog(
+                                        darkContext,
+                                        ref,
+                                      ),
+                                  onOpenQueue:
+                                      () => showMusicDeckQueue(darkContext),
+                                ),
+                              );
+                              final lyricsPage = Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: tabletSplitStage ? 18 : 26,
+                                ),
+                                child: _MobileLyricsPage(
+                                  item: item,
+                                  player: session.player,
+                                  track: track,
+                                  lyrics: lyrics,
+                                  isTabletSplitStage: tabletSplitStage,
+                                  lyricsLoadFailed:
+                                      item?.lyricsLoadFailed ?? false,
+                                  lyricSettings: _mobileLyricSettings(
+                                    visual.lyrics,
+                                    followCoverColor: trackHueColor(
+                                      track?.hue,
+                                      darkContext.env.accentInk,
+                                    ),
                                   ),
-                                  child: _MobileLyricsPage(
-                                    item: item,
-                                    player: session.player,
-                                    track: track,
-                                    lyrics: lyrics,
-                                    lyricsLoadFailed:
-                                        item?.lyricsLoadFailed ?? false,
-                                    lyricSettings: _mobileLyricSettings(
-                                      visual.lyrics,
-                                      followCoverColor: trackHueColor(
-                                        track?.hue,
-                                        darkContext.env.accentInk,
+                                  scrollMode: lyricScrollMode,
+                                  translationEnabled:
+                                      visual.lyrics.translationEnabled,
+                                  onBackToCover:
+                                      () => _selectView(_musicCoverPage),
+                                  onToggleFavorite:
+                                      favoriteTarget == null
+                                          ? null
+                                          : () => _toggleFavorite(
+                                            darkContext,
+                                            favoriteTarget,
+                                          ),
+                                  onToggleTranslation:
+                                      () => unawaited(
+                                        _toggleLyricTranslation(visual),
+                                      ),
+                                  onScrollAtTopChanged: (atTop) {
+                                    if (_lyricsAtTop != atTop && mounted) {
+                                      setState(() => _lyricsAtTop = atTop);
+                                    }
+                                  },
+                                  trackOffsetMs: trackOffsetMs,
+                                  onAdjustLyricOffset: _adjustTrackLyricOffset,
+                                  onTogglePlayback:
+                                      () =>
+                                          ref
+                                              .read(
+                                                musicCenterControllerProvider
+                                                    .notifier,
+                                              )
+                                              .togglePlayback(),
+                                  onPrevious:
+                                      () =>
+                                          ref
+                                              .read(
+                                                musicCenterControllerProvider
+                                                    .notifier,
+                                              )
+                                              .previousTrack(),
+                                  onNext:
+                                      () =>
+                                          ref
+                                              .read(
+                                                musicCenterControllerProvider
+                                                    .notifier,
+                                              )
+                                              .nextTrack(),
+                                  onSeek:
+                                      (position) => ref
+                                          .read(
+                                            musicPlaybackSessionProvider
+                                                .notifier,
+                                          )
+                                          .seekTo(position),
+                                  lyricSpec: _mobileLyricSpec(
+                                    visual,
+                                    darkContext.env.accent,
+                                  ),
+                                  enabled: track != null,
+                                  isPlaying: center?.isPlaying == true,
+                                  playMode:
+                                      center?.playMode ??
+                                      MusicPlayMode.sequential,
+                                  onRequestPlayMode:
+                                      (mode) => ref
+                                          .read(
+                                            musicCenterControllerProvider
+                                                .notifier,
+                                          )
+                                          .setPlayMode(mode),
+                                  onOpenQueue:
+                                      () => showMusicDeckQueue(darkContext),
+                                ),
+                              );
+                              if (tabletSplitStage) {
+                                // 平板 v2 横屏全屏播放器采用真双栏舞台（左封面播控 | 右同步歌词/队列切换）。
+                                final queueItems =
+                                    center?.playbackItems ??
+                                    const <MusicPlayableItem>[];
+                                final currentKey =
+                                    center?.currentItem?.playableKey;
+                                final rightPane = Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        18,
+                                        0,
+                                        18,
+                                        12,
+                                      ),
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: MobileSegmentedControl<bool>(
+                                          values: const <bool>[false, true],
+                                          selected: _tabletRightQueue,
+                                          tabletFloatingPills: false,
+                                          labelBuilder:
+                                              (isQueue) =>
+                                                  isQueue
+                                                      ? l10n.musicQueueTitle
+                                                      : l10n.musicLyricsSheetTitle,
+                                          onSelected:
+                                              (value) => setState(
+                                                () =>
+                                                    _tabletRightQueue = value,
+                                              ),
+                                        ),
                                       ),
                                     ),
-                                    scrollMode: lyricScrollMode,
-                                    translationEnabled:
-                                        visual.lyrics.translationEnabled,
-                                    onBackToCover:
-                                        () => _selectView(_musicCoverPage),
-                                    onToggleFavorite:
-                                        favoriteTarget == null
-                                            ? null
-                                            : () => _toggleFavorite(
-                                              darkContext,
-                                              favoriteTarget,
-                                            ),
-                                    onToggleTranslation:
-                                        () => unawaited(
-                                          _toggleLyricTranslation(visual),
-                                        ),
-                                    onScrollAtTopChanged: (atTop) {
-                                      if (_lyricsAtTop != atTop && mounted) {
-                                        setState(() => _lyricsAtTop = atTop);
-                                      }
-                                    },
-                                    trackOffsetMs: trackOffsetMs,
-                                    onAdjustLyricOffset:
-                                        _adjustTrackLyricOffset,
-                                    onTogglePlayback:
-                                        () =>
-                                            ref
-                                                .read(
-                                                  musicCenterControllerProvider
-                                                      .notifier,
-                                                )
-                                                .togglePlayback(),
-                                    onPrevious:
-                                        () =>
-                                            ref
-                                                .read(
-                                                  musicCenterControllerProvider
-                                                      .notifier,
-                                                )
-                                                .previousTrack(),
-                                    onNext:
-                                        () =>
-                                            ref
-                                                .read(
-                                                  musicCenterControllerProvider
-                                                      .notifier,
-                                                )
-                                                .nextTrack(),
-                                    onSeek:
-                                        (position) => ref
-                                            .read(
-                                              musicPlaybackSessionProvider
-                                                  .notifier,
-                                            )
-                                            .seekTo(position),
-                                    // 注入复刻 spec 以启用距离透明度阶梯、景深模糊
-                                    // `blur(d*0.6px)` 与当前行光晕。字号必须覆写：
-                                    // 两侧布局基准是 44px，直接用会把窄屏整句折行；
-                                    // 原型移动端实测 `32px × 0.855 ≈ 27px`。
-                                    lyricSpec: _mobileLyricSpec(
-                                      visual,
-                                      darkContext.env.accent,
+                                    Expanded(
+                                      child:
+                                          _tabletRightQueue
+                                              ? (queueItems.isEmpty
+                                                  ? Center(
+                                                    child: Text(
+                                                      l10n.musicQueueEmpty,
+                                                      style: TextStyle(
+                                                        color:
+                                                            darkContext
+                                                                .env
+                                                                .inkMuted,
+                                                        fontSize:
+                                                            AppTypography
+                                                                .bodyMedium,
+                                                      ),
+                                                    ),
+                                                  )
+                                                  : ListView.builder(
+                                                    padding:
+                                                        const EdgeInsets.fromLTRB(
+                                                          18,
+                                                          0,
+                                                          18,
+                                                          24,
+                                                        ),
+                                                    itemCount:
+                                                        queueItems.length,
+                                                    itemBuilder: (ctx, idx) {
+                                                      final qItem =
+                                                          queueItems[idx];
+                                                      final isCur =
+                                                          qItem.playableKey ==
+                                                          currentKey;
+                                                      return ListTile(
+                                                        dense: true,
+                                                        shape: RoundedRectangleBorder(
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                12,
+                                                              ),
+                                                        ),
+                                                        tileColor:
+                                                            isCur
+                                                                ? darkContext
+                                                                    .env
+                                                                    .ink
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          0.10,
+                                                                    )
+                                                                : Colors
+                                                                    .transparent,
+                                                        leading: SizedBox.square(
+                                                          dimension: 40,
+                                                          child: MusicDeckArtwork(
+                                                            title:
+                                                                qItem
+                                                                    .track
+                                                                    .title,
+                                                            imageUrl:
+                                                                qItem
+                                                                    .track
+                                                                    .listCoverUrl ??
+                                                                qItem
+                                                                    .track
+                                                                    .coverUrl,
+                                                            borderRadius: 8,
+                                                          ),
+                                                        ),
+                                                        title: Text(
+                                                          qItem.track.title,
+                                                          maxLines: 1,
+                                                          overflow:
+                                                              TextOverflow
+                                                                  .ellipsis,
+                                                          style: TextStyle(
+                                                            color:
+                                                                isCur
+                                                                    ? darkContext
+                                                                        .env
+                                                                        .accent
+                                                                    : darkContext
+                                                                        .env
+                                                                        .ink,
+                                                            fontSize:
+                                                                AppTypography
+                                                                    .bodyMedium,
+                                                            fontWeight:
+                                                                isCur
+                                                                    ? FontWeight
+                                                                        .w700
+                                                                    : FontWeight
+                                                                        .w500,
+                                                          ),
+                                                        ),
+                                                        subtitle: Text(
+                                                          qItem
+                                                              .track
+                                                              .artistName,
+                                                          maxLines: 1,
+                                                          overflow:
+                                                              TextOverflow
+                                                                  .ellipsis,
+                                                          style: TextStyle(
+                                                            color:
+                                                                darkContext
+                                                                    .env
+                                                                    .inkMuted,
+                                                            fontSize:
+                                                                AppTypography
+                                                                    .labelSmall,
+                                                          ),
+                                                        ),
+                                                        onTap: () {
+                                                          OmniHaptic.tap();
+                                                          ref
+                                                              .read(
+                                                                musicCenterControllerProvider
+                                                                    .notifier,
+                                                              )
+                                                              .playQueueIndex(
+                                                                idx,
+                                                              );
+                                                        },
+                                                      );
+                                                    },
+                                                  ))
+                                              : lyricsPage,
                                     ),
-                                    enabled: track != null,
-                                    isPlaying: center?.isPlaying == true,
-                                    playMode:
-                                        center?.playMode ??
-                                        MusicPlayMode.sequential,
-                                    onRequestPlayMode:
-                                        (mode) => ref
-                                            .read(
-                                              musicCenterControllerProvider
-                                                  .notifier,
-                                            )
-                                            .setPlayMode(mode),
-                                    onOpenQueue:
-                                        () => showMusicDeckQueue(darkContext),
+                                  ],
+                                );
+                                return Center(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 1180,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 24,
+                                      ),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Expanded(
+                                            flex: 10,
+                                            child:
+                                                MusicMobileNowPlayingPullDetector(
+                                                  pullController:
+                                                      _pullController,
+                                                  allowDrag: true,
+                                                  child: coverPage,
+                                                ),
+                                          ),
+                                          const SizedBox(width: 24),
+                                          Expanded(flex: 11, child: rightPane),
+                                        ],
+                                      ),
+                                    ),
                                   ),
+                                );
+                              }
+                              return MusicMobileNowPlayingPullDetector(
+                                pullController: _pullController,
+                                allowDrag: allowBodyPull,
+                                child: PageView(
+                                  controller: _pageController,
+                                  onPageChanged: (index) {
+                                    setState(() {
+                                      _selectedView = index;
+                                      if (index != _musicLyricPage) {
+                                        _lyricsAtTop = true;
+                                      }
+                                    });
+                                  },
+                                  children: [coverPage, lyricsPage],
                                 ),
-                              ],
-                            ),
+                              );
+                            },
                           ),
                         ),
                       ],
@@ -557,7 +764,7 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
           child: MobileSheetSemantics(
             child: Align(
               alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
-              heightFactor: isTablet ? null : 1.0,
+              heightFactor: 1.0,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   maxWidth: isTablet ? 560 : 520,
@@ -717,26 +924,32 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
     required Color followCoverColor,
     String? coverUrl,
     String? coverTitle,
-  }) {
+  }) async {
     // 歌词形态仍由设备偏好控制，外观抽屉只负责视觉样式。
     assert(lyricScrollMode == true || lyricScrollMode == false);
-    return showMusicAppearanceSheet(
-      sheetHostContext,
-      visual: visual,
-      followCoverColor: followCoverColor,
-      coverUrl: coverUrl,
-      coverTitle: coverTitle,
-      onChanged: (next) {
-        if (mounted) {
-          setState(() => _previewVisual = next);
-        }
-      },
-    );
+    try {
+      await showMusicAppearanceSheet(
+        sheetHostContext,
+        visual: visual,
+        followCoverColor: followCoverColor,
+        coverUrl: coverUrl,
+        coverTitle: coverTitle,
+        onChanged: (next) {
+          if (mounted) {
+            setState(() => _previewVisual = next);
+          }
+        },
+      );
+    } finally {
+      if (mounted && _previewVisual != null) {
+        setState(() => _previewVisual = null);
+      }
+    }
   }
 
-  /// 翻到指定 pager 页：已在目标页时不重复动画（歌词页只此一个入口之一）。
+  /// 翻到指定 pager 页：已在目标页或平板双栏未挂载 PageView 时安全跳过。
   void _selectView(int index) {
-    if (_selectedView == index) {
+    if (_selectedView == index || !_pageController.hasClients) {
       return;
     }
     setState(() => _selectedView = index);

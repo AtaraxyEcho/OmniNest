@@ -74,6 +74,20 @@ class _HostedStorageStatsPage extends ConsumerWidget {
     );
   }
 
+  String _localizedQuotaStatus(BuildContext context, String status) {
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    return switch (status.trim().toUpperCase()) {
+      'OK' || 'NORMAL' || 'HEALTHY' => isZh ? '正常' : 'Normal',
+      'WARNING' || 'WARN' || 'NEAR_LIMIT' => isZh ? '接近上限' : 'Near limit',
+      'EXCEEDED' ||
+      'CRITICAL' ||
+      'OVER_QUOTA' ||
+      'FULL' => isZh ? '已超配额' : 'Exceeded',
+      'UNLIMITED' => AppLocalizations.of(context).filesStorageQuotaUnlimited,
+      _ => status,
+    };
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
@@ -127,7 +141,10 @@ class _HostedStorageStatsPage extends ConsumerWidget {
                 current.isQuotaUnlimited
                     ? null
                     : MobileStatusPill(
-                      label: current.quotaStatus,
+                      label: _localizedQuotaStatus(
+                        context,
+                        current.quotaStatus,
+                      ),
                       tone: _quotaTone(current.quotaStatus),
                     ),
           ),

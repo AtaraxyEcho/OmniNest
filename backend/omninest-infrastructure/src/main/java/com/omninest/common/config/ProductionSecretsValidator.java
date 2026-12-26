@@ -83,6 +83,10 @@ public class ProductionSecretsValidator implements ApplicationRunner {
             requireNotPublishedDefault(entry.getKey(), entry.getValue());
             requireNotWeakSecret(entry.getKey(), entry.getValue());
         }
+        SecurityProperties.validateBase64Aes256Key(
+                environment.getProperty("omninest.security.credential-encryption-key"),
+                "OMNINEST_SECURITY_CREDENTIAL_ENCRYPTION_KEY (omninest.security.credential-encryption-key)"
+        );
         requireNotPublishedDefault("omninest.security.jwt-secret", "OMNINEST_SECURITY_JWT_SECRET");
         requireNotWeakSecret("omninest.security.jwt-secret", "OMNINEST_SECURITY_JWT_SECRET");
         // 图像分析侧车是可选组件：未配置密钥表示不启用，只有显式配置后才校验质量。

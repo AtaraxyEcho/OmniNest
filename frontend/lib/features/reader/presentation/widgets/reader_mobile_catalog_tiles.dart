@@ -452,7 +452,7 @@ class ReaderMobileBulkBar extends StatelessWidget {
                     child: Text(
                       allSelected ? l10n.filesDeselect : l10n.filesSelectAll,
                       style: TextStyle(
-                        color: env.accent,
+                        color: env.accentInk,
                         fontSize: AppTypography.bodyMedium,
                         fontWeight: FontWeight.w600,
                       ),
@@ -682,9 +682,8 @@ class _StatusCornerBadge extends StatelessWidget {
     }
     if (percent <= 0) {
       return Container(
-        constraints: const BoxConstraints(minWidth: 22),
-        height: 20,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
+        constraints: const BoxConstraints(minWidth: 22, minHeight: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
           color: env.accent,
           borderRadius: BorderRadius.circular(10),

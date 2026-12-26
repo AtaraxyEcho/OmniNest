@@ -86,15 +86,19 @@ public class PhotoBatchService {
     private final TransactionTemplate transactionTemplate;
     private final TempStagingPort tempStagingPort;
 
+    private static final int MAX_BATCH_PHOTO_IDS = 5_000;
+    private static final int MAX_TAG_LENGTH = 64;
+
     /**
      * 创建批量任务并发布到 MQ 异步执行。
      */
     @Transactional(rollbackFor = Exception.class)
     public PhotoBatchTaskDto createBatchTask(UUID ownerUserId, CreateBatchTaskRequest request) {
+        validateBatchRequest(request);
         UUID taskId = UUID.randomUUID();
         List<UUID> photoIds = request.photoIds() == null
                 ? List.of()
-                : request.photoIds().stream().distinct().toList();
+                : request.photoIds().stream().filter(Objects::nonNull).distinct().toList();
         Map<String, Object> taskParams = new LinkedHashMap<>();
         if (request.params() != null) {
             taskParams.putAll(request.params());
@@ -133,6 +137,54 @@ public class PhotoBatchService {
         );
 
         return toDto(task);
+    }
+
+    private void validateBatchRequest(CreateBatchTaskRequest request) {
+        if (request == null || request.taskType() == null || request.taskType().isBlank()) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "批量任务类型不能为空");
+        }
+        List<UUID> photoIds = request.photoIds();
+        if (photoIds == null || photoIds.isEmpty()) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "批量操作照片列表不能为空");
+        }
+        if (photoIds.size() > MAX_BATCH_PHOTO_IDS) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "单次批量任务最多支持 " + MAX_BATCH_PHOTO_IDS + " 张照片");
+        }
+        Map<String, Object> params = request.params() == null ? Map.of() : request.params();
+        switch (request.taskType()) {
+            case "DOWNLOAD" -> {
+                // 批量打包下载无需额外参数
+            }
+            case "TAG" -> {
+                Object rawTag = params.get("tag");
+                if (!(rawTag instanceof String tag) || tag.isBlank() || tag.trim().length() > MAX_TAG_LENGTH) {
+                    throw new BusinessException(ErrorCode.PARAM_ERROR, "标签不能为空且长度不能超过 " + MAX_TAG_LENGTH);
+                }
+            }
+            case "MOVE" -> {
+                Object rawAlbumId = params.get("albumId");
+                if (!(rawAlbumId instanceof String albumId) || albumId.isBlank()) {
+                    throw new BusinessException(ErrorCode.PARAM_ERROR, "相册ID不能为空");
+                }
+                try {
+                    UUID.fromString(albumId.trim());
+                } catch (IllegalArgumentException exception) {
+                    throw new BusinessException(ErrorCode.PARAM_ERROR, "相册ID格式不合法");
+                }
+            }
+            case "UPDATE_DATE" -> {
+                Object rawDate = params.get("dateTaken");
+                if (!(rawDate instanceof String dateTaken) || dateTaken.isBlank()) {
+                    throw new BusinessException(ErrorCode.PARAM_ERROR, "拍摄时间不能为空");
+                }
+                try {
+                    Instant.parse(dateTaken.trim());
+                } catch (RuntimeException exception) {
+                    throw new BusinessException(ErrorCode.PARAM_ERROR, "拍摄时间格式不合法");
+                }
+            }
+            default -> throw new BusinessException(ErrorCode.PARAM_ERROR, "不支持的任务类型: " + request.taskType());
+        }
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.omninest.worker.media;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.backdrop.event.BackdropSecurityScanRequestedEvent;
 import com.omninest.modules.backdrop.service.BackdropScanExecutionService;
@@ -43,7 +44,7 @@ public class BackdropSecurityScanConsumer {
         try {
             if (!taskRecordService.claimForExecution(event.taskId(), "SCANNING")) {
                 log.info("背景素材安全扫描任务已被其他执行者领取或到达终态，跳过: taskId={}", event.taskId());
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "BackdropSecurityScanConsumer");
                 return;
             }
             // claimForExecution 已置 RUNNING、写入阶段并补发过一次同步事件，
@@ -53,13 +54,15 @@ public class BackdropSecurityScanConsumer {
                     event.taskId(),
                     Map.of("assetId", event.assetId().toString())
             );
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "BackdropSecurityScanConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable executionException) {
             log.error("背景素材安全扫描执行失败: taskId={}, errorType={}",
                     event.taskId(), executionException.getClass().getSimpleName(), executionException);
             try {
                 retryService.handleFailure(event, executionException);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "BackdropSecurityScanConsumer");
             } catch (RuntimeException stateException) {
                 log.error("背景素材安全扫描失败状态写入失败，转入死信队列: taskId={}, errorType={}",
                         event.taskId(), stateException.getClass().getSimpleName(), stateException);

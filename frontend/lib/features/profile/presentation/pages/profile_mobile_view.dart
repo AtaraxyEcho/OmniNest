@@ -41,6 +41,7 @@ class ProfileMobileView extends ConsumerStatefulWidget {
 class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
   _MobileProfileSection? _section;
   final ScrollController _nestedScrollController = ScrollController();
+  final ScrollController _railScrollController = ScrollController();
 
   bool _openedDirectSection = false;
 
@@ -57,6 +58,7 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
   @override
   void dispose() {
     _nestedScrollController.dispose();
+    _railScrollController.dispose();
     super.dispose();
   }
 
@@ -78,6 +80,7 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
       _resetScrollToTop();
       setState(() {
         _section = next;
+        _openedDirectSection = next != null;
       });
     }
   }
@@ -165,7 +168,7 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
               scrollResetKey: effectiveSection,
               headerHorizontalPadding:
                   twoPane
-                      ? ((size.width - 980.0) / 2.0 + 20.0).clamp(20.0, 400.0)
+                      ? ((size.width - 1120.0) / 2.0 + 20.0).clamp(20.0, 400.0)
                       : null,
               onBack: () {
                 if (!twoPane && _section != null && !_openedDirectSection) {
@@ -183,7 +186,7 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
                     alignment: Alignment.topCenter,
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxWidth: twoPane ? 980 : 650,
+                        maxWidth: twoPane ? 1120 : 650,
                       ),
                       child: NestedScrollView(
                         controller: _nestedScrollController,
@@ -195,30 +198,35 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
                             ],
                         body:
                             twoPane
-                                ? Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    SizedBox(
-                                      width: 280,
-                                      child: _buildGroupList(
-                                        context,
-                                        l10n,
-                                        selectedSection: effectiveSection,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 24),
-                                    Expanded(
-                                      child: KeyedSubtree(
-                                        key: activeKey,
-                                        child: _buildSectionBody(
+                                ? Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      SizedBox(
+                                        width: 280,
+                                        child: _buildGroupList(
                                           context,
                                           l10n,
-                                          effectiveSection!,
+                                          selectedSection: effectiveSection,
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 24),
+                                      Expanded(
+                                        child: KeyedSubtree(
+                                          key: activeKey,
+                                          child: _buildSectionBody(
+                                            context,
+                                            l10n,
+                                            effectiveSection!,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 )
                                 : ClipRect(
                                   child: AnimatedSwitcher(
@@ -281,7 +289,11 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
       _ => l10n.profileRoleMember,
     };
     final isWide = selectedSection != null;
+    // 平板双栏态下左轨必须独立持有 ScrollController 且关闭 primary，避免与右栏共同抢占
+    // NestedScrollView 的单一 PrimaryScrollController。
     return ListView(
+      controller: isWide ? _railScrollController : null,
+      primary: isWide ? false : null,
       padding: EdgeInsets.fromLTRB(
         isWide ? 0 : 20,
         8,
@@ -308,7 +320,9 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
             _PmRow(
               icon: Icons.palette_outlined,
               label: l10n.desktopAppearance,
-              selected: selectedSection == _MobileProfileSection.appearance,
+              selected:
+                  selectedSection == _MobileProfileSection.appearance ||
+                  selectedSection == _MobileProfileSection.weather,
               showChevron: !isWide,
               showDivider: false,
               onTap: () => _openSection(_MobileProfileSection.appearance),

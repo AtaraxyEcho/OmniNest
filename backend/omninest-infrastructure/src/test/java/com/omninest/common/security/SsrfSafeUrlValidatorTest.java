@@ -515,4 +515,94 @@ class SsrfSafeUrlValidatorTest {
                     .isInstanceOf(BusinessException.class);
         }
     }
+
+    @Nested
+    @DisplayName("新增 IPv6 保留段拦截")
+    class ExtendedIpv6ReservedRanges {
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "http://[64:ff9b:1::1]/api",
+                "http://[64:ff9b:1:abcd::7f00:1]/api",
+                "http://[100::1]/api",
+                "http://[100::ffff]/api",
+                "http://[2001:2::1]/api",
+                "http://[::ffff:0:127.0.0.1]/api",
+                "http://[::ffff:0:169.254.169.254]/api"
+        })
+        @DisplayName("公网与自建档位均拦截 64:ff9b:1::/48、100::/64、2001:2::/48 与 IPv4-translated")
+        void blocksExtendedIpv6ReservedRanges(String url) {
+            assertThatThrownBy(() -> validator.requireSafeHost(URI.create(url), false))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("内网地址");
+            assertThatThrownBy(() -> validator.requireSafeHost(URI.create(url), true))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("内网地址");
+        }
+
+        @Test
+        @DisplayName("IPv6 字节数组形式的 ::ffff:0:0/96 映射回环与云元数据被拦截")
+        void blocksRawIpv6MappedBytes() throws Exception {
+            InetAddress mappedMetadata = InetAddress.getByAddress(
+                    "mapped.example",
+                    new byte[] {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte) 0xFF, (byte) 0xFF,
+                            (byte) 169, (byte) 254, (byte) 169, (byte) 254});
+            SafeUrlValidator stubbed = new SsrfSafeUrlValidator(host -> new InetAddress[] {mappedMetadata});
+            assertThatThrownBy(() -> stubbed.requireSelfHostedSafeHost(URI.create("http://mapped.example/")))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("内网地址");
+        }
+    }
+
+    @Nested
+    @DisplayName("静态校验拦截非规范 IPv4 与尾点保留域名")
+    class StaticHostHardening {
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "http://2130706433/admin",
+                "http://0177.0.0.1/admin",
+                "http://0x7f000001/admin",
+                "http://0x7f.0.0.1/admin",
+                "http://127.1/admin",
+                "http://127.0.1/admin",
+                "http://2852039166/latest/meta-data"
+        })
+        @DisplayName("静态校验拒绝十进制/八进制/十六进制与简写非规范 IPv4 字面量")
+        void rejectsNonCanonicalIpv4Literals(String url) {
+            assertThatThrownBy(() -> validator.requireStaticSafeHost(URI.create(url), false))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("内网地址");
+            assertThatThrownBy(() -> validator.requireStaticSafeHost(URI.create(url), true))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("内网地址");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "http://localhost./admin",
+                "http://sub.localhost./admin",
+                "http://nas.local./api",
+                "http://service.internal./api",
+                "http://metadata./latest",
+                "http://metadata.google.internal./computeMetadata/v1"
+        })
+        @DisplayName("静态校验公网档位拒绝尾点保留主机名")
+        void rejectsTrailingDotReservedHostNamesInPublicScope(String url) {
+            assertThatThrownBy(() -> validator.requireStaticSafeHost(URI.create(url), false))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("内网地址");
+        }
+
+        @Test
+        @DisplayName("静态校验自建档位放行内网主机名但仍拒绝尾点云元数据")
+        void selfHostedStaticCheckAllowsInternalButBlocksMetadataWithTrailingDot() {
+            assertDoesNotThrow(() -> validator.requireStaticSafeHost(
+                    URI.create("http://clamav.internal/"), true));
+            assertThatThrownBy(() -> validator.requireStaticSafeHost(
+                    URI.create("http://metadata.google.internal./"), true))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("内网地址");
+        }
+    }
 }

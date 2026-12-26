@@ -115,8 +115,8 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
     final env = context.env;
     final size = MediaQuery.sizeOf(context);
     final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
-    final spacing = isTablet ? 4.0 : 3.0;
-    final gridRadius = isTablet ? 18.0 : 14.0;
+    final spacing = isTablet ? 8.0 : 3.0;
+    final gridRadius = isTablet ? 12.0 : 14.0;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
 
     final selection = ref.watch(
@@ -262,6 +262,12 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
                         onLongPressStart:
                             () => _startDragSelect(photo, selectedIds),
                       );
+                      if (isTablet) {
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(gridRadius),
+                          child: tile,
+                        );
+                      }
                       if (!isTopLeft &&
                           !isTopRight &&
                           !isBottomLeft &&
@@ -373,6 +379,12 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
                           onLongPressStart:
                               () => _startDragSelect(photo, selectedIds),
                         );
+                        if (isTablet) {
+                          return ClipRRect(
+                            borderRadius: BorderRadius.circular(gridRadius),
+                            child: tile,
+                          );
+                        }
                         if (!isTopLeft &&
                             !isTopRight &&
                             !isBottomLeft &&
@@ -476,12 +488,22 @@ class _DaySectionHeader extends StatelessWidget {
                       width: 26,
                       height: 26,
                       decoration: BoxDecoration(
-                        color: all ? env.accent : Colors.transparent,
+                        color:
+                            all
+                                ? env.accent
+                                : (env.brightness == Brightness.light
+                                    ? env.surfaceGlass.withValues(alpha: 0.78)
+                                    : env.surfaceTint),
                         shape: BoxShape.circle,
                         border: Border.all(
                           width: 1.5,
-                          // 原型 `.mph-daycheck`：未选环用 env.line25 确保浅色白底可见，选中切强调色。
-                          color: all || some ? env.accent : env.line25,
+                          // 浅色玻璃下未选环叠加半透亮底与高对比描边，避免在鲜艳壁纸上发虚。
+                          color:
+                              all || some
+                                  ? env.accent
+                                  : (env.brightness == Brightness.light
+                                      ? env.inkMuted
+                                      : env.line25),
                         ),
                       ),
                       child:

@@ -7,17 +7,43 @@ import 'package:omninest/core/auth/auth_models.dart';
 import 'package:omninest/core/errors/app_exception.dart';
 import 'package:omninest/core/network/api_client.dart';
 import 'package:omninest/core/network/api_url_resolver.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 
 class AuthClient {
-  AuthClient(Object client, {String? clientPlatform})
-    : _dio = client is ApiClient ? client.dio : client as Dio,
-      _clientPlatformOverride = clientPlatform;
+  AuthClient(
+    Object client, {
+    String? clientPlatform,
+    String? deviceId,
+    String? deviceName,
+  }) : _dio = client is ApiClient ? client.dio : client as Dio,
+       _clientPlatformOverride = clientPlatform,
+       _deviceId = deviceId,
+       _deviceNameOverride = deviceName;
 
   final Dio _dio;
   final String? _clientPlatformOverride;
+  final String? _deviceId;
+  final String? _deviceNameOverride;
 
   /// 每次请求动态解析平台标识，避免冷启动首帧前 `physicalSize == Size.zero` 将平板永久错判为手机。
   String get _clientPlatform => _clientPlatformOverride ?? _defaultPlatform();
+
+  String get _deviceName =>
+      _deviceNameOverride ?? _defaultDeviceName(_clientPlatform);
+
+  static String _defaultDeviceName(String platform) {
+    return switch (platform) {
+      'android-tablet' => 'OmniNest Android Tablet',
+      'android' => 'OmniNest Android',
+      'ios-tablet' => 'OmniNest iPad',
+      'ios' => 'OmniNest iPhone',
+      'windows' => 'OmniNest Windows',
+      'macos' => 'OmniNest macOS',
+      'linux' => 'OmniNest Linux',
+      'web' => 'OmniNest Web',
+      _ => 'OmniNest Device',
+    };
+  }
 
   /// 检测当前平台标识，用于后端同平台会话互斥。
   /// Web 使用 "web"，手机与平板分别上报 android/android-tablet、ios/ios-tablet，
@@ -61,6 +87,7 @@ class AuthClient {
   }
 
   /// 优先采用硬件显示屏逻辑尺寸（冷启动第 0 帧即有值），缺失时回退窗口物理尺寸。
+  /// 与 UI 壳层平板断点 [ResponsiveBreakpoints.tabletRailStart]（700dp）保持统一口径。
   @visibleForTesting
   static bool isTabletViewport({
     required Size displaySize,
@@ -69,10 +96,12 @@ class AuthClient {
     required double viewDpr,
   }) {
     if (!displaySize.isEmpty && displayDpr > 0) {
-      return (displaySize / displayDpr).shortestSide >= 600;
+      return (displaySize / displayDpr).shortestSide >=
+          ResponsiveBreakpoints.tabletRailStart;
     }
     if (!physicalSize.isEmpty && viewDpr > 0) {
-      return (physicalSize / viewDpr).shortestSide >= 600;
+      return (physicalSize / viewDpr).shortestSide >=
+          ResponsiveBreakpoints.tabletRailStart;
     }
     return false;
   }
@@ -290,8 +319,13 @@ class AuthClient {
   /// 自定义请求头必须与后端 CORS allowedHeaders 白名单保持一致：
   /// 新增头若不在白名单内，跨源预检会被浏览器拦截，表现为刷新必失败。
   Options _credentialOptions() {
+    final deviceId = _deviceId?.trim();
     return Options(
-      headers: {'X-Client-Platform': _clientPlatform},
+      headers: {
+        'X-Client-Platform': _clientPlatform,
+        if (deviceId != null && deviceId.isNotEmpty) 'X-Device-Id': deviceId,
+        'X-Device-Name': _deviceName,
+      },
       extra: {'withCredentials': true},
     );
   }

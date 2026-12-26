@@ -26,8 +26,8 @@ class _StatusFilterChip extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: MotionToken.reduced(context, MotionToken.fast),
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        constraints: const BoxConstraints(minHeight: 32),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
         decoration: BoxDecoration(
           color: selected ? activeBg : idleBg,
           borderRadius: BorderRadius.circular(16),
@@ -83,8 +83,8 @@ class _TagFilterChip extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: MotionToken.reduced(context, MotionToken.fast),
-        height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: 11),
+        constraints: const BoxConstraints(minHeight: 28),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
         decoration: BoxDecoration(
           color: selected ? activeBg : Colors.transparent,
           borderRadius: BorderRadius.circular(14),
@@ -127,8 +127,8 @@ class _ToolsPillButton extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: MotionToken.reduced(context, MotionToken.fast),
-        height: 34,
-        padding: const EdgeInsets.symmetric(horizontal: 13),
+        constraints: const BoxConstraints(minHeight: 34),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
         decoration: BoxDecoration(
           color: active ? activeBg : idleBg,
           borderRadius: BorderRadius.circular(17),

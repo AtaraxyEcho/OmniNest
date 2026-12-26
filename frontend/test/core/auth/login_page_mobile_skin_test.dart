@@ -104,7 +104,7 @@ void main() {
       passwordFieldTop + tester.getSize(passwordField).height + 21,
     );
     expect(primaryButtonSize.width, usernameFieldSize.width);
-    expect(tester.getSize(find.byType(TextButton)).height, 36);
+    expect(tester.getSize(find.byType(TextButton)).height, 34);
     await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
     expect(find.text(l10n.loginUsernameHint), findsOneWidget);

@@ -351,7 +351,7 @@ public class PhotoEditService {
         PhotoItem photo = photoItemRepository.findByOwnerUserIdAndId(ownerUserId, photoId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "照片不存在"));
         photo.setCoverFileId(
-                photoThumbnailService.findStoredThumbnailFileNodeId(ownerUserId, version.getFileId())
+                photoThumbnailService.findRegisteredThumbnailFileNodeId(ownerUserId, version.getFileId())
                         .orElse(photo.getCoverFileId()));
         photo.setActiveFileId(version.getFileId());
         photoItemRepository.save(photo);
@@ -380,9 +380,10 @@ public class PhotoEditService {
         PhotoItem photo = photoItemRepository.findByOwnerUserIdAndId(ownerUserId, photoId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "照片不存在"));
         photo.setActiveFileId(null);
+        // 仅回填已登记的原图缩略图；若缺失则置空以触发后续缩略图重建，禁止写入原图 fileNodeId 导致重建被永久跳过。
         photo.setCoverFileId(
-                photoThumbnailService.findStoredThumbnailFileNodeId(ownerUserId, photo.getFileNodeId())
-                        .orElse(photo.getFileNodeId()));
+                photoThumbnailService.findRegisteredThumbnailFileNodeId(ownerUserId, photo.getFileNodeId())
+                        .orElse(null));
         photoItemRepository.save(photo);
         syncEventService.record(
                 ownerUserId,

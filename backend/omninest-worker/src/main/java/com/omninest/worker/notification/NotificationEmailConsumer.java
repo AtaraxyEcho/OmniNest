@@ -1,5 +1,6 @@
 package com.omninest.worker.notification;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.notification.event.NotificationEmailRequestedEvent;
 import com.omninest.modules.notification.service.NotificationEmailService;
@@ -39,7 +40,9 @@ public class NotificationEmailConsumer {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
         try {
             notificationEmailService.deliver(event);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "NotificationEmailConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable exception) {
             handleFailure(event, exception, deliveryTag, channel);
         }
@@ -53,7 +56,7 @@ public class NotificationEmailConsumer {
     ) throws IOException {
         try {
             retryService.handleFailure(event, exception);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "NotificationEmailConsumer");
         } catch (RuntimeException stateException) {
             log.error("邮件投递失败状态写入异常，转入死信队列: taskId={}, errorType={}",
                     event.taskId(), stateException.getClass().getSimpleName(), stateException);

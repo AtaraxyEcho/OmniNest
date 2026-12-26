@@ -1,10 +1,15 @@
 part of 'movie_detail_page.dart';
 
 class _OverviewTab extends StatefulWidget {
-  const _OverviewTab({required this.item, this.factsStrip});
+  const _OverviewTab({
+    required this.item,
+    this.factsStrip,
+    this.tabletEditorial = false,
+  });
 
   final MovieVideoItem item;
   final Widget? factsStrip;
+  final bool tabletEditorial;
 
   @override
   State<_OverviewTab> createState() => _OverviewTabState();
@@ -19,6 +24,7 @@ class _OverviewTabState extends State<_OverviewTab> {
     final l10n = AppLocalizations.of(context);
     final item = widget.item;
     final overview = (item.overview ?? '').trim();
+    final editorial = widget.tabletEditorial;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -33,18 +39,30 @@ class _OverviewTabState extends State<_OverviewTab> {
               color: env.inkMuted,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Text(
             overview,
-            maxLines: _expanded ? null : 3,
-            overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: AppTypography.bodyLarge,
-              height: 1.6,
-              color: env.ink.withValues(alpha: 0.86),
-            ),
+            maxLines: editorial || _expanded ? null : 3,
+            overflow:
+                editorial || _expanded
+                    ? TextOverflow.visible
+                    : TextOverflow.ellipsis,
+            style:
+                editorial
+                    ? TextStyle(
+                      fontFamily: AppTypography.serifFamily,
+                      fontFamilyFallback: AppTypography.serifFamilyFallback,
+                      fontSize: AppTypography.titleLarge,
+                      height: 1.66,
+                      color: env.ink,
+                    )
+                    : TextStyle(
+                      fontSize: AppTypography.bodyLarge,
+                      height: 1.6,
+                      color: env.ink.withValues(alpha: 0.86),
+                    ),
           ),
-          if (overview.length > 120) ...[
+          if (!editorial && overview.length > 120) ...[
             const SizedBox(height: 6),
             Align(
               alignment: Alignment.centerLeft,
@@ -74,7 +92,7 @@ class _OverviewTabState extends State<_OverviewTab> {
         ],
         if ((overview.isNotEmpty || widget.factsStrip != null) &&
             (item.castMembers.isNotEmpty || item.crewMembers.isNotEmpty))
-          const SizedBox(height: 24),
+          SizedBox(height: editorial ? 32 : 24),
         if (item.castMembers.isNotEmpty || item.crewMembers.isNotEmpty) ...[
           Text(
             l10n.desktopMoviesCastCrew.toUpperCase(),
@@ -91,12 +109,12 @@ class _OverviewTabState extends State<_OverviewTab> {
             style: TextStyle(
               fontFamily: AppTypography.serifFamily,
               fontFamilyFallback: AppTypography.serifFamilyFallback,
-              fontSize: AppTypography.sectionHeadingLarge,
+              fontSize: AppTypography.loginCompactTitle,
               color: env.ink,
             ),
           ),
-          const SizedBox(height: 10),
-          _CastAndCrewGrid(item: item),
+          const SizedBox(height: 14),
+          _CastAndCrewGrid(item: item, tabletEditorial: editorial),
         ],
       ],
     );
@@ -164,9 +182,10 @@ class _ActionChipButton extends StatelessWidget {
 }
 
 class _CastAndCrewGrid extends StatelessWidget {
-  const _CastAndCrewGrid({required this.item});
+  const _CastAndCrewGrid({required this.item, this.tabletEditorial = false});
 
   final MovieVideoItem item;
+  final bool tabletEditorial;
 
   @override
   Widget build(BuildContext context) {
@@ -211,6 +230,10 @@ class _CastAndCrewGrid extends StatelessWidget {
           color: env.inkMuted,
         ),
       );
+    }
+
+    if (tabletEditorial) {
+      return VideoDetailTabletCastGrid(entries: entries);
     }
 
     return SizedBox(

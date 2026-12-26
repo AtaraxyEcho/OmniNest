@@ -54,8 +54,8 @@ Future<bool> showMusicLyricsSheet(
     isScrollControlled: true,
     useRootNavigator: true,
     backgroundColor: context.env.sheetSolid,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    shape: RoundedRectangleBorder(
+      borderRadius: mobileSheetBorderRadius(context),
     ),
     builder:
         (sheetContext) => MobileSheetSemantics(

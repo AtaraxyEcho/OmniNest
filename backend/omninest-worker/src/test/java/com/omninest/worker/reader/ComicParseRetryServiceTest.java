@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.omninest.modules.notification.port.NotificationPublisher;
 import com.omninest.modules.reader.event.ComicParseTaskEvent;
 import com.omninest.modules.reader.service.ReaderComicManifestService;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.StaleTaskRecovery;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
@@ -50,23 +51,27 @@ class ComicParseRetryServiceTest {
 
     @Test
     void retriesInfrastructureFailureBeforeLimit() {
-        when(taskRecordService.retryCount(TASK_ID)).thenReturn(1);
+        Instant nextRetryAt = Instant.now().plusSeconds(300);
+        when(taskRecordService.resolveFailure(eq(TASK_ID), eq("IllegalStateException"), anyString(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, false, 2, nextRetryAt));
 
         retryService.handleFailure(event(false), new IllegalStateException("storage unavailable"));
 
-        verify(taskRecordService).markRetryWait(eq(TASK_ID), eq("IllegalStateException"), any(Instant.class));
-        verify(taskDispatchService).enqueueAt(eq(TASK_ID), anyString(), anyString(), any(), any(Instant.class));
+        verify(taskRecordService).resolveFailure(
+                eq(TASK_ID), eq("IllegalStateException"), anyString(), any(Instant.class));
+        verify(taskDispatchService).enqueueAt(eq(TASK_ID), anyString(), anyString(), any(), eq(nextRetryAt));
         verify(manifestService, never()).markSourceFailed(any(), any(), anyString(), anyString());
     }
 
     @Test
     void marksSourceFailedWhenRetriesAreExhausted() {
-        when(taskRecordService.retryCount(TASK_ID)).thenReturn(3);
-        when(taskRecordService.markDeadLetter(eq(TASK_ID), eq("IllegalStateException"), any())).thenReturn(true);
+        when(taskRecordService.resolveFailure(eq(TASK_ID), eq("IllegalStateException"), anyString(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, true, 3, null));
 
         retryService.handleFailure(event(true), new IllegalStateException("storage unavailable"));
 
-        verify(taskRecordService).markDeadLetter(eq(TASK_ID), eq("IllegalStateException"), anyString());
+        verify(taskRecordService).resolveFailure(
+                eq(TASK_ID), eq("IllegalStateException"), anyString(), any(Instant.class));
         verify(manifestService).markSourceFailed(
                 eq(ITEM_ID),
                 eq(SOURCE_ID),
@@ -85,8 +90,8 @@ class ComicParseRetryServiceTest {
 
     @Test
     void duplicateTerminalDeliveryDoesNotNotifyAgain() {
-        when(taskRecordService.retryCount(TASK_ID)).thenReturn(3);
-        when(taskRecordService.markDeadLetter(eq(TASK_ID), eq("IllegalStateException"), any())).thenReturn(false);
+        when(taskRecordService.resolveFailure(eq(TASK_ID), eq("IllegalStateException"), anyString(), any(Instant.class)))
+                .thenReturn(FailureResolution.ignored());
 
         retryService.handleFailure(event(true), new IllegalStateException("storage unavailable"));
 

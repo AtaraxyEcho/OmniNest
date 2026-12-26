@@ -273,6 +273,12 @@ extension FileBrowserUploadRuntime on FileBrowserController {
       final effectivePolicy = policy ?? await _repository.uploadPolicy();
       if (!uploadRef.mounted) return _UploadFileResult.cancelled;
       final maxFileSizeBytes = effectivePolicy.maxFileSizeBytes;
+      if (sizeBytes <= 0) {
+        throw const AppException(
+          code: AppErrorCodes.operationFailed,
+          message: '不支持上传 0 字节空文件',
+        );
+      }
       if (maxFileSizeBytes > 0 && sizeBytes > maxFileSizeBytes) {
         throw AppException(
           code: AppErrorCodes.operationFailed,

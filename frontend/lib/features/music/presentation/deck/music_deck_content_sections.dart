@@ -6,6 +6,8 @@ class _TrackSection extends ConsumerWidget {
     required this.subtitle,
     required this.items,
     required this.center,
+    required this.onSectionChanged,
+    required this.onOpenCollection,
     this.isRecentSection = false,
     this.favoritesBanner = false,
     super.key,
@@ -15,6 +17,8 @@ class _TrackSection extends ConsumerWidget {
   final String subtitle;
   final List<MusicPlayableItem> items;
   final MusicCenterState center;
+  final ValueChanged<MusicDeckSection> onSectionChanged;
+  final ValueChanged<MusicDeckCollectionSelection> onOpenCollection;
   final bool isRecentSection;
   final bool favoritesBanner;
 
@@ -82,8 +86,8 @@ class _TrackSection extends ConsumerWidget {
                   ref,
                   item: item,
                   center: center,
-                  onSectionChanged: (_) {},
-                  onOpenCollection: (_) {},
+                  onSectionChanged: onSectionChanged,
+                  onOpenCollection: onOpenCollection,
                 ),
               )
               : null,
@@ -107,7 +111,7 @@ class _TrackSection extends ConsumerWidget {
   }
 }
 
-class _CollectionDetailHeader extends StatelessWidget {
+class _CollectionDetailHeader extends ConsumerWidget {
   const _CollectionDetailHeader({
     required this.title,
     required this.subtitle,
@@ -135,9 +139,9 @@ class _CollectionDetailHeader extends StatelessWidget {
   final String? detailSubtitle;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (MobileShellScope.isHosted(context)) {
-      return _buildHostedHeader(context);
+      return _buildHostedHeader(context, ref);
     }
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -258,11 +262,290 @@ class _CollectionDetailHeader extends StatelessWidget {
     );
   }
 
-  Widget _buildHostedHeader(BuildContext context) {
+  Widget _buildHostedHeader(BuildContext context, WidgetRef ref) {
     final env = context.env;
     final l10n = AppLocalizations.of(context);
-    final isTablet = MediaQuery.sizeOf(context).width >= 700;
-    final artSize = isTablet ? 200.0 : 182.0;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    if (isTablet) {
+      final accent = ref.watch(
+        desktopAppearanceProvider.select((value) => value.accent),
+      );
+      final tb = TabletV2Tokens.of(context, accent: accent);
+      final noBlur = tb.isSolid || LowPerfScope.disablesBlur(context);
+      final tabletArtwork = Container(
+        width: 232,
+        height: 232,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: tb.line),
+          boxShadow:
+              tb.isSolid
+                  ? const <BoxShadow>[]
+                  : const <BoxShadow>[
+                    BoxShadow(
+                      color: TabletV2Tokens.coverDropShadow,
+                      blurRadius: 40,
+                      spreadRadius: -18,
+                      offset: Offset(0, 18),
+                    ),
+                  ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: MusicDeckArtwork(
+            title: title,
+            imageUrl: imageUrl,
+            borderRadius: 0,
+          ),
+        ),
+      );
+
+      Widget glassControl({
+        required BorderRadius radius,
+        required Widget child,
+      }) {
+        final box = DecoratedBox(
+          decoration: tb.panelDecoration(
+            borderRadius: radius,
+            showShadow: false,
+          ),
+          child: child,
+        );
+        return ClipRRect(
+          borderRadius: radius,
+          child:
+              noBlur
+                  ? box
+                  : MobileEnvBlur(
+                    sigma: tb.blurSigma,
+                    saturation: tb.blurSaturation,
+                    child: box,
+                  ),
+        );
+      }
+
+      // 原型 Section 14F.3（tablet-v2.css:4135-4193）：20px 圆角玻璃卡 + 52σ 封面氛围光晕 +
+      // 232px 封面 + 清晰面板墨色（panelInk/panelMuted/accText）。
+      const cardRadius = BorderRadius.all(Radius.circular(20));
+      final cardInner = Container(
+        decoration: tb.panelDecoration(
+          borderRadius: cardRadius,
+          dense: tb.isLight && !tb.isSolid,
+        ),
+        child: Stack(
+          children: [
+            if (!tb.isSolid && imageUrl != null && imageUrl!.isNotEmpty)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: tb.isLight ? 0.14 : 0.22,
+                    alwaysIncludeSemantics: true,
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 52, sigmaY: 52),
+                      child: MusicDeckArtwork(
+                        title: title,
+                        imageUrl: imageUrl,
+                        borderRadius: 0,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  tabletArtwork,
+                  const SizedBox(width: 28),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          (eyebrow ?? l10n.musicCollectionEyebrowPlaylist)
+                              .toUpperCase(),
+                          style: TextStyle(
+                            color: tb.accText,
+                            fontSize: AppTypography.labelMicro,
+                            letterSpacing: 1.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTypography.serifFamily,
+                            fontFamilyFallback:
+                                AppTypography.serifFamilyFallback,
+                            color: tb.panelInk,
+                            fontSize: AppTypography.displayLarge,
+                            height: 0.98,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          detailSubtitle ?? subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: tb.panelMuted,
+                            fontSize: AppTypography.bodyMedium,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Semantics(
+                              button: true,
+                              enabled: onPlay != null,
+                              child: Material(
+                                color:
+                                    onPlay != null ? tb.btnAccent : tb.selFill,
+                                borderRadius: BorderRadius.circular(20),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(20),
+                                  onTap: onPlay,
+                                  child: SizedBox(
+                                    height: 40,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 20,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          OmniIcon(
+                                            icon: OmniIcons.play,
+                                            size: 14,
+                                            filled: true,
+                                            color:
+                                                onPlay != null
+                                                    ? tb.btnAccentInk
+                                                    : tb.panelMuted,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            l10n.musicPlay,
+                                            style: TextStyle(
+                                              color:
+                                                  onPlay != null
+                                                      ? tb.btnAccentInk
+                                                      : tb.panelMuted,
+                                              fontSize:
+                                                  AppTypography.bodyMedium,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Semantics(
+                              button: true,
+                              enabled: onShuffle != null,
+                              child: glassControl(
+                                radius: BorderRadius.circular(20),
+                                child: Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    onTap: onShuffle,
+                                    child: SizedBox(
+                                      height: 40,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 18,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            OmniIcon(
+                                              icon: OmniIcons.shuffle,
+                                              size: 15,
+                                              color: tb.panelInk,
+                                            ),
+                                            const SizedBox(width: 7),
+                                            Text(
+                                              l10n.musicShuffle,
+                                              style: TextStyle(
+                                                color: tb.panelInk,
+                                                fontSize:
+                                                    AppTypography.bodyMedium,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (onEnqueue != null) ...[
+                              const SizedBox(width: 8),
+                              Tooltip(
+                                message: l10n.musicAddToQueue,
+                                child: glassControl(
+                                  radius: BorderRadius.circular(20),
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      onTap: onEnqueue,
+                                      child: SizedBox(
+                                        width: 40,
+                                        height: 40,
+                                        child: Center(
+                                          child: OmniIcon(
+                                            icon: OmniIcons.queue,
+                                            size: 17,
+                                            color: tb.panelMuted,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(0, 4, 0, 24),
+        child: ClipRRect(
+          borderRadius: cardRadius,
+          child:
+              noBlur
+                  ? cardInner
+                  : MobileEnvBlur(
+                    sigma: tb.blurSigma,
+                    saturation: tb.blurSaturation,
+                    child: cardInner,
+                  ),
+        ),
+      );
+    }
+
+    const artSize = 182.0;
     final artwork = Container(
       width: artSize,
       height: artSize,
@@ -286,8 +569,7 @@ class _CollectionDetailHeader extends StatelessWidget {
       ),
     );
     final actions = Row(
-      mainAxisAlignment:
-          isTablet ? MainAxisAlignment.start : MainAxisAlignment.center,
+      mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
         Semantics(
@@ -365,8 +647,7 @@ class _CollectionDetailHeader extends StatelessWidget {
       ],
     );
     final metaColumn = Column(
-      crossAxisAlignment:
-          isTablet ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Text(
           (eyebrow ?? l10n.musicCollectionEyebrowPlaylist).toUpperCase(),
@@ -381,22 +662,21 @@ class _CollectionDetailHeader extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           title,
-          textAlign: isTablet ? TextAlign.start : TextAlign.center,
+          textAlign: TextAlign.center,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontFamily: AppTypography.serifFamily,
             fontFamilyFallback: AppTypography.serifFamilyFallback,
             color: env.ink,
-            // ignore: font_size_whitelist
-            fontSize: isTablet ? 36 : 30,
-            height: 1.05,
+            fontSize: AppTypography.headlineLarge,
+            height: 1.04,
           ),
         ),
         const SizedBox(height: 5),
         Text(
           detailSubtitle ?? subtitle,
-          textAlign: isTablet ? TextAlign.start : TextAlign.center,
+          textAlign: TextAlign.center,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
@@ -408,27 +688,11 @@ class _CollectionDetailHeader extends StatelessWidget {
         actions,
       ],
     );
-    // 原型 Music.tsx:67-73 & tablet.css:171-180：无重框包裹的无边框大封面 Hero；平板切为左右双栏。
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        isTablet ? 12 : 20,
-        isTablet ? 12 : 8,
-        isTablet ? 12 : 20,
-        isTablet ? 18 : 12,
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+      child: Column(
+        children: [artwork, const SizedBox(height: 18), metaColumn],
       ),
-      child:
-          isTablet
-              ? Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  artwork,
-                  const SizedBox(width: 24),
-                  Expanded(child: metaColumn),
-                ],
-              )
-              : Column(
-                children: [artwork, const SizedBox(height: 18), metaColumn],
-              ),
     );
   }
 }
@@ -653,10 +917,18 @@ class _CollectionDetail extends ConsumerWidget {
         _ => AppLocalizations.of(context).musicCollectionEyebrowPlaylist,
       },
       detailSubtitle: () {
+        final declaredCount = switch (selection) {
+          OnlineMusicDeckCollection(:final playlist) => playlist.trackCount,
+          LocalMusicDeckCollection(:final playlist) => playlist.trackCount,
+          AlbumMusicDeckCollection(:final album) => album.trackCount,
+          ArtistMusicDeckCollection(:final artist) => artist.trackCount,
+          _ => 0,
+        };
+        final safeDeclared = declaredCount ?? 0;
         final displayCount =
-            items.isNotEmpty
-                ? items.length
-                : (platformPlaylist?.trackCount ?? 0);
+            safeDeclared > items.length
+                ? safeDeclared
+                : (items.isNotEmpty ? items.length : safeDeclared);
         final countLabel = AppLocalizations.of(
           context,
         ).musicDeckTrackCount(displayCount);
@@ -679,11 +951,111 @@ class _CollectionDetail extends ConsumerWidget {
           items.isEmpty
               ? null
               : () {
+                final centerNotifier = ref.read(
+                  musicCenterControllerProvider.notifier,
+                );
+                if (platformPlaylist != null) {
+                  unawaited(() async {
+                    final libraryNotifier = ref.read(
+                      musicPlatformLibraryProvider.notifier,
+                    );
+                    final key =
+                        '${platformPlaylist.platform}:${platformPlaylist.playlistId}';
+                    while (ref
+                            .read(musicPlatformLibraryProvider)
+                            .asData
+                            ?.value
+                            .playlistTracks[key]
+                            ?.hasMore ??
+                        false) {
+                      final before =
+                          ref
+                              .read(musicPlatformLibraryProvider)
+                              .asData
+                              ?.value
+                              .playlistTracks[key]
+                              ?.items
+                              .length ??
+                          0;
+                      await libraryNotifier.loadMorePlaylistTracks(
+                        platformPlaylist,
+                      );
+                      final after =
+                          ref
+                              .read(musicPlatformLibraryProvider)
+                              .asData
+                              ?.value
+                              .playlistTracks[key]
+                              ?.items
+                              .length ??
+                          0;
+                      if (after <= before) {
+                        break;
+                      }
+                    }
+                    final loaded =
+                        ref
+                            .read(musicPlatformLibraryProvider)
+                            .asData
+                            ?.value
+                            .playlistTracks[key]
+                            ?.items;
+                    final fullItems =
+                        loaded != null && loaded.isNotEmpty
+                            ? loaded
+                                .map<MusicPlayableItem>(
+                                  MusicPlayableItem.online,
+                                )
+                                .toList()
+                            : List<MusicPlayableItem>.of(items);
+                    fullItems.shuffle();
+                    await centerNotifier.playItems(
+                      fullItems,
+                      startIndex: 0,
+                      source: queueSource,
+                    );
+                  }());
+                  if (hosted) {
+                    context.push('/music/now-playing');
+                  }
+                  return;
+                }
+                if (center.detailPaging.hasMore) {
+                  unawaited(() async {
+                    final List<MusicTrack> complete = await switch (selection) {
+                      LocalMusicDeckCollection() =>
+                        centerNotifier.ensureCompletePlaylistTracks(),
+                      AlbumMusicDeckCollection() =>
+                        centerNotifier.ensureCompleteAlbumTracks(),
+                      ArtistMusicDeckCollection() =>
+                        centerNotifier.ensureCompleteArtistTracks(),
+                      _ => Future.value(const <MusicTrack>[]),
+                    };
+                    final shuffled =
+                        complete.isNotEmpty
+                            ? complete
+                                .map<MusicPlayableItem>(MusicPlayableItem.local)
+                                .toList()
+                            : List<MusicPlayableItem>.of(items);
+                    shuffled.shuffle();
+                    await centerNotifier.playItems(
+                      shuffled,
+                      startIndex: 0,
+                      source: queueSource,
+                    );
+                  }());
+                  if (hosted) {
+                    context.push('/music/now-playing');
+                  }
+                  return;
+                }
                 final shuffled = List<MusicPlayableItem>.of(items)..shuffle();
                 unawaited(
-                  ref
-                      .read(musicCenterControllerProvider.notifier)
-                      .playItems(shuffled, startIndex: 0, source: queueSource),
+                  centerNotifier.playItems(
+                    shuffled,
+                    startIndex: 0,
+                    source: queueSource,
+                  ),
                 );
                 if (hosted) {
                   context.push('/music/now-playing');
@@ -764,6 +1136,56 @@ class _CollectionDetail extends ConsumerWidget {
                     color: context.env.statusDanger,
                   ),
                   label: Text(isZh ? '删除歌单' : 'Delete playlist'),
+                ),
+              ),
+            )
+            : null;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    final moreAlbums =
+        hosted && isTablet && currentSelection is AlbumMusicDeckCollection
+            ? center.albums
+                .where((a) => a.id != currentSelection.album.id)
+                .take(4)
+                .toList(growable: false)
+            : const <MusicAlbum>[];
+    final moreAlbumsSliver =
+        moreAlbums.isNotEmpty
+            ? SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _MusicSectionHeader(
+                      eyebrow: isZh ? '曲库更多' : 'FROM YOUR LIBRARY',
+                      title: isZh ? '更多专辑' : 'More albums',
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var i = 0; i < 4; i++) ...[
+                          if (i > 0) const SizedBox(width: 16),
+                          Expanded(
+                            child:
+                                i < moreAlbums.length
+                                    ? _TabletMoreAlbumTile(
+                                      album: moreAlbums[i],
+                                      onTap:
+                                          () => onOpenCollection(
+                                            AlbumMusicDeckCollection(
+                                              moreAlbums[i],
+                                            ),
+                                          ),
+                                    )
+                                    : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
                 ),
               ),
             )
@@ -870,10 +1292,12 @@ class _CollectionDetail extends ConsumerWidget {
             : MusicDeckTrackList(
               items: items,
               scrollable: true,
+              allowMultiColumn: false,
               currentPlayableKey: center.currentItem?.playableKey,
               isPlaying: center.isPlaying,
               headerSlivers: hostedHeaderSlivers,
               footerSlivers: [
+                if (moreAlbumsSliver != null) moreAlbumsSliver,
                 if (deletePlaylistSliver != null) deletePlaylistSliver,
               ],
               onPlay: playAt,
@@ -1108,6 +1532,10 @@ Widget _hostedHomeBody(
         ),
         const SizedBox(height: 12),
         SampleRail(
+          height:
+              ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))
+                  ? 234.0
+                  : 196.0,
           children: [
             _MusicNewPlaylistCard(
               onTap: () => _showCreatePlaylistDialog(context, ref),
@@ -1139,6 +1567,12 @@ Widget _hostedHomeBody(
           _InlineEmpty(message: l10n.musicNoAlbums)
         else
           SampleRail(
+            height:
+                ResponsiveBreakpoints.isTabletViewport(
+                      MediaQuery.sizeOf(context),
+                    )
+                    ? 234.0
+                    : 196.0,
             children: [
               for (final album in center.albums.take(8))
                 _MusicAlbumRailCard(
@@ -1182,50 +1616,113 @@ Widget _hostedHomeBody(
             if (upNextList.isEmpty) {
               return _InlineEmpty(message: l10n.musicQueueEmpty);
             }
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final (index, item) in upNextList.indexed)
-                  _MusicUpNextRow(
-                    key: ValueKey<String>('up-next-${item.playableKey}'),
-                    title: item.track.title,
-                    subtitle:
-                        '${item.track.artistName} · ${item.track.albumTitle}',
-                    imageUrl: item.track.listCoverUrl ?? item.track.coverUrl,
-                    duration: _formatShortDuration(
-                      Duration(seconds: item.track.durationSeconds ?? 0),
-                    ),
-                    isCurrent:
-                        item.playableKey == center.currentItem?.playableKey,
-                    isPlaying: center.isPlaying,
-                    onTap: () {
-                      if (useQueue) {
-                        final targetQueueIndex = queue.indexWhere(
-                          (e) => e.playableKey == item.playableKey,
-                        );
-                        if (targetQueueIndex >= 0) {
-                          controller.playQueueIndex(targetQueueIndex);
-                          unawaited(context.push('/music/now-playing'));
-                          return;
-                        }
-                      }
-                      controller.playItems(upNextList, startIndex: index);
-                      unawaited(context.push('/music/now-playing'));
-                    },
-                    onMore:
-                        () => unawaited(
-                          showMusicHostedTrackActionsSheet(
-                            context,
-                            ref,
-                            item: item,
-                            center: center,
-                            onSectionChanged: onSectionChanged,
-                            onOpenCollection: onOpenCollection,
-                          ),
-                        ),
-                  ),
-              ],
+            final vp = MediaQuery.sizeOf(context);
+            final isTablet = ResponsiveBreakpoints.isTabletViewport(vp);
+            final isLandscapeTablet = isTablet && vp.width > vp.height;
+            final accent = ref.watch(
+              desktopAppearanceProvider.select((value) => value.accent),
             );
+            final tb =
+                isTablet ? TabletV2Tokens.of(context, accent: accent) : null;
+            final upNextRows = <Widget>[
+              for (final (index, item) in upNextList.indexed)
+                _MusicUpNextRow(
+                  key: ValueKey<String>('up-next-${item.playableKey}'),
+                  title: item.track.title,
+                  subtitle:
+                      '${item.track.artistName} · ${item.track.albumTitle}',
+                  imageUrl: item.track.listCoverUrl ?? item.track.coverUrl,
+                  duration: _formatShortDuration(
+                    Duration(seconds: item.track.durationSeconds ?? 0),
+                  ),
+                  isCurrent:
+                      item.playableKey == center.currentItem?.playableKey,
+                  isPlaying: center.isPlaying,
+                  onTap: () {
+                    if (useQueue) {
+                      final targetQueueIndex = queue.indexWhere(
+                        (e) => e.playableKey == item.playableKey,
+                      );
+                      if (targetQueueIndex >= 0) {
+                        controller.playQueueIndex(targetQueueIndex);
+                        unawaited(context.push('/music/now-playing'));
+                        return;
+                      }
+                    }
+                    controller.playItems(upNextList, startIndex: index);
+                    unawaited(context.push('/music/now-playing'));
+                  },
+                  onMore:
+                      () => unawaited(
+                        showMusicHostedTrackActionsSheet(
+                          context,
+                          ref,
+                          item: item,
+                          center: center,
+                          onSectionChanged: onSectionChanged,
+                          onOpenCollection: onOpenCollection,
+                        ),
+                      ),
+                ),
+            ];
+            final Widget rowsBody;
+            if (isLandscapeTablet && upNextRows.length > 1) {
+              rowsBody = Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < upNextRows.length; i += 2)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: upNextRows[i]),
+                        const SizedBox(width: 28),
+                        Expanded(
+                          child:
+                              i + 1 < upNextRows.length
+                                  ? upNextRows[i + 1]
+                                  : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ),
+                ],
+              );
+            } else {
+              rowsBody = Column(
+                mainAxisSize: MainAxisSize.min,
+                children: upNextRows,
+              );
+            }
+            final wrapCrystal =
+                tb != null &&
+                tb.isLight &&
+                (!tb.isSolid ||
+                    BackdropVisualScope.of(context).isCustomBackdrop);
+            if (wrapCrystal) {
+              const radius = BorderRadius.all(Radius.circular(20));
+              final card = Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: tb.panelDecoration(
+                  borderRadius: radius,
+                  dense: true,
+                ),
+                child: rowsBody,
+              );
+              return ClipRRect(
+                borderRadius: radius,
+                child:
+                    LowPerfScope.disablesBlur(context)
+                        ? card
+                        : MobileEnvBlur(
+                          sigma: tb.blurSigma,
+                          saturation: tb.blurSaturation,
+                          child: card,
+                        ),
+              );
+            }
+            return rowsBody;
           },
         ),
       ],
@@ -1289,10 +1786,22 @@ class _HostedMusicNowHero extends ConsumerWidget {
     );
     final photo = applyMobileEnvAccent(MobileEnvPalette.dark, appearanceAccent);
     final isLight = env.brightness == Brightness.light;
-    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
-    final cardRadius = isTablet ? 32.0 : 26.0;
-    // 手机端收紧至 132dp 垂直居中（与 Library 续听卡一致），消除原 176dp 顶部大块留白。
-    final cardHeight = isTablet ? 210.0 : 132.0;
+    final vp = MediaQuery.sizeOf(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(vp);
+    final tb =
+        isTablet ? TabletV2Tokens.of(context, accent: appearanceAccent) : null;
+    final cardRadius = isTablet ? 20.0 : 26.0;
+    // 平板对齐原型 tablet-v2.css:1607 `clamp(210px, 24vw, 256px)`；手机收紧至 132dp。
+    final cardHeight =
+        isTablet ? (vp.width * 0.24).clamp(210.0, 256.0) : 132.0;
+    final artDim = isTablet ? (vp.width * 0.15).clamp(120.0, 160.0) : 76.0;
+    final artRadius = isTablet ? 14.0 : 18.0;
+    final sidePad = isTablet ? (vp.width * 0.034).clamp(26.0, 44.0) : 16.0;
+    final bottomPad = isTablet ? (vp.width * 0.03).clamp(24.0, 36.0) : 0.0;
+    final contentGap = isTablet ? (vp.width * 0.03).clamp(20.0, 32.0) : 14.0;
+    final heroTitleSize =
+        isTablet ? (vp.width * 0.046).clamp(36.0, 56.0) : 26.0;
+    final playDim = isTablet ? 68.0 : 52.0;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(cardRadius),
@@ -1334,6 +1843,7 @@ class _HostedMusicNowHero extends ConsumerWidget {
                             title: title,
                             imageUrl: imageUrl,
                             borderRadius: 0,
+                            darkFallback: true,
                           ),
                         ),
                       ),
@@ -1368,19 +1878,19 @@ class _HostedMusicNowHero extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  // 手机端垂直居中、平板锚定底部 18dp 留出封面氛围呼吸区。
+                  // 手机端垂直居中、平板锚定底部留出封面氛围呼吸区（对齐 tablet.css:164-170）。
                   Positioned(
-                    left: 16,
-                    right: 16,
+                    left: sidePad,
+                    right: sidePad,
                     top: isTablet ? null : 0,
-                    bottom: isTablet ? 18 : 0,
+                    bottom: bottomPad,
                     child: Align(
                       alignment: Alignment.center,
                       child: Row(
                         children: [
                           DecoratedBox(
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(18),
+                              borderRadius: BorderRadius.circular(artRadius),
                               boxShadow: [
                                 BoxShadow(
                                   color: Colors.black.withValues(alpha: 0.40),
@@ -1390,15 +1900,16 @@ class _HostedMusicNowHero extends ConsumerWidget {
                               ],
                             ),
                             child: SizedBox.square(
-                              dimension: isTablet ? 84 : 76,
+                              dimension: artDim,
                               child: MusicDeckArtwork(
                                 title: title,
                                 imageUrl: imageUrl,
-                                borderRadius: 18,
+                                borderRadius: artRadius,
+                                darkFallback: true,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 14),
+                          SizedBox(width: contentGap),
                           Expanded(
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -1407,7 +1918,7 @@ class _HostedMusicNowHero extends ConsumerWidget {
                                 Text(
                                   eyebrow.toUpperCase(),
                                   style: TextStyle(
-                                    color: photo.accent,
+                                    color: tb?.btnAccent ?? photo.accent,
                                     fontSize: AppTypography.labelMicro,
                                     fontWeight: FontWeight.w700,
                                     letterSpacing: 1.4,
@@ -1423,19 +1934,21 @@ class _HostedMusicNowHero extends ConsumerWidget {
                                     fontFamily: AppTypography.serifFamily,
                                     fontFamilyFallback:
                                         AppTypography.serifFamilyFallback,
-                                    // ignore: font_size_whitelist
-                                    fontSize: 26,
-                                    height: 1.05,
+                                    fontSize: heroTitleSize,
+                                    height: 1.02,
                                   ),
                                 ),
-                                const SizedBox(height: 3),
+                                const SizedBox(height: 4),
                                 Text(
                                   subtitle,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: photo.inkMuted,
-                                    fontSize: AppTypography.bodySmall,
+                                    fontSize:
+                                        isTablet
+                                            ? AppTypography.titleSmall
+                                            : AppTypography.bodySmall,
                                   ),
                                 ),
                               ],
@@ -1451,10 +1964,12 @@ class _HostedMusicNowHero extends ConsumerWidget {
                                 behavior: HitTestBehavior.opaque,
                                 onTap: onTogglePlay,
                                 child: Container(
-                                  width: 52,
-                                  height: 52,
-                                  decoration: const BoxDecoration(
-                                    color: MusicChromeColors.nowHeroButtonFill,
+                                  width: playDim,
+                                  height: playDim,
+                                  decoration: BoxDecoration(
+                                    color:
+                                        tb?.btnAccent ??
+                                        MusicChromeColors.nowHeroButtonFill,
                                     shape: BoxShape.circle,
                                   ),
                                   alignment: Alignment.center,
@@ -1463,9 +1978,11 @@ class _HostedMusicNowHero extends ConsumerWidget {
                                         isPlaying
                                             ? OmniIcons.pause
                                             : OmniIcons.play,
-                                    size: 22,
+                                    size: isTablet ? 26 : 22,
                                     filled: true,
-                                    color: MusicChromeColors.nowHeroButtonInk,
+                                    color:
+                                        tb?.btnAccentInk ??
+                                        MusicChromeColors.nowHeroButtonInk,
                                   ),
                                 ),
                               ),
@@ -1490,7 +2007,9 @@ class _HostedMusicNowHero extends ConsumerWidget {
                         child: FractionallySizedBox(
                           widthFactor: progress.clamp(0.0, 1.0),
                           child: DecoratedBox(
-                            decoration: BoxDecoration(color: photo.accent),
+                            decoration: BoxDecoration(
+                              color: tb?.progAccent ?? photo.accent,
+                            ),
                           ),
                         ),
                       ),

@@ -78,6 +78,9 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 @RequiredArgsConstructor
 public class VideoLibraryController {
+    /** 单次同步剧集探测上限，防止长篇剧集在 HTTP 线程内独占探测信号量。 */
+    private static final int MAX_SYNC_SERIES_PROBE_EPISODES = 20;
+
     private final CurrentUserContext currentUserContext;
     private final MovieLibraryService movieLibraryService;
     private final MoviePlaybackService moviePlaybackService;
@@ -655,18 +658,19 @@ public class VideoLibraryController {
                 userId, fileNodeId, force, provider, externalId));
     }
 
-    @Operation(summary = "批量探测剧集/番剧分集信息", description = "对该系列下全部有效分集执行 FFprobe 探测")
+    @Operation(summary = "批量探测剧集/番剧分集信息", description = "对该系列下有效分集执行 FFprobe 探测（单次同步上限 20 集）")
     @PostMapping("/api/v1/video/series/{seriesId}/probe")
     @PreAuthorize("hasAnyAuthority('" + Permissions.MEDIA_WRITE + "','" + Permissions.MEDIA_LIBRARY_MANAGE + "')")
     ApiResponse<Map<String, Integer>> probeSeries(@PathVariable UUID seriesId) {
         UUID userId = currentUserContext.requireCurrentUserId();
-        if (!rateLimitService.tryAcquire("video:probe:" + userId, 10, Duration.ofMinutes(1))) {
-            throw new BusinessException(ErrorCode.RATE_LIMITED, "探测操作过于频繁，请稍后再试");
+        if (!rateLimitService.tryAcquire("video:probe:series:" + userId, 3, Duration.ofMinutes(1))) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED, "批量探测操作过于频繁，请稍后再试");
         }
         List<UUID> itemIds = movieLibraryService.resolveWritableSeriesVideoItemIds(userId, seriesId);
+        int limit = Math.min(itemIds.size(), MAX_SYNC_SERIES_PROBE_EPISODES);
         int probedCount = 0;
-        for (UUID videoItemId : itemIds) {
-            videoProbeService.probeByVideoItemId(userId, videoItemId);
+        for (int index = 0; index < limit; index++) {
+            videoProbeService.probeByVideoItemId(userId, itemIds.get(index));
             probedCount++;
         }
         return ApiResponse.success(Map.of("probedCount", probedCount, "totalCount", itemIds.size()));

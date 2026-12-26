@@ -233,7 +233,9 @@ class NotificationController extends Notifier<NotificationState> {
         size: size,
         unreadOnly: unreadOnly,
       );
-      if (generation != _loadGeneration || filter != state.filter) {
+      if (!ref.mounted ||
+          generation != _loadGeneration ||
+          filter != state.filter) {
         return;
       }
       // 实时刷新可能已替换列表：以当前列表为准按 id 去重后追加。
@@ -311,7 +313,9 @@ class NotificationController extends Notifier<NotificationState> {
                 unreadOnly: unreadOnly,
               ),
             ];
-    if (generation != _loadGeneration || current.filter != state.filter) {
+    if (!ref.mounted ||
+        generation != _loadGeneration ||
+        current.filter != state.filter) {
       return;
     }
     state = NotificationState(
@@ -356,7 +360,7 @@ class NotificationController extends Notifier<NotificationState> {
         size: size,
         unreadOnly: unreadOnly,
       );
-      if (generation != _loadGeneration) {
+      if (!ref.mounted || generation != _loadGeneration) {
         return;
       }
       state = NotificationState(
@@ -368,7 +372,7 @@ class NotificationController extends Notifier<NotificationState> {
         loadFailed: false,
       );
     } catch (_) {
-      if (generation != _loadGeneration) {
+      if (!ref.mounted || generation != _loadGeneration) {
         return;
       }
       state = state.copyWith(isLoading: false, loadFailed: true);
@@ -422,14 +426,12 @@ class NotificationController extends Notifier<NotificationState> {
     ref.read(unreadCountProvider.notifier).set(0);
   }
 
-  /// 删除指定通知。
+  /// 删除指定通知（先同步乐观移除，满足 Dismissible 同帧退树要求，失败时回滚）。
   Future<void> deleteNotification(String id) async {
     final generation = _loadGeneration;
+    final previousState = state;
+    final previousUnread = ref.read(unreadCountProvider);
     final notification = state.items.where((item) => item.id == id).firstOrNull;
-    await _api.deleteNotification(id);
-    if (!ref.mounted || generation != _loadGeneration) {
-      return;
-    }
     state = state.copyWith(
       items: [
         for (final item in state.items)
@@ -439,8 +441,20 @@ class NotificationController extends Notifier<NotificationState> {
       allTotal: (state.allTotal - 1).clamp(0, state.allTotal),
     );
     if (notification != null && !notification.read) {
-      final unread = ref.read(unreadCountProvider);
-      ref.read(unreadCountProvider.notifier).set((unread - 1).clamp(0, unread));
+      ref
+          .read(unreadCountProvider.notifier)
+          .set((previousUnread - 1).clamp(0, previousUnread));
+    }
+    try {
+      await _api.deleteNotification(id);
+    } on Object {
+      if (ref.mounted && generation == _loadGeneration) {
+        state = previousState;
+        if (notification != null && !notification.read) {
+          ref.read(unreadCountProvider.notifier).set(previousUnread);
+        }
+      }
+      rethrow;
     }
   }
 

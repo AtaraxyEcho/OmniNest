@@ -5,6 +5,7 @@ import com.omninest.common.error.BusinessException;
 import com.omninest.common.security.Roles;
 import com.omninest.common.user.UserAccountSummary;
 import com.omninest.common.user.UserStorageCommand;
+import com.omninest.modules.quota.port.UserStorageReconcileLock;
 import com.omninest.modules.user.domain.AuthRole;
 import com.omninest.modules.user.domain.AuthUser;
 import com.omninest.modules.user.repository.AuthUserRepository;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -25,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @RequiredArgsConstructor
-public class UserStorageCommandService implements UserStorageCommand {
+public class UserStorageCommandService implements UserStorageCommand, UserStorageReconcileLock {
 
     private final AuthUserRepository authUserRepository;
 
@@ -141,6 +143,18 @@ public class UserStorageCommandService implements UserStorageCommand {
             }
         }
         return List.copyOf(changedUserIds);
+    }
+
+    /**
+     * 在当前活动事务内锁定用户行，避免配额重算与并发上传/删除交错覆盖。
+     *
+     * @param userId 目标用户标识
+     * @return 用户行存在并加锁成功时返回 true
+     */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
+    public boolean lockForReconcile(UUID userId) {
+        return authUserRepository.findByIdForUpdate(userId).isPresent();
     }
 
     private UserAccountSummary toSummary(AuthUser user) {

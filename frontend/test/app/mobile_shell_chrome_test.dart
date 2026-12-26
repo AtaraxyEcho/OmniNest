@@ -624,7 +624,7 @@ void main() {
     );
   });
 
-  testWidgets('平板横/竖宽（>= 700dp 且 < 900dp）：切 96dp 左侧玻璃轨并收起底栏', (tester) async {
+  testWidgets('平板横/竖宽（>= 700dp）：切 72dp 左侧玻璃轨并收起底栏与旧透明顶栏', (tester) async {
     await pumpShell(
       tester,
       initialLocation: '/portal',
@@ -632,11 +632,12 @@ void main() {
     );
     final rail = find.byKey(const ValueKey('omninest.mobile.tablet-rail'));
     expect(rail, findsOneWidget);
-    expect(tester.getSize(rail).width, 96);
+    expect(tester.getSize(rail).width, 72);
     expect(
       find.byKey(const ValueKey('omninest.mobile.bottom-nav')),
       findsNothing,
     );
+    expect(find.byKey(const ValueKey('omninest.mobile.top-bar')), findsNothing);
   });
 }
 

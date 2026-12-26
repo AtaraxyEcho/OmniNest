@@ -1,5 +1,6 @@
 package com.omninest.worker.photos;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.file.event.FileUploadedEvent;
 import com.omninest.modules.file.service.FileLifecycleGuard;
@@ -53,13 +54,13 @@ public class PhotoMotionConsumer {
             tracked = taskTracker.begin(event.ownerUserId(), TASK_TYPE, event.fileNodeId(), "PROCESSING");
             if (tracked.shouldSkip()) {
                 log.info("动态视频提取任务已被其他消费者领取，跳过重复处理: fileNodeId={}", event.fileNodeId());
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoMotionConsumer");
                 return;
             }
             if (!fileLifecycleGuard.isOwnedProcessable(event.ownerUserId(), event.fileNodeId())) {
                 log.info("源文件已删除或正在永久删除，跳过动态视频提取任务: fileNodeId={}", event.fileNodeId());
                 taskTracker.complete(tracked.taskId(), Map.of("skipped", true, "reason", "SOURCE_DELETED"));
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoMotionConsumer");
                 return;
             }
             // provider 无关取源：MinIO 托管与本地媒体挂载的照片统一走受控暂存。
@@ -74,7 +75,9 @@ public class PhotoMotionConsumer {
                         "videoFileNodeId", videoFileNodeId == null ? "" : videoFileNodeId.toString()
                 ));
             }
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoMotionConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             log.error("动态视频提取失败: fileNodeId={}", event.fileNodeId(), e);
             failAndAck(channel, deliveryTag, tracked, event, e);
@@ -100,7 +103,7 @@ public class PhotoMotionConsumer {
         try {
             taskTracker.handleFailure(
                     TASK_TYPE, QueueNames.PHOTO_MOTION_ROUTING_KEY, tracked.taskId(), event, error);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoMotionConsumer");
         } catch (RuntimeException stateException) {
             log.error("动态视频提取失败状态写入失败，转入死信队列: taskId={}, errorType={}",
                     tracked.taskId(), stateException.getClass().getSimpleName(), stateException);

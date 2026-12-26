@@ -1,5 +1,6 @@
 package com.omninest.worker.photos;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.photos.event.PhotoThumbnailRegenerationEvent;
 import com.omninest.modules.photos.service.PhotoAdminService;
@@ -31,7 +32,9 @@ public class PhotoThumbnailRegenerationConsumer {
         try {
             log.info("收到缩略图重生成任务: taskId={}, ownerUserId={}", event.taskId(), event.ownerUserId());
             photoAdminService.executeThumbnailRegeneration(event.taskId(), event.ownerUserId());
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoThumbnailRegenerationConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             // 事件自带 taskId 且任务行已存在：接统一失败裁决即可白拿 1m/5m/15m 退避重试，
             // 不再把瞬时故障一次性打进死信。
@@ -40,7 +43,7 @@ public class PhotoThumbnailRegenerationConsumer {
                 taskFailureRetryService.handleFailure(
                         event.taskId(), QueueNames.PHOTO_THUMBNAILS_ROUTING_KEY, event,
                         e instanceof Exception exception ? exception : new IllegalStateException(e));
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoThumbnailRegenerationConsumer");
             } catch (RuntimeException stateException) {
                 log.error("缩略图重生成失败状态写入失败，转入死信队列: taskId={}", event.taskId());
                 channel.basicNack(deliveryTag, false, false);

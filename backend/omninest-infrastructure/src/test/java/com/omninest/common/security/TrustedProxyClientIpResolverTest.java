@@ -81,4 +81,26 @@ class TrustedProxyClientIpResolverTest {
 
         assertThat(resolved).isEqualTo("127.0.0.1");
     }
+
+    @Test
+    void normalizesIpv4MappedIpv6PeerAndForwardedAddressesToIpv4() {
+        String resolved = resolver.resolve(
+                "::ffff:10.0.0.3",
+                "::ffff:203.0.113.8, ::ffff:10.0.0.1",
+                null
+        );
+
+        assertThat(resolved).isEqualTo("203.0.113.8");
+        assertThat(resolver.isTrustedProxy("::ffff:10.0.0.3")).isTrue();
+        assertThat(resolver.resolve("10.0.0.3", "[::ffff:cb00:7108]:443", null))
+                .isEqualTo("203.0.113.8");
+    }
+
+    @Test
+    void rejectsMalformedColonContainingHeaderWithoutDnsLookup() {
+        String resolved = resolver.resolve("10.0.0.3", "abc:def:ghi", null);
+
+        assertThat(resolved).isEqualTo("10.0.0.3");
+        assertThat(resolver.resolve("10.0.0.3", "::::", null)).isEqualTo("10.0.0.3");
+    }
 }

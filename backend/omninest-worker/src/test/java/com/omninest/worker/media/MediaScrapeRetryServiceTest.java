@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.omninest.common.messaging.QueueNames;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
 import com.omninest.modules.video.event.MediaScrapeRequestedEvent;
@@ -37,22 +38,19 @@ class MediaScrapeRetryServiceTest {
     @Test
     void schedulesDelayedRedispatchThroughOutbox() {
         MediaScrapeRequestedEvent event = event();
-        when(taskRecordService.retryCount(TASK_ID)).thenReturn(0);
-        when(taskRecordService.markRetryWait(eq(TASK_ID), any(), any())).thenReturn(1);
-        Instant invocationStart = Instant.now();
+        Instant nextRetryAt = Instant.now().plusSeconds(60);
+        when(taskRecordService.resolveFailure(eq(TASK_ID), eq("IllegalStateException"), any(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, false, 1, nextRetryAt));
 
         retryService.handleFailure(event, new IllegalStateException("provider unavailable"));
 
-        ArgumentCaptor<Instant> nextRetryAt = ArgumentCaptor.forClass(Instant.class);
-        verify(taskRecordService).markRetryWait(eq(TASK_ID), eq("IllegalStateException"), nextRetryAt.capture());
-        assertThat(Duration.between(invocationStart, nextRetryAt.getValue()))
-                .isBetween(Duration.ofSeconds(59), Duration.ofSeconds(90));
+        verify(taskRecordService).resolveFailure(eq(TASK_ID), eq("IllegalStateException"), any(), any(Instant.class));
         verify(taskDispatchService).enqueueAt(
                 eq(TASK_ID),
                 eq(QueueNames.TASK_EXCHANGE),
                 eq(QueueNames.MEDIA_SCRAPE_ROUTING_KEY),
                 eq(event),
-                eq(nextRetryAt.getValue())
+                eq(nextRetryAt)
         );
         verify(taskRecordService, never()).markDeadLetter(eq(TASK_ID), any(), any());
     }
@@ -60,11 +58,12 @@ class MediaScrapeRetryServiceTest {
     @Test
     void marksDeadLetterWhenRetriesExhausted() {
         MediaScrapeRequestedEvent event = event();
-        when(taskRecordService.retryCount(TASK_ID)).thenReturn(3);
+        when(taskRecordService.resolveFailure(eq(TASK_ID), eq("IllegalStateException"), any(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, true, 3, null));
 
         retryService.handleFailure(event, new IllegalStateException("provider unavailable"));
 
-        verify(taskRecordService).markDeadLetter(eq(TASK_ID), any(), any());
+        verify(taskRecordService).resolveFailure(eq(TASK_ID), eq("IllegalStateException"), any(), any(Instant.class));
         verify(taskRecordService, never()).markRetryWait(eq(TASK_ID), any(), any());
         verify(taskDispatchService, never()).enqueueAt(any(), any(), any(), any(), any());
     }

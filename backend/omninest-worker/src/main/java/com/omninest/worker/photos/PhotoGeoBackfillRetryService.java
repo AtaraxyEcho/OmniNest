@@ -6,10 +6,10 @@ import com.omninest.common.error.StackSummaries;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.photos.event.PhotoGeoBackfillEvent;
 import com.omninest.modules.photos.service.GeoDatasetService;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.StaleTaskRecovery;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -28,8 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PhotoGeoBackfillRetryService {
 
-    private static final int MAX_RETRIES = 3;
-
     private final TaskRecordService taskRecordService;
     private final TaskDispatchService taskDispatchService;
 
@@ -44,29 +42,37 @@ public class PhotoGeoBackfillRetryService {
         String errorSummary = errorSummary(exception);
         String stackSummary = StackSummaries.summarize(exception);
         if (isNonRetryable(exception)) {
-            taskRecordService.markDeadLetter(event.taskId(), errorSummary, stackSummary);
-            log.warn("照片位置回填任务因业务错误进入死信终态: taskId={}, errorType={}",
+            if (taskRecordService.markDeadLetter(event.taskId(), errorSummary, stackSummary)) {
+                log.warn("照片位置回填任务因业务错误进入死信终态: taskId={}, errorType={}",
+                        event.taskId(), errorSummary);
+            }
+            return;
+        }
+        FailureResolution resolution = taskRecordService.resolveFailure(
+                event.taskId(),
+                errorSummary,
+                stackSummary,
+                Instant.now()
+        );
+        if (!resolution.resolved()) {
+            log.info("照片位置回填任务已终态或不存在，跳过失败裁决: taskId={}, errorType={}",
                     event.taskId(), errorSummary);
             return;
         }
-        int currentRetries = taskRecordService.retryCount(event.taskId());
-        if (currentRetries >= MAX_RETRIES) {
-            taskRecordService.markDeadLetter(event.taskId(), errorSummary, stackSummary);
+        if (resolution.deadLetter()) {
             log.error("照片位置回填任务达到最大重试次数并进入死信: taskId={}, retryCount={}, errorType={}",
-                    event.taskId(), currentRetries, errorSummary);
+                    event.taskId(), resolution.retryCount(), errorSummary);
             return;
         }
-        Instant nextRetryAt = Instant.now().plus(retryDelay(currentRetries + 1));
-        int retryCount = taskRecordService.markRetryWait(event.taskId(), errorSummary, nextRetryAt);
         taskDispatchService.enqueueAt(
                 event.taskId(),
                 QueueNames.TASK_EXCHANGE,
                 QueueNames.PHOTO_GEO_BACKFILL_ROUTING_KEY,
                 rebuildBackfillEvent(event.taskId(), event),
-                nextRetryAt
+                resolution.nextRetryAt()
         );
         log.warn("照片位置回填任务等待重试: taskId={}, retryCount={}, nextRetryAt={}, errorType={}",
-                event.taskId(), retryCount, nextRetryAt, errorSummary);
+                event.taskId(), resolution.retryCount(), resolution.nextRetryAt(), errorSummary);
     }
 
     /**
@@ -135,14 +141,6 @@ public class PhotoGeoBackfillRetryService {
         return exception instanceof BusinessException businessException
                 ? businessException.errorCode().name()
                 : exception.getClass().getSimpleName();
-    }
-
-    private Duration retryDelay(int retryCount) {
-        return switch (retryCount) {
-            case 1 -> Duration.ofMinutes(1);
-            case 2 -> Duration.ofMinutes(5);
-            default -> Duration.ofMinutes(15);
-        };
     }
 
     private String string(Object value) {

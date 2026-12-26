@@ -8,6 +8,7 @@ import com.omninest.modules.file.dto.LocalMediaDiscoveryResult;
 import com.omninest.modules.file.dto.LocalMediaExistingRef;
 import com.omninest.modules.file.service.LocalMediaAvailabilityService;
 import com.omninest.modules.file.service.LocalMediaDiscoveryService;
+import com.omninest.modules.task.service.TaskHeartbeatRunner;
 import com.omninest.modules.task.service.TaskRecordService;
 import com.omninest.modules.video.domain.MediaImportPolicy;
 import com.omninest.modules.video.domain.MediaScanBatch;
@@ -30,8 +31,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -41,7 +42,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MediaLibraryDiscoveryExecutor {
     private static final Duration DISCOVERY_LOCK_TTL = Duration.ofHours(6);
     private static final int MISSING_CONFIRMATION_SCANS = 2;
@@ -58,45 +58,119 @@ public class MediaLibraryDiscoveryExecutor {
     private final TaskRecordService taskRecordService;
     private final DistributedLock distributedLock;
     private final PlatformTransactionManager transactionManager;
+    private final TaskHeartbeatRunner taskHeartbeatRunner;
+
+    /** 兼容旧单测的 11 参构造器。 */
+    public MediaLibraryDiscoveryExecutor(
+            MediaScanRunRepository runRepository,
+            MediaScanCandidateRepository candidateRepository,
+            MediaScanBatchRepository batchRepository,
+            VideoLibrarySourceRepository sourceRepository,
+            LocalMediaDiscoveryService discoveryService,
+            LocalMediaAvailabilityService availabilityService,
+            LocalMediaLibraryClassifier classifier,
+            AdaptiveChunkPolicy chunkPolicy,
+            TaskRecordService taskRecordService,
+            DistributedLock distributedLock,
+            PlatformTransactionManager transactionManager
+    ) {
+        this(
+                runRepository,
+                candidateRepository,
+                batchRepository,
+                sourceRepository,
+                discoveryService,
+                availabilityService,
+                classifier,
+                chunkPolicy,
+                taskRecordService,
+                distributedLock,
+                transactionManager,
+                null
+        );
+    }
+
+    @Autowired
+    public MediaLibraryDiscoveryExecutor(
+            MediaScanRunRepository runRepository,
+            MediaScanCandidateRepository candidateRepository,
+            MediaScanBatchRepository batchRepository,
+            VideoLibrarySourceRepository sourceRepository,
+            LocalMediaDiscoveryService discoveryService,
+            LocalMediaAvailabilityService availabilityService,
+            LocalMediaLibraryClassifier classifier,
+            AdaptiveChunkPolicy chunkPolicy,
+            TaskRecordService taskRecordService,
+            DistributedLock distributedLock,
+            PlatformTransactionManager transactionManager,
+            TaskHeartbeatRunner taskHeartbeatRunner
+    ) {
+        this.runRepository = runRepository;
+        this.candidateRepository = candidateRepository;
+        this.batchRepository = batchRepository;
+        this.sourceRepository = sourceRepository;
+        this.discoveryService = discoveryService;
+        this.availabilityService = availabilityService;
+        this.classifier = classifier;
+        this.chunkPolicy = chunkPolicy;
+        this.taskRecordService = taskRecordService;
+        this.distributedLock = distributedLock;
+        this.transactionManager = transactionManager;
+        this.taskHeartbeatRunner = taskHeartbeatRunner;
+    }
 
     /** 执行发现任务，发现阶段不会创建正式 FileNode 或媒体实体。 */
     public void execute(LocalVideoLibraryScanRequestedEvent event) {
         if (!taskRecordService.claimForExecution(event.taskId(), "DISCOVERING")) {
             return;
         }
-        VideoLibrarySource source = requireSource(event.ownerUserId(), event.sourceId());
-        String lockKey = "lock:media-discovery:" + source.getStorageLocationId();
-        String lockToken = distributedLock.newToken();
-        if (!distributedLock.tryLock(lockKey, lockToken, DISCOVERY_LOCK_TTL)) {
-            throw new BusinessException(ErrorCode.CONFLICT, "该存储位置已有媒体发现任务正在执行");
-        }
-        try {
-            prepareRun(event, source);
-            DiscoveryAccumulator accumulator = new DiscoveryAccumulator(event, source);
-            LocalMediaDiscoveryResult discovery = discoveryService.discover(
-                    event.ownerUserId(),
-                    source.getStorageLocationId(),
-                    source.getRelativeRoot(),
-                    accumulator::accept
-            );
-            accumulator.flush();
-            int missingCount = availabilityService.finishSuccessfulScan(
-                    event.ownerUserId(),
-                    source.getStorageLocationId(),
-                    source.getRelativeRoot(),
-                    event.scanRunId(),
-                    MISSING_CONFIRMATION_SCANS,
-                    MISSING_GRACE_PERIOD
-            );
-            completeRun(event, source, discovery, accumulator, missingCount);
-        } catch (CancellationException exception) {
-            markCancelled(event);
-        } catch (RuntimeException exception) {
-            markFailed(event, exception);
-            throw exception;
-        } finally {
-            if (!distributedLock.unlock(lockKey, lockToken)) {
-                log.warn("本地媒体发现锁释放失败: sourceId={}, scanRunId={}", event.sourceId(), event.scanRunId());
+        // 大目录扫描在首个批次刷盘前可能耗时超过心跳阈值，须全程续租避免恢复调度器误判僵尸重投。
+        try (TaskHeartbeatRunner.Heartbeat ignored = taskHeartbeatRunner == null
+                ? null
+                : taskHeartbeatRunner.start(event.taskId())) {
+            VideoLibrarySource source;
+            try {
+                source = requireSource(event.ownerUserId(), event.sourceId());
+            } catch (RuntimeException exception) {
+                markFailed(event, exception);
+                throw exception;
+            }
+            String lockKey = "lock:media-discovery:" + source.getStorageLocationId();
+            String lockToken = distributedLock.newToken();
+            if (!distributedLock.tryLock(lockKey, lockToken, DISCOVERY_LOCK_TTL)) {
+                // 抢锁失败时同步收敛运行与来源状态，避免 MediaScanRun/VideoLibrarySource 永久滞留 QUEUED 锁死后续操作。
+                BusinessException conflict = new BusinessException(ErrorCode.CONFLICT, "该存储位置已有媒体发现任务正在执行");
+                markFailed(event, conflict);
+                throw conflict;
+            }
+            try {
+                prepareRun(event, source);
+                DiscoveryAccumulator accumulator = new DiscoveryAccumulator(event, source);
+                LocalMediaDiscoveryResult discovery = discoveryService.discover(
+                        event.ownerUserId(),
+                        source.getStorageLocationId(),
+                        source.getRelativeRoot(),
+                        accumulator::accept
+                );
+                accumulator.flush();
+                int missingCount = availabilityService.finishSuccessfulScan(
+                        event.ownerUserId(),
+                        source.getStorageLocationId(),
+                        source.getRelativeRoot(),
+                        event.scanRunId(),
+                        MISSING_CONFIRMATION_SCANS,
+                        MISSING_GRACE_PERIOD
+                );
+                completeRun(event, source, discovery, accumulator, missingCount);
+            } catch (CancellationException exception) {
+                markCancelled(event);
+            } catch (RuntimeException exception) {
+                markFailed(event, exception);
+                throw exception;
+            } finally {
+                if (!distributedLock.unlock(lockKey, lockToken)) {
+                    log.warn("本地媒体发现锁释放失败: sourceId={}, scanRunId={}", event.sourceId(), event.scanRunId());
+                }
             }
         }
     }

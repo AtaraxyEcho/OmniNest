@@ -125,17 +125,22 @@ class PhotoDetailPage extends ConsumerWidget {
                     ? Column(
                       children: [
                         if (photoAsync.hasError)
-                          MaterialBanner(
-                            content: Text(errorReason(photoAsync.error!, l10n)),
-                            actions: [
-                              TextButton(
-                                onPressed:
-                                    () => ref.invalidate(
-                                      photoDetailProvider(photoId),
-                                    ),
-                                child: Text(l10n.coreRetry),
+                          SafeArea(
+                            bottom: false,
+                            child: MaterialBanner(
+                              content: Text(
+                                errorReason(photoAsync.error!, l10n),
                               ),
-                            ],
+                              actions: [
+                                TextButton(
+                                  onPressed:
+                                      () => ref.invalidate(
+                                        photoDetailProvider(photoId),
+                                      ),
+                                  child: Text(l10n.coreRetry),
+                                ),
+                              ],
+                            ),
                           ),
                         Expanded(child: _PhotoDetailBody(photo: photo)),
                       ],

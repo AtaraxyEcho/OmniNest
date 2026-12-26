@@ -22,11 +22,13 @@ extension _InitialSetupMobileForm on _InitialSetupPageState {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: MobileLoginBrandMark(),
-              ),
-              const SizedBox(height: 14),
+              if (!mode.isTabletLandscape) ...[
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: MobileLoginBrandMark(),
+                ),
+                const SizedBox(height: 14),
+              ],
               AuthCardTitle(label: l10n.setupTitle, mode: mode),
               const SizedBox(height: 6),
               AuthCardDescription(label: l10n.setupSubtitle, mode: mode),
@@ -195,7 +197,7 @@ extension _InitialSetupMobileForm on _InitialSetupPageState {
                 onSubmitted: (_) => _submitting ? null : _submit(),
               ),
               if (_twoFactorRequired)
-                ..._twoFactorSection(l10n, desktop: false),
+                ..._twoFactorSection(l10n, desktop: false, mode: mode),
               if (_errorMessage != null) ...[
                 const SizedBox(height: 12),
                 _SetupFormError(message: _errorMessage!, mobile: true),
@@ -215,13 +217,8 @@ extension _InitialSetupMobileForm on _InitialSetupPageState {
       ),
     );
     if (mode.isTabletLandscape) {
-      // AuthSplitLayout 内部已提供纵向滚动，此处直接传入表单卡片避免嵌套双层滚动。
-      return AuthSplitLayout(
-        form: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-          child: card,
-        ),
-      );
+      // AuthSplitLayout 内部已提供纵向滚动与卡片水平留白，不再额外叠加 horizontal: 20 挤窄表单。
+      return AuthSplitLayout(form: card);
     }
     return Align(
       alignment: Alignment.topCenter,

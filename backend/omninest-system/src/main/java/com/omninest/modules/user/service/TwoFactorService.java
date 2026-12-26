@@ -84,8 +84,12 @@ public class TwoFactorService {
             throw new BusinessException(ErrorCode.TWO_FACTOR_ALREADY_ENABLED, "两步验证已开启");
         }
         String secret = TotpUtil.generateSecret();
-        // 重复调用会覆盖旧的未确认秘钥；原子写入避免并发发起绑定撞 user_id 唯一键。
-        totpCredentialRepository.stageSecret(userId, credentialCipher.encrypt(secret), Instant.now());
+        // 重复调用会覆盖旧的未确认秘钥；条件 upsert 拒绝覆盖已启用凭据，防止并发 setup 降级已开启的 2FA。
+        int updated = totpCredentialRepository.stageSecret(
+                userId, credentialCipher.encrypt(secret), Instant.now());
+        if (updated == 0) {
+            throw new BusinessException(ErrorCode.TWO_FACTOR_ALREADY_ENABLED, "两步验证已开启");
+        }
         return new TwoFactorSetupResponse(secret, TotpUtil.otpauthUri(OTPAUTH_ISSUER, user.getUsername(), secret));
     }
 

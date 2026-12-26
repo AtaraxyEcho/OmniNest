@@ -177,7 +177,7 @@ class DevApplicationProfileContextSmokeTest extends ApplicationProfileContextSmo
                 "reader.comic-parser.consume-in-api=false",
                 "file.local-media.enabled=false",
                 "omninest.security.jwt-secret=smoke-test-jwt-secret-at-least-32-bytes-long!",
-                "omninest.security.credential-encryption-key=smoke-credential-key-at-least-32-bytes!",
+                "omninest.security.credential-encryption-key=c21va2UtdGVzdC1jcmVkZW50aWFsLWtleS0wMDAxMjM=",
                 "spring.rabbitmq.password=smoke-rabbit-password",
                 "spring.data.redis.password=smoke-redis-password",
                 "omninest.minio.access-key=smoke-minio-access",

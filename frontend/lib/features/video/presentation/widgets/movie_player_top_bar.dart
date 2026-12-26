@@ -64,16 +64,18 @@ class MoviePlayerTopBar extends StatelessWidget {
       child: SafeArea(
         bottom: false,
         child: Padding(
-          // 桌面端底部保留渐变过渡空间；顶栏主体统一为 64px 拖拽叠层。
+          // 桌面端底部保留渐变过渡空间；顶栏主体保持 64px 最小高度并允许 2.0× 大字号自撑。
           padding: EdgeInsets.only(bottom: isMobile ? 8 : 40),
-          child: SizedBox(
-            height: 64,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
             child: Stack(
-              fit: StackFit.expand,
+              alignment: Alignment.center,
               children: [
-                const DesktopWindowDragRegion(
-                  behavior: HitTestBehavior.opaque,
-                  child: SizedBox.expand(),
+                const Positioned.fill(
+                  child: DesktopWindowDragRegion(
+                    behavior: HitTestBehavior.opaque,
+                    child: SizedBox.expand(),
+                  ),
                 ),
                 Padding(
                   padding: EdgeInsets.symmetric(
@@ -97,10 +99,11 @@ class MoviePlayerTopBar extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           if (!isMobile) const DesktopMacOsTrafficLightGap(),
+                          // 逃生返回钮恒定 ≥48dp，不受窄屏次级按钮压缩影响。
                           MoviePlayerIconButton(
                             glyph: MoviePlayerGlyphKind.back,
                             iconSize: isTabletMobile ? 24 : 22,
-                            size: btnSize,
+                            size: isMobile ? 48.0 : null,
                             glassCircle: isMobile,
                             tooltip: l10n.videoBackToDetail,
                             onPressed: onBack,

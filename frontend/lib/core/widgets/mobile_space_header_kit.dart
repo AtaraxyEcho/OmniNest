@@ -91,8 +91,11 @@ class MobileContentTopFade extends StatelessWidget {
     return math.max(0.0, MediaQuery.paddingOf(context).top - 20.0);
   }
 
-  /// 计算四空间内容滚动体顶部预留内边距（对齐 `polish.css:86, 139, 210`）。
+  /// 计算四空间内容滚动体顶部预留内边距（对齐 `polish.css:86, 139, 210` 与 `tablet-v2.css:234`）。
   static double scrollTopPadding(BuildContext context, {required bool isHome}) {
+    if (MobileShellScope.isTabletEmbedded(context)) {
+      return 0.0;
+    }
     final size = MediaQuery.sizeOf(context);
     final shortLandscape =
         size.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
@@ -104,9 +107,7 @@ class MobileContentTopFade extends StatelessWidget {
     final extraTopPad = math.max(0.0, 20.0 - mediaTop);
     final barHeight = MobileLayoutTokens.scaleHeight(context, 64.0);
     final barBottom = mediaTop + barHeight + extraTopPad;
-    final isTablet =
-        size.width >= ResponsiveBreakpoints.tabletRailStart &&
-        size.height > ResponsiveBreakpoints.shortLandscapeMaxHeight;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
     if (isTablet) {
       return barBottom + 16.0;
     }
@@ -115,7 +116,7 @@ class MobileContentTopFade extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!enabled) {
+    if (!enabled || MobileShellScope.isTabletEmbedded(context)) {
       return child;
     }
     final size = MediaQuery.sizeOf(context);
@@ -129,9 +130,7 @@ class MobileContentTopFade extends StatelessWidget {
     final extraTopPad = math.max(0.0, 20.0 - mediaTop);
     final barHeight = MobileLayoutTokens.scaleHeight(context, 64.0);
     final barBottom = mediaTop + barHeight + extraTopPad;
-    final isTablet =
-        size.width >= ResponsiveBreakpoints.tabletRailStart &&
-        size.height > ResponsiveBreakpoints.shortLandscapeMaxHeight;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
     // 羽化起点严格落在无框顶栏（含 AmbientHeaderLeft）底缘之下，防止滚动标题渗入日期/天气字后。
     final fadeStartPx =
         isTablet

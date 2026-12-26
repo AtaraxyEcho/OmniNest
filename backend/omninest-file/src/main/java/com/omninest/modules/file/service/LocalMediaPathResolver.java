@@ -167,7 +167,14 @@ public class LocalMediaPathResolver {
             throw new BusinessException(ErrorCode.FILE_PATH_INVALID, "本地媒体路径必须是安全的相对路径");
         }
         try {
-            Path path = Path.of(normalizedValue).normalize();
+            Path raw = Path.of(normalizedValue);
+            // 必须在 normalize() 之前拒绝任何 ".." 段，防止借符号链接/挂载点构造迂回穿越路径。
+            for (Path segment : raw) {
+                if ("..".equals(segment.toString())) {
+                    throw new BusinessException(ErrorCode.FILE_PATH_INVALID, "本地媒体路径必须是安全的相对路径");
+                }
+            }
+            Path path = raw.normalize();
             if (path.isAbsolute() || path.startsWith("..")) {
                 throw new BusinessException(ErrorCode.FILE_PATH_INVALID, "本地媒体路径必须是安全的相对路径");
             }

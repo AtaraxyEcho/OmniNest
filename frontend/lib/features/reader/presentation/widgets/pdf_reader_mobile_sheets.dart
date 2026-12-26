@@ -251,6 +251,10 @@ class _PdfMobileBookmarksSheetState extends State<_PdfMobileBookmarksSheet> {
                                     bookmark.note!.trim(),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: colors.onSurfaceVariant,
+                                      fontSize: AppTypography.bodySmall,
+                                    ),
                                   )
                                   : null,
                           trailing: IconButton(
@@ -352,6 +356,10 @@ class _PdfMobileSearchSheetState extends State<_PdfMobileSearchSheet> {
                   child: TextField(
                     controller: _controller,
                     autofocus: true,
+                    style: TextStyle(
+                      color: colors.onSurface,
+                      fontSize: AppTypography.bodyMedium,
+                    ),
                     onChanged: _onQueryChanged,
                     onSubmitted: (_) {
                       if (matches.isNotEmpty) {
@@ -361,19 +369,37 @@ class _PdfMobileSearchSheetState extends State<_PdfMobileSearchSheet> {
                     decoration: InputDecoration(
                       isDense: true,
                       hintText: l10n.readerSearchInBookHint,
-                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                      hintStyle: TextStyle(color: colors.onSurfaceVariant),
+                      prefixIcon: Icon(
+                        Icons.search_rounded,
+                        size: 18,
+                        color: colors.onSurfaceVariant,
+                      ),
                       suffixIcon:
                           hasQuery
                               ? IconButton(
-                                icon: const Icon(Icons.close_rounded, size: 18),
+                                icon: Icon(
+                                  Icons.close_rounded,
+                                  size: 18,
+                                  color: colors.onSurfaceVariant,
+                                ),
                                 onPressed: () {
                                   _controller.clear();
                                   _onQueryChanged('');
                                 },
                               )
                               : null,
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: colors.line),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: colors.accent),
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: colors.line),
                       ),
                     ),
                   ),
@@ -401,7 +427,10 @@ class _PdfMobileSearchSheetState extends State<_PdfMobileSearchSheet> {
                         ),
                         IconButton(
                           tooltip: l10n.readerPreviousPage,
-                          icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                          icon: Icon(
+                            Icons.keyboard_arrow_up_rounded,
+                            color: colors.onSurface,
+                          ),
                           onPressed:
                               matches.isEmpty
                                   ? null
@@ -409,7 +438,10 @@ class _PdfMobileSearchSheetState extends State<_PdfMobileSearchSheet> {
                         ),
                         IconButton(
                           tooltip: l10n.readerNextPage,
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                          icon: Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            color: colors.onSurface,
+                          ),
                           onPressed:
                               matches.isEmpty
                                   ? null
@@ -475,6 +507,10 @@ class _PdfMobileSearchSheetState extends State<_PdfMobileSearchSheet> {
                                           snippet,
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: colors.onSurfaceVariant,
+                                            fontSize: AppTypography.bodySmall,
+                                          ),
                                         )
                                         : null,
                               );
@@ -498,13 +534,46 @@ class _SheetHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isTablet = isMobileTabletModal(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         const MobileSheetDragHandle(topMargin: 10, bottomMargin: 6),
-        MobileSheetTitleBar(
-          title: title,
-          padding: const EdgeInsets.fromLTRB(20, 4, 14, 10),
+        Padding(
+          padding: EdgeInsets.fromLTRB(20, isTablet ? 14 : 4, 14, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTypography.serifFamily,
+                    fontFamilyFallback: AppTypography.serifFamilyFallback,
+                    fontSize: AppTypography.headlineSection,
+                    height: 1.12,
+                    fontWeight: FontWeight.w400,
+                    // 消费阅读器自身面板前景色，避免跨极性主题（如浅色应用下暗色 PDF）标题隐身。
+                    color: colors.onSurface,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox.square(
+                dimension: 48,
+                child: IconButton(
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: OmniIcon(
+                    icon: OmniIcons.close,
+                    size: 18,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );

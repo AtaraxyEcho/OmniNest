@@ -1,7 +1,5 @@
 package com.omninest.modules.file.service;
 
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.playback.PlaybackSessionRecord;
@@ -18,7 +16,6 @@ import java.util.Base64;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import lombok.extern.slf4j.Slf4j;
@@ -47,8 +44,6 @@ public class PlaybackSessionService {
     private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final String KEY_INFO = "omninest-playback-session-v1";
     private static final int SESSION_ID_BYTES = 18;
-    private static final long LOCAL_CACHE_SECONDS = 30L;
-    private static final long LOCAL_CACHE_MAX_SIZE = 4096L;
     private static final Base64.Encoder BASE64_ENCODER = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder BASE64_DECODER = Base64.getUrlDecoder();
 
@@ -58,10 +53,6 @@ public class PlaybackSessionService {
     private final Duration slidingTtl;
     private final Duration maxLifetime;
     private final SecureRandom secureRandom = new SecureRandom();
-    private final Cache<String, PlaybackSessionRecord> localMetadataCache = Caffeine.newBuilder()
-            .maximumSize(LOCAL_CACHE_MAX_SIZE)
-            .expireAfterWrite(LOCAL_CACHE_SECONDS, TimeUnit.SECONDS)
-            .build();
 
     public PlaybackSessionService(
             PlaybackSessionStore sessionStore,
@@ -133,7 +124,6 @@ public class PlaybackSessionService {
         );
         try {
             sessionStore.save(record);
-            localMetadataCache.put(sessionId, record);
             String token = buildToken(sessionId);
             return Optional.of(new IssuedPlaybackSession(sessionId, token, expiresAt, maxExpiresAt));
         } catch (RuntimeException exception) {
@@ -163,7 +153,6 @@ public class PlaybackSessionService {
         }
         Instant now = Instant.now();
         if (!record.expiresAt().isAfter(now) || !record.maxExpiresAt().isAfter(now)) {
-            localMetadataCache.invalidate(sessionId);
             throw invalidSession();
         }
         if (expectedResourceType != null && !expectedResourceType.equals(record.resourceType())) {
@@ -235,14 +224,12 @@ public class PlaybackSessionService {
         }
         Optional<PlaybackSessionRecord> current = sessionStore.find(sessionId);
         if (current.isEmpty()) {
-            localMetadataCache.invalidate(sessionId);
             return;
         }
         if (!requesterUserId.equals(current.get().userId())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "无权销毁他人播放会话");
         }
         sessionStore.delete(sessionId);
-        localMetadataCache.invalidate(sessionId);
     }
 
     private PlaybackSessionRecord loadSession(String sessionId) {

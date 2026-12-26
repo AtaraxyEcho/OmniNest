@@ -15,6 +15,7 @@ import com.omninest.common.error.BusinessException;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.file.event.FileUploadedEvent;
 import com.omninest.modules.task.domain.TaskRecord;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskHeartbeatRunner;
 import com.omninest.modules.task.service.TaskRecordService;
@@ -110,24 +111,29 @@ class FilePostProcessingTaskTrackerTest {
 
     @Test
     void failureEnqueuesDelayedRetryViaOutbox() {
+        Instant nextRetryAt = Instant.now().plusSeconds(60);
+        when(taskRecordService.resolveFailure(eq(TASK), eq("IllegalStateException"), any(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, false, 1, nextRetryAt));
+
         tracker.handleFailure("THUMBNAIL", QueueNames.THUMBNAIL_ROUTING_KEY, TASK, event(),
                 new IllegalStateException("boom"));
 
-        verify(taskRecordService).markRetryWait(eq(TASK), eq("IllegalStateException"), any());
+        verify(taskRecordService).resolveFailure(eq(TASK), eq("IllegalStateException"), any(), any(Instant.class));
         verify(taskDispatchService).enqueueAt(
                 eq(TASK), eq(QueueNames.TASK_EXCHANGE), eq(QueueNames.THUMBNAIL_ROUTING_KEY),
-                any(), any());
+                any(), eq(nextRetryAt));
         verify(taskRecordService, never()).markDeadLetter(any(), anyString(), any());
     }
 
     @Test
     void failureMarksDeadLetterWhenRetriesExhausted() {
-        when(taskRecordService.retryCount(TASK)).thenReturn(3);
+        when(taskRecordService.resolveFailure(eq(TASK), eq("IllegalStateException"), any(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, true, 3, null));
 
         tracker.handleFailure("THUMBNAIL", QueueNames.THUMBNAIL_ROUTING_KEY, TASK, event(),
                 new IllegalStateException("boom"));
 
-        verify(taskRecordService).markDeadLetter(eq(TASK), anyString(), anyString());
+        verify(taskRecordService).resolveFailure(eq(TASK), eq("IllegalStateException"), any(), any(Instant.class));
         verify(taskDispatchService, never()).enqueueAt(any(), any(), any(), any(), any());
     }
 

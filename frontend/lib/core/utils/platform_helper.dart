@@ -9,6 +9,14 @@ bool get isMobilePlatform =>
     (defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS);
 
+/// 当前是否运行在原生移动端或触控移动浏览器（Android / iOS，含 iPad / Android 平板 Web）。
+///
+/// 认证/引导页使用此判据与路由层的平板外壳分支保持一致，避免 1200px+ 触控平板 Web
+/// 落入桌面登录/引导布局。
+bool get isMobileOrTouchWeb =>
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
+
 /// 当前是否运行在桌面平台（Windows / Linux / macOS）。
 bool get isDesktopPlatform =>
     !kIsWeb &&

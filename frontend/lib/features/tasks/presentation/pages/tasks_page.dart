@@ -7,6 +7,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
@@ -65,6 +66,7 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
     });
     try {
       if (ref.read(userCapabilitiesProvider).canViewOwnTasks) {
+        ref.invalidate(activeTaskSummaryProvider);
         await ref.read(taskListProvider.notifier).load();
       }
     } on Object catch (error) {
@@ -479,26 +481,43 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
     required bool isTablet,
     required double horizontalPad,
   }) {
+    Widget scrollableEmpty(Widget child) => RefreshIndicator(
+      onRefresh: _load,
+      child: LayoutBuilder(
+        builder:
+            (context, constraints) => SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: Center(child: child),
+              ),
+            ),
+      ),
+    );
     if (_loading) {
       return const Center(child: AppLoading());
     }
     if (_loadError != null && isEmpty) {
-      return EnvEmptyState(
-        icon: OmniIcons.clock,
-        title: AppLocalizations.of(context).errorOperationFailed,
-        message:
-            describeUserFacingError(
-              _loadError!,
-              l10n: AppLocalizations.of(context),
-            ).message,
-        actionLabel: AppLocalizations.of(context).coreRetry,
-        onAction: () => unawaited(_load()),
+      return scrollableEmpty(
+        EnvEmptyState(
+          icon: OmniIcons.clock,
+          title: AppLocalizations.of(context).errorOperationFailed,
+          message:
+              describeUserFacingError(
+                _loadError!,
+                l10n: AppLocalizations.of(context),
+              ).message,
+          actionLabel: AppLocalizations.of(context).coreRetry,
+          onAction: () => unawaited(_load()),
+        ),
       );
     }
     if (isEmpty) {
-      return EnvEmptyState(
-        icon: OmniIcons.check,
-        title: AppLocalizations.of(context).desktopNothingRunning,
+      return scrollableEmpty(
+        EnvEmptyState(
+          icon: OmniIcons.check,
+          title: AppLocalizations.of(context).desktopNothingRunning,
+        ),
       );
     }
     final localUploadCount = files?.inlineUploadTasks.length ?? 0;
@@ -523,9 +542,13 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
         (showUploadCard ? 1 : 0);
 
     if (totalCount == 0) {
-      return EnvEmptyState(
-        icon: OmniIcons.check,
-        title: AppLocalizations.of(context).desktopNothingRunning,
+      final l10n = AppLocalizations.of(context);
+      final emptyTitle = switch (_filter) {
+        _TaskFilter.failed || _TaskFilter.completed => l10n.adminListEmpty,
+        _ => l10n.desktopNothingRunning,
+      };
+      return scrollableEmpty(
+        EnvEmptyState(icon: OmniIcons.check, title: emptyTitle),
       );
     }
     final env = context.env;
@@ -536,12 +559,6 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
         onNotification: _onBodyScrollNotification,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final innerWidth = (constraints.maxWidth - horizontalPad * 2).clamp(
-              320.0,
-              double.infinity,
-            );
-            final useGrid = isTablet && innerWidth >= 896;
-            final cardWidth = useGrid ? (innerWidth - 16) / 2 : innerWidth;
             return ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.fromLTRB(
@@ -570,46 +587,34 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
                             .cancel(task.id),
                   ),
                 if (filteredTasks.isNotEmpty && isTablet)
-                  // 对齐原型 tablet.css:221-240：平板使用 2 列独立圆角玻璃卡，不再合箱发丝线。
-                  Wrap(
-                    spacing: 16,
-                    runSpacing: 12,
+                  // 对齐原型 tablet-v2.css 第 13 节：平板任务页使用通透单列无框发丝线行，
+                  // 移除沉重双列暗圆角卡片。
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (final task in filteredTasks)
-                        SizedBox(
-                          width: cardWidth,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color:
-                                  LowPerfScope.isSolidSurface(context) ||
-                                          isLight
-                                      ? env.surfaceGlass
-                                      : env.surfaceTint,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: env.line09),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: MobileTaskRow(
-                              task: task,
-                              // 外层 Container 已承担卡片底色、圆角与描边；传入 grouped: true
-                              // 避免 MobileTaskRow 再套一层内框与底边距造成双层套娃。
-                              grouped: true,
-                              showBottomDivider: false,
-                              onRetry: () => unawaited(_retryTask(task.id)),
-                              onCancel:
-                                  task.canCancel
-                                      ? () => unawaited(_cancelTask(task.id))
-                                      : null,
-                              onDismiss:
-                                  (task.isCompleted ||
-                                          task.isCancelled ||
-                                          task.isFailed)
-                                      ? () => setState(
-                                        () => _dismissedTaskIds.add(task.id),
-                                      )
-                                      : null,
-                            ),
-                          ),
+                      for (var i = 0; i < filteredTasks.length; i++)
+                        MobileTaskRow(
+                          task: filteredTasks[i],
+                          grouped: true,
+                          showBottomDivider: true,
+                          onRetry:
+                              () => unawaited(_retryTask(filteredTasks[i].id)),
+                          onCancel:
+                              filteredTasks[i].canCancel
+                                  ? () => unawaited(
+                                    _cancelTask(filteredTasks[i].id),
+                                  )
+                                  : null,
+                          onDismiss:
+                              (filteredTasks[i].isCompleted ||
+                                      filteredTasks[i].isCancelled ||
+                                      filteredTasks[i].isFailed)
+                                  ? () => setState(
+                                    () => _dismissedTaskIds.add(
+                                      filteredTasks[i].id,
+                                    ),
+                                  )
+                                  : null,
                         ),
                     ],
                   )

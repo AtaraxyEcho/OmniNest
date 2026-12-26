@@ -2,6 +2,8 @@ package com.omninest.modules.file.service;
 
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
+import com.omninest.common.security.SessionRevocationChecker;
+import com.omninest.common.user.UserAccountQuery;
 import com.omninest.modules.file.domain.FileNode;
 import com.omninest.modules.file.domain.FileObject;
 import com.omninest.modules.file.domain.FilePurgeState;
@@ -25,8 +27,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -36,7 +38,6 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FileContentAccessService {
 
     private final List<FileContentProvider> providers;
@@ -45,6 +46,49 @@ public class FileContentAccessService {
     private final LocalContentAccessTokenService tokenService;
     private final SharedSpaceService sharedSpaceService;
     private final FileShareRecipientAccessService shareRecipientAccessService;
+    private final UserAccountQuery userAccountQuery;
+    private final SessionRevocationChecker sessionRevocationChecker;
+
+    @Autowired
+    public FileContentAccessService(
+            List<FileContentProvider> providers,
+            FileNodeRepository fileNodeRepository,
+            FileObjectRepository fileObjectRepository,
+            LocalContentAccessTokenService tokenService,
+            SharedSpaceService sharedSpaceService,
+            FileShareRecipientAccessService shareRecipientAccessService,
+            UserAccountQuery userAccountQuery,
+            SessionRevocationChecker sessionRevocationChecker
+    ) {
+        this.providers = providers;
+        this.fileNodeRepository = fileNodeRepository;
+        this.fileObjectRepository = fileObjectRepository;
+        this.tokenService = tokenService;
+        this.sharedSpaceService = sharedSpaceService;
+        this.shareRecipientAccessService = shareRecipientAccessService;
+        this.userAccountQuery = userAccountQuery;
+        this.sessionRevocationChecker = sessionRevocationChecker;
+    }
+
+    FileContentAccessService(
+            List<FileContentProvider> providers,
+            FileNodeRepository fileNodeRepository,
+            FileObjectRepository fileObjectRepository,
+            LocalContentAccessTokenService tokenService,
+            SharedSpaceService sharedSpaceService,
+            FileShareRecipientAccessService shareRecipientAccessService
+    ) {
+        this(
+                providers,
+                fileNodeRepository,
+                fileObjectRepository,
+                tokenService,
+                sharedSpaceService,
+                shareRecipientAccessService,
+                null,
+                null
+        );
+    }
 
     /**
      * 打开文件内容流。
@@ -148,14 +192,38 @@ public class FileContentAccessService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "本地媒体访问授权已失效");
         }
         UUID requesterUserId = grant.requesterUserId();
-        if (requesterUserId.equals(node.getOwnerUserId())) {
-            return;
+        // 即使请求者是文件所有者，也必须实时复核账号状态、会话吊销与权限变更，
+        // 防止被封禁用户、已登出会话或被关闭的共享空间在 2 小时 TTL 内继续读取内容。
+        if (userAccountQuery != null) {
+            Map<UUID, String> statuses = userAccountQuery.findStatuses(List.of(requesterUserId));
+            if (!"ACTIVE".equals(statuses.get(requesterUserId))) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "账户状态异常，本地媒体访问授权已失效");
+            }
+        }
+        if (sessionRevocationChecker != null) {
+            if (grant.authSessionId() != null
+                    && sessionRevocationChecker.isRevoked(requesterUserId, grant.authSessionId())) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "会话已失效，本地媒体访问授权已撤销");
+            }
+            if (grant.issuedAt() != null
+                    && sessionRevocationChecker.isTokenStale(requesterUserId, grant.issuedAt())) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "权限已变更，本地媒体访问授权已失效");
+            }
         }
         if (node.getSpaceType() == SpaceType.SHARED) {
             if (sharedSpaceService.canDownload(requesterUserId)) {
                 return;
             }
-        } else if (shareRecipientAccessService.canDownloadRecipientNode(requesterUserId, node)) {
+            if (!requesterUserId.equals(node.getOwnerUserId())
+                    && shareRecipientAccessService.canDownloadRecipientNode(requesterUserId, node)) {
+                return;
+            }
+            throw new BusinessException(ErrorCode.FORBIDDEN, "本地媒体访问授权已失效");
+        }
+        if (requesterUserId.equals(node.getOwnerUserId())) {
+            return;
+        }
+        if (shareRecipientAccessService.canDownloadRecipientNode(requesterUserId, node)) {
             return;
         }
         throw new BusinessException(ErrorCode.FORBIDDEN, "本地媒体访问授权已失效");

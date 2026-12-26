@@ -6,7 +6,7 @@
 lib/features/reader/presentation/pages/reader_admin_page.dart 2
 lib/features/reader/presentation/widgets/reader_image_preview.dart 1
 lib/features/reader/presentation/widgets/reader_import_section.dart 8
-lib/app/mobile_shell/workspace_tools_page.dart 2
+lib/app/mobile_shell/workspace_tools_page.dart 1
 lib/app/theme/app_theme.dart 1
 lib/app/theme/feature/music_backdrop_theme.dart 1
 lib/core/widgets/mobile_appearance_options.dart 1

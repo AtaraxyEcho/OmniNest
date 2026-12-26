@@ -19,6 +19,7 @@ import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/utils/download_url_opener.dart';
 import 'package:omninest/core/utils/file_saver.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
@@ -434,37 +435,44 @@ class _FileSharePreviewPageState extends ConsumerState<FileSharePreviewPage> {
     }
   }
 
+  bool _useMobileSkin(BuildContext context) {
+    return MediaQuery.sizeOf(context).width < 1200 || isMobileOrTouchWeb;
+  }
+
   @override
   Widget build(BuildContext context) {
-    // 原型 App.tsx:829-854：手机与平板（<1200dp）均套用 Living Glass 圆角卡片与环境色系。
-    final compact = MediaQuery.sizeOf(context).width < 1200;
-    final scaffold = PopScope(
-      canPop: _trail.isEmpty,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) {
-          return;
-        }
-        if (_trail.isNotEmpty) {
-          unawaited(_ascend());
-        }
-      },
-      child: Scaffold(
-        backgroundColor:
-            compact ? Colors.transparent : context.filesColors.surface,
-        // 本页挂在应用壳层之外：刘海/横屏会切到卡片，同时路由本身没有
-        // 任何返回入口，访客直达链接后会被困在此页。
-        body: SafeArea(
-          child: Column(
-            children: [
-              _buildTopBar(context),
-              Expanded(child: _buildMobileBody()),
-            ],
+    // 原型 App.tsx:829-854：手机、平板（含 1200dp+ 触控平板）均套用 Living Glass 圆角卡片与环境色系。
+    final compact = _useMobileSkin(context);
+    Widget buildScaffold(BuildContext ctx) {
+      return PopScope(
+        canPop: _trail.isEmpty,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) {
+            return;
+          }
+          if (_trail.isNotEmpty) {
+            unawaited(_ascend());
+          }
+        },
+        child: Scaffold(
+          backgroundColor:
+              compact ? Colors.transparent : ctx.filesColors.surface,
+          // 本页挂在应用壳层之外：刘海/横屏会切到卡片，同时路由本身没有
+          // 任何返回入口，访客直达链接后会被困在此页。
+          body: SafeArea(
+            child: Column(
+              children: [
+                _buildTopBar(ctx),
+                Expanded(child: _buildMobileBody(ctx)),
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
+    }
+
     if (!compact) {
-      return scaffold;
+      return buildScaffold(context);
     }
     final baseTheme = Theme.of(context);
     final appearance = ref.watch(desktopAppearanceProvider);
@@ -497,15 +505,15 @@ class _FileSharePreviewPageState extends ConsumerState<FileSharePreviewPage> {
       data: themed,
       child: MobileEnvironmentScope(
         photographic: true,
-        child: _SharePhotoBackdrop(child: scaffold),
+        child: _SharePhotoBackdrop(child: Builder(builder: buildScaffold)),
       ),
     );
   }
 
-  Widget _buildMobileBody() {
+  Widget _buildMobileBody(BuildContext context) {
     final body = _buildBody();
     final folder = _preview?.resourceType == 'FOLDER';
-    if (MediaQuery.sizeOf(context).width >= 600) {
+    if (!_useMobileSkin(context)) {
       return body;
     }
     if (folder) {
@@ -517,7 +525,7 @@ class _FileSharePreviewPageState extends ConsumerState<FileSharePreviewPage> {
   /// 顶部逃生控件：48dp 返回键，栈内 pop、直达链接兜底回门户。
   Widget _buildTopBar(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final compact = MediaQuery.sizeOf(context).width < 600;
+    final compact = _useMobileSkin(context);
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 4, vertical: 2),
       child: Row(

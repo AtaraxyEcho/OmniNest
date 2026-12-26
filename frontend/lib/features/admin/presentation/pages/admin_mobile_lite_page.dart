@@ -16,6 +16,7 @@ import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_segment_pager.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_sliding_segment_row.dart';
 import 'package:omninest/core/widgets/mobile_state_view.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -305,7 +306,12 @@ class _AdminLiteOverviewTab extends ConsumerWidget {
           },
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              8,
+              20,
+              28 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               _AdminStatGrid(summary: summary),
               const SizedBox(height: 18),
@@ -327,38 +333,54 @@ class _AdminLiteOverviewTab extends ConsumerWidget {
               const SizedBox(height: 18),
               _AdminActivityChartCard(summary: summary),
               const SizedBox(height: 18),
-              // 对齐原型 Admin.tsx:58 `.m-btn.primary.ma-wide`：全宽主强调色 CTA 按钮。
-              SizedBox(
-                height: 48,
-                child: FilledButton.icon(
-                  onPressed:
-                      recalculating ? null : () => unawaited(onRecalculate()),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: context.env.accent,
-                    foregroundColor: context.env.onAccent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
+              // 平板端将底部主 CTA 限宽左对齐，手机端维持全宽（对齐原型 .m-btn.primary）。
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth:
+                        ResponsiveBreakpoints.isTabletViewport(
+                              MediaQuery.sizeOf(context),
+                            )
+                            ? 300
+                            : double.infinity,
                   ),
-                  icon:
-                      recalculating
-                          ? SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: context.env.onAccent,
-                            ),
-                          )
-                          : OmniIcon(
-                            icon: OmniIcons.refresh,
-                            size: 18,
-                            color: context.env.onAccent,
-                          ),
-                  label: Text(
-                    l10n.adminRecalculateStorageTitle,
-                    style: const TextStyle(
-                      fontSize: AppTypography.bodyMedium,
-                      fontWeight: FontWeight.w600,
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: FilledButton.icon(
+                      onPressed:
+                          recalculating
+                              ? null
+                              : () => unawaited(onRecalculate()),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: context.env.accent,
+                        foregroundColor: context.env.onAccent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      icon:
+                          recalculating
+                              ? SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: context.env.onAccent,
+                                ),
+                              )
+                              : OmniIcon(
+                                icon: OmniIcons.refresh,
+                                size: 18,
+                                color: context.env.onAccent,
+                              ),
+                      label: Text(
+                        l10n.adminRecalculateStorageTitle,
+                        style: const TextStyle(
+                          fontSize: AppTypography.bodyMedium,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -403,10 +425,12 @@ class _AdminStatGrid extends StatelessWidget {
       ),
     ];
     final viewportSize = MediaQuery.sizeOf(context);
-    final statColumns =
-        viewportSize.width >= ResponsiveBreakpoints.tabletRail
-            ? 4
-            : (ResponsiveBreakpoints.isTabletViewport(viewportSize) ? 3 : 2);
+    // 4 项 KPI 仅在 >820dp 排 4 列，其余一律 2×2，避免 700–820dp 出现 3+1 孤儿卡片。
+    final statColumns = viewportSize.width > 820 ? 4 : 2;
+    final textScale = MediaQuery.textScalerOf(
+      context,
+    ).scale(1.0).clamp(1.0, 1.6);
+    final statExtent = (108.0 * textScale).ceilToDouble();
     return GridView.builder(
       padding: EdgeInsets.zero,
       shrinkWrap: true,
@@ -416,7 +440,7 @@ class _AdminStatGrid extends StatelessWidget {
         crossAxisCount: statColumns,
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        childAspectRatio: statColumns >= 4 ? 1.45 : 1.65,
+        mainAxisExtent: statExtent,
       ),
       itemBuilder: (context, index) {
         final (title, value, sub) = cards[index];
@@ -499,83 +523,94 @@ class _AdminNeutralSeg<T> extends StatelessWidget {
     final env = context.env;
     final solidSurface = LowPerfScope.isSolidSurface(context);
     final isLight = env.brightness == Brightness.light;
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color:
-            solidSurface
-                ? env.segmentBg
-                : (isLight ? env.ink.withValues(alpha: 0.06) : env.surfaceTint),
-        borderRadius: BorderRadius.circular(13),
-        border: solidSurface ? Border.all(color: env.line12) : null,
-      ),
-      child: Row(
-        children: [
-          for (var i = 0; i < values.length; i++) ...[
-            if (i > 0) const SizedBox(width: 2),
-            Expanded(
-              child: Builder(
-                builder: (context) {
-                  final value = values[i];
-                  final on = value == selected;
-                  return MobilePressable(
-                    onTap: () => onSelected(value),
-                    child: AnimatedContainer(
-                      duration: MotionToken.reduced(
-                        context,
-                        MobileLayoutTokens.stateDuration,
-                      ),
-                      curve: MobileLayoutTokens.motionCurve,
-                      constraints: const BoxConstraints(minHeight: 38),
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color:
-                            on
-                                ? (solidSurface
-                                    ? (isLight
-                                        ? MobileSurfaceTokens
-                                            .segSelectedLightSolid
-                                        : MobileSurfaceTokens
-                                            .segSelectedDarkSolid)
-                                    : (isLight
-                                        ? MobileSurfaceTokens
-                                            .segSelectedLightGlass
-                                        : env.line15))
-                                : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
-                        border:
-                            on && !solidSurface
-                                ? Border.all(color: env.line10)
-                                : null,
-                        boxShadow:
-                            on && solidSurface
-                                ? [
-                                  BoxShadow(
-                                    color: env.elevShadow,
-                                    offset: const Offset(0, 1),
-                                    blurRadius: 3,
-                                  ),
-                                ]
-                                : null,
-                      ),
-                      child: Text(
-                        labelBuilder(value),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: on ? env.ink : env.inkMuted,
-                          fontSize: AppTypography.labelSmall,
-                          fontWeight: FontWeight.w600,
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: isTablet ? 480 : double.infinity),
+        child: Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color:
+                solidSurface
+                    ? env.segmentBg
+                    : (isLight
+                        ? env.ink.withValues(alpha: 0.06)
+                        : env.surfaceTint),
+            borderRadius: BorderRadius.circular(13),
+            border: solidSurface ? Border.all(color: env.line12) : null,
+          ),
+          child: Row(
+            children: [
+              for (var i = 0; i < values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 2),
+                Expanded(
+                  child: Builder(
+                    builder: (context) {
+                      final value = values[i];
+                      final on = value == selected;
+                      return MobilePressable(
+                        onTap: () => onSelected(value),
+                        child: AnimatedContainer(
+                          duration: MotionToken.reduced(
+                            context,
+                            MobileLayoutTokens.stateDuration,
+                          ),
+                          curve: MobileLayoutTokens.motionCurve,
+                          constraints: const BoxConstraints(minHeight: 38),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color:
+                                on
+                                    ? (solidSurface
+                                        ? (isLight
+                                            ? MobileSurfaceTokens
+                                                .segSelectedLightSolid
+                                            : MobileSurfaceTokens
+                                                .segSelectedDarkSolid)
+                                        : (isLight
+                                            ? MobileSurfaceTokens
+                                                .segSelectedLightGlass
+                                            : env.line15))
+                                    : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                            border:
+                                on && !solidSurface
+                                    ? Border.all(color: env.line10)
+                                    : null,
+                            boxShadow:
+                                on && solidSurface
+                                    ? [
+                                      BoxShadow(
+                                        color: env.elevShadow,
+                                        offset: const Offset(0, 1),
+                                        blurRadius: 3,
+                                      ),
+                                    ]
+                                    : null,
+                          ),
+                          child: Text(
+                            labelBuilder(value),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: on ? env.ink : env.inkMuted,
+                              fontSize: AppTypography.labelSmall,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -746,7 +781,9 @@ class _AdminLiteTasksTab extends ConsumerWidget {
                       status == 'QUEUED' ||
                       status == 'PENDING',
                 _AdminTaskFilter.failed =>
-                  status == 'FAILED' || status == 'DEAD_LETTER',
+                  status == 'FAILED' ||
+                      status == 'DEAD_LETTER' ||
+                      status == 'RETRY_WAIT',
                 _AdminTaskFilter.history =>
                   status == 'COMPLETED' ||
                       status == 'SUCCEEDED' ||
@@ -762,7 +799,12 @@ class _AdminLiteTasksTab extends ConsumerWidget {
           },
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              8,
+              20,
+              28 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               _AdminNeutralSeg<_AdminTaskFilter>(
                 values: _AdminTaskFilter.values,
@@ -796,7 +838,9 @@ class _AdminLiteTasksTab extends ConsumerWidget {
                         builder: (context) {
                           final status = task.status.toUpperCase();
                           final failed =
-                              status == 'FAILED' || status == 'DEAD_LETTER';
+                              status == 'FAILED' ||
+                              status == 'DEAD_LETTER' ||
+                              status == 'RETRY_WAIT';
                           final active =
                               status == 'RUNNING' ||
                               status == 'QUEUED' ||
@@ -810,6 +854,7 @@ class _AdminLiteTasksTab extends ConsumerWidget {
                             'RUNNING' => l10n.desktopTaskStatusRunning,
                             'QUEUED' => l10n.desktopTaskStatusQueued,
                             'PENDING' => l10n.desktopTaskStatusPending,
+                            'RETRY_WAIT' => l10n.adminTaskStatusRetryWait,
                             'FAILED' ||
                             'DEAD_LETTER' => l10n.desktopTaskStatusFailed,
                             'COMPLETED' ||
@@ -924,10 +969,10 @@ class _AdminLiteTasksTab extends ConsumerWidget {
                                                     adminOperationsActionsProvider,
                                                   )
                                                   .retryTask(task.id);
+                                              if (!context.mounted) return;
                                               ref.invalidate(
                                                 adminTasksProvider,
                                               );
-                                              if (!context.mounted) return;
                                               OmniHaptic.success();
                                               showOmniFeedback(
                                                 context,
@@ -996,10 +1041,10 @@ class _AdminLiteTasksTab extends ConsumerWidget {
                                                     adminOperationsActionsProvider,
                                                   )
                                                   .cancelTask(task.id);
+                                              if (!context.mounted) return;
                                               ref.invalidate(
                                                 adminTasksProvider,
                                               );
-                                              if (!context.mounted) return;
                                               OmniHaptic.success();
                                               showOmniFeedback(
                                                 context,
@@ -1092,7 +1137,12 @@ class _AdminLiteSecurityTabState extends ConsumerState<_AdminLiteSecurityTab> {
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          8,
+          20,
+          28 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           sessionsAsync.when(
             loading: () => const MobileSkeletonBlock(height: 64),
@@ -1253,8 +1303,8 @@ class _AdminLiteSecurityTabState extends ConsumerState<_AdminLiteSecurityTab> {
                                                 adminOperationsActionsProvider,
                                               )
                                               .revokeSession(session.id);
-                                          ref.invalidate(adminSessionsProvider);
                                           if (!context.mounted) return;
+                                          ref.invalidate(adminSessionsProvider);
                                           OmniHaptic.success();
                                           showOmniFeedback(
                                             context,
@@ -1330,11 +1380,11 @@ class _AdminLiteSecurityTabState extends ConsumerState<_AdminLiteSecurityTab> {
                           final actions = ref.read(
                             adminOperationsActionsProvider,
                           );
-                          for (final s in others) {
-                            await actions.revokeSession(s.id);
-                          }
-                          ref.invalidate(adminSessionsProvider);
+                          await actions.batchRevokeSessions(
+                            others.map((s) => s.id),
+                          );
                           if (!context.mounted) return;
+                          ref.invalidate(adminSessionsProvider);
                           OmniHaptic.success();
                           showOmniFeedback(
                             context,
@@ -1595,7 +1645,12 @@ class _AdminLiteConfigTabState extends ConsumerState<_AdminLiteConfigTab> {
           },
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              8,
+              20,
+              28 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               _AdminConfigCategoryBar(
                 categories: [
@@ -1726,8 +1781,8 @@ class _AdminLiteConfigTabState extends ConsumerState<_AdminLiteConfigTab> {
                                               item.key,
                                               next.toString(),
                                             );
-                                        ref.invalidate(adminConfigsProvider);
                                         if (!context.mounted) return;
+                                        ref.invalidate(adminConfigsProvider);
                                         final isZh =
                                             Localizations.localeOf(
                                               context,
@@ -1756,8 +1811,13 @@ class _AdminLiteConfigTabState extends ConsumerState<_AdminLiteConfigTab> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          maxWidth: 128,
+                                        constraints: BoxConstraints(
+                                          maxWidth:
+                                              ResponsiveBreakpoints.isTabletViewport(
+                                                    MediaQuery.sizeOf(context),
+                                                  )
+                                                  ? 280
+                                                  : 128,
                                         ),
                                         child: Text(
                                           item.sensitive
@@ -2007,190 +2067,221 @@ Future<void> _openAdminConfigEditor(
   final ambience = MobileSheetAmbience.capture(context);
   // 预先捕获浅/深色 MobileEnvPalette，避免 useRootNavigator 下 sheetContext.env 回退暗色。
   final env = context.env;
-  final controller = TextEditingController(text: item.value);
-  try {
-    final submitted = await showMobileModalSheet<String>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      useSafeArea: false,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        final insetBottom = MediaQuery.viewInsetsOf(sheetContext).bottom;
-        final safeBottom = MediaQuery.paddingOf(sheetContext).bottom;
-        return ClipRRect(
-          borderRadius: mobileSheetBorderRadius(sheetContext),
-          child: ColoredBox(
-            color: env.sheetSolid,
-            child: BackdropVisualScope(
-              data: BackdropVisualData.inactive,
-              child: ambience.wrap(
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    20,
-                    16,
-                    20,
-                    insetBottom + safeBottom + 18,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              item.key,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: env.ink,
-                                fontFamily: AppTypography.monoFamily,
-                                fontFamilyFallback:
-                                    AppTypography.monoFamilyFallback,
-                                fontSize: AppTypography.bodyMedium,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          MobileGlassIconButton(
-                            vector: OmniIcons.close,
-                            tooltip: l10n.coreClose,
-                            onPressed:
-                                () => Navigator.of(sheetContext).maybePop(),
-                          ),
-                        ],
-                      ),
-                      if (item.description.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          item.description,
-                          style: TextStyle(
-                            color: env.inkMuted,
-                            fontSize: AppTypography.labelSmall,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 14),
-                      TextField(
-                        controller: controller,
-                        autofocus: true,
-                        keyboardType:
-                            item.valueType.toUpperCase() == 'INTEGER' ||
-                                    item.valueType.toUpperCase() == 'NUMBER'
-                                ? TextInputType.number
-                                : TextInputType.text,
-                        style: TextStyle(
-                          color: env.ink,
-                          fontFamily: AppTypography.monoFamily,
-                          fontFamilyFallback: AppTypography.monoFamilyFallback,
-                          fontSize: AppTypography.bodyMedium,
-                        ),
-                        decoration: InputDecoration(
-                          filled: true,
-                          fillColor: env.surfaceTint,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide(color: env.line12),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide(color: env.accentInk),
-                          ),
-                        ),
-                        onSubmitted:
-                            (value) => Navigator.of(sheetContext).pop(value),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: MobilePressable(
-                              semanticLabel: l10n.coreCancel,
-                              onTap: () => Navigator.of(sheetContext).pop(),
-                              child: Container(
-                                height: 44,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: env.line09,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  l10n.coreCancel,
-                                  style: TextStyle(
-                                    color: env.ink,
-                                    fontSize: AppTypography.bodyMedium,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: MobilePressable(
-                              semanticLabel: l10n.coreSave,
-                              onTap:
-                                  () => Navigator.of(
-                                    sheetContext,
-                                  ).pop(controller.text),
-                              child: Container(
-                                height: 44,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: env.accent,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  l10n.coreSave,
-                                  style: TextStyle(
-                                    color: env.onAccent,
-                                    fontSize: AppTypography.bodyMedium,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+  final submitted = await showMobileModalSheet<String>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    useSafeArea: false,
+    backgroundColor: Colors.transparent,
+    builder:
+        (sheetContext) => MobileSheetSemantics(
+          child: ClipRRect(
+            borderRadius: mobileSheetBorderRadius(sheetContext),
+            child: ColoredBox(
+              color: env.sheetSolid,
+              child: BackdropVisualScope(
+                data: BackdropVisualData.inactive,
+                child: ambience.wrap(
+                  _AdminConfigEditorSheet(item: item, env: env, l10n: l10n),
                 ),
               ),
             ),
           ),
-        );
-      },
+        ),
+  );
+  if (submitted == null || submitted == item.value || !context.mounted) return;
+  try {
+    await ref
+        .read(adminOperationsActionsProvider)
+        .updateConfig(item.key, submitted);
+    if (!context.mounted) return;
+    ref.invalidate(adminConfigsProvider);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    showOmniFeedback(
+      context,
+      isZh ? '已更新 ${item.key}' : 'Updated ${item.key}',
+      severity: OmniFeedbackSeverity.success,
     );
-    if (submitted == null || submitted == item.value) return;
-    try {
-      await ref
-          .read(adminOperationsActionsProvider)
-          .updateConfig(item.key, submitted);
-      ref.invalidate(adminConfigsProvider);
-      if (!context.mounted) return;
-      final isZh = Localizations.localeOf(context).languageCode == 'zh';
-      showOmniFeedback(
-        context,
-        isZh ? '已更新 ${item.key}' : 'Updated ${item.key}',
-        severity: OmniFeedbackSeverity.success,
-      );
-    } on Object catch (error) {
-      if (!context.mounted) return;
-      showOmniFeedback(
-        context,
-        failureToast(l10n, item.key, error),
-        severity: OmniFeedbackSeverity.error,
-      );
-    }
-  } finally {
-    controller.dispose();
+  } on Object catch (error) {
+    if (!context.mounted) return;
+    showOmniFeedback(
+      context,
+      failureToast(l10n, item.key, error),
+      severity: OmniFeedbackSeverity.error,
+    );
+  }
+}
+
+/// 独立持有 [TextEditingController] 的配置编辑底部抽屉，确保控制器在退场动画结束后再释放。
+class _AdminConfigEditorSheet extends StatefulWidget {
+  const _AdminConfigEditorSheet({
+    required this.item,
+    required this.env,
+    required this.l10n,
+  });
+
+  final AdminConfigEntry item;
+  final MobileEnvPalette env;
+  final AppLocalizations l10n;
+
+  @override
+  State<_AdminConfigEditorSheet> createState() =>
+      _AdminConfigEditorSheetState();
+}
+
+class _AdminConfigEditorSheetState extends State<_AdminConfigEditorSheet> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.item.value);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final env = widget.env;
+    final l10n = widget.l10n;
+    final insetBottom = MediaQuery.viewInsetsOf(context).bottom;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+      ),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, insetBottom + safeBottom + 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    item.key,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: env.ink,
+                      fontFamily: AppTypography.monoFamily,
+                      fontFamilyFallback: AppTypography.monoFamilyFallback,
+                      fontSize: AppTypography.bodyMedium,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                MobileGlassIconButton(
+                  vector: OmniIcons.close,
+                  tooltip: l10n.coreClose,
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+              ],
+            ),
+            if (item.description.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                item.description,
+                style: TextStyle(
+                  color: env.inkMuted,
+                  fontSize: AppTypography.labelSmall,
+                  height: 1.4,
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              keyboardType:
+                  item.valueType.toUpperCase() == 'INTEGER' ||
+                          item.valueType.toUpperCase() == 'NUMBER'
+                      ? TextInputType.number
+                      : TextInputType.text,
+              style: TextStyle(
+                color: env.ink,
+                fontFamily: AppTypography.monoFamily,
+                fontFamilyFallback: AppTypography.monoFamilyFallback,
+                fontSize: AppTypography.bodyMedium,
+              ),
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: env.surfaceTint,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: env.line12),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: env.accentInk),
+                ),
+              ),
+              onSubmitted: (value) => Navigator.of(context).pop(value),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: MobilePressable(
+                    semanticLabel: l10n.coreCancel,
+                    onTap: () => Navigator.of(context).pop(),
+                    child: Container(
+                      height: 44,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: env.line09,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        l10n.coreCancel,
+                        style: TextStyle(
+                          color: env.ink,
+                          fontSize: AppTypography.bodyMedium,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: MobilePressable(
+                    semanticLabel: l10n.coreSave,
+                    onTap: () => Navigator.of(context).pop(_controller.text),
+                    child: Container(
+                      height: 44,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: env.accent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        l10n.coreSave,
+                        style: TextStyle(
+                          color: env.onAccent,
+                          fontSize: AppTypography.bodyMedium,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

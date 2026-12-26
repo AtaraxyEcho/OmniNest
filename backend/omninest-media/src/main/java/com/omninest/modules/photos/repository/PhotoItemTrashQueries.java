@@ -88,7 +88,14 @@ public interface PhotoItemTrashQueries {
      * @param ownerUserId 用户标识
      * @return 回收站照片数量
      */
-    long countByOwnerUserIdAndDeletedAtIsNotNull(UUID ownerUserId);
+    @Query("""
+            SELECT COUNT(photo) FROM PhotoItem photo
+            JOIN FileNode file ON photo.fileNodeId = file.id
+            WHERE photo.ownerUserId = :ownerUserId
+              AND photo.deletedAt IS NOT NULL
+              AND file.deleted = false
+            """)
+    long countByOwnerUserIdAndDeletedAtIsNotNull(@Param("ownerUserId") UUID ownerUserId);
 
     /**
      * 分页查询用户回收站中进入时间早于截止时间的照片，供清空与过期清理。

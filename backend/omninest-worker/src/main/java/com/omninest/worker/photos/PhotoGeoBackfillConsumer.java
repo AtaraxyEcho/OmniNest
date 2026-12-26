@@ -1,5 +1,6 @@
 package com.omninest.worker.photos;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.photos.event.PhotoGeoBackfillEvent;
 import com.omninest.modules.photos.service.PhotoGeoBackfillService;
@@ -42,12 +43,14 @@ public class PhotoGeoBackfillConsumer {
             log.info("收到照片位置回填任务: taskId={}, batchSize={}, datasetVersion={}",
                     event.taskId(), event.batchSize(), event.datasetVersion());
             backfillService.executeBackfillTask(event.taskId());
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoGeoBackfillConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             log.error("照片位置回填任务失败: taskId={}", event.taskId(), e);
             try {
                 retryService.handleBackfillFailure(event, e);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoGeoBackfillConsumer");
             } catch (RuntimeException retryException) {
                 log.error("照片位置回填任务失败状态写入失败，转入死信队列: taskId={}",
                         event.taskId(), retryException);

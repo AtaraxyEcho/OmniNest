@@ -27,7 +27,6 @@ import com.omninest.modules.file.repository.FileNodeRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -183,11 +182,10 @@ public class FileQueryService {
         return downloadContentService.mediaInfo(ownerUserId, fileId);
     }
 
-
-
     @Transactional(rollbackFor = Exception.class)
     public FileNodeDto createFolder(UUID ownerUserId, CreateFolderRequest request) {
         String folderName = normalizeNodeName(request.name(), "文件夹名称不合法");
+        fileNodeRepository.lockDirectoryTree(ownerUserId, SpaceType.PERSONAL);
         FileNode parent = lookup.resolveParent(ownerUserId, request.parentId());
         if (sameNameExists(ownerUserId, SpaceType.PERSONAL, request.parentId(), folderName)) {
             throw new BusinessException(ErrorCode.CONFLICT, "同级目录下已存在同名文件夹");
@@ -279,10 +277,13 @@ public class FileQueryService {
                 .or(() -> fileNodeRepository.findByIdAndSpaceTypeAndDeletedFalse(fileId, SpaceType.SHARED))
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
         if (node.getSpaceType() == SpaceType.SHARED) {
-            // 共享空间删除必须走 CAN_DELETE_OWN/CAN_DELETE_ANY 校验并扣减共享空间账本，
-            // 个人删除路径既不知道权限矩阵也不维护 shared_space_usage。
             sharedSpaceService.deleteSharedFile(fileId, actorUserId);
             return;
+        }
+        fileNodeRepository.lockDirectoryTree(actorUserId, SpaceType.PERSONAL);
+        node = lookup.findActiveNode(actorUserId, fileId);
+        if (node.getSpaceType() != SpaceType.PERSONAL) {
+            throw new BusinessException(ErrorCode.CONFLICT, "文件状态已变更，请重试");
         }
         requireManagedNode(node);
         Instant deletedAt = Instant.now();
@@ -425,6 +426,7 @@ public class FileQueryService {
 
     private List<BatchItemResult> deletePersonalBatch(
             UUID ownerUserId, Map<UUID, FileNode> nodesById, List<UUID> fileIds) {
+        fileNodeRepository.lockDirectoryTree(ownerUserId, SpaceType.PERSONAL);
         List<BatchItemResult> results = new ArrayList<>();
         Instant deletedAt = Instant.now();
         List<UUID> allDeletedIds = new ArrayList<>();
@@ -500,6 +502,8 @@ public class FileQueryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public List<BatchItemResult> batchRestoreNodes(UUID operatorId, List<UUID> fileIds) {
+        FileRestoreSupport.ResolvedTrashBatch batch = restoreSupport.resolveAndLockTrashBatch(
+                fileIds, id -> requireTrashOperatorNode(operatorId, id));
         List<BatchItemResult> results = new ArrayList<>();
         Instant restoredAt = Instant.now();
         Map<UUID, List<UUID>> restoredIdsByOwner = new LinkedHashMap<>();
@@ -509,13 +513,12 @@ public class FileQueryService {
         List<SharedSpaceService.SubtreeStats> sharedCharges = new ArrayList<>();
         long sharedRestoreBytes = 0L;
         for (UUID fileId : fileIds) {
-            FileNode node;
-            try {
-                node = requireTrashOperatorNode(operatorId, fileId);
-            } catch (BusinessException exception) {
-                results.add(BatchItemResult.failed(fileId, exception.errorCode().name(), exception.getMessage()));
+            BatchItemResult lookupError = batch.errorsById().get(fileId);
+            if (lookupError != null) {
+                results.add(lookupError);
                 continue;
             }
+            FileNode node = batch.nodesById().get(fileId);
             boolean restoredByAncestor = false;
             if (!node.isDeleted()) {
                 if (restoredAsAncestorOnly.remove(fileId)) {

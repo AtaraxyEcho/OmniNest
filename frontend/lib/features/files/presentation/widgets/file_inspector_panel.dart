@@ -5,6 +5,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/files_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
@@ -54,6 +55,15 @@ class _FileInspectorPanelState extends State<FileInspectorPanel> {
 
   FileNode get file => widget.file;
   FileNodeActionCallbacks get actions => widget.actions;
+
+  @override
+  void didUpdateWidget(covariant FileInspectorPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.file.id != widget.file.id) {
+      _tab = _InspectorTab.info;
+      _versionsFuture = null;
+    }
+  }
 
   /// 切到版本页签时才发起请求，并缓存同一个 Future 避免重复重建抖动。
   void _ensureVersionsLoaded() {
@@ -258,7 +268,7 @@ class _FileInspectorPanelState extends State<FileInspectorPanel> {
                     icon: OmniIcons.share,
                     label: l10n.filesShare,
                     onTap:
-                        actions.onShare != null && isFile
+                        actions.onShare != null
                             ? () => actions.onShare!(file)
                             : null,
                   ),
@@ -430,7 +440,7 @@ class _FileInspectorPanelState extends State<FileInspectorPanel> {
                 label: l10n.filesShare,
                 icon: Icons.share_outlined,
                 onPressed:
-                    actions.onShare != null && isFile
+                    actions.onShare != null
                         ? () => actions.onShare!(file)
                         : null,
               ),
@@ -454,6 +464,40 @@ class _FileInspectorPanelState extends State<FileInspectorPanel> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Center(child: AppLoading());
+        }
+        if (snapshot.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    describeUserFacingError(
+                      snapshot.error!,
+                      l10n: l10n,
+                    ).displayMessage,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: AppTypography.labelSmall,
+                      color: colors.error,
+                    ),
+                  ),
+                  if (widget.loadVersions != null) ...[
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: () {
+                        setState(() {
+                          _versionsFuture = widget.loadVersions!(file.id);
+                        });
+                      },
+                      child: Text(l10n.coreRetry),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
         }
         final versions = snapshot.data ?? const <FileVersion>[];
         if (versions.isEmpty) {

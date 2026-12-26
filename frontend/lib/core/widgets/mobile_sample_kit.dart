@@ -98,6 +98,7 @@ class SamplePosterCard extends StatelessWidget {
     this.onPlay,
     this.progress,
     this.badge,
+    this.topRightAction,
     super.key,
   });
 
@@ -112,6 +113,9 @@ class SamplePosterCard extends StatelessWidget {
 
   /// 左上角徽标（样例 series-badge：玻璃胶囊 mono 7px）。
   final Widget? badge;
+
+  /// 右上角快捷动作钮（对齐原型 tablet.css:76 `.mx-row-more` 40px 磨砂圆钮）。
+  final Widget? topRightAction;
 
   @override
   Widget build(BuildContext context) {
@@ -128,12 +132,18 @@ class SamplePosterCard extends StatelessWidget {
         // 若父容器限定了高度（如固定高横向轨道），优先保证 2:3 封面不超出剩余空间，杜绝 RenderFlex 溢出。
         final hasFiniteHeight =
             constraints.hasBoundedHeight && constraints.maxHeight.isFinite;
+        final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+        final captionReserve =
+            (46.0 * textScale.clamp(1.0, 1.6)).ceilToDouble();
         final naturalPosterHeight = cardWidth * 1.5;
         final posterHeight =
             hasFiniteHeight
                 ? naturalPosterHeight.clamp(
                   80.0,
-                  (constraints.maxHeight - 46.0).clamp(80.0, double.infinity),
+                  (constraints.maxHeight - captionReserve).clamp(
+                    80.0,
+                    double.infinity,
+                  ),
                 )
                 : naturalPosterHeight;
         return InkWell(
@@ -188,6 +198,12 @@ class SamplePosterCard extends StatelessWidget {
                           ),
                           if (badge != null)
                             Positioned(left: 8, top: 8, child: badge!),
+                          if (topRightAction != null)
+                            Positioned(
+                              right: 8,
+                              top: 8,
+                              child: topRightAction!,
+                            ),
                           if (onPlay != null)
                             Positioned(
                               left: 9,
@@ -327,10 +343,12 @@ class SampleAlbumCard extends StatelessWidget {
     this.imageBuilder,
     this.titleFontSize = 13,
     this.artToTitleGap = 9,
+    this.size = 132,
     super.key,
   });
 
   final String? imageUrl;
+  final double size;
   final String title;
   final String subtitle;
   final VoidCallback? onTap;
@@ -351,12 +369,12 @@ class SampleAlbumCard extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: SizedBox(
-        width: 132,
+        width: size,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              height: 132,
+              height: size,
               child: Stack(
                 children: [
                   DecoratedBox(
@@ -366,8 +384,8 @@ class SampleAlbumCard extends StatelessWidget {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(16),
                       child: SizedBox(
-                        width: 132,
-                        height: 132,
+                        width: size,
+                        height: size,
                         child: _SampleCoverBody(
                           imageUrl: imageUrl,
                           imageBuilder: imageBuilder,

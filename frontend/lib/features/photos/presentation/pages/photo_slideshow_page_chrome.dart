@@ -137,8 +137,9 @@ extension _PhotoSlideshowPageChrome on _PhotoSlideshowPageState {
     final preferZh = Localizations.localeOf(context).languageCode == 'zh';
     final safeTop = MediaQuery.paddingOf(context).top;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final width = MediaQuery.sizeOf(context).width;
-    final isTablet = width >= 700;
+    final size = MediaQuery.sizeOf(context);
+    final width = size.width;
+    final isTablet = size.shortestSide >= 700;
     final baseIndexText =
         '${(_current + 1).toString().padLeft(2, '0')} — '
         '${_photos.length.toString().padLeft(2, '0')}';

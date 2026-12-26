@@ -1,5 +1,6 @@
 package com.omninest.worker.photos;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.photos.event.PhotoGeoImportEvent;
 import com.omninest.modules.photos.service.GeonamesImportService;
@@ -42,12 +43,14 @@ public class PhotoGeoImportConsumer {
             log.info("收到 GeoNames 导入任务: taskId={}, datasetVersion={}, dumpDate={}",
                     event.taskId(), event.datasetVersion(), event.dumpDate());
             geonamesImportService.executeImportTask(event.taskId());
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoGeoImportConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             log.error("GeoNames 导入任务失败: taskId={}, datasetVersion={}", event.taskId(), event.datasetVersion(), e);
             try {
                 retryService.handleImportFailure(event, e);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoGeoImportConsumer");
             } catch (RuntimeException retryException) {
                 log.error("GeoNames 导入任务失败状态写入失败，转入死信队列: taskId={}",
                         event.taskId(), retryException);

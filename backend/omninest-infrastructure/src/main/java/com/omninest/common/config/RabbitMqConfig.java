@@ -22,6 +22,8 @@ import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.MessageConversionException;
 import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.amqp.autoconfigure.SimpleRabbitListenerContainerFactoryConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -363,65 +365,90 @@ public class RabbitMqConfig {
 
     @Bean
     public SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(
+            ObjectProvider<SimpleRabbitListenerContainerFactoryConfigurer> configurerProvider,
             ConnectionFactory connectionFactory,
             MessageConverter rabbitMessageConverter
     ) {
-        SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
-        factory.setConnectionFactory(connectionFactory);
-        factory.setPrefetchCount(consumerPrefetch());
-        factory.setAcknowledgeMode(AcknowledgeMode.MANUAL);
-        factory.setMessageConverter(rabbitMessageConverter);
-        // 监听异常与转换失败的消息直接进死信队列，避免毒消息无限 requeue 热循环。
-        factory.setDefaultRequeueRejected(false);
-        return factory;
+        return createListenerContainerFactory(
+                configurerProvider.getIfAvailable(),
+                connectionFactory,
+                rabbitMessageConverter,
+                consumerPrefetch(),
+                AcknowledgeMode.MANUAL
+        );
     }
 
     @Bean
     public SimpleRabbitListenerContainerFactory transcodeListenerContainerFactory(
+            ObjectProvider<SimpleRabbitListenerContainerFactoryConfigurer> configurerProvider,
             ConnectionFactory connectionFactory,
             MessageConverter rabbitMessageConverter
     ) {
-        SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
-        factory.setConnectionFactory(connectionFactory);
-        factory.setPrefetchCount(1);
-        factory.setAcknowledgeMode(AcknowledgeMode.MANUAL);
-        factory.setMessageConverter(rabbitMessageConverter);
-        factory.setDefaultRequeueRejected(false);
-        return factory;
+        return createListenerContainerFactory(
+                configurerProvider.getIfAvailable(),
+                connectionFactory,
+                rabbitMessageConverter,
+                1,
+                AcknowledgeMode.MANUAL
+        );
     }
 
     @Bean
     public SimpleRabbitListenerContainerFactory localMediaTaskListenerContainerFactory(
+            ObjectProvider<SimpleRabbitListenerContainerFactoryConfigurer> configurerProvider,
             ConnectionFactory connectionFactory,
             MessageConverter rabbitMessageConverter
     ) {
-        SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
-        factory.setConnectionFactory(connectionFactory);
-        factory.setPrefetchCount(1);
-        factory.setAcknowledgeMode(AcknowledgeMode.MANUAL);
-        factory.setMessageConverter(rabbitMessageConverter);
-        factory.setDefaultRequeueRejected(false);
-        return factory;
+        return createListenerContainerFactory(
+                configurerProvider.getIfAvailable(),
+                connectionFactory,
+                rabbitMessageConverter,
+                1,
+                AcknowledgeMode.MANUAL
+        );
     }
 
     /**
      * 创建广播事件使用的自动确认监听容器。
      *
+     * @param configurerProvider Spring Boot 监听容器自动配置器提供者
      * @param connectionFactory RabbitMQ 连接工厂
      * @param rabbitMessageConverter 消息转换器
      * @return 自动确认监听容器工厂
      */
     @Bean
     public SimpleRabbitListenerContainerFactory broadcastListenerContainerFactory(
+            ObjectProvider<SimpleRabbitListenerContainerFactoryConfigurer> configurerProvider,
             ConnectionFactory connectionFactory,
             MessageConverter rabbitMessageConverter
     ) {
+        return createListenerContainerFactory(
+                configurerProvider.getIfAvailable(),
+                connectionFactory,
+                rabbitMessageConverter,
+                consumerPrefetch(),
+                AcknowledgeMode.AUTO
+        );
+    }
+
+    private SimpleRabbitListenerContainerFactory createListenerContainerFactory(
+            SimpleRabbitListenerContainerFactoryConfigurer configurer,
+            ConnectionFactory connectionFactory,
+            MessageConverter rabbitMessageConverter,
+            int prefetchCount,
+            AcknowledgeMode acknowledgeMode
+    ) {
         SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
-        factory.setConnectionFactory(connectionFactory);
-        factory.setPrefetchCount(consumerPrefetch());
-        factory.setAcknowledgeMode(AcknowledgeMode.AUTO);
+        if (configurer != null) {
+            // 先套用 Spring Boot 自动配置器，确保虚拟线程执行器及 spring.rabbitmq.listener.simple.* 生效。
+            configurer.configure(factory, connectionFactory);
+        } else {
+            factory.setConnectionFactory(connectionFactory);
+        }
+        factory.setPrefetchCount(prefetchCount);
+        factory.setAcknowledgeMode(acknowledgeMode);
         factory.setMessageConverter(rabbitMessageConverter);
-        // 广播队列反序列化坏载荷时禁止无限重投，避免单条坏消息占满消费者线程。
+        // 监听异常与转换失败的消息直接进死信队列，避免毒消息无限 requeue 热循环。
         factory.setDefaultRequeueRejected(false);
         return factory;
     }

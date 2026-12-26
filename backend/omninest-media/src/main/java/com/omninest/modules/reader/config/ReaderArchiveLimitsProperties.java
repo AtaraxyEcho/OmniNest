@@ -19,5 +19,6 @@ public class ReaderArchiveLimitsProperties {
     private long maxEntryBytes = 64L * 1024 * 1024;
     private long maxTotalUncompressedBytes = 4L * 1024 * 1024 * 1024;
     private double maxCompressionRatio = 200.0;
-    private long compressionRatioCheckThresholdBytes = 1024L * 1024;
+    /** 触发压缩比检查的最小解压字节数（64 KiB），防止小于 1 MiB 的高压缩比小条目绕过校验。 */
+    private long compressionRatioCheckThresholdBytes = 64L * 1024;
 }

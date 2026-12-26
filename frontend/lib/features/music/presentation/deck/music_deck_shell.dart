@@ -11,6 +11,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
@@ -18,6 +19,7 @@ import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_segment_pager.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/tablet_topbar.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/font_scale_control.dart';
 import 'package:omninest/core/widgets/workstation_portal_link.dart';
@@ -51,6 +53,7 @@ import 'package:omninest/features/files/application/media_import_service.dart'
     show MediaImportBatchResult;
 import 'package:omninest/features/files/application/file_browser_controller.dart';
 import 'package:omninest/features/music/application/music_scan_job_controller.dart';
+import 'package:omninest/features/music/application/music_selection_controller.dart';
 import 'package:omninest/features/video/application/media_import_task_waiter.dart';
 
 part 'music_deck_mobile_chrome.dart';
@@ -75,6 +78,7 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
 
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode(debugLabel: 'Music Deck 搜索');
+  VoidCallback? _triggerHostedImport;
   Timer? _searchDismissTimer;
   MusicDeckSection _section = MusicDeckSection.home;
   MusicDeckLibraryView _libraryView = MusicDeckLibraryView.tracks;
@@ -142,12 +146,23 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
                     // 化，触发 Windows 辅助功能桥 "will not be in the tree"
                     // 的更新失败。
                     child: PopScope(
-                      // 歌单/专辑/艺人详情是页内层（`_collection`），不是路由：
-                      // 打开着详情时一次侧滑应先收详情，而不是整块离开音乐模块。
-                      // 分区页签不在此列——那里的「一次就出去」是既有裁定。
-                      canPop: _collection == null,
+                      // 多选态与歌单/专辑/艺人详情均是页内层：侧滑先收多选态，再收详情，最后离开音乐模块。
+                      canPop:
+                          _collection == null &&
+                          !ref.watch(
+                            musicSelectionControllerProvider.select(
+                              (s) => s.selectionMode,
+                            ),
+                          ),
                       onPopInvokedWithResult: (didPop, result) {
                         if (didPop) return;
+                        final sel = ref.read(musicSelectionControllerProvider);
+                        if (sel.selectionMode) {
+                          ref
+                              .read(musicSelectionControllerProvider.notifier)
+                              .exitSelectionMode();
+                          return;
+                        }
                         _closeCollection();
                       },
                       child: Scaffold(
@@ -362,8 +377,8 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
       final headerTitle = switch (_collection) {
         LocalMusicDeckCollection(:final playlist) => playlist.name,
         OnlineMusicDeckCollection(:final playlist) => playlist.name,
-        DailyRecommendationMusicDeckCollection(:final recommendation) =>
-          recommendation.platform,
+        DailyRecommendationMusicDeckCollection() =>
+          l10n.musicDailyRecommendationTitle,
         AlbumMusicDeckCollection(:final album) => album.title,
         ArtistMusicDeckCollection(:final artist) => artist.name,
         OnlineAlbumMusicDeckCollection(:final title) => title,
@@ -390,12 +405,21 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
         OnlineArtistMusicDeckCollection(:final tracks) => l10n
             .musicDeckTrackCount(tracks.length),
         null => l10n.musicModuleSubtitle(
-          center?.tracks.length ?? 0,
-          center?.albums.length ?? 0,
+          center == null
+              ? 0
+              : (center.dashboard.trackCount > center.tracks.length
+                  ? center.dashboard.trackCount
+                  : center.tracks.length),
+          center == null
+              ? 0
+              : (center.dashboard.albumCount > center.albums.length
+                  ? center.dashboard.albumCount
+                  : center.albums.length),
         ),
       };
       final viewportSize = MediaQuery.sizeOf(context);
       final isTablet = ResponsiveBreakpoints.isTabletViewport(viewportSize);
+      final tabletEmbedded = MobileShellScope.isTabletEmbedded(context);
       final headerHorizontalPad =
           isTablet
               ? (((viewportSize.width - 1320.0) / 2.0).clamp(
@@ -404,6 +428,104 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
                   ) +
                   36.0)
               : 14.0;
+      if (tabletEmbedded) {
+        final gutter = TabletV2Tokens.gutterFor(
+          MediaQuery.sizeOf(context).width,
+        );
+        final hideCapsule =
+            _collection == null && _section == MusicDeckSection.home;
+        final topbarHeight = TabletTopbar.estimatedHeight(
+          context,
+          hasSubtitle: headerSubtitle.isNotEmpty,
+        );
+        return MobilePageSurface(
+          exposeBackdrop: true,
+          child: TabletFloatingTopbarViewport(
+            horizontalPadding: gutter,
+            topbar: TabletTopbar(
+              title: headerTitle,
+              subtitle: headerSubtitle,
+              onBack: _collection != null ? _closeCollection : null,
+              searchPlaceholder: l10n.musicSearchTitle,
+              onSearchTap: () => context.push('/search?scope=music'),
+              hideCapsule: hideCapsule,
+              actions: [
+                _MusicImportGlassButton(
+                  onRegisterTrigger:
+                      (trigger) => _triggerHostedImport = trigger,
+                ),
+                TabletTopbarActionButton(
+                  tooltip: l10n.musicPlaybackSettings,
+                  icon: OmniIcons.sliders,
+                  onTap: () {
+                    unawaited(
+                      showMusicPlaybackSettingsDialog(
+                        context,
+                        ref,
+                        onManageSources:
+                            () => unawaited(_openHostedMoreSheet(context)),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: gutter),
+              child: NestedScrollView(
+                headerSliverBuilder:
+                    (context, _) => [
+                      SliverToBoxAdapter(child: SizedBox(height: topbarHeight)),
+                      if (_collection == null)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: MusicDeckMobileNavigation(
+                                selected: _section,
+                                onSelected: _selectSection,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                body:
+                    _collection != null
+                        ? MusicDeckContent(
+                          section: _section,
+                          libraryView: _libraryView,
+                          sources: sources,
+                          collection: _collection,
+                          onSectionChanged: _selectSection,
+                          onLibraryViewChanged:
+                              (view) => setState(() => _libraryView = view),
+                          onOpenCollection: _openCollection,
+                          onCloseCollection: _closeCollection,
+                        )
+                        : MobileSegmentPager<MusicDeckSection>(
+                          sections: MusicDeckMobileNavigation.mobileSections,
+                          current: _section,
+                          onChanged: _selectSection,
+                          pageBuilder:
+                              (context, section) => MusicDeckContent(
+                                section: section,
+                                libraryView: _libraryView,
+                                sources: sources,
+                                collection: null,
+                                onSectionChanged: _selectSection,
+                                onLibraryViewChanged:
+                                    (view) =>
+                                        setState(() => _libraryView = view),
+                                onOpenCollection: _openCollection,
+                                onCloseCollection: _closeCollection,
+                              ),
+                        ),
+              ),
+            ),
+          ),
+        );
+      }
       return MobilePageSurface(
         exposeBackdrop: true,
         backdropOpacity: 0.92,
@@ -425,7 +547,9 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
             }
           },
           actions: [
-            const _MusicImportGlassButton(),
+            _MusicImportGlassButton(
+              onRegisterTrigger: (trigger) => _triggerHostedImport = trigger,
+            ),
             MobileGlassIconButton(
               tooltip: l10n.musicPlaybackSettings,
               vector: OmniIcons.sliders,
@@ -471,24 +595,40 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
                                 ),
                               ),
                           ],
-                      body: MobileSegmentPager<MusicDeckSection>(
-                        sections: MusicDeckMobileNavigation.mobileSections,
-                        current: _section,
-                        onChanged: _selectSection,
-                        pageBuilder:
-                            (context, section) => MusicDeckContent(
-                              section: section,
-                              libraryView: _libraryView,
-                              sources: sources,
-                              collection:
-                                  section == _section ? _collection : null,
-                              onSectionChanged: _selectSection,
-                              onLibraryViewChanged:
-                                  (view) => setState(() => _libraryView = view),
-                              onOpenCollection: _openCollection,
-                              onCloseCollection: _closeCollection,
-                            ),
-                      ),
+                      body:
+                          _collection != null
+                              ? MusicDeckContent(
+                                section: _section,
+                                libraryView: _libraryView,
+                                sources: sources,
+                                collection: _collection,
+                                onSectionChanged: _selectSection,
+                                onLibraryViewChanged:
+                                    (view) =>
+                                        setState(() => _libraryView = view),
+                                onOpenCollection: _openCollection,
+                                onCloseCollection: _closeCollection,
+                              )
+                              : MobileSegmentPager<MusicDeckSection>(
+                                sections:
+                                    MusicDeckMobileNavigation.mobileSections,
+                                current: _section,
+                                onChanged: _selectSection,
+                                pageBuilder:
+                                    (context, section) => MusicDeckContent(
+                                      section: section,
+                                      libraryView: _libraryView,
+                                      sources: sources,
+                                      collection: null,
+                                      onSectionChanged: _selectSection,
+                                      onLibraryViewChanged:
+                                          (view) => setState(
+                                            () => _libraryView = view,
+                                          ),
+                                      onOpenCollection: _openCollection,
+                                      onCloseCollection: _closeCollection,
+                                    ),
+                              ),
                     ),
                   ),
                 ),
@@ -697,6 +837,15 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
         return MobileSheetSemantics(
           child: _HostedMusicMoreSheet(
             onToggleSource: _toggleSource,
+            onImport: () {
+              Navigator.of(sheetContext).pop();
+              // 延迟到抽屉退场后由常驻顶栏的 MediaImportButton 触发导入，避免组件卸载导致静默中止。
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) {
+                  _triggerHostedImport?.call();
+                }
+              });
+            },
             onOpenScan: () {
               Navigator.of(sheetContext).pop();
               unawaited(context.push('/music/scan'));

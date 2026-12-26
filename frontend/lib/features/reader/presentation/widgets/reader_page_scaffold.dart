@@ -7,6 +7,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
 import 'package:omninest/app/theme/feature/reader_colors.dart';
 import 'package:omninest/app/theme/mobile_env_theme.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
@@ -161,16 +162,24 @@ class ReaderPageScaffold extends ConsumerStatefulWidget {
       final mediaPad = MediaQuery.paddingOf(context);
       final size = MediaQuery.sizeOf(context);
       final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
+      final tabletEmbedded = MobileShellScope.isTabletEmbedded(context);
+      if (tabletEmbedded) {
+        // 平板 v2 内嵌空间统一使用 --tb-gutter（clamp(24, 3vw, 36)），topPad 为 0
+        // 让内容画布全高铺展并穿过悬浮 TabletTopbar 控件背后。
+        final gutter = TabletV2Tokens.gutterFor(size.width);
+        return EdgeInsets.fromLTRB(
+          gutter,
+          0.0,
+          gutter + mediaPad.right,
+          shellInsets.bottom > 0 ? shellInsets.bottom : 28.0,
+        );
+      }
       final double sidePad;
       if (isTablet) {
-        // 对齐 _MobileTopBar：扣去左轨后居中 1120px 宽列，再叠加 clamp(28, 4vw, 44) 内边距。
-        final railW =
-            (ResponsiveBreakpoints.showsTabletRail(size.width) ? 100.0 : 96.0) +
-            mediaPad.left;
-        final paneWidth = (size.width - railW).clamp(0.0, double.infinity);
-        final colPad = (size.width * 0.04).clamp(28.0, 44.0);
+        // 非内嵌子页（统计/书架等根路由无左侧 72px 轨）：居中 1120px 宽列，边距 clamp(28, 4vw, 52)。
+        final colPad = (size.width * 0.04).clamp(28.0, 52.0);
         sidePad =
-            ((paneWidth - 1120.0) / 2.0).clamp(0.0, double.infinity) + colPad;
+            ((size.width - 1120.0) / 2.0).clamp(0.0, double.infinity) + colPad;
       } else {
         sidePad = 20.0;
       }

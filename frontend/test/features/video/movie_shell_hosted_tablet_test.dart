@@ -5,8 +5,9 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_session_store_base.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
-import 'package:omninest/core/widgets/responsive_breakpoints.dart';
+import 'package:omninest/core/widgets/tablet_topbar.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_shell.dart';
@@ -70,7 +71,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('托管平板宽度使用触屏布局与宽屏限宽', (tester) async {
+  testWidgets('托管平板宽度使用触屏全宽布局并保留导航段条', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1280, 800);
     addTearDown(tester.view.resetPhysicalSize);
@@ -109,20 +110,54 @@ void main() {
       findsOneWidget,
       reason: '托管态由页头与四段条承载导航',
     );
-    final constrained = tester.widget<ConstrainedBox>(
-      find
-          .descendant(
-            of: find.byType(MobileConstrainedContent),
-            matching: find.byType(ConstrainedBox),
-          )
-          .first,
-    );
     expect(
-      constrained.constraints.maxWidth,
-      ResponsiveBreakpoints.moduleMainWideMaxWidth,
-      reason: '平板继续使用 760dp 居中限宽',
+      find.byType(MobileConstrainedContent),
+      findsNothing,
+      reason: '平板不再用旧 760dp 窄限宽挤压海报墙',
     );
     expect(find.byKey(const Key('movie-hosted-content')), findsOneWidget);
+  });
+
+  testWidgets('平板 v2 嵌入分支态使用 TabletTopbar 替代旧 MobileModuleHeader', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 800);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authSessionStoreProvider.overrideWithValue(MemoryAuthSessionStore()),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          theme: OmniNestTheme.dark(),
+          home: MobileShellScope(
+            hosted: true,
+            tabletEmbedded: true,
+            child: MovieShell(
+              section: MovieSection.movies,
+              childFor:
+                  (section) => const SizedBox(
+                    key: Key('movie-tablet-v2-content'),
+                    height: 240,
+                  ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(TabletTopbar), findsOneWidget);
+    expect(find.byType(MobileModuleHeader), findsNothing);
+    expect(find.byType(MobileSegmentedControl<MovieSection>), findsOneWidget);
+    expect(find.byKey(const Key('movie-tablet-v2-content')), findsOneWidget);
   });
 
   testWidgets('托管分段条为样例四段：For you/Films/Series/Anime', (tester) async {

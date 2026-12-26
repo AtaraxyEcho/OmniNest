@@ -47,6 +47,8 @@ public class FileMediaImportRequestService {
             "ape", "aiff", "aif", "alac"
     );
     private static final int MAX_EXPANDED_FILE_COUNT = 500;
+    /** 展开目录前置扫描节点上限，避免海量嵌套目录一次性全量加载入堆。 */
+    private static final long MAX_EXPANDED_DESCENDANT_SCAN = 10_000L;
 
     private final FileNodeRepository fileNodeRepository;
     private final FileLifecycleGuard fileLifecycleGuard;
@@ -192,6 +194,14 @@ public class FileMediaImportRequestService {
             Map<UUID, FileNode> importNodes
     ) {
         String prefix = LikePatterns.escapeSpecials(folder.getNormalizedPath() + "/");
+        long descendantCount = folder.getSpaceType() == SpaceType.SHARED
+                ? fileNodeRepository.countBySpaceTypeAndNormalizedPathStartingWithAndDeletedFalse(
+                        SpaceType.SHARED, prefix)
+                : fileNodeRepository.countByOwnerUserIdAndSpaceTypeAndNormalizedPathStartingWithAndDeletedFalse(
+                        requesterUserId, SpaceType.PERSONAL, prefix);
+        if (descendantCount > MAX_EXPANDED_DESCENDANT_SCAN) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "所选目录包含文件过多，请缩小导入范围或分批选择");
+        }
         List<FileNode> descendants = folder.getSpaceType() == SpaceType.SHARED
                 ? fileNodeRepository.findBySpaceTypeAndNormalizedPathStartingWithAndDeletedFalse(
                         SpaceType.SHARED, prefix)

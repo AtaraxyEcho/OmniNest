@@ -120,7 +120,8 @@ public class MusicCoverThumbnailService {
      * @return 缩略图文件节点 ID；尚未派生或对象缺失时为空
      */
     public Optional<UUID> findThumbnailFileId(UUID ownerUserId, UUID coverFileId) {
-        return derivedAssetStorageService.findStoredFileNodeId(
+        // 回收路径运行在调用方事务与行锁内，必须只查数据库登记行，严禁发起同步 MinIO HEAD 远程 IO。
+        return derivedAssetStorageService.findRegisteredFileNodeId(
                 ownerUserId,
                 RESOURCE_TYPE,
                 coverFileId,

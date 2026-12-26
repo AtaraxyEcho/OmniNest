@@ -216,12 +216,15 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
   /// 拉取服务端素材并写入本地缓存;未登录(如安装引导阶段)与离线时保留缓存内容。
   Future<void> refreshServerAssets() async {
     final session = await ref.read(authSessionProvider.future);
-    if (!session.isAuthenticated) {
+    if (!ref.mounted || !session.isAuthenticated) {
       return;
     }
     final repository = ref.read(appBackdropRepositoryProvider);
     try {
       final assets = await ref.read(appBackdropApiProvider).list();
+      if (!ref.mounted) {
+        return;
+      }
       for (final asset in assets) {
         final expiresAt = asset.contentUrlExpiresAt;
         if (expiresAt != null) {
@@ -245,16 +248,20 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
   /// 离线或失败时静默保留上次已加载内容。
   Future<void> syncFromServer() async {
     final session = await ref.read(authSessionProvider.future);
-    if (!session.isAuthenticated) {
+    if (!ref.mounted || !session.isAuthenticated) {
       return;
     }
     await refreshServerAssets();
     if (!ref.mounted) {
       return;
     }
-    state = AsyncData(
-      await _loadCurrentState(ref.read(appBackdropRepositoryProvider)),
+    final refreshed = await _loadCurrentState(
+      ref.read(appBackdropRepositoryProvider),
     );
+    if (!ref.mounted) {
+      return;
+    }
+    state = AsyncData(refreshed);
   }
 
   /// 签名 URL 可能已过期或即将过期时刷新服务端列表。
@@ -262,16 +269,22 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
   /// [force] 为 true 时无条件刷新(如视频打开失败后的补偿)。
   Future<void> ensureFreshServerUrls({bool force = false}) async {
     final session = await ref.read(authSessionProvider.future);
-    if (!session.isAuthenticated) {
+    if (!ref.mounted || !session.isAuthenticated) {
       return;
     }
     if (!force && !_serverUrlsNeedRefresh()) {
       return;
     }
     await refreshServerAssets();
+    if (!ref.mounted) {
+      return;
+    }
     final refreshed = await _loadCurrentState(
       ref.read(appBackdropRepositoryProvider),
     );
+    if (!ref.mounted) {
+      return;
+    }
     state = AsyncData(refreshed);
   }
 
@@ -441,6 +454,9 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
     final current =
         state.asData?.value ??
         await _loadCurrentState(ref.read(appBackdropRepositoryProvider));
+    if (!ref.mounted) {
+      return;
+    }
     final updated = current.settings.withDeviceSeparation(
       separate,
       current.selectionTarget,
@@ -453,6 +469,9 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
     final current =
         state.asData?.value ??
         await _loadCurrentState(ref.read(appBackdropRepositoryProvider));
+    if (!ref.mounted) {
+      return;
+    }
     final nextEnabled = enabled && current.selectedBackdrop != null;
     await _persistSettings(current.settings.copyWith(enabled: nextEnabled));
   }
@@ -462,6 +481,9 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
     final current =
         state.asData?.value ??
         await _loadCurrentState(ref.read(appBackdropRepositoryProvider));
+    if (!ref.mounted) {
+      return;
+    }
     await _persistSettings(current.settings.copyWith(fit: fit));
   }
 
@@ -470,6 +492,9 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
     final current =
         state.asData?.value ??
         await _loadCurrentState(ref.read(appBackdropRepositoryProvider));
+    if (!ref.mounted) {
+      return;
+    }
     await _persistSettings(current.settings.copyWith(alignment: alignment));
   }
 
@@ -482,6 +507,9 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
     final current =
         state.asData?.value ??
         await _loadCurrentState(ref.read(appBackdropRepositoryProvider));
+    if (!ref.mounted) {
+      return;
+    }
     if ((current.settings.dimAmount - normalized).abs() < 1e-4) {
       return;
     }
@@ -497,6 +525,9 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
     final current =
         state.asData?.value ??
         await _loadCurrentState(ref.read(appBackdropRepositoryProvider));
+    if (!ref.mounted) {
+      return;
+    }
     if ((current.settings.blurAmount - normalized).abs() < 1e-3) {
       return;
     }
@@ -508,6 +539,9 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
     final current =
         state.asData?.value ??
         await _loadCurrentState(ref.read(appBackdropRepositoryProvider));
+    if (!ref.mounted) {
+      return;
+    }
     await _persistSettings(current.settings.copyWith(videoMuted: muted));
   }
 
@@ -519,6 +553,9 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
     final current =
         state.asData?.value ??
         await _loadCurrentState(ref.read(appBackdropRepositoryProvider));
+    if (!ref.mounted) {
+      return;
+    }
     final selected = current.backdrops.where((backdrop) => backdrop.id == id);
     if (selected.isEmpty) {
       return;
@@ -544,20 +581,39 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
         await _markDeleteFailed();
         return;
       }
+      if (!ref.mounted) {
+        return;
+      }
       _urlExpiresAt.remove(id);
     }
     await ref.read(appBackdropRepositoryProvider).removeBackdrop(id);
+    if (!ref.mounted) {
+      return;
+    }
     await ref.read(appBackdropLocalVideoCacheProvider).evict(id);
+    if (!ref.mounted) {
+      return;
+    }
     _localVideoPaths.remove(id);
-    state = AsyncData(
-      await _loadCurrentState(ref.read(appBackdropRepositoryProvider)),
+    final nextState = await _loadCurrentState(
+      ref.read(appBackdropRepositoryProvider),
     );
+    if (!ref.mounted) {
+      return;
+    }
+    state = AsyncData(nextState);
   }
 
   Future<void> _markDeleteFailed() async {
+    if (!ref.mounted) {
+      return;
+    }
     final failed = await _loadCurrentState(
       ref.read(appBackdropRepositoryProvider),
     );
+    if (!ref.mounted) {
+      return;
+    }
     state = AsyncData(
       failed.copyWith(message: AppBackdropMessage.deleteFailed),
     );

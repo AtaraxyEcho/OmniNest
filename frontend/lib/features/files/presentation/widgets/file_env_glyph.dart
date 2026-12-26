@@ -45,12 +45,20 @@ abstract final class FileEnvTypeColors {
 /// 六组功能编码色（violet/blue/red/amber/cyan/green）不占用强调色；
 /// 多选选中时整格翻转为强调色底 + 对勾（与原型选中行一致）。
 class FileEnvGlyph extends StatelessWidget {
-  const FileEnvGlyph({required this.file, this.selected = false, super.key});
+  const FileEnvGlyph({
+    required this.file,
+    this.selected = false,
+    this.forceOnPaper,
+    super.key,
+  });
 
   final FileNode file;
 
   /// 多选选中态：底翻转为 lime，图标换对勾。
   final bool selected;
+
+  /// 当位于浅色日光晶体面板（如平板 Files 亮色玻璃工作台）内时，显式强制按浅底高对比墨色渲染。
+  final bool? forceOnPaper;
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +88,8 @@ class FileEnvGlyph extends StatelessWidget {
       env,
       solidSurface: LowPerfScope.isSolidSurface(context),
     );
-    final onPaper = env.brightness == Brightness.light && !crystal;
+    final onPaper =
+        forceOnPaper ?? (env.brightness == Brightness.light && !crystal);
     final (foreground, background, glyph) = _resolve(file, onPaper: onPaper);
     return Container(
       width: 42,

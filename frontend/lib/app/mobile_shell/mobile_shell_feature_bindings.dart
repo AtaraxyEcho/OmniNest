@@ -22,7 +22,10 @@ final mobileShellSelectionActiveProvider = Provider.family<bool, int>((
     // 逐条写死而不是用通配兜底，见 MobileNavigationConfig.undeclaredBranch。
     MobileNavigationConfig.portalBranch ||
     MobileNavigationConfig.libraryBranch ||
-    MobileNavigationConfig.readerBranch => false,
+    MobileNavigationConfig.readerBranch ||
+    MobileNavigationConfig.moviesBranch ||
+    MobileNavigationConfig.musicBranch ||
+    MobileNavigationConfig.photosBranch => false,
     _ => MobileNavigationConfig.undeclaredBranch(branch, '多选占用', false),
   };
 });
@@ -41,7 +44,10 @@ final mobileShellSubpageActiveProvider = Provider.family<bool, int>((
           false,
     MobileNavigationConfig.portalBranch ||
     MobileNavigationConfig.libraryBranch ||
-    MobileNavigationConfig.readerBranch => false,
+    MobileNavigationConfig.readerBranch ||
+    MobileNavigationConfig.moviesBranch ||
+    MobileNavigationConfig.musicBranch ||
+    MobileNavigationConfig.photosBranch => false,
     _ => MobileNavigationConfig.undeclaredBranch(branch, '子页让位', false),
   };
 });

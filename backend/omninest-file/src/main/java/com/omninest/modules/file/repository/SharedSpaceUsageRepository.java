@@ -173,4 +173,28 @@ public interface SharedSpaceUsageRepository extends JpaRepository<SharedSpaceUsa
             @Param("fileCount") long fileCount,
             @Param("now") Instant now
     );
+
+    /**
+     * 将对账得到的实际用量与活跃上传会话预留字节一并写回单行账本，值未变化时不动版本。
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update SharedSpaceUsage usage
+            set usage.usedBytes = :usedBytes,
+                usage.fileCount = :fileCount,
+                usage.reservedBytes = :reservedBytes,
+                usage.updatedAt = :now,
+                usage.version = usage.version + 1
+            where usage.id = :id
+              and (usage.usedBytes <> :usedBytes
+                   or usage.fileCount <> :fileCount
+                   or usage.reservedBytes <> :reservedBytes)
+            """)
+    int reconcileToWithReserved(
+            @Param("id") UUID id,
+            @Param("usedBytes") long usedBytes,
+            @Param("fileCount") long fileCount,
+            @Param("reservedBytes") long reservedBytes,
+            @Param("now") Instant now
+    );
 }

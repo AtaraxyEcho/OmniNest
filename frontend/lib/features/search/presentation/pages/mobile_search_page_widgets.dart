@@ -162,10 +162,17 @@ class _SearchHeader extends StatelessWidget {
                         final solidSurface = LowPerfScope.isSolidSurface(
                           context,
                         );
+                        final viewport = MediaQuery.sizeOf(context);
+                        final isTablet = ResponsiveBreakpoints.isTabletViewport(
+                          viewport,
+                        );
                         final hideShortcutHint =
-                            defaultTargetPlatform == TargetPlatform.android ||
-                            defaultTargetPlatform == TargetPlatform.iOS ||
-                            MediaQuery.sizeOf(context).width < 720;
+                            viewport.width < 720 ||
+                            (!isTablet &&
+                                (defaultTargetPlatform ==
+                                        TargetPlatform.android ||
+                                    defaultTargetPlatform ==
+                                        TargetPlatform.iOS));
                         final focusHaloColor =
                             isLight
                                 ? context.env.accentInk
@@ -624,8 +631,12 @@ class _ScopeGridState extends State<_ScopeGrid>
         // 原型 index.css:275：分类格恒定 3 列 × 2 行，不在宽屏压成扁平 6 列。
         const columns = 3;
         final viewportWidth = MediaQuery.sizeOf(context).width;
-        final tileHeight =
+        final baseTileHeight =
             viewportWidth <= 360 ? 72.0 : (viewportWidth >= 720 ? 78.0 : 84.0);
+        final tileHeight = MobileLayoutTokens.scaleHeight(
+          context,
+          baseTileHeight,
+        );
         final rows = (cells.length / columns).ceil();
         final height = rows * tileHeight + (rows - 1) * 9.0;
         return SizedBox(
@@ -660,18 +671,15 @@ class _ScopeGridState extends State<_ScopeGrid>
             : (!widget.commandsSelected && scope == widget.selected);
     final isLight = context.env.brightness == Brightness.light;
     final start = (index / math.max(1, total)) * 0.45;
-    final curved = CurvedAnimation(
-      parent: _entrance,
-      curve: Interval(
-        start,
-        math.min(1.0, start + 0.55),
-        curve: Curves.easeOut,
-      ),
+    final interval = Interval(
+      start,
+      math.min(1.0, start + 0.55),
+      curve: Curves.easeOut,
     );
     return AnimatedBuilder(
-      animation: curved,
+      animation: _entrance,
       builder: (context, child) {
-        final t = curved.value;
+        final t = interval.transform(_entrance.value);
         return Opacity(
           opacity: t.clamp(0.0, 1.0),
           alwaysIncludeSemantics: true,
@@ -728,12 +736,17 @@ class _ScopeGridState extends State<_ScopeGrid>
                 children: [
                   OmniIcon(icon: icon, size: 22, color: context.env.accentInk),
                   const SizedBox(height: 7),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: context.env.inkMuted,
-                      fontSize: AppTypography.labelMicro,
-                      fontWeight: FontWeight.w600,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.env.inkMuted,
+                        fontSize: AppTypography.labelMicro,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],

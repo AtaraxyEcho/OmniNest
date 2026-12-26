@@ -76,6 +76,78 @@ public class FileDeletionService {
     }
 
     /**
+     * 系统级过期回收站清理入口：仅清理已处于回收站的节点，绕过原所有者账号/共享空间权限校验并启用级联清理，
+     * 防止已停用账号或仍被业务表引用的过期节点永久阻塞清理批次。
+     *
+     * @param fileNodeId 已软删除的文件节点 ID
+     * @return 永久删除任务 ID；节点不存在、未删除或已进入清理流程时返回空
+     */
+    public Optional<UUID> deleteExpiredNodeForSystemCleanup(UUID fileNodeId) {
+        String lockKey = "lock:file-lifecycle:" + fileNodeId;
+        String lockToken = distributedLock.newToken();
+        LockAttempt lockAttempt = tryAcquireLock(lockKey, lockToken);
+        if (lockAttempt.redisAvailable() && !lockAttempt.acquired()) {
+            return Optional.empty();
+        }
+        try {
+            TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+            transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            UUID taskId = transactionTemplate.execute(status -> createSystemExpiredPurgeTask(fileNodeId));
+            return Optional.ofNullable(taskId);
+        } finally {
+            if (lockAttempt.acquired()) {
+                releaseLock(lockKey, lockToken);
+            }
+        }
+    }
+
+    private UUID createSystemExpiredPurgeTask(UUID fileNodeId) {
+        FileNode root = fileNodeRepository.findById(fileNodeId).orElse(null);
+        if (root == null || !root.isDeleted()) {
+            return null;
+        }
+        if (root.getPurgeState() != null && root.getPurgeState() != FilePurgeState.NONE) {
+            return null;
+        }
+        UUID ownerUserId = root.getOwnerUserId();
+        TaskRecord activeTask = findActiveTask(ownerUserId, fileNodeId).orElse(null);
+        if (activeTask != null) {
+            return activeTask.getId();
+        }
+        UUID taskId = UUID.randomUUID();
+        Instant requestedAt = Instant.now();
+        markPurgeQueued(root, taskId, requestedAt);
+        fileNodeRepository.save(root);
+        assignSubtreeToPurge(ownerUserId, root, taskId, requestedAt);
+        cancelRelatedTasksInBatches(List.of(ownerUserId), taskId);
+        Map<String, Object> payload = Map.of(
+                "taskId", taskId.toString(),
+                "ownerUserId", ownerUserId.toString(),
+                "rootFileNodeId", fileNodeId.toString(),
+                "cascade", true
+        );
+        taskRecordService.createQueuedTask(
+                taskId,
+                ownerUserId,
+                TASK_TYPE,
+                QueueNames.FILE_PURGE_ROUTING_KEY,
+                "PLANNING",
+                RESOURCE_TYPE,
+                fileNodeId,
+                payload
+        );
+        taskDispatchService.enqueue(
+                taskId,
+                QueueNames.TASK_EXCHANGE,
+                QueueNames.FILE_PURGE_ROUTING_KEY,
+                new FilePurgeRequestedEvent(taskId, ownerUserId, fileNodeId)
+        );
+        log.info("系统回收站过期清理任务已创建: taskId={}, ownerUserId={}, fileNodeId={}",
+                taskId, ownerUserId, fileNodeId);
+        return taskId;
+    }
+
+    /**
      * 创建带业务引用裁决的永久删除任务。
      *
      * @param ownerUserId 操作用户 ID；共享空间允许实际删除者清理自己的回收站

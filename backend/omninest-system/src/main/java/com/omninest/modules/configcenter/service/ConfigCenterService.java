@@ -20,7 +20,6 @@ import com.omninest.modules.configcenter.domain.ConfigSurface;
 import com.omninest.common.audit.AdminAuditRecorder;
 import com.omninest.modules.configcenter.dto.ConfigEntryDto;
 import com.omninest.modules.configcenter.dto.ConfigHistoryDto;
-import com.omninest.modules.configcenter.dto.ConfigHistoryDto;
 import com.omninest.modules.configcenter.repository.ConfigEntryRepository;
 import com.omninest.modules.configcenter.repository.ConfigHistoryRepository;
 import java.time.Instant;

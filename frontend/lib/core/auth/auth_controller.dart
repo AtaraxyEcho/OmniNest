@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/environment_providers.dart';
+import 'package:omninest/app/preferences/app_bootstrap_data.dart';
 import 'package:omninest/core/network/session_gate.dart';
 import 'package:omninest/core/auth/auth_client.dart';
 import 'package:omninest/core/auth/auth_models.dart';
@@ -40,8 +41,11 @@ final authClientProvider = Provider<AuthClient>((ref) {
       validateStatus: (status) => status != null && status < 500,
     ),
   );
+  final deviceId = ref.watch(
+    appBootstrapDataProvider.select((data) => data.deviceId),
+  );
   ref.onDispose(() => dio.close(force: true));
-  return AuthClient(dio);
+  return AuthClient(dio, deviceId: deviceId);
 });
 
 final authSessionProvider =
@@ -99,9 +103,12 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
   /// 启动门控永久停留在引导页。
   static const _restoreTimeout = Duration(seconds: 12);
 
-  /// 安全存储单步预算：_restoreTimeout 只包住网络调用，原生端的存储
-  /// read/write 悬挂会让 build 永远停在 AsyncLoading，启动门控随之永驻。
-  static const _storageStepTimeout = Duration(seconds: 3);
+  /// 安全存储单步预算：覆盖 Android KeyStore 首次冷启动解包（通常 3–6 秒），
+  /// 避免在合法令牌尚未读出前被误判超时。
+  static const _storageStepTimeout = Duration(seconds: 8);
+
+  /// 回到前台时的临期续约阈值：剩余有效期短于该值才触发刷新，避免切后台数秒就高频轮换。
+  static const _foregroundRefreshThreshold = Duration(minutes: 5);
 
   /// 登出清理单步超时。存储读写、离线数据清理或吊销接口悬挂时不得
   /// 拖死退出流程，也不得让单飞标记永久占住后续登出。
@@ -118,25 +125,37 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
   /// 已登录。clearSession 先落地未认证再清理，窗口变长，必须挡住竞态。
   bool _rejectSessionWrites = false;
 
+  /// 标记启动期因瞬时故障（断网/后端暂不可达/存储抖动）未能恢复会话：
+  /// 网络恢复或切回前台时自动静默重试，不必强迫用户重输密码与 2FA。
+  bool _pendingTransientRecovery = false;
+
   @override
   Future<AuthSessionState> build() async {
     ref.onDispose(() => _refreshTimer?.cancel());
     var restored = await _restoreWithRetry();
     if (restored.session != null) {
+      _pendingTransientRecovery = false;
+      ref.read(sessionGateProvider).markActive();
       _scheduleRefresh(restored.session!.expiresAt);
       return restored.session!;
     }
+    _pendingTransientRecovery = restored.grade == SessionRefreshGrade.transient;
     return const AuthSessionState.unauthenticated();
   }
 
-  /// 恢复期瞬时故障立即单次重试：启动阶段网络栈常未就绪，直接按
-  /// 未登录处理会把可恢复的抖动升级为登录页。不引入退避延迟，
-  /// 避免在测试的 fake async 环境留下未触发的 Timer。
+  /// 恢复期瞬时故障自动重试：真实运行时带 600ms 短退避避开冷启动网络栈/KeyStore 尚未就绪窗口；
+  /// 测试的 fake async 环境（`!boundedAsyncStepsEnabled`）保持零延迟重试，不留 pending Timer。
   Future<SessionRefreshResult> _restoreWithRetry() async {
     try {
       final first = await _refreshWithStoredToken();
       if (first.grade != SessionRefreshGrade.transient) {
         return first;
+      }
+      if (isBoundedAsyncStepActive) {
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        if (!ref.mounted || _rejectSessionWrites) {
+          return const SessionRefreshResult.transient();
+        }
       }
       return await _refreshWithStoredToken();
     } on Object catch (error) {
@@ -177,27 +196,22 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
     }
   }
 
-  /// 密码登录：正常返回并建立会话；需要两步验证时返回挑战结果，不改变当前会话状态。
+  /// 密码登录：正常返回并建立会话；需要两步验证时返回挑战结果。
+  ///
+  /// 表单提交中与失败态由 `LoginPageController` 独立持有，不再把密码错误写入全局
+  /// `authSessionProvider` 的 `AsyncLoading/AsyncError`，避免每次输错口令都引发路由守卫震荡。
   Future<AuthLoginResult> signInWithCredentials({
     required String username,
     required String password,
   }) async {
-    state = const AsyncLoading();
-    try {
-      final result = await ref
-          .read(authClientProvider)
-          .login(username: username, password: password);
-      final session = result.token;
-      if (session != null) {
-        await _applySession(session);
-      } else {
-        state = const AsyncData(AuthSessionState.unauthenticated());
-      }
-      return result;
-    } catch (error, stackTrace) {
-      state = AsyncError(error, stackTrace);
-      rethrow;
+    final result = await ref
+        .read(authClientProvider)
+        .login(username: username, password: password);
+    final session = result.token;
+    if (session != null) {
+      await _applySession(session);
     }
+    return result;
   }
 
   /// 完成管理员创建账户后的首次改密，并进入账户启用的后续验证阶段。
@@ -246,13 +260,7 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
   Future<void> _applyRemoteSession(
     Future<AuthTokenResponse> Function() fetch,
   ) async {
-    state = const AsyncLoading();
-    try {
-      await _applySession(await fetch());
-    } catch (error, stackTrace) {
-      state = AsyncError(error, stackTrace);
-      rethrow;
-    }
+    await _applySession(await fetch());
   }
 
   Future<void> _applySession(AuthTokenResponse session) async {
@@ -274,6 +282,7 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
     }
     // 登录建立新会话：放行后续写入，并撤销可能仍在途的登出拒绝。
     _rejectSessionWrites = false;
+    _pendingTransientRecovery = false;
     final previousUserId = state.value?.user?.id;
     if (previousUserId != null && previousUserId != session.user.id) {
       // 直接换号（未经登出）时，上一账号的本地离线数据与密钥必须立刻清除，
@@ -302,6 +311,65 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
     // 否则登出清理窗口内读到旧令牌就会把已关闭的闸门重新打开。
     ref.read(sessionGateProvider).markActive();
     state = AsyncData(authState);
+  }
+
+  /// 按需确保当前会话处于新鲜可用态（供前台恢复与实时同步重连调用）。
+  ///
+  /// - 已登录且距离 Access Token 过期仍大于 [threshold] 时直接返回 `true`，
+  ///   避免用户切后台数秒即触发无谓的 Refresh Token 轮换与 KeyStore 写入；
+  /// - 临期或已过期时执行一次单飞刷新；
+  /// - 若当前因冷启动瞬时网络/存储故障处于未认证但本地保留令牌，自动尝试恢复会话。
+  Future<bool> ensureFreshSession({
+    Duration threshold = _foregroundRefreshThreshold,
+  }) async {
+    if (_rejectSessionWrites) {
+      return false;
+    }
+    final current = state.value;
+    if (current == null || !current.isAuthenticated) {
+      if (_pendingTransientRecovery) {
+        return tryRecoverSession();
+      }
+      return false;
+    }
+    final expiresAt = current.expiresAt;
+    if (expiresAt != null && expiresAt.difference(DateTime.now()) > threshold) {
+      return true;
+    }
+    return refreshSession();
+  }
+
+  /// 在网络恢复、回到前台或重连同一服务器后尝试静默恢复因瞬时故障挂起的会话。
+  Future<bool> tryRecoverSession() async {
+    if (_rejectSessionWrites) {
+      return false;
+    }
+    final current = state.value;
+    if (current != null && current.isAuthenticated) {
+      _pendingTransientRecovery = false;
+      return true;
+    }
+    final generation = _sessionGeneration;
+    final result = await _refreshWithStoredToken();
+    if (!ref.mounted ||
+        _rejectSessionWrites ||
+        _sessionGeneration != generation) {
+      return false;
+    }
+    final session = result.session;
+    if (session != null) {
+      _pendingTransientRecovery = false;
+      ref.read(sessionGateProvider).markActive();
+      _scheduleRefresh(session.expiresAt);
+      state = AsyncData(session);
+      return true;
+    }
+    if (result.grade == SessionRefreshGrade.invalid) {
+      _pendingTransientRecovery = false;
+    } else {
+      _pendingTransientRecovery = true;
+    }
+    return false;
   }
 
   /// 刷新当前会话并按结果分级处理：成功续期；服务端明确拒绝才清除
@@ -368,6 +436,7 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
     // 先拒绝在途写入并落地未认证：后续吊销与本地清理不得阻塞退出登录的
     // 界面切换，也不得被并发刷新写回已登录。
     _rejectSessionWrites = true;
+    _pendingTransientRecovery = false;
     _inFlightRefresh = null;
     // 读 .value 而不是 asData：重载过渡期状态是带前值的 AsyncLoading，asData 为 null
     // 会让 userId 取不到，离线库与密钥的清理被整段跳过——登出看似成功但数据还在设备上。
@@ -525,11 +594,22 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
       final session = await _refreshOnReadyEnvironment(
         refreshToken: refreshToken,
       ).timeout(_restoreTimeout);
-      await boundedAsyncStep(
-        ref,
-        _saveSession(session, expectedGeneration: generation),
-        _storageStepTimeout,
-      );
+      if (session == null) {
+        return const SessionRefreshResult.transient();
+      }
+      // 服务端已轮换 jti 且 SecureAuthSessionStore 已在 saveSession 入口同步更新内存；
+      // 若磁盘写入偶发超时，不得把已拿到的新会话丢弃，否则下次仍带旧 jti 会触发重放踢下线。
+      try {
+        await boundedAsyncStep(
+          ref,
+          _saveSession(session, expectedGeneration: generation),
+          _storageStepTimeout,
+        );
+      } on Object catch (error) {
+        if (kDebugMode) {
+          devLog('刷新后持久化令牌失败，已保留内存新令牌等待下次续约回写: ${error.runtimeType}');
+        }
+      }
       return SessionRefreshResult.ok(_toState(session));
     } on AppException catch (error) {
       return _gradeApiRefreshFailure(error);
@@ -586,8 +666,9 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
 
   /// 持有令牌的刷新前先等服务器配置就绪：自定义配置仍在加载时环境
   /// 为空或为预置，贸然刷新会把回访用户误判为未登录并清掉会话。
-  /// 配置存储读取失败按未配置继续，刷新失败自然落到未登录态。
-  Future<AuthTokenResponse> _refreshOnReadyEnvironment({
+  /// 若服务器配置仍未就绪（null），温和返回 null 交由上层按 transient 保留令牌，
+  /// 避免直接读取 authClientProvider 抛出未捕获的 ProviderException。
+  Future<AuthTokenResponse?> _refreshOnReadyEnvironment({
     required String refreshToken,
   }) async {
     try {
@@ -595,7 +676,18 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
     } catch (_) {
       // 与 _refreshWithStoredToken 相同的容错口径。
     }
-    return ref.read(authClientProvider).refresh(refreshToken: refreshToken);
+    if (!ref.mounted) {
+      return null;
+    }
+    final AuthClient client;
+    try {
+      client = ref.read(authClientProvider);
+    } on Object {
+      // 服务器地址尚未就绪（ProviderException / StateError）时按瞬时态返回 null，
+      // 既兼容单测直接覆写 authClientProvider，又避免冷启动配置缺席时抛未捕获异常。
+      return null;
+    }
+    return client.refresh(refreshToken: refreshToken);
   }
 
   Future<void> _saveSession(

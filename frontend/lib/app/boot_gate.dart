@@ -5,11 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// 启动门控总预算：任何门控 provider 悬挂都不允许让 /boot 无限等待。
 ///
-/// go_router 的 redirect 只在 refreshListenable 变化时重算，而 AsyncNotifier
-/// 一旦卡在 AsyncLoading 就再也不会 notify。看门狗到期后主动触发一次刷新，
-/// 并让 redirect 把三个「检查在途」标志一律视为结束，落到可交互的登录页或
-/// 服务器设置页；后台检查完成后仍会照常通知并纠正最终落位。
-const Duration bootGateBudget = Duration(seconds: 5);
+/// 须高于初始化探测（6s）与 Android KeyStore 冷启动首次解包，避免合法已登录设备
+/// 在刷新令牌尚在途时被过早踢回登录页。
+const Duration bootGateBudget = Duration(seconds: 8);
 
 /// 单独成 Provider 便于测试注入短预算，不必真的等五秒。
 final bootGateBudgetProvider = Provider<Duration>((ref) => bootGateBudget);

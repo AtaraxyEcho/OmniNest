@@ -61,10 +61,7 @@ AuthViewportMode resolveAuthViewportMode(
     return AuthViewportMode.shortLandscape;
   }
   final spec = ResponsiveBreakpoints.layoutSpecFor(size);
-  if ((spec.tablet && spec.landscape) ||
-      (size.width >= 900 &&
-          size.height > ResponsiveBreakpoints.shortLandscapeMaxHeight &&
-          size.width > size.height)) {
+  if (spec.tablet && spec.landscape) {
     return AuthViewportMode.tabletLandscape;
   }
   if (spec.tablet) {

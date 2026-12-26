@@ -74,6 +74,12 @@ class _HostedPortalContentState extends ConsumerState<_HostedPortalContent> {
 
   @override
   Widget build(BuildContext context) {
+    // 平板 v2 72px 侧轨壳层内直接呈现 "Home 开窗" 全屏舞台（无顶栏 + 合一卡 + 发丝线统计条）。
+    if (MobileShellScope.isTabletEmbedded(context)) {
+      return MobileEnvironmentScope(
+        child: _TabletV2Home(now: _now, onRefresh: widget.onRefresh),
+      );
+    }
     final shellInsets = MobileShellScope.overlayInsetsOf(context);
     final safeTop = MediaQuery.paddingOf(context).top;
 

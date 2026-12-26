@@ -8,6 +8,8 @@ import static org.mockito.Mockito.when;
 
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
+import com.omninest.common.security.SessionRevocationChecker;
+import com.omninest.common.user.UserAccountQuery;
 import com.omninest.modules.file.domain.FileNode;
 import com.omninest.modules.file.domain.FilePurgeState;
 import com.omninest.modules.file.domain.NodeType;
@@ -161,6 +163,69 @@ class FileContentAccessServiceTest {
 
         assertThat(result).containsEntry(FILE_ID, expected);
         verify(provider).createDownloadUrl(node, MEMBER_ID);
+    }
+
+    @Test
+    @DisplayName("账号停用、会话吊销或共享空间关闭时，即使是所有者也拒绝继续使用旧令牌")
+    void rejectsDisabledOwnerRevokedSessionAndDisabledSharedSpace() {
+        UserAccountQuery accountQuery = mock(UserAccountQuery.class);
+        SessionRevocationChecker revocationChecker = mock(SessionRevocationChecker.class);
+        FileContentAccessService guardedService = new FileContentAccessService(
+                List.of(provider),
+                fileNodeRepository,
+                fileObjectRepository,
+                tokenService,
+                sharedSpaceService,
+                shareRecipientAccessService,
+                accountQuery,
+                revocationChecker
+        );
+        UUID sessionId = UUID.randomUUID();
+        Instant issuedAt = Instant.now().minusSeconds(30);
+        Instant expiresAt = Instant.now().plusSeconds(3600);
+        FileNode personalNode = file(SpaceType.PERSONAL, OWNER_ID);
+        when(fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(FILE_ID, OWNER_ID))
+                .thenReturn(Optional.of(personalNode));
+        when(tokenService.requireGrant("token")).thenReturn(
+                new LocalContentAccessTokenService.AccessGrant(
+                        OWNER_ID, FILE_ID, OWNER_ID, SpaceType.PERSONAL, issuedAt, expiresAt, sessionId));
+
+        // 1. 账号被禁用
+        when(accountQuery.findStatuses(List.of(OWNER_ID))).thenReturn(Map.of(OWNER_ID, "DISABLED"));
+        assertThatThrownBy(() -> guardedService.openPublicLocalResource("token"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).errorCode())
+                .isEqualTo(ErrorCode.FORBIDDEN);
+
+        // 2. 会话已吊销
+        when(accountQuery.findStatuses(List.of(OWNER_ID))).thenReturn(Map.of(OWNER_ID, "ACTIVE"));
+        when(revocationChecker.isRevoked(OWNER_ID, sessionId)).thenReturn(true);
+        assertThatThrownBy(() -> guardedService.openPublicLocalResource("token"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).errorCode())
+                .isEqualTo(ErrorCode.FORBIDDEN);
+
+        // 3. 权限变更导致旧令牌陈旧
+        when(revocationChecker.isRevoked(OWNER_ID, sessionId)).thenReturn(false);
+        when(revocationChecker.isTokenStale(OWNER_ID, issuedAt)).thenReturn(true);
+        assertThatThrownBy(() -> guardedService.openPublicLocalResource("token"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).errorCode())
+                .isEqualTo(ErrorCode.FORBIDDEN);
+
+        // 4. 共享空间关闭后，原上传者也被拒绝
+        when(revocationChecker.isTokenStale(OWNER_ID, issuedAt)).thenReturn(false);
+        FileNode sharedNode = file(SpaceType.SHARED, OWNER_ID);
+        when(fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(FILE_ID, OWNER_ID))
+                .thenReturn(Optional.of(sharedNode));
+        when(tokenService.requireGrant("token")).thenReturn(
+                new LocalContentAccessTokenService.AccessGrant(
+                        OWNER_ID, FILE_ID, OWNER_ID, SpaceType.SHARED, issuedAt, expiresAt, sessionId));
+        when(sharedSpaceService.canDownload(OWNER_ID)).thenReturn(false);
+        assertThatThrownBy(() -> guardedService.openPublicLocalResource("token"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).errorCode())
+                .isEqualTo(ErrorCode.FORBIDDEN);
     }
 
     private void grant(UUID requesterUserId, SpaceType spaceType) {

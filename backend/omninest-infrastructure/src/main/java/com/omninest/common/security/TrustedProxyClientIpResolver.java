@@ -1,9 +1,9 @@
 package com.omninest.common.security;
 
 import com.omninest.common.config.SecurityProperties;
+import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
-import java.net.UnknownHostException;
 import java.util.List;
 import java.util.Optional;
 import java.util.StringJoiner;
@@ -153,11 +153,13 @@ public class TrustedProxyClientIpResolver implements ClientIpResolver {
             return Optional.empty();
         }
         try {
-            InetAddress address = InetAddress.getByName(candidate);
-            if (address instanceof Inet6Address) {
+            // 仅作字面量语法解析，禁止 InetAddress.getByName 在畸形含冒号请求头上触发同步 DNS 阻塞；
+            // IPv4-mapped IPv6（如 ::ffff:203.0.113.8）会自动解包为 Inet4Address 并归一为标准 IPv4。
+            InetAddress address = Inet6Address.ofLiteral(candidate);
+            if (address instanceof Inet4Address || address instanceof Inet6Address) {
                 return Optional.of(address.getHostAddress());
             }
-        } catch (UnknownHostException exception) {
+        } catch (IllegalArgumentException exception) {
             return Optional.empty();
         }
         return Optional.empty();

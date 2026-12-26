@@ -60,7 +60,12 @@ class _DetailSliverBackdropBar extends StatelessWidget {
               onPressed: onEdit,
             ),
           ),
-        SizedBox(width: MediaQuery.sizeOf(context).width >= 700 ? 28 : 16),
+        SizedBox(
+          width:
+              ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))
+                  ? 28
+                  : 16,
+        ),
       ],
       background: Stack(
         fit: StackFit.expand,
@@ -95,6 +100,9 @@ class _PosterIdentityBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     final eyebrowParts = <String>[
       if (item.genres.isNotEmpty) item.genres.take(2).join(' · '),
       if (item.runtimeSeconds != null && item.runtimeSeconds! > 0)
@@ -115,8 +123,9 @@ class _PosterIdentityBlock extends StatelessWidget {
               fontFamilyFallback: AppTypography.monoFamilyFallback,
               fontSize: AppTypography.labelMicro,
               fontWeight: FontWeight.w700,
-              letterSpacing: 1.5,
-              color: env.accentInk,
+              letterSpacing: 1.45,
+              color:
+                  isTablet ? TabletV2Tokens.watchStillEyebrow : env.accentInk,
             ),
           ),
           const SizedBox(height: 8),
@@ -128,17 +137,19 @@ class _PosterIdentityBlock extends StatelessWidget {
           style: TextStyle(
             fontFamily: AppTypography.serifFamily,
             fontFamilyFallback: AppTypography.serifFamilyFallback,
-            // ignore: font_size_whitelist
-            fontSize: 42,
+            fontSize:
+                isTablet
+                    ? AppTypography.displayLarge
+                    : AppTypography.loginTabletTitle,
             height: 0.98,
             letterSpacing: -0.5,
-            color: env.ink,
+            color: isTablet ? TabletV2Tokens.photoWindowInk : env.ink,
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         Wrap(
-          spacing: 7,
-          runSpacing: 7,
+          spacing: 8,
+          runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (item.rating != null && item.rating! > 0)
@@ -147,14 +158,35 @@ class _PosterIdentityBlock extends StatelessWidget {
                 leadingIcon: OmniIcons.star,
                 filledIcon: true,
                 foreground:
-                    env.brightness == Brightness.light
-                        ? MovieOverlayColors.ratingAmberLight
-                        : MovieOverlayColors.ratingGold,
+                    isTablet
+                        ? TabletV2Tokens.goldRatingInk
+                        : (env.brightness == Brightness.light
+                            ? MovieOverlayColors.ratingAmberLight
+                            : MovieOverlayColors.ratingGold),
+                background: isTablet ? TabletV2Tokens.goldRatingFill : null,
+                borderColor: isTablet ? TabletV2Tokens.goldRatingBorder : null,
               ),
-            if (item.year.isNotEmpty) _MetaBadge(label: item.year),
+            if (item.year.isNotEmpty)
+              _MetaBadge(
+                label: item.year,
+                foreground: isTablet ? TabletV2Tokens.photoWindowInk : null,
+                background: isTablet ? TabletV2Tokens.stageChipBg : null,
+                borderColor: isTablet ? TabletV2Tokens.stageChipBorder : null,
+              ),
             if (item.runtimeSeconds != null && item.runtimeSeconds! > 0)
-              _MetaBadge(label: item.runtimeText),
-            if (qualityBadge != null) _MetaBadge(label: qualityBadge),
+              _MetaBadge(
+                label: item.runtimeText,
+                foreground: isTablet ? TabletV2Tokens.photoWindowInk : null,
+                background: isTablet ? TabletV2Tokens.stageChipBg : null,
+                borderColor: isTablet ? TabletV2Tokens.stageChipBorder : null,
+              ),
+            if (qualityBadge != null)
+              _MetaBadge(
+                label: qualityBadge,
+                foreground: isTablet ? TabletV2Tokens.photoWindowInk : null,
+                background: isTablet ? TabletV2Tokens.stageChipBg : null,
+                borderColor: isTablet ? TabletV2Tokens.stageChipBorder : null,
+              ),
           ],
         ),
       ],
@@ -169,6 +201,7 @@ class _MetaBadge extends StatelessWidget {
     this.filledIcon = false,
     this.foreground,
     this.background,
+    this.borderColor,
   });
 
   final String label;
@@ -176,17 +209,18 @@ class _MetaBadge extends StatelessWidget {
   final bool filledIcon;
   final Color? foreground;
   final Color? background;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
     final env = context.env;
     final fg = foreground ?? env.inkMuted;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       decoration: BoxDecoration(
         color: background ?? env.surfaceTint,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: env.line10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor ?? env.line10),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -237,6 +271,18 @@ class _PlayAndEngagementStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))) {
+      return VideoDetailTabletActionRow(
+        primaryLabel: primaryLabel,
+        onPlay: onPlay,
+        watchlisted: watchlisted,
+        favorited: favorited,
+        busy: engaging,
+        onMore: onMore,
+        onToggleWatchlist: onToggleWatchlist,
+        onToggleFavorite: onToggleFavorite,
+      );
+    }
     final env = context.env;
     final l10n = AppLocalizations.of(context);
     return Column(
@@ -440,6 +486,41 @@ class _MovieResumeStrip extends StatelessWidget {
               9999,
             )
             : null;
+    if (ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))) {
+      final tokens = TabletV2Tokens.of(context);
+      return Padding(
+        padding: const EdgeInsets.only(top: 18),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 4,
+                    backgroundColor: TabletV2Tokens.watchStillTrack,
+                    valueColor: AlwaysStoppedAnimation<Color>(tokens.btnAccent),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Text(
+                remainingMinutes != null
+                    ? l10n.videoHeroMinutesLeft(remainingMinutes)
+                    : l10n.desktopMoviesWatched(percent),
+                style: const TextStyle(
+                  fontSize: AppTypography.bodySmall,
+                  color: TabletV2Tokens.watchStillSubtitle,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 10, bottom: 18),
       child: Column(
@@ -672,6 +753,10 @@ class _DetailMetricsStrip extends StatelessWidget {
       ),
     );
 
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: Container(
@@ -679,25 +764,38 @@ class _DetailMetricsStrip extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: env.line09),
         ),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                factCell(cells[0]),
-                Container(width: 1, height: 64, color: env.line07),
-                factCell(cells[1]),
-              ],
-            ),
-            Divider(height: 1, thickness: 1, color: env.line07),
-            Row(
-              children: [
-                factCell(cells[2]),
-                Container(width: 1, height: 64, color: env.line07),
-                factCell(cells[3]),
-              ],
-            ),
-          ],
-        ),
+        child:
+            isTablet
+                ? IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < cells.length; i++) ...[
+                        if (i > 0) Container(width: 1, color: env.line07),
+                        factCell(cells[i]),
+                      ],
+                    ],
+                  ),
+                )
+                : Column(
+                  children: [
+                    Row(
+                      children: [
+                        factCell(cells[0]),
+                        Container(width: 1, height: 64, color: env.line07),
+                        factCell(cells[1]),
+                      ],
+                    ),
+                    Divider(height: 1, thickness: 1, color: env.line07),
+                    Row(
+                      children: [
+                        factCell(cells[2]),
+                        Container(width: 1, height: 64, color: env.line07),
+                        factCell(cells[3]),
+                      ],
+                    ),
+                  ],
+                ),
       ),
     );
   }

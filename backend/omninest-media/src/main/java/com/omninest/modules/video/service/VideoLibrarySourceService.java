@@ -458,7 +458,7 @@ public class VideoLibrarySourceService {
             }
         }
         for (UUID ownerId : touchedOwners) {
-            readThroughCache.invalidate("omninest:dashboard:video:" + ownerId);
+            VideoDashboardCacheInvalidator.invalidateAfterCommit(readThroughCache, ownerId);
         }
         recordSourceEvent(operatorUserId, sourceId);
         log.info("影视库来源重归类完成: sourceId={}, libraryType={}, processed={}, updated={}, unmatched={}",

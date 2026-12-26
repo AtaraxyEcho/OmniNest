@@ -89,7 +89,8 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
     return resolveAuthViewportMode(
       viewport,
       desktopShell:
-          !isMobilePlatform && viewport.width >= ResponsiveBreakpoints.desktop,
+          !isMobileOrTouchWeb &&
+          viewport.width >= ResponsiveBreakpoints.desktop,
     );
   }
 
@@ -535,23 +536,34 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
       );
       return;
     }
-    await _run(
+    await _runWithError(
       () => ref
           .read(authSessionProvider.notifier)
           .signInWithTwoFactor(
             challengeToken: widget.challenge.challengeToken,
             code: code,
           ),
-      widget.onLoginSucceeded,
+      onDone: widget.onLoginSucceeded,
+      onError: () {
+        // 6 位动态验证码提交失败后自动清空旧码并重聚焦，免去手动点回并连续退格 6 次。
+        if (!_useRecoveryCode) {
+          _codeController.clear();
+          _codeFocusNode.requestFocus();
+        }
+      },
     );
   }
 
   // ── 公共 ──
 
-  Future<void> _run(
-    Future<void> Function() action, [
+  Future<void> _run(Future<void> Function() action, [VoidCallback? onDone]) =>
+      _runWithError(action, onDone: onDone);
+
+  Future<void> _runWithError(
+    Future<void> Function() action, {
     VoidCallback? onDone,
-  ]) async {
+    VoidCallback? onError,
+  }) async {
     setState(() {
       _submitting = true;
       _errorMessage = null;
@@ -563,7 +575,14 @@ class _LoginTwoFactorPanelState extends ConsumerState<LoginTwoFactorPanel> {
       }
     } catch (error) {
       if (mounted) {
-        setState(() => _errorMessage = userFacingErrorText(error));
+        setState(
+          () =>
+              _errorMessage = userFacingErrorText(
+                error,
+                l10n: AppLocalizations.of(context),
+              ),
+        );
+        onError?.call();
       }
     } finally {
       if (mounted) {
@@ -609,7 +628,13 @@ class _PasswordVisibilityToggle extends StatelessWidget {
         child: SizedBox.square(
           dimension: 40,
           child: Center(
-            child: OmniIcon(icon: OmniIcons.eye, size: 18, color: env.inkMuted),
+            child: Icon(
+              obscured
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              size: 18,
+              color: env.inkMuted,
+            ),
           ),
         ),
       ),

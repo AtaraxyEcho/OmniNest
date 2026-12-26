@@ -552,7 +552,8 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
                 const <String, dynamic>{},
           );
           final useDesktopChrome =
-              DesktopShellScope.isHosted(context) || !isMobilePlatform;
+              DesktopShellScope.isHosted(context) ||
+              (!MobileShellScope.isHosted(context) && !isMobilePlatform);
           if (useDesktopChrome) {
             return _buildDesktopReader(context, l10n, readerSettings);
           }

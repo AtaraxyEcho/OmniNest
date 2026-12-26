@@ -56,8 +56,11 @@ extension MusicCenterQueueRestore on MusicCenterController {
     }
     _replaceState(
       latest.copyWith(
-        tracks: List<MusicTrack>.unmodifiable(rebuilt.tracks),
-        hasMoreTracks: rebuilt.hasMore,
+        tracks:
+            rebuilt.tracks != null
+                ? List<MusicTrack>.unmodifiable(rebuilt.tracks!)
+                : latest.tracks,
+        hasMoreTracks: rebuilt.hasMore ?? latest.hasMoreTracks,
         playbackItems: List<MusicPlayableItem>.unmodifiable(rebuilt.items),
         playbackIndex: rebuilt.index,
         // 首帧可能用最近播放兜底过 currentItem，这里必须跟随重建结果纠正，
@@ -110,8 +113,9 @@ extension MusicCenterQueueRestore on MusicCenterController {
           if (likedItems.isEmpty) {
             return null;
           }
+          final includeLocal = source.platforms?.contains('local') ?? false;
           final mergedItems = <MusicPlayableItem>[
-            ...loadedTracks.map(MusicPlayableItem.local),
+            if (includeLocal) ...loadedTracks.map(MusicPlayableItem.local),
             ...likedItems,
           ];
           final index = mergedItems.indexWhere(
@@ -124,8 +128,6 @@ extension MusicCenterQueueRestore on MusicCenterController {
             items: mergedItems,
             index: index,
             source: source,
-            tracks: loadedTracks,
-            hasMore: false,
           );
         case MusicQueueSourceKind.transient:
           return null;
@@ -161,13 +163,7 @@ extension MusicCenterQueueRestore on MusicCenterController {
     if (index < 0) {
       return null;
     }
-    return _QueueSourceRebuild(
-      items: items,
-      index: index,
-      source: source,
-      tracks: tracks,
-      hasMore: false,
-    );
+    return _QueueSourceRebuild(items: items, index: index, source: source);
   }
 
   /// 顺序取页重建纯本地曲库队列，直到命中当前曲或曲库取尽。
@@ -228,16 +224,16 @@ class _QueueSourceRebuild {
     required this.items,
     required this.index,
     required this.source,
-    required this.tracks,
-    required this.hasMore,
+    this.tracks,
+    this.hasMore,
     this.nextPage,
   });
 
   final List<MusicPlayableItem> items;
   final int index;
   final MusicQueueSource source;
-  final List<MusicTrack> tracks;
-  final bool hasMore;
+  final List<MusicTrack>? tracks;
+  final bool? hasMore;
 
   /// library 重建后的续页游标（仍有更多页时非空）。
   final int? nextPage;

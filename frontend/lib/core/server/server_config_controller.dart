@@ -3,12 +3,12 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/preferences/app_bootstrap_data.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/server/server_config.dart';
 import 'package:omninest/core/server/server_config_store.dart';
 import 'package:omninest/core/utils/bounded_async_step.dart';
-import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final serverConfigStoreProvider = Provider<ServerConfigStore>((ref) {
@@ -21,27 +21,25 @@ final serverConfigProvider =
       ServerConfigController.new,
     );
 
-/// 服务器配置状态控制器。
-///
-/// 预置地址不落库（D2 决策）：apply 只写用户自定义值，clear 清除后
-/// 自动回落构建期预置，定制包升级换址可随包传播。
-/// 安全存储读取预算：平台通道悬挂时按「未自定义配置」回落构建期预置，
-/// 不能让服务器门控永远停在 AsyncLoading。读取抛错同样按未配置处理，
-/// 一次存储故障不应让整个应用卡在启动页。
-const Duration _configReadBudget = Duration(seconds: 3);
+/// 安全存储读取预算：覆盖 Android KeyStore 首次冷启动解包（通常 3–6 秒），
+/// 防止合法配置因 3 秒过短超时而误判为未配置。
+const Duration _configReadBudget = Duration(seconds: 8);
 
-/// 非敏感服务器地址镜像键：供冷启动从 SharedPreferences 瞬读，避开
-/// Windows Credential Manager / Keychain 首次异步读取延迟；写/清路径与主存储保持一致。
-const String _serverConfigMirrorPrefsKey = 'omninest.server_config.mirror.v1';
-
+/// 进程内上次成功读取/写入的服务器配置兜底：防止单次存储读取失败把已有配置覆盖为 null。
 class ServerConfigController extends AsyncNotifier<ServerConfig?> {
   @override
   Future<ServerConfig?> build() async {
     final store = ref.watch(serverConfigStoreProvider);
-    final mirrored = await _readMirror();
-    if (mirrored != null) {
-      return mirrored;
+    // 1. 优先消费 bootstrap 阶段已同步预读好的 SharedPreferences 镜像（0ms，不碰 KeyStore）。
+    final bootstrapRaw = ref.watch(
+      appBootstrapDataProvider.select((data) => data.serverConfigMirrorJson),
+    );
+    final bootstrapMirrored = _decodeConfig(bootstrapRaw);
+    if (bootstrapMirrored != null) {
+      return bootstrapMirrored;
     }
+
+    // 2. 回退安全存储主源（含老版本升级首次迁移），读出后异步回写镜像供下次冷启动 0ms 命中。
     try {
       final stored = await boundedAsyncStep(
         ref,
@@ -54,26 +52,88 @@ class ServerConfigController extends AsyncNotifier<ServerConfig?> {
       return stored;
     } on Object catch (error) {
       if (kDebugMode) {
-        devLog('服务器配置读取失败，回落预置: ${error.runtimeType}');
+        devLog('服务器配置读取失败，尝试镜像回落: ${error.runtimeType}');
       }
-      return null;
+      // 3. 安全存储瞬时超时或密钥失配时，最后兜底直接查一次镜像。
+      return _readMirrorFallback();
     }
   }
 
   /// 保存新的服务器配置；调用方需先完成探活确认地址可达。
+  ///
+  /// 仅在目标服务器真正发生变化时注销旧会话：若用户重连的是同一台服务器
+  /// （如异常退回配置页后重输原地址），保留本地刷新令牌并尝试恢复会话，
+  /// 避免把仍然有效的 30 天登录态误吊销。
   Future<void> apply(ServerConfig config) async {
-    await _clearSessionBeforeSwitchingServer();
-    await ref.read(serverConfigStoreProvider).write(config);
-    unawaited(_writeMirror(config));
+    final current = await _resolveExistingConfigForComparison();
+    final sameServer = current != null && _isSameServer(current, config);
+    if (current != null && !sameServer) {
+      await _clearSessionBeforeSwitchingServer();
+    }
+    try {
+      await boundedAsyncStep(
+        ref,
+        ref.read(serverConfigStoreProvider).write(config),
+        _configReadBudget,
+      );
+    } on Object catch (error) {
+      if (kDebugMode) {
+        devLog('服务器配置写入安全存储失败，保留镜像与运行态: ${error.runtimeType}');
+      }
+    }
+    await _writeMirror(config);
     state = AsyncData(config);
+    if (sameServer) {
+      unawaited(ref.read(authSessionProvider.notifier).tryRecoverSession());
+    }
   }
 
   /// 清除自定义配置并回落构建期预置。
   Future<void> clear() async {
     await _clearSessionBeforeSwitchingServer();
-    await ref.read(serverConfigStoreProvider).clear();
-    unawaited(_clearMirror());
+    try {
+      await boundedAsyncStep(
+        ref,
+        ref.read(serverConfigStoreProvider).clear(),
+        _configReadBudget,
+      );
+    } on Object catch (error) {
+      if (kDebugMode) {
+        devLog('清除安全存储中的服务器配置失败: ${error.runtimeType}');
+      }
+    }
+    await _clearMirror();
     state = const AsyncData(null);
+  }
+
+  Future<ServerConfig?> _resolveExistingConfigForComparison() async {
+    final current = state.asData?.value;
+    if (current != null) {
+      return current;
+    }
+    final bootstrapMirrored = _decodeConfig(
+      ref.read(appBootstrapDataProvider).serverConfigMirrorJson,
+    );
+    if (bootstrapMirrored != null) {
+      return bootstrapMirrored;
+    }
+    try {
+      return await boundedAsyncStep(
+        ref,
+        ref.read(serverConfigStoreProvider).read(),
+        const Duration(seconds: 2),
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  static bool _isSameServer(ServerConfig left, ServerConfig right) {
+    return left.apiBaseUrl.toLowerCase() == right.apiBaseUrl.toLowerCase() &&
+        (left.wsBaseUrl ?? '').toLowerCase() ==
+            (right.wsBaseUrl ?? '').toLowerCase() &&
+        (left.webBaseUrl ?? '').toLowerCase() ==
+            (right.webBaseUrl ?? '').toLowerCase();
   }
 
   /// 换服前必须先把当前会话注销到旧服务器：直接改写 baseUrl 会把旧服务器的
@@ -82,18 +142,11 @@ class ServerConfigController extends AsyncNotifier<ServerConfig?> {
     await ref.read(authSessionProvider.notifier).clearSession();
   }
 
-  Future<ServerConfig?> _readMirror() async {
-    // 镜像只为桌面端（Windows Credential Manager/Keychain 冷读）提速；
-    // 移动/Web 与测试环境直接走主存储，避免测试内 SharedPreferences 平台通道挂起。
-    if (!isDesktopPlatform) {
+  static ServerConfig? _decodeConfig(String? raw) {
+    if (raw == null || raw.isEmpty) {
       return null;
     }
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_serverConfigMirrorPrefsKey);
-      if (raw == null || raw.isEmpty) {
-        return null;
-      }
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) {
         return null;
@@ -104,14 +157,30 @@ class ServerConfigController extends AsyncNotifier<ServerConfig?> {
     }
   }
 
+  Future<ServerConfig?> _readMirrorFallback() async {
+    if (kIsWeb || !isBoundedAsyncStepActive) {
+      return null;
+    }
+    try {
+      final prefs = await boundedAsyncStep(
+        ref,
+        SharedPreferences.getInstance(),
+        const Duration(seconds: 2),
+      );
+      return _decodeConfig(prefs.getString(serverConfigMirrorPrefsKey));
+    } on Object {
+      return null;
+    }
+  }
+
   Future<void> _writeMirror(ServerConfig config) async {
-    if (!isDesktopPlatform) {
+    if (kIsWeb || !isBoundedAsyncStepActive) {
       return;
     }
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
-        _serverConfigMirrorPrefsKey,
+        serverConfigMirrorPrefsKey,
         jsonEncode(config.toJson()),
       );
     } on Object {
@@ -120,12 +189,12 @@ class ServerConfigController extends AsyncNotifier<ServerConfig?> {
   }
 
   Future<void> _clearMirror() async {
-    if (!isDesktopPlatform) {
+    if (kIsWeb || !isBoundedAsyncStepActive) {
       return;
     }
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_serverConfigMirrorPrefsKey);
+      await prefs.remove(serverConfigMirrorPrefsKey);
     } on Object {
       // 镜像清理失败不影响主存储与当前运行态。
     }

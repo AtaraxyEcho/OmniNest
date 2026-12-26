@@ -5,12 +5,14 @@ import com.omninest.common.security.CredentialCipher;
 import com.omninest.modules.integration.domain.IntegrationAccount;
 import com.omninest.modules.integration.repository.IntegrationAccountRepository;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -85,7 +87,7 @@ public class IntegrationAccountService {
             Map<String, String> credentials
     ) {
         TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
-        OptimisticLockingFailureException lastConflict = null;
+        RuntimeException lastConflict = null;
         for (int attempt = 1; attempt <= SAVE_MAX_ATTEMPTS; attempt++) {
             try {
                 IntegrationAccountData saved = transactionTemplate.execute(
@@ -102,7 +104,8 @@ public class IntegrationAccountService {
                 if (saved != null) {
                     return saved;
                 }
-            } catch (OptimisticLockingFailureException conflict) {
+            } catch (OptimisticLockingFailureException | DataIntegrityViolationException conflict) {
+                // 首次并发绑定可能触发唯一键冲突，更新并发可能触发乐观锁冲突，统一重读重试。
                 lastConflict = conflict;
                 log.warn(
                         "集成账号并发写入冲突，准备重试: ownerUserId={}, provider={}, attempt={}",
@@ -137,7 +140,9 @@ public class IntegrationAccountService {
         account.setExternalUserId(externalUserId);
         account.setDisplayName(displayName);
         account.setAvatarUrl(avatarUrl);
-        account.setEncryptedCredentials(credentialCipher.encrypt(JsonSupport.toJson(credentials)));
+        account.setEncryptedCredentials(
+                credentialCipher.encrypt(JsonSupport.toJson(credentials == null ? Map.of() : credentials))
+        );
         account.setCredentialKeyVersion(credentialCipher.currentKeyVersion());
         account.setStatus(ACTIVE_STATUS);
         account.setLastVerifiedAt(Instant.now());
@@ -163,11 +168,19 @@ public class IntegrationAccountService {
 
     private IntegrationAccountData toData(IntegrationAccount account) {
         String plaintext = credentialCipher.decrypt(account.getEncryptedCredentials());
-        Map<String, String> credentials = JsonSupport.fromJson(
+        Map<String, String> parsed = JsonSupport.fromJson(
                 plaintext,
                 new TypeReference<Map<String, String>>() {
                 }
         );
+        Map<String, String> safeCredentials = new LinkedHashMap<>();
+        if (parsed != null) {
+            for (Map.Entry<String, String> entry : parsed.entrySet()) {
+                if (entry.getKey() != null && entry.getValue() != null) {
+                    safeCredentials.put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
         return new IntegrationAccountData(
                 account.getId(),
                 account.getOwnerUserId(),
@@ -176,7 +189,7 @@ public class IntegrationAccountService {
                 account.getExternalUserId(),
                 account.getDisplayName(),
                 account.getAvatarUrl(),
-                Map.copyOf(credentials),
+                Map.copyOf(safeCredentials),
                 account.getStatus(),
                 account.getLastVerifiedAt()
         );

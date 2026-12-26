@@ -560,6 +560,8 @@ public class ExternalImportExecutionService {
             String sourceFs = externalStorageService.resolveFs(account);
             String sourcePath = normalizeRclonePath(task.getSourcePath());
             externalStorageService.validateRemotePathSafety(account, sourcePath);
+            // 启动 rclone 落盘前先按远端元数据预检体积与配额，防止低配额用户拉取超大远端目录写满 Worker 磁盘。
+            ensureImportSizeWithinGuard(task, sourceFs, sourcePath);
             String dstFs = "local:" + resolveContainerImportPath(task.getId());
             String group = "import-" + task.getId();
             markTransferring(task.getId());
@@ -584,7 +586,7 @@ public class ExternalImportExecutionService {
                     task.getId(), rcloneJobId, task.getSourceKind(), task.getSourcePath(), dstFs);
 
             // 轮询等待完成
-            boolean completed = waitForCompletion(task.getId(), rcloneJobId, group);
+            boolean completed = waitForCompletion(task, rcloneJobId, group);
             if (!completed) {
                 return;
             }
@@ -669,24 +671,94 @@ public class ExternalImportExecutionService {
     }
 
     /**
+     * 在启动 rclone 落盘下载前，通过 stat/递归列举预检远端体积与配额护栏。
+     */
+    private void ensureImportSizeWithinGuard(
+            StorageImportTask task, String sourceFs, String sourcePath) {
+        if (isDirectoryTask(task)) {
+            List<RcloneGateway.DirectoryEntry> entries;
+            try {
+                entries = rcloneGateway.listDirectoryRecursive(sourceFs, sourcePath, false);
+            } catch (UnsupportedOperationException exception) {
+                log.debug("当前 rclone 后端不支持递归预检，将在传输轮询期持续校验: taskId={}", task.getId());
+                return;
+            } catch (RuntimeException exception) {
+                log.warn("远端目录体积预检失败，降级到传输轮询护栏: taskId={}, errorType={}",
+                        task.getId(), exception.getClass().getSimpleName());
+                return;
+            }
+            if (entries == null || entries.isEmpty()) {
+                return;
+            }
+            long totalBytes = 0L;
+            for (RcloneGateway.DirectoryEntry entry : entries) {
+                if (entry == null || entry.directory() || entry.sizeBytes() <= 0L) {
+                    continue;
+                }
+                externalStorageService.ensureSingleFileAllowed(entry.sizeBytes());
+                try {
+                    totalBytes = Math.addExact(totalBytes, entry.sizeBytes());
+                } catch (ArithmeticException overflow) {
+                    throw new BusinessException(ErrorCode.PARAM_ERROR, "导入总量超过限制");
+                }
+                enforceImportTotalAndQuotaGuard(task, totalBytes);
+            }
+            return;
+        }
+        RcloneGateway.DirectoryEntry entry;
+        try {
+            entry = rcloneGateway.stat(sourceFs, sourcePath);
+        } catch (UnsupportedOperationException exception) {
+            log.debug("当前 rclone 后端不支持 stat 预检，将在传输轮询期持续校验: taskId={}", task.getId());
+            return;
+        } catch (RuntimeException exception) {
+            log.warn("远端单文件体积预检失败，降级到传输轮询护栏: taskId={}, errorType={}",
+                    task.getId(), exception.getClass().getSimpleName());
+            return;
+        }
+        if (entry != null && !entry.directory() && entry.sizeBytes() > 0L) {
+            externalStorageService.ensureSingleFileAllowed(entry.sizeBytes());
+            enforceImportTotalAndQuotaGuard(task, entry.sizeBytes());
+        }
+    }
+
+    private void enforceImportTotalAndQuotaGuard(StorageImportTask task, long bytes) {
+        if (bytes <= 0L) {
+            return;
+        }
+        externalStorageService.ensureImportBytesAllowed(bytes);
+        if (SpaceType.SHARED == resolveSpaceType(task)) {
+            sharedSpaceQuotaService.checkQuota(bytes);
+        } else {
+            storageQuotaService.checkQuota(task.getOwnerUserId(), bytes);
+        }
+    }
+
+    private void stopRcloneJobQuietly(int rcloneJobId) {
+        try {
+            rcloneGateway.stopJob(rcloneJobId);
+        } catch (Exception exception) {
+            log.warn("停止 rclone job 失败: jobId={}", rcloneJobId, exception);
+        }
+    }
+
+    /**
      * 轮询 rclone job 状态和传输进度。
      */
-    private boolean waitForCompletion(UUID taskId, int rcloneJobId, String group) {
+    private boolean waitForCompletion(StorageImportTask task, int rcloneJobId, String group) {
+        UUID taskId = task.getId();
         int consecutiveFailures = 0;
         Instant startedAt = Instant.now();
         while (true) {
             // 检查是否被取消
             if (isCancelled(taskId)) {
-                try {
-                    rcloneGateway.stopJob(rcloneJobId);
-                } catch (Exception e) {
-                    log.warn("停止 rclone job 失败: jobId={}", rcloneJobId, e);
-                }
+                stopRcloneJobQuietly(rcloneJobId);
                 markCancelled(taskId);
                 return false;
             }
             // 总超时兜底：避免 rclone 一直 active 且无成功/取消时消费线程永久占用。
             if (Duration.between(startedAt, Instant.now()).toMinutes() >= RCLONE_IDLE_TIMEOUT_MINUTES) {
+                stopRcloneJobQuietly(rcloneJobId);
                 markFailed(taskId, "外部导入长时间未完成，已超时中止");
                 return false;
             }
@@ -694,8 +766,8 @@ public class ExternalImportExecutionService {
             try {
                 RcloneGateway.JobStatus jobStatus = rcloneGateway.queryJobStatus(rcloneJobId);
 
-                // 获取传输统计
-                updateProgressFromStats(taskId, group);
+                // 获取传输统计并实时执行体积/配额护栏；超限时立即终止 rclone 作业。
+                updateProgressFromStats(task, rcloneJobId, group);
 
                 if (jobStatus.finished()) {
                     if (jobStatus.successful()) {
@@ -707,6 +779,10 @@ public class ExternalImportExecutionService {
                 }
 
                 consecutiveFailures = 0;
+            } catch (BusinessException guardViolation) {
+                stopRcloneJobQuietly(rcloneJobId);
+                markFailed(taskId, guardViolation.getMessage());
+                return false;
             } catch (Exception e) {
                 consecutiveFailures++;
                 log.warn("Rclone 状态查询失败 ({}): taskId={}, jobId={}", consecutiveFailures, taskId, rcloneJobId, e);
@@ -721,26 +797,37 @@ public class ExternalImportExecutionService {
     }
 
     /**
-     * 从 rclone core/stats 获取传输进度并更新任务。
+     * 从 rclone core/stats 获取传输进度并更新任务；若发现总量或已传输字节超限则立即终止作业。
      */
-    private void updateProgressFromStats(UUID taskId, String group) {
+    private void updateProgressFromStats(StorageImportTask task, int rcloneJobId, String group) {
+        UUID taskId = task.getId();
         try {
             RcloneGateway.TransferStats stats = rcloneGateway.queryTransferStats(group);
             long totalBytes = stats.totalBytes();
             long transferredBytes = stats.transferredBytes();
             long speed = stats.speedBytes();
+            long observedBytes = Math.max(totalBytes, transferredBytes);
+            if (observedBytes > 0L) {
+                if (!isDirectoryTask(task)) {
+                    externalStorageService.ensureSingleFileAllowed(observedBytes);
+                }
+                enforceImportTotalAndQuotaGuard(task, observedBytes);
+            }
 
             transactionTemplate.executeWithoutResult(status -> {
-                StorageImportTask task = requireTask(taskId);
-                if (ImportTaskStatus.CANCELLED.getValue().equals(task.getStatus())) {
+                StorageImportTask current = requireTask(taskId);
+                if (ImportTaskStatus.CANCELLED.getValue().equals(current.getStatus())) {
                     return;
                 }
-                task.setTotalBytes(totalBytes);
-                task.setTransferredBytes(transferredBytes);
-                task.setSpeedBytes(speed);
-                importTaskRepository.save(task);
-                taskRecordService.updateProgress(systemTaskId(task), progressFromBytes(totalBytes, transferredBytes));
+                current.setTotalBytes(totalBytes);
+                current.setTransferredBytes(transferredBytes);
+                current.setSpeedBytes(speed);
+                importTaskRepository.save(current);
+                taskRecordService.updateProgress(systemTaskId(current), progressFromBytes(totalBytes, transferredBytes));
             });
+        } catch (BusinessException guardViolation) {
+            stopRcloneJobQuietly(rcloneJobId);
+            throw guardViolation;
         } catch (Exception e) {
             log.debug("获取 rclone 传输统计失败: taskId={}", taskId, e);
         }

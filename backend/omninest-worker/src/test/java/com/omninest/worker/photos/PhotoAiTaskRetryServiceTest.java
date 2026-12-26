@@ -6,6 +6,7 @@ import com.omninest.common.error.BusinessException;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.photos.event.PhotoAiEvent;
 import com.omninest.modules.photos.event.PhotoAiEvent.Mode;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.StaleTaskRecovery;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
@@ -42,12 +43,20 @@ class PhotoAiTaskRetryServiceTest {
     @Test
     void handleFailureSchedulesDelayedRetryForTransientErrors() {
         PhotoAiEvent event = event();
+        Instant nextRetryAt = Instant.now().plus(Duration.ofMinutes(1));
+        Mockito.when(taskRecordService.resolveFailure(
+                Mockito.eq(event.taskId()),
+                Mockito.eq("IllegalStateException"),
+                Mockito.anyString(),
+                Mockito.any(Instant.class)))
+                .thenReturn(new FailureResolution(true, false, 1, nextRetryAt));
 
         service.handlePhotoAiFailure(event, new IllegalStateException("sidecar unavailable"));
 
-        Mockito.verify(taskRecordService).markRetryWait(
+        Mockito.verify(taskRecordService).resolveFailure(
                 Mockito.eq(event.taskId()),
                 Mockito.eq("IllegalStateException"),
+                Mockito.anyString(),
                 Mockito.any(Instant.class));
         ArgumentCaptor<Instant> retryAtCaptor = ArgumentCaptor.forClass(Instant.class);
         Mockito.verify(taskDispatchService).enqueueAt(
@@ -56,10 +65,7 @@ class PhotoAiTaskRetryServiceTest {
                 Mockito.eq(QueueNames.PHOTO_AI_ROUTING_KEY),
                 Mockito.eq(event),
                 retryAtCaptor.capture());
-        Instant firstRetryAt = Instant.now().plus(Duration.ofMinutes(1));
-        assertThat(retryAtCaptor.getValue())
-                .isAfter(Instant.now())
-                .isBefore(firstRetryAt.plusSeconds(5));
+        assertThat(retryAtCaptor.getValue()).isEqualTo(nextRetryAt);
     }
 
     @Test
@@ -77,13 +83,20 @@ class PhotoAiTaskRetryServiceTest {
     @Test
     void handleFailureUsesShortRetryLadderForDependencyNotReady() {
         PhotoAiEvent event = event();
+        Mockito.when(taskRecordService.resolveFailure(
+                Mockito.eq(event.taskId()),
+                Mockito.eq("TASK_DEPENDENCY_NOT_READY"),
+                Mockito.anyString(),
+                Mockito.any(Instant.class)))
+                .thenReturn(new FailureResolution(true, false, 1, Instant.now().plus(Duration.ofMinutes(1))));
 
         service.handlePhotoAiFailure(event, new BusinessException(
                 com.omninest.common.enums.ErrorCode.TASK_DEPENDENCY_NOT_READY, "照片封面尚未生成，等待缩略图任务回填"));
 
-        Mockito.verify(taskRecordService).markRetryWait(
+        Mockito.verify(taskRecordService).resolveFailure(
                 Mockito.eq(event.taskId()),
                 Mockito.eq("TASK_DEPENDENCY_NOT_READY"),
+                Mockito.anyString(),
                 Mockito.any(Instant.class));
         Mockito.verify(taskRecordService, Mockito.never()).markDeadLetter(
                 Mockito.any(UUID.class), Mockito.anyString(), Mockito.any());
@@ -102,13 +115,21 @@ class PhotoAiTaskRetryServiceTest {
     @Test
     void handleFailureDeadLettersDependencyNotReadyWhenMaxRetriesReached() {
         PhotoAiEvent event = event();
-        Mockito.when(taskRecordService.retryCount(event.taskId())).thenReturn(3);
+        Mockito.when(taskRecordService.resolveFailure(
+                Mockito.eq(event.taskId()),
+                Mockito.eq("TASK_DEPENDENCY_NOT_READY"),
+                Mockito.anyString(),
+                Mockito.any(Instant.class)))
+                .thenReturn(new FailureResolution(true, true, 3, null));
 
         service.handlePhotoAiFailure(event, new BusinessException(
                 com.omninest.common.enums.ErrorCode.TASK_DEPENDENCY_NOT_READY, "照片封面尚未生成，等待缩略图任务回填"));
 
-        Mockito.verify(taskRecordService).markDeadLetter(
-                Mockito.eq(event.taskId()), Mockito.eq("TASK_DEPENDENCY_NOT_READY"), Mockito.anyString());
+        Mockito.verify(taskRecordService).resolveFailure(
+                Mockito.eq(event.taskId()),
+                Mockito.eq("TASK_DEPENDENCY_NOT_READY"),
+                Mockito.anyString(),
+                Mockito.any(Instant.class));
         Mockito.verify(taskRecordService, Mockito.never()).markRetryWait(
                 Mockito.any(UUID.class), Mockito.anyString(), Mockito.any(Instant.class));
         Mockito.verifyNoInteractions(taskDispatchService);
@@ -117,12 +138,20 @@ class PhotoAiTaskRetryServiceTest {
     @Test
     void handleFailureDeadLettersWhenMaxRetriesReached() {
         PhotoAiEvent event = event();
-        Mockito.when(taskRecordService.retryCount(event.taskId())).thenReturn(3);
+        Mockito.when(taskRecordService.resolveFailure(
+                Mockito.eq(event.taskId()),
+                Mockito.eq("IllegalStateException"),
+                Mockito.anyString(),
+                Mockito.any(Instant.class)))
+                .thenReturn(new FailureResolution(true, true, 3, null));
 
         service.handlePhotoAiFailure(event, new IllegalStateException("sidecar unavailable"));
 
-        Mockito.verify(taskRecordService).markDeadLetter(
-                Mockito.eq(event.taskId()), Mockito.eq("IllegalStateException"), Mockito.anyString());
+        Mockito.verify(taskRecordService).resolveFailure(
+                Mockito.eq(event.taskId()),
+                Mockito.eq("IllegalStateException"),
+                Mockito.anyString(),
+                Mockito.any(Instant.class));
         Mockito.verify(taskRecordService, Mockito.never()).markRetryWait(
                 Mockito.any(UUID.class), Mockito.anyString(), Mockito.any(Instant.class));
         Mockito.verifyNoInteractions(taskDispatchService);

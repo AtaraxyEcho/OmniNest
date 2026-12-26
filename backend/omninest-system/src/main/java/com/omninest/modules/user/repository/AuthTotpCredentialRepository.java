@@ -62,6 +62,7 @@ public interface AuthTotpCredentialRepository extends JpaRepository<AuthTotpCred
                 last_used_step = NULL,
                 updated_at = EXCLUDED.updated_at,
                 version = auth_totp_credentials.version + 1
+            WHERE auth_totp_credentials.enabled = false
             """, nativeQuery = true)
     int stageSecret(
             @Param("userId") UUID userId,

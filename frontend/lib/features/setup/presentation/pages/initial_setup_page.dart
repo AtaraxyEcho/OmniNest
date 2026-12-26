@@ -247,7 +247,7 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
         final viewport = Size(constraints.maxWidth, constraints.maxHeight);
         final isDesktopWidth =
             viewport.width >= ResponsiveBreakpoints.desktop &&
-            !isMobilePlatform;
+            !isMobileOrTouchWeb;
         // 断点统一走认证屏共用解析：平板判据是短边 >= 700，此前这里写死 900。
         final mode = resolveAuthViewportMode(
           viewport,
@@ -255,45 +255,56 @@ class _InitialSetupPageState extends ConsumerState<InitialSetupPage> {
         );
 
         Widget buildScaffold(BuildContext scaffoldContext) {
+          final bodyContent = setup.when(
+            loading: () => const AppLoading(),
+            error:
+                (_, _) => _SetupStatusError(
+                  mode: mode,
+                  onRetry: ref.read(initialSetupProvider.notifier).refresh,
+                ),
+            data: (status) {
+              // 一次性备份码必须先于「安装不可用」判断：创建管理员后服务端会把
+              // setupAvailable 置为 false，状态重算不能把备份码面板顶掉。
+              final pendingCodes = _pendingBackupCodes;
+              if (pendingCodes != null) {
+                return _backupCodesPanel(
+                  scaffoldContext,
+                  pendingCodes,
+                  mode: mode,
+                );
+              }
+              if (!status.setupAvailable) {
+                return _SetupUnavailable(
+                  mode: mode,
+                  onRetry: ref.read(initialSetupProvider.notifier).refresh,
+                );
+              }
+              return _buildForm(scaffoldContext, mode);
+            },
+          );
+          if (mode.isTabletLandscape) {
+            // 平板横屏左侧为全出血 AuthArtPane，顶栏以悬浮态叠于右上角避免切掉艺术插画顶缘。
+            return Scaffold(
+              backgroundColor: Colors.transparent,
+              body: Stack(
+                fit: StackFit.expand,
+                children: [
+                  bodyContent,
+                  const Positioned(
+                    top: 0,
+                    right: 0,
+                    child: SafeArea(bottom: false, child: _SetupTopBar()),
+                  ),
+                ],
+              ),
+            );
+          }
           return Scaffold(
             backgroundColor: mode.isMobileForm ? Colors.transparent : null,
             body: SafeArea(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const _SetupTopBar(),
-                  Expanded(
-                    child: setup.when(
-                      loading: () => const AppLoading(),
-                      error:
-                          (_, _) => _SetupStatusError(
-                            mode: mode,
-                            onRetry:
-                                ref.read(initialSetupProvider.notifier).refresh,
-                          ),
-                      data: (status) {
-                        // 一次性备份码必须先于「安装不可用」判断：创建管理员后服务端会把
-                        // setupAvailable 置为 false，状态重算不能把备份码面板顶掉。
-                        final pendingCodes = _pendingBackupCodes;
-                        if (pendingCodes != null) {
-                          return _backupCodesPanel(
-                            scaffoldContext,
-                            pendingCodes,
-                            mode: mode,
-                          );
-                        }
-                        if (!status.setupAvailable) {
-                          return _SetupUnavailable(
-                            mode: mode,
-                            onRetry:
-                                ref.read(initialSetupProvider.notifier).refresh,
-                          );
-                        }
-                        return _buildForm(scaffoldContext, mode);
-                      },
-                    ),
-                  ),
-                ],
+                children: [const _SetupTopBar(), Expanded(child: bodyContent)],
               ),
             ),
           );

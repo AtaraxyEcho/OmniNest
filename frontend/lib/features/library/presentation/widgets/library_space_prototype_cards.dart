@@ -6,6 +6,7 @@ import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_ken_burns.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/library/presentation/theme/library_space_colors.dart';
 import 'package:omninest/features/photos/domain/photo_group.dart';
 import 'package:omninest/features/portal/portal_ui.dart';
@@ -355,13 +356,16 @@ class LibraryMovieHeroCard extends StatelessWidget {
                 Positioned(
                   left: 20,
                   right: 20,
+                  top: 48,
                   bottom: 20,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       Text(
                         eyebrow.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           // polarity-stable：压在影像上
                           color: LibrarySpaceColors.eyebrowOnImage,
@@ -371,17 +375,25 @@ class LibraryMovieHeroCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          // polarity-stable：压在影像上
-                          color: Colors.white,
-                          fontFamily: AppTypography.serifFamily,
-                          fontFamilyFallback: AppTypography.serifFamilyFallback,
-                          fontSize: AppTypography.displaySmall,
-                          height: 0.98,
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines:
+                              MediaQuery.sizeOf(context).height <=
+                                      ResponsiveBreakpoints
+                                          .shortLandscapeMaxHeight
+                                  ? 1
+                                  : 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            // polarity-stable：压在影像上
+                            color: Colors.white,
+                            fontFamily: AppTypography.serifFamily,
+                            fontFamilyFallback:
+                                AppTypography.serifFamilyFallback,
+                            fontSize: AppTypography.displaySmall,
+                            height: 0.98,
+                          ),
                         ),
                       ),
                       if (metaLine.isNotEmpty) ...[
@@ -544,7 +556,9 @@ class LibraryContinueWideCard extends StatelessWidget {
         ),
       ),
     );
-    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     return MobilePressable(
       semanticLabel: title,
       onTap: onTap,
@@ -734,9 +748,9 @@ class LibraryPlacesGrid extends StatelessWidget {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isTablet =
-            MediaQuery.sizeOf(context).width >= 700 ||
-            constraints.maxWidth >= 660;
+        final isTablet = ResponsiveBreakpoints.isTabletViewport(
+          MediaQuery.sizeOf(context),
+        );
         final columns = isTablet ? 3 : 2;
         final spacing = isTablet ? 12.0 : 8.0;
         final radius = isTablet ? 22.0 : 18.0;

@@ -762,7 +762,6 @@ public class MusicLibraryService {
         return value.trim();
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public UUID deleteTrack(UUID ownerUserId, UUID trackId) {
         return deleteTrack(ownerUserId, trackId, false);
     }
@@ -770,12 +769,14 @@ public class MusicLibraryService {
     /**
      * 创建本地音乐曲目永久删除任务。
      *
+     * <p>不包裹外层事务：内部调用的 {@code FileDeletionService.deletePermanently} 自带
+     * {@code REQUIRES_NEW} 事务，嵌套外层事务会在并发删除时占满双份 HikariCP 连接引发死锁。</p>
+     *
      * @param ownerUserId 所有者用户 ID
      * @param trackId 曲目 ID
      * @param cascade 是否允许级联清理其他业务引用
      * @return 任务 ID
      */
-    @Transactional(rollbackFor = Exception.class)
     public UUID deleteTrack(UUID ownerUserId, UUID trackId, boolean cascade) {
         log.info("删除音乐曲目: trackId={}, userId={}", trackId, ownerUserId);
         MusicTrack track = requireTrack(ownerUserId, trackId);

@@ -55,6 +55,21 @@ public class GeonamesImportService {
               AND (name_zh IS NULL OR name_zh <> ?)
             """;
 
+    /** 省级中文名按国家码 + 省级英文名联合匹配，避免跨国同名省互相覆盖并走批量提交。 */
+    private static final String UPDATE_PROVINCE_NAME_ZH_SQL = """
+            UPDATE omni.geo_cities
+            SET province_name_zh = ?
+            WHERE dataset_id = ? AND country_code = ? AND province_name_en = ?
+              AND (province_name_zh IS NULL OR province_name_zh <> ?)
+            """;
+
+    private static final String UPDATE_COUNTRY_NAME_ZH_SQL = """
+            UPDATE omni.geo_cities
+            SET country_name_zh = ?
+            WHERE dataset_id = ? AND country_code = ?
+              AND (country_name_zh IS NULL OR country_name_zh <> ?)
+            """;
+
     /** 阶段：校验数据文件。 */
     public static final String PHASE_VALIDATING = "VALIDATING";
     /** 阶段：导入城市基础数据（含省市英文名）。 */
@@ -284,18 +299,34 @@ public class GeonamesImportService {
                 int end = Math.min(start + CITY_NAME_UPDATE_BATCH_SIZE, cityNameBatches.size());
                 jdbcTemplate.batchUpdate(UPDATE_CITY_NAME_ZH_SQL, cityNameBatches.subList(start, end));
             }
+            List<Object[]> provinceNameBatches = new ArrayList<>();
             admin1ByCode.forEach((code, entry) -> {
                 String zh = selector.best(entry.geonameId());
-                if (zh != null) {
-                    geoCityRepository.updateProvinceNameZh(datasetId, entry.nameEn(), zh);
+                if (zh == null || code == null) {
+                    return;
                 }
+                int dot = code.indexOf('.');
+                if (dot <= 0) {
+                    return;
+                }
+                String countryCode = code.substring(0, dot);
+                provinceNameBatches.add(new Object[]{zh, datasetId, countryCode, entry.nameEn(), zh});
             });
+            for (int start = 0; start < provinceNameBatches.size(); start += CITY_NAME_UPDATE_BATCH_SIZE) {
+                int end = Math.min(start + CITY_NAME_UPDATE_BATCH_SIZE, provinceNameBatches.size());
+                jdbcTemplate.batchUpdate(UPDATE_PROVINCE_NAME_ZH_SQL, provinceNameBatches.subList(start, end));
+            }
+            List<Object[]> countryNameBatches = new ArrayList<>();
             countryByCode.forEach((iso, entry) -> {
                 String zh = selector.best(entry.geonameId());
                 if (zh != null) {
-                    geoCityRepository.updateCountryNameZh(datasetId, iso, zh);
+                    countryNameBatches.add(new Object[]{zh, datasetId, iso, zh});
                 }
             });
+            for (int start = 0; start < countryNameBatches.size(); start += CITY_NAME_UPDATE_BATCH_SIZE) {
+                int end = Math.min(start + CITY_NAME_UPDATE_BATCH_SIZE, countryNameBatches.size());
+                jdbcTemplate.batchUpdate(UPDATE_COUNTRY_NAME_ZH_SQL, countryNameBatches.subList(start, end));
+            }
         });
         taskRecordService.updateResult(taskId, Map.of(
                 "phase", PHASE_IMPORTING_ALTERNATE_NAMES,

@@ -1,6 +1,7 @@
 package com.omninest.worker.index;
 
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.worker.support.TransientRetry;
 
 import com.omninest.common.enums.ErrorCode;
@@ -50,16 +51,18 @@ public class FileRestoreDerivedAssetConsumer {
                 derivedAssetService.validateAndRepair(event);
                 return null;
             });
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "FileRestoreDerivedAssetConsumer");
         } catch (BusinessException exception) {
             if (ErrorCode.FILE_NOT_FOUND.equals(exception.errorCode())
                     || ErrorCode.FILE_LIFECYCLE_CONFLICT.equals(exception.errorCode())) {
                 log.info("恢复文件已再次删除或正在永久删除，跳过派生资产修复: fileNodeId={}", event.fileNodeId());
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "FileRestoreDerivedAssetConsumer");
                 return;
             }
             log.error("恢复文件派生资产修复业务处理失败: fileNodeId={}", event.fileNodeId(), exception);
             channel.basicNack(deliveryTag, false, false);
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable exception) {
             log.error("恢复文件派生资产修复失败: fileNodeId={}", event.fileNodeId(), exception);
             channel.basicNack(deliveryTag, false, false);

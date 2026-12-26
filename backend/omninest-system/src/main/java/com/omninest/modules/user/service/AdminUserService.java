@@ -32,7 +32,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -188,9 +187,10 @@ public class AdminUserService {
                 && !target.isPasswordChangeRequired();
         if (requirePasswordChange != null) {
             target.setPasswordChangeRequired(requirePasswordChange);
-        }
-        if (requirePasswordChange != null) {
             authUserRepository.save(target);
+            // 仅修改或清除强制改密标志时 updateProfileByAdmin 会因昵称/邮箱未变而早退，
+            // 必须主动在提交后驱逐资料缓存，避免 Redis 5 分钟内返回旧的 passwordChangeRequired。
+            currentUserService.evictProfileCacheAfterCommit(userId);
         }
         if (revokeSessions) {
             userSessionRevocationService.revokeAll(List.of(userId), "管理员要求用户修改密码");

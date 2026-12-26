@@ -121,23 +121,14 @@ class _FileMobileHomeState extends ConsumerState<_FileMobileHome> {
                   parent: BouncingScrollPhysics(),
                 ),
                 slivers: [
-                  SliverPadding(
-                    padding: () {
+                  SliverLayoutBuilder(
+                    builder: (context, sliverConstraints) {
                       final size = MediaQuery.sizeOf(context);
-                      final mediaPad = MediaQuery.paddingOf(context);
                       final isTablet = ResponsiveBreakpoints.isTabletViewport(
                         size,
                       );
-                      // 与 _MobileTopBar 共用同一套扣轨后 1120 宽居中与 clamp(28, 4vw, 44) 内边距。
-                      final railW =
-                          (ResponsiveBreakpoints.showsTabletRail(size.width)
-                              ? 100.0
-                              : 96.0) +
-                          mediaPad.left;
-                      final paneWidth = (size.width - railW).clamp(
-                        0.0,
-                        double.infinity,
-                      );
+                      // sliverConstraints.crossAxisExtent 已是扣除侧轨后的真实内容区宽，直接居中 1120dp 避免重复扣轨。
+                      final paneWidth = sliverConstraints.crossAxisExtent;
                       final colPad = (size.width * 0.04).clamp(28.0, 44.0);
                       final hPad =
                           isTablet
@@ -154,68 +145,77 @@ class _FileMobileHomeState extends ConsumerState<_FileMobileHome> {
                                 isHome: false,
                               )
                               : 12.0;
-                      return EdgeInsets.fromLTRB(
-                        hPad,
-                        topPad,
-                        hPad,
-                        bottomReserve,
-                      );
-                    }(),
-                    sliver: SliverMainAxisGroup(
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child: MobilePageScrollHead(
-                            title: AppLocalizations.of(context).mobileNavFiles,
-                            subtitle:
-                                AppLocalizations.of(
-                                  context,
-                                ).mobileSpaceFilesSubtitle,
-                          ),
+                      return SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          hPad,
+                          topPad,
+                          hPad,
+                          bottomReserve,
                         ),
-                        SliverToBoxAdapter(
-                          child: _HomeStorageStrip(
-                            stats: state.storageStats,
-                            onTap:
-                                () => onOpenSection(
-                                  FileManagerSection.storageStats,
+                        sliver: SliverMainAxisGroup(
+                          slivers: [
+                            SliverToBoxAdapter(
+                              child: MobilePageScrollHead(
+                                title:
+                                    AppLocalizations.of(context).mobileNavFiles,
+                                subtitle:
+                                    AppLocalizations.of(
+                                      context,
+                                    ).mobileSpaceFilesSubtitle,
+                              ),
+                            ),
+                            SliverToBoxAdapter(
+                              child: _HomeStorageStrip(
+                                stats: state.storageStats,
+                                onTap:
+                                    () => onOpenSection(
+                                      FileManagerSection.storageStats,
+                                    ),
+                              ),
+                            ),
+                            const SliverToBoxAdapter(
+                              child: SizedBox(height: 16),
+                            ),
+                            SliverToBoxAdapter(
+                              child: _HomeToolbar(
+                                state: state,
+                                controller: controller,
+                                searchController: _searchController,
+                                searchQuery: _searchQuery,
+                                onSearchChanged: (value) {
+                                  setState(() => _searchQuery = value);
+                                },
+                                onOpenSection: onOpenSection,
+                                onSelectSection: onSelectSection,
+                                onEnterWorkspace: onEnterWorkspace,
+                              ),
+                            ),
+                            if (inFolder) ...[
+                              const SliverToBoxAdapter(
+                                child: SizedBox(height: 6),
+                              ),
+                              SliverToBoxAdapter(
+                                child: _InlineGoUpBar(
+                                  state: state,
+                                  controller: controller,
                                 ),
-                          ),
-                        ),
-                        const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                        SliverToBoxAdapter(
-                          child: _HomeToolbar(
-                            state: state,
-                            controller: controller,
-                            searchController: _searchController,
-                            searchQuery: _searchQuery,
-                            onSearchChanged: (value) {
-                              setState(() => _searchQuery = value);
-                            },
-                            onOpenSection: onOpenSection,
-                            onSelectSection: onSelectSection,
-                            onEnterWorkspace: onEnterWorkspace,
-                          ),
-                        ),
-                        if (inFolder) ...[
-                          const SliverToBoxAdapter(child: SizedBox(height: 6)),
-                          SliverToBoxAdapter(
-                            child: _InlineGoUpBar(
+                              ),
+                            ],
+                            const SliverToBoxAdapter(
+                              child: SizedBox(height: 8),
+                            ),
+                            ..._HomeInlineList(
                               state: state,
                               controller: controller,
-                            ),
-                          ),
-                        ],
-                        const SliverToBoxAdapter(child: SizedBox(height: 8)),
-                        ..._HomeInlineList(
-                          state: state,
-                          controller: controller,
-                          ref: ref,
-                          searchQuery: _searchQuery,
-                          onEnterWorkspace: onEnterWorkspace,
-                          onOpenSection: onOpenSection,
-                        ).slivers(context),
-                      ],
-                    ),
+                              ref: ref,
+                              searchQuery: _searchQuery,
+                              onEnterWorkspace: onEnterWorkspace,
+                              onOpenSection: onOpenSection,
+                            ).slivers(context),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -894,21 +894,23 @@ class _HomeInlineList {
       MediaQuery.sizeOf(context),
     );
     if (state.viewMode == FileBrowserViewMode.grid) {
+      final textScaler = MediaQuery.textScalerOf(context);
+      final gridTileExtent = 76.0 + textScaler.scale(42.0);
       slivers.add(
         SliverGrid(
           gridDelegate:
               isTablet
-                  ? const SliverGridDelegateWithMaxCrossAxisExtent(
+                  ? SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 230,
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 1.42,
+                    mainAxisExtent: gridTileExtent,
                   )
-                  : const SliverGridDelegateWithFixedCrossAxisCount(
+                  : SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
                     mainAxisSpacing: 10,
                     crossAxisSpacing: 10,
-                    childAspectRatio: 1.42,
+                    mainAxisExtent: gridTileExtent,
                   ),
           delegate: SliverChildBuilderDelegate((context, index) {
             final file = visible[index];
@@ -939,13 +941,18 @@ class _HomeInlineList {
       );
     } else if (isTablet) {
       // 对齐原型 tablet.css:201-208：平板列表态采用 2 列圆角卡片网格。
+      final textScaler = MediaQuery.textScalerOf(context);
+      final rowExtent = (26.0 + textScaler.scale(44.0)).clamp(
+        74.0,
+        double.infinity,
+      );
       slivers.add(
         SliverGrid(
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
             mainAxisSpacing: 10,
             crossAxisSpacing: 12,
-            mainAxisExtent: 74,
+            mainAxisExtent: rowExtent,
           ),
           delegate: SliverChildBuilderDelegate((context, index) {
             final file = visible[index];

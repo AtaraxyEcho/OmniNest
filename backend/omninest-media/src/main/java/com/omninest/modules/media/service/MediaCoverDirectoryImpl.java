@@ -37,7 +37,8 @@ public class MediaCoverDirectoryImpl implements MediaCoverDirectory {
 
     private final List<MediaCoverContributor> contributors;
 
-    private final Cache<UUID, Optional<UUID>> cache = Caffeine.newBuilder()
+    /** 按租户（ownerUserId）与文件节点联合隔离缓存键，防止跨用户封面结果串读。 */
+    private final Cache<CoverCacheKey, Optional<UUID>> cache = Caffeine.newBuilder()
             .maximumSize(10_000)
             .expireAfter(new CoverExpiry())
             .build();
@@ -52,7 +53,7 @@ public class MediaCoverDirectoryImpl implements MediaCoverDirectory {
         List<UUID> misses = new ArrayList<>();
         Set<UUID> distinct = new HashSet<>(fileNodeIds);
         for (UUID fileId : distinct) {
-            Optional<UUID> cached = cache.getIfPresent(fileId);
+            Optional<UUID> cached = cache.getIfPresent(new CoverCacheKey(ownerUserId, fileId));
             if (cached == null) {
                 misses.add(fileId);
             } else {
@@ -65,7 +66,7 @@ public class MediaCoverDirectoryImpl implements MediaCoverDirectory {
         Map<UUID, UUID> resolved = resolveUncached(ownerUserId, misses);
         for (UUID fileId : misses) {
             UUID coverId = resolved.get(fileId);
-            cache.put(fileId, Optional.ofNullable(coverId));
+            cache.put(new CoverCacheKey(ownerUserId, fileId), Optional.ofNullable(coverId));
             if (coverId != null) {
                 result.put(fileId, coverId);
             }
@@ -82,20 +83,24 @@ public class MediaCoverDirectoryImpl implements MediaCoverDirectory {
         return covers;
     }
 
+    /** 封面缓存复合键：绑定所有者与源文件节点实现租户隔离。 */
+    private record CoverCacheKey(UUID ownerUserId, UUID fileNodeId) {
+    }
+
     /** 差异化过期：有封面长缓存，无封面短缓存。 */
-    private static final class CoverExpiry implements Expiry<UUID, Optional<UUID>> {
+    private static final class CoverExpiry implements Expiry<CoverCacheKey, Optional<UUID>> {
         @Override
-        public long expireAfterCreate(UUID key, Optional<UUID> value, long currentTime) {
+        public long expireAfterCreate(CoverCacheKey key, Optional<UUID> value, long currentTime) {
             return after(value, currentTime);
         }
 
         @Override
-        public long expireAfterUpdate(UUID key, Optional<UUID> value, long currentTime, long currentDuration) {
+        public long expireAfterUpdate(CoverCacheKey key, Optional<UUID> value, long currentTime, long currentDuration) {
             return after(value, currentTime);
         }
 
         @Override
-        public long expireAfterRead(UUID key, Optional<UUID> value, long currentTime, long currentDuration) {
+        public long expireAfterRead(CoverCacheKey key, Optional<UUID> value, long currentTime, long currentDuration) {
             return currentDuration;
         }
 

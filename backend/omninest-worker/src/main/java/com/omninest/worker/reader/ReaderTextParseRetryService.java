@@ -5,10 +5,10 @@ import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.notification.port.NotificationPublisher;
 import com.omninest.modules.reader.event.ReaderParseTaskEvent;
 import com.omninest.modules.reader.service.ReaderTextManifestService;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.StaleTaskRecovery;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -27,7 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ReaderTextParseRetryService {
 
-    private static final int MAX_RETRIES = 3;
     private static final String TASK_TYPE = "READER_PARSE";
 
     private final TaskRecordService taskRecordService;
@@ -43,12 +42,19 @@ public class ReaderTextParseRetryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void handleFailure(ReaderParseTaskEvent event, Throwable exception) {
-        int currentRetries = taskRecordService.retryCount(event.taskId());
         String errorSummary = exception.getClass().getSimpleName();
-        if (currentRetries >= MAX_RETRIES) {
-            if (!taskRecordService.markDeadLetter(event.taskId(), errorSummary, StackSummaries.summarize(exception))) {
-                return;
-            }
+        FailureResolution resolution = taskRecordService.resolveFailure(
+                event.taskId(),
+                errorSummary,
+                StackSummaries.summarize(exception),
+                Instant.now()
+        );
+        if (!resolution.resolved()) {
+            log.info("文本书籍解析任务已终态或不存在，跳过失败裁决: taskId={}, errorType={}",
+                    event.taskId(), errorSummary);
+            return;
+        }
+        if (resolution.deadLetter()) {
             // 重试耗尽进入 DLQ 时回写条目失败状态并发布 READER 事件，
             // 避免书架卡片永久停留在"解析中"。
             manifestService.markFailed(
@@ -59,8 +65,6 @@ public class ReaderTextParseRetryService {
             notifyFailure(event, errorSummary);
             return;
         }
-        Instant nextRetryAt = Instant.now().plus(retryDelay(currentRetries + 1));
-        taskRecordService.markRetryWait(event.taskId(), errorSummary, nextRetryAt);
         taskDispatchService.enqueueAt(
                 event.taskId(),
                 QueueNames.TASK_EXCHANGE,
@@ -74,10 +78,10 @@ public class ReaderTextParseRetryService {
                         event.contentHash(),
                         true
                 ),
-                nextRetryAt
+                resolution.nextRetryAt()
         );
-        log.warn("文本书籍解析任务等待重试: taskId={}, nextRetryAt={}, errorType={}",
-                event.taskId(), nextRetryAt, errorSummary);
+        log.warn("文本书籍解析任务等待重试: taskId={}, retryCount={}, nextRetryAt={}, errorType={}",
+                event.taskId(), resolution.retryCount(), resolution.nextRetryAt(), errorSummary);
     }
 
     /**
@@ -172,13 +176,5 @@ public class ReaderTextParseRetryService {
         } catch (IllegalArgumentException exception) {
             return event.ownerUserId();
         }
-    }
-
-    private Duration retryDelay(int retryCount) {
-        return switch (retryCount) {
-            case 1 -> Duration.ofMinutes(1);
-            case 2 -> Duration.ofMinutes(5);
-            default -> Duration.ofMinutes(15);
-        };
     }
 }

@@ -15,8 +15,11 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * @author OmniNest
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SyncEventQueryService {
@@ -43,10 +47,11 @@ public class SyncEventQueryService {
      */
     @Transactional(readOnly = true)
     public SyncBootstrapDto bootstrap() {
+        long floor = retentionFloor();
         return new SyncBootstrapDto(
                 SCHEMA_VERSION,
-                latestCursor(),
-                retentionFloor(),
+                latestCursor(floor),
+                floor,
                 Instant.now()
         );
     }
@@ -62,8 +67,8 @@ public class SyncEventQueryService {
     @Transactional(readOnly = true)
     public SyncEventPageDto events(UUID userId, long after, int limit) {
         validate(userId, after, limit);
-        long latest = latestCursor();
         long floor = retentionFloor();
+        long latest = latestCursor(floor);
         if (after < floor || after > latest) {
             return new SyncEventPageDto(List.of(), latest, latest, false, true);
         }
@@ -88,7 +93,8 @@ public class SyncEventQueryService {
      */
     @Transactional(readOnly = true)
     public SyncHeadDto head() {
-        return new SyncHeadDto(SCHEMA_VERSION, latestCursor(), retentionFloor());
+        long floor = retentionFloor();
+        return new SyncHeadDto(SCHEMA_VERSION, latestCursor(floor), floor);
     }
 
     private void validate(UUID userId, long after, int limit) {
@@ -103,9 +109,27 @@ public class SyncEventQueryService {
         }
     }
 
-    private long latestCursor() {
+    private long latestCursor(long floor) {
+        long safeLatest = resolveSafeLatestSequenceNo();
         // 全表过期清理后 max(sequenceNo) 退回 0，必须以 retentionFloor 保底，防止 floor > latest 引发无限全量重同步死循环。
-        return Math.max(syncEventRepository.findLatestSequenceNo(), retentionFloor());
+        return Math.max(safeLatest, floor);
+    }
+
+    /**
+     * 优先使用 PostgreSQL MVCC 事务快照安全高水位，防止未提交低序号因并发先提交高序号而被永久跳过；
+     * 在 H2 或未打桩单测环境中优雅回退至普通最大序号。
+     */
+    private long resolveSafeLatestSequenceNo() {
+        try {
+            Optional<Long> mvccSafeLatest = syncEventRepository.findMvccSafeLatestSequenceNo();
+            if (mvccSafeLatest != null && mvccSafeLatest.isPresent()) {
+                return mvccSafeLatest.get();
+            }
+        } catch (DataAccessException exception) {
+            log.debug("MVCC 安全高水位查询不可用，回退至普通最大序号: errorType={}",
+                    exception.getClass().getSimpleName());
+        }
+        return syncEventRepository.findLatestSequenceNo();
     }
 
     private long retentionFloor() {

@@ -482,6 +482,23 @@ class AdminUserServiceTest {
                 .hasMessageContaining("不能授予操作者自身不具备的权限");
     }
 
+    @Test
+    void updateUserProfileEvictsProfileCacheWhenTogglingPasswordChangeRequired() {
+        UUID adminId = UUID.fromString("20000000-0000-0000-0000-000000000031");
+        UUID targetId = UUID.fromString("30000000-0000-0000-0000-000000000032");
+        givenActorAs(adminId, Roles.ADMIN);
+        AuthUser target = user(targetId, "alice");
+        target.setPasswordChangeRequired(true);
+        when(authUserRepository.findWithRolesById(targetId)).thenReturn(Optional.of(target));
+        when(currentUserService.updateProfileByAdmin(targetId, null, null)).thenReturn(null);
+
+        service.updateUserProfile(targetId, null, null, false);
+
+        assertThat(target.isPasswordChangeRequired()).isFalse();
+        verify(authUserRepository).save(target);
+        verify(currentUserService).evictProfileCacheAfterCommit(targetId);
+    }
+
     private void givenSuperAdminActor() {
         givenActorAs(UUID.fromString("20000000-0000-0000-0000-0000000000f0"), Roles.SUPER_ADMIN);
     }

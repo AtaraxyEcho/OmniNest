@@ -7,6 +7,7 @@ import com.omninest.modules.reader.domain.ReaderItemSource;
 import com.omninest.modules.reader.domain.ReaderSourceStatus;
 import com.omninest.modules.reader.event.ComicParseTaskEvent;
 import com.omninest.modules.reader.repository.ReaderItemSourceRepository;
+import com.omninest.modules.task.service.TaskHeartbeatRunner;
 import com.omninest.modules.task.service.TaskRecordService;
 import java.util.Map;
 import java.util.Optional;
@@ -226,6 +227,40 @@ class ComicParseTaskServiceTest {
         Mockito.verifyNoInteractions(sourceRepository, comicManifestService);
         Mockito.verify(fileLifecycleGuard, Mockito.never())
                 .isOwnedProcessable(OWNER_ID, FILE_NODE_ID);
+    }
+
+    @Test
+    void processDoesNotOverwriteAlreadyReadySourceWhenCancelled() {
+        ReaderItemSource initialSource = sourceWithStatus(ReaderSourceStatus.PARSING);
+        ReaderItemSource readySource = sourceWithStatus(ReaderSourceStatus.READY);
+        Mockito.when(sourceRepository.findById(SOURCE_ID))
+                .thenReturn(Optional.of(initialSource))
+                .thenReturn(Optional.of(readySource));
+        Mockito.doThrow(new ReaderImportCancelledException())
+                .when(comicManifestService)
+                .parseExistingSource(Mockito.eq(ITEM_ID), Mockito.eq(SOURCE_ID), Mockito.any());
+
+        taskService.process(event());
+
+        Assertions.assertThat(readySource.getStatus()).isEqualTo(ReaderSourceStatus.READY);
+        Mockito.verify(sourceRepository, Mockito.never()).save(readySource);
+        Mockito.verify(taskRecordService).markCancelled(TASK_ID);
+    }
+
+    @Test
+    void processStartsAndClosesTaskHeartbeatDuringParse() {
+        TaskHeartbeatRunner heartbeatRunner = Mockito.mock(TaskHeartbeatRunner.class);
+        TaskHeartbeatRunner.Heartbeat heartbeat = Mockito.mock(TaskHeartbeatRunner.Heartbeat.class);
+        Mockito.when(heartbeatRunner.start(TASK_ID)).thenReturn(heartbeat);
+        ComicParseTaskService serviceWithHeartbeat = new ComicParseTaskService(
+                comicManifestService, sourceRepository, taskRecordService, fileLifecycleGuard, heartbeatRunner);
+        ReaderItemSource source = sourceWithStatus(ReaderSourceStatus.PENDING);
+        Mockito.when(sourceRepository.findById(SOURCE_ID)).thenReturn(Optional.of(source));
+
+        serviceWithHeartbeat.process(event());
+
+        Mockito.verify(heartbeatRunner).start(TASK_ID);
+        Mockito.verify(heartbeat).close();
     }
 
     private ReaderItemSource sourceWithStatus(ReaderSourceStatus status) {

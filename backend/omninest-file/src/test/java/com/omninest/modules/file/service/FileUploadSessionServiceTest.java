@@ -371,6 +371,7 @@ class FileUploadSessionServiceTest {
         FileNode target = new FileNode();
         target.setId(asVersionOfFileId);
         target.setOwnerUserId(OWNER_ID);
+        target.setNodeType("FILE");
         target.setName("video.mp4");
         when(fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(asVersionOfFileId, OWNER_ID))
                 .thenReturn(Optional.of(target));

@@ -4,10 +4,10 @@ import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.error.StackSummaries;
 import com.omninest.common.messaging.QueueNames;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskHeartbeatRunner;
 import com.omninest.modules.task.service.TaskRecordService;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +43,6 @@ public class FilePostProcessingTaskTracker {
      * 之后时，漏掉 RUNNING 会让第二个消费者误判"无任务"并以无追踪身份并发裸跑。
      */
     private static final List<String> ACTIVE_STATUSES = List.of("QUEUED", "RETRY_WAIT", "RUNNING");
-    private static final int MAX_RETRIES = 3;
 
     private final TaskRecordService taskRecordService;
     private final TaskDispatchService taskDispatchService;
@@ -94,7 +93,14 @@ public class FilePostProcessingTaskTracker {
                     if (!taskRecordService.claimForExecution(record.getId(), phase)) {
                         return new TrackedTask(record.getId(), false);
                     }
-                    heartbeats.put(record.getId(), taskHeartbeatRunner.start(record.getId()));
+                    TaskHeartbeatRunner.Heartbeat previous = heartbeats.put(
+                            record.getId(),
+                            taskHeartbeatRunner.start(record.getId())
+                    );
+                    if (previous != null) {
+                        // 重入或重投覆盖旧租约前必须先关闭旧心跳线程，避免虚拟线程泄漏。
+                        previous.close();
+                    }
                     return new TrackedTask(record.getId(), true);
                 })
                 .orElse(new TrackedTask(null, false));
@@ -158,30 +164,40 @@ public class FilePostProcessingTaskTracker {
                     taskType, errorSummary);
             return;
         }
+        String stackSummary = StackSummaries.summarize(exception);
         if (isNonRetryable(exception)) {
-            taskRecordService.markDeadLetter(taskId, errorSummary, StackSummaries.summarize(exception));
-            log.warn("文件后处理任务因业务错误进入死信终态: taskId={}, taskType={}, errorType={}",
+            if (taskRecordService.markDeadLetter(taskId, errorSummary, stackSummary)) {
+                log.warn("文件后处理任务因业务错误进入死信终态: taskId={}, taskType={}, errorType={}",
+                        taskId, taskType, errorSummary);
+            }
+            return;
+        }
+        // 使用带行锁的 resolveFailure 原子裁决重试与死信，已终态任务返回 ignored 且严禁发幽灵 Outbox 重试。
+        FailureResolution resolution = taskRecordService.resolveFailure(
+                taskId,
+                errorSummary,
+                stackSummary,
+                Instant.now()
+        );
+        if (!resolution.resolved()) {
+            log.info("文件后处理任务已不存在或已处于终态，忽略失败重试: taskId={}, taskType={}, errorType={}",
                     taskId, taskType, errorSummary);
             return;
         }
-        int currentRetries = taskRecordService.retryCount(taskId);
-        if (currentRetries >= MAX_RETRIES) {
-            taskRecordService.markDeadLetter(taskId, errorSummary, StackSummaries.summarize(exception));
-            log.error("文件后处理任务达到最大重试次数并进入死信: taskId={}, taskType={}, errorType={}",
-                    taskId, taskType, errorSummary);
+        if (resolution.deadLetter()) {
+            log.error("文件后处理任务达到最大重试次数并进入死信: taskId={}, taskType={}, retryCount={}, errorType={}",
+                    taskId, taskType, resolution.retryCount(), errorSummary);
             return;
         }
-        Instant nextRetryAt = Instant.now().plus(retryDelay(currentRetries + 1));
-        int retryCount = taskRecordService.markRetryWait(taskId, errorSummary, nextRetryAt);
         taskDispatchService.enqueueAt(
                 taskId,
                 QueueNames.TASK_EXCHANGE,
                 routingKey,
                 event,
-                nextRetryAt
+                resolution.nextRetryAt()
         );
         log.warn("文件后处理任务等待重试: taskId={}, taskType={}, retryCount={}, nextRetryAt={}, errorType={}",
-                taskId, taskType, retryCount, nextRetryAt, errorSummary);
+                taskId, taskType, resolution.retryCount(), resolution.nextRetryAt(), errorSummary);
     }
 
     private boolean isNonRetryable(Throwable exception) {
@@ -199,13 +215,5 @@ public class FilePostProcessingTaskTracker {
         return exception instanceof BusinessException businessException
                 ? businessException.errorCode().name()
                 : exception.getClass().getSimpleName();
-    }
-
-    private Duration retryDelay(int retryCount) {
-        return switch (retryCount) {
-            case 1 -> Duration.ofMinutes(1);
-            case 2 -> Duration.ofMinutes(5);
-            default -> Duration.ofMinutes(15);
-        };
     }
 }

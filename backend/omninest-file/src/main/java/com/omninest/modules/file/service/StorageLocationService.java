@@ -28,11 +28,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 本地与远程只读存储位置管理与授权服务。
@@ -62,6 +64,7 @@ public class StorageLocationService {
     private final AdminAuditRecorder adminAuditRecorder;
     private final StorageExternalAccountRepository externalAccountRepository;
     private final RemoteStorageDirectoryService remoteStorageDirectoryService;
+    private final TransactionTemplate transactionTemplate;
 
     @Autowired
     public StorageLocationService(
@@ -75,7 +78,8 @@ public class StorageLocationService {
             AdminActorVerifier adminActorVerifier,
             AdminAuditRecorder adminAuditRecorder,
             StorageExternalAccountRepository externalAccountRepository,
-            RemoteStorageDirectoryService remoteStorageDirectoryService
+            RemoteStorageDirectoryService remoteStorageDirectoryService,
+            TransactionTemplate transactionTemplate
     ) {
         this.storageLocationRepository = storageLocationRepository;
         this.contentRefRepository = contentRefRepository;
@@ -88,6 +92,7 @@ public class StorageLocationService {
         this.adminAuditRecorder = adminAuditRecorder;
         this.externalAccountRepository = externalAccountRepository;
         this.remoteStorageDirectoryService = remoteStorageDirectoryService;
+        this.transactionTemplate = transactionTemplate;
     }
 
     /** 兼容旧单测的 9 参构造器（仅本地存储位置场景）。 */
@@ -103,7 +108,7 @@ public class StorageLocationService {
             AdminAuditRecorder adminAuditRecorder
     ) {
         this(storageLocationRepository, contentRefRepository, pathResolver, properties, runtimeConfigService,
-                locationInserter, usageInspectors, adminActorVerifier, adminAuditRecorder, null, null);
+                locationInserter, usageInspectors, adminActorVerifier, adminAuditRecorder, null, null, null);
     }
 
     /**
@@ -136,13 +141,8 @@ public class StorageLocationService {
     }
 
     /**
-     * 创建本地只读存储位置。
-     *
-     * @param operatorId 操作用户 ID
-     * @param request 创建请求
-     * @return 已创建存储位置
+     * 创建只读存储位置（阻塞 DNS/SSRF 校验留在数据库事务外执行）。
      */
-    @Transactional(rollbackFor = Exception.class)
     public StorageLocationDto create(UUID operatorId, CreateStorageLocationRequest request) {
         adminActorVerifier.requireFreshAdminActor(operatorId, Permissions.SYSTEM_CONFIG_MANAGE);
         String providerType = normalizeProviderType(request.providerType());
@@ -166,33 +166,52 @@ public class StorageLocationService {
             throw new BusinessException(ErrorCode.CONFLICT, "相同作用域的存储位置已存在");
         }
         validateLocation(location);
-        StorageLocation saved = storageLocationRepository.save(location);
-        adminAuditRecorder.recordWithMetadata(
-                operatorId,
-                "STORAGE_LOCATION_CREATE",
-                "storage_locations",
-                saved.getId(),
-                Map.of(
-                        "providerType", saved.getProviderType(),
-                        "mountKey", saved.getMountKey(),
-                        "scopeType", saved.getScopeType()
-                ));
+        StorageLocation saved = executeWriteTransaction(() -> {
+            StorageLocation persisted = storageLocationRepository.save(location);
+            adminAuditRecorder.recordWithMetadata(
+                    operatorId,
+                    "STORAGE_LOCATION_CREATE",
+                    "storage_locations",
+                    persisted.getId(),
+                    Map.of(
+                            "providerType", persisted.getProviderType(),
+                            "mountKey", persisted.getMountKey(),
+                            "scopeType", persisted.getScopeType()
+                    ));
+            return persisted;
+        });
         log.info("存储位置已创建: locationId={}, providerType={}, mountKey={}, scopeType={}",
                 saved.getId(), saved.getProviderType(), saved.getMountKey(), saved.getScopeType());
         return toDto(saved);
     }
 
     /**
-     * 更新只读存储位置的名称、启用状态及远程直连参数。
-     *
-     * @param locationId 存储位置 ID
-     * @param request 更新请求
-     * @return 已更新存储位置
+     * 更新只读存储位置的名称、启用状态及远程直连参数（阻塞 DNS/SSRF 校验留在事务外）。
      */
-    @Transactional(rollbackFor = Exception.class)
     public StorageLocationDto update(UUID operatorId, UUID locationId, UpdateStorageLocationRequest request) {
         adminActorVerifier.requireFreshAdminActor(operatorId, Permissions.SYSTEM_CONFIG_MANAGE);
-        StorageLocation location = requireLocation(locationId);
+        StorageLocation snapshot = requireLocation(locationId);
+        applyUpdateFields(snapshot, request);
+        if (request.enabled()) {
+            validateLocation(snapshot);
+        }
+        StorageLocation saved = executeWriteTransaction(() -> {
+            StorageLocation current = requireLocation(locationId);
+            applyUpdateFields(current, request);
+            StorageLocation persisted = storageLocationRepository.save(current);
+            adminAuditRecorder.recordWithMetadata(
+                    operatorId,
+                    "STORAGE_LOCATION_UPDATE",
+                    "storage_locations",
+                    locationId,
+                    Map.of("enabled", persisted.isEnabled()));
+            return persisted;
+        });
+        log.info("存储位置状态已更新: locationId={}, enabled={}", saved.getId(), saved.isEnabled());
+        return toDto(saved);
+    }
+
+    private void applyUpdateFields(StorageLocation location, UpdateStorageLocationRequest request) {
         location.setName(normalizeName(request.name()));
         location.setEnabled(request.enabled());
         if (S3_EXTERNAL.equals(location.getProviderType())) {
@@ -203,18 +222,13 @@ public class StorageLocationService {
                 location.setPresignTtlSeconds(clampPresignTtl(request.presignTtlSeconds()));
             }
         }
-        if (request.enabled()) {
-            validateLocation(location);
+    }
+
+    private <T> T executeWriteTransaction(Supplier<T> action) {
+        if (transactionTemplate == null) {
+            return action.get();
         }
-        StorageLocation saved = storageLocationRepository.save(location);
-        adminAuditRecorder.recordWithMetadata(
-                operatorId,
-                "STORAGE_LOCATION_UPDATE",
-                "storage_locations",
-                locationId,
-                Map.of("enabled", saved.isEnabled()));
-        log.info("存储位置状态已更新: locationId={}, enabled={}", saved.getId(), saved.isEnabled());
-        return toDto(saved);
+        return transactionTemplate.execute(status -> action.get());
     }
 
     /**

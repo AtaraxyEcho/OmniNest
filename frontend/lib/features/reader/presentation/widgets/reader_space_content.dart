@@ -1,8 +1,11 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
@@ -341,6 +344,19 @@ class _ContinueFeature extends StatelessWidget {
         item.progressPercent != null && item.progressPercent! > 0;
     final env = context.env;
     final hasCover = item.coverUrl?.isNotEmpty == true;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropVisual = BackdropVisualScope.of(context);
+    final noCoverInk = backdropVisual.l1CardInk(
+      env,
+      solidSurface: solidSurface,
+    );
+    final noCoverAccent =
+        backdropVisual.isLightGlassOverDarkWallpaper(
+              env,
+              solidSurface: solidSurface,
+            )
+            ? MobileEnvPalette.dark.accent
+            : env.accentInk;
     return Padding(
       padding:
           compactMargins
@@ -354,11 +370,18 @@ class _ContinueFeature extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(26),
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: env.surfaceTint,
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: env.line12),
-          ),
+          decoration:
+              hasCover
+                  ? BoxDecoration(
+                    color: env.surfaceTint,
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(color: env.line12),
+                  )
+                  : backdropVisual.l1CardDecoration(
+                    env,
+                    solidSurface: solidSurface,
+                    borderRadius: BorderRadius.circular(26),
+                  ),
           child: Stack(
             children: [
               if (hasCover)
@@ -428,7 +451,7 @@ class _ContinueFeature extends StatelessWidget {
                                       hasCover
                                           ? MobileEnvPalette.dark.ink
                                               .withValues(alpha: 0.75)
-                                          : env.accentInk,
+                                          : noCoverAccent,
                                   fontSize: AppTypography.labelMicro,
                                   letterSpacing: 1.3,
                                   fontWeight: FontWeight.w700,
@@ -441,7 +464,7 @@ class _ContinueFeature extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   // polarity-stable
-                                  color: hasCover ? Colors.white : env.ink,
+                                  color: hasCover ? Colors.white : noCoverInk,
                                   fontFamily: AppTypography.serifFamily,
                                   fontFamilyFallback:
                                       AppTypography.serifFamilyFallback,
@@ -520,36 +543,63 @@ class _ContinueFeature extends StatelessWidget {
                                 )
                               else
                                 const SizedBox(height: 14),
-                              FilledButton.icon(
-                                onPressed: () => onResume(item),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor:
-                                      hasCover
-                                          ? MobileEnvPalette.dark.buttonInk
-                                          : env.buttonInk,
-                                  foregroundColor:
-                                      hasCover
-                                          ? MobileEnvPalette.dark.onButtonInk
-                                          : env.onButtonInk,
-                                  minimumSize: const Size(0, 38),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 15,
-                                  ),
-                                  textStyle: const TextStyle(
-                                    fontSize: AppTypography.labelSmall,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                  shape: const StadiumBorder(),
-                                ),
-                                icon: OmniIcon(
-                                  icon: OmniIcons.book,
-                                  size: 15,
-                                  color:
-                                      hasCover
-                                          ? MobileEnvPalette.dark.onButtonInk
-                                          : env.onButtonInk,
-                                ),
-                                label: Text(l10n.readerContinueChapter),
+                              Builder(
+                                builder: (context) {
+                                  final isTablet =
+                                      ResponsiveBreakpoints.isTabletViewport(
+                                        MediaQuery.sizeOf(context),
+                                      );
+                                  return Consumer(
+                                    builder: (context, ref, _) {
+                                      final tb =
+                                          isTablet
+                                              ? TabletV2Tokens.of(
+                                                context,
+                                                accent: ref.watch(
+                                                  desktopAppearanceProvider
+                                                      .select(
+                                                        (value) => value.accent,
+                                                      ),
+                                                ),
+                                              )
+                                              : null;
+                                      final bg =
+                                          tb?.btnAccent ??
+                                          (hasCover
+                                              ? MobileEnvPalette.dark.buttonInk
+                                              : env.buttonInk);
+                                      final fg =
+                                          tb?.btnAccentInk ??
+                                          (hasCover
+                                              ? MobileEnvPalette
+                                                  .dark
+                                                  .onButtonInk
+                                              : env.onButtonInk);
+                                      return FilledButton.icon(
+                                        onPressed: () => onResume(item),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: bg,
+                                          foregroundColor: fg,
+                                          minimumSize: const Size(0, 38),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 15,
+                                          ),
+                                          textStyle: const TextStyle(
+                                            fontSize: AppTypography.labelSmall,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                          shape: const StadiumBorder(),
+                                        ),
+                                        icon: OmniIcon(
+                                          icon: OmniIcons.book,
+                                          size: 15,
+                                          color: fg,
+                                        ),
+                                        label: Text(l10n.readerContinueChapter),
+                                      );
+                                    },
+                                  );
+                                },
                               ),
                             ],
                           ),
@@ -697,18 +747,23 @@ class _InsightStrip extends StatelessWidget {
     final env = context.env;
     final isLight = env.brightness == Brightness.light;
     final solidSurface = LowPerfScope.isSolidSurface(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    final tb = isTablet ? TabletV2Tokens.of(context) : null;
     final backdropVisual = BackdropVisualScope.of(context);
     final crystal = backdropVisual.isLightGlassOverDarkWallpaper(
       env,
       solidSurface: solidSurface,
     );
-    final ink = backdropVisual.l1CardInk(env, solidSurface: solidSurface);
-    final muted = backdropVisual.l1CardMutedInk(
-      env,
-      solidSurface: solidSurface,
-    );
+    final ink =
+        tb?.panelInk ??
+        backdropVisual.l1CardInk(env, solidSurface: solidSurface);
+    final muted =
+        tb?.panelMuted ??
+        backdropVisual.l1CardMutedInk(env, solidSurface: solidSurface);
     final accentIconColor =
-        crystal ? MobileEnvPalette.dark.accent : env.accentInk;
+        tb?.accText ?? (crystal ? MobileEnvPalette.dark.accent : env.accentInk);
     return Padding(
       padding:
           compactMargins
@@ -720,27 +775,37 @@ class _InsightStrip extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
           boxShadow:
-              isLight && !crystal && !solidSurface
-                  ? [
-                    BoxShadow(
-                      color: env.cardGlow,
-                      blurRadius: 18,
-                      spreadRadius: -10,
-                      offset: const Offset(0, 8),
-                    ),
-                  ]
-                  : null,
+              tb != null
+                  ? tb.panelShadows
+                  : (isLight && !crystal && !solidSurface
+                      ? [
+                        BoxShadow(
+                          color: env.cardGlow,
+                          blurRadius: 18,
+                          spreadRadius: -10,
+                          offset: const Offset(0, 8),
+                        ),
+                      ]
+                      : null),
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
           child: MobileEnvBlur(
-            sigma: 14,
+            sigma: tb != null ? tb.blurSigma : 14,
+            saturation: tb != null ? tb.blurSaturation : 1.0,
             child: DecoratedBox(
-              decoration: backdropVisual.l1CardDecoration(
-                env,
-                solidSurface: solidSurface,
-                borderRadius: BorderRadius.circular(20),
-              ),
+              decoration:
+                  tb != null
+                      ? tb.panelDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        dense: true,
+                        showShadow: false,
+                      )
+                      : backdropVisual.l1CardDecoration(
+                        env,
+                        solidSurface: solidSurface,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
               child: Material(
                 color: Colors.transparent,
                 child: InkWell(
@@ -757,7 +822,9 @@ class _InsightStrip extends StatelessWidget {
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: accentIconColor.withValues(alpha: 0.16),
+                            color:
+                                tb?.selFill ??
+                                accentIconColor.withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(13),
                           ),
                           alignment: Alignment.center,
@@ -850,10 +917,16 @@ class _BookRail extends StatelessWidget {
                 .clamp(ReaderSpaceMetrics.railMinimumWidth, double.infinity)
                 .toDouble();
         final coverHeight = itemWidth / ReaderSpaceMetrics.bookCoverAspectRatio;
+        final textScale = MediaQuery.textScalerOf(
+          context,
+        ).scale(1.0).clamp(1.0, 1.6);
         final trackHeight =
             coverHeight +
             ReaderSpaceMetrics.coverCaptionGap +
-            (AppTypography.bodySmall + AppTypography.labelSmall) * 1.2 +
+            ((AppTypography.bodySmall + AppTypography.labelSmall) *
+                    1.25 *
+                    textScale)
+                .ceilToDouble() +
             2 +
             ReaderSpaceMetrics.railTopPadding +
             ReaderSpaceMetrics.railBottomPadding +
@@ -952,6 +1025,10 @@ class _RecentGrid extends StatelessWidget {
             (constraints.maxWidth -
                 (columns - 1) * ReaderSpaceMetrics.recentGridColumnGap) /
             columns;
+        final textScale = MediaQuery.textScalerOf(
+          context,
+        ).scale(1.0).clamp(1.0, 1.6);
+        final captionReserve = (44.0 * textScale).ceilToDouble();
         return GridView.builder(
           shrinkWrap: true,
           primary: false,
@@ -962,7 +1039,7 @@ class _RecentGrid extends StatelessWidget {
             crossAxisCount: columns,
             crossAxisSpacing: ReaderSpaceMetrics.recentGridColumnGap,
             mainAxisSpacing: 14,
-            mainAxisExtent: tileWidth * 1.5 + 42,
+            mainAxisExtent: tileWidth * 1.5 + captionReserve,
           ),
           itemBuilder: (context, index) {
             final item = capped[index];

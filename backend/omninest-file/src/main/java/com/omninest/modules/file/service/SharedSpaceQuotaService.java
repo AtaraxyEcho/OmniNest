@@ -5,9 +5,11 @@ import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.modules.file.domain.SharedSpaceUsage;
 import com.omninest.modules.file.domain.SpaceType;
+import com.omninest.modules.file.domain.UploadStatus;
 import com.omninest.modules.file.dto.FileTypeStatsDto;
 import com.omninest.modules.file.dto.SharedSpaceUsageDto;
 import com.omninest.modules.file.repository.FileMetricsRepository;
+import com.omninest.modules.file.repository.FileUploadSessionRepository;
 import com.omninest.modules.file.repository.SharedSpaceUsageProjection;
 import com.omninest.modules.file.repository.SharedSpaceUsageRepository;
 import com.omninest.modules.quota.port.SharedSpaceUsageReconcile;
@@ -17,8 +19,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,13 +30,41 @@ import org.springframework.transaction.annotation.Transactional;
  * @author OmniNest
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class SharedSpaceQuotaService implements SharedSpaceUsageReconcile {
+
+    private static final List<String> ACTIVE_RESERVATION_STATUSES = List.of(
+            UploadStatus.CREATED.getValue(),
+            UploadStatus.UPLOADING.getValue(),
+            UploadStatus.FINALIZING.getValue(),
+            UploadStatus.SCANNING.getValue()
+    );
 
     private final SharedSpaceUsageRepository usageRepository;
     private final FileMetricsRepository fileMetricsRepository;
     private final ConfigValueProvider configValueProvider;
+    private final FileUploadSessionRepository uploadSessionRepository;
+
+    @Autowired
+    public SharedSpaceQuotaService(
+            SharedSpaceUsageRepository usageRepository,
+            FileMetricsRepository fileMetricsRepository,
+            ConfigValueProvider configValueProvider,
+            FileUploadSessionRepository uploadSessionRepository
+    ) {
+        this.usageRepository = usageRepository;
+        this.fileMetricsRepository = fileMetricsRepository;
+        this.configValueProvider = configValueProvider;
+        this.uploadSessionRepository = uploadSessionRepository;
+    }
+
+    SharedSpaceQuotaService(
+            SharedSpaceUsageRepository usageRepository,
+            FileMetricsRepository fileMetricsRepository,
+            ConfigValueProvider configValueProvider
+    ) {
+        this(usageRepository, fileMetricsRepository, configValueProvider, null);
+    }
 
     private static final String CONFIG_MAX_BYTES = "share.max-bytes";
     private static final String LEGACY_CONFIG_MAX_BYTES = "shared_space.max_bytes";
@@ -216,20 +246,38 @@ public class SharedSpaceQuotaService implements SharedSpaceUsageReconcile {
     }
 
     /**
-     * 按共享空间节点与历史版本的实际字节重算单行账本。
+     * 按共享空间节点、历史版本与活跃未释放上传会话的实际字节重算单行账本。
      *
-     * <p>数值一致时条件更新不动版本行，避免每天无谓地推高乐观锁版本。</p>
+     * <p>同时对账 reserved_bytes，防止取消或异常中断造成共享空间预留额永久泄漏；
+     * 数值一致时条件更新不动版本行，避免无谓推高乐观锁版本。</p>
      */
     @Transactional(rollbackFor = Exception.class)
     @Override
     public void reconcileUsage() {
         SharedSpaceUsage usage = getUsage();
         SharedSpaceUsageProjection actual = fileMetricsRepository.aggregateSharedSpaceUsage();
+        Instant now = Instant.now();
+        if (uploadSessionRepository != null) {
+            long activeReservedBytes = Math.max(0L, uploadSessionRepository.sumActiveReservedBytesBySpaceType(
+                    SpaceType.SHARED, ACTIVE_RESERVATION_STATUSES, now));
+            int updated = usageRepository.reconcileToWithReserved(
+                    usage.getId(),
+                    actual.getTotalBytes(),
+                    actual.getTotalFiles(),
+                    activeReservedBytes,
+                    now
+            );
+            if (updated > 0) {
+                log.info("共享空间用量对账完成: usedBytes={}, fileCount={}, reservedBytes={}",
+                        actual.getTotalBytes(), actual.getTotalFiles(), activeReservedBytes);
+            }
+            return;
+        }
         int updated = usageRepository.reconcileTo(
                 usage.getId(),
                 actual.getTotalBytes(),
                 actual.getTotalFiles(),
-                Instant.now()
+                now
         );
         if (updated > 0) {
             log.info("共享空间用量对账完成: usedBytes={}, fileCount={}",

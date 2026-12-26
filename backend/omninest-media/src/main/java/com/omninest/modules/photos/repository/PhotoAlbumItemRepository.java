@@ -5,8 +5,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -155,6 +156,19 @@ public interface PhotoAlbumItemRepository extends JpaRepository<PhotoAlbumItem, 
      * 按照片ID列表删除相册关联条目
      */
     void deleteByPhotoIdIn(List<UUID> photoIds);
+
+    /**
+     * 查询相册当前最大排序号，避免批量加图时全量加载相册条目入堆。
+     */
+    @Query("SELECT MAX(ai.sortOrder) FROM PhotoAlbumItem ai WHERE ai.albumId = :albumId")
+    Optional<Integer> findMaxSortOrderByAlbumId(@Param("albumId") UUID albumId);
+
+    /**
+     * 批量删除指定相册的全部关联条目，避免 deleteAll 退化为逐行删除。
+     */
+    @Modifying
+    @Query("DELETE FROM PhotoAlbumItem ai WHERE ai.albumId = :albumId")
+    void deleteAllByAlbumId(@Param("albumId") UUID albumId);
 
     /**
      * 查询包含指定照片的相册ID列表

@@ -1,5 +1,6 @@
 package com.omninest.worker.reader;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.reader.event.ComicParseTaskEvent;
 import com.omninest.modules.reader.service.ComicParseTaskService;
@@ -43,13 +44,15 @@ public class ComicParseConsumer {
             log.info("收到漫画解析任务: itemId={}, sourceId={}, fileFormat={}, isRetry={}",
                     event.itemId(), event.sourceId(), event.fileFormat(), event.isRetry());
             taskService.process(event);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "ComicParseConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable exception) {
             log.error("漫画解析基础设施异常，将按任务策略重试: taskId={}, itemId={}, sourceId={}",
                     event.taskId(), event.itemId(), event.sourceId(), exception);
             try {
                 retryService.handleFailure(event, exception);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "ComicParseConsumer");
             } catch (RuntimeException retryException) {
                 log.error("漫画解析重试状态持久化失败: taskId={}", event.taskId(), retryException);
                 channel.basicNack(deliveryTag, false, false);

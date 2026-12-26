@@ -231,6 +231,59 @@ class ReaderComicManifestServiceAsyncTest {
         verify(pageRepository, never()).deleteBySourceId(source.getId());
     }
 
+    @Test
+    void deleteSourcePromotesSecondaryVolumeOwnerAndItemType() {
+        UUID secondaryOwnerId = UUID.fromString("10000000-0000-0000-0000-000000000009");
+        UUID secondaryFileId = UUID.fromString("30000000-0000-0000-0000-000000000009");
+        ReaderItem item = comicItem();
+        ReaderItemSource primary = comicSource(ReaderSourceStatus.READY);
+        primary.setVolumeNo(1);
+        ReaderItemSource secondary = new ReaderItemSource();
+        secondary.setId(UUID.fromString("40000000-0000-0000-0000-000000000002"));
+        secondary.setReaderItemId(ITEM_ID);
+        secondary.setFileNodeId(secondaryFileId);
+        secondary.setContentHash("hash-2");
+        secondary.setFileFormat("EPUB");
+        secondary.setSourceName("作品 第02卷.epub");
+        secondary.setVolumeNo(2);
+        secondary.setStatus(ReaderSourceStatus.READY);
+
+        FileDescriptor secondaryFile = new FileDescriptor(
+                secondaryFileId,
+                secondaryOwnerId,
+                null,
+                "FILE",
+                "作品 第02卷.epub",
+                "/作品 第02卷.epub",
+                "application/epub+zip",
+                2048,
+                null,
+                "UPLOAD",
+                false,
+                false,
+                SpaceType.SHARED,
+                secondaryOwnerId,
+                null,
+                null
+        );
+
+        when(itemRepository.findByIdForUpdate(ITEM_ID)).thenReturn(Optional.of(item));
+        when(sourceRepository.findById(primary.getId())).thenReturn(Optional.of(primary));
+        when(sourceRepository.countByReaderItemId(ITEM_ID)).thenReturn(2L);
+        when(pageAssetService.findPageAssets(primary.getId())).thenReturn(List.of());
+        when(sourceRepository.findByReaderItemId(ITEM_ID)).thenReturn(List.of(secondary));
+        when(fileMetadataQueryService.findById(secondaryFileId)).thenReturn(Optional.of(secondaryFile));
+        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
+
+        service.deleteSource(ITEM_ID, primary.getId());
+
+        assertThat(item.getFileNodeId()).isEqualTo(secondaryFileId);
+        assertThat(item.getOwnerUserId()).isEqualTo(secondaryOwnerId);
+        assertThat(item.getItemType()).isEqualTo("EPUB");
+        assertThat(item.getContentHash()).isEqualTo("hash-2");
+        verify(syncEventService).invalidate(eq(OWNER_ID), any(), any(), any());
+    }
+
     private ReaderItem comicItem() {
         ReaderItem item = new ReaderItem();
         item.setId(ITEM_ID);

@@ -218,8 +218,19 @@ public interface PhotoItemRepository extends JpaRepository<PhotoItem, UUID>,
             @Param("since") Instant since
     );
 
-    /** 按文件扩展名统计用户导入到 Photos 的视频条目。 */
-    long countByOwnerUserIdAndFormatIn(UUID ownerUserId, Collection<String> formats);
+    /** 按文件扩展名统计用户导入到 Photos 的活动视频条目（排除已软删与已删文件）。 */
+    @Query("""
+            SELECT COUNT(photo) FROM PhotoItem photo
+            JOIN FileNode file ON photo.fileNodeId = file.id
+            WHERE photo.ownerUserId = :ownerUserId
+              AND file.deleted = false
+              AND photo.deletedAt IS NULL
+              AND photo.format IN :formats
+            """)
+    long countByOwnerUserIdAndFormatIn(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("formats") Collection<String> formats
+    );
 
     /**
      * 分页查询用户照片标识，供长时间批处理控制单批内存占用。

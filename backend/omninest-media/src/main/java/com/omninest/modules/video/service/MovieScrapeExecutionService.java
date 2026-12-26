@@ -50,6 +50,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -79,10 +80,22 @@ public class MovieScrapeExecutionService {
     private final PlatformTransactionManager transactionManager;
     private final TaskHeartbeatRunner taskHeartbeatRunner;
     private TransactionTemplate transactionTemplate;
+    private TransactionTemplate requiresNewTransactionTemplate;
 
     @PostConstruct
     void initTransactionTemplate() {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.requiresNewTransactionTemplate = new TransactionTemplate(transactionManager);
+        this.requiresNewTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    private TransactionTemplate requiresNewTemplate() {
+        if (this.requiresNewTransactionTemplate == null) {
+            TransactionTemplate template = new TransactionTemplate(transactionManager);
+            template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            this.requiresNewTransactionTemplate = template;
+        }
+        return this.requiresNewTransactionTemplate;
     }
 
     /**
@@ -412,8 +425,8 @@ public class MovieScrapeExecutionService {
     }
 
     private void recordVideoUpdated(UUID ownerUserId, MediaVideoItem item, SyncAction action) {
-        // 元数据状态流转影响 scrapeFailedCount 统计，需同步失效 dashboard 缓存。
-        readThroughCache.invalidate("omninest:dashboard:video:" + ownerUserId);
+        // 元数据状态流转影响 scrapeFailedCount 统计，延迟至事务提交后失效 dashboard 缓存。
+        VideoDashboardCacheInvalidator.invalidateAfterCommit(readThroughCache, ownerUserId);
         syncEventService.record(
                 ownerUserId,
                 SyncScope.VIDEO,
@@ -550,15 +563,20 @@ public class MovieScrapeExecutionService {
             return movie;
         }
 
+        Optional<MediaMovie> existing = movieRepository
+                .findFirstByTmdbIdAndOwnerUserIdOrderByCreatedAtAsc(tmdbId, ownerUserId);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
         try {
-            return movieRepository.findFirstByTmdbIdAndOwnerUserIdOrderByCreatedAtAsc(tmdbId, ownerUserId)
-                    .orElseGet(() -> {
-                        MediaMovie movie = new MediaMovie();
-                        movie.setOwnerUserId(ownerUserId);
-                        movie.setTmdbId(tmdbId);
-                        movie.setTitle(candidate.title() != null ? candidate.title() : "未知影片");
-                        return movieRepository.save(movie);
-                    });
+            // 并发插入唯一键冲突在 PostgreSQL 中会中止当前事务；在 REQUIRES_NEW 子事务内执行插入隔离异常。
+            return requiresNewTemplate().execute(status -> {
+                MediaMovie movie = new MediaMovie();
+                movie.setOwnerUserId(ownerUserId);
+                movie.setTmdbId(tmdbId);
+                movie.setTitle(candidate.title() != null ? candidate.title() : "未知影片");
+                return movieRepository.save(movie);
+            });
         } catch (DataIntegrityViolationException e) {
             log.info("并发创建电影冲突，重新查找: tmdbId={}, ownerUserId={}", tmdbId, ownerUserId);
             return movieRepository.findFirstByTmdbIdAndOwnerUserIdOrderByCreatedAtAsc(tmdbId, ownerUserId)
@@ -599,45 +617,48 @@ public class MovieScrapeExecutionService {
             return series;
         }
 
+        Optional<MediaTvSeries> existingSeries = tvSeriesRepository
+                .findFirstByTmdbIdAndOwnerUserIdOrderByCreatedAtAsc(tmdbId, ownerUserId);
+        if (existingSeries.isPresent()) {
+            MediaTvSeries existing = existingSeries.get();
+            if (existing.getLibrarySourceId() == null && librarySourceId != null) {
+                existing.setLibrarySourceId(librarySourceId);
+            }
+            return existing;
+        }
         try {
-            return tvSeriesRepository.findFirstByTmdbIdAndOwnerUserIdOrderByCreatedAtAsc(tmdbId, ownerUserId)
-                    .map(existing -> {
-                        if (existing.getLibrarySourceId() == null && librarySourceId != null) {
-                            existing.setLibrarySourceId(librarySourceId);
-                        }
-                        return existing;
-                    })
-                    .orElseGet(() -> {
-                        MediaTvSeries newSeries = new MediaTvSeries();
-                        newSeries.setOwnerUserId(ownerUserId);
-                        newSeries.setLibrarySourceId(librarySourceId);
-                        newSeries.setTmdbId(tmdbId);
-                        newSeries.setTitle(candidate.title());
-                        newSeries.setOriginalTitle(candidate.originalTitle());
-                        newSeries.setFirstAirDate(candidate.releaseDate());
-                        newSeries.setOverview(candidate.overview());
-                        newSeries.setRating(candidate.voteAverage());
-                        newSeries.setVoteCount(candidate.voteCount() != null ? candidate.voteCount() : 0);
-                        newSeries.setPopularity(candidate.popularity());
-                        newSeries.setOriginalLanguage(candidate.originalLanguage());
-                        newSeries.setContentRating(candidate.contentRating());
-                        newSeries.setMetadataStatus(MetadataStatus.MATCHED.getValue());
-                        if (candidate.genres() != null) {
-                            List<Map<String, Object>> genreMaps = new ArrayList<>();
-                            for (String name : candidate.genres()) {
-                                Map<String, Object> g = new LinkedHashMap<>();
-                                g.put("name", name);
-                                genreMaps.add(g);
-                            }
-                            newSeries.setGenres(genreMaps);
-                        }
-                        Map<String, Object> seriesExternalIds = new LinkedHashMap<>();
-                        seriesExternalIds.put("provider", candidate.provider());
-                        seriesExternalIds.put("externalId", candidate.externalId());
-                        newSeries.setExternalIds(seriesExternalIds);
-                        newSeries.setSeriesType(detectSeriesType(candidate.genres(), candidate.originalLanguage()));
-                        return tvSeriesRepository.save(newSeries);
-                    });
+            // 使用 REQUIRES_NEW 隔离唯一键冲突，避免污染外层 PostgreSQL 事务。
+            return requiresNewTemplate().execute(status -> {
+                MediaTvSeries newSeries = new MediaTvSeries();
+                newSeries.setOwnerUserId(ownerUserId);
+                newSeries.setLibrarySourceId(librarySourceId);
+                newSeries.setTmdbId(tmdbId);
+                newSeries.setTitle(candidate.title());
+                newSeries.setOriginalTitle(candidate.originalTitle());
+                newSeries.setFirstAirDate(candidate.releaseDate());
+                newSeries.setOverview(candidate.overview());
+                newSeries.setRating(candidate.voteAverage());
+                newSeries.setVoteCount(candidate.voteCount() != null ? candidate.voteCount() : 0);
+                newSeries.setPopularity(candidate.popularity());
+                newSeries.setOriginalLanguage(candidate.originalLanguage());
+                newSeries.setContentRating(candidate.contentRating());
+                newSeries.setMetadataStatus(MetadataStatus.MATCHED.getValue());
+                if (candidate.genres() != null) {
+                    List<Map<String, Object>> genreMaps = new ArrayList<>();
+                    for (String name : candidate.genres()) {
+                        Map<String, Object> g = new LinkedHashMap<>();
+                        g.put("name", name);
+                        genreMaps.add(g);
+                    }
+                    newSeries.setGenres(genreMaps);
+                }
+                Map<String, Object> seriesExternalIds = new LinkedHashMap<>();
+                seriesExternalIds.put("provider", candidate.provider());
+                seriesExternalIds.put("externalId", candidate.externalId());
+                newSeries.setExternalIds(seriesExternalIds);
+                newSeries.setSeriesType(detectSeriesType(candidate.genres(), candidate.originalLanguage()));
+                return tvSeriesRepository.save(newSeries);
+            });
         } catch (DataIntegrityViolationException e) {
             log.info("并发创建系列冲突，重新查找: tmdbId={}, ownerUserId={}", tmdbId, ownerUserId);
             return tvSeriesRepository.findFirstByTmdbIdAndOwnerUserIdOrderByCreatedAtAsc(tmdbId, ownerUserId)
@@ -654,18 +675,22 @@ public class MovieScrapeExecutionService {
     }
 
     private MediaTvSeason findOrCreateSeason(UUID ownerUserId, UUID seriesId, Integer seasonNumber) {
+        Optional<MediaTvSeason> existing = tvSeasonRepository
+                .findByOwnerUserIdAndSeriesIdAndSeasonNumber(ownerUserId, seriesId, seasonNumber);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
         try {
-            return tvSeasonRepository
-                    .findByOwnerUserIdAndSeriesIdAndSeasonNumber(ownerUserId, seriesId, seasonNumber)
-                    .orElseGet(() -> {
-                        MediaTvSeason newSeason = new MediaTvSeason();
-                        newSeason.setOwnerUserId(ownerUserId);
-                        newSeason.setSeriesId(seriesId);
-                        newSeason.setSeasonNumber(seasonNumber);
-                        newSeason.setTitle(seasonNumber == 0 ? "特别篇" : "第 " + seasonNumber + " 季");
-                        newSeason.setEpisodeCount(0);
-                        return tvSeasonRepository.save(newSeason);
-                    });
+            // 使用 REQUIRES_NEW 隔离唯一键冲突，避免污染外层 PostgreSQL 事务。
+            return requiresNewTemplate().execute(status -> {
+                MediaTvSeason newSeason = new MediaTvSeason();
+                newSeason.setOwnerUserId(ownerUserId);
+                newSeason.setSeriesId(seriesId);
+                newSeason.setSeasonNumber(seasonNumber);
+                newSeason.setTitle(seasonNumber == 0 ? "特别篇" : "第 " + seasonNumber + " 季");
+                newSeason.setEpisodeCount(0);
+                return tvSeasonRepository.save(newSeason);
+            });
         } catch (DataIntegrityViolationException e) {
             return tvSeasonRepository
                     .findByOwnerUserIdAndSeriesIdAndSeasonNumber(ownerUserId, seriesId, seasonNumber)
@@ -676,19 +701,23 @@ public class MovieScrapeExecutionService {
 
     private MediaTvEpisode findOrCreateEpisode(UUID ownerUserId, UUID seriesId, UUID seasonId,
             Integer seasonNumber, Integer episodeNumber) {
+        Optional<MediaTvEpisode> existing = episodeRepository
+                .findByOwnerUserIdAndSeriesIdAndSeasonNumberAndEpisodeNumber(
+                        ownerUserId, seriesId, seasonNumber, episodeNumber);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
         try {
-            return episodeRepository
-                    .findByOwnerUserIdAndSeriesIdAndSeasonNumberAndEpisodeNumber(
-                            ownerUserId, seriesId, seasonNumber, episodeNumber)
-                    .orElseGet(() -> {
-                        MediaTvEpisode ep = new MediaTvEpisode();
-                        ep.setOwnerUserId(ownerUserId);
-                        ep.setSeriesId(seriesId);
-                        ep.setSeasonId(seasonId);
-                        ep.setSeasonNumber(seasonNumber);
-                        ep.setEpisodeNumber(episodeNumber);
-                        return episodeRepository.save(ep);
-                    });
+            // 使用 REQUIRES_NEW 隔离唯一键冲突，避免污染外层 PostgreSQL 事务。
+            return requiresNewTemplate().execute(status -> {
+                MediaTvEpisode ep = new MediaTvEpisode();
+                ep.setOwnerUserId(ownerUserId);
+                ep.setSeriesId(seriesId);
+                ep.setSeasonId(seasonId);
+                ep.setSeasonNumber(seasonNumber);
+                ep.setEpisodeNumber(episodeNumber);
+                return episodeRepository.save(ep);
+            });
         } catch (DataIntegrityViolationException e) {
             log.info("并发创建剧集冲突，重新查找: seriesId={}, S{}E{}", seriesId, seasonNumber, episodeNumber);
             return episodeRepository

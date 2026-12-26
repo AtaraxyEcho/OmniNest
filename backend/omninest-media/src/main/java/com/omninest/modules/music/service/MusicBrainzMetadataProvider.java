@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -35,6 +36,10 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
     private static final int MAX_SEARCH_RESULTS = 8;
+    /** 单次候选检索最多执行的 release 详情拉取次数，控制上游请求总耗时。 */
+    private static final int MAX_RELEASE_LOOKUPS = 4;
+    /** 单次候选检索最多执行的搜索查询次数，避免多轮串行拉长响应时间。 */
+    private static final int MAX_SEARCH_QUERIES = 3;
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
     private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 
@@ -45,8 +50,8 @@ public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
 
-    private final Object throttleLock = new Object();
-    private long lastRequestAt;
+    /** 无锁预约下一个允许发起请求的时间戳（毫秒），避免在 synchronized 块内休眠导致线程钉死。 */
+    private final AtomicLong nextAllowedAtMillis = new AtomicLong(0L);
 
     @Override
     public String providerName() {
@@ -69,7 +74,8 @@ public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
             // 依次尝试所有候选查询，收集并集（按 release ID 去重）
             Set<String> seenReleaseIds = new HashSet<>();
             List<ReleaseSearchResult> allSearchResults = new ArrayList<>();
-            for (int i = 0; i < queries.size(); i++) {
+            int queryLimit = Math.min(queries.size(), MAX_SEARCH_QUERIES);
+            for (int i = 0; i < queryLimit; i++) {
                 String query = queries.get(i);
                 List<ReleaseSearchResult> searchResults = searchReleases(query);
                 log.debug("MusicBrainz 查询完成: queryIndex={}, resultCount={}", i, searchResults.size());
@@ -79,8 +85,8 @@ public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
                     }
                 }
                 // 已经找到足够候选，无需继续尝试更宽松的查询
-                if (allSearchResults.size() >= MAX_SEARCH_RESULTS) {
-                    log.debug("  已达 {} 个候选上限，跳过剩余查询", MAX_SEARCH_RESULTS);
+                if (allSearchResults.size() >= MAX_RELEASE_LOOKUPS) {
+                    log.debug("  已达 {} 个候选上限，跳过剩余查询", MAX_RELEASE_LOOKUPS);
                     break;
                 }
             }
@@ -88,9 +94,14 @@ public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
                 log.info("MusicBrainz 搜索无结果: trackId={}", track.getId());
                 return List.of();
             }
-            log.info("去重后共 {} 个 release，开始逐个 lookup 并评分...", allSearchResults.size());
+            allSearchResults.sort((left, right) -> Integer.compare(right.score(), left.score()));
+            List<ReleaseSearchResult> lookupTargets = allSearchResults.size() > MAX_RELEASE_LOOKUPS
+                    ? allSearchResults.subList(0, MAX_RELEASE_LOOKUPS)
+                    : allSearchResults;
+            log.info("去重后共 {} 个 release，选取前 {} 个逐个 lookup 并评分...",
+                    allSearchResults.size(), lookupTargets.size());
             List<MusicScrapeCandidateDto> candidates = new ArrayList<>();
-            for (ReleaseSearchResult result : allSearchResults) {
+            for (ReleaseSearchResult result : lookupTargets) {
                 ReleaseDetail detail = lookupRelease(result.id());
                 if (detail == null) {
                     log.debug("  release lookup 失败: id={}", result.id());
@@ -429,13 +440,14 @@ public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
         if (delay <= 0L) {
             return;
         }
-        synchronized (throttleLock) {
+        // 使用无锁时间槽预约替代 synchronized + sleep，避免阻塞并发线程及钉死虚拟线程载体。
+        long slotMillis = nextAllowedAtMillis.getAndUpdate(prev -> {
             long now = System.currentTimeMillis();
-            long wait = lastRequestAt + delay - now;
-            if (wait > 0L) {
-                Thread.sleep(wait);
-            }
-            lastRequestAt = System.currentTimeMillis();
+            return Math.max(now, prev) + delay;
+        });
+        long wait = slotMillis - System.currentTimeMillis();
+        if (wait > 0L) {
+            Thread.sleep(wait);
         }
     }
 

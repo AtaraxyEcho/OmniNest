@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -50,9 +51,10 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
     private static final int MAX_PINNED_HOSTS = 1024;
     private static final ConcurrentHashMap<String, PinnedAddresses> VERIFIED_PUBLIC_HOSTS =
             new ConcurrentHashMap<>();
+    private static final AtomicBoolean PINNING_WARNING_LOGGED = new AtomicBoolean(false);
 
     private final HostResolver hostResolver;
-    /** 仅系统解析器写入钉死缓存；测试桩与自建端点档位不得污染全局 DNS 行为。 */
+    /** 仅系统解析器写入钉死缓存；测试桩不得污染全局 DNS 行为。 */
     private final boolean usesSystemResolver;
 
     public SsrfSafeUrlValidator() {
@@ -66,17 +68,39 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
     private SsrfSafeUrlValidator(HostResolver hostResolver, boolean usesSystemResolver) {
         this.hostResolver = hostResolver;
         this.usesSystemResolver = usesSystemResolver;
+        if (usesSystemResolver) {
+            verifyPinningResolverActive();
+        }
+    }
+
+    /**
+     * 启动/初始化自检：Spring Boot 嵌套 fat-JAR 启动时，JDK SystemClassLoader 可能无法加载
+     * {@code BOOT-INF/lib} 中的 SPI 注册，导致 DNS 钉死静默降级；此处显式告警以便及时排查。
+     */
+    private static void verifyPinningResolverActive() {
+        if (!SsrfPinningInetAddressResolverProvider.isActive()) {
+            try {
+                InetAddress.getAllByName("localhost");
+            } catch (UnknownHostException ignored) {
+                // 仅用于触发 JDK 惰性加载 InetAddressResolverProvider SPI
+            }
+        }
+        if (!SsrfPinningInetAddressResolverProvider.isActive()
+                && PINNING_WARNING_LOGGED.compareAndSet(false, true)) {
+            log.warn("SSRF DNS 钉死解析器（SsrfPinningInetAddressResolverProvider）未激活，"
+                    + "DNS 重绑定窗口无法通过全局解析器收口；如使用嵌套 JAR 启动请改用展开类路径部署");
+        }
     }
 
     /**
      * @param host 主机名
-     * @return 刚通过 PUBLIC_ONLY 校验且未过期的地址；无记录或已过期时为空
+     * @return 刚通过 SSRF 校验且未过期的地址；无记录或已过期时为空
      */
     public static Optional<InetAddress[]> findPinnedPublicAddresses(String host) {
-        if (host == null || host.isBlank()) {
+        String key = normalizePinnedHostKey(host);
+        if (key.isEmpty()) {
             return Optional.empty();
         }
-        String key = host.toLowerCase(Locale.ROOT);
         PinnedAddresses pinned = VERIFIED_PUBLIC_HOSTS.get(key);
         if (pinned == null) {
             return Optional.empty();
@@ -106,7 +130,8 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
     }
 
     private static void pin(String host, InetAddress[] addresses) {
-        if (host == null || host.isBlank() || addresses == null || addresses.length == 0) {
+        String key = normalizePinnedHostKey(host);
+        if (key.isEmpty() || addresses == null || addresses.length == 0) {
             return;
         }
         if (VERIFIED_PUBLIC_HOSTS.size() >= MAX_PINNED_HOSTS) {
@@ -120,8 +145,19 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
             }
         }
         VERIFIED_PUBLIC_HOSTS.put(
-                host.toLowerCase(Locale.ROOT),
+                key,
                 new PinnedAddresses(addresses.clone(), System.nanoTime()));
+    }
+
+    private static String normalizePinnedHostKey(String host) {
+        if (host == null || host.isBlank()) {
+            return "";
+        }
+        String trimmed = host.trim();
+        if (trimmed.startsWith("[") && trimmed.endsWith("]") && trimmed.length() >= 2) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1);
+        }
+        return stripTrailingDots(trimmed).toLowerCase(Locale.ROOT);
     }
 
     private static void evictOldestPinnedHost() {
@@ -186,6 +222,14 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
     public void requireStaticSafeHost(URI uri, boolean allowSelfHostedLiteralIp) {
         String rawHost = uri == null ? null : uri.getHost();
         if (rawHost == null || rawHost.isBlank()) {
+            // java.net.URI 对 127.1、0x7f.0.0.1 等非规范 IPv4 会将 getHost() 置为 null，
+            // 需从 rawAuthority 提取主机部分并明确按非规范 IPv4 内网风险拦截。
+            String authorityHost = extractAuthorityHost(uri);
+            if (authorityHost != null && isNonCanonicalIpv4Literal(stripTrailingDots(authorityHost))) {
+                AddressScope scope = allowSelfHostedLiteralIp ? AddressScope.SELF_HOSTED : AddressScope.PUBLIC_ONLY;
+                log.warn("出站非规范 IPv4 字面量被拒(静态校验): authorityHost={}, scope={}", authorityHost, scope);
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 不能指向本地或内网地址");
+            }
             throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 缺少主机名");
         }
         String host = rawHost.trim();
@@ -197,20 +241,47 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
             // 带 zoneId 的地址（fe80::1%eth0）必定指向本机链路。
             throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 不能指向本地或内网地址");
         }
+        String normalizedHost = stripTrailingDots(host);
+        if (normalizedHost.isEmpty()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 主机名格式无效");
+        }
         AddressScope scope = allowSelfHostedLiteralIp ? AddressScope.SELF_HOSTED : AddressScope.PUBLIC_ONLY;
-        if (isReservedHostName(host, scope.allowLoopbackHostName)) {
-            log.warn("出站主机名被拒(静态校验): host={}, scope={}", host, scope);
+        if (isNonCanonicalIpv4Literal(normalizedHost)) {
+            log.warn("出站非规范 IPv4 字面量被拒(静态校验): host={}, scope={}", rawHost, scope);
             throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 不能指向本地或内网地址");
         }
-        InetAddress literal = tryParseIpLiteral(host);
+        if (isReservedHostName(normalizedHost, scope)) {
+            log.warn("出站主机名被拒(静态校验): host={}, scope={}", rawHost, scope);
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 不能指向本地或内网地址");
+        }
+        InetAddress literal = tryParseIpLiteral(normalizedHost);
         if (literal != null) {
             if (isBlockedAddress(literal, scope)) {
-                log.warn("出站字面量地址被拒(静态校验): host={}, scope={}", host, scope);
+                log.warn("出站字面量地址被拒(静态校验): host={}, scope={}", rawHost, scope);
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 不能指向本地或内网地址");
             }
         } else if (bracketedIpv6) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 主机名格式无效");
         }
+    }
+
+    private static String extractAuthorityHost(URI uri) {
+        String authority = uri == null ? null : uri.getRawAuthority();
+        if (authority == null || authority.isBlank()) {
+            return null;
+        }
+        String hostPort = authority.trim();
+        int atIndex = hostPort.lastIndexOf('@');
+        if (atIndex >= 0) {
+            hostPort = hostPort.substring(atIndex + 1);
+        }
+        if (hostPort.startsWith("[")) {
+            int close = hostPort.indexOf(']');
+            return close > 1 ? hostPort.substring(1, close) : null;
+        }
+        int colon = hostPort.indexOf(':');
+        String host = colon >= 0 ? hostPort.substring(0, colon) : hostPort;
+        return host.isBlank() ? null : host;
     }
 
     private static InetAddress tryParseIpLiteral(String host) {
@@ -221,17 +292,103 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
         }
     }
 
+    /**
+     * 识别十进制整数、八进制、十六进制或省略段等非规范 IPv4 字面量（如 2130706433、0177.0.0.1、
+     * 0x7f000001、127.1），防止代理或底层解析器按 POSIX inet_aton 语义解析为内网或元数据地址。
+     */
+    private static boolean isNonCanonicalIpv4Literal(String host) {
+        if (host.isEmpty() || host.contains(":")) {
+            return false;
+        }
+        String[] parts = host.split("\\.", -1);
+        if (parts.length == 0 || parts.length > 4) {
+            return false;
+        }
+        for (String part : parts) {
+            if (!isNumericIpv4Part(part)) {
+                return false;
+            }
+        }
+        if (parts.length != 4) {
+            return true;
+        }
+        for (String part : parts) {
+            if (part.startsWith("0x") || part.startsWith("0X")) {
+                return true;
+            }
+            if (part.length() > 1 && part.charAt(0) == '0') {
+                return true;
+            }
+            if (part.length() > 3) {
+                return true;
+            }
+            int value = Integer.parseInt(part);
+            if (value > 255) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isNumericIpv4Part(String part) {
+        if (part.isEmpty()) {
+            return false;
+        }
+        if (part.startsWith("0x") || part.startsWith("0X")) {
+            if (part.length() == 2) {
+                return false;
+            }
+            for (int index = 2; index < part.length(); index++) {
+                char c = part.charAt(index);
+                boolean hex = (c >= '0' && c <= '9')
+                        || (c >= 'a' && c <= 'f')
+                        || (c >= 'A' && c <= 'F');
+                if (!hex) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        for (int index = 0; index < part.length(); index++) {
+            char c = part.charAt(index);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String stripTrailingDots(String host) {
+        int end = host.length();
+        while (end > 0 && host.charAt(end - 1) == '.') {
+            end--;
+        }
+        return end == host.length() ? host : host.substring(0, end);
+    }
+
     private void require(URI uri, AddressScope scope) {
-        String host = uri.getHost();
-        if (host == null || host.isBlank()) {
+        String rawHost = uri == null ? null : uri.getHost();
+        if (rawHost == null || rawHost.isBlank()) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 缺少主机名");
         }
-        if (isReservedHostName(host, scope.allowLoopbackHostName)) {
-            log.warn("出站主机名被拒: host={}, scope={}", host, scope);
+        String host = rawHost.trim();
+        if (host.startsWith("[") && host.endsWith("]") && host.length() >= 2) {
+            host = host.substring(1, host.length() - 1);
+        }
+        String normalizedHost = stripTrailingDots(host);
+        if (normalizedHost.isEmpty()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 主机名格式无效");
+        }
+        if (isNonCanonicalIpv4Literal(normalizedHost)) {
+            log.warn("出站非规范 IPv4 字面量被拒: host={}, scope={}", rawHost, scope);
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 不能指向本地或内网地址");
+        }
+        if (isReservedHostName(normalizedHost, scope)) {
+            log.warn("出站主机名被拒: host={}, scope={}", rawHost, scope);
             throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 不能指向本地或内网地址");
         }
         try {
-            InetAddress[] addresses = hostResolver.getAllByName(host);
+            InetAddress[] addresses = hostResolver.getAllByName(normalizedHost);
             if (addresses.length == 0) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 无法解析");
             }
@@ -239,14 +396,14 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
                 if (isBlockedAddress(address, scope)) {
                     // 只抛异常看不出是哪个解析结果被拒：DNS 指向、fake-ip 还是 hosts。
                     log.warn("出站地址被拒: host={}, address={}, scope={}",
-                            host, address.getHostAddress(), scope);
+                            rawHost, address.getHostAddress(), scope);
                     throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 不能指向本地或内网地址");
                 }
             }
-            if (usesSystemResolver && scope == AddressScope.PUBLIC_ONLY) {
-                // 校验与 HttpClient 实际连接之间仍会再次解析；把刚验过的地址钉死 5 秒，
-                // 让紧随其后的连接复用同一组 IP，阻断 DNS Rebinding。
-                pin(host, addresses);
+            if (usesSystemResolver && tryParseIpLiteral(normalizedHost) == null) {
+                // 全档位（PUBLIC_ONLY / SITE_LOCAL_ALLOWED / SELF_HOSTED）统一钉死已验 IP，
+                // 防止允许私网段时仍被 DNS Rebinding 重定向至回环、链路本地或云元数据地址。
+                pin(normalizedHost, addresses);
             }
         } catch (UnknownHostException exception) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "URL 无法解析");
@@ -300,16 +457,25 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
         requireSafeHost(uri);
     }
 
-    private static boolean isReservedHostName(String host, boolean allowLoopbackHostName) {
-        String normalized = host.toLowerCase(Locale.ROOT);
+    private static boolean isReservedHostName(String host, AddressScope scope) {
+        String normalized = stripTrailingDots(host).toLowerCase(Locale.ROOT);
         if ("metadata.google.internal".equals(normalized)
+                || normalized.endsWith(".metadata.google.internal")
                 || "metadata".equals(normalized)) {
             return true;
         }
-        if (allowLoopbackHostName) {
-            return false;
+        if (!scope.allowLoopbackHostName
+                && ("localhost".equals(normalized) || normalized.endsWith(".localhost"))) {
+            return true;
         }
-        return "localhost".equals(normalized) || normalized.endsWith(".localhost");
+        if (!scope.allowSiteLocal
+                && ("local".equals(normalized)
+                        || normalized.endsWith(".local")
+                        || "internal".equals(normalized)
+                        || normalized.endsWith(".internal"))) {
+            return true;
+        }
+        return false;
     }
 
     private static boolean isBlockedAddress(InetAddress address, AddressScope scope) {
@@ -335,9 +501,26 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
             if ((first & 0xFE) == 0xFC) {
                 return !scope.allowSiteLocal;
             }
+            // RFC 8215 本地用途 NAT64 前缀 64:ff9b:1::/48，属于不可路由保留段
+            if ((bytes[0] & 0xFF) == 0x00 && (bytes[1] & 0xFF) == 0x64
+                    && (bytes[2] & 0xFF) == 0xFF && (bytes[3] & 0xFF) == 0x9B
+                    && (bytes[4] & 0xFF) == 0x00 && (bytes[5] & 0xFF) == 0x01) {
+                return true;
+            }
+            // RFC 6666 丢弃前缀 100::/64
+            if ((bytes[0] & 0xFF) == 0x01 && (bytes[1] & 0xFF) == 0x00
+                    && isZeroPrefix(bytes, 2, 6)) {
+                return true;
+            }
             // Teredo 2001:0000::/32：内嵌的客户端 IPv4 位取反，不能按普通公网地址放行
             if ((bytes[0] & 0xFF) == 0x20 && (bytes[1] & 0xFF) == 0x01
                     && (bytes[2] & 0xFF) == 0x00 && (bytes[3] & 0xFF) == 0x00) {
+                return true;
+            }
+            // RFC 5180 基准测试保留段 2001:2::/48
+            if ((bytes[0] & 0xFF) == 0x20 && (bytes[1] & 0xFF) == 0x01
+                    && (bytes[2] & 0xFF) == 0x00 && (bytes[3] & 0xFF) == 0x02
+                    && (bytes[4] & 0xFF) == 0x00 && (bytes[5] & 0xFF) == 0x00) {
                 return true;
             }
             // 2001:db8::/32 为文档保留地址，出网请求不应落到该段
@@ -354,7 +537,8 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
     }
 
     /**
-     * 提取 IPv6 中嵌入的 IPv4（IPv4-mapped、NAT64、6to4），无法提取时返回 null。
+     * 提取 IPv6 中嵌入的 IPv4（IPv4-compatible、IPv4-mapped、IPv4-translated、NAT64、6to4），
+     * 无法提取时返回 null。
      */
     private static byte[] extractEmbeddedIpv4(byte[] bytes) {
         if (bytes.length != 16) {
@@ -364,10 +548,18 @@ public final class SsrfSafeUrlValidator implements SafeUrlValidator {
         if (isZeroPrefix(bytes, 0, 12)) {
             return new byte[] {bytes[12], bytes[13], bytes[14], bytes[15]};
         }
-        // IPv4-mapped IPv6：::ffff:a.b.c.d
+        // IPv4-mapped IPv6：::ffff:0:0/96（::ffff:a.b.c.d）
         if (isZeroPrefix(bytes, 0, 10)
                 && (bytes[10] & 0xFF) == 0xFF
                 && (bytes[11] & 0xFF) == 0xFF) {
+            return new byte[] {bytes[12], bytes[13], bytes[14], bytes[15]};
+        }
+        // RFC 2765 IPv4-translated IPv6：::ffff:0:0:0/96（::ffff:0:a.b.c.d）
+        if (isZeroPrefix(bytes, 0, 8)
+                && (bytes[8] & 0xFF) == 0xFF
+                && (bytes[9] & 0xFF) == 0xFF
+                && (bytes[10] & 0xFF) == 0x00
+                && (bytes[11] & 0xFF) == 0x00) {
             return new byte[] {bytes[12], bytes[13], bytes[14], bytes[15]};
         }
         // NAT64 知名前缀 64:ff9b::/96

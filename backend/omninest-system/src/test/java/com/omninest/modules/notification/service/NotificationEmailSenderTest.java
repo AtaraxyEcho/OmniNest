@@ -146,6 +146,29 @@ class NotificationEmailSenderTest {
         assertThat(message.getText()).isEqualTo("纯文本正文");
     }
 
+    @Test
+    void sendRejectsCrlfInFromAddressAndHost() {
+        when(runtimeConfig.configured()).thenReturn(true);
+        when(runtimeConfig.from()).thenReturn("notify@omninest.local\r\nBcc: evil@example.com");
+
+        assertThatThrownBy(() -> sender.send("alex@omninest.local", "标题", "正文", null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("发件人");
+
+        when(runtimeConfig.host()).thenReturn("mail.internal\r\nRCPT TO:<evil@example.com>");
+        assertThatThrownBy(() -> sender.buildTransport())
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("SMTP 主机");
+    }
+
+    @Test
+    void plainMessageStripsLineBreaksFromSubject() {
+        var message = sender.buildPlainMessage(
+                "notify@omninest.local", "alex@omninest.local", "任务完成\r\nBcc: evil@test", "正文");
+
+        assertThat(message.getSubject()).doesNotContain("\r").doesNotContain("\n");
+    }
+
     private void stubTransportBasics() {
         when(runtimeConfig.host()).thenReturn("mail.internal");
         when(runtimeConfig.port()).thenReturn(2525);

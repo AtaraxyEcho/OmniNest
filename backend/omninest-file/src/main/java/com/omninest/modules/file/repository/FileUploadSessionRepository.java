@@ -121,6 +121,43 @@ public interface FileUploadSessionRepository extends JpaRepository<FileUploadSes
             @Param("afterId") UUID afterId,
             Pageable pageable);
 
+    /**
+     * 查询可及时回收的过期或未释放预留会话：
+     * 1) 已超过 expiresAt 的非完成会话，避免占用配额预留长达 7 天；
+     * 2) 处于终态失败/取消但共享空间预留尚未释放的滞留会话。
+     */
+    @Query("""
+            select s from FileUploadSession s
+            where s.status in :statuses
+              and (s.expiresAt < :now
+                   or (s.status in ('CANCELLED', 'REJECTED', 'EXPIRED')
+                       and s.sharedQuotaReleased = false
+                       and s.updatedAt < :staleCutoff))
+              and s.id > :afterId
+            order by s.id
+            """)
+    List<FileUploadSession> findReclaimableExpiredAfter(
+            @Param("statuses") List<String> statuses,
+            @Param("now") Instant now,
+            @Param("staleCutoff") Instant staleCutoff,
+            @Param("afterId") UUID afterId,
+            Pageable pageable);
+
+    /**
+     * 汇总指定空间中活跃且尚未释放预留的上传会话总字节数，用于账本 reserved_bytes 对账。
+     */
+    @Query("""
+            select coalesce(sum(s.totalSizeBytes), 0) from FileUploadSession s
+            where s.spaceType = :spaceType
+              and s.sharedQuotaReleased = false
+              and s.status in :activeStatuses
+              and s.expiresAt > :now
+            """)
+    long sumActiveReservedBytesBySpaceType(
+            @Param("spaceType") com.omninest.modules.file.domain.SpaceType spaceType,
+            @Param("activeStatuses") Collection<String> activeStatuses,
+            @Param("now") Instant now);
+
     Optional<FileUploadSession> findByIngressItemId(UUID ingressItemId);
 
     /**

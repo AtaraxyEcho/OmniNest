@@ -427,9 +427,10 @@ class BackdropAssetServiceTest {
                 OWNER_ID, processing.getId(), ingressItemId, "original.png"))
                 .isInstanceOf(BusinessException.class);
 
-        assertThat(processing.getStatus()).isEqualTo(BackdropAssetStatus.FAILED);
+        // 瞬态失败保持 PROCESSING 等待 MQ 退避重试，不能首败即写 FAILED 破坏重试收敛；终态失败由死信收敛统一释放预留。
+        assertThat(processing.getStatus()).isEqualTo(BackdropAssetStatus.PROCESSING);
         assertThat(processing.getFileNodeId()).isNull();
-        verify(storageQuotaService).releaseReservation("BACKDROP_UPLOAD", processing.getId());
+        verify(storageQuotaService, never()).releaseReservation("BACKDROP_UPLOAD", processing.getId());
         verify(ingressStagingService, never()).markAvailable(any(), any());
         verify(ingressStagingService, never()).markAvailableWithinTransaction(any(), any());
     }
@@ -596,12 +597,11 @@ class BackdropAssetServiceTest {
         assertThat(readySaveInsideTransaction).isTrue();
         assertThat(settleInsideTransaction).isTrue();
         assertThat(markAvailableInsideTransaction).isTrue();
-        // 事务回滚后 READY 写入未落库，failProcessingAsset 面对的仍是 PROCESSING 行，
-        // FAILED 迁移被真正应用，不会出现 READY 且孤儿化。
-        assertThat(committedRow.get().getStatus()).isEqualTo(BackdropAssetStatus.FAILED);
+        // 事务回滚后 READY 写入未落库，保持 PROCESSING 允许后续重试，同时立即回收本次落盘的派生对象。
+        assertThat(committedRow.get().getStatus()).isEqualTo(BackdropAssetStatus.PROCESSING);
         assertThat(committedRow.get().getFileNodeId()).isNull();
         assertThat(committedRow.get().getThumbFileId()).isNull();
-        verify(storageQuotaService).releaseReservation("BACKDROP_UPLOAD", processing.getId());
+        verify(storageQuotaService, never()).releaseReservation("BACKDROP_UPLOAD", processing.getId());
         // 本次已落库的原始与缩略图对象必须显式回收。
         verify(derivedAssetStorageService).deleteOwned(OWNER_ID, publishedNodeId);
         verify(derivedAssetStorageService).deleteOwned(OWNER_ID, thumbFileId);

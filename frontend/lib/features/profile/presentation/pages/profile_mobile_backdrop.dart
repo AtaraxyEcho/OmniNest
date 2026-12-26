@@ -402,8 +402,6 @@ class _PmBackdropLibraryPaneState
     );
     final filtered = _applyFilter(backdrops);
 
-    final width = MediaQuery.sizeOf(context).width;
-    final gridColumns = width >= 600 ? 3 : 2;
     return MobileSettingsGroupCard(
       title: l10n.desktopBackdropLibrary,
       padding: const EdgeInsets.all(14),
@@ -517,23 +515,24 @@ class _PmBackdropLibraryPaneState
                 }
               });
             }
-            final maxRows =
-                totalPages > 1
-                    ? (_kBackdropPageSize / gridColumns).ceil()
-                    : (totalItems / gridColumns).ceil().clamp(1, 3);
-            final spacing = width >= 600 ? 14.0 : 10.0;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final tileW =
-                        (constraints.maxWidth - spacing * (gridColumns - 1)) /
-                        gridColumns;
-                    final tileH = tileW * 3 / 4;
-                    final pagerHeight =
-                        maxRows * tileH + (maxRows - 1) * spacing;
-                    return SizedBox(
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                // 按右侧内容栏真实可用宽度分列，避免平板双栏（右栏约 356px）被误读全屏宽强排 3 列。
+                final gridColumns = constraints.maxWidth >= 520 ? 3 : 2;
+                final spacing = constraints.maxWidth >= 520 ? 14.0 : 10.0;
+                final maxRows =
+                    totalPages > 1
+                        ? (_kBackdropPageSize / gridColumns).ceil()
+                        : (totalItems / gridColumns).ceil().clamp(1, 3);
+                final tileW =
+                    (constraints.maxWidth - spacing * (gridColumns - 1)) /
+                    gridColumns;
+                final tileH = tileW * 3 / 4;
+                final pagerHeight = maxRows * tileH + (maxRows - 1) * spacing;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
                       height: pagerHeight,
                       child: PageView.builder(
                         controller: _pageController,
@@ -606,17 +605,17 @@ class _PmBackdropLibraryPaneState
                           );
                         },
                       ),
-                    );
-                  },
-                ),
-                if (totalPages > 1)
-                  _PmBackdropPagerBar(
-                    currentPage: currentPage,
-                    totalPages: totalPages,
-                    showCount: width > 420,
-                    onGoPage: (target) => _goToPage(target, totalPages),
-                  ),
-              ],
+                    ),
+                    if (totalPages > 1)
+                      _PmBackdropPagerBar(
+                        currentPage: currentPage,
+                        totalPages: totalPages,
+                        showCount: constraints.maxWidth > 420,
+                        onGoPage: (target) => _goToPage(target, totalPages),
+                      ),
+                  ],
+                );
+              },
             );
           },
         ),

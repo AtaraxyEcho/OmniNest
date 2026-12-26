@@ -152,7 +152,7 @@ class FrameAlbumsView extends StatelessWidget {
         builder: (context, constraints) {
           final width =
               constraints.maxWidth.isFinite ? constraints.maxWidth : 390.0;
-          final isTablet = width >= 700;
+          final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
           final hPad = isTablet ? (width * 0.036).clamp(24.0, 56.0) : 20.0;
           final crossSpacing = isTablet ? 20.0 : 14.0;
           final mainSpacing = isTablet ? 26.0 : 18.0;
@@ -164,7 +164,13 @@ class FrameAlbumsView extends StatelessWidget {
             80.0,
             (width - hPad * 2 - (columns - 1) * crossSpacing) / columns,
           );
-          final aspectRatio = tileWidth / (tileWidth + 46);
+          final textScaler = MediaQuery.textScalerOf(context);
+          final footerHeight =
+              14.0 +
+              textScaler.scale(
+                AppTypography.bodyMedium * 1.35 +
+                    AppTypography.labelMicro * 1.35,
+              );
           return GridView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 96 + safeBottom),
@@ -172,7 +178,7 @@ class FrameAlbumsView extends StatelessWidget {
               crossAxisCount: columns,
               crossAxisSpacing: crossSpacing,
               mainAxisSpacing: mainSpacing,
-              childAspectRatio: aspectRatio,
+              mainAxisExtent: tileWidth + footerHeight,
             ),
             itemCount: albums.length + 1,
             itemBuilder: (context, index) {

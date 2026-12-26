@@ -382,6 +382,7 @@ class _ExternalFilePreviewPageState
         backgroundColor: context.mobileColors.pageMask,
         body: MobilePageSurface(
           child: SafeArea(
+            top: false,
             child: Column(
               children: [
                 MobileModuleHeader(
@@ -537,7 +538,13 @@ class _ExternalMediaPlayerBodyState extends State<_ExternalMediaPlayerBody> {
       if (trimmed.isEmpty || !mounted) {
         return;
       }
-      setState(() => _errorMessage = trimmed);
+      setState(
+        () =>
+            _errorMessage = userFacingErrorText(
+              trimmed,
+              l10n: AppLocalizations.of(context),
+            ),
+      );
     });
     unawaited(_openMedia());
   }
@@ -547,7 +554,13 @@ class _ExternalMediaPlayerBodyState extends State<_ExternalMediaPlayerBody> {
       await _player.open(Media(widget.url));
     } on Object catch (error) {
       if (mounted) {
-        setState(() => _errorMessage = error.toString());
+        setState(
+          () =>
+              _errorMessage = userFacingErrorText(
+                error,
+                l10n: AppLocalizations.of(context),
+              ),
+        );
       }
     }
   }

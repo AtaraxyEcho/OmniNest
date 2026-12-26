@@ -45,7 +45,7 @@ class _NotificationPageState extends ConsumerState<NotificationPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
+      if (!mounted || MobileShellScope.isHosted(context)) {
         return;
       }
       ref.read(notificationControllerProvider.notifier).load(size: _pageSize);

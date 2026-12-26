@@ -13,13 +13,17 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/control_tokens.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
 import 'package:omninest/app/theme/mobile_env_accent.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
+import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/mobile_sample_kit.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/core/widgets/file_purge_confirmation.dart';
@@ -153,6 +157,8 @@ class MusicDeckContent extends ConsumerWidget {
                       const <MusicTrack>[],
                 ),
                 center: center,
+                onSectionChanged: onSectionChanged,
+                onOpenCollection: onOpenCollection,
               ),
               MusicDeckSection.recent => _TrackSection(
                 key: const ValueKey<String>('section-recent'),
@@ -161,6 +167,8 @@ class MusicDeckContent extends ConsumerWidget {
                 items: _recentItems(center, sources),
                 center: center,
                 isRecentSection: true,
+                onSectionChanged: onSectionChanged,
+                onOpenCollection: onOpenCollection,
               ),
               MusicDeckSection.localManagement => _LocalManagementContent(
                 key: const ValueKey<String>('section-localManagement'),
@@ -654,9 +662,13 @@ class _LibraryContent extends ConsumerWidget {
     );
     // 托管移动端曲库 → 歌曲视图（对齐原型 Music.tsx:135-144：搜索框 + 4 枚带计数来源/筛选芯片 + 计数排序条）。
     if (hosted && view == MusicDeckLibraryView.tracks) {
+      final favoriteTracks =
+          ref.watch(musicFavoriteTracksProvider).asData?.value ??
+          const <MusicTrack>[];
       return MusicHostedLibraryTracksView(
         header: header,
         allItems: _libraryItems(center, platform, sources),
+        favoriteItems: _favoriteItems(platform, sources, favoriteTracks),
         center: center,
         selection: selection,
         onOpenCollection: onOpenCollection,
@@ -814,49 +826,89 @@ class _HostedNewPlaylistTile extends StatelessWidget {
           children: [
             AspectRatio(
               aspectRatio: 1,
-              child: CustomPaint(
-                painter: _DashedRoundedBorderPainter(
-                  color: env.line25,
-                  radius: 18,
-                ),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: env.surfaceTint,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Center(
-                    child: OmniIcon(
-                      icon: OmniIcons.plus,
-                      size: 24,
-                      color: env.inkMuted,
+              child: Builder(
+                builder: (context) {
+                  final isTablet = ResponsiveBreakpoints.isTabletViewport(
+                    MediaQuery.sizeOf(context),
+                  );
+                  final tb = isTablet ? TabletV2Tokens.of(context) : null;
+                  final noBlur =
+                      tb == null ||
+                      tb.isSolid ||
+                      LowPerfScope.disablesBlur(context);
+                  final radius = isTablet ? 14.0 : 18.0;
+                  final box = CustomPaint(
+                    painter: _DashedRoundedBorderPainter(
+                      color: tb?.line2 ?? env.line25,
+                      radius: radius,
                     ),
-                  ),
-                ),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: tb != null ? tb.panelColor : env.surfaceTint,
+                        gradient: tb?.panelGradient,
+                        borderRadius: BorderRadius.circular(radius),
+                      ),
+                      child: Center(
+                        child: OmniIcon(
+                          icon: OmniIcons.plus,
+                          size: 24,
+                          color: tb?.panelInk2 ?? env.inkMuted,
+                        ),
+                      ),
+                    ),
+                  );
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(radius),
+                    child:
+                        noBlur
+                            ? box
+                            : MobileEnvBlur(
+                              sigma: tb.blurSigma,
+                              saturation: tb.blurSaturation,
+                              child: box,
+                            ),
+                  );
+                },
               ),
             ),
             const SizedBox(height: 9),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: env.ink,
-                fontSize: AppTypography.bodySmall,
-                fontWeight: FontWeight.w600,
-              ),
+            Builder(
+              builder: (context) {
+                final isTablet = ResponsiveBreakpoints.isTabletViewport(
+                  MediaQuery.sizeOf(context),
+                );
+                final tb = isTablet ? TabletV2Tokens.of(context) : null;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: tb?.canvasInk ?? env.ink,
+                        fontSize: AppTypography.bodySmall,
+                        fontWeight: FontWeight.w600,
+                        shadows: tb?.canvasShadows,
+                      ),
+                    ),
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: tb?.canvasMuted ?? env.inkMuted,
+                          fontSize: AppTypography.labelFloor,
+                          shadows: tb?.canvasShadows,
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
             ),
-            if (subtitle != null && subtitle!.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(
-                subtitle!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: env.inkMuted,
-                  fontSize: AppTypography.labelFloor,
-                ),
-              ),
-            ],
           ],
         ),
       ),

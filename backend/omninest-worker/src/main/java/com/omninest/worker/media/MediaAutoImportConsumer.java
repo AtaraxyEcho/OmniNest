@@ -1,5 +1,6 @@
 package com.omninest.worker.media;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
 
 import com.omninest.common.enums.ErrorCode;
@@ -42,17 +43,19 @@ public class MediaAutoImportConsumer {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
         try {
             executionService.execute(event);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "MediaAutoImportConsumer");
         } catch (BusinessException exception) {
             if (ErrorCode.FILE_NOT_FOUND.equals(exception.errorCode())
                     || ErrorCode.FILE_LIFECYCLE_CONFLICT.equals(exception.errorCode())) {
                 taskRecordService.markCancelled(event.taskId());
                 log.info("媒体源文件已删除或正在永久删除，取消自动导入: taskId={}, fileNodeId={}",
                         event.taskId(), event.file().fileNodeId());
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "MediaAutoImportConsumer");
                 return;
             }
             handleFailure(event, exception, deliveryTag, channel);
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable exception) {
             handleFailure(event, exception, deliveryTag, channel);
         }
@@ -66,7 +69,7 @@ public class MediaAutoImportConsumer {
     ) throws IOException {
         try {
             retryService.handleFailure(event, exception);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "MediaAutoImportConsumer");
         } catch (RuntimeException stateException) {
             log.error("媒体自动导入失败状态写入失败，转入死信队列: taskId={}, errorType={}",
                     event.taskId(), stateException.getClass().getSimpleName(), stateException);

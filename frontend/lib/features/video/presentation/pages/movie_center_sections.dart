@@ -277,12 +277,8 @@ class _ContinueSection extends ConsumerWidget {
       final isTabletLandscapeStage =
           isTablet && mediaSize.width > mediaSize.height;
       final isTabletPortraitStage = isTablet && !isTabletLandscapeStage;
-      final double baseTabletPad = (mediaSize.width * 0.04).clamp(24.0, 52.0);
-      final double centeredPad = (mediaSize.width - 1320.0) / 2.0;
       final double horizPad =
-          isTablet
-              ? (centeredPad > baseTabletPad ? centeredPad : baseTabletPad)
-              : 20.0;
+          isTablet ? TabletV2Tokens.gutterFor(mediaSize.width) : 20.0;
       final sideContinueItems =
           state.continueWatching.where((e) => e.id != heroId).take(4).toList();
       final portraitContinueItems =
@@ -459,57 +455,134 @@ class _ContinueSection extends ConsumerWidget {
         slivers: [
           if (showTabletSplitStage && heroWidget != null)
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(horizPad, 0, horizPad, 28),
+              padding: EdgeInsets.fromLTRB(horizPad, 0, horizPad, 22),
               sliver: SliverToBoxAdapter(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 原型 tablet.css:7-32：平板 For you 首屏采用 1.75fr : 1fr 影院舞台 + 侧边续播面板。
-                    Expanded(flex: 7, child: heroWidget),
-                    const SizedBox(width: 20),
-                    Expanded(
-                      flex: 4,
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color:
-                              LowPerfScope.isSolidSurface(context) &&
-                                      context.env.brightness == Brightness.light
-                                  ? context.env.surfaceGlass
-                                  : context.env.surfaceTint,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: context.env.line09),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
+                child: Builder(
+                  builder: (context) {
+                    final accent = ref.watch(
+                      desktopAppearanceProvider.select((value) => value.accent),
+                    );
+                    final tb = TabletV2Tokens.of(context, accent: accent);
+                    final isLightGlass = tb.isLight && !tb.isSolid;
+                    final noBlur =
+                        tb.isSolid || LowPerfScope.disablesBlur(context);
+                    final sideList = Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
                               l10n.videoSectionContinueWatching.toUpperCase(),
                               style: TextStyle(
-                                color: context.env.eyebrowInk,
-                                fontSize: AppTypography.labelFloor,
-                                letterSpacing: 1.4,
-                                fontWeight: FontWeight.w700,
+                                color:
+                                    isLightGlass
+                                        ? tb.panelMuted
+                                        : tb.canvasMuted,
+                                fontSize: AppTypography.labelMicro,
+                                letterSpacing: 1.3,
+                                fontWeight: FontWeight.w600,
+                                shadows: isLightGlass ? null : tb.canvasShadows,
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            for (
-                              var i = 0;
-                              i < sideContinueItems.length;
-                              i++
-                            ) ...[
-                              if (i > 0)
-                                Divider(height: 16, color: context.env.line07),
-                              _TabletSideContinueTile(
-                                item: sideContinueItems[i],
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap:
+                                  () => ref
+                                      .read(
+                                        movieCenterControllerProvider.notifier,
+                                      )
+                                      .selectSection(MovieSection.history),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
+                                child: Text(
+                                  l10n.portalMobileViewAll,
+                                  style: TextStyle(
+                                    color:
+                                        isLightGlass
+                                            ? tb.panelInk2
+                                            : tb.canvasInk2,
+                                    fontSize: AppTypography.bodySmall,
+                                    shadows:
+                                        isLightGlass ? null : tb.canvasShadows,
+                                  ),
+                                ),
                               ),
-                            ],
+                            ),
                           ],
                         ),
-                      ),
-                    ),
-                  ],
+                        const SizedBox(height: 6),
+                        for (var i = 0; i < sideContinueItems.length; i++)
+                          _TabletSideContinueTile(
+                            item: sideContinueItems[i],
+                            tokens: tb,
+                            insideCrystalCard: isLightGlass,
+                            showBottomBorder: i + 1 < sideContinueItems.length,
+                          ),
+                      ],
+                    );
+
+                    // 对齐原型 tablet-v2.css:1505-1589：Light Glass 用日光晶体面板护底，
+                    // Dark Glass / Solid 保持无框细线列。
+                    final Widget sidePanel =
+                        isLightGlass
+                            ? ClipRRect(
+                              borderRadius: BorderRadius.circular(20),
+                              child:
+                                  noBlur
+                                      ? Container(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          18,
+                                          14,
+                                          18,
+                                          8,
+                                        ),
+                                        decoration: tb.panelDecoration(
+                                          borderRadius: BorderRadius.circular(
+                                            20,
+                                          ),
+                                          dense: true,
+                                        ),
+                                        child: sideList,
+                                      )
+                                      : MobileEnvBlur(
+                                        sigma: tb.blurSigma,
+                                        saturation: tb.blurSaturation,
+                                        child: Container(
+                                          padding: const EdgeInsets.fromLTRB(
+                                            18,
+                                            14,
+                                            18,
+                                            8,
+                                          ),
+                                          decoration: tb.panelDecoration(
+                                            borderRadius: BorderRadius.circular(
+                                              20,
+                                            ),
+                                            dense: true,
+                                          ),
+                                          child: sideList,
+                                        ),
+                                      ),
+                            )
+                            : sideList;
+
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 原型 tablet-v2.css:1476-1484：1.7fr : 1fr 影院舞台 + 侧边发丝线续播列。
+                        Expanded(flex: 17, child: heroWidget),
+                        const SizedBox(width: 26),
+                        Expanded(flex: 10, child: sidePanel),
+                      ],
+                    );
+                  },
                 ),
               ),
             )
@@ -536,83 +609,98 @@ class _ContinueSection extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      GridView.builder(
-                        padding: EdgeInsets.zero,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: portraitContinueItems.length,
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              mainAxisSpacing: 14,
-                              crossAxisSpacing: 14,
-                              childAspectRatio: 1.25,
-                            ),
-                        itemBuilder: (context, index) {
-                          final item = portraitContinueItems[index];
-                          final progress = (item.progressPercent / 100.0).clamp(
-                            0.0,
-                            1.0,
-                          );
-                          return MobilePressable(
-                            semanticLabel: item.title,
-                            pressedScale: 0.98,
-                            onTap: () => context.push(moviePlayRoute(item.id)),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(14),
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        MoviePosterImage(
-                                          imageUrl: item.posterUrl,
-                                          fit: BoxFit.cover,
-                                        ),
-                                        if (progress > 0)
-                                          Positioned(
-                                            left: 8,
-                                            right: 8,
-                                            bottom: 8,
-                                            child: ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(99),
-                                              child: Container(
-                                                height: 3.5,
-                                                color: Colors.black.withValues(
-                                                  alpha: 0.45,
-                                                ),
-                                                alignment: Alignment.centerLeft,
-                                                child: FractionallySizedBox(
-                                                  widthFactor: progress,
-                                                  child: ColoredBox(
-                                                    color: context.env.accent,
-                                                    child:
-                                                        const SizedBox.expand(),
+                      LayoutBuilder(
+                        builder: (context, gridConstraints) {
+                          final textScale = MediaQuery.textScalerOf(
+                            context,
+                          ).scale(1.0).clamp(1.0, 1.6);
+                          const cols = 4;
+                          final tileW =
+                              (gridConstraints.maxWidth - 14.0 * (cols - 1)) /
+                              cols;
+                          final tileH =
+                              tileW * 0.62 + (28.0 * textScale).ceilToDouble();
+                          return GridView.builder(
+                            padding: EdgeInsets.zero,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: portraitContinueItems.length,
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: cols,
+                                  mainAxisSpacing: 14,
+                                  crossAxisSpacing: 14,
+                                  mainAxisExtent: tileH,
+                                ),
+                            itemBuilder: (context, index) {
+                              final item = portraitContinueItems[index];
+                              final progress = (item.progressPercent / 100.0)
+                                  .clamp(0.0, 1.0);
+                              return MobilePressable(
+                                semanticLabel: item.title,
+                                pressedScale: 0.98,
+                                onTap:
+                                    () => context.push(moviePlayRoute(item.id)),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(14),
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            MoviePosterImage(
+                                              imageUrl: item.posterUrl,
+                                              fit: BoxFit.cover,
+                                            ),
+                                            if (progress > 0)
+                                              Positioned(
+                                                left: 8,
+                                                right: 8,
+                                                bottom: 8,
+                                                child: ClipRRect(
+                                                  borderRadius:
+                                                      BorderRadius.circular(99),
+                                                  child: Container(
+                                                    height: 3.5,
+                                                    color: Colors.black
+                                                        .withValues(
+                                                          alpha: 0.45,
+                                                        ),
+                                                    alignment:
+                                                        Alignment.centerLeft,
+                                                    child: FractionallySizedBox(
+                                                      widthFactor: progress,
+                                                      child: ColoredBox(
+                                                        color:
+                                                            context.env.accent,
+                                                        child:
+                                                            const SizedBox.expand(),
+                                                      ),
+                                                    ),
                                                   ),
                                                 ),
                                               ),
-                                            ),
-                                          ),
-                                      ],
+                                          ],
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      item.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: context.env.ink,
+                                        fontSize: AppTypography.bodySmall,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  item.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: context.env.ink,
-                                    fontSize: AppTypography.bodySmall,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
+                              );
+                            },
                           );
                         },
                       ),
@@ -675,7 +763,11 @@ class _ContinueSection extends ConsumerWidget {
                             title: item.title,
                             subtitle: _movieCardSubtitle(item),
                             onTap: () => context.push(movieDetailRoute(item)),
-                            onPlay: () => context.push(moviePlayRoute(item.id)),
+                            onPlay:
+                                isTablet
+                                    ? null
+                                    : () =>
+                                        context.push(moviePlayRoute(item.id)),
                           ),
                       ],
                     ),
@@ -710,8 +802,11 @@ class _ContinueSection extends ConsumerWidget {
                             () =>
                                 context.push(movieSeriesDetailRoute(entry.id)),
                         onPlay:
-                            () =>
-                                context.push(movieSeriesDetailRoute(entry.id)),
+                            isTablet
+                                ? null
+                                : () => context.push(
+                                  movieSeriesDetailRoute(entry.id),
+                                ),
                       ),
                   ],
                 ),
@@ -742,8 +837,11 @@ class _ContinueSection extends ConsumerWidget {
                             () =>
                                 context.push(movieSeriesDetailRoute(entry.id)),
                         onPlay:
-                            () =>
-                                context.push(movieSeriesDetailRoute(entry.id)),
+                            isTablet
+                                ? null
+                                : () => context.push(
+                                  movieSeriesDetailRoute(entry.id),
+                                ),
                       ),
                   ],
                 ),
@@ -918,15 +1016,23 @@ class _FavoritesSection extends ConsumerWidget {
 int _pagingCount(ListPaging paging, int loadedCount) =>
     paging.total >= 0 ? paging.total : loadedCount;
 
-/// 平板 For you 右侧续播卡行（对齐原型 tablet.css:20-32）。
+/// 平板 For you 右侧续播发丝线行（严格对齐原型 `tablet-v2.css:1530-1584` `.mx-side-item`）：
+/// 90×50 r12 缩略图 + 标题/进度副题 + 下方 2px 进度细线（无圆绿播放钮与叠图条）。
 class _TabletSideContinueTile extends StatelessWidget {
-  const _TabletSideContinueTile({required this.item});
+  const _TabletSideContinueTile({
+    required this.item,
+    required this.tokens,
+    required this.insideCrystalCard,
+    required this.showBottomBorder,
+  });
 
   final MovieContinueWatching item;
+  final TabletV2Tokens tokens;
+  final bool insideCrystalCard;
+  final bool showBottomBorder;
 
   @override
   Widget build(BuildContext context) {
-    final env = context.env;
     final l10n = AppLocalizations.of(context);
     final progress = (item.progressPercent / 100.0).clamp(0.0, 1.0);
     final remainingMinutes =
@@ -942,87 +1048,91 @@ class _TabletSideContinueTile extends StatelessWidget {
         '${item.progressPercent.round()}%',
     ];
     final detailText = detailParts.join(' · ');
+    final titleColor = insideCrystalCard ? tokens.panelInk : tokens.canvasInk;
+    final mutedColor =
+        insideCrystalCard ? tokens.panelMuted : tokens.canvasMuted;
+    final shadows = insideCrystalCard ? null : tokens.canvasShadows;
     return MobilePressable(
       semanticLabel: item.title,
       pressedScale: 0.985,
       onTap: () => context.push(moviePlayRoute(item.id)),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: SizedBox(
-              width: 96,
-              height: 56,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  MoviePosterImage(imageUrl: item.posterUrl, fit: BoxFit.cover),
-                  if (progress > 0)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 3,
-                        color: env.accent,
-                        backgroundColor: Colors.white.withValues(alpha: 0.2),
-                      ),
-                    ),
-                ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        decoration: BoxDecoration(
+          border:
+              showBottomBorder
+                  ? Border(bottom: BorderSide(color: tokens.line))
+                  : null,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 90,
+              height: 50,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: tokens.line),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: MoviePosterImage(
+                imageUrl: item.posterUrl,
+                fit: BoxFit.cover,
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  item.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: env.ink,
-                    fontSize: AppTypography.bodyMedium,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (detailText.isNotEmpty) ...[
-                  const SizedBox(height: 3),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   Text(
-                    detailText,
+                    item.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      // 对齐原型 tablet.css:35 `.mx-side-copy small { color: var(--accent); }`
-                      color: env.accentInk,
-                      fontSize: AppTypography.labelSmall,
-                      fontWeight: FontWeight.w500,
+                      color: titleColor,
+                      fontSize: AppTypography.bodyMedium,
+                      fontWeight: FontWeight.w600,
+                      shadows: shadows,
                     ),
                   ),
+                  if (detailText.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      detailText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: mutedColor,
+                        fontSize: AppTypography.labelSmall,
+                        shadows: shadows,
+                      ),
+                    ),
+                  ],
+                  if (progress > 0) ...[
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: SizedBox(
+                        height: 2,
+                        child: ColoredBox(
+                          color: tokens.line2,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: progress,
+                              child: ColoredBox(color: tokens.progAccent),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: env.accent,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: OmniIcon(
-              icon: OmniIcons.play,
-              size: 12,
-              color: env.onAccent,
-              filled: true,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -20,6 +20,7 @@ import 'package:omninest/core/window/window_geometry_service.dart';
 import 'package:omninest/platform/desktop/desktop_shell_bootstrap.dart';
 import 'package:omninest/core/log/dev_log.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:omninest/app/bootstrap_stub.dart'
     if (dart.library.js_interop) 'package:omninest/app/bootstrap_web.dart'
@@ -92,6 +93,11 @@ Future<AppBootstrapData> _loadBootstrapData() async {
 
   try {
     final preferences = await preferencesFuture;
+    var deviceId = preferences.getString(authDeviceIdPrefsKey);
+    if (deviceId == null || deviceId.trim().isEmpty) {
+      deviceId = const Uuid().v4();
+      unawaited(preferences.setString(authDeviceIdPrefsKey, deviceId));
+    }
     return AppBootstrapData(
       themeModeName:
           preferences.getString(appearanceDeviceModeKey) ??
@@ -104,6 +110,8 @@ Future<AppBootstrapData> _loadBootstrapData() async {
       fontScaleName:
           preferences.getString(appearanceDeviceFontScaleKey) ??
           FontScalePreset.followSystem.name,
+      serverConfigMirrorJson: preferences.getString(serverConfigMirrorPrefsKey),
+      deviceId: deviceId,
     );
   } on Object catch (error, stackTrace) {
     _reportRecoverableBootstrapError(error, stackTrace);

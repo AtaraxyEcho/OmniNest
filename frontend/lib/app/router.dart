@@ -126,6 +126,12 @@ final GlobalKey<NavigatorState> _readerBranchNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'mobile-branch-reader');
 final GlobalKey<NavigatorState> _filesBranchNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'mobile-branch-files');
+final GlobalKey<NavigatorState> _moviesBranchNavigatorKey =
+    GlobalKey<NavigatorState>(debugLabel: 'mobile-branch-movies');
+final GlobalKey<NavigatorState> _musicBranchNavigatorKey =
+    GlobalKey<NavigatorState>(debugLabel: 'mobile-branch-music');
+final GlobalKey<NavigatorState> _photosBranchNavigatorKey =
+    GlobalKey<NavigatorState>(debugLabel: 'mobile-branch-photos');
 
 /// 供回归测试断言分支 Navigator 键唯一且稳定。
 @visibleForTesting
@@ -134,6 +140,9 @@ List<GlobalKey<NavigatorState>> get mobileBranchNavigatorKeys => [
   _libraryBranchNavigatorKey,
   _readerBranchNavigatorKey,
   _filesBranchNavigatorKey,
+  _moviesBranchNavigatorKey,
+  _musicBranchNavigatorKey,
+  _photosBranchNavigatorKey,
 ];
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -382,6 +391,54 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   ),
                 ],
               ),
+              StatefulShellBranch(
+                navigatorKey: _moviesBranchNavigatorKey,
+                routes: [
+                  _animatedRoute(
+                    '/tablet/movies',
+                    (state) => DesktopFormSwitch(
+                      desktop: DesktopMoviesPage(
+                        initialTab: desktopMoviesTabFromSection(
+                          state.uri.queryParameters['section'],
+                        ),
+                      ),
+                      mobile: MovieCenterPage(
+                        initialSection: movieSectionFromRouteName(
+                          state.uri.queryParameters['section'],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              StatefulShellBranch(
+                navigatorKey: _musicBranchNavigatorKey,
+                routes: [
+                  _animatedRoute(
+                    '/tablet/music',
+                    (state) => const DesktopFormSwitch(
+                      desktop: DesktopMusicPage(),
+                      mobile: MusicCenterPage(),
+                    ),
+                  ),
+                ],
+              ),
+              StatefulShellBranch(
+                navigatorKey: _photosBranchNavigatorKey,
+                routes: [
+                  _animatedRoute(
+                    '/tablet/photos',
+                    (state) => DesktopFormSwitch(
+                      desktop: DesktopPhotosPage(
+                        initialTab: desktopPhotosTabFromSection(
+                          state.uri.queryParameters['section'],
+                        ),
+                      ),
+                      mobile: photosPageFromRoute(state),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
           // 搜索结果直接打开文件预览：命中项只有文件 ID，先回源节点再渲染。
@@ -406,10 +463,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             final scope = _searchScopeFromQuery(
               state.uri.queryParameters['scope'],
             );
+            final initialQuery = state.uri.queryParameters['q'];
             return DesktopFormSwitch(
               desktop: DesktopSearchRoutePage(initialScope: scope),
               mobile: MobileHostedRoute(
-                child: MobileSearchPage(initialScope: scope),
+                child: MobileSearchPage(
+                  initialScope: scope,
+                  initialQuery: initialQuery,
+                ),
               ),
             );
           }, mobileKind: _MobileRouteTransitionKind.soft),

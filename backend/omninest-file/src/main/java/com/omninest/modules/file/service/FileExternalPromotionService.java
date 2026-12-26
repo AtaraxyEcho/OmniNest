@@ -29,8 +29,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.IntConsumer;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -39,20 +39,20 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 外部引用文件晋升到受管主存储（原地晋升或复制到个人网盘）服务。
  *
- * <p>流式拉取远程字节并通过 16 MiB 分片直接上传至主对象存储（零整片本地落盘），
- * 全程在数据库事务之外完成网络 I/O；配额按预留→结算模型通过 {@link StorageQuotaService} 记账，
- * 失败时自动回滚对象存储分片并释放配额预留。</p>
+ * <p>流式拉取远程字节并先写入隔离桶，经 {@link FileIngressSafetyService} 完成 ClamAV 病毒扫描、
+ * 魔数探测与 SHA-256 核验后，再按 ETag 条件复制到主对象存储；全程在数据库事务之外完成网络 I/O，
+ * 且在流式传输期强制执行配额字节上限，避免远程端超量推送绕过配额。</p>
  *
  * @author OmniNest
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FileExternalPromotionService {
 
     private static final String RESERVATION_SOURCE = "EXTERNAL_MEDIA_PROMOTE";
     private static final Duration RESERVATION_TTL = Duration.ofHours(6);
     private static final int PART_SIZE_BYTES = 16 * 1024 * 1024;
+    private static final long DEFAULT_MAX_PROMOTION_BYTES = 15L * 1024 * 1024 * 1024;
     private static final String PERSONAL_COPY_FOLDER = "外部影视副本";
 
     private final FileNodeRepository fileNodeRepository;
@@ -63,6 +63,53 @@ public class FileExternalPromotionService {
     private final ObjectStorageClient objectStorageClient;
     private final StorageQuotaService storageQuotaService;
     private final PlatformTransactionManager transactionManager;
+    private final FileIngressSafetyService fileIngressSafetyService;
+
+    @Autowired
+    public FileExternalPromotionService(
+            FileNodeRepository fileNodeRepository,
+            FileObjectRepository fileObjectRepository,
+            FileContentRefRepository contentRefRepository,
+            FileContentAccessService fileContentAccessService,
+            ObjectStorageBuckets objectStorageBuckets,
+            ObjectStorageClient objectStorageClient,
+            StorageQuotaService storageQuotaService,
+            PlatformTransactionManager transactionManager,
+            FileIngressSafetyService fileIngressSafetyService
+    ) {
+        this.fileNodeRepository = fileNodeRepository;
+        this.fileObjectRepository = fileObjectRepository;
+        this.contentRefRepository = contentRefRepository;
+        this.fileContentAccessService = fileContentAccessService;
+        this.objectStorageBuckets = objectStorageBuckets;
+        this.objectStorageClient = objectStorageClient;
+        this.storageQuotaService = storageQuotaService;
+        this.transactionManager = transactionManager;
+        this.fileIngressSafetyService = fileIngressSafetyService;
+    }
+
+    FileExternalPromotionService(
+            FileNodeRepository fileNodeRepository,
+            FileObjectRepository fileObjectRepository,
+            FileContentRefRepository contentRefRepository,
+            FileContentAccessService fileContentAccessService,
+            ObjectStorageBuckets objectStorageBuckets,
+            ObjectStorageClient objectStorageClient,
+            StorageQuotaService storageQuotaService,
+            PlatformTransactionManager transactionManager
+    ) {
+        this(
+                fileNodeRepository,
+                fileObjectRepository,
+                contentRefRepository,
+                fileContentAccessService,
+                objectStorageBuckets,
+                objectStorageClient,
+                storageQuotaService,
+                transactionManager,
+                null
+        );
+    }
 
     /**
      * 管理员原地晋升：保持原 {@code FileNode.id} 与影视元数据/观看进度/字幕关联不变，
@@ -84,14 +131,18 @@ public class FileExternalPromotionService {
         long expectedBytes = Math.max(0L, snapshot.getSizeBytes());
         storageQuotaService.reserve(catalogOwnerId, RESERVATION_SOURCE, taskId, expectedBytes,
                 Instant.now().plus(RESERVATION_TTL));
+        long maxAllowedBytes = expectedBytes > 0L ? expectedBytes : DEFAULT_MAX_PROMOTION_BYTES;
+        ObjectStorageKey quarantineKey = new ObjectStorageKey(
+                objectStorageBuckets.quarantine(),
+                "external-promotions/" + catalogOwnerId + "/" + taskId + "/" + UUID.randomUUID()
+        );
         ObjectStorageKey targetKey = new ObjectStorageKey(
                 objectStorageBuckets.userFiles(),
                 "promoted/" + catalogOwnerId + "/" + fileNodeId + "/" + UUID.randomUUID()
         );
-        UploadedObject uploaded = null;
         try {
-            uploaded = streamUpload(snapshot, targetKey, progressCallback);
-            final UploadedObject finalUploaded = uploaded;
+            UploadedObject uploaded = stageAndPromoteThroughQuarantine(
+                    taskId, snapshot, quarantineKey, targetKey, maxAllowedBytes, progressCallback);
             TransactionTemplate writeTx = newWriteTransaction();
             writeTx.executeWithoutResult(status -> {
                 FileNode node = fileNodeRepository.findByIdAndDeletedFalse(fileNodeId)
@@ -99,7 +150,7 @@ public class FileExternalPromotionService {
                 if (node.getCurrentObjectId() != null) {
                     throw new BusinessException(ErrorCode.CONFLICT, "该视频已晋升至 OmniNest 受管存储");
                 }
-                FileObject fileObject = persistFileObject(targetKey, finalUploaded, node.getMimeType());
+                FileObject fileObject = persistFileObject(targetKey, uploaded, uploaded.mimeType());
                 fileNodeRepository.lockDirectoryTree(catalogOwnerId, SpaceType.PERSONAL);
                 FileNode folder = ensurePersonalCopyFolder(catalogOwnerId);
                 String targetName = resolveUniqueFileName(catalogOwnerId, folder.getId(), node.getName());
@@ -107,7 +158,8 @@ public class FileExternalPromotionService {
                 node.setName(targetName);
                 node.setCurrentObjectId(fileObject.getId());
                 node.setSourceType(SourceType.RCLONE.getValue());
-                node.setSizeBytes(finalUploaded.sizeBytes());
+                node.setMimeType(uploaded.mimeType());
+                node.setSizeBytes(uploaded.sizeBytes());
                 // 迁入受管目录并维护 parentId 与 normalizedPath 一致性，避免泄露到个人网盘根目录。
                 node.setNormalizedPath(folder.getNormalizedPath() + "/" + targetName);
                 fileNodeRepository.save(node);
@@ -117,12 +169,14 @@ public class FileExternalPromotionService {
                     ref.setAvailabilityStatus("AVAILABLE");
                     contentRefRepository.save(ref);
                 });
-                storageQuotaService.settleReservation(RESERVATION_SOURCE, taskId, finalUploaded.sizeBytes());
+                storageQuotaService.settleReservation(RESERVATION_SOURCE, taskId, uploaded.sizeBytes());
             });
             return new PromotionResult(fileNodeId, uploaded.sizeBytes(), "IN_PLACE");
         } catch (RuntimeException exception) {
             cleanupOnFailure(taskId, targetKey);
             throw exception;
+        } finally {
+            removeObjectQuietly(quarantineKey);
         }
     }
 
@@ -145,20 +199,24 @@ public class FileExternalPromotionService {
         long expectedBytes = Math.max(0L, sourceSnapshot.getSizeBytes());
         storageQuotaService.reserve(requesterUserId, RESERVATION_SOURCE, taskId, expectedBytes,
                 Instant.now().plus(RESERVATION_TTL));
+        long maxAllowedBytes = expectedBytes > 0L ? expectedBytes : DEFAULT_MAX_PROMOTION_BYTES;
+        ObjectStorageKey quarantineKey = new ObjectStorageKey(
+                objectStorageBuckets.quarantine(),
+                "external-promotions/" + requesterUserId + "/" + taskId + "/" + UUID.randomUUID()
+        );
         ObjectStorageKey targetKey = new ObjectStorageKey(
                 objectStorageBuckets.userFiles(),
                 "users/" + requesterUserId + "/promoted/" + UUID.randomUUID()
         );
-        UploadedObject uploaded = null;
         try {
-            uploaded = streamUpload(sourceSnapshot, targetKey, progressCallback);
-            final UploadedObject finalUploaded = uploaded;
+            UploadedObject uploaded = stageAndPromoteThroughQuarantine(
+                    taskId, sourceSnapshot, quarantineKey, targetKey, maxAllowedBytes, progressCallback);
             TransactionTemplate writeTx = newWriteTransaction();
             UUID createdNodeId = writeTx.execute(status -> {
                 fileNodeRepository.lockDirectoryTree(requesterUserId, SpaceType.PERSONAL);
                 FileNode folder = ensurePersonalCopyFolder(requesterUserId);
                 String targetName = resolveUniqueFileName(requesterUserId, folder.getId(), sourceSnapshot.getName());
-                FileObject fileObject = persistFileObject(targetKey, finalUploaded, sourceSnapshot.getMimeType());
+                FileObject fileObject = persistFileObject(targetKey, uploaded, uploaded.mimeType());
                 FileNode copy = new FileNode();
                 copy.setId(UUID.randomUUID());
                 copy.setOwnerUserId(requesterUserId);
@@ -166,21 +224,62 @@ public class FileExternalPromotionService {
                 copy.setNodeType(NodeType.FILE.getValue());
                 copy.setName(targetName);
                 copy.setNormalizedPath(folder.getNormalizedPath() + "/" + targetName);
-                copy.setMimeType(sourceSnapshot.getMimeType());
-                copy.setSizeBytes(finalUploaded.sizeBytes());
+                copy.setMimeType(uploaded.mimeType());
+                copy.setSizeBytes(uploaded.sizeBytes());
                 copy.setCurrentObjectId(fileObject.getId());
                 copy.setSourceType(SourceType.RCLONE.getValue());
                 copy.setSpaceType(SpaceType.PERSONAL);
                 copy.setUploadedBy(requesterUserId);
                 fileNodeRepository.save(copy);
-                storageQuotaService.settleReservation(RESERVATION_SOURCE, taskId, finalUploaded.sizeBytes());
+                storageQuotaService.settleReservation(RESERVATION_SOURCE, taskId, uploaded.sizeBytes());
                 return copy.getId();
             });
             return new PromotionResult(createdNodeId, uploaded.sizeBytes(), "PERSONAL_COPY");
         } catch (RuntimeException exception) {
             cleanupOnFailure(taskId, targetKey);
             throw exception;
+        } finally {
+            removeObjectQuietly(quarantineKey);
         }
+    }
+
+    /**
+     * 先将远端字节有界流式写入隔离桶，经 ClamAV/Tika/SHA-256 核验后再按 ETag 晋升至主桶。
+     */
+    private UploadedObject stageAndPromoteThroughQuarantine(
+            UUID taskId,
+            FileNode sourceNode,
+            ObjectStorageKey quarantineKey,
+            ObjectStorageKey targetKey,
+            long maxAllowedBytes,
+            IntConsumer progressCallback
+    ) {
+        UploadedObject staged = streamUpload(sourceNode, quarantineKey, maxAllowedBytes, progressCallback);
+        String effectiveMimeType = staged.mimeType();
+        String effectiveSha256 = staged.sha256();
+        String sourceETag = null;
+        if (fileIngressSafetyService != null) {
+            FileIngressSafetyService.InspectionResult inspection = fileIngressSafetyService.inspect(
+                    quarantineKey,
+                    staged.sizeBytes(),
+                    sourceNode.getName(),
+                    "EXTERNAL_PROMOTE",
+                    taskId
+            );
+            if (inspection.actualSizeBytes() >= 0L && inspection.actualSizeBytes() != staged.sizeBytes()) {
+                throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "晋升文件安全扫描校验大小不一致");
+            }
+            if (inspection.detectedMimeType() != null && !inspection.detectedMimeType().isBlank()) {
+                effectiveMimeType = inspection.detectedMimeType();
+            }
+            if (inspection.sha256() != null && !inspection.sha256().isBlank()) {
+                effectiveSha256 = inspection.sha256();
+            }
+            sourceETag = inspection.sourceETag();
+        }
+        objectStorageClient.copyObject(quarantineKey, targetKey, effectiveMimeType, sourceETag);
+        reportProgress(progressCallback, 95);
+        return new UploadedObject(staged.sizeBytes(), effectiveSha256, effectiveMimeType);
     }
 
     private FileNode loadExternalNode(UUID fileNodeId) {
@@ -195,6 +294,7 @@ public class FileExternalPromotionService {
     private UploadedObject streamUpload(
             FileNode sourceNode,
             ObjectStorageKey targetKey,
+            long maxAllowedBytes,
             IntConsumer progressCallback
     ) {
         String mimeType = sourceNode.getMimeType() == null || sourceNode.getMimeType().isBlank()
@@ -202,16 +302,26 @@ public class FileExternalPromotionService {
                 : sourceNode.getMimeType();
         MessageDigest sha256 = newSha256();
         try (FileContentStream content = fileContentAccessService.open(sourceNode)) {
+            if (content.sizeBytes() > maxAllowedBytes) {
+                throw new BusinessException(ErrorCode.FILE_QUOTA_EXCEEDED, "外部文件实际大小超过已预留配额上限");
+            }
             long totalExpected = content.sizeBytes() > 0L ? content.sizeBytes() : sourceNode.getSizeBytes();
             InputStream input = content.inputStream();
             byte[] chunkBuffer = new byte[PART_SIZE_BYTES];
-            int firstRead = readFully(input, chunkBuffer);
+            int firstLimit = (int) Math.min(PART_SIZE_BYTES, Math.min(maxAllowedBytes + 1L, Integer.MAX_VALUE));
+            int firstRead = readFully(input, chunkBuffer, firstLimit);
+            if (firstRead > maxAllowedBytes) {
+                throw new BusinessException(ErrorCode.FILE_QUOTA_EXCEEDED, "外部文件实际字节数超过已预留配额上限");
+            }
             if (firstRead < PART_SIZE_BYTES) {
+                if (firstRead == maxAllowedBytes && input.read() >= 0) {
+                    throw new BusinessException(ErrorCode.FILE_QUOTA_EXCEEDED, "外部文件实际字节数超过已预留配额上限");
+                }
                 int len = Math.max(0, firstRead);
                 sha256.update(chunkBuffer, 0, len);
                 objectStorageClient.putObject(targetKey, new ByteArrayInputStream(chunkBuffer, 0, len), len, mimeType);
-                reportProgress(progressCallback, 95);
-                return new UploadedObject(len, HexFormat.of().formatHex(sha256.digest()));
+                reportProgress(progressCallback, 85);
+                return new UploadedObject(len, HexFormat.of().formatHex(sha256.digest()), mimeType);
             }
             String uploadId = objectStorageClient.initiateMultipartUpload(targetKey, mimeType);
             List<ObjectStorageCompletedPart> completedParts = new ArrayList<>();
@@ -220,6 +330,10 @@ public class FileExternalPromotionService {
             try {
                 int bytesInBuffer = firstRead;
                 while (bytesInBuffer > 0) {
+                    if (uploadedBytes + bytesInBuffer > maxAllowedBytes) {
+                        throw new BusinessException(
+                                ErrorCode.FILE_QUOTA_EXCEEDED, "外部文件实际字节数超过已预留配额上限");
+                    }
                     sha256.update(chunkBuffer, 0, bytesInBuffer);
                     ObjectStorageCompletedPart part = objectStorageClient.uploadPart(
                             targetKey,
@@ -231,13 +345,23 @@ public class FileExternalPromotionService {
                     completedParts.add(part);
                     uploadedBytes += bytesInBuffer;
                     if (totalExpected > 0L) {
-                        int percent = (int) Math.min(95L, Math.max(5L, (uploadedBytes * 90L) / totalExpected + 5L));
+                        int percent = (int) Math.min(85L, Math.max(5L, (uploadedBytes * 80L) / totalExpected + 5L));
                         reportProgress(progressCallback, percent);
                     }
-                    bytesInBuffer = readFully(input, chunkBuffer);
+                    long remainingAllowance = maxAllowedBytes - uploadedBytes;
+                    if (remainingAllowance == 0L) {
+                        if (input.read() >= 0) {
+                            throw new BusinessException(
+                                    ErrorCode.FILE_QUOTA_EXCEEDED, "外部文件实际字节数超过已预留配额上限");
+                        }
+                        break;
+                    }
+                    int nextLimit = (int) Math.min(
+                            PART_SIZE_BYTES, Math.min(remainingAllowance + 1L, Integer.MAX_VALUE));
+                    bytesInBuffer = readFully(input, chunkBuffer, nextLimit);
                 }
                 objectStorageClient.completeMultipartUpload(targetKey, uploadId, completedParts);
-                return new UploadedObject(uploadedBytes, HexFormat.of().formatHex(sha256.digest()));
+                return new UploadedObject(uploadedBytes, HexFormat.of().formatHex(sha256.digest()), mimeType);
             } catch (RuntimeException | IOException exception) {
                 try {
                     objectStorageClient.abortMultipartUpload(targetKey, uploadId);
@@ -302,12 +426,17 @@ public class FileExternalPromotionService {
         } catch (RuntimeException releaseEx) {
             log.warn("释放晋升配额预留失败: taskId={}, message={}", taskId, releaseEx.getMessage());
         }
-        if (uploadedKey != null) {
-            try {
-                objectStorageClient.removeObject(uploadedKey);
-            } catch (RuntimeException removeEx) {
-                log.warn("清理失败晋升对象失败: key={}, message={}", uploadedKey.objectKey(), removeEx.getMessage());
-            }
+        removeObjectQuietly(uploadedKey);
+    }
+
+    private void removeObjectQuietly(ObjectStorageKey key) {
+        if (key == null) {
+            return;
+        }
+        try {
+            objectStorageClient.removeObject(key);
+        } catch (RuntimeException removeEx) {
+            log.warn("清理晋升临时或失败对象失败: key={}, message={}", key.objectKey(), removeEx.getMessage());
         }
     }
 
@@ -317,10 +446,11 @@ public class FileExternalPromotionService {
         return tx;
     }
 
-    private static int readFully(InputStream input, byte[] buffer) throws IOException {
+    private static int readFully(InputStream input, byte[] buffer, int maxLen) throws IOException {
+        int limit = Math.min(buffer.length, Math.max(0, maxLen));
         int offset = 0;
-        while (offset < buffer.length) {
-            int read = input.read(buffer, offset, buffer.length - offset);
+        while (offset < limit) {
+            int read = input.read(buffer, offset, limit - offset);
             if (read < 0) {
                 break;
             }
@@ -343,7 +473,7 @@ public class FileExternalPromotionService {
         }
     }
 
-    private record UploadedObject(long sizeBytes, String sha256) {
+    private record UploadedObject(long sizeBytes, String sha256, String mimeType) {
     }
 
     /**

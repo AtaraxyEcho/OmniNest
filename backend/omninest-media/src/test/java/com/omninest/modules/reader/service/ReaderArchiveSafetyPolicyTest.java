@@ -128,6 +128,36 @@ class ReaderArchiveSafetyPolicyTest {
         }
     }
 
+    @Test
+    void validateZipFileRejectsSubMegabyteHighCompressionRatioEntryByDefault() throws Exception {
+        // 默认阈值已降至 64 KiB，256 KiB 全零条目虽小于 1 MiB 但压缩比超过 200 倍必须拦截。
+        Path archive = createZip(Map.of("chapter.xhtml", new byte[256 * 1024]));
+        try (ZipFile zipFile = new ZipFile(archive.toFile())) {
+            assertThatThrownBy(() -> policy.validateZipFile(zipFile))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage("压缩包条目压缩比超出限制");
+        } finally {
+            Files.deleteIfExists(archive);
+        }
+    }
+
+    @Test
+    void epubArchiveEnforcesCumulativeTotalUncompressedBytesAcrossReads() throws Exception {
+        properties.setMaxTotalUncompressedBytes(100);
+        properties.setCompressionRatioCheckThresholdBytes(1024 * 1024);
+        byte[] content = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".getBytes(StandardCharsets.UTF_8);
+        Path archive = createZip(Map.of("a.xhtml", content));
+        try (EpubArchive epubArchive = new EpubArchive(archive, policy)) {
+            assertThat(epubArchive.readSmallBytes("a.xhtml")).hasSize(content.length);
+            // 第二次读取将突破单会话累计 100 字节上限，证明实际解压流计数生效而非只信中央目录。
+            assertThatThrownBy(() -> epubArchive.readSmallBytes("a.xhtml"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage("压缩包解压后总大小超出限制");
+        } finally {
+            Files.deleteIfExists(archive);
+        }
+    }
+
     private Path createZip(Map<String, byte[]> entries) throws Exception {
         Path archive = Files.createTempFile("omninest-reader-archive-test-", ".zip");
         try (ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(archive))) {

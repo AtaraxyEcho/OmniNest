@@ -83,7 +83,12 @@ public class ReaderComicSourceReconciliationScheduler {
                     break;
                 }
             }
-            if (budgetExhausted || itemIds.size() < PAGE_SIZE) {
+            if (budgetExhausted) {
+                break;
+            }
+            if (itemIds.size() < PAGE_SIZE) {
+                // 到达尾页且未触及预算，重置游标到起点，避免次日对账停在末尾 ID 上整天跳过。
+                cursor = ReaderComicSourceReconciliationService.FIRST_CURSOR;
                 break;
             }
         }

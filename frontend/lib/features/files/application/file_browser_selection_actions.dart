@@ -424,6 +424,7 @@ extension FileBrowserSelectionActions on FileBrowserController {
         await _repository.deleteFile(file.id);
       }
       _clearSelection();
+      _clearInspection();
       await refreshFileNodesForCurrentSection();
     });
   }
@@ -545,24 +546,33 @@ extension FileBrowserSelectionActions on FileBrowserController {
   }
 
   Future<void> batchDeleteFiles() async {
-    final echoIds = _currentState?.selectedFileIds.toList() ?? const <String>[];
+    final current = _currentState;
+    final echoIds = current?.selectedFileIds.toList() ?? const <String>[];
     registerFileEcho(echoIds);
-    final ids = _currentState?.selectedFileIds;
+    final ids = current?.selectedFileIds;
     if (ids == null || ids.isEmpty) {
       return;
     }
     final idList = ids.toList();
+    final isShared = current?.spaceType == 'SHARED';
     await _runAction(FileOperation.batchMoveToRecycleBin, () async {
       // 行先消失、选中栏先收起，再等回收站接口。
       _removeNodesLocally(idList);
       try {
-        await _repository.batchDeleteFiles(idList);
+        if (isShared) {
+          for (final id in idList) {
+            await _repository.deleteSharedFile(id);
+          }
+        } else {
+          await _repository.batchDeleteFiles(idList);
+        }
       } on Object {
         // 失败回滚：重新拉当前分区，被移掉的行会回来。
         await refreshFileNodesForCurrentSection();
         rethrow;
       }
       _clearSelection();
+      _clearInspection();
       await refreshFileNodesForCurrentSection();
     });
   }
@@ -610,14 +620,26 @@ extension FileBrowserSelectionActions on FileBrowserController {
   }
 
   Future<void> batchMoveFiles(String targetParentId) async {
-    final echoIds = _currentState?.selectedFileIds.toList() ?? const <String>[];
+    final current = _currentState;
+    final echoIds = current?.selectedFileIds.toList() ?? const <String>[];
     registerFileEcho(echoIds);
-    final ids = _currentState?.selectedFileIds;
+    final ids = current?.selectedFileIds;
     if (ids == null || ids.isEmpty) {
       return;
     }
+    final idList = ids.toList();
+    final isShared = current?.spaceType == 'SHARED';
     await _runAction(FileOperation.batchMove, () async {
-      await _repository.batchMoveFiles(ids.toList(), targetParentId);
+      if (isShared) {
+        for (final id in idList) {
+          await _repository.moveSharedFile(
+            fileId: id,
+            parentId: targetParentId,
+          );
+        }
+      } else {
+        await _repository.batchMoveFiles(idList, targetParentId);
+      }
       _clearSelection();
       await refreshFileNodesForCurrentSection();
     });

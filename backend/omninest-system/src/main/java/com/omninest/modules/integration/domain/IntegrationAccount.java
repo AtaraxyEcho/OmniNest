@@ -86,7 +86,8 @@ public class IntegrationAccount {
 
     @Override
     public int hashCode() {
-        return Objects.hash(id);
+        // 主键在 @PrePersist 时才生成，使用类级别常量哈希以保持持久化前后集合哈希契约稳定。
+        return getClass().hashCode();
     }
 
     /**

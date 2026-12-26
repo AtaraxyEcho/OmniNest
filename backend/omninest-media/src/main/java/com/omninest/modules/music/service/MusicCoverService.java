@@ -17,16 +17,21 @@ import com.omninest.modules.music.repository.MusicAlbumRepository;
 import com.omninest.modules.music.repository.MusicArtistRepository;
 import com.omninest.modules.music.repository.MusicPlaylistRepository;
 import com.omninest.modules.music.repository.MusicTrackRepository;
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PushbackInputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -241,11 +246,17 @@ public class MusicCoverService {
             return new ThumbnailStream(source, ThumbnailFreshness.DERIVED, fileId);
         }
         // 派生缩略图与原图同 owner，免二次归属校验；仍读元数据取 MIME 与字节数。
-        return new ThumbnailStream(
-                prepareDerivedDescriptor(catalogOwnerId, thumbnailFileId),
-                ThumbnailFreshness.DERIVED,
-                fileId
-        );
+        // 若缓存命中已失效节点，立即驱逐进程内映射并回退原图（短缓存），避免 10 分钟内持续 404。
+        try {
+            return new ThumbnailStream(
+                    prepareDerivedDescriptor(catalogOwnerId, thumbnailFileId),
+                    ThumbnailFreshness.DERIVED,
+                    fileId
+            );
+        } catch (BusinessException ex) {
+            coverThumbnailService.invalidateResolution(fileId);
+            return new ThumbnailStream(source, ThumbnailFreshness.RETRY_SOON, fileId);
+        }
     }
 
     /**
@@ -332,6 +343,58 @@ public class MusicCoverService {
             }
         } catch (IOException ex) {
             throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "封面文件读取失败");
+        }
+    }
+
+    /**
+     * 校验已落库的远程封面满足字节数上限、图片魔数与图像头尺寸约束，防止非图片或超大文件滞留派生存储。
+     *
+     * @param ownerUserId 归属用户标识
+     * @param fileId 派生封面文件标识
+     * @param maxBytes 允许的最大字节数
+     * @return 合法图片返回 true，否则返回 false
+     */
+    public boolean validateStoredCoverAsset(UUID ownerUserId, UUID fileId, long maxBytes) {
+        if (ownerUserId == null || fileId == null) {
+            return false;
+        }
+        FileDescriptor node = fileMetadataQueryService.findActiveById(fileId).orElse(null);
+        if (node == null
+                || !NodeType.FILE.getValue().equals(node.nodeType())
+                || node.sizeBytes() <= 0
+                || node.sizeBytes() > maxBytes) {
+            return false;
+        }
+        try (FileContentStream content = fileQueryService.openReadableFileContent(ownerUserId, fileId);
+             BufferedInputStream buffered = new BufferedInputStream(content.inputStream(), 64 * 1024)) {
+            buffered.mark(64);
+            byte[] header = buffered.readNBytes(32);
+            ImageType imageType = detectImageType(header);
+            buffered.reset();
+            if ("image/webp".equals(imageType.mimeType())) {
+                return true;
+            }
+            try (ImageInputStream imageInput = ImageIO.createImageInputStream(buffered)) {
+                if (imageInput == null) {
+                    return false;
+                }
+                Iterator<ImageReader> readers = ImageIO.getImageReaders(imageInput);
+                if (!readers.hasNext()) {
+                    return false;
+                }
+                ImageReader reader = readers.next();
+                try {
+                    reader.setInput(imageInput, true, true);
+                    int width = reader.getWidth(0);
+                    int height = reader.getHeight(0);
+                    return width > 0 && height > 0 && width <= 16_384 && height <= 16_384;
+                } finally {
+                    reader.dispose();
+                }
+            }
+        } catch (IOException | RuntimeException ex) {
+            log.warn("远程音乐封面内容校验未通过: fileId={}, errorType={}", fileId, ex.getClass().getSimpleName());
+            return false;
         }
     }
 

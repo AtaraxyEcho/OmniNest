@@ -5,13 +5,14 @@ import com.omninest.common.error.BusinessException;
 import com.omninest.modules.file.service.FileLifecycleGuard;
 import com.omninest.modules.reader.event.ReaderParseTaskEvent;
 import com.omninest.modules.reader.service.ReaderTextParser.ParsedTextBook;
+import com.omninest.modules.task.service.TaskHeartbeatRunner;
 import com.omninest.modules.task.service.TaskRecordService;
 import com.omninest.common.util.ThrowableDescriber;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -21,7 +22,6 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ReaderTextParseTaskService {
 
     private final ReaderTextParser textParser;
@@ -29,6 +29,35 @@ public class ReaderTextParseTaskService {
     private final ReaderTxtChapterTextService chapterTextService;
     private final TaskRecordService taskRecordService;
     private final FileLifecycleGuard fileLifecycleGuard;
+    private final TaskHeartbeatRunner taskHeartbeatRunner;
+
+    @Autowired
+    public ReaderTextParseTaskService(
+            ReaderTextParser textParser,
+            ReaderTextManifestService manifestService,
+            ReaderTxtChapterTextService chapterTextService,
+            TaskRecordService taskRecordService,
+            FileLifecycleGuard fileLifecycleGuard,
+            TaskHeartbeatRunner taskHeartbeatRunner
+    ) {
+        this.textParser = textParser;
+        this.manifestService = manifestService;
+        this.chapterTextService = chapterTextService;
+        this.taskRecordService = taskRecordService;
+        this.fileLifecycleGuard = fileLifecycleGuard;
+        this.taskHeartbeatRunner = taskHeartbeatRunner;
+    }
+
+    /** 兼容旧单测的五参构造。 */
+    ReaderTextParseTaskService(
+            ReaderTextParser textParser,
+            ReaderTextManifestService manifestService,
+            ReaderTxtChapterTextService chapterTextService,
+            TaskRecordService taskRecordService,
+            FileLifecycleGuard fileLifecycleGuard
+    ) {
+        this(textParser, manifestService, chapterTextService, taskRecordService, fileLifecycleGuard, null);
+    }
 
     /**
      * 执行文本书籍解析任务。
@@ -46,7 +75,7 @@ public class ReaderTextParseTaskService {
             taskRecordService.markCancelled(event.taskId());
             return;
         }
-        try {
+        try (TaskHeartbeatRunner.Heartbeat ignored = startHeartbeat(event.taskId())) {
             ParsedTextBook parsedBook = textParser.parse(
                     event.fileNodeId(),
                     event.fileFormat(),
@@ -99,5 +128,12 @@ public class ReaderTextParseTaskService {
     private boolean isLifecycleCancellation(BusinessException exception) {
         return ErrorCode.FILE_LIFECYCLE_CONFLICT.equals(exception.errorCode())
                 || ErrorCode.FILE_NOT_FOUND.equals(exception.errorCode());
+    }
+
+    private TaskHeartbeatRunner.Heartbeat startHeartbeat(UUID taskId) {
+        if (taskHeartbeatRunner == null || taskId == null) {
+            return null;
+        }
+        return taskHeartbeatRunner.start(taskId);
     }
 }

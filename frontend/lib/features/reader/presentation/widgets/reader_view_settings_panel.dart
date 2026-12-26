@@ -32,7 +32,7 @@ class ReaderViewSettingsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ReaderPanelColors.resolve(context, settings.palette);
     final showPageMode = pageModeEnabled ?? supportsPageMode;
-    final isWideViewport = MediaQuery.sizeOf(context).width >= 700;
+    final isWideViewport = MediaQuery.sizeOf(context).shortestSide >= 700;
     final showPageTurn =
         !colors.isDarkGlass &&
         (!mobile || isWideViewport) &&

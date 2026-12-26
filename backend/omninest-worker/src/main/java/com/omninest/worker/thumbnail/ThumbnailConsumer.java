@@ -1,5 +1,6 @@
 package com.omninest.worker.thumbnail;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
 
 import com.omninest.common.messaging.QueueNames;
@@ -53,20 +54,20 @@ public class ThumbnailConsumer {
             tracked = taskTracker.begin(event.ownerUserId(), TASK_TYPE, event.fileNodeId(), "PROCESSING");
             if (tracked.shouldSkip()) {
                 log.info("缩略图任务已被其他消费者领取，跳过重复处理: fileNodeId={}", event.fileNodeId());
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "ThumbnailConsumer");
                 return;
             }
             boolean video = PhotoVideoPosterService.supportsVideoFileName(event.fileName());
             if (!video && !isSupportedImage(event.mimeType())) {
                 log.debug("跳过不支持的媒体缩略图生成: fileNodeId={}, mimeType={}", event.fileNodeId(), event.mimeType());
                 taskTracker.complete(tracked.taskId(), Map.of("skipped", true, "reason", "UNSUPPORTED_MIME"));
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "ThumbnailConsumer");
                 return;
             }
             if (!fileLifecycleGuard.isOwnedProcessable(event.ownerUserId(), event.fileNodeId())) {
                 log.info("源文件已删除或正在永久删除，跳过缩略图任务: fileNodeId={}", event.fileNodeId());
                 taskTracker.complete(tracked.taskId(), Map.of("skipped", true, "reason", "SOURCE_DELETED"));
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "ThumbnailConsumer");
                 return;
             }
 
@@ -79,7 +80,7 @@ public class ThumbnailConsumer {
                 photoAdminService.attachCoverIfMissing(
                         event.ownerUserId(), event.fileNodeId(), storedThumbnail.get());
                 taskTracker.complete(tracked.taskId(), Map.of("thumbnailId", storedThumbnail.get().toString()));
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "ThumbnailConsumer");
                 return;
             }
 
@@ -99,37 +100,29 @@ public class ThumbnailConsumer {
             }
             if (thumbnailId != null) {
                 if (videoPoster != null) {
-                    photoAdminService.attachVideoPoster(
-                            event.ownerUserId(),
-                            event.fileNodeId(),
-                            thumbnailId,
-                            videoPoster.width(),
-                            videoPoster.height()
-                    );
+                    photoAdminService.attachVideoPoster(event.ownerUserId(), event.fileNodeId(),
+                            thumbnailId, videoPoster.width(), videoPoster.height());
                 } else {
-                    photoAdminService.attachCoverIfMissing(
-                            event.ownerUserId(), event.fileNodeId(), thumbnailId);
+                    photoAdminService.attachCoverIfMissing(event.ownerUserId(), event.fileNodeId(), thumbnailId);
                 }
                 log.info("缩略图生成完成: fileNodeId={}, thumbnailId={}", event.fileNodeId(), thumbnailId);
             } else {
                 log.info("缩略图生成跳过（不支持的格式）: fileNodeId={}", event.fileNodeId());
             }
             taskTracker.complete(tracked.taskId(), Map.of("thumbnailId", thumbnailId == null ? "" : thumbnailId.toString()));
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "ThumbnailConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             log.error("缩略图生成失败: fileNodeId={}", event.fileNodeId(), e);
             if (tracked == null) {
-                log.error("缩略图任务领取失败，转入死信队列: fileNodeId={}, errorType={}",
-                        event.fileNodeId(), e.getClass().getSimpleName());
                 channel.basicNack(deliveryTag, false, false);
                 return;
             }
             try {
                 taskTracker.handleFailure(TASK_TYPE, QueueNames.THUMBNAIL_ROUTING_KEY, tracked.taskId(), event, e);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "ThumbnailConsumer");
             } catch (RuntimeException stateException) {
-                // 失败状态本身写不进去时不能再确认消息：转入死信队列，
-                // 让任务由心跳超时恢复兜底，而不是留下永远未确认的消息。
                 log.error("缩略图失败状态写入失败，转入死信队列: taskId={}, errorType={}",
                         tracked.taskId(), stateException.getClass().getSimpleName(), stateException);
                 channel.basicNack(deliveryTag, false, false);
@@ -138,11 +131,7 @@ public class ThumbnailConsumer {
     }
 
     private boolean isSupportedImage(String mimeType) {
-        if (mimeType == null) {
-            return false;
-        }
-        String lower = mimeType.toLowerCase(Locale.ROOT);
-        return IMAGE_MIME_PREFIXES.stream().anyMatch(lower::startsWith);
+        return mimeType != null && IMAGE_MIME_PREFIXES.stream()
+                .anyMatch(mimeType.toLowerCase(Locale.ROOT)::startsWith);
     }
-
 }

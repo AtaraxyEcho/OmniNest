@@ -5,6 +5,7 @@ import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
@@ -93,11 +94,11 @@ class MusicDeckCoverGrid extends StatelessWidget {
         final columns = (width / (effectiveMinTile + effectiveGap))
             .floor()
             .clamp(minCols, 8);
-        final tileWidth = ((width - (columns - 1) * effectiveGap) / columns)
-            .clamp(
-              hosted ? 120.0 : effectiveMinTile,
-              isTablet ? 220.0 : maxTileWidth,
-            );
+        final columnWidth = (width - (columns - 1) * effectiveGap) / columns;
+        final textScale = MediaQuery.textScalerOf(
+          context,
+        ).scale(1.0).clamp(1.0, 1.6);
+        final captionReserve = (54.0 * textScale).ceilToDouble();
         return GridView.builder(
           // 桌面态卡片已带播放条避让，仅留小余量；紧凑态保留完整避让。
           padding: EdgeInsets.only(
@@ -111,7 +112,7 @@ class MusicDeckCoverGrid extends StatelessWidget {
             crossAxisCount: columns,
             crossAxisSpacing: effectiveGap,
             mainAxisSpacing: isTablet ? 28 : 22,
-            childAspectRatio: tileWidth / (tileWidth + 48),
+            mainAxisExtent: columnWidth + captionReserve,
           ),
           itemCount: items.length + (leadingTile != null ? 1 : 0),
           itemBuilder: (context, index) {
@@ -233,6 +234,11 @@ class _MusicDeckCoverTileState extends State<_MusicDeckCoverTile> {
         item.platform == MusicPlatform.local
             ? ''
             : musicDeckSourceLabel(AppLocalizations.of(context), item.platform);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    final tb = hosted && isTablet ? TabletV2Tokens.of(context) : null;
+    final coverRadius = mobile ? (isTablet ? 14.0 : 18.0) : 6.0;
     return Semantics(
       button: true,
       label: [
@@ -254,7 +260,8 @@ class _MusicDeckCoverTileState extends State<_MusicDeckCoverTile> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
+              AspectRatio(
+                aspectRatio: 1,
                 child: AnimatedScale(
                   scale: _hovered ? 1.018 : 1,
                   duration: const Duration(milliseconds: 180),
@@ -266,7 +273,7 @@ class _MusicDeckCoverTileState extends State<_MusicDeckCoverTile> {
                         title: item.title,
                         imageUrl: item.imageUrl,
                         icon: item.icon,
-                        borderRadius: mobile ? 18 : 6,
+                        borderRadius: coverRadius,
                       ),
                       if (item.overlayPlatformBadge &&
                           item.platform != MusicPlatform.local)
@@ -326,9 +333,14 @@ class _MusicDeckCoverTileState extends State<_MusicDeckCoverTile> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color:
-                      hosted ? context.env.ink : context.musicColors.onSurface,
+                      tb != null
+                          ? tb.canvasInk
+                          : hosted
+                          ? context.env.ink
+                          : context.musicColors.onSurface,
                   fontSize: AppTypography.bodyLarge,
                   fontWeight: FontWeight.w700,
+                  shadows: tb?.canvasShadows,
                 ),
               ),
               const SizedBox(height: 3),
@@ -341,10 +353,13 @@ class _MusicDeckCoverTileState extends State<_MusicDeckCoverTile> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color:
-                            hosted
+                            tb != null
+                                ? tb.canvasMuted
+                                : hosted
                                 ? context.env.inkMuted
                                 : context.musicColors.onSurfaceVariant,
                         fontSize: AppTypography.bodySmall,
+                        shadows: tb?.canvasShadows,
                       ),
                     ),
                   ),
@@ -388,57 +403,71 @@ class _MusicDeckCoverTileState extends State<_MusicDeckCoverTile> {
   }
 
   Future<void> _showMobileActions(BuildContext context) {
+    final ambience = MobileSheetAmbience.capture(context);
     return showMobileModalSheet<void>(
       context: context,
-      backgroundColor: context.musicColors.surfaceContainer,
-      showDragHandle: true,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder:
           (sheetContext) => MobileSheetSemantics(
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
-                      child: Text(
-                        widget.item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: context.musicColors.onSurface,
-                          fontSize: AppTypography.titleMedium,
-                          fontWeight: FontWeight.w700,
+            child: ambience.wrap(
+              Builder(
+                builder: (ctx) {
+                  final env = ctx.env;
+                  return ClipRRect(
+                    borderRadius: mobileSheetBorderRadius(ctx),
+                    child: Material(
+                      color: env.sheetSolid,
+                      child: SafeArea(
+                        top: false,
+                        bottom: !isMobileTabletModal(ctx),
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const MobileSheetDragHandle(
+                                topMargin: 10,
+                                bottomMargin: 4,
+                              ),
+                              MobileSheetTitleBar(title: widget.item.title),
+                              Divider(height: 1, color: env.line09),
+                              for (final action in widget.item.actions)
+                                ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                  ),
+                                  leading: Icon(
+                                    action.icon,
+                                    color:
+                                        action.destructive
+                                            ? env.statusDanger
+                                            : env.ink,
+                                  ),
+                                  title: Text(
+                                    action.label,
+                                    style: TextStyle(
+                                      color:
+                                          action.destructive
+                                              ? env.statusDanger
+                                              : env.ink,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  onTap: () {
+                                    Navigator.of(sheetContext).pop();
+                                    action.onSelected();
+                                  },
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                    for (final action in widget.item.actions)
-                      ListTile(
-                        leading: Icon(
-                          action.icon,
-                          color:
-                              action.destructive
-                                  ? MusicChromeColors.redSoft
-                                  : context.musicColors.onSurface,
-                        ),
-                        title: Text(
-                          action.label,
-                          style: TextStyle(
-                            color:
-                                action.destructive
-                                    ? MusicChromeColors.redSoft
-                                    : context.musicColors.onSurface,
-                          ),
-                        ),
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                          action.onSelected();
-                        },
-                      ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
           ),

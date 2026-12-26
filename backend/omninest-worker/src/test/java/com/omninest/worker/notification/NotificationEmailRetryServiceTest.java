@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.notification.event.NotificationEmailRequestedEvent;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
 import java.time.Duration;
@@ -38,48 +39,51 @@ class NotificationEmailRetryServiceTest {
 
     @Test
     void firstFailureWaitsOneMinuteAndCreatesDelayedOutbox() {
-        when(taskRecordService.retryCount(TASK_ID)).thenReturn(0);
+        Instant nextRetryAt = Instant.now().plusSeconds(60);
+        when(taskRecordService.resolveFailure(eq(TASK_ID), eq("IllegalStateException"), anyString(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, false, 1, nextRetryAt));
         NotificationEmailRequestedEvent event = event();
 
         retryService.handleFailure(event, new IllegalStateException("smtp down"));
 
-        ArgumentCaptor<Instant> nextRetryAt = ArgumentCaptor.forClass(Instant.class);
-        verify(taskRecordService).markRetryWait(eq(TASK_ID), eq("IllegalStateException"), nextRetryAt.capture());
-        assertThat(Duration.between(Instant.now(), nextRetryAt.getValue())).isBetween(
-                Duration.ofSeconds(50),
-                Duration.ofSeconds(70)
-        );
+        verify(taskRecordService).resolveFailure(
+                eq(TASK_ID), eq("IllegalStateException"), anyString(), any(Instant.class));
         verify(taskDispatchService).enqueueAt(
                 eq(TASK_ID),
                 eq(QueueNames.TASK_EXCHANGE),
                 eq(QueueNames.NOTIFICATION_EMAIL_ROUTING_KEY),
                 eq(event),
-                eq(nextRetryAt.getValue())
+                eq(nextRetryAt)
         );
         verify(taskRecordService, never()).markDeadLetter(any(), anyString(), anyString());
     }
 
     @Test
     void thirdFailureWaitsFifteenMinutes() {
-        when(taskRecordService.retryCount(TASK_ID)).thenReturn(2);
+        Instant nextRetryAt = Instant.now().plusSeconds(900);
+        when(taskRecordService.resolveFailure(eq(TASK_ID), anyString(), anyString(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, false, 3, nextRetryAt));
 
         retryService.handleFailure(event(), new IllegalStateException("smtp down"));
 
-        ArgumentCaptor<Instant> nextRetryAt = ArgumentCaptor.forClass(Instant.class);
-        verify(taskRecordService).markRetryWait(eq(TASK_ID), anyString(), nextRetryAt.capture());
-        assertThat(Duration.between(Instant.now(), nextRetryAt.getValue())).isBetween(
-                Duration.ofSeconds(860),
-                Duration.ofSeconds(910)
+        verify(taskDispatchService).enqueueAt(
+                eq(TASK_ID),
+                eq(QueueNames.TASK_EXCHANGE),
+                eq(QueueNames.NOTIFICATION_EMAIL_ROUTING_KEY),
+                any(),
+                eq(nextRetryAt)
         );
     }
 
     @Test
     void exhaustedRetriesGoToDeadLetterWithoutOutbox() {
-        when(taskRecordService.retryCount(TASK_ID)).thenReturn(3);
+        when(taskRecordService.resolveFailure(eq(TASK_ID), eq("IllegalStateException"), anyString(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, true, 3, null));
 
         retryService.handleFailure(event(), new IllegalStateException("smtp down"));
 
-        verify(taskRecordService).markDeadLetter(eq(TASK_ID), eq("IllegalStateException"), anyString());
+        verify(taskRecordService).resolveFailure(
+                eq(TASK_ID), eq("IllegalStateException"), anyString(), any(Instant.class));
         verifyNoInteractions(taskDispatchService);
         verify(taskRecordService, never()).markRetryWait(any(), anyString(), any(Instant.class));
     }

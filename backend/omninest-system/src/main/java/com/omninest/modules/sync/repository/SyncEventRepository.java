@@ -4,6 +4,7 @@ import com.omninest.modules.sync.domain.SyncEvent;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -48,6 +49,32 @@ public interface SyncEventRepository extends JpaRepository<SyncEvent, UUID> {
      */
     @Query("select coalesce(max(event.sequenceNo), 0) from SyncEvent event")
     long findLatestSequenceNo();
+
+    /**
+     * 查询 PostgreSQL MVCC 视角下已无在途前序写入事务的安全最大序号，防止序列空洞被静默跳过。
+     *
+     * <p>使用 {@code pg_snapshot_xmin(pg_current_snapshot())} 配合 32 位模运算过滤掉可能排在未提交低序号之后的已提交行；
+     * 使用标准 {@code CAST} 语法避免双冒号触发 Hibernate 命名参数解析歧义。非 PostgreSQL 环境或未打桩单测会回退。</p>
+     *
+     * @return 安全最大序号，无安全行时返回 0
+     */
+    @Query(value = """
+            SELECT COALESCE((
+                SELECT event.sequence_no
+                FROM omni.sync_events event
+                WHERE CAST(CAST(event.xmin AS text) AS bigint) < 3
+                   OR (
+                        (
+                            (CAST(CAST(pg_snapshot_xmin(pg_current_snapshot()) AS text) AS bigint) % 4294967296)
+                            - CAST(CAST(event.xmin AS text) AS bigint)
+                            + 4294967296
+                        ) % 4294967296
+                   ) BETWEEN 1 AND 2147483647
+                ORDER BY event.sequence_no DESC
+                LIMIT 1
+            ), 0)
+            """, nativeQuery = true)
+    Optional<Long> findMvccSafeLatestSequenceNo();
 
     /**
      * 跳过其他实例已锁定的记录，获取当前可认领的待发布事件。
@@ -157,6 +184,25 @@ public interface SyncEventRepository extends JpaRepository<SyncEvent, UUID> {
     Long findFirstUnpublishedSequence();
 
     /**
+     * 查询首个仍处于有效重试期内的未发布事件序号，排除超过重试上限或已超龄的毒丸行，
+     * 防止单条永久失败事件无限阻塞全表保留期清理。
+     *
+     * @param maxPublishAttempts 毒丸判定重试上限（达到或超过即不再阻塞清理）
+     * @param poisonCutoff 毒丸判定时间下限（早于该时间仍未发布即不再阻塞清理）
+     * @return 首个受保护的未发布序号，无记录时为空
+     */
+    @Query("""
+            select min(event.sequenceNo) from SyncEvent event
+            where event.publishStatus <> 'PUBLISHED'
+            and event.publishAttempts < :maxPublishAttempts
+            and event.createdAt >= :poisonCutoff
+            """)
+    Long findFirstActiveUnpublishedSequence(
+            @Param("maxPublishAttempts") int maxPublishAttempts,
+            @Param("poisonCutoff") Instant poisonCutoff
+    );
+
+    /**
      * 查询仍在保留期内的最小事件序号（拆开 OR 条件以便走时间/序号索引）。
      *
      * @param cutoff 保留截止时间
@@ -205,6 +251,42 @@ public interface SyncEventRepository extends JpaRepository<SyncEvent, UUID> {
     int deletePublishedBatch(
             @Param("cutoff") Instant cutoff,
             @Param("cleanupFloor") long cleanupFloor,
+            @Param("batchSize") int batchSize
+    );
+
+    /**
+     * 分批删除达到保留期限的已发布事件以及超过重试/超龄阈值的毒丸事件，
+     * 避免单事务无界 DELETE 长期持有表锁，同时防止毒丸行滞留表内。
+     *
+     * @param cutoff 保留截止时间
+     * @param cleanupFloor 本次允许清理的最大序号
+     * @param maxPublishAttempts 毒丸判定重试上限
+     * @param poisonCutoff 毒丸判定时间下限
+     * @param batchSize 单批最大删除行数
+     * @return 本批删除行数
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            DELETE FROM omni.sync_events
+            WHERE id IN (
+                SELECT id
+                FROM omni.sync_events
+                WHERE created_at < :cutoff
+                  AND sequence_no <= :cleanupFloor
+                  AND (
+                      publish_status = 'PUBLISHED'
+                      OR publish_attempts >= :maxPublishAttempts
+                      OR created_at < :poisonCutoff
+                  )
+                ORDER BY sequence_no ASC
+                LIMIT :batchSize
+            )
+            """, nativeQuery = true)
+    int deleteExpiredBatch(
+            @Param("cutoff") Instant cutoff,
+            @Param("cleanupFloor") long cleanupFloor,
+            @Param("maxPublishAttempts") int maxPublishAttempts,
+            @Param("poisonCutoff") Instant poisonCutoff,
             @Param("batchSize") int batchSize
     );
 

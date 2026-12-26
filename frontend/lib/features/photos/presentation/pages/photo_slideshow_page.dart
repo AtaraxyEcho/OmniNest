@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
@@ -697,9 +699,13 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
     _ensurePlaylist();
     final photo = _currentPhoto;
     final showControls = _controlsVisible;
-    final darkTheme = Theme.of(context)
-        .copyWith(brightness: Brightness.dark)
-        .withEnvPalette(MobileEnvPalette.dark);
+    final appearance = ref.watch(desktopAppearanceProvider);
+    final darkEnv = MobileEnvPalette.resolveFor(
+      brightness: Brightness.dark,
+      accent: appearance.accent,
+      solidSurface: appearance.mobileChromeSolid,
+    );
+    final darkTheme = OmniNestTheme.dark().withEnvPalette(darkEnv);
     return PopScope<Object?>(
       // 拦截系统返回手势/按键，确保同步回传当前幻灯片 photoId 给查看器，避免退回起点照片。
       canPop: false,
@@ -719,38 +725,45 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
           data: darkTheme,
           child: Scaffold(
             backgroundColor: Colors.black,
-            body: Focus(
-              autofocus: true,
-              onKeyEvent: _onKeyEvent,
-              child: MouseRegion(
-                cursor:
-                    _controlsVisible
-                        ? MouseCursor.defer
-                        : SystemMouseCursors.none,
-                onHover: (_) => _resetIdle(),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap:
-                      () =>
-                          MobileShellScope.isHosted(context)
-                              ? _togglePlay()
-                              : _toggleControls(),
-                  onHorizontalDragEnd: _onHorizontalDragEnd,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      FadeTransition(
-                        opacity: _entryFade,
-                        alwaysIncludeSemantics: true,
-                        child: ScaleTransition(
-                          scale: _entryScale,
-                          child: _buildStage(context, photo, showControls),
+            body: Builder(
+              builder:
+                  (stageContext) => Focus(
+                    autofocus: true,
+                    onKeyEvent: _onKeyEvent,
+                    child: MouseRegion(
+                      cursor:
+                          _controlsVisible
+                              ? MouseCursor.defer
+                              : SystemMouseCursors.none,
+                      onHover: (_) => _resetIdle(),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap:
+                            () =>
+                                MobileShellScope.isHosted(stageContext)
+                                    ? _togglePlay()
+                                    : _toggleControls(),
+                        onHorizontalDragEnd: _onHorizontalDragEnd,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            FadeTransition(
+                              opacity: _entryFade,
+                              alwaysIncludeSemantics: true,
+                              child: ScaleTransition(
+                                scale: _entryScale,
+                                child: _buildStage(
+                                  stageContext,
+                                  photo,
+                                  showControls,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
             ),
           ),
         ),

@@ -70,8 +70,16 @@ public record ConfigDefinition(
      */
     private static final Set<String> TRUST_HOST_LIST_KEYS = Set.of("notification.email.trust-hosts");
 
+    /** SMTP 主机配置：禁止控制字符、空白与路径/凭据片段，防止 CRLF 或 URI 注入。 */
+    private static final Set<String> SMTP_HOST_KEYS = Set.of("notification.email.host");
+
+    /** SMTP 发件人配置：禁止 CR/LF 等控制字符与多地址分隔符，防止邮件头注入。 */
+    private static final Set<String> SMTP_FROM_KEYS = Set.of("notification.email.from");
+
     private static final Pattern TRUST_HOST = Pattern.compile(
             "[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?");
+    private static final Pattern SIMPLE_EMAIL_ADDRESS = Pattern.compile(
+            "^[^\\s@<>,;]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$");
 
     private static final int MAX_TRUST_HOSTS = 20;
 
@@ -152,6 +160,12 @@ public record ConfigDefinition(
         if (TRUST_HOST_LIST_KEYS.contains(key)) {
             return normalizeTrustHostList(rawValue);
         }
+        if (SMTP_HOST_KEYS.contains(key)) {
+            return normalizeSmtpHost(rawValue);
+        }
+        if (SMTP_FROM_KEYS.contains(key)) {
+            return normalizeSmtpFrom(rawValue);
+        }
         if (PROXY_URL_KEYS.contains(key)) {
             return normalizeProxyUrl(rawValue);
         }
@@ -184,6 +198,74 @@ public record ConfigDefinition(
             hosts.add(host);
         }
         return String.join(",", hosts);
+    }
+
+    /**
+     * 校验 SMTP 主机名或 IP 地址：允许留空，拒绝任意控制字符（含 CR/LF）、空白及非主机语法。
+     */
+    private String normalizeSmtpHost(String rawValue) {
+        if (containsControlChar(rawValue)) {
+            throw new IllegalArgumentException("SMTP 主机不能包含控制字符或换行符");
+        }
+        String host = rawValue.trim();
+        if (host.isEmpty()) {
+            return "";
+        }
+        if (host.chars().anyMatch(Character::isWhitespace)
+                || host.indexOf('/') >= 0
+                || host.indexOf('?') >= 0
+                || host.indexOf('#') >= 0
+                || host.indexOf('@') >= 0) {
+            throw new IllegalArgumentException("SMTP 主机格式不正确");
+        }
+        String authorityHost = host.contains(":") && !host.startsWith("[")
+                ? "[" + host + "]"
+                : host;
+        URI uri;
+        try {
+            uri = new URI("smtp://" + authorityHost + ":25");
+        } catch (URISyntaxException exception) {
+            throw new IllegalArgumentException("SMTP 主机格式不正确", exception);
+        }
+        if (uri.getHost() == null || uri.getHost().isBlank() || uri.getUserInfo() != null) {
+            throw new IllegalArgumentException("SMTP 主机格式不正确");
+        }
+        return host;
+    }
+
+    /**
+     * 校验 SMTP 发件人地址：允许留空（回落登录账号），支持纯邮箱或 {@code Display Name <addr@host>}，
+     * 严格拒绝 CR/LF 等控制字符及多地址分隔符。
+     */
+    private String normalizeSmtpFrom(String rawValue) {
+        if (containsControlChar(rawValue)) {
+            throw new IllegalArgumentException("发件人地址不能包含控制字符或换行符");
+        }
+        String value = rawValue.trim();
+        if (value.isEmpty()) {
+            return "";
+        }
+        if (value.indexOf(',') >= 0 || value.indexOf(';') >= 0) {
+            throw new IllegalArgumentException("发件人地址只能包含单个邮箱地址");
+        }
+        String address = value;
+        int open = value.indexOf('<');
+        int close = value.indexOf('>');
+        if (open >= 0 || close >= 0) {
+            if (open < 0 || close != value.length() - 1 || close <= open + 1
+                    || value.indexOf('<', open + 1) >= 0) {
+                throw new IllegalArgumentException("发件人地址格式不正确");
+            }
+            address = value.substring(open + 1, close).trim();
+        }
+        if (!SIMPLE_EMAIL_ADDRESS.matcher(address).matches()) {
+            throw new IllegalArgumentException("发件人地址格式不正确");
+        }
+        return value;
+    }
+
+    private boolean containsControlChar(String value) {
+        return value.chars().anyMatch(Character::isISOControl);
     }
 
     /**

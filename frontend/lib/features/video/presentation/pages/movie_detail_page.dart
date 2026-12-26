@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
@@ -840,34 +841,28 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
 
     final viewport = MediaQuery.sizeOf(context);
     final isTablet = ResponsiveBreakpoints.isTabletViewport(viewport);
+    final isWideTablet = isTablet && viewport.width >= 900;
     final topInfoColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _PosterIdentityBlock(item: item),
         const SizedBox(height: 18),
-        ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: isTablet ? 520 : double.infinity,
-          ),
-          child: _PlayAndEngagementStrip(
-            watchlisted: watchlisted,
-            favorited: favorited,
-            engaging: actionState.engaging,
-            primaryLabel:
-                resumable
-                    ? l10n.desktopMoviesResumeAt(progressPercent)
-                    : l10n.videoDetailPlay,
-            onPlay: () => context.push(moviePlayRoute(item.id)),
-            onMore: openMore,
-            onToggleWatchlist:
-                canWriteActivity
-                    ? () => unawaited(_toggleWatchlist(item))
-                    : null,
-            onToggleFavorite:
-                canWriteActivity
-                    ? () => unawaited(_toggleFavorite(favorited))
-                    : null,
-          ),
+        _PlayAndEngagementStrip(
+          watchlisted: watchlisted,
+          favorited: favorited,
+          engaging: actionState.engaging,
+          primaryLabel:
+              resumable
+                  ? l10n.desktopMoviesResumeAt(progressPercent)
+                  : l10n.videoDetailPlay,
+          onPlay: () => context.push(moviePlayRoute(item.id)),
+          onMore: openMore,
+          onToggleWatchlist:
+              canWriteActivity ? () => unawaited(_toggleWatchlist(item)) : null,
+          onToggleFavorite:
+              canWriteActivity
+                  ? () => unawaited(_toggleFavorite(favorited))
+                  : null,
         ),
         _MovieIssueBanner(
           item: item,
@@ -883,11 +878,52 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
         ),
       ],
     );
-    // 对齐原型 Movies.tsx:224-228：剧情简介 → 参数块（Facts） → 演职员 → 相似推荐。
+    final runtimeMinutes = (item.runtimeSeconds ?? 0) ~/ 60;
+    final runtimeLabel =
+        runtimeMinutes > 0
+            ? (runtimeMinutes >= 60
+                ? '${runtimeMinutes ~/ 60}h ${runtimeMinutes % 60}m'
+                : '${runtimeMinutes}m')
+            : '—';
+    final yearValue =
+        item.releaseDate?.year.toString() ??
+        (item.year.isEmpty ? '—' : item.year);
+    final genreValue = item.genres.isEmpty ? '—' : item.genres.first;
+    final ratingValue =
+        item.rating != null ? '★ ${item.rating!.toStringAsFixed(1)}' : '—';
+    final sideDetailsCard = VideoDetailTabletSideDetailsCard(
+      eyebrow: l10n.videoDetailTabOverview,
+      entries: <(String, String)>[
+        (l10n.videoYear, yearValue),
+        (l10n.videoDuration, runtimeLabel),
+        (l10n.videoGenre, genreValue),
+        (l10n.videoRating, ratingValue),
+        if (primaryVideoSpec.isNotEmpty)
+          (l10n.desktopBookFormat, primaryVideoSpec),
+      ],
+    );
+    // 对齐原型 Movies.tsx + tablet-v2.css 14A：平板宽屏采用 1.55fr : 320px 双栏编辑正文 + 6 列相似推荐。
     final bodySections = <Widget>[
-      _OverviewTab(item: item, factsStrip: _DetailMetricsStrip(item: item)),
+      if (isWideTablet)
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 155,
+              child: _OverviewTab(item: item, tabletEditorial: true),
+            ),
+            const SizedBox(width: 44),
+            SizedBox(width: 320, child: sideDetailsCard),
+          ],
+        )
+      else if (isTablet) ...[
+        _OverviewTab(item: item, tabletEditorial: true),
+        const SizedBox(height: 24),
+        sideDetailsCard,
+      ] else
+        _OverviewTab(item: item, factsStrip: _DetailMetricsStrip(item: item)),
       if (related.isNotEmpty) ...[
-        const SizedBox(height: 28),
+        const SizedBox(height: 36),
         _RelatedMoviesRail(
           title: l10n.desktopMoviesMoreLikeThis,
           items: related,
@@ -900,6 +936,7 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
         child: VideoDetailTabletShell(
           scrollController: _scrollController,
           title: item.title,
+          posterHeroTag: 'movie-poster-${item.id}',
           backdropUrl: item.backdropImageUrl ?? item.posterImageUrl,
           backdropCacheKey: 'movie-backdrop:${item.id}',
           posterUrl: item.posterImageUrl ?? item.backdropImageUrl,

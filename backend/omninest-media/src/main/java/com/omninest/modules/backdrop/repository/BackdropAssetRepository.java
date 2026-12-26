@@ -2,10 +2,13 @@ package com.omninest.modules.backdrop.repository;
 
 import com.omninest.modules.backdrop.domain.BackdropAsset;
 import com.omninest.modules.backdrop.domain.BackdropAssetStatus;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * 背景素材仓储。
@@ -48,4 +51,17 @@ public interface BackdropAssetRepository extends JpaRepository<BackdropAsset, UU
      * @return 素材列表
      */
     List<BackdropAsset> findByOwnerUserIdOrderByUpdatedAtDesc(UUID ownerUserId);
+
+    /**
+     * 查询在截止时间之前仍处于指定状态的素材归属用户，用于对账兜底无派生节点的首张卡死素材。
+     *
+     * @param status 素材状态
+     * @param cutoff 更新时间截止阈值
+     * @return 去重后的归属用户 ID 列表
+     */
+    @Query("select distinct a.ownerUserId from BackdropAsset a where a.status = :status and a.updatedAt < :cutoff")
+    List<UUID> findDistinctOwnerUserIdsByStatusAndUpdatedAtBefore(
+            @Param("status") BackdropAssetStatus status,
+            @Param("cutoff") Instant cutoff
+    );
 }

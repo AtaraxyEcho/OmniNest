@@ -86,9 +86,12 @@ class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
     unawaited(context.push('/search?scope=video$suffix'));
   }
 
-  /// 托管态左上角返回直接离开模块；分区切换不是导航历史，避免返回时
-  /// 在来源分区与 For you 之间乒乓。
+  /// 托管态左上角返回直接离开模块；离开时同步清空影视内联搜索，防止重进后残留隐形过滤态。
   void _handleBack(BuildContext context) {
+    if (_searchController.text.isNotEmpty || _searchOpen) {
+      _searchController.clear();
+      ref.read(movieCenterControllerProvider.notifier).setSearchQuery('');
+    }
     final navigator = Navigator.of(context);
     if (navigator.canPop()) {
       navigator.pop();
@@ -178,92 +181,165 @@ class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
             final l10n = AppLocalizations.of(context);
             final mediaSize = MediaQuery.sizeOf(context);
             final isTablet = ResponsiveBreakpoints.isTabletViewport(mediaSize);
-            final baseTabletPad = (mediaSize.width * 0.04).clamp(24.0, 52.0);
-            final centeredPad = (mediaSize.width - 1320.0) / 2.0;
+            final tabletEmbedded = MobileShellScope.isTabletEmbedded(context);
             final movieHorizPad =
                 isTablet
-                    ? (centeredPad > baseTabletPad
-                        ? centeredPad
-                        : baseTabletPad)
+                    ? TabletV2Tokens.gutterFor(mediaSize.width)
                     : 20.0;
+            final titleText =
+                _isMainSection
+                    ? l10n.moduleMoviesTitle
+                    : widget.section.labelOf(l10n);
+            final subtitleText = l10n.moviesModuleSubtitle(
+              (widget.counts[MovieSection.movies] ?? 0) +
+                  (widget.counts[MovieSection.tvShows] ?? 0) +
+                  (widget.counts[MovieSection.anime] ?? 0),
+              widget.counts[MovieSection.continueWatching] ?? 0,
+            );
+            Widget buildImportButton({required bool tabletV2}) {
+              return MediaImportButton(
+                subsystemDirectory: 'Media',
+                sheetTitle: l10n.desktopMediaImportMoviesTitle,
+                allowSharedSpace: true,
+                showMetadataMatching: true,
+                acceptedExtensions: const <String>[
+                  'mkv',
+                  'mp4',
+                  'm4v',
+                  'mov',
+                  'avi',
+                  'wmv',
+                  'flv',
+                  'webm',
+                  'ts',
+                  'm2ts',
+                  'mpg',
+                  'mpeg',
+                  'rmvb',
+                ],
+                onImportComplete: _refreshImportedMovies,
+                onImportCompleteWithOptions: (
+                  result, {
+                  required matchMetadata,
+                }) async {
+                  final waiter = ref.read(mediaImportTaskWaiterProvider);
+                  for (final imported in result.imported) {
+                    final taskId = imported.mediaAutoImportTaskId;
+                    if (taskId != null) {
+                      await waiter.waitForTerminal(taskId);
+                    }
+                    if (!mounted) return null;
+                    if (matchMetadata) {
+                      await ref
+                          .read(movieCenterControllerProvider.notifier)
+                          .createScrapeTaskForFileNodeId(imported.fileNodeId);
+                    }
+                  }
+                  if (!mounted) return null;
+                  await _refreshImportedMovies();
+                  return null;
+                },
+                onExistingFilesPicked:
+                    ({
+                      required fileNodeIds,
+                      required spaceType,
+                      required matchMetadata,
+                    }) => _importExistingMovieFiles(
+                      fileNodeIds,
+                      matchMetadata: matchMetadata,
+                    ),
+                style: ImportButtonStyle.iconButton,
+                buttonBuilder:
+                    (buttonContext, {required onPressed, required busy}) =>
+                        tabletV2
+                            ? TabletTopbarActionButton(
+                              tooltip: l10n.filesImport,
+                              icon: OmniIcons.plus,
+                              onTap: busy ? () {} : () => onPressed?.call(),
+                            )
+                            : MobileGlassIconButton(
+                              tooltip: l10n.filesImport,
+                              vector: OmniIcons.plus,
+                              onPressed: busy ? () {} : () => onPressed?.call(),
+                            ),
+              );
+            }
+
+            if (tabletEmbedded) {
+              final topbarHeight = TabletTopbar.estimatedHeight(
+                context,
+                hasSubtitle: subtitleText.isNotEmpty,
+              );
+              return MobilePageSurface(
+                exposeBackdrop: true,
+                child: TabletFloatingTopbarViewport(
+                  horizontalPadding: movieHorizPad,
+                  topbar: TabletTopbar(
+                    title: titleText,
+                    subtitle: subtitleText,
+                    onBack:
+                        _isMainSection ? null : () => _handleBack(context),
+                    searchPlaceholder: l10n.videoSearch,
+                    searchValue: _searchController.text,
+                    onSearchChanged:
+                        _isMainSection
+                            ? (value) {
+                              if (_searchController.text != value) {
+                                _searchController.text = value;
+                              }
+                              ref
+                                  .read(
+                                    movieCenterControllerProvider.notifier,
+                                  )
+                                  .setSearchQuery(value);
+                              setState(() {});
+                            }
+                            : null,
+                    actions: [
+                      if (_isMainSection && widget.canManage)
+                        buildImportButton(tabletV2: true),
+                    ],
+                  ),
+                  child: NestedScrollView(
+                    headerSliverBuilder:
+                        (context, _) => [
+                          SliverToBoxAdapter(
+                            child: SizedBox(height: topbarHeight),
+                          ),
+                          if (_isMainSection)
+                            SliverToBoxAdapter(
+                              child: _MovieMobileSectionBar(
+                                section: widget.section,
+                                onSectionSelected: widget.onSectionSelected,
+                              ),
+                            ),
+                        ],
+                    body:
+                        _isMainSection
+                            ? MobileSegmentPager<MovieSection>(
+                              sections: _MovieMobileShell.hostedSections,
+                              current: widget.section,
+                              onChanged:
+                                  (section) =>
+                                      widget.onSectionSelected?.call(section),
+                              pageBuilder:
+                                  (context, section) => pageContentFor(section),
+                            )
+                            : pageContentFor(widget.section),
+                  ),
+                ),
+              );
+            }
+
             final content = MobileOverlayScaffold(
-              title:
-                  _isMainSection
-                      ? l10n.moduleMoviesTitle
-                      : widget.section.labelOf(l10n),
-              subtitle: l10n.moviesModuleSubtitle(
-                (widget.counts[MovieSection.movies] ?? 0) +
-                    (widget.counts[MovieSection.tvShows] ?? 0) +
-                    (widget.counts[MovieSection.anime] ?? 0),
-                widget.counts[MovieSection.continueWatching] ?? 0,
-              ),
+              title: titleText,
+              subtitle: subtitleText,
               headerHorizontalPadding: isTablet ? movieHorizPad : 14.0,
               onBack: () => _handleBack(context),
               scrollResetKey: widget.section,
               actions: [
                 if (_isMainSection && widget.canManage)
-                  MediaImportButton(
-                    subsystemDirectory: 'Media',
-                    sheetTitle: l10n.desktopMediaImportMoviesTitle,
-                    allowSharedSpace: true,
-                    showMetadataMatching: true,
-                    acceptedExtensions: const <String>[
-                      'mkv',
-                      'mp4',
-                      'm4v',
-                      'mov',
-                      'avi',
-                      'wmv',
-                      'flv',
-                      'webm',
-                      'ts',
-                      'm2ts',
-                      'mpg',
-                      'mpeg',
-                      'rmvb',
-                    ],
-                    onImportComplete: _refreshImportedMovies,
-                    onImportCompleteWithOptions: (
-                      result, {
-                      required matchMetadata,
-                    }) async {
-                      final waiter = ref.read(mediaImportTaskWaiterProvider);
-                      for (final imported in result.imported) {
-                        final taskId = imported.mediaAutoImportTaskId;
-                        if (taskId != null) {
-                          await waiter.waitForTerminal(taskId);
-                        }
-                        if (!mounted) return null;
-                        if (matchMetadata) {
-                          await ref
-                              .read(movieCenterControllerProvider.notifier)
-                              .createScrapeTaskForFileNodeId(
-                                imported.fileNodeId,
-                              );
-                        }
-                      }
-                      if (!mounted) return null;
-                      await _refreshImportedMovies();
-                      return null;
-                    },
-                    onExistingFilesPicked:
-                        ({
-                          required fileNodeIds,
-                          required spaceType,
-                          required matchMetadata,
-                        }) => _importExistingMovieFiles(
-                          fileNodeIds,
-                          matchMetadata: matchMetadata,
-                        ),
-                    style: ImportButtonStyle.iconButton,
-                    buttonBuilder:
-                        (buttonContext, {required onPressed, required busy}) =>
-                            MobileGlassIconButton(
-                              tooltip: l10n.filesImport,
-                              vector: OmniIcons.plus,
-                              onPressed: busy ? () {} : () => onPressed?.call(),
-                            ),
-                  ),
+                  buildImportButton(tabletV2: false),
                 if (_isMainSection)
                   MobileGlassIconButton(
                     tooltip: l10n.videoSearch,
@@ -492,16 +568,17 @@ class _MovieMobileSectionBar extends StatelessWidget {
             : _MovieMobileShell.hostedSections.first;
     final mediaSize = MediaQuery.sizeOf(context);
     final isTablet = ResponsiveBreakpoints.isTabletViewport(mediaSize);
-    final baseTabletPad = (mediaSize.width * 0.04).clamp(24.0, 52.0);
-    final centeredPad = (mediaSize.width - 1320.0) / 2.0;
     final horizPad =
-        isTablet
-            ? (centeredPad > baseTabletPad ? centeredPad : baseTabletPad)
-            : 20.0;
+        isTablet ? TabletV2Tokens.gutterFor(mediaSize.width) : 20.0;
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(horizPad, 8, horizPad, 14),
+        padding: EdgeInsets.fromLTRB(
+          horizPad,
+          isTablet ? 0 : 8,
+          horizPad,
+          isTablet ? 16 : 14,
+        ),
         child: MobileSegmentedControl<MovieSection>(
           values: _MovieMobileShell.hostedSections,
           selected: effective,

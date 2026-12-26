@@ -19,8 +19,8 @@ Future<(String, String)?> _showHostedPhotoShareSheet(
     context: context,
     backgroundColor: context.env.sheetSolid,
     isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    shape: RoundedRectangleBorder(
+      borderRadius: mobileSheetBorderRadius(context),
     ),
     builder:
         (sheetContext) => MobileSheetSemantics(
@@ -108,11 +108,32 @@ Future<(String, String)?> _showHostedPhotoShareSheet(
                                     '30d',
                                     'never',
                                   ])
-                                    _ExpiryChip(
-                                      label: _expiryLabel(ctx, option),
+                                    ChoiceChip(
+                                      label: Text(
+                                        _expiryLabel(ctx, option),
+                                        style: TextStyle(
+                                          color:
+                                              expiryOption == option
+                                                  ? env.accentInk
+                                                  : env.ink,
+                                          fontSize: AppTypography.labelSmall,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
                                       selected: expiryOption == option,
-                                      onTap:
-                                          () => setSheetState(
+                                      showCheckmark: false,
+                                      backgroundColor: env.surfaceTint,
+                                      selectedColor: env.accent.withValues(
+                                        alpha: 0.18,
+                                      ),
+                                      side: BorderSide(
+                                        color:
+                                            expiryOption == option
+                                                ? env.accentInk
+                                                : env.line12,
+                                      ),
+                                      onSelected:
+                                          (_) => setSheetState(
                                             () => expiryOption = option,
                                           ),
                                     ),
@@ -333,13 +354,17 @@ Future<(String, String)?> _showHostedPhotoShareSheet(
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  FrameDialogActionButton(
-                                    label: l10n.photosCreateLink,
+                                  FilledButton(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: env.accent,
+                                      foregroundColor: env.onAccentDeep,
+                                    ),
                                     onPressed:
                                         () => Navigator.pop(ctx, (
                                           passwordController.text.trim(),
                                           expiryOption,
                                         )),
+                                    child: Text(l10n.photosCreateLink),
                                   ),
                                 ],
                               ),

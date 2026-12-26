@@ -5,10 +5,12 @@ import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/theme/backdrop_scrim_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_controller.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_scene_controller.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_tone_sampler.dart';
@@ -59,6 +61,21 @@ bool _backdropAllowedByScope(
       normalized.startsWith('/music/');
 }
 
+/// 平板 v2 玻璃内页“关窗”兜底环境壁纸：当用户将自定义壁纸作用域设为
+/// `homeOnly` / `homeMusic` 时，其余内页不再退回纯黑/纯白平底，而是沿用
+/// 随包静物摄影做 22px/34px 柔和模糊透景，保持原型透景亮玻璃与双层墨色体系。
+final AppBackdropAsset _tabletBundledAmbientAsset = AppBackdropAsset(
+  id: bundledDefaultWallpaperId,
+  path: bundledDefaultWallpaperAssetPath,
+  title: 'OmniNest',
+  mediaType: AppBackdropMediaType.image,
+  sourceType: AppBackdropSourceType.bundled,
+  fileSize: 0,
+  modifiedAt: DateTime.fromMillisecondsSinceEpoch(0),
+  createdAt: DateTime.fromMillisecondsSinceEpoch(0),
+  updatedAt: DateTime.fromMillisecondsSinceEpoch(0),
+);
+
 /// 在路由内容下方承载唯一应用背景实例。
 class AppBackdropHost extends ConsumerWidget {
   const AppBackdropHost({required this.child, super.key});
@@ -75,28 +92,48 @@ class AppBackdropHost extends ConsumerWidget {
     final scope = ref.watch(desktopBackdropScopeProvider);
     final inScope = _backdropAllowedByScope(scope, sceneState);
     final asset = backdropState.selectedBackdrop;
-    final enabled =
-        policy.visible && inScope && backdropState.hasActiveBackdrop;
-    final motionAllowed =
-        enabled &&
-        policy.motionAllowed &&
-        !(MediaQuery.maybeOf(context)?.disableAnimations ?? false);
-    final effectivePolicy = AppBackdropPolicy(
-      scene: policy.scene,
-      visible: policy.visible && inScope,
-      playbackMode: policy.playbackMode,
-      readabilityMode: policy.readabilityMode,
-      motionAllowed: motionAllowed,
-      environmentMode: policy.environmentMode,
-    );
     // 环境模式仅在移动壳层下折算为壁纸强度；桌面端保持原有可读性语义，
     // 避免这次移动端空间重构改变桌面视觉基线。
     final mobileShell = shouldUseResponsiveMobileShell(
       mobilePlatform: isMobilePlatform,
       width: MediaQuery.sizeOf(context).width,
     );
+    final isTabletViewport =
+        mobileShell &&
+        ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context));
     // 环境层的底、壁纸强度与遮罩必须和内容极性及材质同源：实底模式切纯中性画布。
     final solidSurface = mobileShell && LowPerfScope.isSolidSurface(context);
+    final tabletImmersive =
+        policy.environmentMode == AppEnvironmentMode.immersive;
+    final tabletGlassInnerAmbientFallback =
+        isTabletViewport &&
+        !solidSurface &&
+        !tabletImmersive &&
+        policy.visible &&
+        backdropState.hasActiveBackdrop &&
+        !inScope;
+    final effectiveAsset =
+        tabletGlassInnerAmbientFallback ? _tabletBundledAmbientAsset : asset;
+    final isCustomBackdrop =
+        !tabletGlassInnerAmbientFallback &&
+        effectiveAsset != null &&
+        !effectiveAsset.isBundled;
+    final enabled =
+        policy.visible &&
+        backdropState.hasActiveBackdrop &&
+        (inScope || tabletGlassInnerAmbientFallback);
+    final motionAllowed =
+        enabled &&
+        policy.motionAllowed &&
+        !(MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    final effectivePolicy = AppBackdropPolicy(
+      scene: policy.scene,
+      visible: policy.visible && (inScope || tabletGlassInnerAmbientFallback),
+      playbackMode: policy.playbackMode,
+      readabilityMode: policy.readabilityMode,
+      motionAllowed: motionAllowed,
+      environmentMode: policy.environmentMode,
+    );
     final envPalette =
         mobileShell
             ? mobileEnvPaletteFor(Theme.of(context), solidSurface: solidSurface)
@@ -107,18 +144,42 @@ class AppBackdropHost extends ConsumerWidget {
             ? AppEnvironmentPresentation.of(policy.environmentMode)
             : null;
     final rawTone =
-        enabled && mobileShell
-            ? (ref.watch(appBackdropToneProvider).asData?.value ??
-                BackdropVisualTone.darkDefault)
-            : BackdropVisualTone.darkDefault;
-    // 浅色非沉浸档（媒体库/阅读/文件）铺上纸色柔化洗层后实际画布为浅纸面，
-    // 统一上报 lightDefault，避免前景文字仍按原暗图翻成白字而撞白底。
+        tabletGlassInnerAmbientFallback
+            ? BackdropVisualTone.darkDefault
+            : (enabled && mobileShell
+                ? (ref.watch(appBackdropToneProvider).asData?.value ??
+                    BackdropVisualTone.darkDefault)
+                : BackdropVisualTone.darkDefault);
+    // 平板 v2（Home 开窗 / 内页关窗 + Light Glass 零白雾，对齐 tablet-v2.css:253-267）：
+    // - 仅在 Solid 且未开启自定义壁纸（:not(.has-backdrop)）时隐藏全屏环境层并由 Home 左栏以 r=20 摄影窗承载内置壁纸；
+    // - 开启自定义动态/图片壁纸时，无论 Glass 或 Solid 均全屏裸显自定义壁纸，并由 rawTone 驱动开放画布自适应墨色。
+    final tabletSolidHideBundled =
+        isTabletViewport && solidSurface && !isCustomBackdrop;
     final tone =
-        lightPolarity && policy.environmentMode != AppEnvironmentMode.immersive
-            ? BackdropVisualTone.lightDefault
-            : rawTone;
-    final surfaceOpacity =
-        enabled ? (presentation?.opacityFor(light: lightPolarity) ?? 1.0) : 0.0;
+        isTabletViewport && lightPolarity && (!solidSurface || isCustomBackdrop)
+            ? rawTone
+            : (lightPolarity &&
+                    policy.environmentMode != AppEnvironmentMode.immersive
+                ? BackdropVisualTone.lightDefault
+                : rawTone);
+    final double surfaceOpacity;
+    if (!enabled || tabletSolidHideBundled) {
+      surfaceOpacity = 0.0;
+    } else if (isTabletViewport) {
+      surfaceOpacity = 1.0;
+    } else {
+      surfaceOpacity = presentation?.opacityFor(light: lightPolarity) ?? 1.0;
+    }
+    final double effectiveBlurSigma;
+    if (isTabletViewport && !isCustomBackdrop) {
+      effectiveBlurSigma =
+          tabletImmersive ? 0.0 : (lightPolarity ? 22.0 : 34.0);
+    } else if (isTabletViewport && isCustomBackdrop) {
+      effectiveBlurSigma = 0.0;
+    } else {
+      effectiveBlurSigma =
+          presentation?.blurSigmaFor(light: lightPolarity) ?? 0.0;
+    }
     final transitionDuration = MotionToken.reduced(
       context,
       MotionToken.pageSwitch,
@@ -126,25 +187,49 @@ class AppBackdropHost extends ConsumerWidget {
     // 条件子项必须携带稳定 Key：无 Key 时 Stack 按位置匹配，可见性翻转会
     // 让路由内容被错误复用到兄弟元素之下并整树重挂（Router 期间 setState 断言）。
     Widget surface = AppBackdropSurface(
-      asset: asset,
+      asset: effectiveAsset,
       settings: backdropState.settings,
       policy: effectivePolicy,
-      environmentBlurSigma:
-          presentation?.blurSigmaFor(light: lightPolarity) ?? 0.0,
+      environmentBlurSigma: effectiveBlurSigma,
       active:
-          enabled && policy.playbackMode == AppBackdropPlaybackMode.continuous,
+          enabled &&
+          !tabletSolidHideBundled &&
+          policy.playbackMode == AppBackdropPlaybackMode.continuous,
       // 暗化滑块统一使用纯黑压暗，避免浅色模式越调越叠一层发灰白雾。
       darkDimOnly: true,
     );
-    // 浅态摄影/媒体档对照片本身做 saturate/contrast/brightness；暗态工作/媒体/阅读档按档位降饱和度。
-    if (presentation != null &&
+    if (isTabletViewport && !isCustomBackdrop && !solidSurface) {
+      // 平板 v2 环境色温配方（tablet-v2.css:278-314）：Light Glass 内页提饱和透景，Dark Glass 内页降饱和沉静；
+      // 模糊内页额外放大 1.08 倍防止高斯模糊边缘出现暗边晕影。
+      if (!tabletImmersive) {
+        surface = Transform.scale(scale: 1.08, child: surface);
+      }
+      if (lightPolarity) {
+        surface = ColorFiltered(
+          colorFilter: ColorFilter.matrix(
+            _photoColorMatrix(
+              saturate: tabletImmersive ? 1.06 : 1.26,
+              brightness: tabletImmersive ? 1.03 : 1.05,
+            ),
+          ),
+          child: surface,
+        );
+      } else if (!tabletImmersive) {
+        surface = ColorFiltered(
+          colorFilter: ColorFilter.matrix(_photoColorMatrix(saturate: 0.82)),
+          child: surface,
+        );
+      }
+    } else if (!isTabletViewport &&
+        presentation != null &&
         lightPolarity &&
         presentation.hasLightPhotoFilter) {
       surface = ColorFiltered(
         colorFilter: ColorFilter.matrix(_lightPhotoMatrix(presentation)),
         child: surface,
       );
-    } else if (presentation != null &&
+    } else if (!isTabletViewport &&
+        presentation != null &&
         !lightPolarity &&
         presentation.darkPhotoSaturate != null) {
       surface = ColorFiltered(
@@ -177,12 +262,16 @@ class AppBackdropHost extends ConsumerWidget {
           ),
         ),
         // 移动壳层以环境模式遮罩替代桌面可读性渐变，避免两层遮罩叠加。
-        if (enabled && presentation != null)
+        if (enabled &&
+            presentation != null &&
+            !tabletSolidHideBundled &&
+            !(isTabletViewport && isCustomBackdrop))
           _EnvironmentModeScrim(
             key: const ValueKey<String>('omninest.backdrop.environment-scrim'),
             mode: policy.environmentMode,
             palette: envPalette,
             tone: tone,
+            tabletV2: isTabletViewport,
           ),
         if (enabled &&
             presentation == null &&
@@ -195,8 +284,9 @@ class AppBackdropHost extends ConsumerWidget {
           key: const ValueKey<String>('omninest.backdrop.content'),
           child: BackdropVisualScope(
             data: BackdropVisualData(
-              active: enabled && mobileShell,
+              active: enabled && mobileShell && !tabletSolidHideBundled,
               tone: tone,
+              isCustomBackdrop: enabled && isCustomBackdrop,
             ),
             child: RepaintBoundary(child: child),
           ),
@@ -274,6 +364,7 @@ class _EnvironmentModeScrim extends StatelessWidget {
     required this.mode,
     this.palette,
     this.tone = BackdropVisualTone.darkDefault,
+    this.tabletV2 = false,
     super.key,
   });
 
@@ -285,9 +376,71 @@ class _EnvironmentModeScrim extends StatelessWidget {
   /// 壁纸缩略图一次性明暗采样结果。
   final BackdropVisualTone tone;
 
+  /// 平板 Visual System v2 零白雾透景策略（tablet-v2.css:269-319）。
+  final bool tabletV2;
+
   @override
   Widget build(BuildContext context) {
     final env = palette;
+    if (tabletV2 && env != null) {
+      final isHome = mode == AppEnvironmentMode.immersive;
+      if (env.brightness == Brightness.light) {
+        // Light Glass 零奶白遮罩：Home 仅底部轻暗锚定，内页仅微弱景深压暗让亮玻璃发光。
+        return IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient:
+                  isHome
+                      ? const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0.0, 0.56, 1.0],
+                        colors: [
+                          TabletV2Tokens.lightHomeScrimTop,
+                          TabletV2Tokens.lightHomeScrimMid,
+                          TabletV2Tokens.lightHomeScrimBottom,
+                        ],
+                      )
+                      : const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          TabletV2Tokens.lightInnerScrimTop,
+                          TabletV2Tokens.lightInnerScrimBottom,
+                        ],
+                      ),
+            ),
+          ),
+        );
+      }
+      // Dark Glass：Home 0.12->0.48->0.86，内页 0.54->0.82。
+      return IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient:
+                isHome
+                    ? const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0.0, 0.66, 1.0],
+                      colors: [
+                        TabletV2Tokens.darkHomeScrimTop,
+                        TabletV2Tokens.darkHomeScrimMid,
+                        TabletV2Tokens.darkHomeScrimBottom,
+                      ],
+                    )
+                    : const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        TabletV2Tokens.darkInnerScrimTop,
+                        TabletV2Tokens.darkInnerScrimBottom,
+                      ],
+                    ),
+          ),
+        ),
+      );
+    }
     if (env != null && env.brightness == Brightness.light) {
       // 浅色沉浸档（首页）随壁纸明暗自适应：暗壁纸叠轻暗护底保白字可读，亮壁纸叠轻纸洗层；
       // 媒体/阅读/文件三档统一叠加逐级增强的 `#F4F5F1` 纸色洗层，兑现浅色安静工作面。

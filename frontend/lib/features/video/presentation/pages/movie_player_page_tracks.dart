@@ -170,16 +170,20 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
     }
 
     // 挂载滑动播放会话心跳租约（每 10 分钟续约，URL 全程不变；退出或切集时自动销毁）。
-    _playbackSessionLease?.dispose();
+    // 复用同一播放计划重开流（切音轨/Seek 回退）时保留既有租约，避免提前 DELETE 吊销当前活跃会话。
     final sessionId = plan.playbackSessionId;
     if (sessionId != null && sessionId.isNotEmpty) {
-      _playbackSessionLease = ref
-          .read(playbackSessionHeartbeatServiceProvider)
-          .attach(
-            sessionId,
-            isActivelyPlaying: () => mounted && _player.state.playing,
-          );
+      if (_playbackSessionLease?.sessionId != sessionId) {
+        _playbackSessionLease?.dispose();
+        _playbackSessionLease = ref
+            .read(playbackSessionHeartbeatServiceProvider)
+            .attach(
+              sessionId,
+              isActivelyPlaying: () => mounted && _player.state.playing,
+            );
+      }
     } else {
+      _playbackSessionLease?.dispose();
       _playbackSessionLease = null;
     }
 

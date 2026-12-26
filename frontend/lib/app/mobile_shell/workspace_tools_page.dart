@@ -183,7 +183,7 @@ class _WorkspaceToolsIntro extends StatelessWidget {
           Text(
             l10n.toolsIntroEyebrow.toUpperCase(),
             style: TextStyle(
-              fontSize: 8, // ignore: font_size_whitelist
+              fontSize: AppTypography.labelMicro,
               height: 1.45,
               letterSpacing: 1.4,
               fontWeight: FontWeight.w700,
@@ -206,7 +206,7 @@ class _WorkspaceToolsIntro extends StatelessWidget {
           Text(
             l10n.toolsIntroBody,
             style: TextStyle(
-              fontSize: 10, // ignore: font_size_whitelist
+              fontSize: AppTypography.bodySmall,
               height: 1.55,
               color: env.inkMuted,
             ),
@@ -263,7 +263,7 @@ class _ToolGridRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: AppTypography.bodyMedium,
                         fontWeight: FontWeight.w600,
                         color: env.ink,
                       ),
@@ -274,7 +274,7 @@ class _ToolGridRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 9, // ignore: font_size_whitelist
+                        fontSize: AppTypography.labelSmall,
                         color: env.inkMuted,
                       ),
                     ),

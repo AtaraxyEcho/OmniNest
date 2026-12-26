@@ -769,10 +769,11 @@ class _PhotoPlacesGlobeState extends State<PhotoPlacesGlobe>
                                 ? _routeLegIndex + _routeController.value
                                 : null,
                         pulsePhase: _pulseController.value,
-                        accent: env.accent,
-                        accentInk: env.accentInk,
-                        lineColor: env.line15,
-                        stageColor: env.stage,
+                        // 地球本体恒为暗黑球面，经纬线、飞线与强调色须锁定暗态高对比色板，避免浅色模式下发暗消失。
+                        accent: MobileEnvPalette.dark.accent,
+                        accentInk: MobileEnvPalette.dark.accentInk,
+                        lineColor: MobileEnvPalette.dark.line15,
+                        stageColor: MobileEnvPalette.dark.stage,
                       ),
                     ),
                   )
@@ -790,10 +791,10 @@ class _PhotoPlacesGlobeState extends State<PhotoPlacesGlobe>
                               ? _routeLegIndex + _routeController.value
                               : null,
                       pulsePhase: _pulseController.value,
-                      accent: env.accent,
-                      accentInk: env.accentInk,
-                      lineColor: env.line15,
-                      stageColor: env.stage,
+                      accent: MobileEnvPalette.dark.accent,
+                      accentInk: MobileEnvPalette.dark.accentInk,
+                      lineColor: MobileEnvPalette.dark.line15,
+                      stageColor: MobileEnvPalette.dark.stage,
                     ),
                   ),
               if (activePin != null &&

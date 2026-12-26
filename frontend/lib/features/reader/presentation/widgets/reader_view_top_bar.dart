@@ -368,78 +368,86 @@ class _ReaderSampleTopBar extends StatelessWidget {
         deskMode
             ? Colors.black.withValues(alpha: 0.48)
             : bar.settings.surfaceColor;
-    return SafeArea(
-      bottom: false,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          // 仿真书桌模式保持暗色透明渐隐，不向深色桌面涂浅纸色渐变（对齐 Reader.tsx:409）。
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [barBg, barBg.withValues(alpha: 0)],
-            stops: const [0.58, 1],
-          ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        // 渐隐覆盖状态栏与圆钮整行，底部柔和过渡到纸面，避免悬浮圆钮与正文首行直接打架；
+        // 仿真书桌模式保持暗色透明渐隐，不向深色桌面涂浅纸色渐变（对齐 Reader.tsx:409）。
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            barBg,
+            barBg.withValues(alpha: deskMode ? 0.42 : 0.90),
+            barBg.withValues(alpha: 0),
+          ],
+          stops: const [0.0, 0.74, 1.0],
         ),
-        child: SizedBox(
-          height: shortLandscape ? 52 : 66,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              children: [
-                // 稿子是 `grid-template-columns: 48px minmax(0,1fr) 48px`：
-                // 两条等宽侧轨，中列才真正落在屏幕中线上。返回/溢出各自占满
-                // 一条 48 轨（返回是逃生控件，48 下限优先于稿子里 44 的钮）。
-                SizedBox(
-                  width: 48,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: _ReaderGlassCircleButton(
-                      icon: OmniIcons.arrow,
-                      tooltip: l10n.coreBack,
-                      settings: bar.settings,
-                      deskMode: deskMode,
-                      onTap: bar.onBack,
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: SizedBox(
+            height: shortLandscape ? 52 : 66,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                children: [
+                  // 稿子是 `grid-template-columns: 48px minmax(0,1fr) 48px`：
+                  // 两条等宽侧轨，中列才真正落在屏幕中线上。返回/溢出各自占满
+                  // 一条 48 轨（返回是逃生控件，48 下限优先于稿子里 44 的钮）。
+                  SizedBox(
+                    width: 48,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _ReaderGlassCircleButton(
+                        icon: OmniIcons.arrow,
+                        tooltip: l10n.coreBack,
+                        settings: bar.settings,
+                        deskMode: deskMode,
+                        onTap: bar.onBack,
+                      ),
                     ),
                   ),
-                ),
-                // 样例（`Reader.tsx:300-306`）：顶栏只放返回 + 三个圆钮
-                // （目录 / 笔记 / 排版），书名、章节与百分比全部下放到
-                // 底栏，彻底规避刘海与灵动岛遮挡。
-                const Spacer(),
-                if (bar.onShowContents != null)
-                  _ReaderGlassCircleButton(
-                    icon: OmniIcons.list,
-                    tooltip: l10n.readerTableOfContents,
-                    settings: bar.settings,
-                    deskMode: deskMode,
-                    active: bar.activePanel == ReaderPanelType.contents,
-                    onTap: bar.onShowContents!,
-                  ),
-                if (bar.onShowAnnotations != null) ...[
-                  const SizedBox(width: 8),
-                  _ReaderGlassCircleButton(
-                    icon: OmniIcons.bookmark,
-                    tooltip: l10n.readerAnnotations,
-                    settings: bar.settings,
-                    deskMode: deskMode,
-                    active: bar.activePanel == ReaderPanelType.annotations,
-                    badgeCount: bar.annotationBadgeCount,
-                    onTap: bar.onShowAnnotations!,
-                  ),
+                  // 样例（`Reader.tsx:300-306`）：顶栏只放返回 + 三个圆钮
+                  // （目录 / 笔记 / 排版），书名、章节与百分比全部下放到
+                  // 底栏，彻底规避刘海与灵动岛遮挡。
+                  const Spacer(),
+                  if (bar.onShowContents != null)
+                    _ReaderGlassCircleButton(
+                      icon: OmniIcons.list,
+                      tooltip: l10n.readerTableOfContents,
+                      settings: bar.settings,
+                      deskMode: deskMode,
+                      active: bar.activePanel == ReaderPanelType.contents,
+                      onTap: bar.onShowContents!,
+                    ),
+                  if (bar.onShowAnnotations != null) ...[
+                    const SizedBox(width: 8),
+                    _ReaderGlassCircleButton(
+                      icon: OmniIcons.bookmark,
+                      tooltip: l10n.readerAnnotations,
+                      settings: bar.settings,
+                      deskMode: deskMode,
+                      active: bar.activePanel == ReaderPanelType.annotations,
+                      badgeCount: bar.annotationBadgeCount,
+                      onTap: bar.onShowAnnotations!,
+                    ),
+                  ],
+                  if (bar.onShowSettings != null) ...[
+                    const SizedBox(width: 8),
+                    _ReaderGlassCircleButton(
+                      icon: OmniIcons.settings,
+                      labelText: 'Aa',
+                      tooltip: l10n.readerSettingsTitle,
+                      settings: bar.settings,
+                      deskMode: deskMode,
+                      active: bar.activePanel == ReaderPanelType.settings,
+                      onTap: bar.onShowSettings!,
+                    ),
+                  ],
                 ],
-                if (bar.onShowSettings != null) ...[
-                  const SizedBox(width: 8),
-                  _ReaderGlassCircleButton(
-                    icon: OmniIcons.settings,
-                    labelText: 'Aa',
-                    tooltip: l10n.readerSettingsTitle,
-                    settings: bar.settings,
-                    deskMode: deskMode,
-                    active: bar.activePanel == ReaderPanelType.settings,
-                    onTap: bar.onShowSettings!,
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),

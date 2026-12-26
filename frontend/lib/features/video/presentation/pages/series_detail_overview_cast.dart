@@ -2,10 +2,15 @@ part of 'series_detail_page.dart';
 
 /// 剧集详情简介与演职员展示。
 class _SeriesOverviewTab extends StatefulWidget {
-  const _SeriesOverviewTab({required this.detail, this.includeCast = true});
+  const _SeriesOverviewTab({
+    required this.detail,
+    this.includeCast = true,
+    this.tabletEditorial = false,
+  });
 
   final MovieSeriesDetail detail;
   final bool includeCast;
+  final bool tabletEditorial;
 
   @override
   State<_SeriesOverviewTab> createState() => _SeriesOverviewTabState();
@@ -21,6 +26,7 @@ class _SeriesOverviewTabState extends State<_SeriesOverviewTab> {
     final detail = widget.detail;
     final series = detail.series;
     final rawOverview = (series.overview ?? '').trim();
+    final editorial = widget.tabletEditorial;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -35,18 +41,30 @@ class _SeriesOverviewTabState extends State<_SeriesOverviewTab> {
               color: env.inkMuted,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Text(
             rawOverview,
-            maxLines: _expanded ? null : 3,
-            overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: AppTypography.bodyLarge,
-              height: 1.6,
-              color: env.ink.withValues(alpha: 0.86),
-            ),
+            maxLines: editorial || _expanded ? null : 3,
+            overflow:
+                editorial || _expanded
+                    ? TextOverflow.visible
+                    : TextOverflow.ellipsis,
+            style:
+                editorial
+                    ? TextStyle(
+                      fontFamily: AppTypography.serifFamily,
+                      fontFamilyFallback: AppTypography.serifFamilyFallback,
+                      fontSize: AppTypography.titleLarge,
+                      height: 1.66,
+                      color: env.ink,
+                    )
+                    : TextStyle(
+                      fontSize: AppTypography.bodyLarge,
+                      height: 1.6,
+                      color: env.ink.withValues(alpha: 0.86),
+                    ),
           ),
-          if (rawOverview.length > 120) ...[
+          if (!editorial && rawOverview.length > 120) ...[
             const SizedBox(height: 6),
             Align(
               alignment: Alignment.centerLeft,
@@ -73,19 +91,23 @@ class _SeriesOverviewTabState extends State<_SeriesOverviewTab> {
         if (widget.includeCast &&
             rawOverview.isNotEmpty &&
             (detail.cast.isNotEmpty || detail.crew.isNotEmpty))
-          const SizedBox(height: 24),
+          SizedBox(height: editorial ? 32 : 24),
         if (widget.includeCast &&
             (detail.cast.isNotEmpty || detail.crew.isNotEmpty))
-          _SeriesCastSection(detail: detail),
+          _SeriesCastSection(detail: detail, tabletEditorial: editorial),
       ],
     );
   }
 }
 
 class _SeriesCastSection extends StatelessWidget {
-  const _SeriesCastSection({required this.detail});
+  const _SeriesCastSection({
+    required this.detail,
+    this.tabletEditorial = false,
+  });
 
   final MovieSeriesDetail detail;
+  final bool tabletEditorial;
 
   @override
   Widget build(BuildContext context) {
@@ -109,22 +131,34 @@ class _SeriesCastSection extends StatelessWidget {
           style: TextStyle(
             fontFamily: AppTypography.serifFamily,
             fontFamilyFallback: AppTypography.serifFamilyFallback,
-            fontSize: AppTypography.sectionHeadingLarge,
+            fontSize:
+                tabletEditorial
+                    ? AppTypography.loginCompactTitle
+                    : AppTypography.sectionHeadingLarge,
             color: env.ink,
           ),
         ),
-        const SizedBox(height: 10),
-        _SeriesCastGrid(cast: detail.cast, crew: detail.crew),
+        const SizedBox(height: 12),
+        _SeriesCastGrid(
+          cast: detail.cast,
+          crew: detail.crew,
+          tabletEditorial: tabletEditorial,
+        ),
       ],
     );
   }
 }
 
 class _SeriesCastGrid extends StatelessWidget {
-  const _SeriesCastGrid({required this.cast, required this.crew});
+  const _SeriesCastGrid({
+    required this.cast,
+    required this.crew,
+    this.tabletEditorial = false,
+  });
 
   final List<MovieCastMember> cast;
   final List<MovieCrewMember> crew;
+  final bool tabletEditorial;
 
   @override
   Widget build(BuildContext context) {
@@ -136,6 +170,10 @@ class _SeriesCastGrid extends StatelessWidget {
       for (final person in crew.take(6))
         (person.name, person.job ?? l10n.videoCrew, person.profilePath),
     ];
+
+    if (tabletEditorial) {
+      return VideoDetailTabletCastGrid(entries: items);
+    }
 
     // 样例 .mx-cast：60×60 圆形横滑轨，底文居中 2 行。
     return SizedBox(

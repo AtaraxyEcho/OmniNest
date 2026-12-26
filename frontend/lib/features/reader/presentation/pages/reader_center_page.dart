@@ -10,12 +10,15 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/tablet_topbar.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/features/files/media_import_ui.dart'
     show ImportButtonStyle;
 import 'package:omninest/features/reader/application/reader_controller.dart';
@@ -208,18 +211,34 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
   Widget _buildHostedLibraryPage(AsyncValue<ReaderCenterState> stateAsync) {
     final l10n = AppLocalizations.of(context);
     final data = stateAsync.asData?.value;
-    final libraryView = _hostedLibraryView;
-    final layout = libraryView.layout ?? ReaderShelfLayout.grid;
-    final allItems = data?.items ?? const <ReaderItem>[];
-    final filtered = filterReaderBookshelf(allItems, libraryView);
-    if (data != null) {
-      scheduleReaderPageFill(
-        ref,
-        visibleCount: filtered.length,
-        hasMore: data.itemsHasMore,
-        isLoadingMore: data.itemsLoadingMore,
+    if (data == null) {
+      return ReaderPageScaffold(
+        target: ReaderPageTarget.library,
+        hostedSurface: true,
+        header: MobileModuleHeader(
+          title: l10n.readerNavLibrary,
+          subtitle: l10n.readerNavLibrary,
+          onBack: () => exitDetailRoute(context, fallbackRoute: '/reader'),
+        ),
+        child:
+            stateAsync.hasError
+                ? AppErrorView(
+                  message: userFacingErrorText(stateAsync.error!, l10n: l10n),
+                  onRetry: () => ref.invalidate(readerCenterControllerProvider),
+                )
+                : const SizedBox(height: 160, child: AppLoading()),
       );
     }
+    final libraryView = _hostedLibraryView;
+    final layout = libraryView.layout ?? ReaderShelfLayout.grid;
+    final allItems = data.items;
+    final filtered = filterReaderBookshelf(allItems, libraryView);
+    scheduleReaderPageFill(
+      ref,
+      visibleCount: filtered.length,
+      hasMore: data.itemsHasMore,
+      isLoadingMore: data.itemsLoadingMore,
+    );
     final importJobs = ref.watch(readerImportQueueProvider);
 
     Future<void> markItemStatus(ReaderItem item, {required bool read}) async {
@@ -342,17 +361,17 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
           showReaderSnackBar(context, l10n.readerOperationFailed);
         }
       },
-      hasMore: data?.itemsHasMore ?? false,
-      loadingMore: data?.itemsLoadingMore ?? false,
+      hasMore: data.itemsHasMore,
+      loadingMore: data.itemsLoadingMore,
       onLoadMore:
           () => unawaited(
             ref.read(readerCenterControllerProvider.notifier).loadMoreItems(),
           ),
       errorBanner:
-          data?.errorMessage == null
+          data.errorMessage == null
               ? null
               : MaterialBanner(
-                content: Text(data!.errorMessage!),
+                content: Text(data.errorMessage!),
                 actions: [
                   TextButton(
                     onPressed:
@@ -427,6 +446,44 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
     ];
 
     if (hosted && !_showLibrary) {
+      final tabletEmbedded = MobileShellScope.isTabletEmbedded(context);
+      if (tabletEmbedded) {
+        final gutter = TabletV2Tokens.gutterFor(MediaQuery.sizeOf(context).width);
+        final topbarHeight = TabletTopbar.estimatedHeight(
+          context,
+          hasSubtitle: l10n.mobileSpaceReaderSubtitle.isNotEmpty,
+        );
+        slivers.insert(
+          0,
+          SliverToBoxAdapter(child: SizedBox(height: topbarHeight)),
+        );
+        slivers.add(
+          SliverToBoxAdapter(child: _buildHostedSpace(data, visibleItems)),
+        );
+        return TabletFloatingTopbarViewport(
+          horizontalPadding: gutter,
+          topbar: TabletTopbar(
+            title: l10n.mobileNavReader,
+            subtitle: l10n.mobileSpaceReaderSubtitle,
+            searchPlaceholder: l10n.searchTitle,
+            onSearchTap: () => context.push('/search?scope=reader'),
+            actions: [
+              ReaderLibraryImportAction(
+                style: ImportButtonStyle.outlinedButton,
+                label: l10n.filesImport,
+                buttonBuilder:
+                    (btnContext, {required onPressed, required busy}) =>
+                        TabletTopbarActionButton(
+                          tooltip: l10n.filesImport,
+                          icon: OmniIcons.plus,
+                          onTap: onPressed ?? () {},
+                        ),
+              ),
+            ],
+          ),
+          child: _buildScrollHost(slivers),
+        );
+      }
       slivers.insert(
         0,
         SliverToBoxAdapter(

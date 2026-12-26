@@ -29,6 +29,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -44,6 +45,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Slf4j
@@ -172,7 +175,7 @@ public class AuthService {
             return buildChallengeResponse(profile.getId(), CHALLENGE_TYPE_ENROLL);
         }
         log.info("用户登录成功: userId={}, platform={}, ip={}", profile.getId(), clientPlatform, ipAddress);
-        return completeLogin(profile, clientPlatform, deviceId, deviceName, ipAddress, userAgent);
+        return completeLogin(profile, clientPlatform, deviceId, deviceName, ipAddress, userAgent, false);
     }
 
     /** 管理员创建账户的首次登录必须先替换临时密码，再进入正常验证流程。 */
@@ -219,7 +222,7 @@ public class AuthService {
             if (twoFactorPolicyService.isRequired(profile)) {
                 return buildChallengeResponse(userId, CHALLENGE_TYPE_ENROLL);
             }
-            return completeLogin(profile, clientPlatform, deviceId, deviceName, ipAddress, userAgent);
+            return completeLogin(profile, clientPlatform, deviceId, deviceName, ipAddress, userAgent, false);
         } catch (RuntimeException exception) {
             releaseChallengeToken(jti);
             throw exception;
@@ -261,7 +264,7 @@ public class AuthService {
         try {
             twoFactorService.verifyCode(userId, code);
             log.info("用户两步验证登录成功: userId={}, platform={}, ip={}", userId, clientPlatform, ipAddress);
-            return completeLogin(profile, clientPlatform, deviceId, deviceName, ipAddress, userAgent);
+            return completeLogin(profile, clientPlatform, deviceId, deviceName, ipAddress, userAgent, true);
         } catch (RuntimeException exception) {
             // 验证码输错或建会话失败时归还挑战占位：单次失败不应作废整个登录挑战。
             // 已核销的验证码本身不可恢复，防爆破仍由按用户预算承担。
@@ -378,7 +381,7 @@ public class AuthService {
         reserveChallengeToken(jti);
         try {
             log.info("管理员两步验证注册完成: userId={}, platform={}", userId, clientPlatform);
-            return completeLogin(profile, clientPlatform, deviceId, deviceName, ipAddress, userAgent);
+            return completeLogin(profile, clientPlatform, deviceId, deviceName, ipAddress, userAgent, true);
         } catch (RuntimeException exception) {
             releaseChallengeToken(jti);
             throw exception;
@@ -559,41 +562,72 @@ public class AuthService {
 
     private AuthTokenResponse completeLogin(AuthUser profile, String clientPlatform,
                                             String deviceId, String deviceName,
-                                            String ipAddress, String userAgent) {
+                                            String ipAddress, String userAgent,
+                                            boolean twoFactorVerified) {
         boolean newDevice = isNewDevice(profile.getId(), clientPlatform, deviceId);
         // 平台标识参与互斥判定与 Redis 会话键拼接，必须在落库和登记前先归一化到固定档位，
         // 否则改写大小写即可绕开同平台互斥，并把任意长字符串写进键空间。
         String platform = ClientPlatform.normalize(clientPlatform);
         UUID sessionId = UUID.randomUUID();
-        // 同平台互斥会按旧会话逐条写吊销记录，且吊销必须独立提交（登录失败也不得复活旧会话）。
-        // 放在会话登记事务之外：吊销内部是 REQUIRES_NEW，嵌在外层事务里会同时占两个连接。
-        enforceSamePlatformMutex(profile.getId(), platform, sessionId);
         Instant loginAt = Instant.now();
-        SessionRegistration registration = transactionTemplate.execute(status -> {
-            SessionRegistration registered =
-                    registerSession(profile, sessionId, platform, deviceId, deviceName, ipAddress);
-            // 定向更新而不是整实体 merge：避免把游离快照里的旧字段（如禁用状态）覆盖回数据库。
+        LoginOutcome outcome = transactionTemplate.execute(status -> {
+            // 先定向更新登录时间以获取用户行锁并清理一级缓存：既串行化同用户并发登录的同平台互斥，
+            // 也保证随后重载的用户实体一定反映最新已提交的状态、角色、密码哈希与强制改密标记。
             authUserRepository.updateLastLoginAt(profile.getId(), loginAt);
-            return registered;
+            AuthUser authoritative = authUserRepository.findWithRolesAndPermissionsById(profile.getId())
+                    .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "当前用户不存在"));
+            verifyAuthoritativeLoginState(profile, authoritative, twoFactorVerified);
+            enforceSamePlatformMutexInTransaction(authoritative.getId(), platform, sessionId);
+            SessionRegistration registered =
+                    registerSession(authoritative, sessionId, platform, deviceId, deviceName, ipAddress);
+            authoritative.setLastLoginAt(loginAt);
+            return new LoginOutcome(authoritative, toDto(authoritative), registered);
         });
-        profile.setLastLoginAt(loginAt);
+        AuthUser authoritative = outcome.profile();
 
         // 审计
-        auditLogin(profile, profile.getUsername(), clientPlatform, deviceId, deviceName,
+        auditLogin(authoritative, authoritative.getUsername(), clientPlatform, deviceId, deviceName,
                 ipAddress, userAgent, "SUCCESS", null);
 
         if (newDevice) {
-            notifyNewDevice(profile, clientPlatform, deviceName, ipAddress);
+            notifyNewDevice(authoritative, clientPlatform, deviceName, ipAddress);
         }
         return issueToken(
-                toDto(profile),
-                registration.sessionId(),
-                registration.expiresAt(),
-                registration.refreshJti());
+                outcome.userDto(),
+                outcome.session().sessionId(),
+                outcome.session().expiresAt(),
+                outcome.session().refreshJti());
     }
 
     /**
-     * 登记新会话：写入 Redis 注册表并持久化会话行。调用方负责事务边界。
+     * 在建会话事务内复核权威用户状态，阻止并发禁用、降权、重置密码或变更两步验证策略被旧快照绕过。
+     */
+    private void verifyAuthoritativeLoginState(
+            AuthUser snapshot,
+            AuthUser authoritative,
+            boolean twoFactorVerified
+    ) {
+        if (!"ACTIVE".equals(authoritative.getStatus())) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "账号已被禁用");
+        }
+        if (authoritative.isPasswordChangeRequired()) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "账户需重新登录并修改密码");
+        }
+        if (!Objects.equals(snapshot.getPasswordHash(), authoritative.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "账号凭证已变更，请重新登录");
+        }
+        if (twoFactorVerified) {
+            if (!twoFactorService.isEnabled(authoritative.getId())) {
+                throw new BusinessException(ErrorCode.UNAUTHORIZED, CHALLENGE_INVALID);
+            }
+        } else if (twoFactorService.isEnabled(authoritative.getId())
+                || twoFactorPolicyService.isRequired(authoritative)) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "账号安全状态已变更，请重新登录");
+        }
+    }
+
+    /**
+     * 登记新会话：持久化会话行并在事务提交后写入 Redis 注册表。调用方负责事务边界。
      *
      * <p>刷新令牌 jti 在首次 INSERT 时就写入，避免签发阶段再 findById + save 一次。</p>
      */
@@ -605,13 +639,6 @@ public class AuthService {
             String deviceName,
             String ipAddress
     ) {
-        activeSessionRegistry.register(
-                profile.getId(),
-                platform,
-                sessionId,
-                authenticationTokenPolicy.refreshTokenTtl()
-        );
-
         Instant issuedAt = Instant.now();
         Instant expiresAt = issuedAt.plus(authenticationTokenPolicy.refreshTokenTtl());
         String refreshJti = UUID.randomUUID().toString();
@@ -626,6 +653,10 @@ public class AuthService {
         session.setExpiresAt(expiresAt);
         session.setCurrentRefreshJti(refreshJti);
         activeSessionRepository.save(session);
+        // Redis 注册表写入延后到数据库提交后，防止事务回滚留下脏活跃会话键。
+        Duration refreshTtl = authenticationTokenPolicy.refreshTokenTtl();
+        UUID userId = profile.getId();
+        runAfterCommit(() -> activeSessionRegistry.register(userId, platform, sessionId, refreshTtl));
         return new SessionRegistration(sessionId, expiresAt, refreshJti);
     }
 
@@ -712,12 +743,8 @@ public class AuthService {
             throw new RefreshTokenReplayException("刷新凭证已失效，请重新登录");
         }
         // 活动会话注册表键在数据库提交后同步续期：避免事务回滚留下脏 TTL，同时防止第 30 天先于会话失效。
-        activeSessionRegistry.register(
-                userId,
-                outcome.platform(),
-                sessionId,
-                authenticationTokenPolicy.refreshTokenTtl()
-        );
+        Duration refreshTtl = authenticationTokenPolicy.refreshTokenTtl();
+        runAfterCommit(() -> activeSessionRegistry.register(userId, outcome.platform(), sessionId, refreshTtl));
         return issueToken(outcome.user(), sessionId, outcome.expiresAt(), outcome.refreshJti());
     }
 
@@ -812,23 +839,24 @@ public class AuthService {
         if (userId == null || sessionId == null) {
             return;
         }
-        if (activeSessionRepository.findSessionSnapshot(sessionId, userId).isEmpty()) {
-            return;
+        if (activeSessionRepository.findSessionSnapshot(sessionId, userId).isPresent()) {
+            // 撤销本身走独立事务；本方法只做无锁存在性判断，不能持有会话行锁，
+            // 否则独立事务里的同会话更新会阻塞到自身事务结束。
+            sessionRevocationService.revokeSessionAndDeactivate(
+                    userId, sessionId, "用户退出登录", authenticationTokenPolicy.refreshTokenTtl());
         }
-        // 撤销本身走独立事务；本方法只做无锁存在性判断，不能持有会话行锁，
-        // 否则独立事务里的同会话更新会阻塞到自身事务结束。
-        sessionRevocationService.revokeSessionAndDeactivate(
-                userId, sessionId, "用户退出登录", authenticationTokenPolicy.refreshTokenTtl());
         if (authenticatedUserId != null
                 && authenticatedSessionId != null
                 && (!authenticatedSessionId.equals(sessionId) || !authenticatedUserId.equals(userId))) {
-            // 刷新令牌与当前 Access Token 指向不同会话时两者都结束，避免登出后旧令牌仍可用。
-            sessionRevocationService.revokeSessionAndDeactivate(
-                    authenticatedUserId,
-                    authenticatedSessionId,
-                    "用户退出登录",
-                    authenticationTokenPolicy.refreshTokenTtl()
-            );
+            // 刷新令牌对应会话已被清理时仍须继续吊销当前活跃的 Bearer 会话，避免登出后访问令牌继续可用。
+            if (activeSessionRepository.findSessionSnapshot(authenticatedSessionId, authenticatedUserId).isPresent()) {
+                sessionRevocationService.revokeSessionAndDeactivate(
+                        authenticatedUserId,
+                        authenticatedSessionId,
+                        "用户退出登录",
+                        authenticationTokenPolicy.refreshTokenTtl()
+                );
+            }
         }
     }
 
@@ -903,9 +931,9 @@ public class AuthService {
     }
 
     /**
-     * 同平台互斥：撤销同平台其他会话，并发布旧会话撤销结果。
+     * 在登录事务内执行同平台互斥：撤销同平台其他会话，并在事务提交后发布旧会话撤销黑名单。
      */
-    private void enforceSamePlatformMutex(UUID userId, String clientPlatform, UUID newSessionId) {
+    private void enforceSamePlatformMutexInTransaction(UUID userId, String clientPlatform, UUID newSessionId) {
         // 以数据库未撤销会话为准，而不是只信 Redis 注册表里的单条最新 sid：
         // Redis 淘汰/重启后仍可能有同一平台的多条旧会话，只吊销其中一条会让其余
         // access token 在 TTL 内继续可用。
@@ -920,18 +948,29 @@ public class AuthService {
         List<UUID> staleSessionIds = existingSessions.stream()
                 .map(AuthActiveSession::getId)
                 .toList();
-        // 先批量写吊销缓存：旧令牌立刻失效，不必等数据库提交。
-        sessionRevocationService.publishRevocations(
-                userId, staleSessionIds, authenticationTokenPolicy.refreshTokenTtl());
-        // 再在一个短事务里落撤销记录并批量更新会话行。逐条 revokeSession 会让事务数随
-        // 旧会话数量线性增长，而这里所有写入本来就互不依赖，没有逐条提交的必要。
-        transactionTemplate.execute(status -> {
-            sessionRevocationService.recordRevocations(userId, staleSessionIds);
-            return activeSessionRepository.revokeByUserAndPlatformExcluding(
-                    userId, clientPlatform, newSessionId, "同平台新设备登录");
-        });
+        sessionRevocationService.recordRevocations(userId, staleSessionIds);
+        activeSessionRepository.revokeByUserAndPlatformExcluding(
+                userId, clientPlatform, newSessionId, "同平台新设备登录");
+        Duration refreshTtl = authenticationTokenPolicy.refreshTokenTtl();
+        runAfterCommit(() -> sessionRevocationService.publishRevocations(userId, staleSessionIds, refreshTtl));
         log.info("同平台互斥: userId={}, platform={}, 已撤销会话数={}",
                 userId, clientPlatform, staleSessionIds.size());
+    }
+
+    /**
+     * 在存在活动事务同步时延后至提交后执行外部副作用；无活动事务时直接执行以兼容单测。
+     */
+    private void runAfterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     /**
@@ -1058,6 +1097,12 @@ public class AuthService {
     private AuthUserDto toDto(AuthUser profile) {
         String avatarUrl = AuthUserMapper.resolveAvatarUrl(profile, userAvatarAssets);
         return AuthUserMapper.toDto(profile, avatarUrl);
+    }
+
+    /**
+     * 登录事务结果：携带事务内重载的权威用户与 DTO，避免游离快照污染令牌权限。
+     */
+    private record LoginOutcome(AuthUser profile, AuthUserDto userDto, SessionRegistration session) {
     }
 
     /**

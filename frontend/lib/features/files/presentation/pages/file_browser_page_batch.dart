@@ -68,21 +68,22 @@ class _MobileStickyBatchBar extends ConsumerWidget {
             );
           },
         ),
-        _SelectionIconButton(
-          tooltip: l10n.filesBatchMove,
-          icon: OmniIcons.move,
-          onTap:
-              enabled
-                  ? () => unawaited(
-                    _showBatchMoveDialog(
-                      context: context,
-                      controller: controller,
-                      count: state.selectionCount,
-                      excludeIds: state.selectedFileIds,
-                    ),
-                  )
-                  : null,
-        ),
+        if (state.spaceType != 'SHARED')
+          _SelectionIconButton(
+            tooltip: l10n.filesBatchMove,
+            icon: OmniIcons.move,
+            onTap:
+                enabled
+                    ? () => unawaited(
+                      _showBatchMoveDialog(
+                        context: context,
+                        controller: controller,
+                        count: state.selectionCount,
+                        excludeIds: state.selectedFileIds,
+                      ),
+                    )
+                    : null,
+          ),
         _SelectionIconButton(
           tooltip: l10n.filesBatchDelete,
           icon: OmniIcons.trash,

@@ -1,10 +1,8 @@
 package com.omninest.modules.music.service;
 
 import com.omninest.common.json.JsonSupport;
-import com.omninest.modules.media.domain.AssetType;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.modules.media.domain.MetadataStatus;
-import com.omninest.modules.media.domain.ResourceType;
 import com.omninest.modules.task.domain.TaskStatus;
 import com.omninest.common.error.BusinessException;
 import com.omninest.modules.file.domain.SpaceType;
@@ -35,8 +33,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -51,11 +49,15 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MusicScrapeService {
     private static final int AUTO_APPLY_THRESHOLD = 50;
     private static final int SCRAPE_BATCH_SIZE = 200;
     private static final String TASK_TYPE = "MUSIC_SCRAPE";
+    /** 与 MusicCoverReconciliationService 共用同一派生前缀，确保孤儿封面可被自动对账清理。 */
+    private static final String COVER_RESOURCE_TYPE = "MUSIC_COVER";
+    private static final String COVER_ASSET_TYPE = "COVER";
+    /** 远程刮削封面严格体积上限（16 MiB），拦截超大任意远程内容写入免配额派生空间。 */
+    private static final long MAX_REMOTE_COVER_BYTES = 16L * 1024 * 1024;
 
     /** 仍在队列或执行中的状态：用于整库刮削的幂等去重。 */
     private static final List<String> ACTIVE_TASK_STATUSES = List.of(
@@ -77,7 +79,47 @@ public class MusicScrapeService {
     private final TaskDispatchService taskDispatchService;
     private final TaskHeartbeatRunner taskHeartbeatRunner;
     private final PlatformTransactionManager transactionManager;
+    private final MusicCoverService musicCoverService;
     private TransactionTemplate transactionTemplate;
+
+    public MusicScrapeService(
+            MusicTrackRepository trackRepository, MusicFavoriteRepository favoriteRepository,
+            MusicScanJobRepository scanJobRepository, MusicLibraryService musicLibraryService,
+            NotificationPublisher notificationService, MusicCatalogService catalogService,
+            MusicCoverRetentionService coverRetentionService, DerivedAssetStorageService derivedAssetStorageService,
+            List<MusicMetadataProvider> metadataProviders, TaskRecordService taskRecordService,
+            TaskDispatchService taskDispatchService, TaskHeartbeatRunner taskHeartbeatRunner,
+            PlatformTransactionManager transactionManager) {
+        this(trackRepository, favoriteRepository, scanJobRepository, musicLibraryService,
+                notificationService, catalogService, coverRetentionService, derivedAssetStorageService,
+                metadataProviders, taskRecordService, taskDispatchService, taskHeartbeatRunner,
+                transactionManager, null);
+    }
+
+    @Autowired
+    public MusicScrapeService(
+            MusicTrackRepository trackRepository, MusicFavoriteRepository favoriteRepository,
+            MusicScanJobRepository scanJobRepository, MusicLibraryService musicLibraryService,
+            NotificationPublisher notificationService, MusicCatalogService catalogService,
+            MusicCoverRetentionService coverRetentionService, DerivedAssetStorageService derivedAssetStorageService,
+            List<MusicMetadataProvider> metadataProviders, TaskRecordService taskRecordService,
+            TaskDispatchService taskDispatchService, TaskHeartbeatRunner taskHeartbeatRunner,
+            PlatformTransactionManager transactionManager, MusicCoverService musicCoverService) {
+        this.trackRepository = trackRepository;
+        this.favoriteRepository = favoriteRepository;
+        this.scanJobRepository = scanJobRepository;
+        this.musicLibraryService = musicLibraryService;
+        this.notificationService = notificationService;
+        this.catalogService = catalogService;
+        this.coverRetentionService = coverRetentionService;
+        this.derivedAssetStorageService = derivedAssetStorageService;
+        this.metadataProviders = metadataProviders;
+        this.taskRecordService = taskRecordService;
+        this.taskDispatchService = taskDispatchService;
+        this.taskHeartbeatRunner = taskHeartbeatRunner;
+        this.transactionManager = transactionManager;
+        this.musicCoverService = musicCoverService;
+    }
 
     /**
      * 初始化短事务模板：手动应用候选时封面下载在事务外，字段写入在事务内。
@@ -122,8 +164,13 @@ public class MusicScrapeService {
         UUID coverFileId = request.coverUrl() == null || request.coverUrl().isBlank()
                 ? null
                 : storeRemoteCover(ownerUserId, trackId, request.coverUrl());
-        return transactionTemplate.execute(status ->
-                applyCandidateInTransaction(ownerUserId, track, request, coverFileId));
+        try {
+            return transactionTemplate.execute(status ->
+                    applyCandidateInTransaction(ownerUserId, track, request, coverFileId));
+        } catch (RuntimeException ex) {
+            deleteDerivedCoverQuietly(ownerUserId, coverFileId);
+            throw ex;
+        }
     }
 
     private MusicTrackDto applyCandidateInTransaction(
@@ -203,27 +250,43 @@ public class MusicScrapeService {
         return musicLibraryService.toTrackDto(track, isFavorite(ownerUserId, trackId));
     }
 
-    /**
-     * 事务外下载封面并落成派生资产。
-     *
-     * @return 派生封面文件节点 ID；地址为空或下载失败时返回 {@code null}
-     */
     private UUID storeRemoteCover(UUID ownerUserId, UUID trackId, String coverUrl) {
+        UUID coverFileId = null;
         try {
-            return derivedAssetStorageService.storeRemote(new DerivedAssetRequest(
+            UUID resourceId = UUID.randomUUID();
+            coverFileId = derivedAssetStorageService.storeRemote(new DerivedAssetRequest(
                     ownerUserId,
                     coverUrl.trim(),
-                    ResourceType.MUSIC_TRACK.getValue(),
-                    trackId,
-                    AssetType.POSTER.getValue(),
+                    COVER_RESOURCE_TYPE,
+                    resourceId,
+                    COVER_ASSET_TYPE,
                     "cover-" + trackId + ".jpg",
                     "image/jpeg",
                     SpaceType.PERSONAL
             ));
+            if (coverFileId != null
+                    && musicCoverService != null
+                    && !musicCoverService.validateStoredCoverAsset(ownerUserId, coverFileId, MAX_REMOTE_COVER_BYTES)) {
+                log.warn("[封面校验拦截] 远程内容超限或非有效图片，已清理: trackId={}, coverFileId={}", trackId, coverFileId);
+                deleteDerivedCoverQuietly(ownerUserId, coverFileId);
+                return null;
+            }
+            return coverFileId;
         } catch (RuntimeException ex) {
-            log.warn("[封面下载失败] trackId={}, errorType={}",
-                    trackId, ex.getClass().getSimpleName());
+            deleteDerivedCoverQuietly(ownerUserId, coverFileId);
+            log.warn("[封面下载失败] trackId={}, errorType={}", trackId, ex.getClass().getSimpleName());
             return null;
+        }
+    }
+
+    private void deleteDerivedCoverQuietly(UUID ownerUserId, UUID coverFileId) {
+        if (ownerUserId == null || coverFileId == null) {
+            return;
+        }
+        try {
+            derivedAssetStorageService.deleteOwned(ownerUserId, coverFileId);
+        } catch (RuntimeException ex) {
+            log.warn("远程封面补偿清理失败: coverFileId={}, errorType={}", coverFileId, ex.getClass().getSimpleName());
         }
     }
 
@@ -700,30 +763,18 @@ public class MusicScrapeService {
             return;
         }
         UUID previousCoverFileId = track.getCoverFileId();
-        try {
-            String fileName = "cover-" + track.getId() + ".jpg";
-            UUID coverFileId = derivedAssetStorageService.storeRemote(new DerivedAssetRequest(
-                    ownerUserId,
-                    cacheKey,
-                    ResourceType.MUSIC_TRACK.getValue(),
-                    track.getId(),
-                    AssetType.POSTER.getValue(),
-                    fileName,
-                    "image/jpeg",
-                    SpaceType.PERSONAL
-            ));
-            applyCoverFileId(track, coverFileId);
-            if (coverCache != null) {
-                coverCache.put(cacheKey, coverFileId);
-            }
-            if (previousCoverFileId != null && !previousCoverFileId.equals(coverFileId)) {
-                releaseCoverQuietly(track.getOwnerUserId(), previousCoverFileId);
-            }
-            log.info("[封面下载] trackId={}, coverFileId={}", track.getId(), coverFileId);
-        } catch (RuntimeException ex) {
-            log.warn("[封面下载失败] trackId={}, errorType={}",
-                    track.getId(), ex.getClass().getSimpleName());
+        UUID coverFileId = storeRemoteCover(ownerUserId, track.getId(), cacheKey);
+        if (coverFileId == null) {
+            return;
         }
+        applyCoverFileId(track, coverFileId);
+        if (coverCache != null) {
+            coverCache.put(cacheKey, coverFileId);
+        }
+        if (previousCoverFileId != null && !previousCoverFileId.equals(coverFileId)) {
+            releaseCoverQuietly(track.getOwnerUserId(), previousCoverFileId);
+        }
+        log.info("[封面下载] trackId={}, coverFileId={}", track.getId(), coverFileId);
     }
 
     private void applyCoverFileId(MusicTrack track, UUID coverFileId) {

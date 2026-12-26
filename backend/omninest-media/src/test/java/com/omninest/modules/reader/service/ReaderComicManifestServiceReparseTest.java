@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -27,12 +28,17 @@ import com.omninest.modules.reader.repository.ReaderItemSourceRepository;
 import com.omninest.modules.reader.repository.ReaderPageRepository;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -103,27 +109,73 @@ class ReaderComicManifestServiceReparseTest {
         stubParserContext(source);
 
         AtomicInteger stageDepth = new AtomicInteger(-1);
+        AtomicInteger parseDepth = new AtomicInteger(-1);
+        List<Integer> progressDepths = new ArrayList<>();
         when(epubArchiveStager.stage(any(FileDescriptor.class))).thenAnswer(invocation -> {
             stageDepth.set(transactionDepth.get());
             return mock(ReaderEpubArchiveStager.StagedArchive.class);
         });
         when(archiveParser.parseEntries(any(), eq(ARCHIVE_BYTES), anyString()))
-                .thenReturn(List.of(
-                        new ReaderComicArchiveParser.ImageEntry("001.jpg", 100L, 0, 800, 1200),
-                        new ReaderComicArchiveParser.ImageEntry("002.jpg", 120L, 1, 800, 1200)));
+                .thenAnswer(invocation -> {
+                    parseDepth.set(transactionDepth.get());
+                    return List.of(
+                            new ReaderComicArchiveParser.ImageEntry("001.jpg", 100L, 0, 800, 1200),
+                            new ReaderComicArchiveParser.ImageEntry("002.jpg", 120L, 1, 800, 1200));
+                });
 
         List<Integer> progress = new ArrayList<>();
-        service.parseExistingSource(ITEM_ID, SOURCE_ID, progress::add);
+        service.parseExistingSource(ITEM_ID, SOURCE_ID, value -> {
+            progressDepths.add(transactionDepth.get());
+            progress.add(value);
+        });
 
         assertThat(stageDepth.get())
                 .as("整包落盘必须发生在两个短事务之间，否则会长时间占用数据库连接")
                 .isZero();
+        assertThat(parseDepth.get())
+                .as("压缩包解压解析必须在事务之外执行，避免占用数据库连接")
+                .isZero();
+        assertThat(progressDepths)
+                .as("所有 REQUIRES_NEW 进度上报都必须在事务之外执行，避免 HikariCP 自死锁")
+                .containsOnly(0);
         assertThat(progress).containsExactly(20, 30, 70, 90, 95);
         assertThat(source.getStatus()).isEqualTo(ReaderSourceStatus.READY);
         assertThat(source.getPageCount()).isEqualTo(2);
         verify(pageRepository).deleteBySourceId(SOURCE_ID);
         verify(pageRepository).saveAll(any());
         verify(manifestBuilder).rebuildComicManifest(ITEM_ID);
+    }
+
+    @Test
+    @DisplayName("CBZ 内含 GB18030 条目名与 ComicInfo.xml 时能回退编码解析阅读方向")
+    void detectsComicInfoReadingDirectionWithGb18030Fallback() throws Exception {
+        stubTransactionTemplate(new AtomicInteger());
+        ReaderItemSource source = parsingSource();
+        stubParserContext(source);
+
+        Charset gb18030 = Charset.forName("GB18030");
+        ByteArrayOutputStream zipBuffer = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(zipBuffer, gb18030)) {
+            zip.putNextEntry(new ZipEntry("中文目录/001.jpg"));
+            zip.write(new byte[]{1, 2, 3});
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("中文目录/ComicInfo.xml"));
+            zip.write("<ComicInfo><Title>测试漫画</Title><Manga>YesAndRightToLeft</Manga></ComicInfo>"
+                    .getBytes(gb18030));
+            zip.closeEntry();
+        }
+        byte[] zipBytes = zipBuffer.toByteArray();
+        ReaderEpubArchiveStager.StagedArchive staged = mock(ReaderEpubArchiveStager.StagedArchive.class);
+        when(staged.openStream()).thenAnswer(invocation -> new ByteArrayInputStream(zipBytes));
+        when(epubArchiveStager.stage(any(FileDescriptor.class))).thenReturn(staged);
+        when(archiveParser.parseEntries(any(), eq(ARCHIVE_BYTES), anyString()))
+                .thenReturn(List.of(new ReaderComicArchiveParser.ImageEntry("中文目录/001.jpg", 3L, 0, 800, 1200)));
+
+        service.parseExistingSource(ITEM_ID, SOURCE_ID, ignored -> {
+        });
+
+        assertThat(source.getReadingDirection()).isEqualTo("rtl");
+        assertThat(source.getStatus()).isEqualTo(ReaderSourceStatus.READY);
     }
 
     @Test
@@ -179,7 +231,7 @@ class ReaderComicManifestServiceReparseTest {
                 depth.decrementAndGet();
             }
         }).when(transactionTemplate).execute(any());
-        doAnswer(invocation -> {
+        lenient().doAnswer(invocation -> {
             Consumer<TransactionStatus> action = invocation.getArgument(0);
             depth.incrementAndGet();
             try {
@@ -194,8 +246,9 @@ class ReaderComicManifestServiceReparseTest {
     private void stubParserContext(ReaderItemSource source) {
         when(sourceRepository.findById(SOURCE_ID)).thenReturn(Optional.of(source));
         when(fileMetadataQueryService.findById(FILE_NODE_ID)).thenReturn(Optional.of(fileNode()));
-        when(pageAssetService.findPageAssets(SOURCE_ID)).thenReturn(List.of());
-        when(sourceRepository.save(any(ReaderItemSource.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(pageAssetService.findPageAssets(SOURCE_ID)).thenReturn(List.of());
+        lenient().when(sourceRepository.save(any(ReaderItemSource.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         stubItemStatusLookup();
     }
 

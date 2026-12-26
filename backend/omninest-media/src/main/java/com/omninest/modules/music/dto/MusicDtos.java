@@ -352,7 +352,7 @@ public final class MusicDtos {
     public record MusicCoverUploadDto(UUID fileId) {
     }
 
-    public record PlaylistItemsRequest(@NotEmpty List<UUID> trackIds) {
+    public record PlaylistItemsRequest(@NotEmpty @Size(max = 500) List<UUID> trackIds) {
     }
 
     public record MusicScanJobDto(

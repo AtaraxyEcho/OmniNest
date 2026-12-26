@@ -97,7 +97,7 @@ class _SeriesMatchCandidatesSheetState
     final isTablet = isMobileTabletModal(context);
     return Align(
       alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
-      heightFactor: isTablet ? null : 1.0,
+      heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: 620, maxHeight: maxHeight),
         child: ClipRRect(

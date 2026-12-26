@@ -120,9 +120,10 @@ public class MusicAdminService {
     private final MusicCoverAssetStore coverAssetStore;
     private final TaskHeartbeatRunner taskHeartbeatRunner;
     private TransactionTemplate transactionTemplate;
+    private TransactionTemplate requiredTransactionTemplate;
 
     /**
-     * 初始化逐文件独立事务模板。
+     * 初始化逐文件独立事务模板与曲目更新短事务模板。
      */
     @PostConstruct
     void initTransactionTemplate() {
@@ -130,6 +131,19 @@ public class MusicAdminService {
         this.transactionTemplate.setPropagationBehavior(
                 TransactionDefinition.PROPAGATION_REQUIRES_NEW
         );
+        this.requiredTransactionTemplate = new TransactionTemplate(transactionManager);
+        this.requiredTransactionTemplate.setPropagationBehavior(
+                TransactionDefinition.PROPAGATION_REQUIRED
+        );
+    }
+
+    private TransactionTemplate requiredTemplate() {
+        if (this.requiredTransactionTemplate == null) {
+            TransactionTemplate template = new TransactionTemplate(transactionManager);
+            template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+            this.requiredTransactionTemplate = template;
+        }
+        return this.requiredTransactionTemplate;
     }
 
     /**
@@ -459,11 +473,40 @@ public class MusicAdminService {
      * 避免仅编辑标题或歌词时误清已有封面、歌词与流派。
      *
      * <p>清空语义：clearCover=true 清空当前封面来源；coverUrl 允许设定外部地址或空值；
-     * lyricsRaw 传空字符串清空歌词原文与译文。</p>
+     * lyricsRaw 传空字符串清空歌词原文与译文。跨所有者编辑共享空间曲目封面时，
+     * 在事务外将封面物化到曲目归属人的共享派生空间，避免写入管理员私有空间造成 403/404 与清理错人。</p>
      */
-    @Transactional(rollbackFor = Exception.class)
     public MusicTrackDto updateTrack(UUID ownerUserId, UUID trackId, UpdateMusicTrackRequest request) {
         log.info("更新音乐曲目: trackId={}", trackId);
+        MusicTrack precheck = requireWritableTrack(ownerUserId, trackId);
+        UUID catalogOwnerId = precheck.getOwnerUserId();
+        UUID materializedCoverId = null;
+        if (!Boolean.TRUE.equals(request.restoreOriginal())
+                && !Boolean.TRUE.equals(request.clearCover())
+                && request.coverFileId() != null
+                && !ownerUserId.equals(catalogOwnerId)) {
+            materializedCoverId = materializeSharedTrackCover(ownerUserId, catalogOwnerId, request.coverFileId());
+        }
+        final UUID effectiveCoverFileId = materializedCoverId != null ? materializedCoverId : request.coverFileId();
+        final boolean coverAlreadyValidated = materializedCoverId != null;
+        try {
+            return requiredTemplate().execute(status -> executeUpdateTrack(
+                    ownerUserId, trackId, request, effectiveCoverFileId, coverAlreadyValidated));
+        } catch (RuntimeException ex) {
+            if (materializedCoverId != null) {
+                coverAssetStore.deleteCoverQuietly(catalogOwnerId, materializedCoverId);
+            }
+            throw ex;
+        }
+    }
+
+    private MusicTrackDto executeUpdateTrack(
+            UUID ownerUserId,
+            UUID trackId,
+            UpdateMusicTrackRequest request,
+            UUID effectiveCoverFileId,
+            boolean coverAlreadyValidated
+    ) {
         MusicTrack track = requireWritableTrack(ownerUserId, trackId);
         // 歌手/专辑与统计必须落在曲目真实归属人名下，否则会在管理员个人曲库凭空建出重复目录。
         UUID catalogOwnerId = track.getOwnerUserId();
@@ -482,7 +525,7 @@ public class MusicAdminService {
             track.setAlbumId(restoredAlbum.getId());
             trackRepository.save(track);
             if (previousCoverFileId != null && !previousCoverFileId.equals(track.getCoverFileId())) {
-                coverRetentionService.releaseUnreferenced(catalogOwnerId, previousCoverFileId);
+                releaseCoverByActualOwner(catalogOwnerId, previousCoverFileId);
             }
             catalogService.refreshStatistics(catalogOwnerId, previousArtistId, previousAlbumId, track);
             recordTrackUpdated(catalogOwnerId, track);
@@ -530,7 +573,8 @@ public class MusicAdminService {
         if (request.lyricsWords() != null) {
             track.setLyricsWords(request.lyricsWords().isBlank() ? null : request.lyricsWords());
         }
-        applyCoverUpdate(ownerUserId, track, request.coverFileId(), Boolean.TRUE.equals(request.clearCover()));
+        applyCoverUpdate(
+                ownerUserId, track, effectiveCoverFileId, Boolean.TRUE.equals(request.clearCover()), coverAlreadyValidated);
         if (request.coverUrl() != null) {
             MusicMetadataService.setManualCoverUrl(track, request.coverUrl());
         }
@@ -542,11 +586,39 @@ public class MusicAdminService {
         if (previousCoverFileId != null
                 && !previousCoverFileId.equals(track.getCoverFileId())
                 && !previousCoverFileId.equals(protectedOriginalCoverFileId)) {
-            coverRetentionService.releaseUnreferenced(catalogOwnerId, previousCoverFileId);
+            releaseCoverByActualOwner(catalogOwnerId, previousCoverFileId);
         }
         catalogService.refreshStatistics(catalogOwnerId, previousArtistId, previousAlbumId, track);
         recordTrackUpdated(catalogOwnerId, track);
         return musicLibraryService.toTrackDto(track, false);
+    }
+
+    /**
+     * 事务外复制管理员选定封面到曲目所有者的共享派生空间，保证曲目原主及所有共享成员均具备读取权限。
+     */
+    private UUID materializeSharedTrackCover(UUID operatorUserId, UUID catalogOwnerId, UUID sourceCoverFileId) {
+        fileQueryService.validateOwnedImage(operatorUserId, sourceCoverFileId);
+        try (FileContentStream content = fileQueryService.openOwnedFileContent(operatorUserId, sourceCoverFileId)) {
+            return coverAssetStore.storeCopiedCover(
+                    catalogOwnerId,
+                    SpaceType.SHARED,
+                    content.fileName(),
+                    content.mimeType(),
+                    content.inputStream()
+            );
+        } catch (IOException ex) {
+            throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "共享曲目封面复制失败");
+        }
+    }
+
+    /**
+     * 按旧封面节点的实际归属人回收无引用资产，兼容历史跨所有者写入的封面清理。
+     */
+    private void releaseCoverByActualOwner(UUID fallbackOwnerId, UUID previousCoverFileId) {
+        UUID actualOwnerId = fileMetadataQueryService.findActiveById(previousCoverFileId)
+                .map(FileDescriptor::ownerUserId)
+                .orElse(fallbackOwnerId);
+        coverRetentionService.releaseUnreferenced(actualOwnerId, previousCoverFileId);
     }
 
     /**
@@ -560,14 +632,17 @@ public class MusicAdminService {
             UUID operatorUserId,
             MusicTrack track,
             UUID coverFileId,
-            boolean clearCover
+            boolean clearCover,
+            boolean alreadyValidated
     ) {
         if (clearCover) {
             MusicMetadataService.clearCover(track);
             return;
         }
         if (coverFileId != null) {
-            fileQueryService.validateOwnedImage(operatorUserId, coverFileId);
+            if (!alreadyValidated) {
+                fileQueryService.validateOwnedImage(operatorUserId, coverFileId);
+            }
             MusicMetadataService.selectManagedCover(track, coverFileId);
         }
     }

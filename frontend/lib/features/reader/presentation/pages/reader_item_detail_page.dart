@@ -91,12 +91,13 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
     final detailAsync = ref.watch(readerItemDetailProvider(widget.itemId));
 
     final detailItem = detailAsync.asData?.value.item;
-    final hosted = MobileShellScope.isHosted(context) && detailItem != null;
-    // 书籍空间自带顶栏（返回 + 滚动淡入标题 + 编辑），骨架不再重复挂页头。
+    final hosted = MobileShellScope.isHosted(context);
+    // 书籍空间自带顶栏（返回 + 滚动淡入标题 + 编辑），骨架不再重复挂页头；
+    // 但在详情尚未就绪（加载中或错误态）时仍保留返回顶栏，防止无逃生出口。
     final usesBookSpace =
         detailItem != null &&
         (detailItem.isComic ||
-            MobileShellScope.isHosted(context) ||
+            hosted ||
             detailItem.itemType.toUpperCase() == 'PDF');
     return ReaderPageScaffold(
       target: ReaderPageTarget.library,
@@ -112,11 +113,12 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
                 title: AppLocalizations.of(context).bookDetailHeader,
                 onBack: _handleBack,
                 actions: [
-                  MobileGlassIconButton(
-                    tooltip: AppLocalizations.of(context).coreMore,
-                    vector: OmniIcons.more,
-                    onPressed: () => _openBookActions(detailItem),
-                  ),
+                  if (detailItem != null)
+                    MobileGlassIconButton(
+                      tooltip: AppLocalizations.of(context).coreMore,
+                      vector: OmniIcons.more,
+                      onPressed: () => _openBookActions(detailItem),
+                    ),
                 ],
               )
               : _DetailBackBar(onTap: _handleBack),

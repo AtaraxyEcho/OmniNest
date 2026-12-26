@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
@@ -309,9 +309,7 @@ class _ReaderMobileCatalogViewState
 
   @override
   Widget build(BuildContext context) {
-    final solidSurface = ref.watch(
-      desktopAppearanceProvider.select((v) => v.mobileChromeSolid),
-    );
+    final solidSurface = LowPerfScope.isSolidSurface(context);
     final l10n = AppLocalizations.of(context);
     final media = MediaQuery.of(context);
     final size = media.size;
@@ -396,80 +394,48 @@ class _ReaderMobileCatalogViewState
                     child: RefreshIndicator(
                       onRefresh: widget.onRefresh,
                       edgeOffset: topPadding,
-                      child:
-                          isTabletLandscape
-                              ? Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  SizedBox(
-                                    width:
-                                        264 +
-                                        MediaQuery.paddingOf(context).left,
-                                    child: SingleChildScrollView(
-                                      padding: EdgeInsets.fromLTRB(
-                                        24 + MediaQuery.paddingOf(context).left,
-                                        topPadding,
-                                        10,
-                                        bottomPadding,
-                                      ),
-                                      child: filtersWidget,
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: CustomScrollView(
-                                      controller: _scrollController,
-                                      scrollCacheExtent:
-                                          const ScrollCacheExtent.pixels(700),
-                                      physics:
-                                          const AlwaysScrollableScrollPhysics(
-                                            parent: BouncingScrollPhysics(),
-                                          ),
-                                      slivers: [
-                                        SliverPadding(
-                                          padding: EdgeInsets.fromLTRB(
-                                            14,
-                                            topPadding,
-                                            24 +
-                                                MediaQuery.paddingOf(
-                                                  context,
-                                                ).right,
-                                            0,
-                                          ),
-                                          sliver: SliverMainAxisGroup(
-                                            slivers: resultsSlivers,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              )
-                              : CustomScrollView(
-                                controller: _scrollController,
-                                scrollCacheExtent:
-                                    const ScrollCacheExtent.pixels(700),
-                                physics: const AlwaysScrollableScrollPhysics(
-                                  parent: BouncingScrollPhysics(),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          // 平板 v2 书架/书库统一 1240px 居中流式布局，移除挤压 8 列书封的 264px 左侧栏。
+                          constraints: BoxConstraints(
+                            maxWidth: isTablet ? 1240 : double.infinity,
+                          ),
+                          child: CustomScrollView(
+                            controller: _scrollController,
+                            scrollCacheExtent: const ScrollCacheExtent.pixels(
+                              700,
+                            ),
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: BouncingScrollPhysics(),
+                            ),
+                            slivers: [
+                              SliverPadding(
+                                padding: EdgeInsets.fromLTRB(
+                                  isTablet ? 28 : 20,
+                                  topPadding,
+                                  isTablet ? 28 : 20,
+                                  0,
                                 ),
-                                slivers: [
-                                  SliverPadding(
-                                    padding: EdgeInsets.fromLTRB(
-                                      20 + MediaQuery.paddingOf(context).left,
-                                      topPadding,
-                                      20 + MediaQuery.paddingOf(context).right,
-                                      0,
-                                    ),
-                                    sliver: SliverMainAxisGroup(
-                                      slivers: [
-                                        SliverToBoxAdapter(
-                                          child: filtersWidget,
-                                        ),
-                                        ...resultsSlivers,
-                                      ],
-                                    ),
-                                  ),
-                                ],
+                                sliver: SliverToBoxAdapter(
+                                  child: filtersWidget,
+                                ),
                               ),
+                              SliverPadding(
+                                padding: EdgeInsets.fromLTRB(
+                                  isTablet ? 28 : 20,
+                                  12,
+                                  isTablet ? 28 : 20,
+                                  0,
+                                ),
+                                sliver: SliverMainAxisGroup(
+                                  slivers: resultsSlivers,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -582,6 +548,93 @@ class _ReaderMobileCatalogViewState
       ),
     ];
 
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
+    final searchField = Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color:
+            Theme.of(context).brightness == Brightness.light
+                ? Colors.white.withValues(alpha: 0.9)
+                : Colors.white.withValues(alpha: 0.065),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color:
+              Theme.of(context).brightness == Brightness.light
+                  ? env.line10
+                  : env.line07,
+        ),
+      ),
+      child: Row(
+        children: [
+          OmniIcon(icon: OmniIcons.search, size: 16, color: env.inkMuted),
+          const SizedBox(width: 9),
+          Expanded(
+            child: TextField(
+              controller: _searchController,
+              onChanged: widget.onSearch,
+              textAlignVertical: TextAlignVertical.center,
+              style: TextStyle(
+                color: env.ink,
+                fontSize: AppTypography.bodyLarge,
+              ),
+              decoration: InputDecoration(
+                isDense: true,
+                isCollapsed: true,
+                constraints: const BoxConstraints(),
+                filled: false,
+                fillColor: Colors.transparent,
+                contentPadding: EdgeInsets.zero,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                hintText:
+                    widget.isShelfPage
+                        ? l10n.readerSearchHint
+                        : l10n.desktopReaderSearchHint,
+                hintStyle: TextStyle(
+                  color: env.inkMuted,
+                  fontSize: AppTypography.bodyLarge,
+                ),
+              ),
+            ),
+          ),
+          if (widget.view.search.isNotEmpty)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                _searchController.clear();
+                widget.onSearch('');
+              },
+              child: SizedBox(
+                width: 28,
+                height: 28,
+                child: Center(
+                  child: OmniIcon(
+                    icon: OmniIcons.close,
+                    size: 14,
+                    color: env.inkMuted,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    final typeTabs = _CatalogSegmentedTabs(
+      selected: typeTab,
+      expand: true,
+      labels: [
+        l10n.readerSegmentAll,
+        l10n.readerSegmentBooks,
+        l10n.readerSegmentComics,
+      ],
+      onSelected: _selectTypeTab,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -598,95 +651,23 @@ class _ReaderMobileCatalogViewState
             ),
           ),
         ),
-        // 独立 44dp 圆角搜索框（原型 .rl-search）：暗色在 stageSolid 上以 6.5% 柔白浮起，
-        // 亮色遵循 light.css:174 使用 90% 纯白卡片底。
-        Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color:
-                Theme.of(context).brightness == Brightness.light
-                    ? Colors.white.withValues(alpha: 0.9)
-                    : Colors.white.withValues(alpha: 0.065),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color:
-                  Theme.of(context).brightness == Brightness.light
-                      ? env.line10
-                      : env.line07,
-            ),
-          ),
-          child: Row(
+        // 平板端将搜索栏与类型分段合并为单行紧致工具条，减少 4-5 行纵向堆叠。
+        if (isTablet)
+          Row(
             children: [
-              OmniIcon(icon: OmniIcons.search, size: 16, color: env.inkMuted),
-              const SizedBox(width: 9),
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: widget.onSearch,
-                  textAlignVertical: TextAlignVertical.center,
-                  style: TextStyle(
-                    color: env.ink,
-                    fontSize: AppTypography.bodyLarge,
-                  ),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    isCollapsed: true,
-                    constraints: const BoxConstraints(),
-                    filled: false,
-                    fillColor: Colors.transparent,
-                    contentPadding: EdgeInsets.zero,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    disabledBorder: InputBorder.none,
-                    errorBorder: InputBorder.none,
-                    focusedErrorBorder: InputBorder.none,
-                    hintText:
-                        widget.isShelfPage
-                            ? l10n.readerSearchHint
-                            : l10n.desktopReaderSearchHint,
-                    hintStyle: TextStyle(
-                      color: env.inkMuted,
-                      fontSize: AppTypography.bodyLarge,
-                    ),
-                  ),
-                ),
+              Expanded(child: searchField),
+              const SizedBox(width: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 340),
+                child: typeTabs,
               ),
-              if (widget.view.search.isNotEmpty)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    _searchController.clear();
-                    widget.onSearch('');
-                  },
-                  child: SizedBox(
-                    width: 28,
-                    height: 28,
-                    child: Center(
-                      child: OmniIcon(
-                        icon: OmniIcons.close,
-                        size: 14,
-                        color: env.inkMuted,
-                      ),
-                    ),
-                  ),
-                ),
             ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        // 分段类型控件（原型 polish.css:231-232 .rl-seg { width: 100% }：全宽等分）。
-        _CatalogSegmentedTabs(
-          selected: typeTab,
-          expand: true,
-          labels: [
-            l10n.readerSegmentAll,
-            l10n.readerSegmentBooks,
-            l10n.readerSegmentComics,
-          ],
-          onSelected: _selectTypeTab,
-        ),
+          )
+        else ...[
+          searchField,
+          const SizedBox(height: 12),
+          typeTabs,
+        ],
         const SizedBox(height: 12),
         // 状态计数横向胶囊条（原型 .rl-status）。
         if (wrapPills)
@@ -785,8 +766,11 @@ class _ReaderMobileCatalogViewState
       SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.only(top: 2, bottom: 16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               _ToolsPillButton(
                 onTap: () => widget.onSort(_nextSort(widget.view.sort)),
@@ -893,7 +877,9 @@ class _ReaderMobileCatalogViewState
             final crossAxisExtent = constraints.crossAxisExtent;
             final tileWidth = ((crossAxisExtent - (columns - 1) * 14) / columns)
                 .clamp(72.0, double.infinity);
-            final mainAxisExtent = tileWidth * 1.5 + 64;
+            final textScaler = MediaQuery.textScalerOf(context);
+            final mainAxisExtent =
+                tileWidth * 1.5 + 14.0 + textScaler.scale(54.0);
             return SliverGrid(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columns,

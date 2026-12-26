@@ -1,6 +1,7 @@
 package com.omninest.modules.file.service;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,6 +17,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class FileNodeRelationCleanupServiceTest {
     private static final UUID OWNER_ID = UUID.fromString("10000000-0000-0000-0000-000000000001");
@@ -69,5 +72,34 @@ class FileNodeRelationCleanupServiceTest {
         verify(shareRecipientRepository).deleteByShareLink_IdIn(List.of(SHARE_ID));
         verify(shareLinkRepository).deleteAll(List.of(share));
         verify(readThroughCache).invalidate("omninest:share:link:" + TOKEN_HASH);
+    }
+
+    @Test
+    void defersShareLinkCacheInvalidationUntilAfterCommitWhenTransactionActive() {
+        ShareLink share = new ShareLink();
+        share.setId(SHARE_ID);
+        share.setOwnerUserId(OTHER_USER_ID);
+        share.setResourceType("FILE");
+        share.setResourceId(FILE_ID);
+        share.setTokenHash(TOKEN_HASH);
+        when(shareLinkRepository.findByResourceIdIn(List.of(FILE_ID)))
+                .thenReturn(List.of(share));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            cleanupService.handleFileNodesDeleted(new FileNodesDeletedEvent(
+                    OWNER_ID,
+                    List.of(FILE_ID),
+                    Instant.parse("2026-05-21T12:00:00Z")
+            ));
+
+            verify(readThroughCache, never()).invalidate("omninest:share:link:" + TOKEN_HASH);
+            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCommit();
+            }
+            verify(readThroughCache).invalidate("omninest:share:link:" + TOKEN_HASH);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 }

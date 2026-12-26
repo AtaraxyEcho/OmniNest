@@ -67,12 +67,6 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
                       vector: OmniIcons.plus,
                       onPressed: () => unawaited(_openAlbumPhotoPicker()),
                     ),
-                    MobileGlassIconButton(
-                      tooltip: l10n.desktopCompactDensity,
-                      vector:
-                          _compactDensity ? OmniIcons.grid : OmniIcons.image,
-                      onPressed: _toggleDensity,
-                    ),
                     if (photos.isNotEmpty)
                       MobileGlassIconButton(
                         tooltip: l10n.photosSelectPhotos,
@@ -84,10 +78,23 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
               (context, topInset) => Column(
                 children: [
                   SizedBox(height: topInset),
-                  if (!selectionMode)
+                  if (!selectionMode &&
+                      ResponsiveBreakpoints.isTabletViewport(
+                        MediaQuery.sizeOf(context),
+                      ))
+                    _buildTabletAlbumHero(context, l10n, album, photos)
+                  else if (!selectionMode)
                     PhotoHostedToolbarRow(
                       label: _hostedMetaText(context, l10n),
                       actions: [
+                        PhotoHostedPillButton(
+                          icon:
+                              _compactDensity
+                                  ? Icons.grid_view_rounded
+                                  : Icons.view_module_rounded,
+                          label: l10n.desktopCompactDensity,
+                          onTap: _toggleDensity,
+                        ),
                         if (photos.isNotEmpty)
                           PhotoHostedPillButton(
                             icon: Icons.slideshow_outlined,
@@ -117,6 +124,201 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
                   ),
                 ],
               ),
+        ),
+      ),
+    );
+  }
+
+  /// 平板 v2 相册电影感横幅（对齐 `tablet-v2.css:3497-3597` `.tb-album-hero`，224px 高）。
+  Widget _buildTabletAlbumHero(
+    BuildContext context,
+    AppLocalizations l10n,
+    PhotoAlbum album,
+    List<PhotoItem> photos,
+  ) {
+    final width = MediaQuery.sizeOf(context).width;
+    final horizPad = (width * 0.04).clamp(28.0, 52.0);
+    final tokens = TabletV2Tokens.of(context);
+    final cover = photos.firstOrNull;
+    final coverUrl = album.coverUrl ?? cover?.coverUrl ?? cover?.sourceUrl;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1120),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(horizPad, 12, horizPad, 18),
+          child: Container(
+            height: 224,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: TabletV2Tokens.stageChipBorder),
+              boxShadow: tokens.panelShadows,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (coverUrl != null && coverUrl.isNotEmpty)
+                    PhotoThumbImage(
+                      imageUrl: coverUrl,
+                      cacheKey:
+                          cover?.coverCacheKey ?? 'album-hero:${album.id}',
+                      fit: BoxFit.cover,
+                    )
+                  else
+                    const ColoredBox(color: TabletV2Tokens.watchStillBg),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        stops: [0.0, 0.55, 1.0],
+                        colors: [
+                          TabletV2Tokens.albumHeroScrimLeft,
+                          TabletV2Tokens.albumHeroScrimMid,
+                          TabletV2Tokens.albumHeroScrimRight,
+                        ],
+                      ),
+                    ),
+                  ),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0.0, 1.0],
+                        colors: [
+                          TabletV2Tokens.watchStillScrimTop,
+                          TabletV2Tokens.watchStillScrimBottom,
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 28,
+                    right: 28,
+                    bottom: 24,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${l10n.photosAlbums.toUpperCase()} · ${l10n.photosAlbumPhotoCountLabel(album.photoCount).toUpperCase()}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: TabletV2Tokens.watchStillEyebrow,
+                                  fontSize: AppTypography.labelMicro,
+                                  letterSpacing: 1.4,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                album.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: AppTypography.serifFamily,
+                                  fontFamilyFallback:
+                                      AppTypography.serifFamilyFallback,
+                                  fontSize: AppTypography.displaySmall,
+                                  height: 1.0,
+                                  color: TabletV2Tokens.photoWindowInk,
+                                ),
+                              ),
+                              if (album.description.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  album.description,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: TabletV2Tokens.watchStillSubtitle,
+                                    fontSize:
+                                        AppTypography.pageScrollHeadSubtitle,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          children: [
+                            if (photos.isNotEmpty)
+                              FilledButton.icon(
+                                onPressed: _startSlideshow,
+                                icon: OmniIcon(
+                                  icon: OmniIcons.play,
+                                  size: 14,
+                                  color: tokens.btnAccentInk,
+                                  filled: true,
+                                ),
+                                label: Text(
+                                  l10n.photosSlideshow,
+                                  style: TextStyle(
+                                    fontSize: AppTypography.bodyMedium,
+                                    fontWeight: FontWeight.w700,
+                                    color: tokens.btnAccentInk,
+                                  ),
+                                ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: tokens.btnAccent,
+                                  foregroundColor: tokens.btnAccentInk,
+                                  minimumSize: const Size(0, 40),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                  ),
+                                  shape: const StadiumBorder(),
+                                ),
+                              ),
+                            OutlinedButton.icon(
+                              onPressed:
+                                  () => unawaited(
+                                    _showShareDialog(context, ref, album.id),
+                                  ),
+                              icon: const Icon(
+                                Icons.link_rounded,
+                                size: 15,
+                                color: TabletV2Tokens.photoWindowInk,
+                              ),
+                              label: Text(
+                                l10n.photosShareAlbum,
+                                style: const TextStyle(
+                                  fontSize: AppTypography.bodyMedium,
+                                  fontWeight: FontWeight.w600,
+                                  color: TabletV2Tokens.photoWindowInk,
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: TabletV2Tokens.stageGlassBtnBg,
+                                foregroundColor: TabletV2Tokens.photoWindowInk,
+                                side: const BorderSide(
+                                  color: TabletV2Tokens.stageChipBorder,
+                                ),
+                                minimumSize: const Size(0, 40),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                ),
+                                shape: const StadiumBorder(),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

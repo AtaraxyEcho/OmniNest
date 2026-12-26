@@ -19,8 +19,8 @@ import java.util.UUID;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
+import javax.imageio.stream.FileCacheImageInputStream;
 import javax.imageio.stream.ImageInputStream;
-import javax.imageio.stream.MemoryCacheImageInputStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.coobird.thumbnailator.Thumbnails;
@@ -51,6 +51,9 @@ public class PhotoAiService {
     private static final long MAX_DOWNSAMPLE_SOURCE_BYTES = 32L * 1024 * 1024;
     private static final int MAX_DIRECT_ORIGINAL_SIDE = 2560;
     private static final int OCR_DOWNSAMPLE_MAX_SIDE = 2048;
+    /** 解码前尺寸与像素上限，拦截伪造小体积高分辨率像素炸弹在 AI Worker 触发 OOM。 */
+    private static final int MAX_DECODE_DIMENSION = 16_384;
+    private static final long MAX_DECODE_PIXELS = 100_000_000L;
     private static final double OCR_DOWNSAMPLE_QUALITY = 0.82;
 
     private final ImageAnalysisGateway imageAnalysisGateway;
@@ -233,8 +236,8 @@ public class PhotoAiService {
                         fileId, content.sizeBytes(), maxImageBytes);
                 throw new IllegalStateException(description + "超过图像分析输入大小限制");
             }
-            try (InputStream stream = content.inputStream();
-                 ImageInputStream input = new MemoryCacheImageInputStream(stream)) {
+            try (InputStream stream = boundedStream(content.inputStream(), maxImageBytes, description);
+                 ImageInputStream input = new FileCacheImageInputStream(stream, null)) {
                 var readers = ImageIO.getImageReaders(input);
                 if (!readers.hasNext()) {
                     throw new IllegalStateException("照片分析图像下采样失败: 没有可用解码器");
@@ -244,6 +247,12 @@ public class PhotoAiService {
                     reader.setInput(input, true, true);
                     int width = reader.getWidth(0);
                     int height = reader.getHeight(0);
+                    if (width <= 0 || height <= 0
+                            || width > MAX_DECODE_DIMENSION
+                            || height > MAX_DECODE_DIMENSION
+                            || (long) width * (long) height > MAX_DECODE_PIXELS) {
+                        throw new IllegalStateException(description + "尺寸超过安全解码上限");
+                    }
                     int step = 1;
                     while (Math.max(width, height) / step > OCR_DOWNSAMPLE_MAX_SIDE) {
                         step++;
@@ -276,6 +285,38 @@ public class PhotoAiService {
         } catch (IOException exception) {
             throw new IllegalStateException("照片分析图像下采样失败", exception);
         }
+    }
+
+    private InputStream boundedStream(InputStream delegate, long maxBytes, String description) {
+        return new InputStream() {
+            private long readBytes;
+
+            @Override
+            public int read() throws IOException {
+                int value = delegate.read();
+                if (value >= 0 && ++readBytes > maxBytes) {
+                    throw new IllegalStateException(description + "超过图像分析输入大小限制");
+                }
+                return value;
+            }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) throws IOException {
+                int count = delegate.read(buffer, offset, length);
+                if (count > 0) {
+                    readBytes += count;
+                    if (readBytes > maxBytes) {
+                        throw new IllegalStateException(description + "超过图像分析输入大小限制");
+                    }
+                }
+                return count;
+            }
+
+            @Override
+            public void close() throws IOException {
+                delegate.close();
+            }
+        };
     }
 
     private Orientation readExifOrientation(ImageReader reader, UUID fileId) {

@@ -14,15 +14,31 @@ class MobileNavigationConfig {
   static const int readerBranch = 2;
   static const int filesBranch = 3;
 
-  /// 将四个持久化路由分支映射为四个一级导航项。
+  /// 平板 Visual System v2 独立内嵌媒体分支（保持 72px 左侧轨常驻，不干扰手机四空间栈）。
+  static const int moviesBranch = 4;
+  static const int musicBranch = 5;
+  static const int photosBranch = 6;
+
+  /// 平板六项侧轨顺序：`Home / Movies / Music / Photos / Reader / Files`。
+  static const List<int> tabletDestinationBranches = <int>[
+    portalBranch,
+    moviesBranch,
+    musicBranch,
+    photosBranch,
+    readerBranch,
+    filesBranch,
+  ];
+
+  /// 将四个持久化路由分支映射为手机端四个一级导航项。
   static int destinationIndexForBranch(int branch) {
     return switch (branch) {
       >= portalBranch && <= filesBranch => branch,
+      moviesBranch || musicBranch || photosBranch => libraryBranch,
       _ => portalBranch,
     };
   }
 
-  /// 将四个一级导航项映射为对应的持久化路由分支。
+  /// 将手机端四个一级导航项映射为对应的持久化路由分支。
   static int branchForDestination(int destination) {
     return switch (destination) {
       >= portalBranch && <= filesBranch => destination,
@@ -30,14 +46,31 @@ class MobileNavigationConfig {
     };
   }
 
+  /// 将当前分支编号映射为平板六项侧轨索引（`0..5`）。
+  static int tabletDestinationIndexForBranch(int branch) {
+    final idx = tabletDestinationBranches.indexOf(branch);
+    return idx >= 0 ? idx : 0;
+  }
+
+  /// 将平板六项侧轨索引（`0..5`）映射为对应持久化路由分支编号。
+  static int branchForTabletDestination(int destination) {
+    if (destination >= 0 && destination < tabletDestinationBranches.length) {
+      return tabletDestinationBranches[destination];
+    }
+    return portalBranch;
+  }
+
   /// 返回当前分支默认使用的全局环境策略。
   ///
-  /// 四个空间共享同一壁纸身份，按任务选择环境档位：Home 沉浸、
-  /// Library 环境降存在感、Reader 静态专注、Files 近实底工具面。
+  /// 各空间共享同一壁纸身份，按任务选择环境档位：Home 沉浸、
+  /// Library/Movies/Music/Photos 环境降存在感、Reader 静态专注、Files 近实底工具面。
   static AppBackdropPolicy backdropPolicyForBranch(int branch) {
     return switch (branch) {
       portalBranch => AppBackdropPolicy.portalMobile,
       libraryBranch => AppBackdropPolicy.ambientMedia,
+      moviesBranch => AppBackdropPolicy.ambientMedia,
+      musicBranch => AppBackdropPolicy.ambientMedia,
+      photosBranch => AppBackdropPolicy.ambientMedia,
       readerBranch => AppBackdropPolicy.focusReading,
       filesBranch => AppBackdropPolicy.utilitySurface,
       _ => undeclaredBranch(

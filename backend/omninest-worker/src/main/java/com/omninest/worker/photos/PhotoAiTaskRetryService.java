@@ -6,6 +6,7 @@ import com.omninest.common.error.StackSummaries;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.photos.event.PhotoAiEvent;
 import com.omninest.modules.photos.event.PhotoAiEvent.Mode;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.StaleTaskRecovery;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
@@ -32,8 +33,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PhotoAiTaskRetryService {
 
-    private static final int MAX_RETRIES = 3;
-
     private final TaskRecordService taskRecordService;
     private final TaskDispatchService taskDispatchService;
 
@@ -53,23 +52,34 @@ public class PhotoAiTaskRetryService {
         String errorSummary = errorSummary(exception);
         String stackSummary = StackSummaries.summarize(exception);
         if (isNonRetryable(exception)) {
-            taskRecordService.markDeadLetter(event.taskId(), errorSummary, stackSummary);
-            log.warn("照片图像分析任务因业务错误进入死信终态: taskId={}, errorType={}",
+            if (taskRecordService.markDeadLetter(event.taskId(), errorSummary, stackSummary)) {
+                log.warn("照片图像分析任务因业务错误进入死信终态: taskId={}, errorType={}",
+                        event.taskId(), errorSummary);
+            }
+            return;
+        }
+
+        Instant now = Instant.now();
+        FailureResolution resolution = taskRecordService.resolveFailure(
+                event.taskId(),
+                errorSummary,
+                stackSummary,
+                now
+        );
+        if (!resolution.resolved()) {
+            log.info("照片图像分析任务已终态或不存在，跳过失败裁决: taskId={}, errorType={}",
                     event.taskId(), errorSummary);
             return;
         }
-
-        int currentRetries = taskRecordService.retryCount(event.taskId());
-        if (currentRetries >= MAX_RETRIES) {
-            taskRecordService.markDeadLetter(event.taskId(), errorSummary, stackSummary);
+        if (resolution.deadLetter()) {
             log.error("照片图像分析任务达到最大重试次数并进入死信: taskId={}, retryCount={}, errorType={}",
-                    event.taskId(), currentRetries, errorSummary);
+                    event.taskId(), resolution.retryCount(), errorSummary);
             return;
         }
 
-        Instant nextRetryAt = Instant.now().plus(
-                retryDelay(currentRetries + 1, isDependencyNotReady(exception)));
-        int retryCount = taskRecordService.markRetryWait(event.taskId(), errorSummary, nextRetryAt);
+        Instant nextRetryAt = isDependencyNotReady(exception)
+                ? now.plus(shortDependencyRetryDelay(resolution.retryCount()))
+                : resolution.nextRetryAt();
         taskDispatchService.enqueueAt(
                 event.taskId(),
                 QueueNames.TASK_EXCHANGE,
@@ -78,7 +88,7 @@ public class PhotoAiTaskRetryService {
                 nextRetryAt
         );
         log.warn("照片图像分析任务等待重试: taskId={}, retryCount={}, nextRetryAt={}, errorType={}",
-                event.taskId(), retryCount, nextRetryAt, errorSummary);
+                event.taskId(), resolution.retryCount(), nextRetryAt, errorSummary);
     }
 
     /**
@@ -176,18 +186,11 @@ public class PhotoAiTaskRetryService {
                 : exception.getClass().getSimpleName();
     }
 
-    private Duration retryDelay(int retryCount, boolean dependencyNotReady) {
-        if (dependencyNotReady) {
-            return switch (retryCount) {
-                case 1 -> Duration.ofSeconds(10);
-                case 2 -> Duration.ofSeconds(30);
-                default -> Duration.ofMinutes(1);
-            };
-        }
+    private Duration shortDependencyRetryDelay(int retryCount) {
         return switch (retryCount) {
-            case 1 -> Duration.ofMinutes(1);
-            case 2 -> Duration.ofMinutes(5);
-            default -> Duration.ofMinutes(15);
+            case 1 -> Duration.ofSeconds(10);
+            case 2 -> Duration.ofSeconds(30);
+            default -> Duration.ofMinutes(1);
         };
     }
 }

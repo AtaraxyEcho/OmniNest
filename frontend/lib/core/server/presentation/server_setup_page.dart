@@ -10,6 +10,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/auth/auth_screen_chrome.dart';
+import 'package:omninest/core/server/server_config_controller.dart';
 import 'package:omninest/core/server/server_setup_controller.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
@@ -38,6 +39,35 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
   /// `ExpansionTile` 会带进 Material 的 ListTile 底板、分割线与涟漪，
   /// 在移动态与 `.login-card` 的整套控件不属同一体系。
   bool _advancedExpanded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = ref.read(serverConfigProvider).asData?.value;
+    if (existing != null) {
+      _addressController.text = _displayAddress(existing.apiBaseUrl);
+      if (existing.wsBaseUrl != null && existing.wsBaseUrl!.isNotEmpty) {
+        _wsController.text = existing.wsBaseUrl!;
+      }
+      if (existing.webBaseUrl != null && existing.webBaseUrl!.isNotEmpty) {
+        _webController.text = existing.webBaseUrl!;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _onInputChanged();
+        }
+      });
+    }
+  }
+
+  /// 将规范化 API 基址还原为便于用户阅读与微调的展示形式（去除尾随 `/api/v1`）。
+  static String _displayAddress(String apiBaseUrl) {
+    final trimmed = apiBaseUrl.trim();
+    if (trimmed.endsWith('/api/v1')) {
+      return trimmed.substring(0, trimmed.length - '/api/v1'.length);
+    }
+    return trimmed;
+  }
 
   @override
   void dispose() {
@@ -79,7 +109,7 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
         final viewport = Size(constraints.maxWidth, constraints.maxHeight);
         final isDesktopWidth =
             viewport.width >= ResponsiveBreakpoints.desktop &&
-            !isMobilePlatform;
+            !isMobileOrTouchWeb;
         // 断点统一走认证屏共用解析：平板判据是短边 >= 700，此前这里写死 900。
         final mode = resolveAuthViewportMode(
           viewport,

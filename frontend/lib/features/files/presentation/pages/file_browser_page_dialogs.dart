@@ -172,7 +172,7 @@ Future<void> _downloadFile(
     if (!context.mounted) return;
     showOmniFeedback(
       context,
-      '${l10n.filesDownloadFailed}: $e',
+      failureToast(l10n, l10n.filesDownloadFailed, e),
       severity: OmniFeedbackSeverity.error,
     );
   }
@@ -260,173 +260,313 @@ Future<void> _showVersionsDialog({
   if (MobileShellScope.isHosted(context)) {
     final ambience = MobileSheetAmbience.capture(context);
     final env = context.env;
+    var versionsFuture = controller.listFileVersions(file.id);
+    var restoring = false;
     await showMobileModalSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (sheetContext) {
         final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.72;
         return MobileSheetSemantics(
           child: ambience.wrap(
-            ClipRRect(
-              borderRadius: mobileSheetBorderRadius(sheetContext),
-              child: ColoredBox(
-                color: env.sheetSolid,
-                child: SafeArea(
-                  top: false,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: maxHeight),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const MobileSheetDragHandle(),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 4, 12, 12),
-                          child: Row(
+            StatefulBuilder(
+              builder:
+                  (stateContext, setSheetState) => ClipRRect(
+                    borderRadius: mobileSheetBorderRadius(sheetContext),
+                    child: ColoredBox(
+                      color: env.sheetSolid,
+                      child: SafeArea(
+                        top: false,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: maxHeight),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  l10n.filesVersionsTitle,
-                                  style: TextStyle(
-                                    color: env.ink,
-                                    fontSize: AppTypography.titleMedium,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                              const MobileSheetDragHandle(),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  4,
+                                  12,
+                                  12,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        l10n.filesVersionsTitle,
+                                        style: TextStyle(
+                                          color: env.ink,
+                                          fontSize: AppTypography.titleMedium,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      onPressed:
+                                          () =>
+                                              Navigator.of(sheetContext).pop(),
+                                      icon: OmniIcon(
+                                        icon: OmniIcons.close,
+                                        size: 18,
+                                        color: env.inkMuted,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              IconButton(
-                                onPressed:
-                                    () => Navigator.of(sheetContext).pop(),
-                                icon: OmniIcon(
-                                  icon: OmniIcons.close,
-                                  size: 18,
-                                  color: env.inkMuted,
+                              Divider(height: 1, color: env.line09),
+                              Flexible(
+                                child: FutureBuilder<List<FileVersion>>(
+                                  future: versionsFuture,
+                                  builder: (context, snapshot) {
+                                    if (snapshot.connectionState !=
+                                        ConnectionState.done) {
+                                      return const Padding(
+                                        padding: EdgeInsets.all(32),
+                                        child: AppLoading(),
+                                      );
+                                    }
+                                    if (snapshot.hasError) {
+                                      return Padding(
+                                        padding: const EdgeInsets.all(24),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              userFacingErrorText(
+                                                snapshot.error!,
+                                                l10n: l10n,
+                                              ),
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                color: env.inkMuted,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 12),
+                                            TextButton(
+                                              onPressed:
+                                                  () => setSheetState(() {
+                                                    versionsFuture = controller
+                                                        .listFileVersions(
+                                                          file.id,
+                                                        );
+                                                  }),
+                                              child: Text(l10n.coreRetry),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    }
+                                    final versions =
+                                        snapshot.data ?? const <FileVersion>[];
+                                    if (versions.isEmpty) {
+                                      return Padding(
+                                        padding: const EdgeInsets.all(28),
+                                        child: Center(
+                                          child: Text(
+                                            l10n.filesVersionsEmpty,
+                                            style: TextStyle(
+                                              color: env.inkMuted,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    return ListView.separated(
+                                      shrinkWrap: true,
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                      ),
+                                      itemCount: versions.length,
+                                      separatorBuilder:
+                                          (_, _) => Divider(
+                                            height: 1,
+                                            indent: 20,
+                                            endIndent: 20,
+                                            color: env.line07,
+                                          ),
+                                      itemBuilder: (context, index) {
+                                        final version = versions[index];
+                                        final subtitle = [
+                                          if (version.createdAt != null)
+                                            version.createdAt!
+                                                .toIso8601String()
+                                                .substring(0, 19),
+                                          if (version.remark != null &&
+                                              version.remark!.isNotEmpty)
+                                            version.remark!,
+                                        ].join(' · ');
+                                        return ListTile(
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                horizontal: 20,
+                                                vertical: 4,
+                                              ),
+                                          title: Text(
+                                            version.isCurrent
+                                                ? '#${version.versionNo} · ${l10n.filesVersionsCurrent}'
+                                                : '#${version.versionNo} · ${version.changeType}',
+                                            style: TextStyle(
+                                              color: env.ink,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          subtitle:
+                                              subtitle.isEmpty
+                                                  ? null
+                                                  : Text(
+                                                    subtitle,
+                                                    style: TextStyle(
+                                                      color: env.inkMuted,
+                                                    ),
+                                                  ),
+                                          trailing:
+                                              version.isCurrent ||
+                                                      version.id.isEmpty
+                                                  ? null
+                                                  : TextButton(
+                                                    onPressed:
+                                                        restoring
+                                                            ? null
+                                                            : () async {
+                                                              setSheetState(
+                                                                () =>
+                                                                    restoring =
+                                                                        true,
+                                                              );
+                                                              final ok = await _runFileAction(
+                                                                context,
+                                                                () async {
+                                                                  await controller
+                                                                      .restoreFileVersion(
+                                                                        file,
+                                                                        version
+                                                                            .id,
+                                                                      );
+                                                                },
+                                                              );
+                                                              if (!ok) {
+                                                                if (sheetContext
+                                                                    .mounted) {
+                                                                  setSheetState(
+                                                                    () =>
+                                                                        restoring =
+                                                                            false,
+                                                                  );
+                                                                }
+                                                                return;
+                                                              }
+                                                              if (context
+                                                                  .mounted) {
+                                                                showOmniFeedback(
+                                                                  context,
+                                                                  l10n.filesVersionsRestored,
+                                                                  severity:
+                                                                      OmniFeedbackSeverity
+                                                                          .success,
+                                                                );
+                                                              }
+                                                              if (sheetContext
+                                                                  .mounted) {
+                                                                Navigator.of(
+                                                                  sheetContext,
+                                                                ).pop();
+                                                              }
+                                                            },
+                                                    child: Text(
+                                                      l10n.filesVersionsRestore,
+                                                      style: TextStyle(
+                                                        color: env.accentInk,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                    ),
+                                                  ),
+                                        );
+                                      },
+                                    );
+                                  },
+                                ),
+                              ),
+                              Divider(height: 1, color: env.line09),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  12,
+                                  20,
+                                  16,
+                                ),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  height: 46,
+                                  child: FilledButton.icon(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: env.accent,
+                                      foregroundColor: env.onAccentDeep,
+                                    ),
+                                    onPressed:
+                                        restoring
+                                            ? null
+                                            : () async {
+                                              final picked =
+                                                  await FilePick.openSingleFile();
+                                              if (picked == null ||
+                                                  !context.mounted) {
+                                                return;
+                                              }
+                                              if (sheetContext.mounted) {
+                                                setSheetState(
+                                                  () => restoring = true,
+                                                );
+                                              }
+                                              final ok = await _runFileAction(
+                                                context,
+                                                () async {
+                                                  await controller
+                                                      .replaceFileWithNewVersion(
+                                                        file,
+                                                        picked,
+                                                      );
+                                                },
+                                              );
+                                              if (!ok) {
+                                                if (sheetContext.mounted) {
+                                                  setSheetState(
+                                                    () => restoring = false,
+                                                  );
+                                                }
+                                                return;
+                                              }
+                                              if (context.mounted) {
+                                                showOmniFeedback(
+                                                  context,
+                                                  l10n.filesOpSaveVersion,
+                                                );
+                                              }
+                                              if (sheetContext.mounted) {
+                                                Navigator.of(
+                                                  sheetContext,
+                                                ).pop();
+                                              }
+                                            },
+                                    icon: OmniIcon(
+                                      icon: OmniIcons.upload,
+                                      size: 18,
+                                      color: env.onAccentDeep,
+                                    ),
+                                    label: Text(l10n.filesOpSaveVersion),
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        Divider(height: 1, color: env.line09),
-                        Flexible(
-                          child: FutureBuilder<List<FileVersion>>(
-                            future: controller.listFileVersions(file.id),
-                            builder: (context, snapshot) {
-                              if (snapshot.connectionState !=
-                                  ConnectionState.done) {
-                                return const Padding(
-                                  padding: EdgeInsets.all(32),
-                                  child: AppLoading(),
-                                );
-                              }
-                              final versions =
-                                  snapshot.data ?? const <FileVersion>[];
-                              if (versions.isEmpty) {
-                                return Padding(
-                                  padding: const EdgeInsets.all(28),
-                                  child: Center(
-                                    child: Text(
-                                      l10n.filesVersionsEmpty,
-                                      style: TextStyle(color: env.inkMuted),
-                                    ),
-                                  ),
-                                );
-                              }
-                              return ListView.separated(
-                                shrinkWrap: true,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 8,
-                                ),
-                                itemCount: versions.length,
-                                separatorBuilder:
-                                    (_, _) => Divider(
-                                      height: 1,
-                                      indent: 20,
-                                      endIndent: 20,
-                                      color: env.line07,
-                                    ),
-                                itemBuilder: (context, index) {
-                                  final version = versions[index];
-                                  final subtitle = [
-                                    if (version.createdAt != null)
-                                      version.createdAt!
-                                          .toIso8601String()
-                                          .substring(0, 19),
-                                    if (version.remark != null &&
-                                        version.remark!.isNotEmpty)
-                                      version.remark!,
-                                  ].join(' · ');
-                                  return ListTile(
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 20,
-                                      vertical: 4,
-                                    ),
-                                    title: Text(
-                                      version.isCurrent
-                                          ? '#${version.versionNo} · ${l10n.filesVersionsCurrent}'
-                                          : '#${version.versionNo} · ${version.changeType}',
-                                      style: TextStyle(
-                                        color: env.ink,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    subtitle:
-                                        subtitle.isEmpty
-                                            ? null
-                                            : Text(
-                                              subtitle,
-                                              style: TextStyle(
-                                                color: env.inkMuted,
-                                              ),
-                                            ),
-                                    trailing:
-                                        version.isCurrent || version.id.isEmpty
-                                            ? null
-                                            : TextButton(
-                                              onPressed: () async {
-                                                final navigator = Navigator.of(
-                                                  sheetContext,
-                                                );
-                                                final ok = await _runFileAction(
-                                                  context,
-                                                  () async {
-                                                    await controller
-                                                        .restoreFileVersion(
-                                                          file,
-                                                          version.id,
-                                                        );
-                                                  },
-                                                );
-                                                if (!ok) return;
-                                                if (context.mounted) {
-                                                  showOmniFeedback(
-                                                    context,
-                                                    l10n.filesVersionsRestored,
-                                                    severity:
-                                                        OmniFeedbackSeverity
-                                                            .success,
-                                                  );
-                                                }
-                                                navigator.pop();
-                                              },
-                                              child: Text(
-                                                l10n.filesVersionsRestore,
-                                                style: TextStyle(
-                                                  color: env.accentInk,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ),
-                                  );
-                                },
-                              );
-                            },
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ),
             ),
           ),
         );

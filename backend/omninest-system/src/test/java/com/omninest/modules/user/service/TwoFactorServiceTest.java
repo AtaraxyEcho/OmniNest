@@ -80,6 +80,7 @@ class TwoFactorServiceTest {
         when(authUserRepository.findById(userId)).thenReturn(Optional.of(user));
         when(totpCredentialRepository.existsByUserIdAndEnabledTrue(userId)).thenReturn(false);
         when(totpCredentialRepository.findByUserId(userId)).thenReturn(Optional.empty());
+        when(totpCredentialRepository.stageSecret(eq(userId), any(), any(Instant.class))).thenReturn(1);
     }
 
     @Test
@@ -118,6 +119,17 @@ class TwoFactorServiceTest {
         assertThatThrownBy(() -> service.startSetup(userId, "secret123"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("两步验证已开启");
+    }
+
+    @Test
+    @DisplayName("生成秘钥：并发启用竞态导致条件 upsert 返回 0 行时拒绝，不降级已启用 2FA")
+    void startSetupRejectsWhenConcurrentEnableBlocksStageSecret() {
+        when(totpCredentialRepository.existsByUserIdAndEnabledTrue(userId)).thenReturn(false);
+        when(totpCredentialRepository.stageSecret(eq(userId), any(), any(Instant.class))).thenReturn(0);
+
+        assertThatThrownBy(() -> service.startSetup(userId, "secret123"))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.TWO_FACTOR_ALREADY_ENABLED);
     }
 
     @Test

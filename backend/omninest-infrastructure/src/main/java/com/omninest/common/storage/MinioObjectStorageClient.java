@@ -190,32 +190,8 @@ public class MinioObjectStorageClient implements ObjectStorageClient {
                 .uploadId(uploadId)
                 .multipartUpload(multipartUpload)
                 .build();
-
-        // 带指数退避的重试逻辑，仅对瞬态错误重试
-        int maxAttempts = 3;
-        long delayMs = 1000;
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            try {
-                s3Client.completeMultipartUpload(request);
-                return;
-            } catch (S3Exception e) {
-                if (attempt == maxAttempts || !isRetryableS3Error(e)) {
-                    throw e;
-                }
-                try {
-                    Thread.sleep(delayMs);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    throw e;
-                }
-                delayMs *= 2;
-            }
-        }
-    }
-
-    private boolean isRetryableS3Error(S3Exception e) {
-        int status = e.statusCode();
-        return status >= 500 || status == 429;
+        // 瞬态 5xx/429 重试统一交由 AWS SDK 内置重试策略与 apiCallTimeout 管控，避免手工循环叠加放大延迟。
+        s3Client.completeMultipartUpload(request);
     }
 
     /**
@@ -366,10 +342,20 @@ public class MinioObjectStorageClient implements ObjectStorageClient {
      */
     @Override
     public InputStream getObject(ObjectStorageKey key, long offset, long length) {
+        if (offset < 0L) {
+            throw new IllegalArgumentException("offset 必须大于等于 0");
+        }
+        if (length <= 0L) {
+            throw new IllegalArgumentException("length 必须大于 0");
+        }
+        if (offset > Long.MAX_VALUE - (length - 1L)) {
+            throw new IllegalArgumentException("offset + length 超出有效字节范围");
+        }
+        long end = offset + length - 1L;
         return s3Client.getObject(GetObjectRequest.builder()
                 .bucket(key.bucket())
                 .key(key.objectKey())
-                .range("bytes=" + offset + "-" + (offset + length - 1))
+                .range("bytes=" + offset + "-" + end)
                 .build());
     }
 

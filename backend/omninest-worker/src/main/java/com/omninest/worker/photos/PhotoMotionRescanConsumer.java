@@ -1,5 +1,6 @@
 package com.omninest.worker.photos;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.photos.event.PhotoMotionRescanEvent;
 import com.omninest.modules.photos.service.PhotoMotionRescanService;
@@ -40,14 +41,16 @@ public class PhotoMotionRescanConsumer {
         try {
             log.info("收到动态照片回扫任务: taskId={}, ownerUserId={}", event.taskId(), event.ownerUserId());
             photoMotionRescanService.executeRescanTask(event.taskId());
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoMotionRescanConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             log.error("动态照片回扫任务执行异常: taskId={}", event.taskId(), e);
             try {
                 // 服务内的 RuntimeException 已走重试/死信分支；这里兜住 Error 等未被捕获的情况，
                 // 避免把消息 ACK 掉却让任务永远停在 RUNNING。
                 photoMotionRescanService.failFromConsumer(event.taskId(), e);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoMotionRescanConsumer");
             } catch (RuntimeException markFailure) {
                 // 死信状态本身写不进去时不能再确认消息：转入死信队列等待心跳超时恢复兜底。
                 log.error("动态照片回扫任务失败状态回写失败，转入死信队列: taskId={}", event.taskId(), markFailure);

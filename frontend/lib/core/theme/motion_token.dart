@@ -68,8 +68,8 @@ class MotionToken {
   /// 移动端模块页退场与轻浮层/详情切换（原型 `--motion-t-fast: .3s`）。
   static const mobilePushExit = Duration(milliseconds: 300);
 
-  /// 平板侧轨弹簧激活滑块（`tablet.css:288` 380ms）与微交互（180ms/280ms）。
-  static const tabletRailGlider = Duration(milliseconds: 380);
+  /// 平板侧轨弹簧激活滑块（`tablet-v2.css:367` 360ms）与微交互（180ms/280ms）。
+  static const tabletRailGlider = Duration(milliseconds: 360);
   static const tabletRailIcon = Duration(milliseconds: 280);
   static const tabletPlayerToggle = Duration(milliseconds: 360);
   static const tabletDialogEnter = Duration(milliseconds: 300);

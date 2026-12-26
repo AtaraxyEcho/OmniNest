@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -278,53 +280,97 @@ class _ChapterRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    final tokens = isTablet ? TabletV2Tokens.of(context) : null;
     final label = chapter.title.isNotEmpty ? chapter.title : '${index + 1}';
-    // 已读行整行弱化，当前章不弱化：读者一眼能分出"读到哪"和"读过哪些"。
+    // 已读行弱化文字与图标，当前章以淡鼠尾草胶囊 + 左侧 3px 强调条高亮（对齐原型 tablet-v2.css:3296-3325）。
     final dimmed = read && !now;
+    final activeBg =
+        now && isTablet && tokens != null ? tokens.selFill : Colors.transparent;
     return MobilePressable(
       semanticLabel: label,
       onTap: onOpen,
       child: Opacity(
-        opacity: dimmed ? 0.5 : 1,
+        opacity: dimmed ? 0.52 : 1,
         alwaysIncludeSemantics: true,
         child: Container(
           constraints: const BoxConstraints(minHeight: _kRowHeight),
+          padding: EdgeInsets.symmetric(horizontal: now && isTablet ? 12 : 0),
           decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: env.line07)),
+            color: activeBg,
+            borderRadius: now && isTablet ? BorderRadius.circular(13) : null,
+            border:
+                now && isTablet && tokens != null
+                    ? Border.all(
+                      color: tokens.progAccent.withValues(alpha: 0.24),
+                    )
+                    : Border(bottom: BorderSide(color: env.line07)),
           ),
           child: Row(
             children: [
+              if (now && isTablet && tokens != null) ...[
+                Container(
+                  width: 3,
+                  height: 24,
+                  margin: const EdgeInsets.only(right: 10),
+                  decoration: BoxDecoration(
+                    color: tokens.progAccent,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ],
               SizedBox(
-                width: 24,
+                width: 28,
                 child: Text(
                   (index + 1).toString().padLeft(2, '0'),
                   style: TextStyle(
-                    color: env.ink40,
+                    color:
+                        now
+                            ? (tokens?.accText ?? env.accentInk)
+                            : (tokens?.panelMuted ?? env.ink40),
                     fontFamily: AppTypography.serifFamily,
                     fontFamilyFallback: AppTypography.serifFamilyFallback,
                     fontSize: AppTypography.titleMedium,
                   ),
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: now ? env.accentInk : env.ink,
-                    fontSize: AppTypography.bodyMedium,
-                    fontWeight: FontWeight.w500,
+                    color:
+                        now
+                            ? (tokens?.accText ?? env.accentInk)
+                            : (tokens?.panelInk ?? env.ink),
+                    fontSize: AppTypography.bodyLarge,
+                    fontWeight: now ? FontWeight.w600 : FontWeight.w500,
                   ),
                 ),
               ),
               if (now)
-                Text(
-                  AppLocalizations.of(context).readerDetailReadingChapter,
-                  style: TextStyle(
-                    color: env.accentInk,
-                    fontSize: AppTypography.labelSmall,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (tokens?.progAccent ?? env.accent).withValues(
+                      alpha: 0.16,
+                    ),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    AppLocalizations.of(context).readerDetailReadingChapter,
+                    style: TextStyle(
+                      color: tokens?.accText ?? env.accentInk,
+                      fontSize: AppTypography.labelSmall,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 )
               else if (read)

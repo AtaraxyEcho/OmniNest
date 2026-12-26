@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
+import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
@@ -85,7 +86,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         final viewport = Size(constraints.maxWidth, constraints.maxHeight);
         final isDesktopWidth =
             viewport.width >= ResponsiveBreakpoints.desktop &&
-            !isMobilePlatform;
+            !isMobileOrTouchWeb;
         // 断点统一走认证屏共用解析：平板判据是短边 >= 700（`layoutSpecFor`），
         // 不再各页自写 900/920，否则同一块屏幕上三页会落在不同档位。
         final mode = resolveAuthViewportMode(
@@ -188,6 +189,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 ref.read(loginPageControllerProvider.notifier).exitChallenge(),
       );
     }
+    final environment = ref.watch(appEnvironmentProvider);
+    final serverHostLabel = _formatServerHostLabel(environment?.apiBaseUrl);
     return _LoginFormCard(
       mode: mode,
       formKey: _formKey,
@@ -197,9 +200,21 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       submitting: loginState.submitting,
       errorMessage: _errorText(loginState.error, AppLocalizations.of(context)),
       hasRedirect: _redirectLocation() != null,
+      serverHostLabel: serverHostLabel,
       onTogglePassword: _togglePassword,
       onSubmit: _submit,
     );
+  }
+
+  static String? _formatServerHostLabel(String? apiBaseUrl) {
+    if (apiBaseUrl == null || apiBaseUrl.trim().isEmpty) {
+      return null;
+    }
+    final uri = Uri.tryParse(apiBaseUrl.trim());
+    if (uri == null || uri.host.isEmpty) {
+      return null;
+    }
+    return uri.hasPort ? '${uri.host}:${uri.port}' : uri.host;
   }
 
   void _togglePassword() {
@@ -317,6 +332,7 @@ class _LoginFormCard extends StatelessWidget {
     required this.hasRedirect,
     required this.onTogglePassword,
     required this.onSubmit,
+    this.serverHostLabel,
   });
 
   final AuthViewportMode mode;
@@ -327,6 +343,7 @@ class _LoginFormCard extends StatelessWidget {
   final bool submitting;
   final String? errorMessage;
   final bool hasRedirect;
+  final String? serverHostLabel;
   final VoidCallback onTogglePassword;
   final VoidCallback onSubmit;
 
@@ -571,6 +588,21 @@ class _LoginFormCard extends StatelessWidget {
                       ? 18
                       : 14,
             ),
+            if (serverHostLabel != null) ...[
+              Text(
+                serverHostLabel!,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: context.env.inkMuted,
+                  fontFamily: AppTypography.monoFamily,
+                  fontFamilyFallback: AppTypography.monoFamilyFallback,
+                  fontSize: AppTypography.labelSmall,
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
             AuthTextLinkButton(
               label: l10n.loginSetupNewServer,
               icon: OmniIcons.chevron,

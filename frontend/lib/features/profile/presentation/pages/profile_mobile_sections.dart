@@ -337,6 +337,38 @@ class _PmSecuritySectionState extends ConsumerState<_PmSecuritySection> {
             padding: EdgeInsets.symmetric(vertical: 14),
             child: MobileSkeletonBlock(height: 56),
           )
+        else if (sessions.hasError)
+          MobileSettingsGroupCard(
+            title: l10n.profileRowSessions,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+            showDividers: false,
+            children: [
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    describeUserFacingError(
+                      sessions.error!,
+                      l10n: l10n,
+                    ).displayMessage,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: AppTypography.labelSmall,
+                      color: env.statusDanger,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextButton(
+                    onPressed: () => ref.invalidate(userSessionsProvider),
+                    child: Text(
+                      l10n.coreRetry,
+                      style: TextStyle(color: env.accentInk),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          )
         else if (sessionList.isEmpty)
           MobileSettingsGroupCard(
             title: l10n.profileRowSessions,
@@ -443,6 +475,11 @@ class _PmTwoFactorRowState extends ConsumerState<_PmTwoFactorRow> {
               icon: Icons.verified_user_outlined,
               label: l10n.profileTwoFactorTitle,
               subtitle: subtitle,
+              showChevron: value.required && !value.enabled,
+              onTap:
+                  (value.required && !value.enabled)
+                      ? () => unawaited(_runWizard(false))
+                      : null,
               trailing:
                   (value.required && !value.enabled)
                       ? Container(

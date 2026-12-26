@@ -263,7 +263,7 @@ public class DerivedAssetStorageService {
     /**
      * 待删除的派生资产：节点标识与需要清理的物理对象。
      */
-    private record DerivedDeleteTarget(UUID nodeId, UUID ownerUserId, ObjectStorageKey objectKey) {
+    private record DerivedDeleteTarget(UUID nodeId, UUID ownerUserId, UUID objectId, ObjectStorageKey objectKey) {
     }
 
     public boolean deleteOwned(UUID ownerUserId, UUID fileNodeId) {
@@ -348,23 +348,29 @@ public class DerivedAssetStorageService {
     }
 
     private DerivedDeleteTarget toDeleteTarget(FileNode node, UUID ownerUserId) {
-        ObjectStorageKey key = node.getCurrentObjectId() == null
+        UUID objectId = node.getCurrentObjectId();
+        ObjectStorageKey key = objectId == null
                 ? null
-                : fileObjectRepository.findById(node.getCurrentObjectId())
+                : fileObjectRepository.findById(objectId)
                         .map(object -> new ObjectStorageKey(object.getBucketName(), object.getObjectKey()))
                         .orElse(null);
-        return new DerivedDeleteTarget(node.getId(), ownerUserId, key);
+        return new DerivedDeleteTarget(node.getId(), ownerUserId, objectId, key);
     }
 
     /**
      * 对象先删、元数据后删：对象存储失败时元数据还在，清理流程可以重试；
      * 两段各自是短事务，远程 IO 不在连接占用范围内。
+     * 删除物理对象与对象行前必须核验是否仍被其他节点引用，避免破坏共享或拷贝节点。
      */
     private boolean deleteResolved(DerivedDeleteTarget target) {
         if (target == null) {
             return false;
         }
-        if (target.objectKey() != null) {
+        boolean stillReferencedElsewhere = target.objectId() != null
+                && Boolean.TRUE.equals(newTransaction().execute(status ->
+                        fileNodeRepository.existsByCurrentObjectIdAndIdNot(
+                                target.objectId(), target.nodeId())));
+        if (target.objectKey() != null && !stillReferencedElsewhere) {
             objectStorageClient.removeObject(target.objectKey());
         }
         newTransaction().executeWithoutResult(status -> {
@@ -375,8 +381,10 @@ public class DerivedAssetStorageService {
             if (node == null) {
                 return;
             }
-            if (node.getCurrentObjectId() != null) {
-                fileObjectRepository.findById(node.getCurrentObjectId())
+            UUID objectId = node.getCurrentObjectId();
+            if (objectId != null
+                    && !fileNodeRepository.existsByCurrentObjectIdAndIdNot(objectId, node.getId())) {
+                fileObjectRepository.findById(objectId)
                         .ifPresent(fileObjectRepository::delete);
             }
             fileNodeRepository.delete(node);
@@ -583,10 +591,9 @@ public class DerivedAssetStorageService {
                 cleanupReplacedObject(replaced.get());
                 return nodeId;
             } catch (RuntimeException exception) {
-                // 只回收本次新建的对象键；同键已存在说明它可能被旧 FileObject 引用，
-                // 删除会把仍然有效的派生资产变成悬空引用。残留的未引用对象由
-                // DerivedAssetOrphanScanner 按年龄兜底清理。
-                if (!existedBefore) {
+                // 只回收本次新建且未被并发事务提交的对象键：并发写入相同内容哈希时，
+                // 另一事务可能已提交该 objectKey 的活 FileObject，必须先复核库表再删物理对象。
+                if (!existedBefore && isObjectKeyUncommitted(bucketName, objectKey)) {
                     removeStagingObject(finalKey);
                 }
                 throw exception;
@@ -648,16 +655,37 @@ public class DerivedAssetStorageService {
             return;
         }
         try {
-            if (fileNodeRepository.countByCurrentObjectId(replacedObject.objectId()) > 0) {
+            Boolean deletedRow = newTransaction().execute(status -> {
+                if (fileNodeRepository.countByCurrentObjectId(replacedObject.objectId()) > 0) {
+                    return false;
+                }
+                fileObjectRepository.deleteById(replacedObject.objectId());
+                return true;
+            });
+            if (!Boolean.TRUE.equals(deletedRow)) {
                 return;
             }
-            newTransaction().executeWithoutResult(status ->
-                    fileObjectRepository.deleteById(replacedObject.objectId()));
+            if (!isObjectKeyUncommitted(replacedObject.bucketName(), replacedObject.objectKey())) {
+                return;
+            }
             removeStagingObject(new ObjectStorageKey(
                     replacedObject.bucketName(), replacedObject.objectKey()));
         } catch (RuntimeException exception) {
             log.warn("旧派生对象回收失败: objectId={}, errorType={}",
                     replacedObject.objectId(), exception.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * 复核对象键当前是否未在数据库中登记；查询异常时保守返回 false，宁可留给孤儿扫描器也不误删活对象。
+     */
+    private boolean isObjectKeyUncommitted(String bucketName, String objectKey) {
+        try {
+            return fileObjectRepository.findByBucketNameAndObjectKey(bucketName, objectKey).isEmpty();
+        } catch (RuntimeException exception) {
+            log.warn("派生对象键引用复核失败，跳过即时物理删除: errorType={}",
+                    exception.getClass().getSimpleName());
+            return false;
         }
     }
 

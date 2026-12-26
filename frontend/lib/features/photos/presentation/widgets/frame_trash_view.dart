@@ -5,6 +5,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/severity_colors.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
+import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
 import 'package:omninest/core/widgets/mobile_action_sheet.dart';
@@ -132,6 +133,13 @@ class _FrameTrashViewState extends State<FrameTrashView> {
                     const SliverToBoxAdapter(child: SizedBox(height: 24)),
                     if (widget.errorMessage != null)
                       SliverToBoxAdapter(child: _buildError())
+                    else if (widget.isLoading && widget.photos.isEmpty)
+                      const SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.only(top: 64),
+                          child: AppLoading(),
+                        ),
+                      )
                     else if (widget.photos.isEmpty)
                       SliverToBoxAdapter(child: _buildEmpty(l10n))
                     else
@@ -265,15 +273,11 @@ class _FrameTrashViewState extends State<FrameTrashView> {
   Widget _buildHostedTrash(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
-    final width = MediaQuery.sizeOf(context).width;
-    final isTablet = width >= 700;
+    final size = MediaQuery.sizeOf(context);
+    final width = size.width;
+    final isTablet = size.shortestSide >= 700;
     final hPad = isTablet ? (width * 0.036).clamp(24.0, 56.0) : 20.0;
-    final columns =
-        width >= 980
-            ? 5
-            : width >= 700
-            ? 4
-            : 3;
+    final columns = isTablet ? (width >= 980 ? 5 : 4) : 3;
     final spacing = isTablet ? 4.0 : 3.0;
     final total = widget.totalCount ?? widget.photos.length;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
@@ -347,6 +351,11 @@ class _FrameTrashViewState extends State<FrameTrashView> {
             SliverPadding(
               padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
               sliver: SliverToBoxAdapter(child: _buildError()),
+            )
+          else if (widget.isLoading && widget.photos.isEmpty)
+            const SliverPadding(
+              padding: EdgeInsets.symmetric(vertical: 48),
+              sliver: SliverToBoxAdapter(child: AppLoading()),
             )
           else if (widget.photos.isEmpty)
             SliverPadding(

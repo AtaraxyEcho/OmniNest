@@ -303,8 +303,8 @@ class _BookChips extends StatelessWidget {
 
     Widget chip(String label, {Color? foreground}) {
       return Container(
-        height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        constraints: const BoxConstraints(minHeight: 26),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
         decoration: BoxDecoration(
           color: env.surfaceTint,
           borderRadius: BorderRadius.circular(13),
@@ -336,17 +336,67 @@ class _BookChips extends StatelessWidget {
   }
 }
 
-/// 阅读进度卡（原型 `.rd-prog`）：4px 进度条 + 位置小字。
+/// 阅读进度卡（原型 `.rd-prog`）：4px 进度条 + 位置小字；平板舞台内去外框限宽 430px。
 class _BookProgress extends StatelessWidget {
-  const _BookProgress({required this.percent, required this.positionLabel});
+  const _BookProgress({
+    required this.percent,
+    required this.positionLabel,
+    this.borderlessTablet = false,
+  });
 
   final double percent;
   final String positionLabel;
+  final bool borderlessTablet;
 
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final tokens = borderlessTablet ? TabletV2Tokens.of(context) : null;
     final pct = (percent.clamp(0.0, 1.0) * 100).round();
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(99),
+          child: LinearProgressIndicator(
+            value: percent.clamp(0, 1),
+            minHeight: 4,
+            color: tokens?.progAccent ?? env.accentInk,
+            backgroundColor: tokens?.line2 ?? env.line10,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text.rich(
+          TextSpan(
+            children: [
+              if (positionLabel.isNotEmpty) TextSpan(text: '$positionLabel · '),
+              TextSpan(
+                text: '$pct%',
+                style: TextStyle(
+                  color: tokens?.panelInk ?? env.ink,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: tokens?.panelMuted ?? env.inkMuted,
+            fontSize: AppTypography.bodySmall,
+          ),
+        ),
+      ],
+    );
+    if (borderlessTablet) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 20),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 430),
+          child: content,
+        ),
+      );
+    }
     return Container(
       margin: const EdgeInsets.only(top: 14, bottom: 20),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -355,39 +405,7 @@ class _BookProgress extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: env.line07),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(2),
-            child: LinearProgressIndicator(
-              value: percent.clamp(0, 1),
-              minHeight: 4,
-              color: env.accentInk,
-              backgroundColor: env.line10,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text.rich(
-            TextSpan(
-              children: [
-                if (positionLabel.isNotEmpty)
-                  TextSpan(text: '$positionLabel · '),
-                TextSpan(
-                  text: '$pct%',
-                  style: TextStyle(color: env.ink, fontWeight: FontWeight.w700),
-                ),
-              ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: env.inkMuted,
-              fontSize: AppTypography.labelSmall,
-            ),
-          ),
-        ],
-      ),
+      child: content,
     );
   }
 }
@@ -399,12 +417,14 @@ class _BookAbout extends StatelessWidget {
     required this.tags,
     required this.expanded,
     required this.onToggle,
+    this.tabletEditorial = false,
   });
 
   final String description;
   final List<String> tags;
   final bool expanded;
   final VoidCallback onToggle;
+  final bool tabletEditorial;
 
   @override
   Widget build(BuildContext context) {
@@ -431,38 +451,48 @@ class _BookAbout extends StatelessWidget {
             alignment: Alignment.topLeft,
             child: Text(
               description,
-              key: ValueKey(expanded),
-              maxLines: expanded ? null : 4,
-              overflow: expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+              key: ValueKey(tabletEditorial || expanded),
+              maxLines: tabletEditorial || expanded ? null : 4,
+              overflow:
+                  tabletEditorial || expanded
+                      ? TextOverflow.visible
+                      : TextOverflow.ellipsis,
               style: TextStyle(
-                color: env.inkMuted,
+                color: tabletEditorial ? env.ink : env.inkMuted,
                 fontFamily: AppTypography.serifFamily,
                 fontFamilyFallback: AppTypography.serifFamilyFallback,
-                fontSize: AppTypography.titleMedium,
-                height: 1.5,
+                fontSize:
+                    tabletEditorial
+                        ? AppTypography.titleLarge
+                        : AppTypography.titleMedium,
+                height: tabletEditorial ? 1.68 : 1.5,
               ),
             ),
           ),
-          const SizedBox(height: 7),
-          TextButton(
-            onPressed: onToggle,
-            style: TextButton.styleFrom(
-              foregroundColor: env.accentInk,
-              minimumSize: const Size(48, 34),
-              padding: EdgeInsets.zero,
-              alignment: Alignment.centerLeft,
-              textStyle: const TextStyle(fontSize: AppTypography.labelSmall),
+          if (!tabletEditorial) ...[
+            const SizedBox(height: 7),
+            TextButton(
+              onPressed: onToggle,
+              style: TextButton.styleFrom(
+                foregroundColor: env.accentInk,
+                minimumSize: const Size(48, 34),
+                padding: EdgeInsets.zero,
+                alignment: Alignment.centerLeft,
+                textStyle: const TextStyle(fontSize: AppTypography.labelSmall),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    expanded
+                        ? l10n.bookDetailShowLess
+                        : l10n.bookDetailShowMore,
+                  ),
+                  const OmniIcon(icon: OmniIcons.chevron, size: 16),
+                ],
+              ),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  expanded ? l10n.bookDetailShowLess : l10n.bookDetailShowMore,
-                ),
-                const OmniIcon(icon: OmniIcons.chevron, size: 16),
-              ],
-            ),
-          ),
+          ],
           if (tags.isNotEmpty) ...[
             const SizedBox(height: 8),
             Wrap(
@@ -471,8 +501,11 @@ class _BookAbout extends StatelessWidget {
               children: [
                 for (final tag in tags)
                   Container(
-                    height: 24,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    constraints: const BoxConstraints(minHeight: 24),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: env.surfaceTint,
@@ -495,19 +528,21 @@ class _BookAbout extends StatelessWidget {
   }
 }
 
-/// 原型 `.rd-facts` 2×2 信息格：作者 / 页数 / 格式 / 状态，格间 1px 缝。
+/// 原型 `.rd-facts`：手机为 2×2 信息格；平板 14B 为右侧垂直发丝线 `DETAILS` 卡。
 class _BookFactsGrid extends StatelessWidget {
   const _BookFactsGrid({
     required this.item,
     required this.pageCount,
     required this.progress,
     required this.isCompleted,
+    this.tabletVerticalCard = false,
   });
 
   final ReaderItem item;
   final int? pageCount;
   final double progress;
   final bool isCompleted;
+  final bool tabletVerticalCard;
 
   @override
   Widget build(BuildContext context) {
@@ -576,6 +611,74 @@ class _BookFactsGrid extends StatelessWidget {
       );
     }
 
+    if (tabletVerticalCard) {
+      final tokens = TabletV2Tokens.of(context);
+      return Container(
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 12),
+        decoration: BoxDecoration(
+          color:
+              tokens.isLight && !tokens.isSolid
+                  ? Colors.white.withValues(alpha: 0.86)
+                  : tokens.panelColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: tokens.line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                l10n.bookDetailHeader.toUpperCase(),
+                style: TextStyle(
+                  color: tokens.panelMuted,
+                  fontSize: AppTypography.labelMicro,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.4,
+                ),
+              ),
+            ),
+            for (final entry in facts)
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: tokens.line)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      entry.$1,
+                      style: TextStyle(
+                        color: tokens.panelMuted,
+                        fontSize: AppTypography.bodySmall,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Text(
+                        entry.$2,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          color: tokens.panelInk,
+                          fontSize: AppTypography.bodyMedium,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 22),
       child: ClipRRect(
@@ -607,19 +710,21 @@ class _BookFactsGrid extends StatelessWidget {
   }
 }
 
-/// 个人笔记与高亮（原型 `.rd-block` 笔记段）：跳转、复制与导出。
+/// 个人笔记与高亮（原型 `.rd-block` 笔记段；平板 14B 为 `.rd-notes-card` 圆角侧卡）。
 class _BookNotesPreview extends ConsumerWidget {
   const _BookNotesPreview({
     required this.itemId,
     required this.item,
     required this.chapters,
     required this.onJump,
+    this.tabletCard = false,
   });
 
   final String itemId;
   final ReaderItem item;
   final List<ReaderChapter> chapters;
   final void Function(String chapterId, int charOffset) onJump;
+  final bool tabletCard;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -628,44 +733,67 @@ class _BookNotesPreview extends ConsumerWidget {
         const <ReaderAnnotation>[];
     final l10n = AppLocalizations.of(context);
     final env = context.env;
+    final tokens = tabletCard ? TabletV2Tokens.of(context) : null;
     final chapterTitles = <String, String>{
       for (final chapter in chapters) chapter.id: chapter.title,
     };
     final preview = annotations.take(3).toList(growable: false);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.bookDetailNotesTitle.toUpperCase(),
-                      style: TextStyle(
-                        color: env.inkMuted,
-                        fontSize: AppTypography.labelMicro,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.4,
-                      ),
+    final inner = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.bookDetailNotesTitle.toUpperCase(),
+                    style: TextStyle(
+                      color: tokens?.panelMuted ?? env.inkMuted,
+                      fontSize: AppTypography.labelMicro,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.4,
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      l10n.readerDetailHighlights,
-                      style: TextStyle(
-                        color: env.ink,
-                        fontFamily: AppTypography.serifFamily,
-                        fontFamilyFallback: AppTypography.serifFamilyFallback,
-                        fontSize: AppTypography.sectionHeadingLarge,
-                        fontWeight: FontWeight.w400,
-                      ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    l10n.readerDetailHighlights,
+                    style: TextStyle(
+                      color: tokens?.panelInk ?? env.ink,
+                      fontFamily: AppTypography.serifFamily,
+                      fontFamilyFallback: AppTypography.serifFamilyFallback,
+                      fontSize:
+                          tabletCard
+                              ? AppTypography.loginOtpDigit
+                              : AppTypography.sectionHeadingLarge,
+                      fontWeight: FontWeight.w400,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
+            ),
+            if (tabletCard && tokens != null)
+              Container(
+                constraints: const BoxConstraints(minWidth: 26, minHeight: 24),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: tokens.selFill,
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: tokens.line),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '${annotations.length}',
+                  style: TextStyle(
+                    color: tokens.panelInk2,
+                    fontSize: AppTypography.labelSmall,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              )
+            else
               Text(
                 '${annotations.length}',
                 style: TextStyle(
@@ -674,65 +802,98 @@ class _BookNotesPreview extends ConsumerWidget {
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (annotations.isEmpty)
-            Text(
-              l10n.bookDetailNotesEmpty,
-              style: TextStyle(
-                color: env.inkMuted,
-                fontSize: AppTypography.bodyMedium,
-                height: 1.5,
-              ),
-            ),
-          for (final note in preview)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: _NoteRow(
-                note: note,
-                chapterTitle:
-                    note.chapterId == null
-                        ? null
-                        : chapterTitles[note.chapterId],
-                onJump: onJump,
-              ),
-            ),
-          if (annotations.isNotEmpty)
-            MobilePressable(
-              semanticLabel: l10n.readerDetailExportNotes,
-              onTap:
-                  () => _exportNotes(
-                    context,
-                    annotations: annotations,
-                    chapterTitles: chapterTitles,
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (annotations.isEmpty)
+          tabletCard && tokens != null
+              ? Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 16,
+                ),
+                decoration: BoxDecoration(
+                  color: tokens.panelInk.withValues(alpha: 0.03),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: tokens.line2),
+                ),
+                child: Text(
+                  l10n.bookDetailNotesEmpty,
+                  style: TextStyle(
+                    color: tokens.panelMuted,
+                    fontSize: AppTypography.pageScrollHeadSubtitle,
+                    height: 1.55,
                   ),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
-                alignment: Alignment.centerLeft,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    OmniIcon(
-                      icon: OmniIcons.download,
-                      size: 16,
-                      color: env.accentInk,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      l10n.readerDetailExportNotes,
-                      style: TextStyle(
-                        color: env.accentInk,
-                        fontSize: AppTypography.bodySmall,
-                      ),
-                    ),
-                  ],
+                ),
+              )
+              : Text(
+                l10n.bookDetailNotesEmpty,
+                style: TextStyle(
+                  color: env.inkMuted,
+                  fontSize: AppTypography.bodyMedium,
+                  height: 1.5,
                 ),
               ),
+        for (final note in preview)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _NoteRow(
+              note: note,
+              chapterTitle:
+                  note.chapterId == null ? null : chapterTitles[note.chapterId],
+              onJump: onJump,
             ),
-        ],
-      ),
+          ),
+        if (annotations.isNotEmpty)
+          MobilePressable(
+            semanticLabel: l10n.readerDetailExportNotes,
+            onTap:
+                () => _exportNotes(
+                  context,
+                  annotations: annotations,
+                  chapterTitles: chapterTitles,
+                ),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  OmniIcon(
+                    icon: OmniIcons.download,
+                    size: 16,
+                    color: env.accentInk,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    l10n.readerDetailExportNotes,
+                    style: TextStyle(
+                      color: tokens?.accText ?? env.accentInk,
+                      fontSize: AppTypography.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
+    if (tabletCard && tokens != null) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+        decoration: BoxDecoration(
+          color:
+              tokens.isLight && !tokens.isSolid
+                  ? Colors.white.withValues(alpha: 0.86)
+                  : tokens.panelColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: tokens.line),
+        ),
+        child: inner,
+      );
+    }
+    return Padding(padding: const EdgeInsets.only(bottom: 22), child: inner);
   }
 
   Future<void> _exportNotes(

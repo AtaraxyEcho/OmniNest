@@ -8,6 +8,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/app/theme/mobile_env_accent.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
@@ -290,18 +291,27 @@ class _MergedMobileSettingsSheetState
                 ),
                 child: Builder(
                   builder: (innerContext) {
-                    final isTabletSheet = isMobileTabletModal(innerContext);
+                    final isWideSheet =
+                        isMobileTabletModal(innerContext) &&
+                        MediaQuery.sizeOf(innerContext).width >= 680;
+                    final gridDelegate =
+                        SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                          mainAxisExtent: MobileLayoutTokens.scaleHeight(
+                            innerContext,
+                            44.0,
+                          ),
+                        );
                     final speedSection = Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         sectionTitle(l10n.videoPlaybackSpeed),
-                        GridView.count(
+                        GridView(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
-                          crossAxisCount: 3,
-                          mainAxisSpacing: 8,
-                          crossAxisSpacing: 8,
-                          childAspectRatio: 2.3,
+                          gridDelegate: gridDelegate,
                           children: [
                             for (final speed in widget.speedOptions)
                               gridButton(
@@ -321,13 +331,10 @@ class _MergedMobileSettingsSheetState
                       children: [
                         sectionTitle(l10n.videoAspectRatio),
                         // 360dp 窄屏 5 枚比例钮挤单行会截断文字，改 3 列网格保持宽敞可读。
-                        GridView.count(
+                        GridView(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
-                          crossAxisCount: 3,
-                          mainAxisSpacing: 8,
-                          crossAxisSpacing: 8,
-                          childAspectRatio: 2.3,
+                          gridDelegate: gridDelegate,
                           children: [
                             for (final option in widget.aspectOptions)
                               gridButton(
@@ -345,24 +352,9 @@ class _MergedMobileSettingsSheetState
                         ),
                       ],
                     );
-                    return Column(
+                    final subtitleSection = Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (isTabletSheet)
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(child: speedSection),
-                              const SizedBox(width: 20),
-                              Expanded(child: aspectSection),
-                            ],
-                          )
-                        else ...[
-                          speedSection,
-                          const SizedBox(height: 18),
-                          aspectSection,
-                        ],
-                        const SizedBox(height: 18),
                         sectionTitle(l10n.videoSubtitle),
                         ListTile(
                           contentPadding: EdgeInsets.zero,
@@ -420,8 +412,12 @@ class _MergedMobileSettingsSheetState
                             ],
                           ],
                         ),
+                      ],
+                    );
+                    final audioSection = Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                         if (widget.onAudioTap != null) ...[
-                          const SizedBox(height: 16),
                           sectionTitle(l10n.coreLanguage),
                           ListTile(
                             contentPadding: EdgeInsets.zero,
@@ -445,8 +441,8 @@ class _MergedMobileSettingsSheetState
                             onTap:
                                 () => _closeThen(context, widget.onAudioTap!),
                           ),
+                          const SizedBox(height: 8),
                         ],
-                        const SizedBox(height: 12),
                         sectionTitle(l10n.videoAudio),
                         ListTile(
                           contentPadding: EdgeInsets.zero,
@@ -490,6 +486,38 @@ class _MergedMobileSettingsSheetState
                           ),
                           onTap: () => _closeThen(context, widget.onInfoTap),
                         ),
+                      ],
+                    );
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (isWideSheet) ...[
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: speedSection),
+                              const SizedBox(width: 24),
+                              Expanded(child: aspectSection),
+                            ],
+                          ),
+                          const SizedBox(height: 20),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: subtitleSection),
+                              const SizedBox(width: 24),
+                              Expanded(child: audioSection),
+                            ],
+                          ),
+                        ] else ...[
+                          speedSection,
+                          const SizedBox(height: 18),
+                          aspectSection,
+                          const SizedBox(height: 18),
+                          subtitleSection,
+                          const SizedBox(height: 16),
+                          audioSection,
+                        ],
                       ],
                     );
                   },

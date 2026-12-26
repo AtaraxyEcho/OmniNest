@@ -120,6 +120,8 @@ public final class ReaderDtos {
             String catalogKey,
             Integer manifestVersion,
             /** 漫画：页内偏移（滚动模式，0.0-1.0） */
+            @DecimalMin(value = "0.0", message = "intraPageOffset 不能小于 0")
+            @DecimalMax(value = "1.0", message = "intraPageOffset 不能大于 1")
             Double intraPageOffset,
             Instant updatedAt
     ) {
@@ -250,6 +252,8 @@ public final class ReaderDtos {
             /** 漫画：清单版本号。 */
             Integer manifestVersion,
             /** 漫画：页内偏移（滚动模式，0.0-1.0） */
+            @DecimalMin(value = "0.0", message = "intraPageOffset 不能小于 0")
+            @DecimalMax(value = "1.0", message = "intraPageOffset 不能大于 1")
             Double intraPageOffset,
             /** 客户端记录本次进度的时刻；离线补传必须沿用记录时刻而非发送时刻。 */
             Instant clientUpdatedAt
@@ -313,7 +317,9 @@ public final class ReaderDtos {
             Long charOffset,
             @Size(max = 500, message = "title 长度不能超过 500")
             String title,
-            @NotBlank String content,
+            @NotBlank
+            @Size(max = 20000, message = "content 长度不能超过 20000")
+            String content,
             @Size(max = 120, message = "clientOperationId 长度不能超过 120")
             String clientOperationId
     ) {
@@ -323,7 +329,9 @@ public final class ReaderDtos {
     public record UpdateNoteRequest(
             @Size(max = 500, message = "title 长度不能超过 500")
             String title,
-            @NotBlank String content,
+            @NotBlank
+            @Size(max = 20000, message = "content 长度不能超过 20000")
+            String content,
             /** 客户端最后看到的版本；缺省时退化为后写覆盖（兼容旧客户端与本地优先队列）。 */
             @PositiveOrZero(message = "expectedVersion 不能为负数")
             Long expectedVersion
@@ -416,6 +424,7 @@ public final class ReaderDtos {
             @NotNull Instant startedAt,
             @NotNull Instant endedAt,
             @Min(value = 1, message = "durationSeconds 必须大于 0")
+            @Max(value = 86400, message = "durationSeconds 不能超过 86400")
             int durationSeconds
     ) {
     }

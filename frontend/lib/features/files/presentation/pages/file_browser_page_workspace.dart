@@ -521,9 +521,10 @@ FileNodeActionCallbacks _buildFileNodeActions(
   );
 }
 
-/// 托管文件预览保持全屏页面，桌面预览路由由 DesktopFilesPage 负责。
+/// 托管文件预览保持全屏页面，使用根导航器避免被壳层顶栏或平板底部播放条遮挡。
 void _openFilePreview(BuildContext context, FileNode file) {
   Navigator.of(
     context,
+    rootNavigator: true,
   ).push(MaterialPageRoute(builder: (_) => FilePreviewPage(file: file)));
 }

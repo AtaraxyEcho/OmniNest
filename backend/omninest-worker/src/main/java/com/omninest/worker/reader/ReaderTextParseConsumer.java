@@ -1,5 +1,6 @@
 package com.omninest.worker.reader;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
 
 import com.omninest.common.messaging.QueueNames;
@@ -40,11 +41,13 @@ public class ReaderTextParseConsumer {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
         try {
             taskService.process(event);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "ReaderTextParseConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable exception) {
             try {
                 retryService.handleFailure(event, exception);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "ReaderTextParseConsumer");
             } catch (RuntimeException retryException) {
                 log.error("文本书籍解析重试状态持久化失败: taskId={}", event.taskId(), retryException);
                 channel.basicNack(deliveryTag, false, false);

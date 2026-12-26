@@ -12,7 +12,10 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
@@ -284,5 +287,19 @@ class GlobalExceptionHandlerTest {
         Assertions.assertThat(response.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
         Assertions.assertThat(response.getContentType()).contains("application/json");
         Assertions.assertThat(response.getContentAsString()).contains(ErrorCode.INTERNAL_ERROR.getCode().toString());
+    }
+
+    @Test
+    @DisplayName("通用 AccessDeniedException 与 AuthorizationDeniedException 均映射为 403")
+    void handleAccessDeniedMapsBothBaseAndAuthorizationSubclassTo403() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/admin/users");
+
+        var baseResponse = handler.handleAccessDenied(new AccessDeniedException("Access Denied"), request);
+        var subResponse = handler.handleAccessDenied(new AuthorizationDeniedException("Denied"), request);
+
+        Assertions.assertThat(baseResponse.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        Assertions.assertThat(baseResponse.getBody().getCode()).isEqualTo(ErrorCode.FORBIDDEN.getCode());
+        Assertions.assertThat(subResponse.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        Assertions.assertThat(subResponse.getBody().getCode()).isEqualTo(ErrorCode.FORBIDDEN.getCode());
     }
 }

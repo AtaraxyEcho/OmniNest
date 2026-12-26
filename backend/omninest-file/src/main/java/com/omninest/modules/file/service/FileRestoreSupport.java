@@ -6,18 +6,25 @@ import com.omninest.modules.file.domain.FileNode;
 import com.omninest.modules.file.domain.FilePurgeState;
 import com.omninest.modules.file.domain.NodeType;
 import com.omninest.modules.file.domain.SpaceType;
+import com.omninest.modules.file.dto.BatchItemResult;
 import com.omninest.modules.file.repository.FileNodeRepository;
 import com.omninest.modules.file.repository.FileNodeSubtreeQueryRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -170,6 +177,61 @@ public class FileRestoreSupport {
         node.setDeleted(false);
         node.setDeletedAt(null);
         node.setDeletedBy(null);
+    }
+
+    /**
+     * 按「共享空间 → 个人空间（按用户 ID 升序）」固定顺序获取目录树咨询锁。
+     *
+     * <p>与跨空间移动保持同一加锁序，防止批量恢复并发移动形成目录环或跨空间死锁。</p>
+     *
+     * @param nodes 待恢复节点集合
+     */
+    void lockTreesForNodes(Collection<FileNode> nodes) {
+        boolean lockShared = false;
+        Set<UUID> personalOwners = new TreeSet<>();
+        for (FileNode node : nodes) {
+            if (node == null) {
+                continue;
+            }
+            if (node.getSpaceType() == SpaceType.SHARED) {
+                lockShared = true;
+            } else if (node.getOwnerUserId() != null) {
+                personalOwners.add(node.getOwnerUserId());
+            }
+        }
+        if (lockShared) {
+            fileNodeRepository.lockDirectoryTree(null, SpaceType.SHARED);
+        }
+        for (UUID ownerId : personalOwners) {
+            fileNodeRepository.lockDirectoryTree(ownerId, SpaceType.PERSONAL);
+        }
+    }
+
+    /**
+     * 批量恢复的解析结果：保存通过鉴权的节点和解析阶段失败项。
+     */
+    record ResolvedTrashBatch(Map<UUID, FileNode> nodesById, Map<UUID, BatchItemResult> errorsById) {
+    }
+
+    /**
+     * 先按批解析全部回收站节点再按固定顺序加目录树锁，防止批量恢复并发移动形成目录环或死锁。
+     */
+    ResolvedTrashBatch resolveAndLockTrashBatch(List<UUID> fileIds, Function<UUID, FileNode> resolver) {
+        Map<UUID, FileNode> nodesById = new LinkedHashMap<>();
+        Map<UUID, BatchItemResult> errorsById = new HashMap<>();
+        for (UUID fileId : fileIds) {
+            if (nodesById.containsKey(fileId) || errorsById.containsKey(fileId)) {
+                continue;
+            }
+            try {
+                nodesById.put(fileId, resolver.apply(fileId));
+            } catch (BusinessException exception) {
+                errorsById.put(fileId, BatchItemResult.failed(
+                        fileId, exception.errorCode().name(), exception.getMessage()));
+            }
+        }
+        lockTreesForNodes(nodesById.values());
+        return new ResolvedTrashBatch(nodesById, errorsById);
     }
 
     /**

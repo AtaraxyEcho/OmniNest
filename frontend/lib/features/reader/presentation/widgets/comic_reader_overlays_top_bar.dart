@@ -205,7 +205,7 @@ class ComicReaderTopBar extends StatelessWidget {
                               final hasContentsAction =
                                   constraints.maxWidth >= 600;
                               final btnDim = isTabletBar ? 44.0 : 40.0;
-                              final backDim = isTabletBar ? 44.0 : 42.0;
+                              const backDim = 48.0;
                               final actionCount =
                                   1 +
                                   (hasBookmarkAction ? 1 : 0) +

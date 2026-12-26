@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/utils/route_exit.dart';
+import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
 import 'package:omninest/app/theme/app_typography.dart';
@@ -180,6 +183,26 @@ class _ReaderBookshelfPageState extends ConsumerState<ReaderBookshelfPage> {
       });
     }
     if (hosted) {
+      if (shelf == null) {
+        final l10n = AppLocalizations.of(context);
+        return ReaderPageScaffold(
+          target: ReaderPageTarget.bookshelf,
+          hostedSurface: true,
+          header: MobileModuleHeader(
+            title: l10n.readerNavBookshelf,
+            subtitle: l10n.readerNavBookshelf,
+            onBack: () => exitDetailRoute(context, fallbackRoute: '/reader'),
+          ),
+          child:
+              stateAsync.hasError
+                  ? AppErrorView(
+                    message: userFacingErrorText(stateAsync.error!, l10n: l10n),
+                    onRetry:
+                        () => ref.invalidate(readerBookshelfControllerProvider),
+                  )
+                  : const SizedBox(height: 160, child: AppLoading()),
+        );
+      }
       return _buildHostedBookshelf(
         shelf: shelf,
         shelved: shelved,

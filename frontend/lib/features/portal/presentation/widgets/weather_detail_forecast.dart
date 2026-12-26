@@ -30,8 +30,8 @@ class WeatherForecastSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 42,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 42),
             child: Row(
               children: [
                 Expanded(
@@ -40,6 +40,8 @@ class WeatherForecastSection extends StatelessWidget {
                           ? const SizedBox.shrink()
                           : Text(
                             l10n.weatherForecastTitle.toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: context.env.microLabelInk,
                               fontSize: AppTypography.labelMicro,

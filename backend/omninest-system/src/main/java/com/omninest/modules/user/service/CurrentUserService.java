@@ -204,12 +204,10 @@ public class CurrentUserService implements UserProfileCacheEvictor {
         }
         String contentType = requireSafeAvatar(file);
 
-        AuthUser user = authUserRepository.findById(userId)
+        // 先确认用户存在再写入新头像对象；旧头像 ID 必须在落库短事务内原子捕获，
+        // 避免并发换头像按陈旧快照重复释放同一旧节点而泄漏中间产生的孤儿资产。
+        authUserRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "当前用户不存在"));
-        // 每次上传换一个新标识，对象键随之改变：旧头像对象既不会被读到，也不会因浏览器
-        // 按同键缓存而停留在旧图。
-        UUID oldAvatarFileId = user.getAvatarFileId();
-        // 每次上传换一个新节点与对象键：旧头像既不会被读到，也不会因浏览器按同键缓存而停在旧图。
         UUID avatarFileId;
         try {
             avatarFileId = userAvatarAssets.store(
@@ -224,10 +222,12 @@ public class CurrentUserService implements UserProfileCacheEvictor {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "头像上传失败");
         }
 
+        UUID oldAvatarFileId;
         try {
-            transactionTemplate.executeWithoutResult(status -> {
+            oldAvatarFileId = transactionTemplate.execute(status -> {
                 AuthUser managed = authUserRepository.findById(userId)
                         .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "当前用户不存在"));
+                UUID previousAvatarId = managed.getAvatarFileId();
                 managed.setAvatarFileId(avatarFileId);
                 authUserRepository.save(managed);
                 // 同一用户其他设备的会话资料（头像/显示名）经偏好作用域事件即时重拉。
@@ -240,19 +240,35 @@ public class CurrentUserService implements UserProfileCacheEvictor {
                         null,
                         Map.of()
                 ));
+                return previousAvatarId;
             });
         } catch (RuntimeException exception) {
             // 落库失败时新对象没有任何引用，必须回收，否则每次失败上传都留一个孤儿头像。
             userAvatarAssets.release(userId, avatarFileId);
             throw exception;
         }
-        evictProfileCache(userId);
-        userAvatarAssets.release(userId, oldAvatarFileId);
+        evictProfileCacheAfterCommit(userId);
+        if (oldAvatarFileId != null && !oldAvatarFileId.equals(avatarFileId)) {
+            releaseAvatarAfterCommit(userId, oldAvatarFileId);
+        }
 
         log.info("头像已上传: userId={}, assetType=AVATAR", userId);
 
         return userAvatarAssets.downloadUrls(userId, List.of(avatarFileId), AVATAR_URL_TTL)
                 .get(avatarFileId);
+    }
+
+    private void releaseAvatarAfterCommit(UUID userId, UUID avatarFileId) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            userAvatarAssets.release(userId, avatarFileId);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                userAvatarAssets.release(userId, avatarFileId);
+            }
+        });
     }
 
     /**

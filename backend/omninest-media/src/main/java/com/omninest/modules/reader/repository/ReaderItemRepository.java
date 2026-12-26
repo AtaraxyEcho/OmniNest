@@ -76,6 +76,19 @@ public interface ReaderItemRepository extends JpaRepository<ReaderItem, UUID> {
     void lockContentHash(@Param("ownerUserId") UUID ownerUserId, @Param("contentHash") String contentHash);
 
     /**
+     * 按空间作用域与内容摘要加事务级数据库锁，使多用户并发导入同一共享文件时可靠串行化。
+     *
+     * @param lockScope 空间锁作用域（{@code SHARED} 或 {@code PERSONAL:<ownerUserId>}）
+     * @param contentHash 文件内容摘要
+     */
+    @Query(value = """
+            SELECT pg_advisory_xact_lock(
+                hashtextextended(:lockScope || ':' || :contentHash, 0)
+            )
+            """, nativeQuery = true)
+    void lockContentHashByScope(@Param("lockScope") String lockScope, @Param("contentHash") String contentHash);
+
+    /**
      * 统计用户可见条目数（个人空间 + 可选共享空间）。
      */
     @Query("""

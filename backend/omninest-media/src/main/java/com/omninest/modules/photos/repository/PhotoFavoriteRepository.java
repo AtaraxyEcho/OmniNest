@@ -22,9 +22,17 @@ public interface PhotoFavoriteRepository extends JpaRepository<PhotoFavorite, UU
     List<PhotoFavorite> findByOwnerUserIdOrderByCreatedAtDesc(UUID ownerUserId, Pageable pageable);
 
     /**
-     * 统计用户收藏总数。
+     * 统计用户当前仍存活的收藏总数（排除回收站与已删文件）。
      */
-    long countByOwnerUserId(UUID ownerUserId);
+    @Query("""
+            SELECT COUNT(f) FROM PhotoFavorite f
+            JOIN PhotoItem photo ON photo.id = f.photoId
+            JOIN FileNode file ON photo.fileNodeId = file.id
+            WHERE f.ownerUserId = :ownerUserId
+              AND photo.deletedAt IS NULL
+              AND file.deleted = false
+            """)
+    long countByOwnerUserId(@Param("ownerUserId") UUID ownerUserId);
 
     /**
      * 批量查询用户收藏的照片标识。

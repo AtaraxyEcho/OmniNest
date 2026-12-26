@@ -507,5 +507,80 @@ class ExternalImportExecutionServiceTest {
         verify(postProcessingTaskService).enqueuePostProcess(any(), eq("video/x-matroska"));
     }
 
+    @Test
+    void execute_abortsBeforeRcloneDownloadWhenStatExceedsQuotaGuard() {
+        stubTransactionPassthrough();
+        when(localStorageSettings.importHostRoot()).thenReturn(System.getProperty("java.io.tmpdir"));
+        when(localStorageSettings.importContainerRoot()).thenReturn("/tmp/import");
+        StorageImportTask task = new StorageImportTask();
+        task.setId(TASK_ID);
+        task.setOwnerUserId(OWNER_ID);
+        task.setExternalAccountId(ACCOUNT_ID);
+        task.setSourcePath("/movies/huge.mkv");
+        task.setFileName("huge.mkv");
+        task.setSourceKind(ImportSourceKind.FILE.getValue());
+        task.setSpaceType(SpaceType.PERSONAL.getValue());
+        task.setStatus(ImportTaskStatus.QUEUED.getValue());
+        when(importTaskRepository.findById(TASK_ID)).thenReturn(Optional.of(task));
+        when(importTaskRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        StorageExternalAccount account = new StorageExternalAccount();
+        account.setId(ACCOUNT_ID);
+        account.setOwnerUserId(OWNER_ID);
+        account.setProvider("WEBDAV");
+        account.setStatus("ACTIVE");
+        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
+        when(externalStorageService.resolveFs(account)).thenReturn("ext_1:");
+        when(rcloneGateway.stat("ext_1:", "movies/huge.mkv"))
+                .thenReturn(new RcloneGateway.DirectoryEntry(
+                        "huge.mkv", "movies/huge.mkv", false, 50L * 1024 * 1024 * 1024,
+                        null, "video/x-matroska", null, Map.of()));
+        Mockito.doThrow(new BusinessException(ErrorCode.FILE_QUOTA_EXCEEDED, "存储配额不足"))
+                .when(storageQuotaService).checkQuota(OWNER_ID, 50L * 1024 * 1024 * 1024);
+
+        service.execute(new ExternalImportRequestedEvent(TASK_ID));
+
+        verify(rcloneGateway, never()).startFileCopy(any(), any(), any(), any(), any());
+        assertThat(task.getStatus()).isEqualTo(ImportTaskStatus.FAILED.getValue());
+    }
+
+    @Test
+    void execute_stopsRcloneJobWhenTransferStatsExceedQuotaGuard() {
+        stubTransactionPassthrough();
+        when(localStorageSettings.importHostRoot()).thenReturn(System.getProperty("java.io.tmpdir"));
+        when(localStorageSettings.importContainerRoot()).thenReturn("/tmp/import");
+        StorageImportTask task = new StorageImportTask();
+        task.setId(TASK_ID);
+        task.setOwnerUserId(OWNER_ID);
+        task.setExternalAccountId(ACCOUNT_ID);
+        task.setSourcePath("/movies/grow.mkv");
+        task.setFileName("grow.mkv");
+        task.setSourceKind(ImportSourceKind.FILE.getValue());
+        task.setSpaceType(SpaceType.PERSONAL.getValue());
+        task.setStatus(ImportTaskStatus.QUEUED.getValue());
+        when(importTaskRepository.findById(TASK_ID)).thenReturn(Optional.of(task));
+        when(importTaskRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        StorageExternalAccount account = new StorageExternalAccount();
+        account.setId(ACCOUNT_ID);
+        account.setOwnerUserId(OWNER_ID);
+        account.setProvider("WEBDAV");
+        account.setStatus("ACTIVE");
+        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
+        when(externalStorageService.resolveFs(account)).thenReturn("ext_1:");
+        when(rcloneGateway.stat("ext_1:", "movies/grow.mkv")).thenReturn(null);
+        when(rcloneGateway.startFileCopy(any(), any(), any(), any(), any())).thenReturn(42);
+        when(rcloneGateway.queryJobStatus(42)).thenReturn(new RcloneGateway.JobStatus(false, false, null));
+        when(rcloneGateway.queryTransferStats("import-" + TASK_ID))
+                .thenReturn(new RcloneGateway.TransferStats(10_000_000L, 5_000_000L, 1_000_000L));
+        Mockito.doThrow(new BusinessException(ErrorCode.FILE_QUOTA_EXCEEDED, "存储配额不足"))
+                .when(storageQuotaService).checkQuota(OWNER_ID, 10_000_000L);
+
+        service.execute(new ExternalImportRequestedEvent(TASK_ID));
+
+        verify(rcloneGateway, Mockito.atLeastOnce()).stopJob(42);
+        assertThat(task.getStatus()).isEqualTo(ImportTaskStatus.FAILED.getValue());
+    }
+
 }
 

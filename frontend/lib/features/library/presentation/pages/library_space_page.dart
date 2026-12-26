@@ -947,9 +947,9 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage>
                 .take(isMoviesSegment ? 10 : 6)
                 .toList(growable: false);
             if (continueItems.isNotEmpty) {
-              final isTabletRail =
-                  MediaQuery.sizeOf(context).width >=
-                  ResponsiveBreakpoints.tabletRailStart;
+              final isTabletRail = ResponsiveBreakpoints.isTabletViewport(
+                MediaQuery.sizeOf(context),
+              );
               return LibraryRail(
                 height: isTabletRail ? 158 : 136,
                 children: [
@@ -989,6 +989,14 @@ class _LibrarySpacePageState extends ConsumerState<LibrarySpacePage>
     LibrarySegment segment,
   ) {
     if (segment == LibrarySegment.music) {
+      final loaded = musicCenter.asData?.value;
+      if (loaded != null &&
+          loaded.activeTrack == null &&
+          (loaded.playlists.isNotEmpty ||
+              loaded.albums.isNotEmpty ||
+              loaded.tracks.isNotEmpty)) {
+        return const SizedBox.shrink();
+      }
       // 原型 Music 分段直接以 `.mu-now` 正在播放卡起头，顶部不重复叠 Music 栏标题。
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -270,6 +270,9 @@ class _SpatialContinueSections extends ConsumerWidget {
     if (movies.isEmpty && reading.isEmpty) {
       return const SizedBox.shrink();
     }
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -277,7 +280,7 @@ class _SpatialContinueSections extends ConsumerWidget {
           eyebrow: l10n.libraryPickUpEyebrow,
           title: l10n.spatialResume,
           actionLabel: l10n.portalMobileViewAll,
-          onAction: () => context.go('/library'),
+          onAction: () => context.go(isTablet ? '/tablet/movies' : '/library'),
         ),
         const SizedBox(height: 12),
         Builder(
@@ -367,6 +370,9 @@ class _SpatialListeningSection extends ConsumerWidget {
     if (album == null && tracks.isEmpty && music?.featuredTrack == null) {
       return const SizedBox.shrink();
     }
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -374,25 +380,33 @@ class _SpatialListeningSection extends ConsumerWidget {
           eyebrow: l10n.libraryMadeForNowEyebrow,
           title: l10n.libraryRecentListeningTitle,
           actionLabel: l10n.portalMobileViewAll,
-          onAction: () => context.push('/music'),
+          onAction:
+              () =>
+                  isTablet
+                      ? context.go('/tablet/music')
+                      : context.push('/music'),
         ),
         const SizedBox(height: 12),
-        // 专辑卡是 132 方形封面 + 两行文字，轨高按内容给；沿用海报轨的
-        // 243 会在下方留一截空白，定高值还须随字号放大，否则大字号下
-        // 卡片文字顶穿轨道（默认字号下 174 就比内容矮 1px）。
+        // 专辑卡是方形封面 + 两行文字，平板档放宽至 168dp，轨高随字号缩放。
         SampleRail(
-          height: MobileLayoutTokens.scaleHeight(context, 192),
+          height: MobileLayoutTokens.scaleHeight(context, isTablet ? 228 : 192),
           children: [
             if (album != null)
               SampleAlbumCard(
+                size: isTablet ? 168 : 132,
                 imageUrl: album.listCoverUrl ?? album.coverUrl,
                 title: album.title,
                 subtitle: album.artistName,
                 imageBuilder: (url) => _authCoverBuilder(context, url),
-                onTap: () => context.push('/music'),
+                onTap:
+                    () =>
+                        isTablet
+                            ? context.go('/tablet/music')
+                            : context.push('/music'),
               ),
             for (final track in tracks)
               SampleAlbumCard(
+                size: isTablet ? 168 : 132,
                 imageUrl: track.listCoverUrl ?? track.coverUrl,
                 title:
                     track.albumTitle.isNotEmpty
@@ -411,6 +425,7 @@ class _SpatialListeningSection extends ConsumerWidget {
               ),
             if (album == null && tracks.isEmpty && music?.featuredTrack != null)
               SampleAlbumCard(
+                size: isTablet ? 168 : 132,
                 imageUrl:
                     music!.featuredTrack!.listCoverUrl ??
                     music.featuredTrack!.coverUrl,
@@ -446,6 +461,9 @@ class _SpatialRecentPhotosSection extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final localizations = MaterialLocalizations.of(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -453,13 +471,15 @@ class _SpatialRecentPhotosSection extends ConsumerWidget {
           eyebrow: l10n.libraryJustInEyebrow,
           title: l10n.libraryRecentPhotosTitle,
           actionLabel: l10n.portalMobileViewAll,
-          onAction: () => context.push('/photos'),
+          onAction:
+              () =>
+                  isTablet
+                      ? context.go('/tablet/photos')
+                      : context.push('/photos'),
         ),
         const SizedBox(height: 12),
         SampleRail(
-          // `.lb-album` 封面 132 + 间距 8 + 两行文字在默认字号下需 175，
-          // 轨高随字号放大，避免大字号下 Column 顶穿定高轨道。
-          height: MobileLayoutTokens.scaleHeight(context, 176),
+          height: MobileLayoutTokens.scaleHeight(context, isTablet ? 216 : 176),
           children: [
             for (final photo in photos.take(8))
               LayoutBuilder(
@@ -468,6 +488,7 @@ class _SpatialRecentPhotosSection extends ConsumerWidget {
                       photoId: photo.id,
                       sourceRadius: 15,
                       child: SampleAlbumCard(
+                        size: isTablet ? 168 : 132,
                         imageUrl: photo.coverUrl,
                         title: photo.title,
                         // 样例副题是拍摄地点；后端未回传地点时退回拍摄日期。
@@ -556,7 +577,13 @@ class _SpatialRecentFilesSection extends ConsumerWidget {
             iconSize: 16,
             title: file.name,
             trailing: formatFileSize(file.sizeBytes),
-            onTap: () => context.go('/files'),
+            onTap:
+                () =>
+                    file.isFolder
+                        ? context.go('/files')
+                        : context.push(
+                          '/files/preview/${Uri.encodeComponent(file.id)}',
+                        ),
           ),
       ],
     );

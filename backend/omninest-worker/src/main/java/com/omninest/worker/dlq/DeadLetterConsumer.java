@@ -1,5 +1,6 @@
 package com.omninest.worker.dlq;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.common.json.JsonSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.task.service.TaskRecordService;
@@ -17,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -74,7 +76,14 @@ public class DeadLetterConsumer {
             } else {
                 flagUntrackedIndexDeadLetter(message, routingKey);
             }
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "DeadLetterConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
+        } catch (TransientDataAccessException transientError) {
+            boolean requeue = !Boolean.TRUE.equals(message.getMessageProperties().isRedelivered());
+            log.warn("死信处理遇数据库瞬态异常: requeue={}, errorType={}",
+                    requeue, transientError.getClass().getSimpleName(), transientError);
+            channel.basicNack(deliveryTag, false, requeue);
         } catch (Throwable e) {
             log.error("死信处理失败", e);
             channel.basicNack(deliveryTag, false, false);

@@ -1,6 +1,7 @@
 package com.omninest.modules.user.repository;
 
 import com.omninest.modules.user.domain.AuthUser;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -10,6 +11,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -35,6 +37,16 @@ public interface AuthUserRepository extends JpaRepository<AuthUser, UUID> {
     @EntityGraph(attributePaths = {"roles", "roles.permissions"})
     @Query("select user from AuthUser user where user.id = :id")
     Optional<AuthUser> findWithRolesAndPermissionsById(@Param("id") UUID id);
+
+    /**
+     * 以悲观排他锁（FOR UPDATE）加载单个用户行，供配额校准等需要串行化读写的短事务使用。
+     *
+     * @param userId 用户标识
+     * @return 用户实体
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select user from AuthUser user where user.id = :userId")
+    Optional<AuthUser> findByIdForUpdate(@Param("userId") UUID userId);
 
     /**
      * 只更新最近登录时间。

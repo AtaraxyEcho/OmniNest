@@ -125,7 +125,7 @@ class _MusicAppearanceSheetState extends ConsumerState<MusicAppearanceSheet> {
     final isTablet = isMobileTabletModal(context);
     return Align(
       alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
-      heightFactor: isTablet ? null : 1.0,
+      heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: isTablet ? 560 : 520,
@@ -363,10 +363,6 @@ class _MusicAppearanceSheetState extends ConsumerState<MusicAppearanceSheet> {
 
   Widget _buildPreviewBackdrop(AppBackdropAsset? selectedBackdrop) {
     final style = _draft.mobileBackdropStyle;
-    final preset = _draft.mobileBackdropPreset ?? 'auto';
-    final presetColors =
-        kMusicBackdropPresetColors[preset] ??
-        kMusicBackdropPresetColors['auto']!;
     switch (style) {
       case PortalMobileBackdropStyle.ambient:
       case PortalMobileBackdropStyle.plain:
@@ -396,12 +392,7 @@ class _MusicAppearanceSheetState extends ConsumerState<MusicAppearanceSheet> {
             gradient: LinearGradient(
               begin: Alignment(-dx, -dy),
               end: Alignment(dx, dy),
-              colors:
-                  presetColors.$1 != 0 &&
-                          _draft.mobileGradientFollowCover &&
-                          (_draft.mobileBackdropPreset ?? 'auto') != 'auto'
-                      ? <Color>[Color(presetColors.$1), Color(presetColors.$2)]
-                      : gradColors,
+              colors: gradColors,
             ),
           ),
         );
@@ -571,6 +562,26 @@ class _MusicAppearanceSheetState extends ConsumerState<MusicAppearanceSheet> {
     );
   }
 
+  String _resolvedActivePreset() {
+    final preset = _draft.mobileBackdropPreset ?? 'auto';
+    if (preset == 'auto') {
+      final matchesAuto =
+          _draft.mobileBackdropStyle == PortalMobileBackdropStyle.ambient &&
+          _draft.mobileGradientFollowCover;
+      return matchesAuto ? 'auto' : '';
+    }
+    final palette = kMusicBackdropPresetColors[preset];
+    if (palette == null) {
+      return '';
+    }
+    final matchesNamed =
+        _draft.mobileBackdropStyle == PortalMobileBackdropStyle.gradient &&
+        !_draft.mobileGradientFollowCover &&
+        _draft.mobileGradientTopColor == palette.$1 &&
+        _draft.mobileGradientBottomColor == palette.$2;
+    return matchesNamed ? preset : '';
+  }
+
   Widget _buildBackground(
     BuildContext context,
     List<AppBackdropAsset> backdropAssets,
@@ -580,7 +591,7 @@ class _MusicAppearanceSheetState extends ConsumerState<MusicAppearanceSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _PresetStrip(
-          selected: _draft.mobileBackdropPreset ?? 'auto',
+          selected: _resolvedActivePreset(),
           onSelected: (name) {
             // 原型预设切换同步重置非活动歌词透明度至 0.32，Auto 同步清零遮罩/模糊并跟随封面色；
             // 具名预设同时同步在读歌词高光色（对齐原型 NowPlaying.tsx:40-44）。

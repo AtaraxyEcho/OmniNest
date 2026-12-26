@@ -12,8 +12,11 @@ import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
+import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
+import 'package:omninest/core/widgets/bundled_wallpaper_poster.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -22,7 +25,9 @@ import 'package:omninest/core/widgets/mobile_sample_kit.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
+import 'package:omninest/features/backdrop/application/app_backdrop_controller.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
+import 'package:omninest/features/music/music_shell_ui.dart';
 import 'package:omninest/features/notifications/notification_ui.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
@@ -39,6 +44,7 @@ import 'package:omninest/core/feedback/omni_feedback.dart';
 part 'portal_mobile_hosted_content.dart';
 part 'portal_mobile_hosted_recent.dart';
 part 'portal_mobile_home_sections.dart';
+part 'portal_tablet_v2_home.dart';
 
 /// Portal 移动托管入口：手机与平板共用 Spatial Home，宽屏由路由选择桌面首页。
 class PortalMobileShell extends ConsumerStatefulWidget {

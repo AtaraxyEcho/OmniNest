@@ -118,9 +118,11 @@ class _SpatialQuickLine extends StatelessWidget {
 /// 「添加媒体」快捷入口抽屉：直达文件上传队列、导入任务、音乐扫描或阅读器。
 Future<void> _showAddMediaSheet(BuildContext context) {
   final router = GoRouter.maybeOf(context);
+  final ambience = MobileSheetAmbience.capture(context);
   return showMobileModalSheet<void>(
     context: context,
     useRootNavigator: true,
+    isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (sheetContext) {
       final l10n = AppLocalizations.of(sheetContext);
@@ -137,115 +139,128 @@ Future<void> _showAddMediaSheet(BuildContext context) {
       }
 
       return MobileSheetSemantics(
-        child: MobileEnvironmentScope(
-          child: Builder(
+        child: ambience.wrap(
+          Builder(
             builder: (envContext) {
               final env = envContext.env;
               final isTablet = isMobileTabletModal(envContext);
               final safeBottom = MediaQuery.paddingOf(envContext).bottom;
-              return Container(
-                padding: EdgeInsets.fromLTRB(
-                  18,
-                  isTablet ? 20 : 12,
-                  18,
-                  isTablet ? 20 : safeBottom + 16,
-                ),
-                decoration: BoxDecoration(
-                  color: env.sheetSolid,
-                  borderRadius:
-                      isTablet
-                          ? BorderRadius.circular(32)
-                          : const BorderRadius.vertical(
-                            top: Radius.circular(28),
-                          ),
-                  border:
-                      isTablet
-                          ? Border.all(color: env.line13)
-                          : Border(top: BorderSide(color: env.line13)),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!isTablet) ...[
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 5,
-                          decoration: BoxDecoration(
-                            color: env.line25,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    Row(
+              final maxSheetHeight =
+                  MediaQuery.sizeOf(envContext).height * 0.85;
+              return ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxSheetHeight),
+                child: Container(
+                  padding: EdgeInsets.fromLTRB(
+                    18,
+                    isTablet ? 20 : 12,
+                    18,
+                    isTablet ? 20 : safeBottom + 16,
+                  ),
+                  decoration: BoxDecoration(
+                    color: env.sheetSolid,
+                    borderRadius:
+                        isTablet
+                            ? BorderRadius.circular(32)
+                            : const BorderRadius.vertical(
+                              top: Radius.circular(28),
+                            ),
+                    border:
+                        isTablet
+                            ? Border.all(color: env.line13)
+                            : Border(top: BorderSide(color: env.line13)),
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Text(
-                            l10n.spatialActionAddMedia,
-                            style: TextStyle(
-                              fontFamily: AppTypography.serifFamily,
-                              fontFamilyFallback:
-                                  AppTypography.serifFamilyFallback,
-                              color: env.ink,
-                              // ignore: font_size_whitelist
-                              fontSize: isTablet ? 28 : 24,
-                              fontWeight: FontWeight.w400,
-                              height: 1.12,
+                        if (!isTablet) ...[
+                          Center(
+                            child: Container(
+                              width: 40,
+                              height: 5,
+                              decoration: BoxDecoration(
+                                color: env.line25,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
                             ),
                           ),
+                          const SizedBox(height: 12),
+                        ],
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                l10n.spatialActionAddMedia,
+                                style: TextStyle(
+                                  fontFamily: AppTypography.serifFamily,
+                                  fontFamilyFallback:
+                                      AppTypography.serifFamilyFallback,
+                                  color: env.ink,
+                                  // ignore: font_size_whitelist
+                                  fontSize: isTablet ? 28 : 24,
+                                  fontWeight: FontWeight.w400,
+                                  height: 1.12,
+                                ),
+                              ),
+                            ),
+                            MobileGlassIconButton(
+                              vector: OmniIcons.close,
+                              tooltip: l10n.coreClose,
+                              iconSize: 18,
+                              onPressed: () => Navigator.of(sheetContext).pop(),
+                            ),
+                          ],
                         ),
-                        MobileGlassIconButton(
-                          vector: OmniIcons.close,
-                          tooltip: l10n.coreClose,
-                          iconSize: 18,
-                          onPressed: () => Navigator.of(sheetContext).pop(),
+                        const SizedBox(height: 12),
+                        _AddMediaSheetRow(
+                          key: const ValueKey<String>(
+                            'portal-add-media-upload',
+                          ),
+                          icon: OmniIcons.folder,
+                          title: l10n.filesUploadFile,
+                          subtitle: l10n.filesUploadQueue,
+                          onTap:
+                              () => openRoute(
+                                '/files?section=uploadQueue',
+                                push: false,
+                              ),
+                        ),
+                        const SizedBox(height: 8),
+                        _AddMediaSheetRow(
+                          key: const ValueKey<String>(
+                            'portal-add-media-import',
+                          ),
+                          icon: OmniIcons.download,
+                          title: l10n.filesImportTasks,
+                          subtitle: l10n.spatialRecentFiles,
+                          onTap:
+                              () => openRoute(
+                                '/files?section=importTasks',
+                                push: false,
+                              ),
+                        ),
+                        const SizedBox(height: 8),
+                        _AddMediaSheetRow(
+                          key: const ValueKey<String>('portal-add-media-music'),
+                          icon: OmniIcons.music,
+                          title: l10n.desktopNavMusic,
+                          subtitle: l10n.musicScanSubtitle,
+                          onTap: () => openRoute('/music/scan', push: true),
+                        ),
+                        const SizedBox(height: 8),
+                        _AddMediaSheetRow(
+                          key: const ValueKey<String>(
+                            'portal-add-media-reader',
+                          ),
+                          icon: OmniIcons.book,
+                          title: l10n.readerImportBooks,
+                          subtitle: l10n.desktopNavReader,
+                          onTap: () => openRoute('/reader', push: false),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    _AddMediaSheetRow(
-                      key: const ValueKey<String>('portal-add-media-upload'),
-                      icon: OmniIcons.folder,
-                      title: l10n.filesUploadFile,
-                      subtitle: l10n.filesUploadQueue,
-                      onTap:
-                          () => openRoute(
-                            '/files?section=uploadQueue',
-                            push: false,
-                          ),
-                    ),
-                    const SizedBox(height: 8),
-                    _AddMediaSheetRow(
-                      key: const ValueKey<String>('portal-add-media-import'),
-                      icon: OmniIcons.download,
-                      title: l10n.filesImportTasks,
-                      subtitle: l10n.spatialRecentFiles,
-                      onTap:
-                          () => openRoute(
-                            '/files?section=importTasks',
-                            push: false,
-                          ),
-                    ),
-                    const SizedBox(height: 8),
-                    _AddMediaSheetRow(
-                      key: const ValueKey<String>('portal-add-media-music'),
-                      icon: OmniIcons.music,
-                      title: l10n.desktopNavMusic,
-                      subtitle: l10n.musicScanSubtitle,
-                      onTap: () => openRoute('/music/scan', push: true),
-                    ),
-                    const SizedBox(height: 8),
-                    _AddMediaSheetRow(
-                      key: const ValueKey<String>('portal-add-media-reader'),
-                      icon: OmniIcons.book,
-                      title: l10n.readerImportBooks,
-                      subtitle: l10n.desktopNavReader,
-                      onTap: () => openRoute('/reader', push: false),
-                    ),
-                  ],
+                  ),
                 ),
               );
             },

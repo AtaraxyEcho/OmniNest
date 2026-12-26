@@ -43,14 +43,14 @@ class SessionRevocationServiceTest {
     }
 
     @Test
-    void tokenIssuedBeforeOrAtPermissionCutoffIsStale() {
+    void tokenIssuedBeforePermissionCutoffIsStaleWhileSameSecondRefreshIsAccepted() {
         UUID userId = UUID.randomUUID();
         Instant cutoff = Instant.parse("2026-11-02T10:00:00Z");
         Mockito.when(cache.accessTokenCutoff(userId)).thenReturn(Optional.of(cutoff));
 
         Assertions.assertThat(service.isTokenStale(userId, cutoff.minusSeconds(1))).isTrue();
-        // 同一秒内签发的令牌必须失效：秒级严格小于会把撤权同秒的旧权限令牌放行。
-        Assertions.assertThat(service.isTokenStale(userId, cutoff)).isTrue();
+        // 改角色/改密/关 2FA 后同秒刷新获得的新令牌 iat 与截止秒相同，不得误拒为 401。
+        Assertions.assertThat(service.isTokenStale(userId, cutoff)).isFalse();
         Assertions.assertThat(service.isTokenStale(userId, cutoff.plusSeconds(1))).isFalse();
         Assertions.assertThat(service.isTokenStale(userId, null)).isTrue();
     }

@@ -2,6 +2,7 @@ package com.omninest.modules.file.service;
 
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
+import com.omninest.common.security.CurrentUserContext;
 import com.omninest.common.security.HkdfSha256;
 import com.omninest.modules.file.domain.SpaceType;
 import java.nio.charset.StandardCharsets;
@@ -13,6 +14,7 @@ import java.util.Base64;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -34,17 +36,26 @@ import org.springframework.stereotype.Service;
 public class LocalContentAccessTokenService {
     private static final Duration TOKEN_TTL = Duration.ofHours(2);
     private static final String HMAC_ALGORITHM = "HmacSHA256";
-    /** v2 起携带请求者与空间上下文；v1 令牌（仅文件+所有者）不再接受。 */
-    private static final String TOKEN_VERSION = "v2";
+    /** v3 起携带请求者、空间、签发时间与认证会话 ID，用于读取时复核吊销与权限变更。 */
+    private static final String TOKEN_VERSION = "v3";
     private static final int NONCE_BYTES = 16;
-    private static final int FIELD_COUNT = 7;
+    private static final int FIELD_COUNT = 9;
     private static final Base64.Encoder BASE64_ENCODER = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder BASE64_DECODER = Base64.getUrlDecoder();
 
     private final SecretKeySpec signingKey;
+    private final CurrentUserContext currentUserContext;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public LocalContentAccessTokenService(@Value("${omninest.security.jwt-secret}") String secret) {
+    public LocalContentAccessTokenService(String secret) {
+        this(secret, null);
+    }
+
+    @Autowired
+    public LocalContentAccessTokenService(
+            @Value("${omninest.security.jwt-secret}") String secret,
+            @Autowired(required = false) CurrentUserContext currentUserContext
+    ) {
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException("本地内容令牌签名密钥不能为空");
         }
@@ -59,6 +70,7 @@ public class LocalContentAccessTokenService {
                 ),
                 HMAC_ALGORITHM
         );
+        this.currentUserContext = currentUserContext;
     }
 
     /**
@@ -76,23 +88,60 @@ public class LocalContentAccessTokenService {
             UUID requesterUserId,
             SpaceType spaceType
     ) {
+        return issue(ownerUserId, fileId, requesterUserId, spaceType, resolveCurrentSessionId(requesterUserId));
+    }
+
+    /**
+     * 为单个文件签发绑定指定认证会话的短期访问令牌。
+     *
+     * @param ownerUserId 文件所有者 ID
+     * @param fileId 文件节点 ID
+     * @param requesterUserId 本次取到地址的请求者 ID
+     * @param spaceType 文件所在空间
+     * @param authSessionId 签发时对应的认证会话 ID，可空
+     * @return 访问授权
+     */
+    public IssuedAccess issue(
+            UUID ownerUserId,
+            UUID fileId,
+            UUID requesterUserId,
+            SpaceType spaceType,
+            UUID authSessionId
+    ) {
         if (ownerUserId == null || fileId == null || requesterUserId == null || spaceType == null) {
             throw new IllegalArgumentException("本地内容令牌缺少必要的授权上下文");
         }
         byte[] random = new byte[NONCE_BYTES];
         secureRandom.nextBytes(random);
-        Instant expiresAt = Instant.now().plus(TOKEN_TTL);
+        Instant issuedAt = Instant.now();
+        Instant expiresAt = issuedAt.plus(TOKEN_TTL);
         String payload = String.join("|",
                 TOKEN_VERSION,
                 ownerUserId.toString(),
                 fileId.toString(),
                 requesterUserId.toString(),
                 spaceType.name(),
+                Long.toString(issuedAt.getEpochSecond()),
                 Long.toString(expiresAt.getEpochSecond()),
+                authSessionId == null ? "" : authSessionId.toString(),
                 BASE64_ENCODER.encodeToString(random));
         String payloadPart = BASE64_ENCODER.encodeToString(payload.getBytes(StandardCharsets.UTF_8));
         String token = payloadPart + "." + BASE64_ENCODER.encodeToString(sign(payloadPart));
         return new IssuedAccess(token, expiresAt);
+    }
+
+    private UUID resolveCurrentSessionId(UUID requesterUserId) {
+        if (currentUserContext == null || requesterUserId == null) {
+            return null;
+        }
+        try {
+            if (!requesterUserId.equals(currentUserContext.requireCurrentUserId())) {
+                return null;
+            }
+            return currentUserContext.currentSessionId();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     /**
@@ -130,11 +179,14 @@ public class LocalContentAccessTokenService {
             UUID fileId = UUID.fromString(fields[2]);
             UUID requesterUserId = UUID.fromString(fields[3]);
             SpaceType spaceType = SpaceType.valueOf(fields[4]);
-            Instant expiresAt = Instant.ofEpochSecond(Long.parseLong(fields[5]));
-            if (fields[6].isBlank() || !expiresAt.isAfter(Instant.now())) {
+            Instant issuedAt = Instant.ofEpochSecond(Long.parseLong(fields[5]));
+            Instant expiresAt = Instant.ofEpochSecond(Long.parseLong(fields[6]));
+            UUID authSessionId = fields[7].isBlank() ? null : UUID.fromString(fields[7]);
+            if (fields[8].isBlank() || !expiresAt.isAfter(Instant.now())) {
                 throw invalidToken();
             }
-            return new AccessGrant(ownerUserId, fileId, requesterUserId, spaceType, expiresAt);
+            return new AccessGrant(
+                    ownerUserId, fileId, requesterUserId, spaceType, issuedAt, expiresAt, authSessionId);
         } catch (IllegalArgumentException exception) {
             throw invalidToken();
         }
@@ -170,14 +222,38 @@ public class LocalContentAccessTokenService {
      * @param fileId 文件节点 ID
      * @param requesterUserId 取到地址的请求者 ID
      * @param spaceType 签发时的文件空间
+     * @param issuedAt 签发时间
      * @param expiresAt 过期时间
+     * @param authSessionId 签发时的认证会话 ID，可空
      */
     public record AccessGrant(
             UUID ownerUserId,
             UUID fileId,
             UUID requesterUserId,
             SpaceType spaceType,
-            Instant expiresAt
+            Instant issuedAt,
+            Instant expiresAt,
+            UUID authSessionId
     ) {
+        /**
+         * 兼容既有五参数构造（未携带签发时间与会话 ID 时按默认 TTL 反推签发时间）。
+         */
+        public AccessGrant(
+                UUID ownerUserId,
+                UUID fileId,
+                UUID requesterUserId,
+                SpaceType spaceType,
+                Instant expiresAt
+        ) {
+            this(
+                    ownerUserId,
+                    fileId,
+                    requesterUserId,
+                    spaceType,
+                    expiresAt == null ? null : expiresAt.minus(TOKEN_TTL),
+                    expiresAt,
+                    null
+            );
+        }
     }
 }

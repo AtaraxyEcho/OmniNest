@@ -66,6 +66,7 @@ class BackdropVisualData {
   const BackdropVisualData({
     required this.active,
     this.tone = BackdropVisualTone.darkDefault,
+    this.isCustomBackdrop = false,
   });
 
   static const BackdropVisualData inactive = BackdropVisualData(active: false);
@@ -75,6 +76,9 @@ class BackdropVisualData {
 
   /// 当前壁纸的一次性分区明暗采样结果。
   final BackdropVisualTone tone;
+
+  /// 当前激活的是用户自定义动态/静态壁纸（对应原型 `.has-backdrop`）。
+  final bool isCustomBackdrop;
 
   /// 顶部裸文字（状态栏、顶栏标题、首页大时钟与天气）是否应使用亮白前景。
   bool shouldUseLightInkOnTop(MobileEnvPalette env) {
@@ -364,11 +368,12 @@ class BackdropVisualData {
   bool operator ==(Object other) {
     return other is BackdropVisualData &&
         other.active == active &&
-        other.tone == tone;
+        other.tone == tone &&
+        other.isCustomBackdrop == isCustomBackdrop;
   }
 
   @override
-  int get hashCode => Object.hash(active, tone);
+  int get hashCode => Object.hash(active, tone, isCustomBackdrop);
 }
 
 /// 将 [AppBackdropHost] 的真实壁纸可见性与明暗采样向子树广播的轻量作用域。

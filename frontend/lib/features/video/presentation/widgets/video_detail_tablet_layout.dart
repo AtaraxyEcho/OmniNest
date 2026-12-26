@@ -1,9 +1,8 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
@@ -26,6 +25,7 @@ class VideoDetailTabletShell extends StatefulWidget {
     required this.onEdit,
     required this.rightColumn,
     required this.bodyChildren,
+    this.posterHeroTag,
     this.scrollController,
     super.key,
   });
@@ -35,6 +35,7 @@ class VideoDetailTabletShell extends StatefulWidget {
   final String backdropCacheKey;
   final String? posterUrl;
   final String posterCacheKey;
+  final String? posterHeroTag;
   final bool canEdit;
   final VoidCallback onBack;
   final VoidCallback onEdit;
@@ -98,146 +99,84 @@ class _VideoDetailTabletShellState extends State<VideoDetailTabletShell> {
     final size = MediaQuery.sizeOf(context);
     final safeTop = MediaQuery.paddingOf(context).top;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final posterWidth = (size.width * 0.30).clamp(220.0, 310.0);
+    final tokens = TabletV2Tokens.of(context);
+    // 对齐原型 tablet-v2.css:2456-2472 & 3465-3469：横屏 224px 海报，窄屏 184px 海报。
+    final posterWidth = size.width < 900 ? 184.0 : 224.0;
     final posterHeight = posterWidth * 1.5;
-    final topPad = safeTop + (size.height * 0.09).clamp(76.0, 108.0);
+    final topPad = safeTop + (size.height * 0.09).clamp(72.0, 96.0);
     final horizPad = (size.width * 0.04).clamp(28.0, 52.0);
     final isLight = env.brightness == Brightness.light;
+    final baseTheme = Theme.of(context);
+    final stagePalette = isLight ? MobileEnvPalette.dark : env;
+    final darkStageTheme =
+        isLight
+            ? baseTheme.copyWith(
+              brightness: Brightness.dark,
+              extensions: (Map<Object, ThemeExtension<dynamic>>.from(
+                  baseTheme.extensions,
+                )
+                ..[MobileEnvPalette] =
+                    stagePalette).values.toList(growable: false),
+            )
+            : baseTheme;
     final artUrl =
         widget.backdropUrl?.isNotEmpty == true
             ? widget.backdropUrl
             : widget.posterUrl;
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // 顶部 600px 模糊环境背板（对齐 tablet.css:80-83），以 RepaintBoundary 隔离避免滚动重算。
-        if (artUrl != null && artUrl.isNotEmpty)
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            height: 600,
-            child: RepaintBoundary(
-              child: ClipRect(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Opacity(
-                      opacity: isLight ? 0.36 : 0.62,
-                      alwaysIncludeSemantics: true,
-                      child: Transform.scale(
-                        scale: 1.15,
-                        child: ImageFiltered(
-                          imageFilter: ImageFilter.blur(
-                            sigmaX: 28,
-                            sigmaY: 28,
-                            tileMode: TileMode.clamp,
-                          ),
-                          child: MoviePosterImage(
-                            imageUrl: artUrl,
-                            cacheKey: widget.backdropCacheKey,
-                            cacheWidth: 480,
-                            alignment: Alignment.topCenter,
-                            fallback: ColoredBox(color: env.surfaceRaised),
-                          ),
-                        ),
-                      ),
-                    ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: const [0.0, 0.28, 0.72, 1.0],
-                          colors: [
-                            Colors.black.withValues(
-                              alpha: isLight ? 0.22 : 0.38,
-                            ),
-                            Colors.transparent,
-                            env.stage.withValues(alpha: 0.72),
-                            env.stage,
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+    Widget posterCard = Container(
+      width: posterWidth,
+      height: posterHeight,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: TabletV2Tokens.stageChipBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.78),
+            blurRadius: 60,
+            spreadRadius: -16,
+            offset: const Offset(0, 28),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.55),
+            blurRadius: 20,
+            spreadRadius: -8,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            MoviePosterImage(
+              imageUrl: widget.posterUrl ?? widget.backdropUrl,
+              cacheKey: widget.posterCacheKey,
+              cacheWidth: MoviePosterImage.decodeWidth(
+                context,
+                posterWidth,
+                cap: 960,
+              ),
+              fallback: ColoredBox(
+                color: stagePalette.surfaceRaised,
+                child: Center(
+                  child: OmniIcon(
+                    icon: OmniIcons.film,
+                    size: 36,
+                    color: stagePalette.inkMuted,
+                  ),
                 ),
               ),
             ),
-          ),
-        // 主滚动容器：居中最大 1120px。
-        CustomScrollView(
-          controller: _effectiveController,
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                horizPad,
-                topPad,
-                horizPad,
-                40 + safeBottom,
-              ),
-              sliver: SliverToBoxAdapter(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1120),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // 左栏：2:3 电影/剧集实体海报卡。
-                            Container(
-                              width: posterWidth,
-                              height: posterHeight,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(22),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(
-                                      alpha: isLight ? 0.22 : 0.55,
-                                    ),
-                                    blurRadius: 36,
-                                    offset: const Offset(0, 18),
-                                  ),
-                                ],
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(22),
-                                child: MoviePosterImage(
-                                  imageUrl:
-                                      widget.posterUrl ?? widget.backdropUrl,
-                                  cacheKey: widget.posterCacheKey,
-                                  cacheWidth: MoviePosterImage.decodeWidth(
-                                    context,
-                                    posterWidth,
-                                    cap: 960,
-                                  ),
-                                  fallback: ColoredBox(
-                                    color: env.surfaceRaised,
-                                    child: Center(
-                                      child: OmniIcon(
-                                        icon: OmniIcons.film,
-                                        size: 36,
-                                        color: env.inkMuted,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 32),
-                            // 右栏：标题、徽章与操作区。
-                            Expanded(child: widget.rightColumn),
-                          ],
-                        ),
-                        const SizedBox(height: 28),
-                        ...widget.bodyChildren,
-                      ],
+            // 顶部 1px 内高光（对齐原型 tablet-v2.css:3926-3932）。
+            IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border(
+                    top: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.30),
                     ),
                   ),
                 ),
@@ -245,7 +184,157 @@ class _VideoDetailTabletShellState extends State<VideoDetailTabletShell> {
             ),
           ],
         ),
-        // 顶部浮动返回与编辑圆钮；滚动时跟手过渡磨砂/实底顶栏并平滑上浮淡入片名，零整页重建。
+      ),
+    );
+    if (widget.posterHeroTag != null) {
+      posterCard = Hero(tag: widget.posterHeroTag!, child: posterCard);
+    }
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // 平板 v2 始终暗调剧场舞台（对齐 tablet-v2.css:2408-2462 .mx-d-stage）：
+        // 顶区海报与剧照恒为影院暗底配高对比浅字，浅色模式下与下方纸面正文形成明确层次。
+        CustomScrollView(
+          controller: _effectiveController,
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          slivers: [
+            SliverToBoxAdapter(
+              child: Theme(
+                data: darkStageTheme,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: TabletV2Tokens.stageDarkBg,
+                    border:
+                        isLight
+                            ? Border(bottom: BorderSide(color: tokens.line))
+                            : null,
+                  ),
+                  child: Stack(
+                    children: [
+                      if (artUrl != null && artUrl.isNotEmpty)
+                        Positioned.fill(
+                          child: RepaintBoundary(
+                            child: ClipRect(
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  Opacity(
+                                    opacity: 0.86,
+                                    alwaysIncludeSemantics: true,
+                                    child: Transform.scale(
+                                      scale: 1.04,
+                                      child: MoviePosterImage(
+                                        imageUrl: artUrl,
+                                        cacheKey: widget.backdropCacheKey,
+                                        cacheWidth: 1280,
+                                        alignment: const Alignment(0, -0.48),
+                                        fallback: const ColoredBox(
+                                          color: TabletV2Tokens.stageDarkBg,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  // 双向影院灯光遮罩（对齐 tablet-v2.css:2434-2447）。
+                                  DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.centerLeft,
+                                        end: Alignment.centerRight,
+                                        stops: const [0.0, 0.48, 1.0],
+                                        colors: [
+                                          TabletV2Tokens.stageDarkBg.withValues(
+                                            alpha: 0.74,
+                                          ),
+                                          TabletV2Tokens.stageDarkBg.withValues(
+                                            alpha: 0.38,
+                                          ),
+                                          TabletV2Tokens.stageDarkBg.withValues(
+                                            alpha: 0.16,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        stops: const [0.0, 0.28, 0.72, 1.0],
+                                        colors: [
+                                          TabletV2Tokens.stageDarkBg.withValues(
+                                            alpha: 0.44,
+                                          ),
+                                          TabletV2Tokens.stageDarkBg.withValues(
+                                            alpha: 0.16,
+                                          ),
+                                          TabletV2Tokens.stageDarkBg.withValues(
+                                            alpha: 0.76,
+                                          ),
+                                          isLight
+                                              ? TabletV2Tokens.stageDarkBg
+                                                  .withValues(alpha: 0.92)
+                                              : tokens.pageBg,
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          horizPad,
+                          topPad,
+                          horizPad,
+                          38,
+                        ),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1180),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                posterCard,
+                                SizedBox(width: size.width < 900 ? 28 : 40),
+                                Expanded(child: widget.rightColumn),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                horizPad,
+                36,
+                horizPad,
+                56 + safeBottom,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1180),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: widget.bodyChildren,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        // 顶部浮动返回与编辑圆钮；滚动时跟手过渡磨砂/实底顶栏并平滑上浮淡入 22px Serif 片名。
         Positioned(
           left: 0,
           right: 0,
@@ -268,6 +357,43 @@ class _VideoDetailTabletShellState extends State<VideoDetailTabletShell> {
                   MotionToken.prefersReduced(context)
                       ? 0.0
                       : (1.0 - Curves.easeOutCubic.transform(titleRaw)) * 6.0;
+              final onDarkStage = barProgress < 0.5;
+              Widget circleBtn({
+                required String tooltip,
+                required OmniIconsData icon,
+                required double iconSize,
+                required VoidCallback onPressed,
+              }) {
+                return SizedBox.square(
+                  dimension: 42,
+                  child: Tooltip(
+                    message: tooltip,
+                    child: IconButton(
+                      onPressed: onPressed,
+                      padding: EdgeInsets.zero,
+                      icon: OmniIcon(
+                        icon: icon,
+                        size: iconSize,
+                        color: onDarkStage ? Colors.white : tokens.panelInk,
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor:
+                            onDarkStage
+                                ? TabletV2Tokens.stageGlassBtnBg
+                                : tokens.panelColor,
+                        side: BorderSide(
+                          color:
+                              onDarkStage
+                                  ? TabletV2Tokens.stageGlassBtnBorder
+                                  : tokens.line2,
+                        ),
+                        shape: const CircleBorder(),
+                      ),
+                    ),
+                  ),
+                );
+              }
+
               return MobileScrolledBarChrome(
                 scrolled: barProgress > 0.5,
                 scrollProgress: barProgress,
@@ -276,13 +402,13 @@ class _VideoDetailTabletShellState extends State<VideoDetailTabletShell> {
                   child: Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: horizPad,
-                      vertical: 10,
+                      vertical: 12,
                     ),
                     child: Row(
                       children: [
-                        MobileGlassIconButton(
+                        circleBtn(
                           tooltip: l10n.coreBack,
-                          vector: OmniIcons.chevronLeft,
+                          icon: OmniIcons.chevronLeft,
                           iconSize: 20,
                           onPressed: widget.onBack,
                         ),
@@ -299,9 +425,12 @@ class _VideoDetailTabletShellState extends State<VideoDetailTabletShell> {
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  color: env.ink,
-                                  fontSize: AppTypography.bodyMedium,
-                                  fontWeight: FontWeight.w700,
+                                  fontFamily: AppTypography.serifFamily,
+                                  fontFamilyFallback:
+                                      AppTypography.serifFamilyFallback,
+                                  color: tokens.panelInk,
+                                  fontSize: AppTypography.loginOtpDigit,
+                                  fontWeight: FontWeight.w400,
                                 ),
                               ),
                             ),
@@ -309,14 +438,14 @@ class _VideoDetailTabletShellState extends State<VideoDetailTabletShell> {
                         ),
                         const SizedBox(width: 12),
                         if (widget.canEdit)
-                          MobileGlassIconButton(
+                          circleBtn(
                             tooltip: l10n.videoDetailEdit,
-                            vector: OmniIcons.edit,
+                            icon: OmniIcons.edit,
                             iconSize: 18,
                             onPressed: widget.onEdit,
                           )
                         else
-                          const SizedBox(width: 44),
+                          const SizedBox(width: 42),
                       ],
                     ),
                   ),
@@ -327,5 +456,437 @@ class _VideoDetailTabletShellState extends State<VideoDetailTabletShell> {
         ),
       ],
     );
+  }
+}
+
+/// 平板 14A 影院舞台单行紧凑操作药丸组（对齐原型 `tablet-v2.css:2513-2580`）：
+/// 44px 柔鼠尾草主药丸 + 44px 毛玻璃想看药丸 + 44×44 圆心 + 44×44 圆更多，同排不拉伸。
+class VideoDetailTabletActionRow extends StatelessWidget {
+  const VideoDetailTabletActionRow({
+    required this.primaryLabel,
+    required this.onPlay,
+    required this.watchlisted,
+    required this.favorited,
+    required this.busy,
+    required this.onMore,
+    this.onToggleWatchlist,
+    this.onToggleFavorite,
+    this.busyPlay = false,
+    super.key,
+  });
+
+  final String primaryLabel;
+  final VoidCallback? onPlay;
+  final bool watchlisted;
+  final bool favorited;
+  final bool busy;
+  final bool busyPlay;
+  final VoidCallback onMore;
+  final VoidCallback? onToggleWatchlist;
+  final VoidCallback? onToggleFavorite;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final tokens = TabletV2Tokens.of(context);
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        FilledButton.icon(
+          onPressed: busyPlay ? null : onPlay,
+          icon:
+              busyPlay
+                  ? Icon(
+                    Icons.hourglass_top_rounded,
+                    size: 16,
+                    color: tokens.btnAccentInk,
+                  )
+                  : OmniIcon(
+                    icon: OmniIcons.play,
+                    size: 16,
+                    color: tokens.btnAccentInk,
+                    filled: true,
+                  ),
+          label: Text(
+            primaryLabel,
+            style: TextStyle(
+              fontSize: AppTypography.bodyMedium,
+              fontWeight: FontWeight.w700,
+              color: tokens.btnAccentInk,
+            ),
+          ),
+          style: FilledButton.styleFrom(
+            backgroundColor: tokens.btnAccent,
+            foregroundColor: tokens.btnAccentInk,
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            shape: const StadiumBorder(),
+          ),
+        ),
+        if (onToggleWatchlist != null)
+          Semantics(
+            button: true,
+            toggled: watchlisted,
+            label:
+                watchlisted
+                    ? l10n.desktopMoviesInWatchlist
+                    : l10n.desktopMoviesAddWatchlist,
+            child: InkWell(
+              onTap: busy ? null : onToggleWatchlist,
+              borderRadius: BorderRadius.circular(22),
+              child: Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                decoration: BoxDecoration(
+                  color:
+                      watchlisted
+                          ? TabletV2Tokens.stageWatchlistOnBg
+                          : TabletV2Tokens.stageChipBg,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color:
+                        watchlisted
+                            ? TabletV2Tokens.stageWatchlistOnBorder
+                            : TabletV2Tokens.stageChipBorder,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OmniIcon(
+                      icon: watchlisted ? OmniIcons.check : OmniIcons.plus,
+                      size: 16,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      watchlisted
+                          ? l10n.desktopMoviesInWatchlist
+                          : l10n.desktopMoviesAddWatchlist,
+                      style: const TextStyle(
+                        fontSize: AppTypography.bodyMedium,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (onToggleFavorite != null)
+          _StageCircleIconButton(
+            tooltip: l10n.videoFavorite,
+            toggled: favorited,
+            onTap: busy ? null : onToggleFavorite,
+            icon: OmniIcon(
+              icon: OmniIcons.heart,
+              size: 18,
+              color: Colors.white,
+              filled: favorited,
+            ),
+          ),
+        _StageCircleIconButton(
+          tooltip: l10n.coreMore,
+          onTap: onMore,
+          icon: const OmniIcon(
+            icon: OmniIcons.more,
+            size: 20,
+            color: Colors.white,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StageCircleIconButton extends StatelessWidget {
+  const _StageCircleIconButton({
+    required this.tooltip,
+    required this.onTap,
+    required this.icon,
+    this.toggled = false,
+  });
+
+  final String tooltip;
+  final VoidCallback? onTap;
+  final Widget icon;
+  final bool toggled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        toggled: toggled,
+        label: tooltip,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Container(
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color:
+                  toggled
+                      ? Colors.white.withValues(alpha: 0.28)
+                      : TabletV2Tokens.stageChipBg,
+              border: Border.all(
+                color:
+                    toggled
+                        ? Colors.white.withValues(alpha: 0.52)
+                        : TabletV2Tokens.stageChipBorder,
+              ),
+            ),
+            child: icon,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 平板 14A 右侧垂直发丝线 `DETAILS` 元数据卡（对齐原型 `tablet-v2.css:2735-2788`）。
+class VideoDetailTabletSideDetailsCard extends StatelessWidget {
+  const VideoDetailTabletSideDetailsCard({
+    required this.eyebrow,
+    required this.entries,
+    super.key,
+  });
+
+  final String eyebrow;
+  final List<(String, String)> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = TabletV2Tokens.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(22, 20, 22, 12),
+      decoration: BoxDecoration(
+        color:
+            tokens.isLight && !tokens.isSolid
+                ? Colors.white.withValues(alpha: 0.86)
+                : tokens.panelColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: tokens.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              eyebrow.toUpperCase(),
+              style: TextStyle(
+                fontSize: AppTypography.labelMicro,
+                letterSpacing: 1.4,
+                fontWeight: FontWeight.w700,
+                color: tokens.panelMuted,
+              ),
+            ),
+          ),
+          for (final entry in entries)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: tokens.line)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    entry.$1,
+                    style: TextStyle(
+                      fontSize: AppTypography.bodySmall,
+                      fontWeight: FontWeight.w500,
+                      color: tokens.panelMuted,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Text(
+                      entry.$2,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontSize: AppTypography.bodyMedium,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.panelInk,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 平板 14A 植物淡彩演职员肖像卡网格（对齐原型 `tablet-v2.css:2690-2733, 3951-3978`）。
+class VideoDetailTabletCastGrid extends StatelessWidget {
+  const VideoDetailTabletCastGrid({required this.entries, super.key});
+
+  /// `(name, role, profileUrl)`
+  final List<(String, String, String?)> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = TabletV2Tokens.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = (constraints.maxWidth / 192).floor().clamp(2, 4);
+        const gap = 14.0;
+        final itemWidth = (constraints.maxWidth - gap * (cols - 1)) / cols;
+        return Wrap(
+          spacing: gap,
+          runSpacing: 12,
+          children: [
+            for (var i = 0; i < entries.length; i++)
+              SizedBox(
+                width: itemWidth,
+                child: _TabletCastCard(
+                  name: entries[i].$1,
+                  role: entries[i].$2,
+                  profileUrl: entries[i].$3,
+                  index: i,
+                  tokens: tokens,
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _TabletCastCard extends StatelessWidget {
+  const _TabletCastCard({
+    required this.name,
+    required this.role,
+    required this.profileUrl,
+    required this.index,
+    required this.tokens,
+  });
+
+  final String name;
+  final String role;
+  final String? profileUrl;
+  final int index;
+  final TabletV2Tokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = TabletV2Tokens.castMonogramTint(
+      index,
+      isLight: tokens.isLight,
+    );
+    final initials = _initialsOf(name);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
+      decoration: BoxDecoration(
+        color: tokens.panelColor,
+        gradient: tokens.panelGradient,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: tokens.line),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [tint.start, tint.end],
+              ),
+              border: Border.all(color: tint.border),
+            ),
+            child:
+                profileUrl != null && profileUrl!.isNotEmpty
+                    ? MoviePosterImage(
+                      imageUrl: profileUrl,
+                      cacheKey: 'cast-tablet-$name',
+                      cacheWidth: 96,
+                      fallback: Center(
+                        child: Text(
+                          initials,
+                          style: TextStyle(
+                            fontFamily: AppTypography.serifFamily,
+                            fontFamilyFallback:
+                                AppTypography.serifFamilyFallback,
+                            fontSize: AppTypography.titleMedium,
+                            color: tint.ink,
+                          ),
+                        ),
+                      ),
+                    )
+                    : Center(
+                      child: Text(
+                        initials,
+                        style: TextStyle(
+                          fontFamily: AppTypography.serifFamily,
+                          fontFamilyFallback: AppTypography.serifFamilyFallback,
+                          fontSize: AppTypography.titleMedium,
+                          color: tint.ink,
+                        ),
+                      ),
+                    ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppTypography.bodyMedium,
+                    fontWeight: FontWeight.w600,
+                    color: tokens.panelInk,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  role,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppTypography.labelSmall,
+                    color: tokens.panelMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _initialsOf(String raw) {
+    final clean = raw.trim();
+    if (clean.isEmpty) return '?';
+    final parts = clean.split(RegExp(r'\s+'));
+    if (parts.length >= 2) {
+      return '${parts.first.characters.first}${parts[1].characters.first}'
+          .toUpperCase();
+    }
+    return clean.characters.first.toUpperCase();
   }
 }

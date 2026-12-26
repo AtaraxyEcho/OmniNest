@@ -4,6 +4,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/music_colors.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_models.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
 
@@ -210,7 +211,9 @@ class MusicDeckMobileNavigation extends StatelessWidget {
   Widget build(BuildContext context) {
     final primary = mobileSections;
     final effective = primary.contains(selected) ? selected : primary.first;
-    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     final control = MobileSegmentedControl<MusicDeckSection>(
       values: primary,
       selected: effective,

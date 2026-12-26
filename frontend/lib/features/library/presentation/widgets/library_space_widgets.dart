@@ -367,21 +367,25 @@ class LibraryFeatureBanner extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 9),
-                      Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
-                          color: Colors.white,
-                          fontFamily: AppTypography.serifFamily,
-                          fontFamilyFallback: AppTypography.serifFamilyFallback,
-                          fontSize: AppTypography.displaySmall,
-                          height: 0.98,
-                          letterSpacing: -0.4,
-                          shadows: [
-                            Shadow(blurRadius: 14, color: Colors.black45),
-                          ],
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines:
+                              MediaQuery.sizeOf(context).height < 500 ? 1 : 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
+                            color: Colors.white,
+                            fontFamily: AppTypography.serifFamily,
+                            fontFamilyFallback:
+                                AppTypography.serifFamilyFallback,
+                            fontSize: AppTypography.displaySmall,
+                            height: 0.98,
+                            letterSpacing: -0.4,
+                            shadows: [
+                              Shadow(blurRadius: 14, color: Colors.black45),
+                            ],
+                          ),
                         ),
                       ),
                       const SizedBox(height: 6),

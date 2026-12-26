@@ -100,6 +100,36 @@ class ConfigDefinitionCatalogTest {
     }
 
     @Test
+    void mailHostAndFromRejectCrlfAndInvalidFormats() {
+        assertThat(ConfigDefinitionCatalog.find("notification.email.host"))
+                .hasValueSatisfying(definition -> {
+                    assertThat(definition.normalize("")).isEmpty();
+                    assertThat(definition.normalize(" smtp.example.com ")).isEqualTo("smtp.example.com");
+                    assertThat(definition.normalize("10.0.0.5")).isEqualTo("10.0.0.5");
+                    assertThat(definition.normalize("::1")).isEqualTo("::1");
+                    assertThatThrownBy(() -> definition.normalize("smtp.example.com\r\nX-Inject: 1"))
+                            .isInstanceOf(IllegalArgumentException.class);
+                    assertThatThrownBy(() -> definition.normalize("smtp.example.com/path"))
+                            .isInstanceOf(IllegalArgumentException.class);
+                    assertThatThrownBy(() -> definition.normalize("user@smtp.example.com"))
+                            .isInstanceOf(IllegalArgumentException.class);
+                });
+        assertThat(ConfigDefinitionCatalog.find("notification.email.from"))
+                .hasValueSatisfying(definition -> {
+                    assertThat(definition.normalize("")).isEmpty();
+                    assertThat(definition.normalize("notify@omninest.local")).isEqualTo("notify@omninest.local");
+                    assertThat(definition.normalize("OmniNest <notify@omninest.local>"))
+                            .isEqualTo("OmniNest <notify@omninest.local>");
+                    assertThatThrownBy(() -> definition.normalize("notify@omninest.local\r\nBcc: evil@test"))
+                            .isInstanceOf(IllegalArgumentException.class);
+                    assertThatThrownBy(() -> definition.normalize("a@b.local, c@d.local"))
+                            .isInstanceOf(IllegalArgumentException.class);
+                    assertThatThrownBy(() -> definition.normalize("not-an-email"))
+                            .isInstanceOf(IllegalArgumentException.class);
+                });
+    }
+
+    @Test
     void backdropDefinitionsExposeQuotaAndUploadLimits() {
         assertThat(ConfigDefinitionCatalog.find("backdrop.max-image-bytes"))
                 .hasValueSatisfying(definition -> assertThat(definition.defaultValue()).isEqualTo("20971520"));

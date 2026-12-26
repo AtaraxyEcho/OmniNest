@@ -1,5 +1,6 @@
 package com.omninest.worker.file;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
 
 import com.omninest.common.messaging.QueueNames;
@@ -40,13 +41,15 @@ public class FilePurgeConsumer {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
         try {
             executionService.execute(event);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "FilePurgeConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable executionException) {
             log.error("文件永久删除执行失败: taskId={}, errorType={}",
                     event.taskId(), executionException.getClass().getSimpleName(), executionException);
             try {
                 retryService.handleFailure(event, executionException);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "FilePurgeConsumer");
             } catch (RuntimeException stateException) {
                 log.error("文件永久删除失败状态写入失败，转入死信队列: taskId={}, errorType={}",
                         event.taskId(), stateException.getClass().getSimpleName(), stateException);

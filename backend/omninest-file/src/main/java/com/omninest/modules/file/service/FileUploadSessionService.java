@@ -2,6 +2,7 @@ package com.omninest.modules.file.service;
 
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.modules.file.domain.NodeType;
+import com.omninest.modules.file.domain.SourceType;
 import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.domain.UploadStatus;
 import com.omninest.common.config.ConfigValueProvider;
@@ -112,6 +113,13 @@ public class FileUploadSessionService {
             }
         }
 
+        if (request.sizeBytes() <= 0 || request.sizeBytes() > uploadLimits.maxFileSizeBytes()) {
+            throw new BusinessException(
+                    ErrorCode.FILE_SIZE_EXCEEDED,
+                    "文件大小超出上传限制（上限 " + uploadLimits.maxFileSizeBytes() + " 字节）"
+            );
+        }
+
         requireActiveSessionBudget(ownerUserId);
 
         String fileName = normalizeFileName(request.fileName());
@@ -120,6 +128,12 @@ public class FileUploadSessionService {
             FileNode versionTarget = fileNodeRepository
                     .findByIdAndOwnerUserIdAndDeletedFalse(asVersionOfFileId, ownerUserId)
                     .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "目标文件不存在"));
+            if (!NodeType.FILE.getValue().equals(versionTarget.getNodeType())) {
+                throw new BusinessException(ErrorCode.PARAM_ERROR, "不能为文件夹创建新文件版本");
+            }
+            if (SourceType.isHiddenFromFileManager(versionTarget.getSourceType())) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "只读或受管派生节点不支持上传新版本");
+            }
             // 版本继承目标节点所在空间：客户端漏传或误传 spaceType 会把共享空间文件的
             // 新版本记进上传者个人配额，而删除共享文件时又按共享跳过个人扣减。
             spaceType = versionTarget.getSpaceType();
@@ -920,16 +934,17 @@ public class FileUploadSessionService {
         if (totalSizeBytes <= uploadLimits.getDefaultPartSizeBytes()) {
             return Math.toIntExact(totalSizeBytes);
         }
-        // 动态分片：目标约 64 个分片，减少大文件的分片数量
-        // 2GB 文件：32MB × 64 片（而非 10MB × 200 片）
-        int partSizeBytes = Math.max(
-                uploadLimits.getMinPartSizeBytes(),
-                Math.toIntExact((totalSizeBytes + uploadLimits.getTargetParts() - 1) / uploadLimits.getTargetParts())
+        // 动态分片：使用 Math.ceilDiv 避免大 sizeBytes 加法溢出，并截断至 maxPartSizeBytes。
+        long suggestedPartSize = Math.ceilDiv(totalSizeBytes, uploadLimits.getTargetParts());
+        int partSizeBytes = (int) Math.min(
+                Math.max(uploadLimits.getMinPartSizeBytes(), suggestedPartSize),
+                uploadLimits.getMaxPartSizeBytes()
         );
         // 确保不超过 S3 的 1000 分片限制
         while (resolveTotalPartsValue(totalSizeBytes, partSizeBytes) > uploadLimits.getMaxTotalParts()
                 && partSizeBytes < uploadLimits.getMaxPartSizeBytes()) {
-            partSizeBytes = Math.min(partSizeBytes * 2, uploadLimits.getMaxPartSizeBytes());
+            long doubled = (long) partSizeBytes * 2L;
+            partSizeBytes = (int) Math.min(doubled, uploadLimits.getMaxPartSizeBytes());
         }
         return partSizeBytes;
     }
@@ -943,7 +958,7 @@ public class FileUploadSessionService {
     }
 
     private long resolveTotalPartsValue(long totalSizeBytes, int partSizeBytes) {
-        return (totalSizeBytes + partSizeBytes - 1) / partSizeBytes;
+        return Math.ceilDiv(totalSizeBytes, partSizeBytes);
     }
 
     private List<FileUploadPart> buildParts(FileUploadSession session) {

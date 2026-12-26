@@ -113,16 +113,6 @@ class _AppBackdropImageState extends State<AppBackdropImage> {
     return _tiered(physical.round(), cap: widget.maxDecodeWidth);
   }
 
-  int? _resolveDecodeHeight() {
-    final display = _displayPhysicalSize();
-    if (display == null) {
-      return null;
-    }
-    // 高度必须与宽度共用同一个上限：小尺寸预览若只限制宽度，仍会因
-    // memCacheHeight 按显示器物理高度取档而产生第二套解码键与重复解码。
-    return _tiered(display.height.round(), cap: widget.maxDecodeWidth);
-  }
-
   int? _resolveConstraintWidth(double constraintsWidth, double dpr) {
     if (!constraintsWidth.isFinite || constraintsWidth <= 0 || dpr <= 0) {
       return null;
@@ -149,7 +139,6 @@ class _AppBackdropImageState extends State<AppBackdropImage> {
         final cacheWidth =
             _resolveDecodeWidth() ??
             _resolveConstraintWidth(constraints.maxWidth, dpr);
-        final cacheHeight = _resolveDecodeHeight();
         if (_useBlurPad) {
           // 模糊铺底只需色彩关系,固定低档解码,避免全屏双图高分辨率解码。
           return Stack(
@@ -180,8 +169,9 @@ class _AppBackdropImageState extends State<AppBackdropImage> {
                   fit: BoxFit.contain,
                   alignment: Alignment.center,
                   filterQuality: FilterQuality.medium,
+                  // 仅传 memCacheWidth 以保持原图宽高比：同时传宽高会触发
+                  // ResizeImage 默认 exact 策略，把 16:9 壁纸强行拉成 1:1 畸变位图。
                   memCacheWidth: cacheWidth,
-                  memCacheHeight: cacheHeight,
                   placeholder:
                       (context, url) => const ColoredBox(color: _transparent),
                   errorWidget:
@@ -203,8 +193,8 @@ class _AppBackdropImageState extends State<AppBackdropImage> {
               fit: widget.fit,
               alignment: widget.alignment,
               filterQuality: FilterQuality.medium,
+              // 仅传 memCacheWidth：避免 ResizeImagePolicy.exact 破坏非方形壁纸与视频封面比例。
               memCacheWidth: cacheWidth,
-              memCacheHeight: cacheHeight,
               // 加载中绝不能显示默认壁纸海报,否则全屏尺寸切换会闪一帧错误壁纸;
               // 有低清先行层时占位与失败态保持透明,让先行层持续可见,
               // 主图由 OctoImage 自带淡入无缝覆盖。

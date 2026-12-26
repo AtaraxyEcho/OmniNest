@@ -490,9 +490,11 @@ class _TabletDockedPlayerBarState extends ConsumerState<TabletDockedPlayerBar> {
                                     _positionNotifier.value = target;
                                     unawaited(
                                       ref
-                                          .read(musicPlaybackSessionProvider)
-                                          .player
-                                          .seek(target),
+                                          .read(
+                                            musicPlaybackSessionProvider
+                                                .notifier,
+                                          )
+                                          .seekTo(target),
                                     );
                                   }
                                 },
@@ -654,66 +656,72 @@ class _TabletScrubBarState extends State<_TabletScrubBar> {
       builder: (context, constraints) {
         final width = constraints.maxWidth <= 0 ? 1.0 : constraints.maxWidth;
         double fractionFor(double dx) => (dx / width).clamp(0.0, 1.0);
-        return MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown:
-                (d) => widget.onScrubEnd(fractionFor(d.localPosition.dx)),
-            onHorizontalDragStart: (d) {
-              setState(() => _dragging = true);
-              widget.onScrubUpdate(fractionFor(d.localPosition.dx));
-            },
-            onHorizontalDragUpdate:
-                (d) => widget.onScrubUpdate(fractionFor(d.localPosition.dx)),
-            onHorizontalDragEnd: (_) {
-              setState(() => _dragging = false);
-              widget.onScrubEnd(clamped);
-            },
-            onHorizontalDragCancel: () => setState(() => _dragging = false),
-            child: SizedBox(
-              height: 18,
-              child: Stack(
-                alignment: Alignment.centerLeft,
-                clipBehavior: Clip.none,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: SizedBox(
-                      height: active ? 6 : 4,
-                      width: double.infinity,
-                      child: Stack(
-                        children: [
-                          ColoredBox(
-                            color: widget.trackColor,
-                            child: const SizedBox.expand(),
-                          ),
-                          FractionallySizedBox(
-                            widthFactor: clamped,
-                            child: ColoredBox(
-                              color: widget.fillColor,
+        return Semantics(
+          slider: true,
+          value: '${(clamped * 100).round()}%',
+          onIncrease: () => widget.onScrubEnd((clamped + 0.05).clamp(0.0, 1.0)),
+          onDecrease: () => widget.onScrubEnd((clamped - 0.05).clamp(0.0, 1.0)),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown:
+                  (d) => widget.onScrubEnd(fractionFor(d.localPosition.dx)),
+              onHorizontalDragStart: (d) {
+                setState(() => _dragging = true);
+                widget.onScrubUpdate(fractionFor(d.localPosition.dx));
+              },
+              onHorizontalDragUpdate:
+                  (d) => widget.onScrubUpdate(fractionFor(d.localPosition.dx)),
+              onHorizontalDragEnd: (_) {
+                setState(() => _dragging = false);
+                widget.onScrubEnd(clamped);
+              },
+              onHorizontalDragCancel: () => setState(() => _dragging = false),
+              child: SizedBox(
+                height: 32,
+                child: Stack(
+                  alignment: Alignment.centerLeft,
+                  clipBehavior: Clip.none,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: SizedBox(
+                        height: active ? 6 : 4,
+                        width: double.infinity,
+                        child: Stack(
+                          children: [
+                            ColoredBox(
+                              color: widget.trackColor,
                               child: const SizedBox.expand(),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (active)
-                    Positioned(
-                      left: (width * clamped - 5).clamp(0.0, width - 10),
-                      child: Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: widget.fillColor,
-                          shape: BoxShape.circle,
+                            FractionallySizedBox(
+                              widthFactor: clamped,
+                              child: ColoredBox(
+                                color: widget.fillColor,
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                ],
+                    if (active)
+                      Positioned(
+                        left: (width * clamped - 5).clamp(0.0, width - 10),
+                        child: Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: widget.fillColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

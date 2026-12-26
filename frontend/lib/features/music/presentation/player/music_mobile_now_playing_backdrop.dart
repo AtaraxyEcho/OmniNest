@@ -123,13 +123,16 @@ class _MobileCoverBackdrop extends StatelessWidget {
                       style == PortalMobileBackdropStyle.gradient
                           ? Alignment(dx, dy)
                           : Alignment.bottomCenter;
+                  final followCoverGradient =
+                      style == PortalMobileBackdropStyle.gradient &&
+                      settings.mobileGradientFollowCover;
                   final colors =
                       customGradient
                           ? [
                             Color(settings.mobileGradientTopColor),
                             Color(settings.mobileGradientBottomColor),
                           ]
-                          : presetColors != null
+                          : (!followCoverGradient && presetColors != null)
                           ? [Color(presetColors.$1), Color(presetColors.$2)]
                           : [
                             Color.alphaBlend(
@@ -308,11 +311,13 @@ class _MobileAuroraLayerState extends ConsumerState<_MobileAuroraLayer>
 
   @override
   Widget build(BuildContext context) {
+    final vp = MediaQuery.sizeOf(context);
+    final auroraHeight = math.max(420.0, vp.height * 0.72);
     return Positioned(
-      left: 0,
-      right: 0,
-      bottom: -60,
-      height: 420,
+      left: -vp.width * 0.2,
+      right: -vp.width * 0.2,
+      bottom: -vp.height * 0.22,
+      height: auroraHeight,
       child: IgnorePointer(
         child: ExcludeSemantics(
           child: AnimatedBuilder(
@@ -331,7 +336,7 @@ class _MobileAuroraLayerState extends ConsumerState<_MobileAuroraLayer>
                 opacity: widget.intensity.clamp(0.0, 1.0),
                 alwaysIncludeSemantics: true,
                 child: SizedBox(
-                  height: 420,
+                  height: auroraHeight,
                   child: ImageFiltered(
                     imageFilter: ImageFilter.blur(sigmaX: 45, sigmaY: 45),
                     child: Stack(

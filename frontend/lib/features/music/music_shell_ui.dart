@@ -11,3 +11,7 @@ export 'package:omninest/features/music/presentation/widgets/music_mobile_top_ba
     show MusicMobileTopBarActions;
 export 'package:omninest/features/music/presentation/widgets/tablet_docked_player_bar.dart'
     show TabletDockedPlayerBar;
+export 'package:omninest/features/music/presentation/widgets/tablet_now_capsule.dart'
+    show TabletNowCapsule;
+export 'package:omninest/features/music/presentation/widgets/tablet_home_now_playing_section.dart'
+    show TabletHomeNowPlayingSection;

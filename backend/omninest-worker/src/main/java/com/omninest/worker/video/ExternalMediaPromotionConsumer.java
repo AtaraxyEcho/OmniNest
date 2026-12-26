@@ -1,5 +1,6 @@
 package com.omninest.worker.video;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.task.service.TaskFailureRetryService;
 import com.omninest.modules.video.event.ExternalMediaPromotionRequestedEvent;
@@ -54,13 +55,13 @@ public class ExternalMediaPromotionConsumer {
                         event,
                         exception
                 );
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "ExternalMediaPromotionConsumer");
             } catch (RuntimeException retryException) {
                 log.error("外部影视复制任务失败裁决持久化异常: taskId={}", event.taskId(), retryException);
                 channel.basicNack(deliveryTag, false, false);
             }
             return;
         }
-        channel.basicAck(deliveryTag, false);
+        ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "ExternalMediaPromotionConsumer");
     }
 }

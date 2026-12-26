@@ -8,6 +8,7 @@ import com.omninest.modules.quota.service.StorageQuotaService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -44,7 +45,14 @@ public class BackdropReconciliationService {
      * 执行一轮对账。
      */
     public void reconcile() {
-        List<UUID> ownerIds = derivedAssetStorageService.listOwnerIdsByDerivedPathPrefix(RESOURCE_TYPE);
+        Set<UUID> ownerIds = new LinkedHashSet<>(
+                derivedAssetStorageService.listOwnerIdsByDerivedPathPrefix(RESOURCE_TYPE));
+        // 直接从素材表补充卡在 PROCESSING 超时的用户，避免首次上传尚未产出派生节点时永远无法自愈。
+        List<UUID> stuckOwnerIds = backdropAssetRepository.findDistinctOwnerUserIdsByStatusAndUpdatedAtBefore(
+                BackdropAssetStatus.PROCESSING, Instant.now().minus(STUCK_THRESHOLD));
+        if (stuckOwnerIds != null) {
+            ownerIds.addAll(stuckOwnerIds);
+        }
         for (UUID ownerId : ownerIds) {
             try {
                 reconcileOwner(ownerId);

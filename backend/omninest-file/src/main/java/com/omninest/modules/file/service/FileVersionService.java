@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,7 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
  * @author OmniNest
  */
 @Service
-@RequiredArgsConstructor
 public class FileVersionService {
     private final FileNodeRepository fileNodeRepository;
     private final FileObjectRepository fileObjectRepository;
@@ -41,6 +40,57 @@ public class FileVersionService {
     private final FileSyncEventWriter syncEventWriter;
     private final StorageQuotaService storageQuotaService;
     private final SharedSpaceQuotaService sharedSpaceQuotaService;
+    private final SharedSpaceService sharedSpaceService;
+
+    @Autowired
+    public FileVersionService(
+            FileNodeRepository fileNodeRepository,
+            FileObjectRepository fileObjectRepository,
+            FileVersionRepository fileVersionRepository,
+            FileUploadSessionRepository uploadSessionRepository,
+            FileContentChangePublisher fileContentChangePublisher,
+            FileNodeSupport fileNodeSupport,
+            FileSyncEventWriter syncEventWriter,
+            StorageQuotaService storageQuotaService,
+            SharedSpaceQuotaService sharedSpaceQuotaService,
+            SharedSpaceService sharedSpaceService
+    ) {
+        this.fileNodeRepository = fileNodeRepository;
+        this.fileObjectRepository = fileObjectRepository;
+        this.fileVersionRepository = fileVersionRepository;
+        this.uploadSessionRepository = uploadSessionRepository;
+        this.fileContentChangePublisher = fileContentChangePublisher;
+        this.fileNodeSupport = fileNodeSupport;
+        this.syncEventWriter = syncEventWriter;
+        this.storageQuotaService = storageQuotaService;
+        this.sharedSpaceQuotaService = sharedSpaceQuotaService;
+        this.sharedSpaceService = sharedSpaceService;
+    }
+
+    FileVersionService(
+            FileNodeRepository fileNodeRepository,
+            FileObjectRepository fileObjectRepository,
+            FileVersionRepository fileVersionRepository,
+            FileUploadSessionRepository uploadSessionRepository,
+            FileContentChangePublisher fileContentChangePublisher,
+            FileNodeSupport fileNodeSupport,
+            FileSyncEventWriter syncEventWriter,
+            StorageQuotaService storageQuotaService,
+            SharedSpaceQuotaService sharedSpaceQuotaService
+    ) {
+        this(
+                fileNodeRepository,
+                fileObjectRepository,
+                fileVersionRepository,
+                uploadSessionRepository,
+                fileContentChangePublisher,
+                fileNodeSupport,
+                syncEventWriter,
+                storageQuotaService,
+                sharedSpaceQuotaService,
+                null
+        );
+    }
 
     /**
      * 将文件当前对象保存为历史版本，并把已上传的新对象设为当前对象。
@@ -92,6 +142,9 @@ public class FileVersionService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
         // LOCAL 只读来源无版本写语义，与 restoreVersion / 分享复制同一守卫。
         fileNodeSupport.requireShareable(node);
+        if (node.getSpaceType() == SpaceType.SHARED && sharedSpaceService != null) {
+            sharedSpaceService.requireSharedWrite(ownerUserId);
+        }
         if (node.getCurrentObjectId() == null) {
             throw new BusinessException(ErrorCode.VALIDATION_FAILED, "该文件没有可版本化的当前内容");
         }
@@ -220,6 +273,9 @@ public class FileVersionService {
                 .filter(existing -> !existing.isDeleted())
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));
         fileNodeSupport.requireShareable(node);
+        if (node.getSpaceType() == SpaceType.SHARED && sharedSpaceService != null) {
+            sharedSpaceService.requireSharedWrite(ownerUserId);
+        }
         FileVersion version = fileVersionRepository.findById(versionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "版本不存在"));
         if (!version.getFileNodeId().equals(fileNodeId)) {

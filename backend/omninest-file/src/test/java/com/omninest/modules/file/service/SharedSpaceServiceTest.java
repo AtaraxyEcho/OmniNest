@@ -356,9 +356,10 @@ class SharedSpaceServiceTest {
             assertThat(file.getOwnerUserId()).isEqualTo(USER_A);
             assertThat(file.getUploadedBy()).isNull();
             assertThat(file.getParentId()).isNull();
-            // 换空间后旧公开链接与细粒度授权必须立即失效。
+            // 换空间后旧公开链接、细粒度授权与非所有者收藏必须立即失效。
             verify(cascadeCleanup).revokeShareLinks(List.of(FILE_ID));
             verify(cascadeCleanup).revokeFilePermissions(List.of(FILE_ID));
+            verify(cascadeCleanup).cleanupNonOwnerFavorites(List.of(FILE_ID), USER_A);
         }
 
         @Test
@@ -437,6 +438,26 @@ class SharedSpaceServiceTest {
                     .hasMessageContaining("仅上传者本人");
             verify(fileNodeRepository, never()).save(folder);
             verify(fileNodeRepository, never()).save(child);
+        }
+
+        @Test
+        @DisplayName("持有 CAN_DELETE_ANY 的目录上传者也不能把含他人子文件的目录吞并回个人空间")
+        void moveToPersonalSpace_adminFolderUploaderCannotAbsorbForeignDescendants() {
+            stubPermission(USER_A, true, false, false, true, true, false, true, false);
+            FileNode folder = sharedFolder(FOLDER_ID, USER_A, "Project");
+            FileNode otherUpload = sharedFile(CHILD_FILE_ID, USER_B, "b.txt", 128L);
+            otherUpload.setParentId(FOLDER_ID);
+            otherUpload.setNormalizedPath("/Project/b.txt");
+            when(fileNodeRepository.findByIdAndSpaceTypeAndDeletedFalse(FOLDER_ID, SpaceType.SHARED))
+                    .thenReturn(Optional.of(folder));
+            when(fileNodeRepository.findSubtreeInSpaceIncludingDeleted(SpaceType.SHARED, "/Project/"))
+                    .thenReturn(List.of(otherUpload));
+
+            assertThatThrownBy(() -> service.moveToPersonalSpace(FOLDER_ID, USER_A))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting(ex -> ((BusinessException) ex).errorCode())
+                    .isEqualTo(ErrorCode.FORBIDDEN);
+            verify(fileNodeRepository, never()).save(folder);
         }
 
         @Test
@@ -643,6 +664,7 @@ class SharedSpaceServiceTest {
             assertThat(result.getNodeType()).isEqualTo(NodeType.FOLDER.getValue());
             assertThat(result.getName()).isEqualTo("movies");
             assertThat(result.getNormalizedPath()).isEqualTo("/movies");
+            verify(fileNodeRepository).lockDirectoryTree(null, SpaceType.SHARED);
         }
 
         @Test
@@ -708,6 +730,31 @@ class SharedSpaceServiceTest {
             stubPermission(USER_A, false, false, false, false, false, false, false, false);
 
             assertThatThrownBy(() -> service.validatePermission(USER_A, SharedSpacePermission.Action.CAN_UPLOAD))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting(ex -> ((BusinessException) ex).errorCode())
+                    .isEqualTo(ErrorCode.FORBIDDEN);
+        }
+
+        @Test
+        @DisplayName("共享空间禁用时拒绝生命周期恢复/删除操作")
+        void validateSharedLifecycleOperator_disabledSpace_throws() {
+            stubPermission(USER_A, true, true, true, true, true, true, true, true);
+            when(configValueProvider.findByKey("shared_space.enabled")).thenReturn(Optional.of("false"));
+            FileNode file = sharedFile(FILE_ID, USER_A, "movie.mkv", 1024L);
+
+            assertThatThrownBy(() -> service.validateSharedLifecycleOperator(USER_A, file))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting(ex -> ((BusinessException) ex).errorCode())
+                    .isEqualTo(ErrorCode.FORBIDDEN);
+        }
+
+        @Test
+        @DisplayName("缺少 CAN_BROWSE 时拒绝生命周期恢复/删除操作")
+        void validateSharedLifecycleOperator_missingBrowse_throws() {
+            stubPermission(USER_A, false, false, false, true, true, false, false, false);
+            FileNode file = sharedFile(FILE_ID, USER_A, "movie.mkv", 1024L);
+
+            assertThatThrownBy(() -> service.validateSharedLifecycleOperator(USER_A, file))
                     .isInstanceOf(BusinessException.class)
                     .extracting(ex -> ((BusinessException) ex).errorCode())
                     .isEqualTo(ErrorCode.FORBIDDEN);

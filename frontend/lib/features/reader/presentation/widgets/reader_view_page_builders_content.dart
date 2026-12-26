@@ -214,6 +214,7 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
             return _PageWithFolio(
               number: index + 1,
               folioBottom: folioBottom,
+              folioColor: settings.onSurfaceColor.withValues(alpha: 0.56),
               bookmarked: false,
               ribbonRight: (spread ? halfWidth : frame.width) * 0.08,
               child: buildPageContent(
@@ -268,6 +269,7 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
             return _PageWithFolio(
               number: index + 1,
               folioBottom: folioBottom,
+              folioColor: settings.onSurfaceColor.withValues(alpha: 0.56),
               // 样例缎带只挂在「当前这一页」；相邻预构建页不能一起挂。
               bookmarked: !spread && isBookmarked && index == alignedPageIndex,
               ribbonRight: (spread ? halfWidth : frame.width) * 0.08,
@@ -719,12 +721,13 @@ class _RibbonClipper extends CustomClipper<Path> {
   bool shouldReclip(_RibbonClipper oldClipper) => false;
 }
 
-/// 页脚页码（样例 `.folio`：11px、距底 4.5%、约 40% 不透明度）。
+/// 页脚页码（样例 `.folio`：11px、距底 4.5%、按纸面墨色保证明暗对比）。
 class _PageWithFolio extends StatelessWidget {
   const _PageWithFolio({
     required this.number,
     required this.child,
     required this.folioBottom,
+    required this.folioColor,
     required this.bookmarked,
     required this.ribbonRight,
   });
@@ -734,19 +737,17 @@ class _PageWithFolio extends StatelessWidget {
 
   /// 样例 `.folio { bottom: 4.5% }`（跨页）；单页被 reader.css 覆盖为 22px。
   final double folioBottom;
+  final Color folioColor;
   final bool bookmarked;
   final double ribbonRight;
 
   @override
   Widget build(BuildContext context) {
-    // labelSmall 在 Material 3 即稿子的 11px，不另写裸字号；颜色从纸面墨色（DefaultTextStyle）继承，
-    // 避免系统暗色主题下浅色纸张上页码发白看不清。
-    final inkColor =
-        DefaultTextStyle.of(context).style.color ??
-        Theme.of(context).colorScheme.onSurface;
+    // 直接使用阅读器纸面墨色，避免系统暗色主题下浅色/暖黄纸张上页码继承白色而发白看不清。
     final style = Theme.of(context).textTheme.labelSmall?.copyWith(
-      color: inkColor.withValues(alpha: 0.45),
+      color: folioColor,
       letterSpacing: 0.06,
+      fontWeight: FontWeight.w500,
     );
     return Stack(
       children: [

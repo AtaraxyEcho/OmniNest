@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,7 +41,18 @@ Future<void> _pumpPage(
   WidgetTester tester, {
   required MemoryServerConfigStore store,
   _FakeProbeClient? probe,
+  bool desktop = true,
 }) {
+  if (desktop) {
+    final priorPlatform = debugDefaultTargetPlatformOverride;
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = priorPlatform;
+      tester.view.reset();
+    });
+  }
   return tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -79,7 +92,7 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await _pumpPage(tester, store: store);
+    await _pumpPage(tester, store: store, desktop: false);
     await tester.pumpAndSettle();
 
     expect(find.byType(BundledWallpaperPoster), findsOneWidget);

@@ -94,8 +94,8 @@ public class MovieScrapeService {
         requireFileWritableForScrape(ownerUserId, file);
         UUID catalogOwnerId = file.ownerUserId() != null ? file.ownerUserId() : ownerUserId;
         MediaVideoItem created = videoItemRepository.save(pendingVideo(catalogOwnerId, file, guess));
-        // 新登记条目改变影视库统计，需失效 dashboard 缓存。
-        readThroughCache.invalidate("omninest:dashboard:video:" + catalogOwnerId);
+        // 新登记条目改变影视库统计，延迟至事务提交后失效 dashboard 缓存。
+        VideoDashboardCacheInvalidator.invalidateAfterCommit(readThroughCache, catalogOwnerId);
         return created;
     }
 
@@ -138,7 +138,7 @@ public class MovieScrapeService {
         }
         videoItemRepository.saveAll(pendingItems);
         for (UUID catalogOwnerId : touchedCatalogOwners) {
-            readThroughCache.invalidate("omninest:dashboard:video:" + catalogOwnerId);
+            VideoDashboardCacheInvalidator.invalidateAfterCommit(readThroughCache, catalogOwnerId);
         }
         return registered;
     }

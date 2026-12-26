@@ -109,7 +109,7 @@ public class PhotoLibraryService {
      */
     private PhotoDashboardDto loadDashboard(UUID ownerUserId) {
         long totalVideos = photoItemRepository.countByOwnerUserIdAndFormatIn(ownerUserId, VIDEO_FORMATS);
-        long totalPhotos = photoItemRepository.countByOwnerUserId(ownerUserId) - totalVideos;
+        long totalPhotos = Math.max(0L, photoItemRepository.countByOwnerUserId(ownerUserId) - totalVideos);
         long totalAlbums = albumRepository.countByOwnerUserId(ownerUserId);
         long trashCount = photoItemRepository.countByOwnerUserIdAndDeletedAtIsNotNull(ownerUserId);
         long totalFavorites = favoriteRepository.countByOwnerUserId(ownerUserId);

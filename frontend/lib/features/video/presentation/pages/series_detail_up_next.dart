@@ -42,38 +42,68 @@ class _SeriesUpNextCard extends ConsumerWidget {
     final runtimeText =
         runtime == null || runtime <= 0 ? null : _formatRuntime(runtime);
 
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    final tokens = isTablet ? TabletV2Tokens.of(context) : null;
+    final thumbW = isTablet ? 204.0 : 132.0;
+    final thumbH = isTablet ? 114.0 : 76.0;
+
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Material(
-        color: env.surfaceGlass,
-        borderRadius: BorderRadius.circular(18),
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(isTablet ? 20 : 18),
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(isTablet ? 20 : 18),
           onTap:
               target.available
                   ? () => context.push(moviePlayRoute(target.id))
                   : null,
           child: Container(
-            padding: const EdgeInsets.all(10),
+            padding:
+                isTablet
+                    ? const EdgeInsets.fromLTRB(16, 16, 24, 16)
+                    : const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: env.line10),
+              borderRadius: BorderRadius.circular(isTablet ? 20 : 18),
+              color: isTablet ? null : env.surfaceGlass,
+              gradient:
+                  isTablet && tokens != null
+                      ? LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        stops: const [0.0, 0.54],
+                        colors: [
+                          Color.lerp(
+                            tokens.panelColor ?? tokens.pageBg,
+                            tokens.progAccent,
+                            tokens.isLight ? 0.08 : 0.12,
+                          )!,
+                          tokens.isLight && !tokens.isSolid
+                              ? Colors.white.withValues(alpha: 0.88)
+                              : (tokens.panelColor ?? tokens.pageBg),
+                        ],
+                      )
+                      : null,
+              border: Border.all(
+                color: isTablet && tokens != null ? tokens.line : env.line10,
+              ),
             ),
             child: Row(
               children: [
                 SizedBox(
-                  width: 132,
-                  height: 76,
+                  width: thumbW,
+                  height: thumbH,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(13),
+                    borderRadius: BorderRadius.circular(isTablet ? 14 : 13),
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
                         MoviePosterImage(
                           imageUrl: target.backdropUrl ?? target.posterUrl,
                           cacheKey: 'series-up-next:${target.id}',
-                          cacheWidth: 400,
-                          cacheHeight: 240,
+                          cacheWidth: 480,
                           fallback: ColoredBox(
                             color: env.surfaceRaised,
                             child: Center(
@@ -85,9 +115,6 @@ class _SeriesUpNextCard extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        // 原型 `.mx-scrim strong`：`linear-gradient(0deg, shade .94 0%,
-                        // .55 42%, .08 78%, .28 100%)`。压在剧照上按 polarity-stable
-                        // 取黑档（影像本身提供对比，两极性都不翻）。
                         DecoratedBox(
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
@@ -105,17 +132,27 @@ class _SeriesUpNextCard extends ConsumerWidget {
                         ),
                         Center(
                           child: Container(
-                            width: 34,
-                            height: 34,
+                            width: isTablet ? 44 : 34,
+                            height: isTablet ? 44 : 34,
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.92),
+                              color:
+                                  isTablet
+                                      ? TabletV2Tokens.stageGlassBtnBg
+                                      : Colors.white.withValues(alpha: 0.92),
                               shape: BoxShape.circle,
+                              border:
+                                  isTablet
+                                      ? Border.all(
+                                        color: TabletV2Tokens.stageChipBorder,
+                                      )
+                                      : null,
                             ),
                             child: Center(
                               child: OmniIcon(
                                 icon: OmniIcons.play,
-                                size: 15,
-                                color: env.posterPlayFg,
+                                size: isTablet ? 18 : 15,
+                                color:
+                                    isTablet ? Colors.white : env.posterPlayFg,
                                 filled: true,
                               ),
                             ),
@@ -133,7 +170,9 @@ class _SeriesUpNextCard extends ConsumerWidget {
                                 child: FractionallySizedBox(
                                   alignment: Alignment.centerLeft,
                                   widthFactor: (progress / 100).clamp(0.0, 1.0),
-                                  child: ColoredBox(color: env.accent),
+                                  child: ColoredBox(
+                                    color: tokens?.progAccent ?? env.accent,
+                                  ),
                                 ),
                               ),
                             ),
@@ -142,7 +181,7 @@ class _SeriesUpNextCard extends ConsumerWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: isTablet ? 20 : 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -154,23 +193,33 @@ class _SeriesUpNextCard extends ConsumerWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: AppTypography.labelMicro,
-                          letterSpacing: 1.2,
+                          letterSpacing: 1.3,
                           fontWeight: FontWeight.w700,
-                          color: env.accentInk,
+                          color: tokens?.accText ?? env.accentInk,
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 4),
                       Text(
                         target.episodeTitle ?? target.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppTypography.bodyMedium,
-                          fontWeight: FontWeight.w600,
-                          color: env.ink,
-                        ),
+                        style:
+                            isTablet
+                                ? TextStyle(
+                                  fontFamily: AppTypography.serifFamily,
+                                  fontFamilyFallback:
+                                      AppTypography.serifFamilyFallback,
+                                  fontSize: AppTypography.headlineSmall,
+                                  height: 1.1,
+                                  color: tokens?.panelInk ?? env.ink,
+                                )
+                                : TextStyle(
+                                  fontSize: AppTypography.bodyMedium,
+                                  fontWeight: FontWeight.w600,
+                                  color: env.ink,
+                                ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 4),
                       Text(
                         [
                           if (runtimeText != null) runtimeText,
@@ -181,12 +230,31 @@ class _SeriesUpNextCard extends ConsumerWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: AppTypography.labelSmall,
-                          color: env.inkMuted,
+                          color: tokens?.panelMuted ?? env.inkMuted,
                         ),
                       ),
                     ],
                   ),
                 ),
+                if (isTablet && tokens != null) ...[
+                  const SizedBox(width: 16),
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: tokens.selFill,
+                      border: Border.all(color: tokens.line),
+                    ),
+                    child: Center(
+                      child: OmniIcon(
+                        icon: OmniIcons.chevron,
+                        size: 16,
+                        color: tokens.panelMuted,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

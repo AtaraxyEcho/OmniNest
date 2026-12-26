@@ -76,24 +76,18 @@ class _FilePreviewPageState extends ConsumerState<FilePreviewPage> {
       return Scaffold(
         backgroundColor: context.mobileColors.pageMask,
         body: MobilePageSurface(
-          child: SafeArea(
-            child: Column(
-              children: [
-                MobileModuleHeader(
-                  title: widget.file.name,
-                  subtitle: subtitle,
-                  onBack:
-                      () => exitDetailRoute(context, fallbackRoute: '/files'),
-                  actions: [
-                    _FilePreviewDownloadButton(
-                      file: widget.file,
-                      compact: true,
-                    ),
-                  ],
-                ),
-                Expanded(child: preview),
-              ],
-            ),
+          child: Column(
+            children: [
+              MobileModuleHeader(
+                title: widget.file.name,
+                subtitle: subtitle,
+                onBack: () => exitDetailRoute(context, fallbackRoute: '/files'),
+                actions: [
+                  _FilePreviewDownloadButton(file: widget.file, compact: true),
+                ],
+              ),
+              Expanded(child: preview),
+            ],
           ),
         ),
       );

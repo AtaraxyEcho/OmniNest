@@ -1,9 +1,12 @@
 package com.omninest.modules.quota.scheduler;
 
+import com.omninest.common.concurrency.DistributedLock;
 import com.omninest.modules.quota.port.SharedSpaceUsageReconcile;
 import com.omninest.modules.quota.service.StorageQuotaService;
-import lombok.RequiredArgsConstructor;
 import com.omninest.modules.task.runtime.ConditionalOnSchedulerRuntime;
+import java.time.Duration;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -12,13 +15,37 @@ import org.springframework.stereotype.Component;
  *
  * @author OmniNest
  */
+@Slf4j
 @Component
-@RequiredArgsConstructor
 @ConditionalOnSchedulerRuntime
 public class StorageQuotaScheduler {
 
+    static final String RECONCILE_LOCK_KEY = "omninest:lock:scheduler:storage-quota:reconcile";
+    static final String RECLAIM_LOCK_KEY = "omninest:lock:scheduler:storage-quota:reclaim";
+    private static final Duration RECONCILE_LOCK_TTL = Duration.ofMinutes(30);
+    private static final Duration RECLAIM_LOCK_TTL = Duration.ofMinutes(5);
+
     private final StorageQuotaService storageQuotaService;
     private final SharedSpaceUsageReconcile sharedSpaceUsageReconcile;
+    private final DistributedLock distributedLock;
+
+    @Autowired
+    public StorageQuotaScheduler(
+            StorageQuotaService storageQuotaService,
+            SharedSpaceUsageReconcile sharedSpaceUsageReconcile,
+            DistributedLock distributedLock
+    ) {
+        this.storageQuotaService = storageQuotaService;
+        this.sharedSpaceUsageReconcile = sharedSpaceUsageReconcile;
+        this.distributedLock = distributedLock;
+    }
+
+    StorageQuotaScheduler(
+            StorageQuotaService storageQuotaService,
+            SharedSpaceUsageReconcile sharedSpaceUsageReconcile
+    ) {
+        this(storageQuotaService, sharedSpaceUsageReconcile, null);
+    }
 
     /**
      * 每天凌晨 5 点执行存储用量校准。
@@ -28,8 +55,10 @@ public class StorageQuotaScheduler {
      */
     @Scheduled(cron = "0 0 5 * * *")
     public void reconcileQuotaUsage() {
-        storageQuotaService.reconcileQuotaUsage();
-        sharedSpaceUsageReconcile.reconcileUsage();
+        runWithLock(RECONCILE_LOCK_KEY, RECONCILE_LOCK_TTL, () -> {
+            storageQuotaService.reconcileQuotaUsage();
+            sharedSpaceUsageReconcile.reconcileUsage();
+        });
     }
 
     /**
@@ -37,6 +66,23 @@ public class StorageQuotaScheduler {
      */
     @Scheduled(fixedDelay = 600_000L)
     public void reclaimExpiredReservations() {
-        storageQuotaService.reclaimExpiredReservations();
+        runWithLock(RECLAIM_LOCK_KEY, RECLAIM_LOCK_TTL, storageQuotaService::reclaimExpiredReservations);
+    }
+
+    private void runWithLock(String lockKey, Duration ttl, Runnable task) {
+        if (distributedLock == null) {
+            task.run();
+            return;
+        }
+        String token = distributedLock.newToken();
+        if (!distributedLock.tryLock(lockKey, token, ttl)) {
+            log.debug("跳过存储配额调度任务，已有其他节点持锁执行: key={}", lockKey);
+            return;
+        }
+        try {
+            task.run();
+        } finally {
+            distributedLock.unlock(lockKey, token);
+        }
     }
 }

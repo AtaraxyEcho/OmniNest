@@ -105,4 +105,12 @@ void main() {
     await pumpBackdrop(tester, url: 'https://example.com/single.jpg');
     expect(find.byType(CachedNetworkImage), findsOneWidget);
   });
+
+  testWidgets('仅按宽度限制解码，不同时传 memCacheHeight 避免非方形壁纸被拉伸', (tester) async {
+    await pumpBackdrop(tester, url: 'https://example.com/wide-16x9.jpg');
+    final image = tester.widget<CachedNetworkImage>(
+      find.byType(CachedNetworkImage),
+    );
+    expect(image.memCacheHeight, isNull);
+  });
 }

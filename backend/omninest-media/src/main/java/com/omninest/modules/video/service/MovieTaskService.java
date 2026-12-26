@@ -85,6 +85,7 @@ public class MovieTaskService {
     private final TaskDispatchService taskDispatchService;
     private final MediaRuntimeConfigService mediaRuntimeConfigService;
     private final TaskHeartbeatRunner taskHeartbeatRunner;
+    private final MediaLibraryAccessService mediaLibraryAccessService;
 
     public MovieTaskService(
             TaskRecordService taskRecordService,
@@ -105,6 +106,32 @@ public class MovieTaskService {
                 scrapeService,
                 taskDispatchService,
                 mediaRuntimeConfigService,
+                null,
+                null
+        );
+    }
+
+    public MovieTaskService(
+            TaskRecordService taskRecordService,
+            MediaVideoItemRepository videoItemRepository,
+            MediaContentAccessService mediaContentAccessService,
+            FileMetadataQueryService fileMetadataQueryService,
+            SimpleFileNameParser fileNameParser,
+            MovieScrapeService scrapeService,
+            TaskDispatchService taskDispatchService,
+            MediaRuntimeConfigService mediaRuntimeConfigService,
+            TaskHeartbeatRunner taskHeartbeatRunner
+    ) {
+        this(
+                taskRecordService,
+                videoItemRepository,
+                mediaContentAccessService,
+                fileMetadataQueryService,
+                fileNameParser,
+                scrapeService,
+                taskDispatchService,
+                mediaRuntimeConfigService,
+                taskHeartbeatRunner,
                 null
         );
     }
@@ -119,7 +146,8 @@ public class MovieTaskService {
             MovieScrapeService scrapeService,
             TaskDispatchService taskDispatchService,
             MediaRuntimeConfigService mediaRuntimeConfigService,
-            TaskHeartbeatRunner taskHeartbeatRunner
+            TaskHeartbeatRunner taskHeartbeatRunner,
+            MediaLibraryAccessService mediaLibraryAccessService
     ) {
         this.taskRecordService = taskRecordService;
         this.videoItemRepository = videoItemRepository;
@@ -130,6 +158,7 @@ public class MovieTaskService {
         this.taskDispatchService = taskDispatchService;
         this.mediaRuntimeConfigService = mediaRuntimeConfigService;
         this.taskHeartbeatRunner = taskHeartbeatRunner;
+        this.mediaLibraryAccessService = mediaLibraryAccessService;
     }
 
     @Transactional(readOnly = true)
@@ -171,6 +200,10 @@ public class MovieTaskService {
             throw new BusinessException(ErrorCode.CONFLICT, "媒体转码未启用，请在配置中心开启 media.transcode.enabled");
         }
         MediaVideoItem videoItem = mediaContentAccessService.requireReadableVideo(requesterUserId, videoItemId);
+        // 整片转码会产出大容量派生资产并占用目录所有者配额与 CPU，必须校验所有权或媒体库管理权限。
+        if (!audioOnly) {
+            requireTranscodeAuthority(requesterUserId, videoItem);
+        }
         // 门禁 6：外部引用视频禁止直接排队整片转码或音频提取，须先复制到 OmniNest。
         if (mediaContentAccessService.isExternalReferenceVideo(videoItem)) {
             throw new BusinessException(
@@ -180,16 +213,15 @@ public class MovieTaskService {
         }
         UUID catalogOwnerUserId = videoItem.getOwnerUserId();
         String taskType = audioOnly ? "AUDIO_EXTRACT" : VIDEO_TRANSCODE;
-        // 播放页会自动触发转码，那条路径没有入口限流：同一人反复回放同一部片
-        // 会成倍排队，先复用仍在跑的同类任务。
+        // 按目录所有者与源文件节点全局去重，避免多人同时回放同一部共享影片重复排队转码。
         TaskRecord active = taskRecordService.findActiveResourceTask(
-                requesterUserId, taskType, "FILE_NODE", videoItem.getFileNodeId(), ACTIVE_TRANSCODE_STATUSES)
+                catalogOwnerUserId, taskType, "FILE_NODE", videoItem.getFileNodeId(), ACTIVE_TRANSCODE_STATUSES)
                 .orElse(null);
         if (active != null) {
             return new ScrapeTaskDto(active.getId(), active.getStatus(), "该影片的转码任务已在队列中");
         }
         UUID taskId = UUID.randomUUID();
-        taskRecordService.createQueuedTask(taskId, requesterUserId, taskType, QueueNames.VIDEO_TRANSCODE_ROUTING_KEY,
+        taskRecordService.createQueuedTask(taskId, catalogOwnerUserId, taskType, QueueNames.VIDEO_TRANSCODE_ROUTING_KEY,
                 "QUEUED", "FILE_NODE", videoItem.getFileNodeId(),
                 Map.of(
                         "videoItemId", videoItemId.toString(),
@@ -220,6 +252,8 @@ public class MovieTaskService {
             throw new BusinessException(ErrorCode.CONFLICT, "媒体转码未启用，请在配置中心开启 media.transcode.enabled");
         }
         MediaVideoItem videoItem = mediaContentAccessService.requireReadableVideo(requesterUserId, videoItemId);
+        // Web 优化同样会在目录所有者空间生成派生转码文件，禁止仅具浏览权限的共享成员消耗他人配额。
+        requireTranscodeAuthority(requesterUserId, videoItem);
         // 门禁 6：外部引用视频禁止排队 Web 优化转码。
         if (mediaContentAccessService.isExternalReferenceVideo(videoItem)) {
             throw new BusinessException(
@@ -228,17 +262,16 @@ public class MovieTaskService {
             );
         }
         UUID catalogOwnerUserId = videoItem.getOwnerUserId();
-        // 播放页与详情页都会触发 Web 优化，重复点击会为同一源文件排多个 FFmpeg 任务，
-        // 并发写同一输出路径互相覆盖；与转码同口径，先复用仍在跑的同类任务。
+        // 按目录所有者与源文件节点去重，避免并发写同一派生输出路径互相覆盖。
         TaskRecord activeOptimize = taskRecordService.findActiveResourceTask(
-                requesterUserId, WEB_OPTIMIZE, "FILE_NODE", videoItem.getFileNodeId(), ACTIVE_TRANSCODE_STATUSES)
+                catalogOwnerUserId, WEB_OPTIMIZE, "FILE_NODE", videoItem.getFileNodeId(), ACTIVE_TRANSCODE_STATUSES)
                 .orElse(null);
         if (activeOptimize != null) {
             return new ScrapeTaskDto(activeOptimize.getId(), activeOptimize.getStatus(), "该影片的 Web 优化任务已在队列中");
         }
         UUID taskId = UUID.randomUUID();
         taskRecordService.createQueuedTask(
-                taskId, requesterUserId, WEB_OPTIMIZE, QueueNames.VIDEO_TRANSCODE_ROUTING_KEY,
+                taskId, catalogOwnerUserId, WEB_OPTIMIZE, QueueNames.VIDEO_TRANSCODE_ROUTING_KEY,
                 "QUEUED", "FILE_NODE", videoItem.getFileNodeId(),
                 Map.of(
                         "videoItemId", videoItemId.toString(),
@@ -437,6 +470,24 @@ public class MovieTaskService {
                     ownerUserId, fileNodeIds.subList(start, end)));
         }
         return items;
+    }
+
+    /**
+     * 校验整片转码/Web 优化管理权限：仅目录所有者或所属公共媒体库管理员可触发。
+     */
+    private void requireTranscodeAuthority(UUID requesterUserId, MediaVideoItem videoItem) {
+        if (requesterUserId.equals(videoItem.getOwnerUserId())) {
+            return;
+        }
+        if (videoItem.getLibrarySourceId() != null && mediaLibraryAccessService != null) {
+            try {
+                mediaLibraryAccessService.requireManage(requesterUserId, videoItem.getLibrarySourceId());
+                return;
+            } catch (BusinessException exception) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "仅影片所有者或媒体库管理员可发起转码或 Web 优化任务");
+            }
+        }
+        throw new BusinessException(ErrorCode.FORBIDDEN, "仅影片所有者或媒体库管理员可发起转码或 Web 优化任务");
     }
 
     private String normalizeTaskType(String taskType) {

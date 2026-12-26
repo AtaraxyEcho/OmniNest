@@ -44,7 +44,12 @@ class _SeriesSliverBackdropBar extends StatelessWidget {
               onPressed: onEdit,
             ),
           ),
-        SizedBox(width: MediaQuery.sizeOf(context).width >= 700 ? 28 : 16),
+        SizedBox(
+          width:
+              ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))
+                  ? 28
+                  : 16,
+        ),
       ],
       background: Stack(
         fit: StackFit.expand,
@@ -214,6 +219,9 @@ class _SeriesPosterIdentityBlock extends ConsumerWidget {
       kindLabel,
       if (series.genres.isNotEmpty) series.genres.take(2).join(' · '),
     ];
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -226,8 +234,8 @@ class _SeriesPosterIdentityBlock extends ConsumerWidget {
             fontFamilyFallback: AppTypography.monoFamilyFallback,
             fontSize: AppTypography.labelMicro,
             fontWeight: FontWeight.w700,
-            letterSpacing: 1.5,
-            color: env.accentInk,
+            letterSpacing: 1.45,
+            color: isTablet ? TabletV2Tokens.watchStillEyebrow : env.accentInk,
           ),
         ),
         const SizedBox(height: 8),
@@ -238,31 +246,54 @@ class _SeriesPosterIdentityBlock extends ConsumerWidget {
           style: TextStyle(
             fontFamily: AppTypography.serifFamily,
             fontFamilyFallback: AppTypography.serifFamilyFallback,
-            // ignore: font_size_whitelist
-            fontSize: 42,
+            fontSize:
+                isTablet
+                    ? AppTypography.displayLarge
+                    : AppTypography.loginTabletTitle,
             height: 0.98,
             letterSpacing: -0.5,
-            color: env.ink,
+            color: isTablet ? TabletV2Tokens.photoWindowInk : env.ink,
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         Wrap(
-          spacing: 7,
-          runSpacing: 7,
+          spacing: 8,
+          runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (series.rating != null && series.rating! > 0)
               _SeriesBadge(
                 label: '★ ${series.rating!.toStringAsFixed(1)}',
                 foreground:
-                    env.brightness == Brightness.light
-                        ? MovieOverlayColors.ratingAmberLight
-                        : MovieOverlayColors.ratingGold,
+                    isTablet
+                        ? TabletV2Tokens.goldRatingInk
+                        : (env.brightness == Brightness.light
+                            ? MovieOverlayColors.ratingAmberLight
+                            : MovieOverlayColors.ratingGold),
+                background: isTablet ? TabletV2Tokens.goldRatingFill : null,
+                borderColor: isTablet ? TabletV2Tokens.goldRatingBorder : null,
               ),
-            if (series.year.isNotEmpty) _SeriesBadge(label: series.year),
+            if (series.year.isNotEmpty)
+              _SeriesBadge(
+                label: series.year,
+                foreground: isTablet ? TabletV2Tokens.photoWindowInk : null,
+                background: isTablet ? TabletV2Tokens.stageChipBg : null,
+                borderColor: isTablet ? TabletV2Tokens.stageChipBorder : null,
+              ),
             if (series.genres.isNotEmpty)
-              _SeriesBadge(label: series.genres.first),
-            if (qualityLabel != null) _SeriesBadge(label: qualityLabel),
+              _SeriesBadge(
+                label: series.genres.first,
+                foreground: isTablet ? TabletV2Tokens.photoWindowInk : null,
+                background: isTablet ? TabletV2Tokens.stageChipBg : null,
+                borderColor: isTablet ? TabletV2Tokens.stageChipBorder : null,
+              ),
+            if (qualityLabel != null)
+              _SeriesBadge(
+                label: qualityLabel,
+                foreground: isTablet ? TabletV2Tokens.photoWindowInk : null,
+                background: isTablet ? TabletV2Tokens.stageChipBg : null,
+                borderColor: isTablet ? TabletV2Tokens.stageChipBorder : null,
+              ),
           ],
         ),
       ],
@@ -271,21 +302,27 @@ class _SeriesPosterIdentityBlock extends ConsumerWidget {
 }
 
 class _SeriesBadge extends StatelessWidget {
-  const _SeriesBadge({required this.label, this.foreground, this.background});
+  const _SeriesBadge({
+    required this.label,
+    this.foreground,
+    this.background,
+    this.borderColor,
+  });
 
   final String label;
   final Color? foreground;
   final Color? background;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
     final env = context.env;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       decoration: BoxDecoration(
         color: background ?? env.surfaceTint,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: env.line10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor ?? env.line10),
       ),
       child: Text(
         label,
@@ -324,6 +361,19 @@ class _SeriesPlayAndMetricsStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))) {
+      return VideoDetailTabletActionRow(
+        primaryLabel: primaryLabel,
+        onPlay: onPlay,
+        busyPlay: busyPlay,
+        watchlisted: watchlisted,
+        favorited: favorited,
+        busy: engagingWatchlist,
+        onMore: onMore,
+        onToggleWatchlist: onToggleWatchlist,
+        onToggleFavorite: onToggleFavorite,
+      );
+    }
     final env = context.env;
     final l10n = AppLocalizations.of(context);
     return Column(
@@ -754,7 +804,9 @@ class _SeriesFacts extends StatelessWidget {
       ),
     );
 
-    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: Container(

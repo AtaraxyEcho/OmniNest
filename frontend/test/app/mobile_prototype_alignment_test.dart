@@ -124,7 +124,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('MobileTabletRail 矮横屏使用 64dp 窄轨，平板使用 96dp 宽轨', (tester) async {
+  testWidgets('MobileTabletRail 矮横屏使用 64dp 窄轨，平板 v2 使用 72dp 侧轨', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _wrapApp(
         MobileTabletRail(selectedIndex: 0, slim: true, onSelected: (_) {}),
@@ -137,7 +139,7 @@ void main() {
         MobileTabletRail(selectedIndex: 0, slim: false, onSelected: (_) {}),
       ),
     );
-    expect(tester.getSize(find.byType(MobileTabletRail)).width, 96);
+    expect(tester.getSize(find.byType(MobileTabletRail)).width, 72);
   });
 
   testWidgets('MobileOfflinePill 渲染离线提示文案', (tester) async {

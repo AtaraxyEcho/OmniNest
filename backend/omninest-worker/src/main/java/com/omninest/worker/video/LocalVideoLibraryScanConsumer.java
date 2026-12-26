@@ -1,5 +1,6 @@
 package com.omninest.worker.video;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.video.event.LocalVideoLibraryScanRequestedEvent;
 import com.omninest.modules.video.service.VideoLibraryScanRetryService;
@@ -48,11 +49,13 @@ public class LocalVideoLibraryScanConsumer {
         try {
             log.info("收到本地影视库扫描任务: taskId={}, sourceId={}", event.taskId(), event.sourceId());
             sourceService.executeScan(event);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "LocalVideoLibraryScanConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             try {
                 retryService.handleFailure(event, e);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "LocalVideoLibraryScanConsumer");
             } catch (RuntimeException retryException) {
                 log.error("本地影视库扫描失败状态持久化异常: taskId={}", event.taskId(), retryException);
                 channel.basicNack(deliveryTag, false, false);

@@ -6,6 +6,7 @@ import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 
 import 'package:omninest/features/video/presentation/widgets/movie_player_icons.dart';
 
@@ -133,12 +134,15 @@ class SpeedButton extends StatelessWidget {
             ? (desktopSkin?.brightAccent ?? env.accent)
             : colors.playerControlForeground;
     final bg = Colors.black.withValues(alpha: 0.32);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     return Tooltip(
       message: AppLocalizations.of(context).videoPlaybackSpeed,
       child: TextButton(
         onPressed: onTap,
         style: ButtonStyle(
-          minimumSize: const WidgetStatePropertyAll(Size(48, 36)),
+          minimumSize: WidgetStatePropertyAll(Size(48, isTablet ? 42 : 36)),
           padding: const WidgetStatePropertyAll(
             EdgeInsets.symmetric(horizontal: 12),
           ),

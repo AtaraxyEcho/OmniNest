@@ -57,6 +57,7 @@ import org.springframework.http.CacheControl;
 import java.util.ArrayList;
 import java.time.Duration;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -730,7 +731,9 @@ public class ReaderLibraryController {
     }
 
     public record BatchImportFromFilesRequest(
-            @NotEmpty List<UUID> fileNodeIds,
+            @NotEmpty
+            @Size(max = 50, message = "单次批量导入最多支持 50 个文件")
+            List<UUID> fileNodeIds,
             Boolean force,
             String contentKindOverride
     ) {

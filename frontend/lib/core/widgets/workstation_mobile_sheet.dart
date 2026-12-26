@@ -90,6 +90,7 @@ Future<T?> showWorkstationMobileSheet<T>({
                       ),
                       child: SafeArea(
                         top: false,
+                        bottom: !tabletModal,
                         child: WorkstationSheetAmbient(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,

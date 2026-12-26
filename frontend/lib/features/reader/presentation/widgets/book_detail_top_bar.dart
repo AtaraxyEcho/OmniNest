@@ -37,7 +37,7 @@ class BookDetailTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
-    final wide = MediaQuery.sizeOf(context).width >= 700;
+    final wide = MediaQuery.sizeOf(context).shortestSide >= 700;
     final sidePadding = wide ? 28.0 : 14.0;
     final titleText = Text(
       title,

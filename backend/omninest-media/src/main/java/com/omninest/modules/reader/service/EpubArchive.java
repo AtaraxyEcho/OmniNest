@@ -1,5 +1,7 @@
 package com.omninest.modules.reader.service;
 
+import com.omninest.modules.reader.service.ReaderArchiveSafetyPolicy.ArchiveReadSession;
+import com.omninest.modules.reader.service.ReaderArchiveSafetyPolicy.EntryReadGuard;
 import java.io.Closeable;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -26,8 +28,11 @@ import java.util.zip.ZipFile;
 public class EpubArchive implements Closeable {
 
     private static final long MAX_SMALL_ENTRY_BYTES = 5L * 1024 * 1024;
+    private static final long MAX_ENTRY_STREAM_BYTES = 64L * 1024 * 1024;
 
     private final ZipFile zipFile;
+    private final ReaderArchiveSafetyPolicy safetyPolicy;
+    private final ArchiveReadSession readSession;
 
     /**
      * 从文件路径打开 EPUB。
@@ -38,6 +43,8 @@ public class EpubArchive implements Closeable {
      */
     public EpubArchive(Path path, ReaderArchiveSafetyPolicy safetyPolicy) throws IOException {
         safetyPolicy.validateArchiveSize(Files.size(path));
+        this.safetyPolicy = safetyPolicy;
+        this.readSession = safetyPolicy.newReadSession();
         this.zipFile = new ZipFile(path.toFile());
         try {
             safetyPolicy.validateZipFile(zipFile);
@@ -86,16 +93,13 @@ public class EpubArchive implements Closeable {
             return null;
         }
 
-        try (InputStream is = zipFile.getInputStream(entry)) {
+        // 不信任中央目录声明的 entry.getSize()：全部通过 readSession 对真实解压流计数并校验压缩比。
+        EntryReadGuard guard = readSession.beginRandomAccessRead(entry, MAX_SMALL_ENTRY_BYTES);
+        try (InputStream is = safetyPolicy.wrapEntryStream(zipFile.getInputStream(entry), entry, guard)) {
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
             byte[] buffer = new byte[8192];
             int read;
-            long totalRead = 0;
             while ((read = is.read(buffer)) != -1) {
-                totalRead += read;
-                if (totalRead > MAX_SMALL_ENTRY_BYTES) {
-                    return null;
-                }
                 baos.write(buffer, 0, read);
             }
             return baos.toByteArray();
@@ -120,7 +124,8 @@ public class EpubArchive implements Closeable {
             return null;
         }
 
-        try (InputStream is = zipFile.getInputStream(entry)) {
+        EntryReadGuard guard = readSession.beginRandomAccessRead(entry, Math.max(1L, maxBytes));
+        try (InputStream is = safetyPolicy.wrapEntryStream(zipFile.getInputStream(entry), entry, guard)) {
             byte[] header = new byte[maxBytes];
             int totalRead = 0;
             while (totalRead < maxBytes) {
@@ -156,8 +161,9 @@ public class EpubArchive implements Closeable {
             return null;
         }
 
+        EntryReadGuard guard = readSession.beginRandomAccessRead(entry, MAX_ENTRY_STREAM_BYTES);
         try {
-            return zipFile.getInputStream(entry);
+            return safetyPolicy.wrapEntryStream(zipFile.getInputStream(entry), entry, guard);
         } catch (IOException e) {
             return null;
         }

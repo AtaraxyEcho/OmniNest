@@ -49,7 +49,7 @@ public class ReaderCatalogNode {
 
     /** 该节点下的总页数 */
     @Column(name = "page_count")
-    private int pageCount;
+    private Integer pageCount;
 
     /** 来源文件 ID（用于多源区分） */
     @Column(name = "source_id")

@@ -3,6 +3,7 @@ package com.omninest.common.config;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.Base64;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -177,5 +178,44 @@ class ProductionSecretsValidatorTest {
         assertThatThrownBy(() -> new ProductionSecretsValidator(environment).validate())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("弱口令");
+    }
+
+    @Test
+    @DisplayName("prod 启动失败：KEK 不是合法 Base64 或解码长度非 32 字节")
+    void failsWhenCredentialEncryptionKeyIsInvalidBase64OrWrongLength() {
+        MockEnvironment invalidBase64 = completeProdEnvironment();
+        invalidBase64.setProperty("omninest.security.credential-encryption-key", "not-valid-base64!@#$%^&*()");
+        assertThatThrownBy(() -> new ProductionSecretsValidator(invalidBase64).validate())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Base64");
+
+        MockEnvironment shortKey = completeProdEnvironment();
+        shortKey.setProperty(
+                "omninest.security.credential-encryption-key",
+                Base64.getEncoder().encodeToString(new byte[16])
+        );
+        assertThatThrownBy(() -> new ProductionSecretsValidator(shortKey).validate())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("32 字节");
+    }
+
+    @Test
+    @DisplayName("SecurityProperties 启动自检校验非空主 KEK 与历史 KEK 格式及长度")
+    void securityPropertiesValidatesConfiguredCurrentAndPreviousKeys() {
+        SecurityProperties emptyDefault = new SecurityProperties();
+        assertThatCode(emptyDefault::validateCredentialEncryptionKeys).doesNotThrowAnyException();
+
+        SecurityProperties valid = new SecurityProperties();
+        String validKey = Base64.getEncoder().encodeToString(new byte[32]);
+        valid.setCredentialEncryptionKey(validKey);
+        valid.setCredentialEncryptionPreviousKeys(Map.of(1, validKey));
+        assertThatCode(valid::validateCredentialEncryptionKeys).doesNotThrowAnyException();
+
+        SecurityProperties invalidPrev = new SecurityProperties();
+        invalidPrev.setCredentialEncryptionKey(validKey);
+        invalidPrev.setCredentialEncryptionPreviousKeys(Map.of(1, Base64.getEncoder().encodeToString(new byte[16])));
+        assertThatThrownBy(invalidPrev::validateCredentialEncryptionKeys)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("32 字节");
     }
 }

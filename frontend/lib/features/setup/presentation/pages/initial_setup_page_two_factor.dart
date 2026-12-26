@@ -304,7 +304,12 @@ extension _InitialSetupPageTwoFactor on _InitialSetupPageState {
       ],
     );
     if (mode.isTabletLandscape) {
-      return AuthCardSurface(mode: mode, child: card);
+      return AuthSplitLayout(
+        form: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+          child: AuthCardSurface(mode: mode, child: card),
+        ),
+      );
     }
     return Center(
       child: SingleChildScrollView(

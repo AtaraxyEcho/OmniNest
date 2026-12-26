@@ -4,6 +4,7 @@ import com.omninest.common.config.RcloneProperties;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.json.JsonSupport;
+import com.omninest.common.security.BoundedHttpResponses;
 import com.omninest.common.security.OutboundEndpointRules;
 import com.omninest.common.security.SafeUrlValidator;
 import java.io.IOException;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -42,11 +44,14 @@ public class RcloneRcClient implements RcloneGateway {
             Set.of("s3", "webdav", "onedrive", "drive", "dropbox");
     private static final Pattern REMOTE_NAME_PATTERN =
             Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
+    /** RC 响应体硬上限（16 MiB），防止超大远程目录清单导致堆内存放大 OOM。 */
+    static final int MAX_RC_RESPONSE_BYTES = 16 * 1024 * 1024;
 
     private final RcloneProperties properties;
     private final SafeUrlValidator safeUrlValidator;
     private final HttpClient httpClient;
     private final String authHeader;
+    private final int maxResponseBytes;
 
     /**
      * 根据 Rclone 运行配置创建 RC 客户端。
@@ -54,9 +59,18 @@ public class RcloneRcClient implements RcloneGateway {
      * @param properties Rclone 运行配置
      * @param safeUrlValidator 出站地址校验器
      */
+    @Autowired
     public RcloneRcClient(RcloneProperties properties, SafeUrlValidator safeUrlValidator) {
+        this(properties, safeUrlValidator, MAX_RC_RESPONSE_BYTES);
+    }
+
+    RcloneRcClient(RcloneProperties properties, SafeUrlValidator safeUrlValidator, int maxResponseBytes) {
+        if (maxResponseBytes <= 0) {
+            throw new IllegalArgumentException("maxResponseBytes 必须大于 0");
+        }
         this.properties = properties;
         this.safeUrlValidator = safeUrlValidator;
+        this.maxResponseBytes = maxResponseBytes;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(properties.getConnectTimeoutSeconds()))
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -87,20 +101,28 @@ public class RcloneRcClient implements RcloneGateway {
         HttpRequest request = buildRequest(endpoint, params);
         log.debug("Rclone RC 调用: {} {}", request.method(), request.uri());
         try {
-            HttpResponse<String> response = httpClient.send(
+            HttpResponse<InputStream> response = httpClient.send(
                     request,
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
+                    HttpResponse.BodyHandlers.ofInputStream()
             );
             if (response.statusCode() >= 400) {
                 throw new IllegalStateException(
                         "Rclone RC 调用失败，状态码=" + response.statusCode()
-                                + "，响应=" + summarizeErrorBody(response.body())
+                                + "，响应=" + readShortError(response.body())
                 );
             }
-            if (response.body() == null || response.body().isBlank()) {
+            long contentLength = response.headers().firstValueAsLong("Content-Length").orElse(-1L);
+            if (contentLength > maxResponseBytes) {
+                try (InputStream ignored = response.body()) {
+                    // 响应头已声明超限，立即关闭连接避免无界缓冲。
+                }
+                throw new IllegalStateException("Rclone RC 响应体超过上限: maxBytes=" + maxResponseBytes);
+            }
+            String rawBody = BoundedHttpResponses.readUtf8(response, maxResponseBytes);
+            if (rawBody == null || rawBody.isBlank()) {
                 throw new IllegalStateException("Rclone RC 响应为空");
             }
-            JsonNode body = JsonSupport.readTree(response.body());
+            JsonNode body = JsonSupport.readTree(rawBody);
             String error = JsonSupport.textOrNull(body, "error");
             if (error != null && !error.isBlank()) {
                 throw new IllegalStateException("Rclone RC 错误: " + summarizeErrorBody(error));
@@ -111,6 +133,11 @@ public class RcloneRcClient implements RcloneGateway {
             throw new IllegalStateException("Rclone RC 调用被中断", exception);
         } catch (IllegalStateException exception) {
             throw exception;
+        } catch (IOException exception) {
+            if (exception.getMessage() != null && exception.getMessage().contains("超过上限")) {
+                throw new IllegalStateException("Rclone RC 响应体超过上限: maxBytes=" + maxResponseBytes, exception);
+            }
+            throw new IllegalStateException("Rclone RC 调用失败", exception);
         } catch (Exception exception) {
             throw new IllegalStateException("Rclone RC 调用失败", exception);
         }

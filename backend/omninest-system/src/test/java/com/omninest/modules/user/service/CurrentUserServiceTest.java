@@ -364,6 +364,38 @@ class CurrentUserServiceTest {
         order.verify(transactionManager).commit(any());
     }
 
+    @Test
+    void uploadAvatarCapturesAuthoritativeOldAvatarIdInsideTransaction() throws IOException {
+        UUID userId = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        UUID staleAvatarFileId = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        UUID concurrentAvatarFileId = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        UUID newAvatarFileId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        AuthUser beforeUpload = new AuthUser();
+        beforeUpload.setId(userId);
+        beforeUpload.setUsername("root");
+        beforeUpload.setAvatarFileId(staleAvatarFileId);
+        AuthUser insideTx = new AuthUser();
+        insideTx.setId(userId);
+        insideTx.setUsername("root");
+        insideTx.setAvatarFileId(concurrentAvatarFileId);
+
+        when(malwareScanGateway.scan(any(), anyLong()))
+                .thenReturn(new MalwareScanGateway.ScanResult(MalwareScanGateway.Status.CLEAN, null));
+        when(authUserRepository.findById(userId))
+                .thenReturn(Optional.of(beforeUpload))
+                .thenReturn(Optional.of(insideTx));
+        when(authUserRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(userAvatarAssets.store(eq(userId), anyString(), eq("image/png"), any()))
+                .thenReturn(newAvatarFileId);
+        when(userAvatarAssets.downloadUrls(eq(userId), eq(List.of(newAvatarFileId)), any()))
+                .thenReturn(Map.of(newAvatarFileId, "https://minio/new-avatar"));
+
+        service.uploadAvatar(userId, multipartPng(pngBytes()));
+
+        verify(userAvatarAssets).release(userId, concurrentAvatarFileId);
+        verify(userAvatarAssets, never()).release(userId, staleAvatarFileId);
+    }
+
     private static MultipartFile multipartPng(byte[] content) throws IOException {
         MultipartFile file = mock(MultipartFile.class);
         when(file.isEmpty()).thenReturn(false);

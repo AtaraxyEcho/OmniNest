@@ -13,6 +13,7 @@ import com.omninest.modules.quota.port.AdminActorVerifier;
 import com.omninest.modules.quota.port.StorageMetricsQuery;
 import com.omninest.modules.quota.port.StorageQuotaPolicy;
 import com.omninest.modules.quota.port.UserProfileCacheEvictor;
+import com.omninest.modules.quota.port.UserStorageReconcileLock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -21,12 +22,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 集中存储配额管理服务。
@@ -36,7 +38,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class StorageQuotaService {
     private static final int USAGE_RECONCILE_BATCH_SIZE = 200;
 
@@ -49,6 +50,61 @@ public class StorageQuotaService {
     private final AdminActorVerifier adminActorVerifier;
     private final UserProfileCacheEvictor userProfileCacheEvictor;
     private final QuotaNotificationDispatcher quotaNotificationDispatcher;
+    private final TransactionTemplate transactionTemplate;
+    private final UserStorageReconcileLock userStorageReconcileLock;
+
+    @Autowired
+    public StorageQuotaService(
+            UserAccountQuery userAccountQuery,
+            UserStorageCommand userStorageCommand,
+            StorageMetricsQuery storageMetricsQuery,
+            StorageQuotaPolicy storageQuotaPolicy,
+            AdminAuditRecorder auditRecorder,
+            StorageQuotaReservationService reservationService,
+            AdminActorVerifier adminActorVerifier,
+            UserProfileCacheEvictor userProfileCacheEvictor,
+            QuotaNotificationDispatcher quotaNotificationDispatcher,
+            TransactionTemplate transactionTemplate,
+            UserStorageReconcileLock userStorageReconcileLock
+    ) {
+        this.userAccountQuery = userAccountQuery;
+        this.userStorageCommand = userStorageCommand;
+        this.storageMetricsQuery = storageMetricsQuery;
+        this.storageQuotaPolicy = storageQuotaPolicy;
+        this.auditRecorder = auditRecorder;
+        this.reservationService = reservationService;
+        this.adminActorVerifier = adminActorVerifier;
+        this.userProfileCacheEvictor = userProfileCacheEvictor;
+        this.quotaNotificationDispatcher = quotaNotificationDispatcher;
+        this.transactionTemplate = transactionTemplate;
+        this.userStorageReconcileLock = userStorageReconcileLock;
+    }
+
+    StorageQuotaService(
+            UserAccountQuery userAccountQuery,
+            UserStorageCommand userStorageCommand,
+            StorageMetricsQuery storageMetricsQuery,
+            StorageQuotaPolicy storageQuotaPolicy,
+            AdminAuditRecorder auditRecorder,
+            StorageQuotaReservationService reservationService,
+            AdminActorVerifier adminActorVerifier,
+            UserProfileCacheEvictor userProfileCacheEvictor,
+            QuotaNotificationDispatcher quotaNotificationDispatcher
+    ) {
+        this(
+                userAccountQuery,
+                userStorageCommand,
+                storageMetricsQuery,
+                storageQuotaPolicy,
+                auditRecorder,
+                reservationService,
+                adminActorVerifier,
+                userProfileCacheEvictor,
+                quotaNotificationDispatcher,
+                null,
+                null
+        );
+    }
 
     /**
      * 为持久业务来源预留存储配额。
@@ -431,17 +487,45 @@ public class StorageQuotaService {
             if (userIds.isEmpty()) {
                 return updated;
             }
-            Map<UUID, Long> actualUsage = new LinkedHashMap<>();
-            userIds.forEach(userId -> actualUsage.put(userId, 0L));
-            actualUsage.putAll(storageMetricsQuery.actualUsageByUsers(userIds));
-            List<UUID> changedUserIds = userStorageCommand.reconcileUsage(Map.copyOf(actualUsage));
-            changedUserIds.forEach(this::evictProfileCacheAfterCommit);
-            updated += changedUserIds.size();
+            if (transactionTemplate != null && userStorageReconcileLock != null) {
+                // 每用户独立短事务内先加 FOR UPDATE 行锁再重算并校准，避免跨事务读算覆写并发配额变更。
+                for (UUID userId : userIds) {
+                    if (reconcileSingleUserUnderLock(userId)) {
+                        updated++;
+                    }
+                }
+            } else {
+                Map<UUID, Long> actualUsage = new LinkedHashMap<>();
+                userIds.forEach(userId -> actualUsage.put(userId, 0L));
+                actualUsage.putAll(storageMetricsQuery.actualUsageByUsers(userIds));
+                List<UUID> changedUserIds = userStorageCommand.reconcileUsage(Map.copyOf(actualUsage));
+                changedUserIds.forEach(this::evictProfileCacheAfterCommit);
+                updated += changedUserIds.size();
+            }
             cursor = userIds.getLast();
             if (userIds.size() < USAGE_RECONCILE_BATCH_SIZE) {
                 return updated;
             }
         }
+    }
+
+    private boolean reconcileSingleUserUnderLock(UUID userId) {
+        Boolean changed = transactionTemplate.execute(status -> {
+            if (!userStorageReconcileLock.lockForReconcile(userId)) {
+                return false;
+            }
+            long actual = Math.max(
+                    0L,
+                    storageMetricsQuery.actualUsageByUsers(List.of(userId)).getOrDefault(userId, 0L)
+            );
+            List<UUID> changedUserIds = userStorageCommand.reconcileUsage(Map.of(userId, actual));
+            if (changedUserIds.isEmpty()) {
+                return false;
+            }
+            changedUserIds.forEach(this::evictProfileCacheAfterCommit);
+            return true;
+        });
+        return Boolean.TRUE.equals(changed);
     }
 
     /**

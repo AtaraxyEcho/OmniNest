@@ -299,8 +299,12 @@ class _PmStorageDistribution extends StatelessWidget {
   Map<String, int> _categories(FileStorageStats stats) {
     final result = <String, int>{};
     for (final item in stats.typeDistribution) {
-      final category = switch (item.category.toUpperCase()) {
-        'VIDEO' || 'IMAGE' || 'AUDIO' => item.category.toUpperCase(),
+      final raw = item.category.trim();
+      final upper = raw.toUpperCase();
+      final category = switch (upper) {
+        'VIDEO' || 'VIDEOS' || '视频' || '影视' => 'VIDEO',
+        'IMAGE' || 'IMAGES' || 'PHOTO' || 'PHOTOS' || '图片' || '照片' => 'IMAGE',
+        'AUDIO' || 'AUDIOS' || 'MUSIC' || '音频' || '音乐' => 'AUDIO',
         _ => 'DOCUMENT',
       };
       result.update(

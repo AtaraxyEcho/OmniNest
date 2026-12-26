@@ -111,6 +111,7 @@ public interface FileNodeRepository
     @Query("""
             SELECT n FROM FileNode n
             WHERE n.ownerUserId = :ownerUserId
+              AND n.spaceType = com.omninest.modules.file.domain.SpaceType.PERSONAL
               AND n.parentId = :parentId
               AND n.deleted = false
               AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
@@ -172,6 +173,28 @@ public interface FileNodeRepository
     );
 
     /**
+     * 统计指定用户与空间下路径前缀匹配的活动节点数，用于在加载子树入堆前前置熔断。
+     */
+    @Query("select count(node) from FileNode node where node.ownerUserId = :ownerUserId "
+            + "and node.spaceType = :spaceType "
+            + "and node.normalizedPath like concat(:prefix, '%') escape '\\' and node.deleted = false")
+    long countByOwnerUserIdAndSpaceTypeAndNormalizedPathStartingWithAndDeletedFalse(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("spaceType") SpaceType spaceType,
+            @Param("prefix") String prefix
+    );
+
+    /**
+     * 统计指定空间下路径前缀匹配的活动节点数，用于在加载共享子树入堆前前置熔断。
+     */
+    @Query("select count(node) from FileNode node where node.spaceType = :spaceType "
+            + "and node.normalizedPath like concat(:prefix, '%') escape '\\' and node.deleted = false")
+    long countBySpaceTypeAndNormalizedPathStartingWithAndDeletedFalse(
+            @Param("spaceType") SpaceType spaceType,
+            @Param("prefix") String prefix
+    );
+
+    /**
      * 按路径前缀读取指定空间内的已软删除节点，口径同上。
      *
      * @param ownerUserId 所有者用户 ID
@@ -199,11 +222,30 @@ public interface FileNodeRepository
      * @param prefix 已转义的路径前缀
      * @return 全部后代节点
      */
+    @Query("select count(node) from FileNode node where node.ownerUserId = :ownerUserId "
+            + "and node.spaceType = :spaceType "
+            + "and node.normalizedPath like concat(:prefix, '%') escape '\\'")
+    long countPersonalSubtreeIncludingDeleted(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("spaceType") SpaceType spaceType,
+            @Param("prefix") String prefix
+    );
+
     @Query("select node from FileNode node where node.ownerUserId = :ownerUserId "
             + "and node.spaceType = :spaceType "
             + "and node.normalizedPath like concat(:prefix, '%') escape '\\'")
     List<FileNode> findPersonalSubtreeIncludingDeleted(
             @Param("ownerUserId") UUID ownerUserId,
+            @Param("spaceType") SpaceType spaceType,
+            @Param("prefix") String prefix
+    );
+
+    /**
+     * 统计指定空间某目录下的全部后代数量（含回收站节点），用于跨空间移动前的子树规模护栏。
+     */
+    @Query("select count(node) from FileNode node where node.spaceType = :spaceType "
+            + "and node.normalizedPath like concat(:prefix, '%') escape '\\'")
+    long countSubtreeInSpaceIncludingDeleted(
             @Param("spaceType") SpaceType spaceType,
             @Param("prefix") String prefix
     );

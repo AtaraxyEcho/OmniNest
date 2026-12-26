@@ -511,7 +511,7 @@ public class MovieEngagementService {
      * @param ownerUserId 所有者用户 ID
      */
     private void invalidateDashboardCache(UUID ownerUserId) {
-        readThroughCache.invalidate("omninest:dashboard:video:" + ownerUserId);
+        VideoDashboardCacheInvalidator.invalidateAfterCommit(readThroughCache, ownerUserId);
     }
 
     private List<MediaVideoItem> findReadableVideosInBatches(

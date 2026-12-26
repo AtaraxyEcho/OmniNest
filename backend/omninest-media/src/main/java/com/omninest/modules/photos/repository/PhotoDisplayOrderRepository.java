@@ -4,6 +4,7 @@ import com.omninest.modules.photos.domain.PhotoDisplayOrder;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
@@ -12,6 +13,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface PhotoDisplayOrderRepository extends JpaRepository<PhotoDisplayOrder, UUID> {
 
     List<PhotoDisplayOrder> findByOwnerUserId(UUID ownerUserId);
+
+    List<PhotoDisplayOrder> findByOwnerUserIdOrderByUpdatedAtDesc(UUID ownerUserId, Pageable pageable);
+
+    long countByOwnerUserId(UUID ownerUserId);
 
     Optional<PhotoDisplayOrder> findByOwnerUserIdAndContextKey(UUID ownerUserId, String contextKey);
 

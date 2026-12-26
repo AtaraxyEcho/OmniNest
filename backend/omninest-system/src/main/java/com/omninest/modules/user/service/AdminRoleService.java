@@ -13,6 +13,7 @@ import com.omninest.modules.user.dto.AdminOperationsDto;
 import com.omninest.modules.user.repository.AuthPermissionRepository;
 import com.omninest.modules.user.repository.AuthRoleRepository;
 import com.omninest.modules.user.repository.AuthUserRepository;
+import com.omninest.modules.user.util.AuthUserMapper;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -101,6 +102,7 @@ public class AdminRoleService {
         if (!actorIsSuperAdmin && role.isBuiltIn()) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "内置角色的权限矩阵只能由超级管理员维护");
         }
+        requireRoleManageableByActor(actor, role);
         Set<String> requestedCodes = normalizeCodes(request.permissions());
         if (!actorIsSuperAdmin) {
             adminActorGuard.requireGrantWithinActorScope(actor, requestedCodes);
@@ -205,13 +207,14 @@ public class AdminRoleService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void deleteRole(UUID actorUserId, String roleCode) {
-        adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
+        AuthUser actor = adminActorGuard.requireFreshAdminActor(actorUserId, Permissions.SYSTEM_CONFIG_MANAGE);
         String normalizedRoleCode = normalizeRoleCode(roleCode);
         AuthRole role = authRoleRepository.findWithPermissionsByCode(normalizedRoleCode)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "角色不存在"));
         if (role.isBuiltIn()) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "内置角色不能删除");
         }
+        requireRoleManageableByActor(actor, role);
         if (authUserRepository.existsByRoles_Code(normalizedRoleCode)) {
             throw new BusinessException(ErrorCode.RESOURCE_IN_USE, "仍有用户绑定该角色，请先解绑后再删除");
         }
@@ -224,6 +227,29 @@ public class AdminRoleService {
         payload.put("code", normalizedRoleCode);
         payload.put("permissionCount", permissionCount);
         auditLogService.recordWithPayload(actorUserId, "ADMIN_ROLE_DELETE", "auth_roles", role.getId(), payload);
+    }
+
+    /**
+     * 校验非超级管理员只能维护权限完全落在自身范围内且不含配置/权限管理特权的自定义角色，
+     * 防止持 {@code system:config:manage} 的普通管理员清空或删除高权自定义角色。
+     */
+    private void requireRoleManageableByActor(AuthUser actor, AuthRole role) {
+        if (adminActorGuard.isSuperAdmin(actor)) {
+            return;
+        }
+        Set<String> existingCodes = role.getPermissions().stream()
+                .filter(AuthPermission::isEnabled)
+                .map(AuthPermission::getCode)
+                .collect(Collectors.toSet());
+        if (existingCodes.contains(Permissions.SYSTEM_CONFIG_MANAGE)) {
+            throw new BusinessException(
+                    ErrorCode.FORBIDDEN, "仅超级管理员可修改或删除包含配置与权限管理特权的自定义角色");
+        }
+        Set<String> actorCodes = AuthUserMapper.permissionCodes(actor);
+        if (!actorCodes.containsAll(existingCodes)) {
+            throw new BusinessException(
+                    ErrorCode.FORBIDDEN, "仅超级管理员可修改或删除权限超出自身范围的自定义角色");
+        }
     }
 
     private AdminOperationsDto.RoleDetail toRoleDetail(AuthRole role) {

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.music.event.MusicScanEvent;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.StaleTaskRecovery;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
@@ -46,32 +47,36 @@ class MusicTaskRetryServiceTest {
     void transientScanFailureIsDelayedAndRepublished() {
         MusicTaskRetryService service = new MusicTaskRetryService(taskRecordService, taskDispatchService, converger);
         MusicScanEvent event = new MusicScanEvent(TASK_ID, OWNER_ID);
-        when(taskRecordService.retryCount(TASK_ID)).thenReturn(0);
-        when(taskRecordService.markRetryWait(eq(TASK_ID), anyString(), any(Instant.class))).thenReturn(1);
+        Instant nextRetryAt = Instant.now().plusSeconds(60);
+        when(taskRecordService.resolveFailure(eq(TASK_ID), eq("IllegalStateException"), anyString(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, false, 1, nextRetryAt));
 
         service.handleScanFailure(event, new IllegalStateException("network"));
 
-        verify(taskRecordService).markRetryWait(eq(TASK_ID), eq("IllegalStateException"), any(Instant.class));
+        verify(taskRecordService).resolveFailure(
+                eq(TASK_ID), eq("IllegalStateException"), anyString(), any(Instant.class));
         verify(taskDispatchService).enqueueAt(
                 eq(TASK_ID),
                 eq(QueueNames.TASK_EXCHANGE),
                 eq(QueueNames.MUSIC_SCAN_ROUTING_KEY),
                 eq(event),
-                any(Instant.class)
+                eq(nextRetryAt)
         );
     }
 
     @Test
     void fourthFailureMovesTaskToDeadLetterWithoutRepublish() {
         MusicTaskRetryService service = new MusicTaskRetryService(taskRecordService, taskDispatchService, converger);
-        when(taskRecordService.retryCount(TASK_ID)).thenReturn(3);
+        when(taskRecordService.resolveFailure(eq(TASK_ID), eq("IllegalStateException"), anyString(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, true, 3, null));
 
         service.handleScanFailure(
                 new MusicScanEvent(TASK_ID, OWNER_ID),
                 new IllegalStateException("network")
         );
 
-        verify(taskRecordService).markDeadLetter(eq(TASK_ID), eq("IllegalStateException"), anyString());
+        verify(taskRecordService).resolveFailure(
+                eq(TASK_ID), eq("IllegalStateException"), anyString(), any(Instant.class));
         verify(taskDispatchService, never()).enqueueAt(any(), anyString(), anyString(), any(), any());
     }
 

@@ -8,10 +8,12 @@ import com.omninest.modules.reader.domain.ReaderItemSource;
 import com.omninest.modules.reader.domain.ReaderSourceStatus;
 import com.omninest.modules.reader.event.ComicParseTaskEvent;
 import com.omninest.modules.reader.repository.ReaderItemSourceRepository;
+import com.omninest.modules.task.service.TaskHeartbeatRunner;
 import com.omninest.modules.task.service.TaskRecordService;
 import java.util.Map;
-import lombok.RequiredArgsConstructor;
+import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -21,7 +23,6 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ComicParseTaskService {
 
     private static final String PARSE_ERROR_CODE = "PARSE_ERROR";
@@ -30,6 +31,32 @@ public class ComicParseTaskService {
     private final ReaderItemSourceRepository sourceRepository;
     private final TaskRecordService taskRecordService;
     private final FileLifecycleGuard fileLifecycleGuard;
+    private final TaskHeartbeatRunner taskHeartbeatRunner;
+
+    @Autowired
+    public ComicParseTaskService(
+            ReaderComicManifestService comicManifestService,
+            ReaderItemSourceRepository sourceRepository,
+            TaskRecordService taskRecordService,
+            FileLifecycleGuard fileLifecycleGuard,
+            TaskHeartbeatRunner taskHeartbeatRunner
+    ) {
+        this.comicManifestService = comicManifestService;
+        this.sourceRepository = sourceRepository;
+        this.taskRecordService = taskRecordService;
+        this.fileLifecycleGuard = fileLifecycleGuard;
+        this.taskHeartbeatRunner = taskHeartbeatRunner;
+    }
+
+    /** 兼容旧单测的四参构造。 */
+    ComicParseTaskService(
+            ReaderComicManifestService comicManifestService,
+            ReaderItemSourceRepository sourceRepository,
+            TaskRecordService taskRecordService,
+            FileLifecycleGuard fileLifecycleGuard
+    ) {
+        this(comicManifestService, sourceRepository, taskRecordService, fileLifecycleGuard, null);
+    }
 
     /**
      * 执行漫画解析任务。
@@ -63,7 +90,7 @@ public class ComicParseTaskService {
             return;
         }
 
-        try {
+        try (TaskHeartbeatRunner.Heartbeat ignored = startHeartbeat(event.taskId())) {
             comicManifestService.parseExistingSource(
                     event.itemId(),
                     event.sourceId(),
@@ -198,7 +225,8 @@ public class ComicParseTaskService {
 
     private void markSourceCancelled(ComicParseTaskEvent event) {
         ReaderItemSource source = sourceRepository.findById(event.sourceId()).orElse(null);
-        if (source != null) {
+        // 已经 READY 的来源不得被陈旧或被取消的并发任务覆写回 FAILED。
+        if (source != null && source.getStatus() != ReaderSourceStatus.READY) {
             source.setStatus(ReaderSourceStatus.FAILED);
             source.setErrorCode("IMPORT_CANCELLED");
             source.setErrorMessage("用户已取消导入");
@@ -215,13 +243,20 @@ public class ComicParseTaskService {
      */
     private void markSourceUnprocessable(ComicParseTaskEvent event) {
         ReaderItemSource source = sourceRepository.findById(event.sourceId()).orElse(null);
-        if (source != null) {
+        if (source != null && source.getStatus() != ReaderSourceStatus.READY) {
             source.setStatus(ReaderSourceStatus.FAILED);
             source.setErrorCode("FILE_NOT_PROCESSABLE");
             source.setErrorMessage("来源文件已删除或正在永久删除");
             sourceRepository.save(source);
         }
         comicManifestService.refreshItemImportStatus(event.itemId());
+    }
+
+    private TaskHeartbeatRunner.Heartbeat startHeartbeat(UUID taskId) {
+        if (taskHeartbeatRunner == null || taskId == null) {
+            return null;
+        }
+        return taskHeartbeatRunner.start(taskId);
     }
 
     private boolean isLifecycleCancellation(BusinessException exception) {

@@ -324,8 +324,8 @@ public class VideoFileCleanupService implements
         videoItemRepository.deleteAllInBatch(videos);
         cleanupOrphanedMovieParents(ownerUserId, movieIds);
         cleanupOrphanedTvParents(ownerUserId, episodeIds, seriesIds);
-        // 条目删除改变影视库各类统计，需失效 dashboard 缓存。
-        readThroughCache.invalidate("omninest:dashboard:video:" + ownerUserId);
+        // 条目删除改变影视库各类统计，延迟至事务提交后失效 dashboard 缓存。
+        VideoDashboardCacheInvalidator.invalidateAfterCommit(readThroughCache, ownerUserId);
     }
 
     private void cleanupOrphanedMovieParents(UUID ownerUserId, Set<UUID> movieIds) {

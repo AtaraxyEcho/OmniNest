@@ -1,5 +1,6 @@
 package com.omninest.worker.photos;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
 
 import com.omninest.common.messaging.QueueNames;
@@ -32,7 +33,9 @@ public class PhotoScanConsumer {
         try {
             log.info("收到照片扫描任务: jobId={}, ownerUserId={}", event.jobId(), event.ownerUserId());
             photoAdminService.executeScanJob(event.jobId(), event.ownerUserId());
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoScanConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             log.error("照片扫描处理失败: jobId={}", event.jobId(), e);
             handleFailure(event, deliveryTag, channel, e);
@@ -48,7 +51,7 @@ public class PhotoScanConsumer {
         try {
             taskFailureRetryService.handleFailure(
                     event.jobId(), QueueNames.PHOTO_SCAN_ROUTING_KEY, event, exception);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoScanConsumer");
         } catch (RuntimeException stateException) {
             log.error("照片扫描失败状态写入失败，转入死信队列: jobId={}, errorType={}",
                     event.jobId(), stateException.getClass().getSimpleName(), stateException);

@@ -10,6 +10,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 @visibleForTesting
 bool boundedAsyncStepsEnabled = true;
 
+/// 生产路径只读访问当前是否启用有界异步等待（测试环境在 fake async 下关闭）。
+bool get isBoundedAsyncStepActive => boundedAsyncStepsEnabled;
+
 /// 给可能悬挂的异步步骤（安全存储读写、平台通道探测）加时间预算。
 ///
 /// 不直接用 [Future.timeout]：它的计时器只在原 Future 完成时才会取消，而

@@ -64,11 +64,15 @@ class _MobileEnvPaletteScope extends ConsumerWidget {
     final accent = ref.watch(
       desktopAppearanceProvider.select((value) => value.accent),
     );
+    final solidSurface = ref.watch(
+      desktopAppearanceProvider.select((value) => value.mobileChromeSolid),
+    );
     return Theme(
       data: base.withEnvPalette(
-        MobileEnvPalette.resolve(
-          _appearanceBrightness(context, ref),
+        MobileEnvPalette.resolveFor(
+          brightness: _appearanceBrightness(context, ref),
           accent: accent,
+          solidSurface: solidSurface,
         ),
       ),
       child: child,
@@ -115,18 +119,20 @@ class _MobileEnvSettingsSheetState
     final l10n = AppLocalizations.of(context);
     final density = MobileDensityMetrics.watch(ref);
 
+    final tabletModal = isMobileTabletModal(context);
     return DecoratedBox(
       key: const ValueKey<String>('omninest.envSheet.surface'),
       decoration: BoxDecoration(
         color: context.env.sheetSolid,
         borderRadius: mobileSheetBorderRadius(context),
         border:
-            isMobileTabletModal(context)
+            tabletModal
                 ? Border.all(color: context.env.line12)
                 : Border(top: BorderSide(color: context.env.line12)),
       ),
       child: SafeArea(
         top: false,
+        bottom: !tabletModal,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -154,6 +160,9 @@ class _MobileEnvSettingsSheetState
                         Text(
                           l10n.accountEntryEnvironment,
                           style: TextStyle(
+                            fontFamily: AppTypography.serifFamily,
+                            fontFamilyFallback:
+                                AppTypography.serifFamilyFallback,
                             fontSize: AppTypography.headlineSection,
                             color: context.env.ink,
                             fontWeight: FontWeight.w400,
@@ -252,17 +261,30 @@ class _EnvLibraryGridSection extends ConsumerWidget {
     final controller = ref.read(appBackdropControllerProvider.notifier);
 
     if (backdrops.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 28),
-        child: Center(
-          child: Text(
-            l10n.envSheetEmpty,
-            style: TextStyle(
-              fontSize: AppTypography.bodySmall,
-              color: context.env.inkMuted,
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Center(
+              child: Text(
+                l10n.envSheetEmpty,
+                style: TextStyle(
+                  fontSize: AppTypography.bodySmall,
+                  color: context.env.inkMuted,
+                ),
+              ),
             ),
           ),
-        ),
+          GridView.count(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: 3,
+            mainAxisSpacing: 7,
+            crossAxisSpacing: 7,
+            children: [_UploadTile(onTap: () => controller.addBackdropFiles())],
+          ),
+        ],
       );
     }
 
@@ -324,12 +346,13 @@ class _ClearBackdropsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hasBackdrops = ref.watch(
+    final hasUploadedBackdrops = ref.watch(
       appBackdropControllerProvider.select(
-        (async) => async.asData?.value.backdrops.isNotEmpty ?? false,
+        (async) =>
+            async.asData?.value.backdrops.any((b) => !b.isBundled) ?? false,
       ),
     );
-    if (!hasBackdrops) {
+    if (!hasUploadedBackdrops) {
       return const SizedBox.shrink();
     }
     final l10n = AppLocalizations.of(context);
@@ -391,7 +414,7 @@ class _CurrentEnvCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Container(
-      height: 108,
+      constraints: const BoxConstraints(minHeight: 108),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: context.env.line07,

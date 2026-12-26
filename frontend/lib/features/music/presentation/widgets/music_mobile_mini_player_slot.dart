@@ -261,9 +261,7 @@ class _MusicMobileMiniPlayerSlotState
     final shortLandscape =
         viewport.width > viewport.height &&
         viewport.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight;
-    final tabletChrome =
-        viewport.width >= ResponsiveBreakpoints.tabletRailStart &&
-        viewport.height > ResponsiveBreakpoints.shortLandscapeMaxHeight;
+    final tabletChrome = ResponsiveBreakpoints.isTabletViewport(viewport);
     final wideTablet =
         tabletChrome && viewport.width >= ResponsiveBreakpoints.wide;
     final artSize =

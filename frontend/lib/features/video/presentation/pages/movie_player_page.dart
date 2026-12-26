@@ -132,6 +132,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
 
   /// 正常退出已同步过最终进度；dispose 不再重复发同一次请求。
   bool _finalProgressSynced = false;
+  bool _exiting = false;
   // seek 后保留起始位置，防止 _openIfNeeded 重新从头打开
   int _seekStart = 0;
 
@@ -395,6 +396,8 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   }
 
   Future<void> _exitPlayer() async {
+    if (_exiting) return;
+    _exiting = true;
     _brightnessDim.value = 0.0;
     await _syncAndRefreshHistory();
     if (!mounted) {
@@ -435,47 +438,64 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     // 同步切换完整暗色 ThemeData（brightness/colorScheme/textTheme），避免浅色模式下
     // AppErrorView、自动连播按钮等原生 Material 控件在纯黑背景上渲染深色文字导致隐形。
     final playerTheme = OmniNestTheme.dark().withEnvPalette(darkEnv);
-    return Theme(
-      data: playerTheme,
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        body: Stack(
-          children: [
-            Positioned.fill(
-              child: plan.when(
-                data: (value) {
-                  return _buildPlayer(
-                    value,
-                    isFullscreen: isFullscreen,
-                    title:
-                        item?.title ??
-                        AppLocalizations.of(context).videoUnknown,
-                    subtitle: _topBarSubtitle(item, plan: value),
-                    previousEpisode: navigation.previous,
-                    nextEpisode: navigation.next,
-                    currentItem: item,
-                  );
-                },
-                error: (error, stackTrace) {
-                  devLog('[_build] 播放计划加载失败: $error');
-                  return AppErrorView(
-                    message: movieErrorMessage(
-                      error,
-                      AppLocalizations.of(context),
-                    ),
-                    onRetry: _invalidatePlaybackPlan,
-                  );
-                },
-                loading: () => const AppLoading(),
+    return PopScope(
+      // 拦截系统返回手势/按键：防误触锁屏态阻止退出并提示锁屏 OSD，其余走 _exitPlayer 同步观看进度与刷新仪表盘。
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !mounted) {
+          return;
+        }
+        if (_screenLocked) {
+          _showTopOsd(
+            icon: Icons.lock_rounded,
+            label: AppLocalizations.of(context).videoScreenLocked,
+          );
+          return;
+        }
+        unawaited(_exitPlayer());
+      },
+      child: Theme(
+        data: playerTheme,
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: plan.when(
+                  data: (value) {
+                    return _buildPlayer(
+                      value,
+                      isFullscreen: isFullscreen,
+                      title:
+                          item?.title ??
+                          AppLocalizations.of(context).videoUnknown,
+                      subtitle: _topBarSubtitle(item, plan: value),
+                      previousEpisode: navigation.previous,
+                      nextEpisode: navigation.next,
+                      currentItem: item,
+                    );
+                  },
+                  error: (error, stackTrace) {
+                    devLog('[_build] 播放计划加载失败: $error');
+                    return AppErrorView(
+                      message: movieErrorMessage(
+                        error,
+                        AppLocalizations.of(context),
+                      ),
+                      onRetry: _invalidatePlaybackPlan,
+                    );
+                  },
+                  loading: () => const AppLoading(),
+                ),
               ),
-            ),
-            if (plan is AsyncLoading<PlaybackPlan> ||
-                plan is AsyncError<PlaybackPlan>)
-              MoviePlayerFallbackBackButton(
-                tooltip: AppLocalizations.of(context).coreBack,
-                onPressed: () => unawaited(_exitPlayer()),
-              ),
-          ],
+              if (plan is AsyncLoading<PlaybackPlan> ||
+                  plan is AsyncError<PlaybackPlan>)
+                MoviePlayerFallbackBackButton(
+                  tooltip: AppLocalizations.of(context).coreBack,
+                  onPressed: () => unawaited(_exitPlayer()),
+                ),
+            ],
+          ),
         ),
       ),
     );

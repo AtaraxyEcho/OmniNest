@@ -159,12 +159,11 @@ class PhotoAlbumServiceTest {
         PhotoAlbum album = album();
         when(albumRepository.findByOwnerUserIdAndId(OWNER, ALBUM_ID))
                 .thenReturn(Optional.of(album));
-        when(albumItemRepository.findByOwnerUserIdAndAlbumIdOrderBySortOrderAsc(OWNER, ALBUM_ID))
-                .thenReturn(List.of());
 
         service.deleteAlbum(OWNER, ALBUM_ID);
 
         verify(resourceShareLinkService).revokeAll(ALBUM_ID);
+        verify(albumItemRepository).deleteAllByAlbumId(ALBUM_ID);
         verify(albumRepository).delete(album);
     }
 

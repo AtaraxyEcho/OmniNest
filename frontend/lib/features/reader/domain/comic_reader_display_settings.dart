@@ -10,7 +10,7 @@ class ComicReaderDisplaySettings {
     this.dualPageOverride,
     this.rtlOverride,
     this.imageFit = 'contain',
-    this.canvasTheme = 'auto',
+    this.canvasTheme = 'dark',
   });
 
   factory ComicReaderDisplaySettings.fromPreferences(
@@ -49,7 +49,7 @@ class ComicReaderDisplaySettings {
                 rawCanvasTheme == 'light' ||
                 rawCanvasTheme == 'dark')
             ? rawCanvasTheme!
-            : 'auto';
+            : 'dark';
     final rawDualOverride = preferences['comicDualPageOverride'];
     final bool? dualPageOverride =
         rawDualOverride is bool ? rawDualOverride : null;

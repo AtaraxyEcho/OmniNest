@@ -576,6 +576,10 @@ public class PhotoLibraryController {
             @Valid @RequestBody ReorderPhotosRequest body
     ) {
         UUID userId = currentUserContext.requireCurrentUserId();
+        if (rateLimitService != null
+                && !rateLimitService.tryAcquire("photo:order:write:" + userId, 60, Duration.ofMinutes(1))) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED, "排序保存过于频繁，请稍后重试");
+        }
         String normalizedKey = normalizeOrderContextKey(contextKey);
         Set<UUID> uniqueIds = new LinkedHashSet<>();
         for (UUID photoId : body.photoIds()) {
@@ -760,6 +764,10 @@ public class PhotoLibraryController {
     @PostMapping("/api/v1/photos/batch")
     ApiResponse<PhotoBatchTaskDto> createBatchTask(@Valid @RequestBody CreateBatchTaskRequest body) {
         UUID userId = currentUserContext.requireCurrentUserId();
+        if (rateLimitService != null
+                && !rateLimitService.tryAcquire("photo:batch:create:" + userId, 20, Duration.ofMinutes(1))) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED, "批量任务提交过于频繁，请稍后重试");
+        }
         return ApiResponse.success(batchService.createBatchTask(userId, body));
     }
 

@@ -96,6 +96,12 @@ class _MusicPlayingBarsState extends State<MusicPlayingBars>
   Widget build(BuildContext context) {
     final color = widget.color ?? Theme.of(context).colorScheme.primary;
     final size = widget.size;
+    final count = _controllers.length;
+    final rawTotal =
+        count * widget.barWidth + (count - 1) * widget.barWidth * 0.7;
+    final scale = rawTotal > size && rawTotal > 0 ? size / rawTotal : 1.0;
+    final barW = widget.barWidth * scale;
+    final gapW = barW * 0.7;
     return ExcludeSemantics(
       child: SizedBox(
         width: size,
@@ -103,30 +109,33 @@ class _MusicPlayingBarsState extends State<MusicPlayingBars>
         child: RepaintBoundary(
           child: Align(
             alignment: Alignment.bottomCenter,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var i = 0; i < _controllers.length; i++) ...[
-                  AnimatedBuilder(
-                    animation: _animations[i],
-                    builder: (context, _) {
-                      final swing = 1 + 0.55 * _animations[i].value;
-                      final height = size * _baseHeights[i] * swing;
-                      return Container(
-                        width: widget.barWidth,
-                        height: height.clamp(widget.barWidth, size),
-                        decoration: BoxDecoration(
-                          color: color,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      );
-                    },
-                  ),
-                  if (i != _controllers.length - 1)
-                    SizedBox(width: widget.barWidth * 0.7),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.bottomCenter,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < count; i++) ...[
+                    AnimatedBuilder(
+                      animation: _animations[i],
+                      builder: (context, _) {
+                        final swing = 1 + 0.55 * _animations[i].value;
+                        final height = size * _baseHeights[i] * swing;
+                        return Container(
+                          width: barW,
+                          height: height.clamp(barW, size),
+                          decoration: BoxDecoration(
+                            color: color,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        );
+                      },
+                    ),
+                    if (i != count - 1) SizedBox(width: gapW),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

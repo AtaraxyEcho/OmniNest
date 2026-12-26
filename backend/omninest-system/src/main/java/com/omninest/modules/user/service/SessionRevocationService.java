@@ -111,7 +111,7 @@ public class SessionRevocationService implements SessionRevocationChecker {
     }
 
     /**
-     * 记录访问令牌截止时间：早于或等于该时间签发的访问令牌立即失效。
+     * 记录访问令牌截止时间：严格早于该截止秒签发的访问令牌立即失效。
      *
      * <p>用于权限变更保留当前会话的场景，避免旧 JWT 中的高权限声明在剩余
      * 有效期内继续生效。数据库列是权威兜底，Redis 只是快速通道；两步都写，
@@ -153,10 +153,10 @@ public class SessionRevocationService implements SessionRevocationChecker {
                 cutoff = loadDatabaseCutoff(userId);
             }
         }
-        // 同一秒内签发的令牌必须被视为过期：秒级精度下严格小于会让撤权同秒
-        // 签发的旧权限令牌继续有效到自然过期。
+        // JWT iat 与 Redis 截止时间均为秒级精度：使用严格小于，避免改角色/改密/关 2FA 后
+        // 同秒刷新获得的新 Access Token 因 epochSecond 相等被误判陈旧而触发 401 死循环。
         return cutoff
-                .map(value -> issuedAt.getEpochSecond() <= value.getEpochSecond())
+                .map(value -> issuedAt.getEpochSecond() < value.getEpochSecond())
                 .orElse(false);
     }
 

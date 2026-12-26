@@ -6,15 +6,15 @@ import com.omninest.common.error.StackSummaries;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.photos.event.PhotoGeoImportEvent;
 import com.omninest.modules.photos.service.GeoDatasetService;
-import com.omninest.modules.photos.service.GeonamesImportService;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.StaleTaskRecovery;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
-import java.time.Duration;
+import com.omninest.worker.support.DomainTaskFailureConverger;
 import java.time.Instant;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,13 +26,30 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class PhotoGeoImportRetryService {
-
-    private static final int MAX_RETRIES = 3;
 
     private final TaskRecordService taskRecordService;
     private final TaskDispatchService taskDispatchService;
+    private final DomainTaskFailureConverger domainFailureConverger;
+
+    @Autowired
+    public PhotoGeoImportRetryService(
+            TaskRecordService taskRecordService,
+            TaskDispatchService taskDispatchService,
+            DomainTaskFailureConverger domainFailureConverger
+    ) {
+        this.taskRecordService = taskRecordService;
+        this.taskDispatchService = taskDispatchService;
+        this.domainFailureConverger = domainFailureConverger;
+    }
+
+    /** 兼容旧单测的双参构造。 */
+    PhotoGeoImportRetryService(
+            TaskRecordService taskRecordService,
+            TaskDispatchService taskDispatchService
+    ) {
+        this(taskRecordService, taskDispatchService, null);
+    }
 
     /**
      * 处理 GeoNames 导入任务失败。
@@ -60,14 +77,20 @@ public class PhotoGeoImportRetryService {
                 Instant.now(),
                 "WORKER_HEARTBEAT_TIMEOUT"
         );
-        if (!recovery.recovered() || recovery.deadLetter()) {
+        if (!recovery.recovered()) {
+            return;
+        }
+        if (recovery.deadLetter()) {
+            convergeDomainFailure(taskId, "WORKER_HEARTBEAT_TIMEOUT");
             return;
         }
         PhotoGeoImportEvent event;
         try {
             event = rebuildImportEvent(taskId);
         } catch (RuntimeException exception) {
-            taskRecordService.markDeadLetter(taskId, "INVALID_TASK_PAYLOAD", StackSummaries.summarize(exception));
+            if (taskRecordService.markDeadLetter(taskId, "INVALID_TASK_PAYLOAD", StackSummaries.summarize(exception))) {
+                convergeDomainFailure(taskId, "INVALID_TASK_PAYLOAD");
+            }
             log.error("GeoNames 导入任务载荷畸形，转入死信: taskId={}", taskId, exception);
             return;
         }
@@ -84,28 +107,43 @@ public class PhotoGeoImportRetryService {
         String errorSummary = errorSummary(exception);
         String stackSummary = StackSummaries.summarize(exception);
         if (isNonRetryable(exception)) {
-            taskRecordService.markDeadLetter(taskId, errorSummary, stackSummary);
-            log.warn("GeoNames 任务因业务错误进入死信终态: taskId={}, errorType={}", taskId, errorSummary);
+            if (taskRecordService.markDeadLetter(taskId, errorSummary, stackSummary)) {
+                convergeDomainFailure(taskId, errorSummary);
+                log.warn("GeoNames 任务因业务错误进入死信终态: taskId={}, errorType={}", taskId, errorSummary);
+            }
             return;
         }
-        int currentRetries = taskRecordService.retryCount(taskId);
-        if (currentRetries >= MAX_RETRIES) {
-            taskRecordService.markDeadLetter(taskId, errorSummary, stackSummary);
+        FailureResolution resolution = taskRecordService.resolveFailure(
+                taskId,
+                errorSummary,
+                stackSummary,
+                Instant.now()
+        );
+        if (!resolution.resolved()) {
+            log.info("GeoNames 任务已终态或不存在，跳过失败裁决: taskId={}, errorType={}", taskId, errorSummary);
+            return;
+        }
+        if (resolution.deadLetter()) {
+            convergeDomainFailure(taskId, errorSummary);
             log.error("GeoNames 任务达到最大重试次数并进入死信: taskId={}, retryCount={}, errorType={}",
-                    taskId, currentRetries, errorSummary);
+                    taskId, resolution.retryCount(), errorSummary);
             return;
         }
-        Instant nextRetryAt = Instant.now().plus(retryDelay(currentRetries + 1));
-        int retryCount = taskRecordService.markRetryWait(taskId, errorSummary, nextRetryAt);
         taskDispatchService.enqueueAt(
                 taskId,
                 QueueNames.TASK_EXCHANGE,
                 QueueNames.PHOTO_GEO_IMPORT_ROUTING_KEY,
                 eventSupplier.get(),
-                nextRetryAt
+                resolution.nextRetryAt()
         );
         log.warn("GeoNames 任务等待重试: taskId={}, retryCount={}, nextRetryAt={}, errorType={}",
-                taskId, retryCount, nextRetryAt, errorSummary);
+                taskId, resolution.retryCount(), resolution.nextRetryAt(), errorSummary);
+    }
+
+    private void convergeDomainFailure(UUID taskId, String reason) {
+        if (domainFailureConverger != null) {
+            domainFailureConverger.converge(GeoDatasetService.TASK_TYPE_IMPORT, taskId, reason);
+        }
     }
 
     private PhotoGeoImportEvent rebuildImportEvent(UUID taskId) {
@@ -136,14 +174,6 @@ public class PhotoGeoImportRetryService {
         return exception instanceof BusinessException businessException
                 ? businessException.errorCode().name()
                 : exception.getClass().getSimpleName();
-    }
-
-    private Duration retryDelay(int retryCount) {
-        return switch (retryCount) {
-            case 1 -> Duration.ofMinutes(1);
-            case 2 -> Duration.ofMinutes(5);
-            default -> Duration.ofMinutes(15);
-        };
     }
 
     private UUID parseUuid(Object value) {

@@ -396,10 +396,23 @@ class SampleFilmRow extends StatelessWidget {
                                 filled: true,
                               ),
                               const SizedBox(width: 4),
-                              Text(ratingLabel!),
-                            ],
-                            if (ratingLabel != null && progressLabel != null)
-                              Text(' · $progressLabel'),
+                              Flexible(
+                                child: Text(
+                                  progressLabel != null
+                                      ? '$ratingLabel · $progressLabel'
+                                      : ratingLabel!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ] else if (progressLabel != null)
+                              Flexible(
+                                child: Text(
+                                  progressLabel!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
                           ],
                         ),
                       ),

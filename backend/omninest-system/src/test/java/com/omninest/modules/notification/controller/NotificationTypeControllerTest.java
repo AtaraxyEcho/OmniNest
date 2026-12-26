@@ -14,6 +14,8 @@ import com.omninest.modules.notification.repository.NotificationTypeRepository;
 import com.omninest.modules.notification.service.NotificationTypeService;
 import com.omninest.common.security.FreshAdminActorVerifier;
 import com.omninest.common.security.Permissions;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -92,6 +94,25 @@ class NotificationTypeControllerTest {
                 any()
         );
         verify(repository).save(existing);
+    }
+
+    @Test
+    void updateTypeRequestValidationMatchesDatabaseColumnLengths() {
+        Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+        var atBoundary = new NotificationTypeController.UpdateTypeRequest(
+                "l".repeat(64), "d".repeat(256), "i".repeat(64), "c".repeat(16), 0, true);
+        var tooLongDescription = new NotificationTypeController.UpdateTypeRequest(
+                "label", "d".repeat(257), "icon", "#FFFFFF", 0, true);
+        var tooLongColor = new NotificationTypeController.UpdateTypeRequest(
+                "label", "desc", "icon", "c".repeat(17), 0, true);
+
+        assertThat(validator.validate(atBoundary)).isEmpty();
+        assertThat(validator.validate(tooLongDescription))
+                .isNotEmpty()
+                .allMatch(violation -> violation.getPropertyPath().toString().equals("description"));
+        assertThat(validator.validate(tooLongColor))
+                .isNotEmpty()
+                .allMatch(violation -> violation.getPropertyPath().toString().equals("color"));
     }
 
     private NotificationType type(String typeCode, String label, boolean enabled) {

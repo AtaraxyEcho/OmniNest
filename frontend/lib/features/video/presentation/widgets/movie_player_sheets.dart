@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/utils/status_labels.dart';
 import 'package:omninest/features/video/domain/movie_models.dart'
@@ -422,13 +423,20 @@ Future<void> _showPlayerPanel({
   );
 
   if (useBottomSheet) {
+    final darkEnv = MobileEnvPalette.dark;
+    final darkSheetTheme = Theme.of(context).withEnvPalette(darkEnv);
     await showMobileModalSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
+      barrierColor: darkEnv.modalScrim,
       builder:
-          (panelContext) => MobileSheetSemantics(child: builder(panelContext)),
+          (panelContext) => Theme(
+            data: darkSheetTheme,
+            child: MobileSheetSemantics(child: builder(panelContext)),
+          ),
     );
     return;
   }

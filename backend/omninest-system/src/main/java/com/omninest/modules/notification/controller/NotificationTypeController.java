@@ -124,11 +124,11 @@ public class NotificationTypeController {
     public record UpdateTypeRequest(
             @Size(min = 1, max = 64)
             String label,
-            @Size(max = 500)
+            @Size(max = 256)
             String description,
             @Size(max = 64)
             String icon,
-            @Size(max = 32)
+            @Size(max = 16)
             String color,
             @Min(0)
             Integer sortOrder,

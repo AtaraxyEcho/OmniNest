@@ -1,5 +1,6 @@
 package com.omninest.worker.video;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.video.event.LocalVideoLibraryApplyRequestedEvent;
 import com.omninest.modules.video.service.MediaLibraryApplyExecutor;
@@ -37,11 +38,13 @@ public class LocalVideoLibraryApplyConsumer {
         try {
             log.info("收到本地媒体入库任务: taskId={}, scanRunId={}", event.taskId(), event.scanRunId());
             applyExecutor.execute(event);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "LocalVideoLibraryApplyConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable exception) {
             try {
                 retryService.handleFailure(event, exception);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "LocalVideoLibraryApplyConsumer");
             } catch (RuntimeException retryException) {
                 log.error("本地媒体入库失败状态持久化异常: taskId={}", event.taskId(), retryException);
                 channel.basicNack(deliveryTag, false, false);

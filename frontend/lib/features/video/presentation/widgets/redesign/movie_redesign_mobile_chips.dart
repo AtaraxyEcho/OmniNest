@@ -1,15 +1,19 @@
 import 'dart:ui';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';
 import 'package:omninest/core/widgets/mobile_ken_burns.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/video/application/movie_center_state.dart';
 import 'package:omninest/features/video/presentation/theme/movie_redesign_theme.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
@@ -264,7 +268,7 @@ class _StatusFilterSheet extends StatelessWidget {
     final isTablet = isMobileTabletModal(context);
     return Align(
       alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
-      heightFactor: isTablet ? null : 1.0,
+      heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: ClipRRect(
@@ -397,13 +401,19 @@ class MovieMobileCinemaHero extends StatelessWidget {
     final viewport = MediaQuery.sizeOf(context);
     final shortLandscape =
         viewport.height <= 480 && viewport.width > viewport.height;
-    final heroHeight = shortLandscape ? 250.0 : 380.0;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(viewport);
+    final heroHeight =
+        shortLandscape
+            ? 250.0
+            : isTablet
+            ? (viewport.height * 0.34).clamp(256.0, 294.0)
+            : 380.0;
     // 样例 .cinema-hero：高 380（矮横屏收紧至 250）、r26、KenBurns 缓移底图；文字与控制钮永远压在深渐变图面上。
     return SizedBox(
       height: heroHeight,
       width: double.infinity,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(isTablet ? 20 : 26),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -415,15 +425,11 @@ class MovieMobileCinemaHero extends StatelessWidget {
                   imageUrl: posterUrl!,
                   cacheKey: _posterCacheKey(posterUrl!),
                   fit: BoxFit.cover,
+                  // 仅限宽度解码，避免双维度 exact 缩放拉伸剧照纵横比。
                   memCacheWidth: quantizedDecodeWidth(
                     logicalWidth: viewport.width,
                     devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
                     max: 2560,
-                  ),
-                  memCacheHeight: quantizedDecodeWidth(
-                    logicalWidth: heroHeight,
-                    devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-                    max: 2048,
                   ),
                   errorWidget:
                       (_, _, _) => ColoredBox(color: photoPalette.stageSolid),
@@ -518,11 +524,13 @@ class MovieMobileCinemaHero extends StatelessWidget {
                         icon: OmniIcons.play,
                         iconFilled: true,
                         filled: true,
+                        isTablet: isTablet,
                         onTap: onPlay,
                       ),
                       _HeroButton(
                         label: l10n.videoHeroInfo,
                         icon: OmniIcons.info,
+                        isTablet: isTablet,
                         onTap: onInfo,
                       ),
                     ],
@@ -623,14 +631,15 @@ class _HeroMetaText extends StatelessWidget {
   }
 }
 
-/// hero 动作钮：主钮米白实底深字（样例 .btn-primary），次钮毛玻璃描边。
-class _HeroButton extends StatelessWidget {
+/// hero 动作钮：手机主钮米白实底深字，平板主钮对齐原型 `.mx-stage .mx-cta` 柔和粉彩填色（`btnAccent`）。
+class _HeroButton extends ConsumerWidget {
   const _HeroButton({
     required this.label,
     required this.icon,
     required this.onTap,
     this.filled = false,
     this.iconFilled = false,
+    this.isTablet = false,
   });
 
   final String label;
@@ -638,19 +647,33 @@ class _HeroButton extends StatelessWidget {
   final VoidCallback onTap;
   final bool filled;
   final bool iconFilled;
+  final bool isTablet;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final photoPalette = MobileEnvPalette.dark;
-    final foreground = filled ? photoPalette.onButtonInk : photoPalette.ink;
+    final tb =
+        isTablet
+            ? TabletV2Tokens.of(
+              context,
+              accent: ref.watch(
+                desktopAppearanceProvider.select((value) => value.accent),
+              ),
+            )
+            : null;
+    final fillColor =
+        filled
+            ? (tb?.btnAccent ?? photoPalette.buttonInk)
+            : MovieOverlayColors.secondaryButtonFill;
+    final foreground =
+        filled
+            ? (tb?.btnAccentInk ?? photoPalette.onButtonInk)
+            : photoPalette.ink;
+    final radius = isTablet ? 20.0 : 22.0;
     final button = Material(
-      color:
-          filled
-              ? photoPalette.buttonInk
-              // 次钮压在海报图上，深玻璃与白描边由图提供对比，两极性同值。
-              : MovieOverlayColors.secondaryButtonFill,
+      color: fillColor,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(radius),
         side: BorderSide(
           // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
           color:
@@ -660,11 +683,14 @@ class _HeroButton extends StatelessWidget {
         ),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(radius),
         onTap: onTap,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 43),
-          padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 10),
+          constraints: BoxConstraints(minHeight: isTablet ? 40 : 43),
+          padding: EdgeInsets.symmetric(
+            horizontal: isTablet ? 18 : 17,
+            vertical: isTablet ? 8 : 10,
+          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -692,7 +718,7 @@ class _HeroButton extends StatelessWidget {
       return button;
     }
     return ClipRRect(
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(radius),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: button,

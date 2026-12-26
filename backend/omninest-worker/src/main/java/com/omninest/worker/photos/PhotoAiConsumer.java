@@ -1,5 +1,6 @@
 package com.omninest.worker.photos;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
 
 import com.omninest.common.messaging.QueueNames;
@@ -51,7 +52,9 @@ public class PhotoAiConsumer {
                     event.mode()
             );
             photoAiTaskService.execute(event);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoAiConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             if (retryService.isDependencyNotReady(e)) {
                 log.warn(
@@ -65,7 +68,7 @@ public class PhotoAiConsumer {
             }
             try {
                 retryService.handlePhotoAiFailure(event, e);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "PhotoAiConsumer");
             } catch (RuntimeException retryException) {
                 log.error("照片 AI 任务失败状态写入失败，转入死信队列: taskId={}",
                         event.taskId(), retryException);

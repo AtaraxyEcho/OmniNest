@@ -147,7 +147,7 @@ class PhotoBatchServiceTest {
 
         service.createBatchTask(
                 OWNER_ID,
-                new PhotoDtos.CreateBatchTaskRequest("TAG", List.of(PHOTO_ID), null));
+                new PhotoDtos.CreateBatchTaskRequest("TAG", List.of(PHOTO_ID), Map.of("tag", "travel")));
 
         ArgumentCaptor<PhotoBatchEvent> eventCaptor = ArgumentCaptor.forClass(PhotoBatchEvent.class);
         verify(taskDispatchService).enqueue(

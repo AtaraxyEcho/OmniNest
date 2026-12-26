@@ -5,10 +5,10 @@ import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.file.event.FileUploadedEvent;
 import com.omninest.modules.file.event.MediaAutoImportRequestedEvent;
 import com.omninest.modules.notification.port.NotificationPublisher;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.StaleTaskRecovery;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -26,8 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class MediaAutoImportRetryService {
-    private static final int MAX_RETRIES = 3;
-
     private final TaskRecordService taskRecordService;
     private final TaskDispatchService taskDispatchService;
     private final NotificationPublisher notificationPublisher;
@@ -40,10 +38,19 @@ public class MediaAutoImportRetryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void handleFailure(MediaAutoImportRequestedEvent event, Throwable exception) {
-        int currentRetries = taskRecordService.retryCount(event.taskId());
         String errorSummary = exception.getClass().getSimpleName();
-        if (currentRetries >= MAX_RETRIES) {
-            taskRecordService.markDeadLetter(event.taskId(), errorSummary, StackSummaries.summarize(exception));
+        FailureResolution resolution = taskRecordService.resolveFailure(
+                event.taskId(),
+                errorSummary,
+                StackSummaries.summarize(exception),
+                Instant.now()
+        );
+        if (!resolution.resolved()) {
+            log.info("媒体自动导入任务已终态或不存在，跳过失败裁决: taskId={}, errorType={}",
+                    event.taskId(), errorSummary);
+            return;
+        }
+        if (resolution.deadLetter()) {
             FileUploadedEvent failedFile = event.file();
             notificationPublisher.notifyOrLog(
                     failedFile.ownerUserId(),
@@ -58,21 +65,19 @@ public class MediaAutoImportRetryService {
                     )
             );
             log.error("媒体自动导入任务进入死信终态: taskId={}, retryCount={}, errorType={}",
-                    event.taskId(), currentRetries, errorSummary);
+                    event.taskId(), resolution.retryCount(), errorSummary);
             return;
         }
 
-        Instant nextRetryAt = Instant.now().plus(retryDelay(currentRetries + 1));
-        int retryCount = taskRecordService.markRetryWait(event.taskId(), errorSummary, nextRetryAt);
         taskDispatchService.enqueueAt(
                 event.taskId(),
                 QueueNames.TASK_EXCHANGE,
                 QueueNames.MEDIA_AUTO_IMPORT_ROUTING_KEY,
                 event,
-                nextRetryAt
+                resolution.nextRetryAt()
         );
         log.warn("媒体自动导入任务等待重试: taskId={}, retryCount={}, nextRetryAt={}, errorType={}",
-                event.taskId(), retryCount, nextRetryAt, errorSummary);
+                event.taskId(), resolution.retryCount(), resolution.nextRetryAt(), errorSummary);
     }
 
     /**
@@ -147,13 +152,5 @@ public class MediaAutoImportRetryService {
             return number.longValue();
         }
         return Long.parseLong(String.valueOf(value));
-    }
-
-    private Duration retryDelay(int retryCount) {
-        return switch (retryCount) {
-            case 1 -> Duration.ofMinutes(1);
-            case 2 -> Duration.ofMinutes(5);
-            default -> Duration.ofMinutes(15);
-        };
     }
 }

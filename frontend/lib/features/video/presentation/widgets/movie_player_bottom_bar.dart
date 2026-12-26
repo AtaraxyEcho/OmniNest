@@ -281,11 +281,15 @@ class MoviePlayerBottomBar extends StatelessWidget {
     }
     final l10n = AppLocalizations.of(context);
     final colors = context.videoColors;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    final btnSize = isTablet ? 48.0 : 40.0;
     // 对齐原型 `.mxp-row`：单行底栏，左为 `current / total`，右为 `[倍速][CC][比例][旋转]`
     // （上/下集已在中键组，设置已在顶栏，不再重复堆砌）。
     return SizedBox(
       key: const Key('moviePlayerControlsCompact'),
-      height: 44,
+      height: isTablet ? 50 : 44,
       child: Row(
         children: [
           Flexible(
@@ -303,11 +307,11 @@ class MoviePlayerBottomBar extends StatelessWidget {
                               (seekValue * total.inMilliseconds).round(),
                         )
                         : currentPolled;
-                return RichText(
+                return Text.rich(
                   key: const Key('moviePlayerEdgeTimes'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  text: TextSpan(
+                  TextSpan(
                     style: TextStyle(
                       color: colors.playerControlForeground,
                       fontSize: AppTypography.bodySmall,
@@ -345,7 +349,7 @@ class MoviePlayerBottomBar extends StatelessWidget {
             selected: activeSubtitleId != null,
             selectedColor: context.env.accent,
             onPressed: onSubtitleTap,
-            size: 40,
+            size: btnSize,
             glassCircle: true,
           ),
           if (onAspectRatioCycle != null) ...[
@@ -355,7 +359,7 @@ class MoviePlayerBottomBar extends StatelessWidget {
               iconSize: 20,
               tooltip: l10n.videoAspectRatio,
               onPressed: onAspectRatioCycle,
-              size: 40,
+              size: btnSize,
               glassCircle: true,
             ),
           ],
@@ -365,7 +369,7 @@ class MoviePlayerBottomBar extends StatelessWidget {
               glyph: MoviePlayerGlyphKind.rotate,
               tooltip: l10n.videoToggleOrientation,
               onPressed: onRotateTap,
-              size: 40,
+              size: btnSize,
               glassCircle: true,
             ),
           ],

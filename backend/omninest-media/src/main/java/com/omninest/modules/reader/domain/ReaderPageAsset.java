@@ -88,7 +88,7 @@ public class ReaderPageAsset {
 
     @Override
     public int hashCode() {
-        return id == null ? ReaderPageAsset.class.hashCode() : id.hashCode();
+        return getClass().hashCode();
     }
 
     @Override

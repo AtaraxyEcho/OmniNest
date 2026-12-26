@@ -54,6 +54,9 @@ public class ReaderEpubArchiveStager {
         } catch (IOException exception) {
             deleteTemporaryArchive(tempFile);
             throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "EPUB 读取失败: " + exception.getMessage());
+        } catch (Throwable throwable) {
+            deleteTemporaryArchive(tempFile);
+            throw throwable;
         }
     }
 

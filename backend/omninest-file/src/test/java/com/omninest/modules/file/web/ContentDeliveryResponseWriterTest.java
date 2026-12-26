@@ -1,5 +1,6 @@
 package com.omninest.modules.file.web;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -7,25 +8,39 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.omninest.common.security.ClientIpResolver;
 import com.omninest.modules.file.dto.FileContentRange;
 import com.omninest.modules.file.dto.MediaDeliveryTarget;
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.InputStreamResource;
-import org.springframework.core.io.support.ResourceRegion;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * {@link ContentDeliveryResponseWriter} 交付协议与安全边界回归测试。
@@ -105,7 +120,7 @@ class ContentDeliveryResponseWriterTest {
     }
 
     @Test
-    void localResourceSupportsHttpRangeSeeking() {
+    void localResourceSupportsHttpRangeSeeking(@TempDir Path tempDir) throws Exception {
         ContentDeliveryResponseWriter writer = new ContentDeliveryResponseWriter();
         byte[] payload = "0123456789".getBytes(StandardCharsets.UTF_8);
         MediaDeliveryTarget.LocalResource local = new MediaDeliveryTarget.LocalResource(
@@ -119,9 +134,55 @@ class ContentDeliveryResponseWriterTest {
         rangeRequest.addHeader(HttpHeaders.RANGE, "bytes=2-5");
         ResponseEntity<Object> partial = writer.write(local, rangeRequest, false);
         assertEquals(HttpStatus.PARTIAL_CONTENT, partial.getStatusCode());
-        ResourceRegion region = assertInstanceOf(ResourceRegion.class, partial.getBody());
-        assertEquals(2L, region.getPosition());
-        assertEquals(4L, region.getCount());
+        assertEquals("bytes 2-5/10", partial.getHeaders().getFirst(HttpHeaders.CONTENT_RANGE));
+        assertEquals(4L, partial.getHeaders().getContentLength());
+        Resource body = assertInstanceOf(Resource.class, partial.getBody());
+        try (InputStream in = body.getInputStream()) {
+            assertArrayEquals("2345".getBytes(StandardCharsets.UTF_8), in.readAllBytes());
+        }
+
+        // RFC 9110 §14.2：非 bytes= 单位 Range 忽略并返回 200 OK。
+        MockHttpServletRequest unknownUnitRequest = new MockHttpServletRequest("GET", "/content");
+        unknownUnitRequest.addHeader(HttpHeaders.RANGE, "items=0-5");
+        ResponseEntity<Object> fullFallback = writer.write(local, unknownUnitRequest, false);
+        assertEquals(HttpStatus.OK, fullFallback.getStatusCode());
+        assertEquals(10L, fullFallback.getHeaders().getContentLength());
+
+        // 经完整 Spring MVC 转换器链路回归 ResponseEntity<Object> + FileSystemResource Range 请求，
+        // 防止退回 ResourceRegion 导致 Spring MVC 7 抛 HttpMessageNotWritableException (500)。
+        Path file = tempDir.resolve("sample.mp4");
+        Files.write(file, payload);
+        MediaDeliveryTarget.LocalResource diskLocal = new MediaDeliveryTarget.LocalResource(
+                new FileSystemResource(file),
+                "sample.mp4",
+                payload.length,
+                "video/mp4"
+        );
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new LocalRangeProbeController(writer, diskLocal)).build();
+        mockMvc.perform(get("/probe/local").header(HttpHeaders.RANGE, "bytes=2-5"))
+                .andExpect(status().isPartialContent())
+                .andExpect(header().string(HttpHeaders.CONTENT_RANGE, "bytes 2-5/10"))
+                .andExpect(header().longValue(HttpHeaders.CONTENT_LENGTH, 4L))
+                .andExpect(content().bytes("2345".getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @RestController
+    private static final class LocalRangeProbeController {
+        private final ContentDeliveryResponseWriter writer;
+        private final MediaDeliveryTarget.LocalResource target;
+
+        private LocalRangeProbeController(
+                ContentDeliveryResponseWriter writer,
+                MediaDeliveryTarget.LocalResource target
+        ) {
+            this.writer = writer;
+            this.target = target;
+        }
+
+        @GetMapping("/probe/local")
+        ResponseEntity<Object> content(HttpServletRequest request) {
+            return writer.write(target, request, false);
+        }
     }
 
     @Test

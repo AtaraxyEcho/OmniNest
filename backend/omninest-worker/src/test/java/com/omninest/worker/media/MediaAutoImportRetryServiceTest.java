@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.omninest.modules.file.event.FileUploadedEvent;
 import com.omninest.modules.file.event.MediaAutoImportRequestedEvent;
 import com.omninest.modules.notification.port.NotificationPublisher;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.StaleTaskRecovery;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
@@ -39,11 +40,12 @@ class MediaAutoImportRetryServiceTest {
     @Test
     void deadLetterTerminalPublishesFailureNotification() {
         MediaAutoImportRequestedEvent event = event();
-        when(taskRecordService.retryCount(event.taskId())).thenReturn(3);
+        when(taskRecordService.resolveFailure(eq(event.taskId()), any(), any(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, true, 3, null));
 
         service.handleFailure(event, new IllegalStateException("导入失败"));
 
-        verify(taskRecordService).markDeadLetter(eq(event.taskId()), any(), any());
+        verify(taskRecordService).resolveFailure(eq(event.taskId()), any(), any(), any(Instant.class));
         // 死信终态必须通知用户，避免导入失败无感知。
         verify(notificationPublisher).notifyOrLog(
                 eq(event.file().ownerUserId()),
@@ -63,17 +65,19 @@ class MediaAutoImportRetryServiceTest {
     @Test
     void retryWaitDoesNotPublishNotification() {
         MediaAutoImportRequestedEvent event = event();
-        when(taskRecordService.retryCount(event.taskId())).thenReturn(1);
+        Instant nextRetryAt = Instant.now().plusSeconds(300);
+        when(taskRecordService.resolveFailure(eq(event.taskId()), any(), any(), any(Instant.class)))
+                .thenReturn(new FailureResolution(true, false, 2, nextRetryAt));
 
         service.handleFailure(event, new IllegalStateException("导入失败"));
 
-        verify(taskRecordService).markRetryWait(eq(event.taskId()), any(), any());
+        verify(taskRecordService).resolveFailure(eq(event.taskId()), any(), any(), any(Instant.class));
         verify(taskDispatchService).enqueueAt(
                 eq(event.taskId()),
                 any(),
                 any(),
                 eq(event),
-                any()
+                eq(nextRetryAt)
         );
         verify(notificationPublisher, never()).notifyOrLog(any(), any(), any(), any(), anyMap());
     }

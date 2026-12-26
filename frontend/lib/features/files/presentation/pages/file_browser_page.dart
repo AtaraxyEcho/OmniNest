@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/module_entry_refresh_listener.dart';
 import 'package:omninest/app/theme/app_typography.dart';
@@ -14,6 +15,7 @@ import 'package:omninest/app/theme/mobile_env_theme.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/mobile_shell/mobile_environment_scope.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
@@ -40,6 +42,7 @@ import 'package:omninest/core/widgets/mobile_status_kit.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/space_selector_sheet.dart';
+import 'package:omninest/core/widgets/tablet_topbar.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
 import 'package:omninest/features/files/domain/file_manager_models.dart';
@@ -55,6 +58,7 @@ import 'package:omninest/features/files/presentation/widgets/file_env_glyph.dart
 import 'package:omninest/features/files/presentation/widgets/file_inspector_panel.dart';
 import 'package:omninest/features/files/presentation/widgets/file_list.dart';
 import 'package:omninest/features/files/presentation/widgets/file_node_actions.dart';
+import 'package:omninest/features/files/presentation/widgets/file_thumbnail.dart';
 import 'package:omninest/features/files/presentation/widgets/files_dialog.dart';
 import 'package:omninest/features/files/presentation/widgets/files_table_view.dart';
 import 'package:omninest/features/files/presentation/widgets/files_toolbar_control.dart';
@@ -83,6 +87,7 @@ part 'file_mobile_shares_page.dart';
 part 'file_browser_page_storage_stats.dart';
 part 'file_browser_page_meta.dart';
 part 'file_browser_page_mobile_tools.dart';
+part 'file_browser_tablet_v2_workbench.dart';
 
 class FileBrowserPage extends ConsumerStatefulWidget {
   const FileBrowserPage({
@@ -372,6 +377,11 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
         if (!FilesInspectorAdaptive.sectionHasFileList(widget.state.section)) {
           return;
         }
+        // 平板 v2 >1020dp 已有常驻 292px 右侧检查栏，不再额外弹出遮挡式检查抽屉。
+        if (MobileShellScope.isTabletEmbedded(context) &&
+            MediaQuery.sizeOf(context).width > 1020) {
+          return;
+        }
         if (!_inspectorSheetOpen) {
           unawaited(_showInspectorSheet(controller));
         }
@@ -387,14 +397,22 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
         backgroundColor: Colors.transparent,
         body: Builder(
           builder: (context) {
+            if (MobileShellScope.isTabletEmbedded(context)) {
+              return MobilePageSurface(
+                exposeBackdrop: true,
+                child: _FileTabletV2Workbench(
+                  state: state,
+                  onOpenSection: widget.onOpenMobileSection,
+                ),
+              );
+            }
+            final isTablet = ResponsiveBreakpoints.isTabletViewport(
+              MediaQuery.sizeOf(context),
+            );
+            // 平板形态由页面自身按实际可用画布居中排版，不再套 HostedTouchCanvas 避免 1280+px 双重扣轨左偏。
             final canvas = HostedTouchCanvas(
-              hosted: true,
-              maxContentWidth:
-                  ResponsiveBreakpoints.isTabletViewport(
-                        MediaQuery.sizeOf(context),
-                      )
-                      ? 1180.0
-                      : MobileLayoutTokens.chromeMaxWidth,
+              hosted: !isTablet,
+              maxContentWidth: MobileLayoutTokens.chromeMaxWidth,
               child: Column(
                 children: [
                   if (!widget.mobileHomeOpen) ...[

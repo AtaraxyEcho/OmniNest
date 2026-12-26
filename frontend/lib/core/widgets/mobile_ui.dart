@@ -10,6 +10,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/app/theme/mobile_density_metrics.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
@@ -58,6 +59,25 @@ class MobilePageSurface extends StatelessWidget {
       final env = context.env;
       final solidSurface = LowPerfScope.isSolidSurface(context);
       final isLight = env.brightness == Brightness.light;
+      // 平板 v2 内嵌空间（Movies/Music/Photos/Reader/Files）直接透出 AppBackdropHost 的
+      // "内页关窗" 22px/34px 环境层（Light Glass 零白雾）；Solid 模式下仅在未开启自定义壁纸时
+      // 铺纯净硬件实底，开启自定义壁纸（.has-backdrop）时保持透明让壁纸透出。
+      if (MobileShellScope.isTabletEmbedded(context)) {
+        final hasCustomBackdrop = BackdropVisualScope.of(context).isCustomBackdrop;
+        if (solidSurface && !hasCustomBackdrop) {
+          return ColoredBox(
+            color:
+                isLight
+                    ? TabletV2Tokens.solidLightPageBg
+                    : TabletV2Tokens.solidDarkPageBg,
+            child: BackdropVisualScope(
+              data: BackdropVisualData.inactive,
+              child: child,
+            ),
+          );
+        }
+        return child;
+      }
       final double alpha =
           (backdropOpacity ?? (isLight ? 0.90 : 0.84))
               .clamp(0.0, 1.0)
@@ -128,10 +148,11 @@ class MobileConstrainedContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
+    final size = MediaQuery.sizeOf(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
     final cap =
         maxWidth ??
-        (width >= ResponsiveBreakpoints.tabletRail
+        (isTablet || size.width >= ResponsiveBreakpoints.tabletRail
             ? ResponsiveBreakpoints.moduleMainWideMaxWidth
             : ResponsiveBreakpoints.moduleMainMaxWidth);
     return Align(
@@ -157,6 +178,7 @@ class MobileSegmentedControl<T> extends StatefulWidget {
     required this.onSelected,
     this.shrinkToFit = false,
     this.expand = false,
+    this.tabletFloatingPills,
     super.key,
   });
 
@@ -170,6 +192,9 @@ class MobileSegmentedControl<T> extends StatefulWidget {
 
   /// 强制等分铺满可用宽度（如 Music 4 项满宽分段或平板横屏左侧固定筛选栏）。
   final bool expand;
+
+  /// 平板端是否渲染为原型第 7 节独立悬浮 34px 药丸（默认在平板内嵌空间且非满宽时启用）。
+  final bool? tabletFloatingPills;
 
   @override
   State<MobileSegmentedControl<T>> createState() =>
@@ -277,6 +302,17 @@ class _MobileSegmentedControlState<T> extends State<MobileSegmentedControl<T>> {
               ],
     );
 
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    final useFloatingPills =
+        widget.tabletFloatingPills ??
+        (isTablet &&
+            MobileShellScope.isTabletEmbedded(context) &&
+            !widget.expand);
+    if (useFloatingPills) {
+      return _buildTabletFloatingPills(context, labels: labels);
+    }
     Widget buildRow(double? equalSegmentWidth) {
       return MobileSlidingSegmentRow(
         labels: labels,
@@ -286,6 +322,7 @@ class _MobileSegmentedControlState<T> extends State<MobileSegmentedControl<T>> {
         idleInk: env.inkMuted,
         equalSegmentWidth: equalSegmentWidth,
         minimumSegmentWidth: widget.expand ? 0 : 66,
+        segmentHeight: isTablet ? 44 : 40,
         pill: pillDecoration,
       );
     }
@@ -365,6 +402,112 @@ class _MobileSegmentedControlState<T> extends State<MobileSegmentedControl<T>> {
                 },
               )
               : scrollableCapsule(null),
+    );
+  }
+
+  /// 平板 v2 独立悬浮药丸标签组（严格对齐原型 `tablet-v2.css:1426-1474`）：
+  /// 无外层灰色胶囊槽，单项 34px 高圆角药丸，激活态使用高对比白底黑字 / 黑底白字。
+  Widget _buildTabletFloatingPills(
+    BuildContext context, {
+    required List<String> labels,
+  }) {
+    final tokens = TabletV2Tokens.of(context);
+    final disableBlur = tokens.isSolid || LowPerfScope.disablesBlur(context);
+    final duration = MotionToken.reduced(context, MotionToken.fast);
+    return Semantics(
+      container: true,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < widget.values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                _buildTabletPill(
+                  context,
+                  label: labels[i],
+                  active: widget.values[i] == widget.selected,
+                  tokens: tokens,
+                  disableBlur: disableBlur,
+                  duration: duration,
+                  onTap: () {
+                    OmniHaptic.select();
+                    widget.onSelected(widget.values[i]);
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTabletPill(
+    BuildContext context, {
+    required String label,
+    required bool active,
+    required TabletV2Tokens tokens,
+    required bool disableBlur,
+    required Duration duration,
+    required VoidCallback onTap,
+  }) {
+    final borderRadius = BorderRadius.circular(17);
+    final bgColor =
+        active
+            ? tokens.tabActiveBg
+            : (tokens.isSolid ? Colors.transparent : tokens.panelColor);
+    final bgGradient = active || tokens.isSolid ? null : tokens.panelGradient;
+    final borderColor =
+        active
+            ? tokens.tabActiveBg
+            : (tokens.isSolid ? tokens.line2 : tokens.panelBorder);
+    final fgColor = active ? tokens.tabActiveInk : tokens.panelInk2;
+
+    Widget pill = AnimatedContainer(
+      duration: duration,
+      curve: MotionToken.curve,
+      constraints: const BoxConstraints(minHeight: 34),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+      decoration: BoxDecoration(
+        color: bgColor,
+        gradient: bgGradient,
+        borderRadius: borderRadius,
+        border: Border.all(color: borderColor),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        softWrap: false,
+        style: TextStyle(
+          fontSize: AppTypography.pageScrollHeadSubtitle,
+          fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+          height: 1.2,
+          color: fgColor,
+        ),
+      ),
+    );
+
+    if (!active && !disableBlur) {
+      pill = ClipRRect(
+        borderRadius: borderRadius,
+        child: MobileEnvBlur(
+          sigma: tokens.blurSigma,
+          saturation: tokens.blurSaturation,
+          child: pill,
+        ),
+      );
+    }
+
+    return Semantics(
+      button: true,
+      selected: active,
+      label: label,
+      child: InkWell(onTap: onTap, borderRadius: borderRadius, child: pill),
     );
   }
 }

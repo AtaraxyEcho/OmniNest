@@ -10,7 +10,7 @@ import java.util.stream.Stream;
 /**
  * JDK 25（JEP 418）全局 DNS 解析守卫。
  *
- * <p>对刚通过 {@link SsrfSafeUrlValidator} 公网校验的域名直接返回已验证 IP，
+ * <p>对刚通过 {@link SsrfSafeUrlValidator} 校验的域名直接返回已验证 IP，
  * 消除校验与连接之间的二次解析窗口；未登记的主机原样交给 JVM 内置解析器，
  * 容器内 service name 解析不受影响。</p>
  *
@@ -18,8 +18,20 @@ import java.util.stream.Stream;
  */
 public final class SsrfPinningInetAddressResolverProvider extends InetAddressResolverProvider {
 
+    private static volatile boolean active;
+
+    /**
+     * 判断当前 JVM 是否已成功通过 SPI 激活本解析器提供者。
+     *
+     * @return 已激活返回 true
+     */
+    public static boolean isActive() {
+        return active;
+    }
+
     @Override
     public InetAddressResolver get(Configuration configuration) {
+        active = true;
         InetAddressResolver builtin = configuration.builtinResolver();
         return new InetAddressResolver() {
             @Override

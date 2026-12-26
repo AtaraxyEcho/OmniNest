@@ -1,5 +1,6 @@
 package com.omninest.worker.external;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
 
 import com.omninest.common.messaging.QueueNames;
@@ -33,13 +34,15 @@ public class ExternalImportConsumer {
         try {
             log.info("收到外部存储导入任务: taskId={}", event.taskId());
             executionService.execute(event);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "ExternalImportConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             try {
                 // 与媒体库扫描同口径：瞬时故障按 1/5/15 分钟经 Outbox 延迟重投，
                 // 业务错误判终态，重试耗尽才进死信。直接 nack 会让导入没有第二次机会。
                 retryService.handleFailure(event, e);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "ExternalImportConsumer");
             } catch (RuntimeException retryException) {
                 log.error("外部存储导入失败状态持久化异常: taskId={}", event.taskId(), retryException);
                 channel.basicNack(deliveryTag, false, false);

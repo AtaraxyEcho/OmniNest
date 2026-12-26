@@ -51,8 +51,12 @@ class _CoralHeartButtonState extends State<_CoralHeartButton>
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = MusicChromeColors.heartLike;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     final env = context.env;
+    // 原型 tablet-v2.css:2182-2185：平板正在播放已收藏爱心采用纯白高亮（rgba(255,255,255,.16) 底）。
+    final activeColor = isTablet ? env.ink : MusicChromeColors.heartLike;
     return Semantics(
       button: true,
       toggled: widget.favorite,

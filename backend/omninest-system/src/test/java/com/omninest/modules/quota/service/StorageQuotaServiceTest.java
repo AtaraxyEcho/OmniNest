@@ -25,6 +25,7 @@ import com.omninest.modules.quota.port.AdminActorVerifier;
 import com.omninest.modules.quota.port.StorageMetricsQuery;
 import com.omninest.modules.quota.port.StorageQuotaPolicy;
 import com.omninest.modules.quota.port.UserProfileCacheEvictor;
+import com.omninest.modules.quota.port.UserStorageReconcileLock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -36,8 +37,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 存储配额服务测试。
@@ -475,6 +480,49 @@ class StorageQuotaServiceTest {
         verify(storageMetricsQuery).actualUsageByUsers(firstBatch);
         verify(storageMetricsQuery).actualUsageByUsers(List.of(finalUserId));
         verify(userStorageCommand, times(2)).reconcileUsage(any());
+    }
+
+    @Test
+    @DisplayName("recalculateAllUsages: 生产模式按每用户短事务先加 FOR UPDATE 行锁再重算与校准")
+    void recalculateAllUsagesLocksEachUserInOwnShortTransaction() {
+        TransactionTemplate transactionTemplate = Mockito.mock(TransactionTemplate.class);
+        UserStorageReconcileLock reconcileLock = Mockito.mock(UserStorageReconcileLock.class);
+        when(transactionTemplate.execute(any())).thenAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(null);
+        });
+        StorageQuotaService lockedService = new StorageQuotaService(
+                userAccountQuery,
+                userStorageCommand,
+                storageMetricsQuery,
+                storageQuotaPolicy,
+                auditRecorder,
+                reservationService,
+                adminActorVerifier,
+                userProfileCacheEvictor,
+                quotaNotificationDispatcher,
+                transactionTemplate,
+                reconcileLock
+        );
+        UUID firstUserId = new UUID(0L, 1L);
+        UUID secondUserId = new UUID(0L, 2L);
+        when(userAccountQuery.findIdsAfter(null, 200)).thenReturn(List.of(firstUserId, secondUserId));
+        when(reconcileLock.lockForReconcile(firstUserId)).thenReturn(true);
+        when(reconcileLock.lockForReconcile(secondUserId)).thenReturn(true);
+        when(storageMetricsQuery.actualUsageByUsers(List.of(firstUserId))).thenReturn(Map.of(firstUserId, 2048L));
+        when(storageMetricsQuery.actualUsageByUsers(List.of(secondUserId))).thenReturn(Map.of());
+        when(userStorageCommand.reconcileUsage(Map.of(firstUserId, 2048L))).thenReturn(List.of(firstUserId));
+        when(userStorageCommand.reconcileUsage(Map.of(secondUserId, 0L))).thenReturn(List.of());
+
+        int updated = lockedService.recalculateAllUsages();
+
+        assertThat(updated).isEqualTo(1);
+        InOrder order = Mockito.inOrder(reconcileLock, storageMetricsQuery, userStorageCommand, userProfileCacheEvictor);
+        order.verify(reconcileLock).lockForReconcile(firstUserId);
+        order.verify(storageMetricsQuery).actualUsageByUsers(List.of(firstUserId));
+        order.verify(userStorageCommand).reconcileUsage(Map.of(firstUserId, 2048L));
+        order.verify(userProfileCacheEvictor).evictProfileCacheAfterCommit(firstUserId);
+        verify(userProfileCacheEvictor, never()).evictProfileCacheAfterCommit(secondUserId);
     }
 
     // ─── 辅助方法 ───

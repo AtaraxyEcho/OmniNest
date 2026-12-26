@@ -2,8 +2,10 @@ package com.omninest.common.config;
 
 import com.omninest.common.security.AuthenticationTokenPolicy;
 import com.omninest.common.security.BrowserSecurityPolicy;
+import jakarta.annotation.PostConstruct;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +21,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @Data
 @ConfigurationProperties(prefix = "omninest.security")
 public class SecurityProperties implements AuthenticationTokenPolicy, BrowserSecurityPolicy {
+    private static final int AES_256_KEY_BYTES = 32;
+
     @ToString.Exclude
     private String jwtSecret = "change-me-omninest-local-jwt-secret-at-least-32-bytes";
 
@@ -112,5 +116,51 @@ public class SecurityProperties implements AuthenticationTokenPolicy, BrowserSec
     @Override
     public List<String> allowedOrigins() {
         return List.copyOf(allowedOrigins);
+    }
+
+    /**
+     * 启动时校验所有非空 KEK 的 Base64 格式与 32 字节长度，避免配置错误延迟到首次加解密才暴露。
+     */
+    @PostConstruct
+    public void validateCredentialEncryptionKeys() {
+        if (credentialEncryptionKey != null && !credentialEncryptionKey.isBlank()) {
+            validateBase64Aes256Key(
+                    credentialEncryptionKey,
+                    "omninest.security.credential-encryption-key"
+            );
+        }
+        if (credentialEncryptionPreviousKeys == null || credentialEncryptionPreviousKeys.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<Integer, String> entry : credentialEncryptionPreviousKeys.entrySet()) {
+            Integer version = entry.getKey();
+            if (version == null || version <= 0) {
+                throw new IllegalStateException(
+                        "omninest.security.credential-encryption-previous-keys 的密钥版本号必须为正整数");
+            }
+            validateBase64Aes256Key(
+                    entry.getValue(),
+                    "omninest.security.credential-encryption-previous-keys[" + version + "]"
+            );
+        }
+    }
+
+    static void validateBase64Aes256Key(String configured, String propertyLabel) {
+        if (configured == null || configured.isBlank()) {
+            throw new IllegalStateException(
+                    "凭据加密密钥不能为空: " + propertyLabel);
+        }
+        byte[] decoded;
+        try {
+            decoded = Base64.getDecoder().decode(configured.trim());
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalStateException(
+                    "凭据加密密钥必须使用有效 Base64 编码: " + propertyLabel, exception);
+        }
+        if (decoded.length != AES_256_KEY_BYTES) {
+            throw new IllegalStateException(
+                    "凭据加密密钥解码后必须为 32 字节（AES-256），当前为 "
+                            + decoded.length + " 字节: " + propertyLabel);
+        }
     }
 }

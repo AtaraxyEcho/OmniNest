@@ -177,6 +177,10 @@ class PdfMobileReaderScaffold extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      backgroundColor: settings.controlSurfaceColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: mobileSheetBorderRadius(context),
+      ),
       builder:
           (sheetContext) => MobileSheetSemantics(
             child: _PdfMobileOutlineSheet(
@@ -198,6 +202,10 @@ class PdfMobileReaderScaffold extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      backgroundColor: settings.controlSurfaceColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: mobileSheetBorderRadius(context),
+      ),
       builder:
           (sheetContext) => MobileSheetSemantics(
             child: _PdfMobileBookmarksSheet(
@@ -224,6 +232,10 @@ class PdfMobileReaderScaffold extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      backgroundColor: settings.controlSurfaceColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: mobileSheetBorderRadius(context),
+      ),
       builder:
           (sheetContext) => MobileSheetSemantics(
             child: _PdfMobileSearchSheet(
@@ -283,10 +295,13 @@ class _PdfMobileTopBar extends StatelessWidget {
             ),
             child: SafeArea(
               bottom: false,
-              child: SizedBox(
-                height: 58,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 58),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
                   child: Row(
                     children: [
                       IconButton(
@@ -516,8 +531,8 @@ class _PdfMobileBottomBarState extends State<_PdfMobileBottomBar> {
                                     )
                                     : null,
                           ),
-                          SizedBox(
-                            width: 64,
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 64),
                             child: Text(
                               '$displayPage / $total',
                               textAlign: TextAlign.right,

@@ -1,5 +1,6 @@
 package com.omninest.worker.video;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.video.event.MediaLibraryScanRequestedEvent;
 import com.omninest.modules.video.service.MediaScanRetryService;
@@ -45,11 +46,13 @@ public class MediaScanConsumer {
         try {
             log.info("收到媒体库扫描任务: taskId={}, rootFolderId={}", event.taskId(), event.rootFolderId());
             movieTaskService.executeScan(event);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "MediaScanConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             try {
                 retryService.handleFailure(event, e);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "MediaScanConsumer");
             } catch (RuntimeException retryException) {
                 log.error("媒体库扫描失败状态持久化异常: taskId={}", event.taskId(), retryException);
                 channel.basicNack(deliveryTag, false, false);

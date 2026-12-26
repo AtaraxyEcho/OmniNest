@@ -1,6 +1,7 @@
 package com.omninest.common.storage;
 
 import java.time.Instant;
+import java.util.List;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -11,6 +12,8 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.ListPartsRequest;
@@ -100,5 +103,51 @@ class MinioObjectStorageClientTest {
 
         Assertions.assertThatThrownBy(() -> storageClient.multipartUploadExists(key, "upload-1"))
                 .isInstanceOf(S3Exception.class);
+    }
+
+    @Test
+    void getObjectRangeRejectsNegativeOffsetNonPositiveLengthAndOverflow() {
+        ObjectStorageKey key = new ObjectStorageKey("user-files", "media/demo.mp4");
+
+        Assertions.assertThatThrownBy(() -> storageClient.getObject(key, -1L, 10L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("offset");
+        Assertions.assertThatThrownBy(() -> storageClient.getObject(key, 0L, 0L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("length");
+        Assertions.assertThatThrownBy(() -> storageClient.getObject(key, 0L, -5L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("length");
+        Assertions.assertThatThrownBy(() -> storageClient.getObject(key, Long.MAX_VALUE - 5L, 10L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("范围");
+        Mockito.verifyNoInteractions(s3Client);
+    }
+
+    @Test
+    void getObjectRangeBuildsInclusiveByteRangeHeader() {
+        ObjectStorageKey key = new ObjectStorageKey("user-files", "media/demo.mp4");
+
+        storageClient.getObject(key, 100L, 256L);
+
+        ArgumentCaptor<GetObjectRequest> captor = ArgumentCaptor.forClass(GetObjectRequest.class);
+        Mockito.verify(s3Client).getObject(captor.capture());
+        Assertions.assertThat(captor.getValue().range()).isEqualTo("bytes=100-355");
+    }
+
+    @Test
+    void completeMultipartUploadDelegatesRetriesToSdkWithoutStackingManualLoops() {
+        ObjectStorageKey key = new ObjectStorageKey("file-quarantine", "uploads/demo.bin");
+        Mockito.when(s3Client.completeMultipartUpload(ArgumentMatchers.any(CompleteMultipartUploadRequest.class)))
+                .thenThrow(S3Exception.builder().message("transient").statusCode(503).build());
+
+        Assertions.assertThatThrownBy(() -> storageClient.completeMultipartUpload(
+                key,
+                "upload-1",
+                List.of(new ObjectStorageCompletedPart(1, "\"etag-1\""))
+        )).isInstanceOf(S3Exception.class);
+
+        Mockito.verify(s3Client, Mockito.times(1))
+                .completeMultipartUpload(ArgumentMatchers.any(CompleteMultipartUploadRequest.class));
     }
 }

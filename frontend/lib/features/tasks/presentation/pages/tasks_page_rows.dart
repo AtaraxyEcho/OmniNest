@@ -397,15 +397,16 @@ class MobileTaskRow extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: env.line09,
+                  color: TabletV2Tokens.of(context).line,
                   borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: TabletV2Tokens.of(context).line2),
                 ),
                 child: Text(
                   l10n.adminTaskCancel,
                   style: TextStyle(
                     fontSize: AppTypography.labelSmall,
                     fontWeight: FontWeight.w700,
-                    color: env.ink,
+                    color: TabletV2Tokens.of(context).panelInk,
                   ),
                 ),
               ),

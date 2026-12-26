@@ -222,9 +222,11 @@ class _FrameViewContent extends ConsumerWidget {
     final showToolbar =
         state.isSelectionMode ||
         (!isFavorites && (photos.isNotEmpty || totalCount > 0));
-    final width = MediaQuery.sizeOf(context).width;
+    final size = MediaQuery.sizeOf(context);
     final horizontalPad =
-        width >= 700 ? (width * 0.036).clamp(24.0, 56.0) : 20.0;
+        ResponsiveBreakpoints.isTabletViewport(size)
+            ? (size.width * 0.036).clamp(24.0, 56.0)
+            : 20.0;
     return Column(
       children: [
         if (showToolbar)
@@ -247,49 +249,66 @@ class _FrameViewContent extends ConsumerWidget {
                     ),
                   ),
                 ),
-                if (!state.isSelectionMode && onCycleGridDensity != null) ...[
-                  _ToolbarPillButton(
-                    icon: Icons.grid_view_rounded,
-                    label: '$hostedGridColumns',
-                    onPressed: onCycleGridDensity!,
-                  ),
-                  const SizedBox(width: 7),
-                ],
-                if (state.isSelectionMode) ...[
-                  if (state.selectedPhotoIds.isNotEmpty) ...[
-                    Tooltip(
-                      message: l10n.photosTag,
-                      child: _ToolbarPillButton(
-                        icon: Icons.label_outline,
-                        label: l10n.photosTag,
-                        onPressed:
-                            () => unawaited(
-                              _openPhotoBatchTagDialog(context, ref),
+                const SizedBox(width: 8),
+                Flexible(
+                  flex: 2,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!state.isSelectionMode &&
+                              onCycleGridDensity != null) ...[
+                            _ToolbarPillButton(
+                              icon: Icons.grid_view_rounded,
+                              label: '$hostedGridColumns',
+                              onPressed: onCycleGridDensity!,
                             ),
+                            const SizedBox(width: 7),
+                          ],
+                          if (state.isSelectionMode) ...[
+                            if (state.selectedPhotoIds.isNotEmpty) ...[
+                              Tooltip(
+                                message: l10n.photosTag,
+                                child: _ToolbarPillButton(
+                                  icon: Icons.label_outline,
+                                  label: l10n.photosTag,
+                                  onPressed:
+                                      () => unawaited(
+                                        _openPhotoBatchTagDialog(context, ref),
+                                      ),
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                            ],
+                            _ToolbarPillButton(
+                              icon:
+                                  allVisibleSelected
+                                      ? Icons.deselect_rounded
+                                      : Icons.check_rounded,
+                              label:
+                                  allVisibleSelected
+                                      ? l10n.photosDeselectAll
+                                      : l10n.photosSelectAll,
+                              onPressed:
+                                  () => notifier.toggleSelectAllVisible(),
+                            ),
+                            const SizedBox(width: 7),
+                          ],
+                          _ToolbarPillButton(
+                            label:
+                                state.isSelectionMode
+                                    ? l10n.photosDone
+                                    : l10n.photosSelectPhotos,
+                            active: state.isSelectionMode,
+                            onPressed: () => notifier.toggleSelectionMode(),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 7),
-                  ],
-                  _ToolbarPillButton(
-                    icon:
-                        allVisibleSelected
-                            ? Icons.deselect_rounded
-                            : Icons.check_rounded,
-                    label:
-                        allVisibleSelected
-                            ? l10n.photosDeselectAll
-                            : l10n.photosSelectAll,
-                    onPressed: () => notifier.toggleSelectAllVisible(),
                   ),
-                  const SizedBox(width: 7),
-                ],
-                _ToolbarPillButton(
-                  label:
-                      state.isSelectionMode
-                          ? l10n.photosDone
-                          : l10n.photosSelectPhotos,
-                  active: state.isSelectionMode,
-                  onPressed: () => notifier.toggleSelectionMode(),
                 ),
               ],
             ),

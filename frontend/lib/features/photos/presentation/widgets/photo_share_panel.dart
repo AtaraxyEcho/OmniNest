@@ -14,6 +14,7 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
@@ -526,25 +527,51 @@ class _PhotoSharePanelState extends ConsumerState<PhotoSharePanel> {
   }
 
   Widget _buildMobilePanel(AppLocalizations l10n, String? location) {
+    final tabletModal = isMobileTabletModal(context);
     return SafeArea(
       top: false,
+      bottom: !tabletModal,
       child: SingleChildScrollView(
-        padding:
-            MediaQuery.sizeOf(context).width < photoPanelCompactBreakpoint
-                ? const EdgeInsets.fromLTRB(24, 20, 24, 24)
-                : const EdgeInsets.fromLTRB(24, 64, 24, 24),
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(l10n.photosShareEyebrow, style: _shareEyebrowStyle()),
-            const SizedBox(height: 4),
-            Text(
-              widget.photo.title,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: AppTypography.titleLarge,
-                fontWeight: FontWeight.w300,
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.photosShareEyebrow,
+                        style: _shareEyebrowStyle(),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        widget.photo.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: AppTypography.serifFamily,
+                          fontFamilyFallback: AppTypography.serifFamilyFallback,
+                          color: Colors.white,
+                          fontSize: AppTypography.headlineSection,
+                          height: 1.12,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                MobileGlassIconButton(
+                  tooltip: l10n.coreClose,
+                  vector: OmniIcons.close,
+                  iconSize: 18,
+                  onPressed: widget.onDone ?? () => Navigator.of(context).pop(),
+                ),
+              ],
             ),
             const SizedBox(height: 28),
             _buildShareSections(l10n, location),

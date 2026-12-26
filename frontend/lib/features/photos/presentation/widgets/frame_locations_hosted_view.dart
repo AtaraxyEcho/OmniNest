@@ -201,11 +201,13 @@ class _HostedPlacesBodyState extends ConsumerState<_HostedPlacesBody> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
-    final width = MediaQuery.sizeOf(context).width;
-    final height = MediaQuery.sizeOf(context).height;
-    final isTablet = width >= 700;
-    final isWideGlobe = width >= 700 && height >= 521;
-    final isPortraitTablet = isWideGlobe && width < 900;
+    final size = MediaQuery.sizeOf(context);
+    final width = size.width;
+    final height = size.height;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
+    final isWideGlobe = isTablet && height >= 521;
+    // 竖屏平板按高宽方向判定，避免 12.9" iPad 竖屏（1024×1366）误落横屏排布。
+    final isPortraitTablet = isWideGlobe && width < height;
     final activeIndex = widget.locations.indexWhere(
       (entry) => entry.name == _activeKey,
     );
@@ -918,7 +920,9 @@ class _PlacesHeroCard extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(3),
               color:
-                  i == activeIndex ? env.accent : MobileEnvPalette.dark.line25,
+                  i == activeIndex
+                      ? MobileEnvPalette.dark.accent
+                      : MobileEnvPalette.dark.line25,
             ),
           ),
         ],
@@ -945,7 +949,10 @@ class _PlacesHeroCard extends StatelessWidget {
     );
 
     Widget buildGlobe(double availableWidth) {
-      final globeSize = math.min(availableWidth, 560.0).clamp(280.0, 560.0);
+      final globeSize =
+          isPortraitTablet
+              ? math.min(availableWidth * 0.56, 380.0).clamp(240.0, 380.0)
+              : math.min(availableWidth, 560.0).clamp(280.0, 560.0);
       return PhotoPlacesGlobe(
         pins: globePins,
         selectedPinKey: active.name,
@@ -956,7 +963,10 @@ class _PlacesHeroCard extends StatelessWidget {
     }
 
     Widget buildGlobeForWidth(double availableWidth) {
-      final globeSize = math.min(availableWidth, 560.0).clamp(280.0, 560.0);
+      final globeSize =
+          isPortraitTablet
+              ? math.min(availableWidth * 0.56, 380.0).clamp(240.0, 380.0)
+              : math.min(availableWidth, 560.0).clamp(280.0, 560.0);
       return SizedBox(
         height: globeSize + 70,
         child: buildGlobe(availableWidth),
@@ -975,7 +985,6 @@ class _PlacesHeroCard extends StatelessWidget {
       child: ClipRRect(
         borderRadius: radius,
         child: Container(
-          height: isWideGlobe ? null : heroMinHeight,
           constraints: BoxConstraints(minHeight: heroMinHeight),
           decoration: BoxDecoration(
             color:
@@ -1107,18 +1116,45 @@ class _PlacesHeroCard extends StatelessWidget {
                         ],
                       ),
                     )
-              else ...[
-                Positioned(top: 24, left: 20, child: dots),
-                if (locations.length > 1)
-                  Positioned(top: 14, right: 14, child: steppers),
-                Positioned(
-                  left: 20,
-                  right: 20,
-                  bottom: 22,
-                  child: animatedHeroCopy,
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 14, 22),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: dots,
+                            ),
+                          ),
+                          if (locations.length > 1) ...[
+                            const SizedBox(width: 12),
+                            steppers,
+                          ],
+                        ],
+                      ),
+                      SizedBox(height: math.max(36.0, heroMinHeight - 230.0)),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: animatedHeroCopy,
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-              if (isWideGlobe) Positioned(top: 26, left: 32, child: dots),
+              if (isWideGlobe)
+                Positioned(
+                  top: 26,
+                  left: 32,
+                  right: 32,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: dots,
+                  ),
+                ),
             ],
           ),
         ),

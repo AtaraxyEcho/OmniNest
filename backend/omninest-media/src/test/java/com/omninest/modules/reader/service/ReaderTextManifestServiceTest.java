@@ -17,6 +17,7 @@ import com.omninest.modules.media.service.MediaSyncEventService;
 import com.omninest.modules.task.domain.TaskRecord;
 import com.omninest.modules.task.service.TaskRecordService;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -237,6 +238,42 @@ class ReaderTextManifestServiceTest {
         assertThat(item.getImportStatus()).isEqualTo("FAILED");
         assertThat(item.getParseErrorCode()).isEqualTo("PARSE_FAILED");
         verify(itemRepository).save(item);
+    }
+
+    @Test
+    void markFailedDoesNotOverwriteAlreadyReadyBook() {
+        ReaderItem item = textItem();
+        item.setImportStatus("READY");
+        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
+
+        service.markFailed(ITEM_ID, "IMPORT_CANCELLED", "陈旧任务被取消");
+
+        assertThat(item.getImportStatus()).isEqualTo("READY");
+        assertThat(item.getParseErrorCode()).isNull();
+        verify(itemRepository, never()).save(any(ReaderItem.class));
+        verifyNoInteractions(syncEventService);
+    }
+
+    @Test
+    void reparsePreservesManuallyEditedTitleAndAuthor() {
+        ReaderItem item = textItem();
+        item.setTitle("手工书名");
+        item.setAuthorName("手工作者");
+        item.setExternalIds(Map.of("manualMetadataOriginal", Map.of("title", "原始标题")));
+        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
+        ParsedTextBook parsed = new ParsedTextBook(
+                "解析标题",
+                "解析作者",
+                "zh-CN",
+                List.of(new TextChapterDraft(0, "chapter_0", "第一章", "text/1.xhtml", null, null, 120, 0, null)),
+                null
+        );
+
+        service.replaceManifest(ITEM_ID, parsed);
+
+        assertThat(item.getTitle()).isEqualTo("手工书名");
+        assertThat(item.getAuthorName()).isEqualTo("手工作者");
+        assertThat(item.getImportStatus()).isEqualTo("READY");
     }
 
     private ReaderItem textItem() {

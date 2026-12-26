@@ -15,12 +15,14 @@ import com.omninest.modules.notification.port.NotificationPublisher;
 import com.omninest.modules.notification.service.NotificationService;
 import com.omninest.modules.quota.port.AdminActorVerifier;
 import com.omninest.modules.quota.port.UserProfileCacheEvictor;
+import com.omninest.modules.quota.port.UserStorageReconcileLock;
 import com.omninest.modules.quota.service.RuntimeStorageQuotaPolicy;
 import com.omninest.modules.quota.service.QuotaNotificationDispatcher;
 import com.omninest.modules.quota.service.StorageQuotaReservationService;
 import com.omninest.modules.quota.service.StorageQuotaService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 配额服务与文件存储指标服务的 Spring 依赖装配测试。
@@ -43,6 +45,8 @@ class QuotaMetricsWiringTest {
             .withBean(StorageQuotaReservationService.class, () -> mock(StorageQuotaReservationService.class))
             .withBean(AdminActorVerifier.class, () -> mock(AdminActorVerifier.class))
             .withBean(UserProfileCacheEvictor.class, () -> mock(UserProfileCacheEvictor.class))
+            .withBean(UserStorageReconcileLock.class, () -> mock(UserStorageReconcileLock.class))
+            .withBean(TransactionTemplate.class, () -> mock(TransactionTemplate.class))
             .withUserConfiguration(
                     RuntimeStorageQuotaPolicy.class,
                     StorageQuotaService.class,

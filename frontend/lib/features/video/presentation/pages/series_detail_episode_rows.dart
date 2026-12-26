@@ -33,7 +33,10 @@ class _SeriesEpisodeList extends StatelessWidget {
         (start + pageSize) < episodes.length
             ? start + pageSize
             : episodes.length;
-    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+    final size = MediaQuery.sizeOf(context);
+    // 仅宽屏平板（短边 >= 700 且宽 > 900）启用双列剧集，避免 768dp 竖屏与手机横屏每列文字过度挤压。
+    final isTablet =
+        ResponsiveBreakpoints.isTabletViewport(size) && size.width > 900;
     final visible = [for (var index = start; index < end; index++) index];
     Widget buildRow(int index) => _SeriesEpisodeRow(
       key: episodes[index].id == anchorId ? anchorRowKey : null,

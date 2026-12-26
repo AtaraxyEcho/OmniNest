@@ -1,13 +1,17 @@
 package com.omninest.modules.photos.service;
 
+import com.omninest.common.enums.ErrorCode;
+import com.omninest.common.error.BusinessException;
 import com.omninest.modules.photos.domain.PhotoDisplayOrder;
 import com.omninest.modules.photos.repository.PhotoDisplayOrderRepository;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,30 +25,54 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PhotoDisplayOrderService {
 
+    /** 单用户允许创建的自定义排序上下文上限，防止无限制写入绕过配额并拖垮全量加载。 */
+    private static final int MAX_CONTEXTS_PER_USER = 128;
+
     private final PhotoDisplayOrderRepository displayOrderRepository;
 
     @Transactional(readOnly = true)
     public Map<String, List<UUID>> listDisplayOrders(UUID ownerUserId) {
+        List<PhotoDisplayOrder> records = displayOrderRepository.findByOwnerUserIdOrderByUpdatedAtDesc(
+                ownerUserId,
+                PageRequest.of(0, MAX_CONTEXTS_PER_USER)
+        );
+        if (records == null || records.isEmpty()) {
+            records = displayOrderRepository.findByOwnerUserId(ownerUserId);
+        }
         Map<String, List<UUID>> orders = new LinkedHashMap<>();
-        for (PhotoDisplayOrder record : displayOrderRepository.findByOwnerUserId(ownerUserId)) {
-            orders.put(
-                    record.getContextKey(),
-                    record.getOrderedPhotoIds() == null ? List.of() : List.copyOf(record.getOrderedPhotoIds())
-            );
+        if (records != null) {
+            int count = 0;
+            for (PhotoDisplayOrder record : records) {
+                if (++count > MAX_CONTEXTS_PER_USER) {
+                    break;
+                }
+                orders.put(
+                        record.getContextKey(),
+                        record.getOrderedPhotoIds() == null ? List.of() : List.copyOf(record.getOrderedPhotoIds())
+                );
+            }
         }
         return orders;
     }
 
     @Transactional(rollbackFor = Exception.class)
     public List<UUID> saveDisplayOrder(UUID ownerUserId, String contextKey, List<UUID> dedupedPhotoIds) {
-        PhotoDisplayOrder record = displayOrderRepository
-                .findByOwnerUserIdAndContextKey(ownerUserId, contextKey)
-                .orElseGet(() -> {
-                    PhotoDisplayOrder created = new PhotoDisplayOrder();
-                    created.setOwnerUserId(ownerUserId);
-                    created.setContextKey(contextKey);
-                    return created;
-                });
+        Optional<PhotoDisplayOrder> existing =
+                displayOrderRepository.findByOwnerUserIdAndContextKey(ownerUserId, contextKey);
+        PhotoDisplayOrder record;
+        if (existing.isPresent()) {
+            record = existing.get();
+        } else {
+            if (displayOrderRepository.countByOwnerUserId(ownerUserId) >= MAX_CONTEXTS_PER_USER) {
+                throw new BusinessException(
+                        ErrorCode.PARAM_ERROR,
+                        "照片自定义排序视图数量已达上限（" + MAX_CONTEXTS_PER_USER + "）"
+                );
+            }
+            record = new PhotoDisplayOrder();
+            record.setOwnerUserId(ownerUserId);
+            record.setContextKey(contextKey);
+        }
         record.setOrderedPhotoIds(new ArrayList<>(dedupedPhotoIds));
         displayOrderRepository.saveAndFlush(record);
         return dedupedPhotoIds;

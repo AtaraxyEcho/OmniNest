@@ -737,6 +737,38 @@ class ReaderImportServiceTest {
         return fileDescriptor(id, OWNER_ID, SpaceType.PERSONAL, name, FILE_OBJECT_ID);
     }
 
+    @Test
+    void importSharedComicLocksBySharedScopeAndRecordsTaskUnderCanonicalOwner() {
+        ReaderItem savedItem = new ReaderItem();
+        savedItem.setId(SAVED_ITEM_ID);
+        savedItem.setOwnerUserId(OTHER_USER_ID);
+        savedItem.setFileNodeId(FILE_NODE_ID);
+        savedItem.setItemType("CBZ");
+        savedItem.setContentKind("COMIC");
+        savedItem.setTitle("共享新漫");
+
+        when(fileMetadataQueryService.findById(FILE_NODE_ID))
+                .thenReturn(Optional.of(sharedFileNode("共享新漫.cbz", OTHER_USER_ID)));
+        stubReadFileBytes();
+        when(fileDetector.detectType("共享新漫.cbz")).thenReturn("CBZ");
+        when(fileDetector.detectContentKind("CBZ")).thenReturn("COMIC");
+        when(itemRepository.save(any(ReaderItem.class))).thenReturn(savedItem);
+        when(bookshelfRepository.existsByOwnerUserIdAndReaderItemId(OWNER_ID, SAVED_ITEM_ID)).thenReturn(false);
+        when(bookshelfRepository.save(any(ReaderBookshelf.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(sourceRepository.findByReaderItemIdAndFileNodeId(SAVED_ITEM_ID, FILE_NODE_ID))
+                .thenReturn(Optional.empty());
+        when(sourceRepository.save(any(ReaderItemSource.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        importService.importFile(OWNER_ID, FILE_NODE_ID);
+
+        verify(itemRepository).lockContentHashByScope(eq("SHARED"), eq(sha256(FILE_BYTES)));
+        ArgumentCaptor<UUID> taskOwnerCaptor = ArgumentCaptor.forClass(UUID.class);
+        verify(taskRecordService).createQueuedTask(
+                any(), taskOwnerCaptor.capture(), eq("COMIC_PARSE"), any(), any(), eq("FILE_NODE"),
+                eq(FILE_NODE_ID), any());
+        assertThat(taskOwnerCaptor.getValue()).isEqualTo(OTHER_USER_ID);
+    }
+
     /** 创建共享空间文件节点。 */
     private FileDescriptor sharedFileNode(String name, UUID uploaderId) {
         return sharedFileNode(FILE_NODE_ID, name, uploaderId);

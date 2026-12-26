@@ -1,5 +1,6 @@
 package com.omninest.worker.video;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
 
 import com.omninest.common.enums.ErrorCode;
@@ -43,19 +44,21 @@ public class TranscodeConsumer {
             } catch (BusinessException e) {
                 if (ErrorCode.TASK_NOT_FOUND.equals(e.errorCode())) {
                     log.warn("转码任务不存在（可能已清理），跳过: taskId={}", event.taskId());
-                    channel.basicAck(deliveryTag, false);
+                    ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "TranscodeConsumer");
                     return;
                 }
                 if (ErrorCode.FILE_NOT_FOUND.equals(e.errorCode())
                         || ErrorCode.FILE_LIFECYCLE_CONFLICT.equals(e.errorCode())) {
                     taskRecordService.markCancelled(event.taskId());
                     log.info("源视频已删除或正在永久删除，取消转码任务: taskId={}", event.taskId());
-                    channel.basicAck(deliveryTag, false);
+                    ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "TranscodeConsumer");
                     return;
                 }
                 throw e;
             }
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "TranscodeConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             log.error("转码处理失败: taskId={}", event.taskId(), e);
             handleFailure(event, deliveryTag, channel, e);
@@ -71,7 +74,7 @@ public class TranscodeConsumer {
         try {
             taskFailureRetryService.handleFailure(
                     event.taskId(), QueueNames.VIDEO_TRANSCODE_ROUTING_KEY, event, exception);
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "TranscodeConsumer");
         } catch (RuntimeException stateException) {
             log.error("转码失败状态写入失败，转入死信队列: taskId={}, errorType={}",
                     event.taskId(), stateException.getClass().getSimpleName(), stateException);

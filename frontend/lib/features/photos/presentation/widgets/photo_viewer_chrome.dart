@@ -4,6 +4,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/photos_colors.dart';
 import 'package:omninest/app/theme/feature/photos_chrome_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
@@ -529,6 +530,104 @@ class PhotoViewerHostedHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final size = MediaQuery.sizeOf(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
+    if (isTablet) {
+      final topSafe = MediaQuery.paddingOf(context).top;
+      final solid = LowPerfScope.isSolidSurface(context);
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              MobileEnvPalette.dark.stage.withValues(alpha: 0.62),
+              Colors.transparent,
+            ],
+          ),
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            28,
+            topSafe > 0 ? topSafe + 12 : 22,
+            28,
+            12,
+          ),
+          child: Row(
+            children: [
+              _HostedViewerActionButton(
+                vector: OmniIcons.close,
+                tooltip: l10n.coreClose,
+                compact: true,
+                onTap: onBack,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Center(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: MobileEnvBlur(
+                      sigma: solid ? 0 : 18,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: MobileEnvPalette.dark.stageSolid.withValues(
+                            alpha: solid ? 0.92 : 0.56,
+                          ),
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(
+                            color: MobileEnvPalette.dark.line12,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: MobileEnvPalette.dark.ink,
+                                fontSize: AppTypography.bodyMedium,
+                                fontWeight: FontWeight.w600,
+                                height: 1.15,
+                              ),
+                            ),
+                            if (subtitle.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: MobileEnvPalette.dark.inkMuted,
+                                  fontSize: AppTypography.labelSmall,
+                                  height: 1.1,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              _HostedViewerActionButton(
+                vector: OmniIcons.play,
+                tooltip: l10n.photosSlideshow,
+                compact: true,
+                onTap: onSlideshow,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -541,12 +640,7 @@ class PhotoViewerHostedHeader extends StatelessWidget {
         title: title,
         subtitle: subtitle,
         backTooltip: l10n.coreClose,
-        // 对齐原型 photos.css:201：平板大图查看器顶栏贴近左右 28dp 边沿，
-        // 避免 MobileModuleHeader 默认 650px 窄栏把关闭与幻灯片按钮挤到画面中间。
-        horizontalPadding:
-            ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))
-                ? 28.0
-                : 14.0,
+        horizontalPadding: 14.0,
         onBack: onBack,
         actions: [
           MobileGlassIconButton(
@@ -591,9 +685,9 @@ class PhotoViewerHostedActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final isTablet = MediaQuery.sizeOf(context).width >= 700;
-    // 原型 photos.css:204-208 & PhotoViewer.tsx:169-203：统一使用线性矢量 OmniIcons，矮横屏收缩 44px 并避让刘海。
     final vp = MediaQuery.sizeOf(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(vp);
+    // 原型 photos.css:204-208 & PhotoViewer.tsx:169-203：统一使用线性矢量 OmniIcons，矮横屏收缩 44px 并避让刘海。
     final shortLandscape = vp.height <= 480 && vp.width > vp.height;
     final actions = <Widget>[
       _HostedViewerActionButton(
@@ -662,6 +756,7 @@ class PhotoViewerHostedActions extends StatelessWidget {
     ];
 
     if (isTablet) {
+      final solid = LowPerfScope.isSolidSurface(context);
       return SafeArea(
         top: false,
         child: Padding(
@@ -672,11 +767,11 @@ class PhotoViewerHostedActions extends StatelessWidget {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(30),
                 child: MobileEnvBlur(
-                  sigma: 20,
+                  sigma: solid ? 0 : 20,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: MobileEnvPalette.dark.stageSolid.withValues(
-                        alpha: 0.55,
+                        alpha: solid ? 0.96 : 0.55,
                       ),
                       borderRadius: BorderRadius.circular(30),
                       border: Border.all(color: MobileEnvPalette.dark.line10),
@@ -686,9 +781,13 @@ class PhotoViewerHostedActions extends StatelessWidget {
                         horizontal: 12,
                         vertical: 6,
                       ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: actions,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: actions,
+                        ),
                       ),
                     ),
                   ),
@@ -762,14 +861,16 @@ class _HostedViewerActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedActive = activeColor ?? MobileEnvPalette.dark.accent;
+    final resolvedActive = activeColor ?? context.env.accent;
     final foreground =
         isDanger
             ? PhotosChromeColors.dangerCoral
             : active
             ? resolvedActive
-            : MobileEnvPalette.dark.ink;
-    final isTablet = MediaQuery.sizeOf(context).width >= 700;
+            : context.env.ink;
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
     final buttonSize = compact ? 44.0 : (isTablet ? 52.0 : 48.0);
     return SizedBox.square(
       dimension: buttonSize,

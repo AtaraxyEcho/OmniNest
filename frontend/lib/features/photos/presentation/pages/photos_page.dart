@@ -28,8 +28,10 @@ import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/widgets/mobile_sample_kit.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
+import 'package:omninest/core/widgets/tablet_topbar.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/features/files/media_import_ui.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
@@ -132,7 +134,8 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
   }
 
   static const List<int> _phoneGridDensityOptions = <int>[3, 4, 2];
-  static const List<int> _tabletGridDensityOptions = <int>[6, 8, 4];
+  static const List<int> _tabletPortraitGridDensityOptions = <int>[4, 5, 3];
+  static const List<int> _tabletLandscapeGridDensityOptions = <int>[6, 8, 4];
   int? _hostedGridColumns;
 
   /// 深链或新挂载要求的目标分栏：达成一次或用户自己改选后置 null，不再强制。
@@ -186,12 +189,17 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
     });
   }
 
+  List<int> _gridDensityOptionsFor(Size size) {
+    if (!ResponsiveBreakpoints.isTabletViewport(size)) {
+      return _phoneGridDensityOptions;
+    }
+    return size.width < size.height
+        ? _tabletPortraitGridDensityOptions
+        : _tabletLandscapeGridDensityOptions;
+  }
+
   int _resolveGridColumns(double width) {
-    final isTablet = ResponsiveBreakpoints.isTabletViewport(
-      MediaQuery.sizeOf(context),
-    );
-    final options =
-        isTablet ? _tabletGridDensityOptions : _phoneGridDensityOptions;
+    final options = _gridDensityOptionsFor(MediaQuery.sizeOf(context));
     final current = _hostedGridColumns;
     if (current != null && options.contains(current)) {
       return current;
@@ -200,11 +208,7 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
   }
 
   void _cycleGridDensity(double width) {
-    final isTablet = ResponsiveBreakpoints.isTabletViewport(
-      MediaQuery.sizeOf(context),
-    );
-    final options =
-        isTablet ? _tabletGridDensityOptions : _phoneGridDensityOptions;
+    final options = _gridDensityOptionsFor(MediaQuery.sizeOf(context));
     final active = _resolveGridColumns(width);
     final currentIndex = options.indexOf(active);
     final nextIndex = (currentIndex + 1) % options.length;
@@ -288,7 +292,11 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
         final safeBottom = MediaQuery.paddingOf(context).bottom;
         final gridColumns = _resolveGridColumns(screenWidth);
         Widget contentFor(FrameView view) => _FrameViewContent(
-          state: data.copyWith(frameView: view),
+          state: data.copyWith(
+            frameView: view,
+            tab:
+                view == FrameView.favorites ? PhotoTab.favorites : PhotoTab.all,
+          ),
           compact: true,
           hostedGridColumns: gridColumns,
           onCycleGridDensity: () => _cycleGridDensity(screenWidth),
@@ -318,6 +326,72 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
                   data.photoTotalElements,
                   data.dashboard.totalAlbums,
                 );
+        final tabletEmbedded = MobileShellScope.isTabletEmbedded(context);
+        if (tabletEmbedded) {
+          final size = MediaQuery.sizeOf(context);
+          final horizontalPad = TabletV2Tokens.gutterFor(size.width);
+          final topbarHeight = TabletTopbar.estimatedHeight(
+            context,
+            hasSubtitle: headerSubtitle.isNotEmpty,
+          );
+          return MobilePageSurface(
+            exposeBackdrop: true,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                TabletFloatingTopbarViewport(
+                  horizontalPadding: horizontalPad,
+                  topbar: TabletTopbar(
+                    title: l10n.modulePhotosTitle,
+                    subtitle: headerSubtitle,
+                    searchPlaceholder: l10n.searchTitle,
+                    onSearchTap: () => context.push('/search?scope=photos'),
+                    actions: [
+                      if (!data.isSelectionMode) const _PhotosImportAction(),
+                    ],
+                  ),
+                  child: NestedScrollView(
+                    headerSliverBuilder:
+                        (context, _) => [
+                          SliverToBoxAdapter(
+                            child: SizedBox(height: topbarHeight),
+                          ),
+                          SliverToBoxAdapter(
+                            child: _PhotosViewTabBar(
+                              activeView: data.frameView,
+                              onSelectView: _selectView,
+                            ),
+                          ),
+                        ],
+                    body:
+                        _PhotosViewTabBar.viewsFor(
+                              context,
+                            ).contains(data.frameView)
+                            ? MobileSegmentPager<FrameView>(
+                              sections: _PhotosViewTabBar.viewsFor(context),
+                              current: data.frameView,
+                              onChanged: _selectView,
+                              pageBuilder: (context, view) => contentFor(view),
+                            )
+                            : contentFor(data.frameView),
+                  ),
+                ),
+                if (data.isSelectionMode)
+                  Positioned(
+                    left: 28,
+                    right: 28,
+                    bottom: 16 + safeBottom,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 480),
+                        child: _buildAnimatedBatchBar(data),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        }
         return MobilePageSurface(
           exposeBackdrop: true,
           backdropOpacity: 0.92,
@@ -680,11 +754,17 @@ class _PhotosImportAction extends ConsumerWidget {
         buttonBuilder:
             MobileShellScope.isHosted(context)
                 ? (btnContext, {required onPressed, required busy}) =>
-                    MobileGlassIconButton(
-                      tooltip: AppLocalizations.of(btnContext).filesImport,
-                      vector: OmniIcons.plus,
-                      onPressed: onPressed ?? () {},
-                    )
+                    MobileShellScope.isTabletEmbedded(btnContext)
+                        ? TabletTopbarActionButton(
+                          tooltip: AppLocalizations.of(btnContext).filesImport,
+                          icon: OmniIcons.plus,
+                          onTap: onPressed ?? () {},
+                        )
+                        : MobileGlassIconButton(
+                          tooltip: AppLocalizations.of(btnContext).filesImport,
+                          vector: OmniIcons.plus,
+                          onPressed: onPressed ?? () {},
+                        )
                 : null,
       ),
     );
@@ -701,7 +781,9 @@ class _PhotosViewTabBar extends StatelessWidget {
   final FrameView activeView;
   final ValueChanged<FrameView> onSelectView;
 
-  /// 托管移动页签对齐原型五段（All photos / Albums / Places / Favorites / Trash）。
+  /// 托管移动页签对齐原型五段：
+  /// - 手机：`All / Albums / Places / Favorites / Trash`；
+  /// - 平板 v2：`All / Favorites / Albums / Places / Trash`。
   static const List<FrameView> hostedViews = [
     FrameView.grid,
     FrameView.albums,
@@ -710,22 +792,40 @@ class _PhotosViewTabBar extends StatelessWidget {
     FrameView.trash,
   ];
 
+  static const List<FrameView> tabletV2Views = [
+    FrameView.grid,
+    FrameView.favorites,
+    FrameView.albums,
+    FrameView.locations,
+    FrameView.trash,
+  ];
+
+  static List<FrameView> viewsFor(BuildContext context) {
+    return ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))
+        ? tabletV2Views
+        : hostedViews;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final size = MediaQuery.sizeOf(context);
+    final views = viewsFor(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
     final horizontalPad =
-        ResponsiveBreakpoints.isTabletViewport(size)
-            ? (size.width * 0.036).clamp(24.0, 56.0)
-            : 20.0;
+        isTablet ? TabletV2Tokens.gutterFor(size.width) : 20.0;
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(horizontalPad, 8, horizontalPad, 14),
+        padding: EdgeInsets.fromLTRB(
+          horizontalPad,
+          isTablet ? 0 : 8,
+          horizontalPad,
+          isTablet ? 16 : 14,
+        ),
         child: MobileSegmentedControl<FrameView>(
-          values: hostedViews,
-          selected:
-              hostedViews.contains(activeView) ? activeView : hostedViews.first,
+          values: views,
+          selected: views.contains(activeView) ? activeView : views.first,
           labelBuilder: (view) => frameViewLabel(l10n, view),
           onSelected: onSelectView,
           // 原型使用 max-content + 66dp 最小段宽；窄屏不足时保留横向滚动，

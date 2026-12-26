@@ -2,20 +2,21 @@ package com.omninest.modules.file.service;
 
 import com.omninest.common.cache.ReadThroughCache;
 import com.omninest.modules.file.domain.ShareLink;
+import com.omninest.modules.file.repository.FileFavoriteRepository;
 import com.omninest.modules.file.repository.FileNodePermissionRepository;
 import com.omninest.modules.file.repository.ShareLinkRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 跨空间移动整棵子树时撤销其对外授权：公开分享链接与细粒度节点权限。
+ * 跨空间移动整棵子树时撤销其对外授权：公开分享链接、细粒度节点权限与非所有者收藏。
  *
  * <p>从 {@link SharedSpaceService} 拆出：这两类撤销只按资源集合分块批量处理，
  * 避免大目录超过 PostgreSQL JDBC 参数上限；缓存驱逐延后至事务提交后执行。</p>
@@ -23,7 +24,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * @author OmniNest
  */
 @Service
-@RequiredArgsConstructor
 public class SharedSpaceCascadeCleanup {
 
     private static final String SHARE_LINK_CACHE_PREFIX = "omninest:share:link:";
@@ -32,6 +32,28 @@ public class SharedSpaceCascadeCleanup {
     private final ShareLinkRepository shareLinkRepository;
     private final FileNodePermissionRepository fileNodePermissionRepository;
     private final ReadThroughCache readThroughCache;
+    private final FileFavoriteRepository fileFavoriteRepository;
+
+    @Autowired
+    public SharedSpaceCascadeCleanup(
+            ShareLinkRepository shareLinkRepository,
+            FileNodePermissionRepository fileNodePermissionRepository,
+            ReadThroughCache readThroughCache,
+            FileFavoriteRepository fileFavoriteRepository
+    ) {
+        this.shareLinkRepository = shareLinkRepository;
+        this.fileNodePermissionRepository = fileNodePermissionRepository;
+        this.readThroughCache = readThroughCache;
+        this.fileFavoriteRepository = fileFavoriteRepository;
+    }
+
+    SharedSpaceCascadeCleanup(
+            ShareLinkRepository shareLinkRepository,
+            FileNodePermissionRepository fileNodePermissionRepository,
+            ReadThroughCache readThroughCache
+    ) {
+        this(shareLinkRepository, fileNodePermissionRepository, readThroughCache, null);
+    }
 
     /**
      * 撤销整棵子树的公开分享链接，并在事务提交后清掉读穿透缓存。
@@ -66,6 +88,23 @@ public class SharedSpaceCascadeCleanup {
         for (int start = 0; start < fileNodeIds.size(); start += BATCH_SIZE) {
             List<UUID> batch = fileNodeIds.subList(start, Math.min(start + BATCH_SIZE, fileNodeIds.size()));
             fileNodePermissionRepository.deleteByFileNodeIdIn(batch);
+        }
+    }
+
+    /**
+     * 清理共享文件移回个人空间后其他成员遗留的收藏行。
+     *
+     * @param fileNodeIds 迁移节点 ID 集合
+     * @param ownerUserId 个人空间目标所有者 ID
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void cleanupNonOwnerFavorites(List<UUID> fileNodeIds, UUID ownerUserId) {
+        if (fileFavoriteRepository == null || fileNodeIds == null || fileNodeIds.isEmpty() || ownerUserId == null) {
+            return;
+        }
+        for (int start = 0; start < fileNodeIds.size(); start += BATCH_SIZE) {
+            List<UUID> batch = fileNodeIds.subList(start, Math.min(start + BATCH_SIZE, fileNodeIds.size()));
+            fileFavoriteRepository.deleteByFileNode_IdInAndOwnerUserIdNot(batch, ownerUserId);
         }
     }
 

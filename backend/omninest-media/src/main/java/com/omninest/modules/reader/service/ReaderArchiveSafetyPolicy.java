@@ -3,6 +3,7 @@ package com.omninest.modules.reader.service;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.modules.reader.config.ReaderArchiveLimitsProperties;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -129,15 +130,39 @@ public class ReaderArchiveSafetyPolicy {
                 && path.charAt(1) == ':';
     }
 
-    private void validateCompressionRatio(long uncompressedBytes, long compressedBytes) {
-        if (uncompressedBytes < properties.getCompressionRatioCheckThresholdBytes()
-                || compressedBytes <= 0) {
+    /**
+     * 用条目守卫包装压缩包条目输入流，在真实解压读取过程中强制累计字节数与压缩比上限。
+     *
+     * @param raw 原始解压流
+     * @param entry ZIP 条目
+     * @param guard 条目读取守卫
+     * @return 带解压边界守卫的输入流
+     */
+    public InputStream wrapEntryStream(InputStream raw, ZipEntry entry, EntryReadGuard guard) {
+        return new GuardedEntryInputStream(raw, entry, guard);
+    }
+
+    private void validateCompressionRatio(long uncompressedBytes, long compressedBytes, boolean requirePositiveCompressed) {
+        if (uncompressedBytes < properties.getCompressionRatioCheckThresholdBytes()) {
+            return;
+        }
+        if (compressedBytes == 0 && uncompressedBytes > 0) {
+            throw invalidArchive("压缩包条目压缩比超出限制");
+        }
+        if (compressedBytes < 0) {
+            if (requirePositiveCompressed) {
+                throw invalidArchive("压缩包条目压缩比超出限制");
+            }
             return;
         }
         double ratio = (double) uncompressedBytes / compressedBytes;
         if (ratio > properties.getMaxCompressionRatio()) {
             throw invalidArchive("压缩包条目压缩比超出限制");
         }
+    }
+
+    private void validateCompressionRatio(long uncompressedBytes, long compressedBytes) {
+        validateCompressionRatio(uncompressedBytes, compressedBytes, false);
     }
 
     private long addExact(long current, long delta, String message) {
@@ -192,7 +217,23 @@ public class ReaderArchiveSafetyPolicy {
                 reserveTotal(declaredSize);
                 validateCompressionRatio(declaredSize, entry.getCompressedSize());
             }
-            return new EntryReadGuard(this, entryLimit, declaredSize, entry.getCompressedSize());
+            return new EntryReadGuard(this, entryLimit, declaredSize, entry.getCompressedSize(), false);
+        }
+
+        /**
+         * 为已通过中央目录校验的随机访问条目创建真实读取守卫。
+         *
+         * <p>不信任 ZIP 中央目录声明的 {@code entry.getSize()}，全部按实际解压字节计入单条目、
+         * 累计总解压量与实时压缩比上限，防止伪造头部尺寸绕过 Zip Bomb 校验。</p>
+         *
+         * @param entry ZIP 条目
+         * @param operationEntryLimit 当前操作允许的单条目上限
+         * @return 条目读取守卫
+         */
+        public EntryReadGuard beginRandomAccessRead(ZipEntry entry, long operationEntryLimit) {
+            normalizeEntryName(entry.getName(), entry.isDirectory());
+            long entryLimit = Math.min(properties.getMaxEntryBytes(), operationEntryLimit);
+            return new EntryReadGuard(this, entryLimit, 0L, entry.getCompressedSize(), true);
         }
 
         private void reserveTotal(long bytes) {
@@ -218,6 +259,7 @@ public class ReaderArchiveSafetyPolicy {
         private final long entryLimit;
         private final long declaredSize;
         private final long initialCompressedSize;
+        private final boolean strictRandomAccess;
         private long actualBytes;
         private long reservedBytes;
 
@@ -225,17 +267,19 @@ public class ReaderArchiveSafetyPolicy {
                 ArchiveReadSession session,
                 long entryLimit,
                 long declaredSize,
-                long initialCompressedSize
+                long initialCompressedSize,
+                boolean strictRandomAccess
         ) {
             this.session = session;
             this.entryLimit = entryLimit;
             this.declaredSize = declaredSize;
             this.initialCompressedSize = initialCompressedSize;
-            this.reservedBytes = Math.max(0, declaredSize);
+            this.strictRandomAccess = strictRandomAccess;
+            this.reservedBytes = strictRandomAccess ? 0L : Math.max(0, declaredSize);
         }
 
         /**
-         * 记录当前条目新增读取的解压字节数。
+         * 记录当前条目新增读取的解压字节数，并在读取期间实时校验单条目、累计总量与压缩比。
          *
          * @param bytes 新增读取字节数
          */
@@ -251,6 +295,7 @@ public class ReaderArchiveSafetyPolicy {
                 session.reserveTotal(actualBytes - reservedBytes);
                 reservedBytes = actualBytes;
             }
+            validateCompressionRatio(actualBytes, initialCompressedSize, strictRandomAccess);
         }
 
         /**
@@ -263,7 +308,7 @@ public class ReaderArchiveSafetyPolicy {
             long compressedBytes = entry.getCompressedSize() > 0
                     ? entry.getCompressedSize()
                     : initialCompressedSize;
-            validateCompressionRatio(uncompressedBytes, compressedBytes);
+            validateCompressionRatio(uncompressedBytes, compressedBytes, strictRandomAccess && actualBytes > 0);
         }
 
         /**
@@ -273,6 +318,57 @@ public class ReaderArchiveSafetyPolicy {
          */
         public long bytesRead() {
             return actualBytes;
+        }
+    }
+
+    private static final class GuardedEntryInputStream extends FilterInputStream {
+
+        private final ZipEntry entry;
+        private final EntryReadGuard guard;
+        private boolean completed;
+
+        private GuardedEntryInputStream(InputStream in, ZipEntry entry, EntryReadGuard guard) {
+            super(in);
+            this.entry = entry;
+            this.guard = guard;
+        }
+
+        @Override
+        public int read() throws IOException {
+            int value = super.read();
+            if (value == -1) {
+                completeOnce();
+            } else {
+                guard.recordBytes(1);
+            }
+            return value;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            int count = super.read(b, off, len);
+            if (count == -1) {
+                completeOnce();
+            } else if (count > 0) {
+                guard.recordBytes(count);
+            }
+            return count;
+        }
+
+        @Override
+        public void close() throws IOException {
+            try {
+                super.close();
+            } finally {
+                completeOnce();
+            }
+        }
+
+        private void completeOnce() {
+            if (!completed) {
+                completed = true;
+                guard.complete(entry);
+            }
         }
     }
 }

@@ -7,8 +7,10 @@ import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
@@ -310,7 +312,12 @@ class _MovieContent extends ConsumerWidget {
       MovieSection.collections =>
         MobileShellScope.isHosted(context)
             ? Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              padding: EdgeInsets.fromLTRB(
+                _hostedMovieHorizPad(context),
+                4,
+                _hostedMovieHorizPad(context),
+                24 + MediaQuery.paddingOf(context).bottom,
+              ),
               child: HostedCollectionsSection(collections: state.collections),
             )
             : CollectionsSection(collections: state.collections),
@@ -328,7 +335,12 @@ class _MovieContent extends ConsumerWidget {
                     .toList(growable: false);
         return MobileShellScope.isHosted(context)
             ? Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+              padding: EdgeInsets.fromLTRB(
+                _hostedMovieHorizPad(context),
+                4,
+                _hostedMovieHorizPad(context),
+                MediaQuery.paddingOf(context).bottom,
+              ),
               child: HostedHistorySection(
                 items: filteredHistory,
                 hasMore: query.isEmpty && state.historyPaging.hasMore,
@@ -637,7 +649,12 @@ class _MovieLibrarySectionState extends ConsumerState<_MovieLibrarySection> {
             // 工位排序条保持原内衬。
             padding:
                 hosted
-                    ? const EdgeInsets.fromLTRB(20, 2, 20, 14)
+                    ? EdgeInsets.fromLTRB(
+                      _hostedMovieHorizPad(context),
+                      2,
+                      _hostedMovieHorizPad(context),
+                      14,
+                    )
                     : const EdgeInsets.only(bottom: 16),
             sliver: SliverToBoxAdapter(
               child:
@@ -716,7 +733,12 @@ class _MovieLibrarySectionState extends ConsumerState<_MovieLibrarySection> {
               ),
             ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(0, 24, 0, 48),
+            padding: EdgeInsets.fromLTRB(
+              0,
+              24,
+              0,
+              48 + MediaQuery.paddingOf(context).bottom,
+            ),
             sliver: SliverToBoxAdapter(
               child: Center(
                 child:

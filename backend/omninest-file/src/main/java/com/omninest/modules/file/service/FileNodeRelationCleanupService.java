@@ -14,6 +14,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 文件节点物理删除后的关联关系清理。
@@ -48,10 +50,28 @@ public class FileNodeRelationCleanupService {
         List<ShareLink> shares = shareLinkRepository.findByResourceIdIn(fileNodeIds);
         if (!shares.isEmpty()) {
             List<UUID> shareLinkIds = shares.stream().map(ShareLink::getId).toList();
+            List<String> cacheKeys = shares.stream()
+                    .map(share -> "omninest:share:link:" + share.getTokenHash())
+                    .toList();
             shareRecipientRepository.deleteByShareLink_IdIn(shareLinkIds);
             shareLinkRepository.deleteAll(shares);
-            shares.forEach(share ->
-                    readThroughCache.invalidate("omninest:share:link:" + share.getTokenHash()));
+            invalidateAfterCommit(cacheKeys);
         }
+    }
+
+    private void invalidateAfterCommit(List<String> cacheKeys) {
+        if (cacheKeys.isEmpty()) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    cacheKeys.forEach(readThroughCache::invalidate);
+                }
+            });
+            return;
+        }
+        cacheKeys.forEach(readThroughCache::invalidate);
     }
 }

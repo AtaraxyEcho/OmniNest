@@ -56,7 +56,8 @@ class OmniNestApp extends ConsumerStatefulWidget {
   ConsumerState<OmniNestApp> createState() => _OmniNestAppState();
 }
 
-class _OmniNestAppState extends ConsumerState<OmniNestApp> {
+class _OmniNestAppState extends ConsumerState<OmniNestApp>
+    with WidgetsBindingObserver {
   /// 持久锚定 Router 子树：跨登录态与壳层模式切换时仅 reparent，绝不销毁重建。
   final GlobalKey _routerSubtreeKey = GlobalKey(
     debugLabel: 'app-router-subtree',
@@ -65,6 +66,7 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // 全局搜索的内容档来源在此登记：只有组合根可以同时看到所有业务模块。
     registerScopedSearchSources();
     HardwareKeyboard.instance.addHandler(_handleGlobalKeyEvent);
@@ -78,7 +80,17 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      // 回到前台时按需检查会话新鲜度（临期 <5m 或冷启动瞬时未恢复时静默续约），
+      // 既避免休眠 >30m 后首个请求/上传撞 401，也不在短切后台时无谓轮换令牌。
+      unawaited(ref.read(authSessionProvider.notifier).ensureFreshSession());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_handleGlobalKeyEvent);
     super.dispose();
   }
@@ -91,6 +103,14 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp> {
     ref.watch(offlineDataInitializationProvider);
     // 启动网络恢复监听器，重放文件、音乐和阅读离线同步队列
     ref.watch(connectivityListenerProvider);
+    // 网络由离线恢复在线时，若冷启动曾因断网未能自动恢复会话，静默尝试一次续约恢复登录。
+    ref.listen<AsyncValue<bool>>(appOnlineStatusProvider, (previous, next) {
+      final nowOnline = next.asData?.value == true;
+      final wasOnline = previous?.asData?.value == true;
+      if (nowOnline && !wasOnline && mounted) {
+        unawaited(ref.read(authSessionProvider.notifier).tryRecoverSession());
+      }
+    });
     // 离线同步出现新增失败时全局提示一次；恢复后自动重试，不打断操作。
     ref.listen(syncReplayFailuresProvider, (_, next) {
       final count = next.asData?.value;

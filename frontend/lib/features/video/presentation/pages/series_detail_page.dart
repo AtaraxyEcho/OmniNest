@@ -8,6 +8,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/status_tint_colors.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
@@ -845,6 +846,7 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
 
     final viewport = MediaQuery.sizeOf(context);
     final isTablet = ResponsiveBreakpoints.isTabletViewport(viewport);
+    final isWideTablet = isTablet && viewport.width >= 900;
     final actionsColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -853,33 +855,28 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
           hasEpisodes: widget.detail.seasons.isNotEmpty,
         ),
         const SizedBox(height: 18),
-        ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: isTablet ? 520 : double.infinity,
-          ),
-          child: _SeriesPlayAndMetricsStrip(
-            busyPlay: _resolvingPlay,
-            primaryLabel: primaryLabel,
-            watchlisted: watchlisted,
-            favorited: favorited,
-            engagingWatchlist: _watchlistBusy,
-            onPlay: () => unawaited(_playSeries()),
-            onMore: openMore,
-            onToggleWatchlist:
-                canWriteActivity && watchlistTarget != null
-                    ? () => unawaited(
-                      _toggleWatchlist(
-                        allEpisodes: allEpisodes,
-                        targetEpisode: watchlistTarget,
-                        currentWatchlist: watchlistItems,
-                      ),
-                    )
-                    : null,
-            onToggleFavorite:
-                canWriteActivity
-                    ? () => unawaited(_toggleFavorite(favorited))
-                    : null,
-          ),
+        _SeriesPlayAndMetricsStrip(
+          busyPlay: _resolvingPlay,
+          primaryLabel: primaryLabel,
+          watchlisted: watchlisted,
+          favorited: favorited,
+          engagingWatchlist: _watchlistBusy,
+          onPlay: () => unawaited(_playSeries()),
+          onMore: openMore,
+          onToggleWatchlist:
+              canWriteActivity && watchlistTarget != null
+                  ? () => unawaited(
+                    _toggleWatchlist(
+                      allEpisodes: allEpisodes,
+                      targetEpisode: watchlistTarget,
+                      currentWatchlist: watchlistItems,
+                    ),
+                  )
+                  : null,
+          onToggleFavorite:
+              canWriteActivity
+                  ? () => unawaited(_toggleFavorite(favorited))
+                  : null,
         ),
         const SizedBox(height: 4),
         _SeriesIssueBanner(
@@ -905,14 +902,36 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
         ),
       ],
     );
-    // 对齐原型 Movies.tsx:311-340 顺序：接下来看 -> 剧情简介 -> 分集 -> 参数 -> 相关推荐。
+    final seriesDetailsCard = VideoDetailTabletSideDetailsCard(
+      eyebrow: l10n.videoDetailTabOverview,
+      entries: <(String, String)>[
+        (l10n.videoYear, series.year.isEmpty ? '—' : series.year),
+        (
+          l10n.desktopSeriesSeasonCountLabel,
+          l10n.seriesEpisodesSeasonsSummary(
+            totalCount,
+            widget.detail.seasons.length,
+          ),
+        ),
+        (l10n.videoGenre, series.genres.isEmpty ? '—' : series.genres.first),
+        (
+          l10n.videoRating,
+          series.rating != null
+              ? '★ ${series.rating!.toStringAsFixed(1)}'
+              : '—',
+        ),
+      ],
+    );
+    // 对齐原型 Movies.tsx + tablet-v2.css 14A：平板端采用 Up Next 聚光卡 -> 分集 -> 1.55fr:320px 双栏简介/演职员/详情 -> 相似推荐。
     final bodySections = <Widget>[
       if (widget.detail.seasons.isNotEmpty) ...[
         _SeriesUpNextCard(seriesId: series.id),
-        const SizedBox(height: 18),
+        const SizedBox(height: 24),
       ],
-      _SeriesOverviewTab(detail: widget.detail, includeCast: false),
-      const SizedBox(height: 20),
+      if (!isTablet) ...[
+        _SeriesOverviewTab(detail: widget.detail, includeCast: false),
+        const SizedBox(height: 20),
+      ],
       if (widget.detail.seasons.isNotEmpty) ...[
         _SeriesEpisodesTab(
           detail: widget.detail,
@@ -924,15 +943,41 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
                 _focusEpisodeId = null;
               }),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 28),
       ],
-      _SeriesFacts(series: series, seasonCount: widget.detail.seasons.length),
-      if (widget.detail.cast.isNotEmpty || widget.detail.crew.isNotEmpty) ...[
+      if (isWideTablet)
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 155,
+              child: _SeriesOverviewTab(
+                detail: widget.detail,
+                includeCast: true,
+                tabletEditorial: true,
+              ),
+            ),
+            const SizedBox(width: 44),
+            SizedBox(width: 320, child: seriesDetailsCard),
+          ],
+        )
+      else if (isTablet) ...[
+        _SeriesOverviewTab(
+          detail: widget.detail,
+          includeCast: true,
+          tabletEditorial: true,
+        ),
         const SizedBox(height: 24),
-        _SeriesCastSection(detail: widget.detail),
+        seriesDetailsCard,
+      ] else ...[
+        _SeriesFacts(series: series, seasonCount: widget.detail.seasons.length),
+        if (widget.detail.cast.isNotEmpty || widget.detail.crew.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          _SeriesCastSection(detail: widget.detail),
+        ],
       ],
       if (related.isNotEmpty) ...[
-        const SizedBox(height: 28),
+        const SizedBox(height: 36),
         _RelatedSeriesRail(
           title: l10n.desktopMoviesMoreLikeThis,
           items: related,
@@ -944,6 +989,7 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
       return _SeriesSurfaceScaffold(
         child: VideoDetailTabletShell(
           title: series.title,
+          posterHeroTag: 'series-poster-${series.id}',
           backdropUrl: series.backdropImageUrl ?? series.posterImageUrl,
           backdropCacheKey: 'movie-series-backdrop:${series.id}',
           posterUrl: series.posterImageUrl ?? series.backdropImageUrl,

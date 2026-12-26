@@ -10,10 +10,10 @@ import 'package:omninest/app/router.dart';
 /// `Duplicate GlobalKey detected ... [GlobalObjectKey int#...]`，
 /// 且报错父节点为 InheritedGoRouter（根 Navigator 包装层）。
 void main() {
-  test('四个分支 Navigator 键互不相同', () {
+  test('七个分支 Navigator 键互不相同', () {
     final keys = mobileBranchNavigatorKeys;
-    expect(keys.length, 4);
-    expect(keys.toSet().length, 4);
+    expect(keys.length, 7);
+    expect(keys.toSet().length, 7);
     for (final key in keys) {
       expect(key.toString(), contains('mobile-branch-'));
     }

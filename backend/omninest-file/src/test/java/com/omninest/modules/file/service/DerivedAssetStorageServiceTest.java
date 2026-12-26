@@ -175,6 +175,42 @@ class DerivedAssetStorageServiceTest {
     }
 
     @Test
+    void deleteOwnedPreservesPhysicalObjectWhenReferencedByAnotherNode() {
+        FileNode node = new FileNode();
+        node.setId(FILE_NODE_ID);
+        node.setOwnerUserId(OWNER_ID);
+        node.setSourceType("DERIVED");
+        node.setCurrentObjectId(FILE_OBJECT_ID);
+        FileObject object = new FileObject();
+        object.setId(FILE_OBJECT_ID);
+        object.setBucketName("derived-assets");
+        object.setObjectKey("derived/owner/photo.jpg");
+        when(fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(FILE_NODE_ID, OWNER_ID))
+                .thenReturn(Optional.of(node));
+        when(fileObjectRepository.findById(FILE_OBJECT_ID)).thenReturn(Optional.of(object));
+        when(fileNodeRepository.existsByCurrentObjectIdAndIdNot(FILE_OBJECT_ID, FILE_NODE_ID))
+                .thenReturn(true);
+        DerivedAssetStorageService service = new DerivedAssetStorageService(
+                objectStorageBuckets(),
+                objectStorageClient,
+                fileObjectRepository,
+                fileNodeRepository,
+                safeUrlValidator,
+                transactionTemplate,
+                new FileTransferLimitsProperties(),
+                tempStagingPort()
+        );
+
+        boolean deleted = service.deleteOwned(OWNER_ID, FILE_NODE_ID);
+
+        assertThat(deleted).isTrue();
+        verify(objectStorageClient, never()).removeObject(
+                new ObjectStorageKey("derived-assets", "derived/owner/photo.jpg"));
+        verify(fileObjectRepository, never()).delete(object);
+        verify(fileNodeRepository).delete(node);
+    }
+
+    @Test
     void deleteOwnedBatchCountsOnlyOwnedDerivedNodes() {
         UUID missingFileNodeId = UUID.fromString("70000000-0000-0000-0000-000000000002");
         FileNode node = new FileNode();

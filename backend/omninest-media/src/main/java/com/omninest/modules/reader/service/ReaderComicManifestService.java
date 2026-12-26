@@ -36,6 +36,11 @@ import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -44,9 +49,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipEntry;
-import java.nio.charset.StandardCharsets;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -294,16 +299,34 @@ public class ReaderComicManifestService {
      */
     public void parseExistingSource(UUID itemId, UUID sourceId, IntConsumer progressReporter) {
         progressReporter.accept(20);
-        // 整包下载与解包写盘不能占住数据库连接：先在短事务里标记解析中，
-        // 事务外把归档落盘一次，再回短事务写页面、清单与封面。
+        // 整包下载、解压解析与进度上报（REQUIRES_NEW）必须全部落在主事务之外，
+        // 避免长事务占住连接池并因内嵌 REQUIRES_NEW 在高并发下触发 HikariCP 自死锁。
         ReaderItemSource source = transactionTemplate.execute(status -> markParsing(itemId, sourceId));
         if (source == null) {
             return;
         }
         FileDescriptor fileNode = loadFileNode(source.getFileNodeId());
         try (StagedArchive staged = epubArchiveStager.stage(fileNode)) {
-            transactionTemplate.executeWithoutResult(status ->
-                    parseStaged(itemId, sourceId, fileNode.sizeBytes(), staged, progressReporter));
+            progressReporter.accept(30);
+            if ("EPUB".equals(source.getFileFormat())) {
+                EpubPreparedParse prepared = extractEpubSource(itemId, sourceId, progressReporter, staged);
+                progressReporter.accept(90);
+                transactionTemplate.executeWithoutResult(status ->
+                        persistEpubSource(itemId, sourceId, prepared));
+                progressReporter.accept(95);
+            } else {
+                ZipPreparedParse prepared = extractZipSource(
+                        itemId, sourceId, progressReporter, staged, fileNode.sizeBytes());
+                if (prepared.pages().isEmpty()) {
+                    transactionTemplate.executeWithoutResult(status ->
+                            persistEmptyZipSource(itemId, sourceId));
+                    return;
+                }
+                progressReporter.accept(90);
+                transactionTemplate.executeWithoutResult(status ->
+                        persistZipSource(itemId, sourceId, prepared));
+                progressReporter.accept(95);
+            }
         }
     }
 
@@ -329,47 +352,56 @@ public class ReaderComicManifestService {
     }
 
     /**
-     * 短事务：用已落盘的归档写出页面、清单与封面。
-     *
-     * @param itemId 漫画作品 ID
-     * @param sourceId 来源 ID
-     * @param archiveSizeBytes 归档字节数
-     * @param stagedArchive 本地暂存归档路径
-     * @param progressReporter 任务进度回调
+     * 短事务：将事务外提取完成的 EPUB 清单草稿与来源状态落库。
      */
-    private void parseStaged(
-            UUID itemId,
-            UUID sourceId,
-            long archiveSizeBytes,
-            StagedArchive stagedArchive,
-            IntConsumer progressReporter
-    ) {
+    private void persistEpubSource(UUID itemId, UUID sourceId, EpubPreparedParse prepared) {
         ReaderItemSource source = sourceRepository.findById(sourceId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "来源不存在"));
         List<ReaderPageAsset> previousPageAssets = pageAssetService.findPageAssets(source.getId());
-        progressReporter.accept(30);
-        if ("EPUB".equals(source.getFileFormat())) {
-            EpubSourceParseResult parseResult = reparseEpubSource(source, progressReporter, stagedArchive);
-            if (source.getStatus() == ReaderSourceStatus.READY) {
-                rebuildComicManifest(itemId, parseResult.catalogDrafts());
-                progressReporter.accept(95);
-                refreshItemImportStatus(itemId);
-                persistCoverAfterCommit(itemId, parseResult.cover());
-                cleanupPageAssetsAfterCommit(previousPageAssets);
-                return;
-            }
-        } else {
-            ReaderCoverDraft cover =
-                    reparseZipSource(source, progressReporter, stagedArchive, archiveSizeBytes);
-            if (source.getStatus() == ReaderSourceStatus.READY) {
-                rebuildComicManifest(itemId);
-                progressReporter.accept(95);
-                refreshItemImportStatus(itemId);
-                persistCoverAfterCommit(itemId, cover);
-                cleanupPageAssetsAfterCommit(previousPageAssets);
-                return;
-            }
+        manifestBuilder.applyDraft(prepared.draft());
+        source.setReadingDirection(normalizeReadingDirection(prepared.readingDirection()));
+        source.setStatus(ReaderSourceStatus.READY);
+        source.setPageCount(prepared.pageCount());
+        sourceRepository.save(source);
+        rebuildComicManifest(itemId, prepared.catalogDrafts());
+        refreshItemImportStatus(itemId);
+        persistCoverAfterCommit(itemId, prepared.cover());
+        cleanupPageAssetsAfterCommit(previousPageAssets);
+    }
+
+    /**
+     * 短事务：将事务外提取完成的 ZIP/CBZ 页面与来源状态落库。
+     */
+    private void persistZipSource(UUID itemId, UUID sourceId, ZipPreparedParse prepared) {
+        ReaderItemSource source = sourceRepository.findById(sourceId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "来源不存在"));
+        List<ReaderPageAsset> previousPageAssets = pageAssetService.findPageAssets(source.getId());
+        // 只有在新压缩包已经成功解析出页面后才替换旧页面，解析失败时保留旧清单。
+        pageRepository.deleteBySourceId(source.getId());
+        pageRepository.saveAll(prepared.pages());
+        if (prepared.readingDirection() != null) {
+            source.setReadingDirection(normalizeReadingDirection(prepared.readingDirection()));
         }
+        source.setPageCount(prepared.pages().size());
+        source.setStatus(ReaderSourceStatus.READY);
+        sourceRepository.save(source);
+        rebuildComicManifest(itemId);
+        refreshItemImportStatus(itemId);
+        persistCoverAfterCommit(itemId, prepared.cover());
+        cleanupPageAssetsAfterCommit(previousPageAssets);
+    }
+
+    /**
+     * 短事务：当 ZIP/CBZ 压缩包内无可读图片时将来源标记为失败并刷新条目状态。
+     */
+    private void persistEmptyZipSource(UUID itemId, UUID sourceId) {
+        ReaderItemSource source = sourceRepository.findById(sourceId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "来源不存在"));
+        source.setPageCount(0);
+        source.setStatus(ReaderSourceStatus.FAILED);
+        source.setErrorCode("NO_IMAGE_ENTRY");
+        source.setErrorMessage("未找到可阅读图片");
+        sourceRepository.save(source);
         refreshItemImportStatus(itemId);
     }
 
@@ -647,8 +679,18 @@ public class ReaderComicManifestService {
         }
     }
 
-    private record EpubSourceParseResult(
+    private record EpubPreparedParse(
+            ComicManifestDraft draft,
             List<ComicCatalogDraftNode> catalogDrafts,
+            String readingDirection,
+            int pageCount,
+            ReaderCoverDraft cover
+    ) {
+    }
+
+    private record ZipPreparedParse(
+            List<ReaderPage> pages,
+            String readingDirection,
             ReaderCoverDraft cover
     ) {
     }
@@ -799,10 +841,11 @@ public class ReaderComicManifestService {
     }
 
     /**
-     * 重新解析 EPUB 来源（保留 sourceId，绕开幂等检查，流式读取）。
+     * 在事务外流式解析 EPUB 来源，输出可直接落库的草稿与封面。
      */
-    private EpubSourceParseResult reparseEpubSource(
-            ReaderItemSource source,
+    private EpubPreparedParse extractEpubSource(
+            UUID itemId,
+            UUID sourceId,
             IntConsumer progressReporter,
             StagedArchive stagedArchive
     ) {
@@ -816,24 +859,23 @@ public class ReaderComicManifestService {
                 }
                 progressReporter.accept(65);
 
-                List<ComicPageDraft> pageDrafts = parser.extractPageDrafts(archive, parseResult, source.getId());
+                List<ComicPageDraft> pageDrafts = parser.extractPageDrafts(archive, parseResult, sourceId);
                 if (pageDrafts.isEmpty()) {
                     throw new BusinessException(ErrorCode.PARAM_ERROR, "EPUB 无可阅读页面");
                 }
                 progressReporter.accept(80);
 
-                List<ComicCatalogDraftNode> catalogDrafts = parser.extractCatalogDrafts(parseResult, source.getId());
+                List<ComicCatalogDraftNode> catalogDrafts = parser.extractCatalogDrafts(parseResult, sourceId);
                 ComicManifestDraft draft = new ComicManifestDraft(
-                        source.getReaderItemId(), source.getId(), pageDrafts, catalogDrafts,
+                        itemId, sourceId, pageDrafts, catalogDrafts,
                         parseResult.readingDirection(), parseResult.title(), parseResult.author());
-                manifestBuilder.applyDraft(draft);
-                progressReporter.accept(90);
-
-                source.setReadingDirection(normalizeReadingDirection(parseResult.readingDirection()));
-                source.setStatus(ReaderSourceStatus.READY);
-                source.setPageCount(pageDrafts.size());
-                sourceRepository.save(source);
-                return new EpubSourceParseResult(catalogDrafts, parser.extractCover(archive, parseResult));
+                ReaderCoverDraft cover = parser.extractCover(archive, parseResult);
+                return new EpubPreparedParse(
+                        draft,
+                        catalogDrafts,
+                        parseResult.readingDirection(),
+                        pageDrafts.size(),
+                        cover);
             }
         } catch (BusinessException e) {
             throw e;
@@ -843,33 +885,29 @@ public class ReaderComicManifestService {
     }
 
     /**
-     * 重新解析 CBZ/ZIP 来源（保留 sourceId，绕开幂等检查）。
+     * 在事务外扫描 CBZ/ZIP 来源的图片条目、ComicInfo.xml 与封面。
      */
-    private ReaderCoverDraft reparseZipSource(
-            ReaderItemSource source,
+    private ZipPreparedParse extractZipSource(
+            UUID itemId,
+            UUID sourceId,
             IntConsumer progressReporter,
             StagedArchive stagedArchive,
             long archiveSizeBytes
     ) {
         List<ImageEntry> imageEntries = archiveParser.parseEntries(
-                stagedArchive::openStream, archiveSizeBytes, "sourceId=" + source.getId());
+                stagedArchive::openStream, archiveSizeBytes, "sourceId=" + sourceId);
         progressReporter.accept(70);
 
         if (imageEntries.isEmpty()) {
-            source.setPageCount(0);
-            source.setStatus(ReaderSourceStatus.FAILED);
-            source.setErrorCode("NO_IMAGE_ENTRY");
-            source.setErrorMessage("未找到可阅读图片");
-            sourceRepository.save(source);
-            return null;
+            return new ZipPreparedParse(List.of(), null, null);
         }
 
-        List<ReaderPage> newPages = new ArrayList<>();
+        List<ReaderPage> newPages = new ArrayList<>(imageEntries.size());
         int sourcePageIndex = 0;
         for (ImageEntry img : imageEntries) {
             ReaderPage page = new ReaderPage();
-            page.setReaderItemId(source.getReaderItemId());
-            page.setSourceId(source.getId());
+            page.setReaderItemId(itemId);
+            page.setSourceId(sourceId);
             page.setPageIndex(sourcePageIndex);
             page.setSourcePageIndex(sourcePageIndex);
             page.setSourcePath(img.name());
@@ -883,30 +921,43 @@ public class ReaderComicManifestService {
             sourcePageIndex++;
         }
 
-        // 只有在新压缩包已经成功解析出页面后才替换旧页面，解析失败时保留旧清单。
-        pageRepository.deleteBySourceId(source.getId());
-        pageRepository.saveAll(newPages);
-        progressReporter.accept(90);
         String comicInfoDirection = detectComicInfoReadingDirection(stagedArchive);
-        if (comicInfoDirection != null) {
-            source.setReadingDirection(normalizeReadingDirection(comicInfoDirection));
-        }
-        source.setPageCount(newPages.size());
-        source.setStatus(ReaderSourceStatus.READY);
-        sourceRepository.save(source);
-        return archiveParser.extractCover(stagedArchive::openStream, imageEntries.getFirst());
+        ReaderCoverDraft cover = archiveParser.extractCover(stagedArchive::openStream, imageEntries.getFirst());
+        return new ZipPreparedParse(newPages, comicInfoDirection, cover);
     }
 
+    private static final Charset GB18030 = Charset.forName("GB18030");
+
     private static final Pattern COMIC_INFO_MANGA_TAG = Pattern.compile(
-            "<Manga>\s*([^<]+?)\s*</Manga>",
+            "<Manga>\\s*([^<]+?)\\s*</Manga>",
             Pattern.CASE_INSENSITIVE
     );
 
     /**
      * 解析 CBZ/ZIP 压缩包内的 ComicInfo.xml，提取 {@code <Manga>} 阅读方向提示。
+     *
+     * <p>Windows 打包工具常见 GBK/GB18030 条目名与 XML 编码，UTF-8 失败时回退 GB18030。</p>
      */
     private String detectComicInfoReadingDirection(StagedArchive stagedArchive) {
-        try (ZipInputStream zip = new ZipInputStream(stagedArchive.openStream(), StandardCharsets.UTF_8)) {
+        try {
+            return readComicInfoReadingDirection(stagedArchive, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException | ZipException encodingFailure) {
+            log.debug("按 UTF-8 读取 CBZ ComicInfo.xml 失败，回退 GB18030: {}", encodingFailure.getMessage());
+            try {
+                return readComicInfoReadingDirection(stagedArchive, GB18030);
+            } catch (Exception fallbackFailure) {
+                log.debug("按 GB18030 读取 CBZ ComicInfo.xml 失败，忽略阅读方向提示: {}", fallbackFailure.getMessage());
+                return null;
+            }
+        } catch (Exception exception) {
+            log.debug("读取 CBZ ComicInfo.xml 失败，忽略阅读方向提示: {}", exception.getMessage());
+            return null;
+        }
+    }
+
+    private String readComicInfoReadingDirection(StagedArchive stagedArchive, Charset entryCharset)
+            throws IOException {
+        try (ZipInputStream zip = new ZipInputStream(stagedArchive.openStream(), entryCharset)) {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
                 if (entry.isDirectory()) {
@@ -919,7 +970,7 @@ public class ReaderComicManifestService {
                     continue;
                 }
                 byte[] bytes = zip.readNBytes(128 * 1024);
-                String xml = new String(bytes, StandardCharsets.UTF_8);
+                String xml = decodeXmlWithFallback(bytes);
                 Matcher matcher = COMIC_INFO_MANGA_TAG.matcher(xml);
                 if (!matcher.find()) {
                     return null;
@@ -931,10 +982,20 @@ public class ReaderComicManifestService {
                     default -> null;
                 };
             }
-        } catch (Exception exception) {
-            log.debug("读取 CBZ ComicInfo.xml 失败，忽略阅读方向提示: {}", exception.getMessage());
         }
         return null;
+    }
+
+    private String decodeXmlWithFallback(byte[] bytes) {
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes))
+                    .toString();
+        } catch (CharacterCodingException exception) {
+            return new String(bytes, GB18030);
+        }
     }
 
     private void persistCoverAfterCommit(UUID itemId, ReaderCoverDraft cover) {
@@ -1030,7 +1091,9 @@ public class ReaderComicManifestService {
         // 删除来源
         sourceRepository.delete(source);
         sourceRepository.flush();
-        // 条目主文件指向的必须是一个仍然存在的来源，否则清单重建后主文件悬空、鉴权与封面都会失效。
+        // 条目主文件指向的必须是一个仍然存在的来源，否则清单重建后主文件悬空、鉴权与封面都会失效；
+        // 共享多卷漫画提升副卷时需同步所有权与格式，避免原主与新主均被 requireOwnedItem 锁死。
+        UUID previousOwnerId = item.getOwnerUserId();
         if (source.getFileNodeId() != null && source.getFileNodeId().equals(item.getFileNodeId())) {
             List<ReaderItemSource> remaining = new ArrayList<>(sourceRepository.findByReaderItemId(itemId));
             if (!remaining.isEmpty()) {
@@ -1038,12 +1101,23 @@ public class ReaderComicManifestService {
                 ReaderItemSource nextPrimary = remaining.getFirst();
                 item.setFileNodeId(nextPrimary.getFileNodeId());
                 item.setContentHash(nextPrimary.getContentHash());
+                if (nextPrimary.getFileFormat() != null && !nextPrimary.getFileFormat().isBlank()) {
+                    item.setItemType(nextPrimary.getFileFormat());
+                }
+                if (nextPrimary.getFileNodeId() != null) {
+                    fileMetadataQueryService.findById(nextPrimary.getFileNodeId())
+                            .map(FileDescriptor::ownerUserId)
+                            .ifPresent(item::setOwnerUserId);
+                }
                 itemRepository.save(item);
             }
         }
         // 重建清单
         rebuildComicManifest(itemId);
         refreshItemImportStatus(itemId);
+        if (previousOwnerId != null && !previousOwnerId.equals(item.getOwnerUserId())) {
+            syncEventService.invalidate(previousOwnerId, SyncScope.READER, "READER_LIBRARY", Map.of());
+        }
         cleanupPageAssetsAfterCommit(previousPageAssets);
 
         log.info("删除漫画来源: itemId={}, sourceId={}", itemId, sourceId);
@@ -1116,7 +1190,7 @@ public class ReaderComicManifestService {
                 node.getNodeType(),
                 node.getTitle(),
                 node.getSortIndex(),
-                node.getPageCount(),
+                node.getPageCount() != null ? node.getPageCount() : 0,
                 node.getCatalogKey(),
                 node.getPageIndexStart(),
                 node.getPageIndexEnd());

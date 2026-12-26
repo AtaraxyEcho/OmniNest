@@ -109,12 +109,9 @@ public class MusicController {
     private static final String THUMBNAIL_RETRY_CACHE_CONTROL = "private, max-age=60";
 
     /**
-     * 异步封面接口的占位响应头。
-     *
-     * <p>Spring Security 的默认写头在异步派发返回时执行，那时业务响应头尚未就绪，
-     * 它会补上 {@code no-cache, no-store, max-age=0}；之后再写 Cache-Control 只会追加，
-     * 客户端按第一个取值判断，稳定缩略图路径因此永远不新鲜。这里先占位抑制该写头，
-     * 派生完成后覆盖为真实新鲜度；失败路径保留本值，错误响应依旧不可缓存。</p>
+     * 异步封面接口初始派发占位头：在 Servlet 请求线程预先占位以抑制 Spring Security
+     * 写入 {@code Pragma: no-cache} 与 {@code Expires: 0}，最终新鲜度由 {@link ResponseEntity}
+     * 在 Servlet 异步派发线程安全覆盖，禁止后台线程直接操作 {@link HttpServletResponse}。
      */
     private static final String UNCACHEABLE_CACHE_CONTROL = "no-store";
 
@@ -561,11 +558,12 @@ public class MusicController {
             MusicCoverService.CoverStreamDescriptor descriptor = thumbnail.descriptor();
             StreamingResponseBody body = outputStream ->
                     musicCoverService.streamThumbnail(thumbnail, outputStream);
-            response.setHeader(HttpHeaders.CACHE_CONTROL, coverCacheControl(thumbnail.freshness()));
+            // 响应头通过 ResponseEntity 交由 Servlet 异步派发线程覆盖写出，禁止在后台线程直接操作 HttpServletResponse。
             return ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType(descriptor.contentType()))
                     .contentLength(descriptor.sizeBytes())
                     .header("X-Content-Type-Options", "nosniff")
+                    .header(HttpHeaders.CACHE_CONTROL, coverCacheControl(thumbnail.freshness()))
                     .body(body);
         });
     }
@@ -602,8 +600,12 @@ public class MusicController {
 
     @GetMapping("/api/v1/admin/music/tracks/{trackId}/scrape-candidates")
     @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
-    ApiResponse<List<MusicScrapeCandidateDto>> scrapeCandidates(@PathVariable UUID trackId) {
-        return ApiResponse.success(musicScrapeService.candidates(currentUserContext.requireCurrentUserId(), trackId));
+    CompletableFuture<ApiResponse<List<MusicScrapeCandidateDto>>> scrapeCandidates(@PathVariable UUID trackId) {
+        UUID userId = currentUserContext.requireCurrentUserId();
+        if (!rateLimitService.tryAcquire("music:scrape-candidates:" + userId, 12, Duration.ofMinutes(1))) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED, "刮削候选查询过于频繁，请稍后再试");
+        }
+        return onlineDispatcher.online(() -> musicScrapeService.candidates(userId, trackId));
     }
 
     @PostMapping("/api/v1/admin/music/tracks/{trackId}/scrape/apply")
@@ -612,7 +614,11 @@ public class MusicController {
             @PathVariable UUID trackId,
             @Valid @RequestBody MusicScrapeApplyRequest request
     ) {
-        return ApiResponse.success(musicScrapeService.applyCandidate(currentUserContext.requireCurrentUserId(), trackId, request));
+        UUID userId = currentUserContext.requireCurrentUserId();
+        if (!rateLimitService.tryAcquire("music:scrape-apply:" + userId, 20, Duration.ofMinutes(1))) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED, "应用刮削结果过于频繁，请稍后再试");
+        }
+        return ApiResponse.success(musicScrapeService.applyCandidate(userId, trackId, request));
     }
 
     @PostMapping("/api/v1/admin/music/scrape")

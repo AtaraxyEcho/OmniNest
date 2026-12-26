@@ -270,6 +270,8 @@ public class ReaderImportService {
                 String contentKind;
                 try {
                     contentKind = fileDetector.detectContentKind(tempFile, textCharsThreshold);
+                } catch (BusinessException ex) {
+                    throw ex;
                 } catch (RuntimeException ex) {
                     log.debug("EPUB fixed-layout 探测失败，回退格式判定: {}", ex.getMessage());
                     contentKind = fileDetector.detectContentKind(fileType);
@@ -342,7 +344,25 @@ public class ReaderImportService {
         String contentKind = probe != null
                 ? probe.contentKind()
                 : resolveContentKind(fileNode, fileType, contentKindOverride);
-        itemRepository.lockContentHash(ownerUserId, contentHash);
+        // 共享空间按全局 SHARED 作用域加锁，确保多用户并发导入同一共享文件时可靠串行化。
+        String contentHashLockScope = fileNode.spaceType() == SpaceType.SHARED
+                ? "SHARED"
+                : "PERSONAL:" + ownerUserId;
+        itemRepository.lockContentHashByScope(contentHashLockScope, contentHash);
+
+        // 拿锁后复查一次既有条目，避免两个并发导入线程同时跳过前置检查触发 uniq_reader_items_file 冲突。
+        ReaderItem existingAfterLock = findExistingItem(ownerUserId, fileNodeId, fileNode.spaceType());
+        if (existingAfterLock != null) {
+            ensureOnBookshelf(ownerUserId, existingAfterLock.getId());
+            recordReaderItem(ownerUserId, existingAfterLock, SyncAction.UPDATED);
+            return existingAfterLock;
+        }
+        ReaderItem attachedAfterLock = findAttachedComicItem(ownerUserId, fileNodeId, fileNode.spaceType());
+        if (attachedAfterLock != null) {
+            ensureOnBookshelf(ownerUserId, attachedAfterLock.getId());
+            syncEventService.invalidate(ownerUserId, SyncScope.READER, "READER_LIBRARY", Map.of());
+            return attachedAfterLock;
+        }
 
         if (!forceImport) {
             ReaderItem duplicate = findDuplicate(ownerUserId, contentHash, fileNode.spaceType());
@@ -385,8 +405,12 @@ public class ReaderImportService {
                     fileType,
                     fileNode.name());
             if (pendingSource.created()) {
+                // 初始解析任务恒挂条目规范所有者，确保共享成员导入时进度查询、去重与取消口径一致。
+                UUID canonicalOwnerId = saved.getOwnerUserId() != null
+                        ? saved.getOwnerUserId()
+                        : fileNode.ownerUserId();
                 publishComicParseAfterCommit(
-                        ownerUserId,
+                        canonicalOwnerId,
                         fileNode.ownerUserId(),
                         saved.getId(),
                         pendingSource.source().getId(),
@@ -475,8 +499,11 @@ public class ReaderImportService {
                 fileType,
                 fileNode.name());
         if (pendingSource.created()) {
+            UUID canonicalOwnerId = saved.getOwnerUserId() != null
+                    ? saved.getOwnerUserId()
+                    : fileNode.ownerUserId();
             publishComicParseAfterCommit(
-                    ownerUserId,
+                    canonicalOwnerId,
                     fileNode.ownerUserId(),
                     saved.getId(),
                     pendingSource.source().getId(),
@@ -665,6 +692,8 @@ public class ReaderImportService {
                 if (isFixedLayoutEpub(fileNode)) {
                     return CONTENT_KIND_COMIC;
                 }
+            } catch (BusinessException ex) {
+                throw ex;
             } catch (Exception ex) {
                 log.debug("EPUB fixed-layout 预检测失败: {}", ex.getMessage());
             }

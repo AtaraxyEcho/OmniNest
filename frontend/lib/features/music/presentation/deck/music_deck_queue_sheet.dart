@@ -9,6 +9,7 @@ import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
 import 'package:omninest/features/music/presentation/player/music_playback_settings_dialog.dart';
 import 'package:omninest/features/music/presentation/widgets/music_playing_bars.dart';
+import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
@@ -72,10 +73,11 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
         return;
       }
       final position = _scrollController.position;
+      final rowExtent = MobileLayoutTokens.scaleHeight(context, _rowExtent);
       final target =
           _listTopPadding +
-          index * _rowExtent +
-          _rowExtent / 2 -
+          index * rowExtent +
+          rowExtent / 2 -
           position.viewportDimension / 2;
       _scrollController.jumpTo(
         target
@@ -139,6 +141,7 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
     final outline = hosted ? env.line09 : colors.outline;
     _scrollToCurrentRow(items, music);
     final sheetBody = Column(
+      mainAxisSize: items.isEmpty ? MainAxisSize.min : MainAxisSize.max,
       children: [
         // 拖拽把手：平板居中弹窗隐藏，手机保持 40×5。
         if (hosted)
@@ -272,69 +275,65 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
           padding: const EdgeInsets.only(top: 10),
           child: Divider(color: outline, height: 1),
         ),
-        Expanded(
-          child:
-              items.isEmpty
-                  ? Center(
-                    child: Text(
-                      AppLocalizations.of(context).musicQueueEmpty,
-                      style: TextStyle(
-                        color: muted,
-                        fontSize: AppTypography.bodyMedium,
-                      ),
-                    ),
-                  )
-                  : ReorderableListView.builder(
-                    scrollController: _scrollController,
-                    itemExtent: _rowExtent,
-                    padding: const EdgeInsets.fromLTRB(
-                      12,
-                      _listTopPadding,
-                      12,
-                      16,
-                    ),
-                    buildDefaultDragHandles: false,
-                    onReorderItem: (oldIndex, adjustedIndex) {
-                      devLog(
-                        '[QueueSheet] onReorderItem($oldIndex,$adjustedIndex)',
-                      );
-                      // reorderQueue 沿用旧版 onReorder 的原始索引约定，
-                      // 后移时把已调整索引补回一位。
-                      final rawIndex =
-                          adjustedIndex >= oldIndex
-                              ? adjustedIndex + 1
-                              : adjustedIndex;
-                      ref
+        if (items.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 44),
+            child: Center(
+              child: Text(
+                AppLocalizations.of(context).musicQueueEmpty,
+                style: TextStyle(
+                  color: muted,
+                  fontSize: AppTypography.bodyMedium,
+                ),
+              ),
+            ),
+          )
+        else
+          Expanded(
+            child: ReorderableListView.builder(
+              scrollController: _scrollController,
+              itemExtent: MobileLayoutTokens.scaleHeight(context, _rowExtent),
+              padding: const EdgeInsets.fromLTRB(12, _listTopPadding, 12, 16),
+              buildDefaultDragHandles: false,
+              onReorderItem: (oldIndex, adjustedIndex) {
+                devLog('[QueueSheet] onReorderItem($oldIndex,$adjustedIndex)');
+                // reorderQueue 沿用旧版 onReorder 的原始索引约定，
+                // 后移时把已调整索引补回一位。
+                final rawIndex =
+                    adjustedIndex >= oldIndex
+                        ? adjustedIndex + 1
+                        : adjustedIndex;
+                ref
+                    .read(musicCenterControllerProvider.notifier)
+                    .reorderQueue(
+                      oldIndex + queueOffset,
+                      rawIndex + queueOffset,
+                    );
+              },
+              itemCount: items.length,
+              itemBuilder: (context, index) {
+                final item = items[index];
+                final selected =
+                    item.playableKey == music?.currentItem?.playableKey;
+                return _MusicQueueRow(
+                  key: ValueKey<String>(item.playableKey),
+                  item: item,
+                  index: index,
+                  selected: selected,
+                  // 行点击按队列内跳播处理，不重置队列与来源。
+                  onTap:
+                      () => ref
                           .read(musicCenterControllerProvider.notifier)
-                          .reorderQueue(
-                            oldIndex + queueOffset,
-                            rawIndex + queueOffset,
-                          );
-                    },
-                    itemCount: items.length,
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      final selected =
-                          item.playableKey == music?.currentItem?.playableKey;
-                      return _MusicQueueRow(
-                        key: ValueKey<String>(item.playableKey),
-                        item: item,
-                        index: index,
-                        selected: selected,
-                        // 行点击按队列内跳播处理，不重置队列与来源。
-                        onTap:
-                            () => ref
-                                .read(musicCenterControllerProvider.notifier)
-                                .playQueueIndex(index + queueOffset),
-                        onPlayNext: selected ? null : () => _playNext(item),
-                        onDismissed:
-                            () => ref
-                                .read(musicCenterControllerProvider.notifier)
-                                .removeFromQueue(item.playableKey),
-                      );
-                    },
-                  ),
-        ),
+                          .playQueueIndex(index + queueOffset),
+                  onPlayNext: selected ? null : () => _playNext(item),
+                  onDismissed:
+                      () => ref
+                          .read(musicCenterControllerProvider.notifier)
+                          .removeFromQueue(item.playableKey),
+                );
+              },
+            ),
+          ),
         if (hosted && items.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
@@ -521,8 +520,10 @@ class _MusicQueueRow extends StatelessWidget {
                           ),
                         ),
                       ),
-                    // 下一首播放（当前曲置灰）+ 44dp 可达拖拽手柄 + 移除按钮（×）。
-                    if (!selected && onPlayNext != null)
+                    // 下一首播放（窄屏 <380dp 折叠避免挤压标题）+ 44dp 可达拖拽手柄 + 移除按钮（×）。
+                    if (!selected &&
+                        onPlayNext != null &&
+                        MediaQuery.sizeOf(context).width >= 380)
                       IconButton(
                         tooltip: l10n.musicPlayNext,
                         visualDensity: VisualDensity.compact,
@@ -533,16 +534,20 @@ class _MusicQueueRow extends StatelessWidget {
                           color: muted,
                         ),
                       ),
-                    ReorderableDragStartListener(
-                      index: index,
-                      child: SizedBox(
-                        width: 40,
-                        height: 44,
-                        child: Center(
-                          child: OmniIcon(
-                            icon: OmniIcons.list,
-                            size: 16,
-                            color: muted,
+                    Semantics(
+                      button: true,
+                      label: l10n.musicQueueReorderHint,
+                      child: ReorderableDragStartListener(
+                        index: index,
+                        child: SizedBox(
+                          width: 40,
+                          height: 44,
+                          child: Center(
+                            child: OmniIcon(
+                              icon: OmniIcons.list,
+                              size: 16,
+                              color: muted,
+                            ),
                           ),
                         ),
                       ),

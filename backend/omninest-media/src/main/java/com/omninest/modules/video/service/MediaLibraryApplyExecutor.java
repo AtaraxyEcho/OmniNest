@@ -384,9 +384,9 @@ public class MediaLibraryApplyExecutor {
             result.put("appliedCount", applied);
             result.put("failedCount", failed);
             result.put("externalMetadataRequestCount", 0);
-            // 入库改变了影视库统计与最近添加，需立即失效 dashboard 缓存，
+            // 入库改变了影视库统计与最近添加，延迟至事务提交后失效 dashboard 缓存，
             // 并广播库级同步事件让各端实时感知新入库内容。
-            readThroughCache.invalidate("omninest:dashboard:video:" + event.ownerUserId());
+            VideoDashboardCacheInvalidator.invalidateAfterCommit(readThroughCache, event.ownerUserId());
             syncEventService.invalidate(
                     event.ownerUserId(),
                     SyncScope.VIDEO,

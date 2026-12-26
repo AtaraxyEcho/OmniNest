@@ -15,23 +15,25 @@ import com.omninest.modules.file.repository.FileContentRefRepository;
 import com.omninest.modules.file.repository.FileNodeRepository;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.FileVisitOption;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -212,43 +214,55 @@ public class LocalMediaIndexService {
         List<ProbedVideoFile> result = new ArrayList<>();
         int maxScanDepth = runtimeConfigService.maxScanDepth();
         int maxFilesPerScan = runtimeConfigService.maxFilesPerScan();
-        try (Stream<Path> paths = Files.walk(scanRoot, maxScanDepth)) {
-            Iterator<Path> iterator = paths.iterator();
-            int scanned = 0;
-            while (iterator.hasNext()) {
-                Path path = iterator.next();
-                BasicFileAttributes attributes;
-                try {
-                    attributes = Files.readAttributes(
-                            path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-                } catch (IOException exception) {
-                    // 遍历途中被删除或权限变化：跳过该条目，不让整次扫描失败。
-                    continue;
-                }
-                if (!attributes.isRegularFile()) {
-                    continue;
-                }
-                scanned++;
-                if (scanned > maxFilesPerScan) {
-                    throw new BusinessException(ErrorCode.FILE_SIZE_EXCEEDED, "本地媒体扫描文件数量超过扫描限制");
-                }
-                if (!isVideoFile(path)) {
-                    continue;
-                }
-                result.add(new ProbedVideoFile(
-                        toRelativePath(locationRoot, path),
-                        path.getFileName().toString(),
-                        attributes.size(),
-                        attributes.lastModifiedTime().toInstant(),
-                        mimeTypeFromName(path),
-                        null
-                ));
-            }
+        int[] scanned = {0};
+        try {
+            // 使用 walkFileTree 显式跳过符号链接与 Windows NTFS Junction（attrs.isOther()），防止遍历逃逸。
+            Files.walkFileTree(
+                    scanRoot,
+                    EnumSet.noneOf(FileVisitOption.class),
+                    maxScanDepth,
+                    new SimpleFileVisitor<>() {
+                        @Override
+                        public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                            if (attrs.isSymbolicLink() || attrs.isOther()) {
+                                return FileVisitResult.SKIP_SUBTREE;
+                            }
+                            return FileVisitResult.CONTINUE;
+                        }
+
+                        @Override
+                        public FileVisitResult visitFile(Path path, BasicFileAttributes attrs) {
+                            if (!attrs.isRegularFile() || attrs.isSymbolicLink() || attrs.isOther()) {
+                                return FileVisitResult.CONTINUE;
+                            }
+                            scanned[0]++;
+                            if (scanned[0] > maxFilesPerScan) {
+                                throw new BusinessException(ErrorCode.FILE_SIZE_EXCEEDED, "本地媒体扫描文件数量超过扫描限制");
+                            }
+                            if (isVideoFile(path)) {
+                                result.add(new ProbedVideoFile(
+                                        toRelativePath(locationRoot, path),
+                                        path.getFileName().toString(),
+                                        attrs.size(),
+                                        attrs.lastModifiedTime().toInstant(),
+                                        mimeTypeFromName(path),
+                                        null
+                                ));
+                            }
+                            return FileVisitResult.CONTINUE;
+                        }
+
+                        @Override
+                        public FileVisitResult visitFileFailed(Path file, IOException exc) {
+                            // 遍历途中被删除或权限变化：跳过该条目，不让整次扫描失败。
+                            return FileVisitResult.CONTINUE;
+                        }
+                    }
+            );
             return result;
         } catch (BusinessException e) {
             throw e;
         } catch (IOException | UncheckedIOException e) {
-            // Files.walk 是惰性遍历：目录被移除或权限变化时在迭代阶段抛 UncheckedIOException。
             throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "本地媒体目录扫描失败");
         }
     }

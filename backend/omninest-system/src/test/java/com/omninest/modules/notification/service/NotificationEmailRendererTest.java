@@ -159,6 +159,27 @@ class NotificationEmailRendererTest {
         assertThat(rendered.html()).doesNotContain("\u202E");
     }
 
+    @Test
+    @DisplayName("邮件主题中的 CR/LF 控制字符必须被剥离以阻断邮件头注入")
+    void subjectStripsCrLfControlCharacters() {
+        var rendered = renderer.render(
+                "通知标题\r\nBcc: attacker@evil.test\nX-Injected: 1",
+                "正文标题\r\n第二行",
+                "第一行\n第二行",
+                "系统\r\n通知",
+                CREATED_AT,
+                "",
+                MessageFormat.RICH
+        );
+
+        assertThat(rendered.subject())
+                .doesNotContain("\r")
+                .doesNotContain("\n")
+                .isEqualTo("通知标题 Bcc: attacker@evil.test X-Injected: 1");
+        // 正文依然保留正常换行排版。
+        assertThat(rendered.html()).contains("第一行<br>第二行");
+    }
+
     private int countAnchors(String html) {
         int count = 0;
         int cursor = 0;

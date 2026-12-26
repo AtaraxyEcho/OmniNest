@@ -9,14 +9,19 @@ import com.omninest.modules.file.dto.MediaDeliveryTarget;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.channels.Channels;
+import java.nio.channels.ReadableByteChannel;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.AbstractResource;
 import org.springframework.core.io.InputStreamResource;
-import org.springframework.core.io.support.ResourceRegion;
+import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -31,7 +36,7 @@ import org.springframework.stereotype.Component;
  * 统一媒体与外部文件内容 HTTP 响应输出器。
  *
  * <p>位于 {@code web} 包供 File 与 Media 控制器复用，统一处理 302 预签名直连、
- * Nginx {@code X-Accel-Redirect} 内部切片加速、本地 {@code Resource}/{@code ResourceRegion}
+ * Nginx {@code X-Accel-Redirect} 内部切片加速、本地 {@code Resource} 懒加载 Range 流
  * 以及服务端受控 Range 流（对任意代理 Range 强制 16 MiB 单次上限，避免长连接拖垮上游与后端线程）。</p>
  *
  * @author OmniNest
@@ -189,7 +194,7 @@ public class ContentDeliveryResponseWriter {
             return ResponseEntity.ok().headers(headers).build();
         }
         String rawRangeHeader = request == null ? null : request.getHeader(HttpHeaders.RANGE);
-        if (rawRangeHeader != null && !rawRangeHeader.isBlank()) {
+        if (isBytesRangeHeader(rawRangeHeader)) {
             if (totalBytes == 0L) {
                 return rangeNotSatisfiable(0L);
             }
@@ -202,18 +207,89 @@ public class ContentDeliveryResponseWriter {
             if (ranges.isEmpty()) {
                 return rangeNotSatisfiable(totalBytes);
             }
-            HttpRange firstRange = ranges.getFirst();
-            long start = firstRange.getRangeStart(totalBytes);
-            long end = firstRange.getRangeEnd(totalBytes);
-            if (start < 0L || start >= totalBytes || end < start) {
-                return rangeNotSatisfiable(totalBytes);
+            if (ranges.size() == 1) {
+                HttpRange firstRange = ranges.getFirst();
+                long start = firstRange.getRangeStart(totalBytes);
+                long end = firstRange.getRangeEnd(totalBytes);
+                if (start < 0L || start >= totalBytes || end < start) {
+                    return rangeNotSatisfiable(totalBytes);
+                }
+                long regionLength = end - start + 1L;
+                headers.setContentLength(regionLength);
+                headers.set(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + totalBytes);
+                // Spring MVC 7 中 ResponseEntity<Object> 返回 ResourceRegion 会触发 500；
+                // 使用按需打开的懒加载 Resource，既经 ResourceHttpMessageConverter 流式写出，
+                // 又避免内容协商失败（如 406）时提前打开的底层 FileChannel FD 泄漏。
+                Resource body = new LazyLocalRangeResource(local.resource(), start, regionLength, totalBytes);
+                return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT).headers(headers).body(body);
             }
-            long regionLength = end - start + 1L;
-            ResourceRegion region = new ResourceRegion(local.resource(), start, regionLength);
-            return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT).headers(headers).body(region);
         }
         headers.setContentLength(totalBytes);
         return ResponseEntity.ok().headers(headers).body(local.resource());
+    }
+
+    private static boolean isBytesRangeHeader(String rawRangeHeader) {
+        return rawRangeHeader != null
+                && rawRangeHeader.trim().toLowerCase(Locale.ROOT).startsWith("bytes=");
+    }
+
+    /** 懒加载本地 Range 资源：仅在 Spring MVC 实际写出响应体时打开并 seek 底层通道。 */
+    private static final class LazyLocalRangeResource extends AbstractResource {
+
+        private final Resource delegate;
+        private final long start;
+        private final long regionLength;
+        private final long totalBytes;
+
+        private LazyLocalRangeResource(Resource delegate, long start, long regionLength, long totalBytes) {
+            this.delegate = delegate;
+            this.start = start;
+            this.regionLength = regionLength;
+            this.totalBytes = totalBytes;
+        }
+
+        @Override
+        public String getDescription() {
+            return "Local resource range [" + start + ", " + regionLength + "]";
+        }
+
+        @Override
+        public long contentLength() {
+            return regionLength;
+        }
+
+        @Override
+        public InputStream getInputStream() throws IOException {
+            ReadableByteChannel channel = delegate.readableChannel();
+            if (channel instanceof SeekableByteChannel seekable) {
+                try {
+                    seekable.position(start);
+                } catch (IOException | RuntimeException exception) {
+                    closeSuppressed(seekable, exception);
+                    throw exception;
+                }
+                FileContentRange range = new FileContentRange(Channels.newInputStream(seekable), totalBytes);
+                return new BoundedContentInputStream(range, regionLength);
+            }
+            channel.close();
+            InputStream input = delegate.getInputStream();
+            try {
+                input.skipNBytes(start);
+            } catch (IOException | RuntimeException exception) {
+                closeSuppressed(input, exception);
+                throw exception;
+            }
+            FileContentRange range = new FileContentRange(input, totalBytes);
+            return new BoundedContentInputStream(range, regionLength);
+        }
+
+        private static void closeSuppressed(AutoCloseable closeable, Throwable primary) {
+            try {
+                closeable.close();
+            } catch (Throwable closeFailure) {
+                primary.addSuppressed(closeFailure);
+            }
+        }
     }
 
     private ResponseEntity<Object> writeStreamRange(
@@ -370,6 +446,25 @@ public class ContentDeliveryResponseWriter {
                 remaining -= read;
             }
             return read;
+        }
+
+        @Override
+        public long skip(long n) throws IOException {
+            if (n <= 0L || (bounded && remaining <= 0L)) {
+                return 0L;
+            }
+            long toSkip = bounded ? Math.min(n, remaining) : n;
+            long skipped = super.skip(toSkip);
+            if (skipped > 0L && bounded) {
+                remaining -= skipped;
+            }
+            return skipped;
+        }
+
+        @Override
+        public int available() throws IOException {
+            int avail = super.available();
+            return bounded ? (int) Math.min(avail, Math.max(0L, remaining)) : avail;
         }
 
         @Override

@@ -59,7 +59,7 @@ class _VideoSubtitleLanguageSheetState
     final isTablet = isMobileTabletModal(context);
     return Align(
       alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
-      heightFactor: isTablet ? null : 1.0,
+      heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: Container(

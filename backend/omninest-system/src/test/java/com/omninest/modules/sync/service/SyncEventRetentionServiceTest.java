@@ -33,12 +33,18 @@ class SyncEventRetentionServiceTest {
     @Test
     void cleanupAdvancesCheckpointBeforeBulkDelete() {
         SyncEventCheckpoint checkpoint = checkpoint(20L);
-        Mockito.when(eventRepository.findFirstUnpublishedSequence()).thenReturn(60L);
+        Mockito.when(eventRepository.findFirstActiveUnpublishedSequence(
+                Mockito.eq(SyncEventRetentionService.POISON_MAX_PUBLISH_ATTEMPTS), Mockito.any(Instant.class)))
+                .thenReturn(60L);
         Mockito.when(eventRepository.findFirstSequenceCreatedAtOrAfter(Mockito.any(Instant.class))).thenReturn(43L);
         Mockito.when(checkpointRepository.findForUpdateByCheckpointKey("retention_floor"))
                 .thenReturn(Optional.of(checkpoint));
-        Mockito.when(eventRepository.deletePublishedBatch(
-                Mockito.any(Instant.class), Mockito.eq(42L), Mockito.eq(SyncEventRetentionService.DELETE_BATCH_SIZE)))
+        Mockito.when(eventRepository.deleteExpiredBatch(
+                Mockito.any(Instant.class),
+                Mockito.eq(42L),
+                Mockito.eq(SyncEventRetentionService.POISON_MAX_PUBLISH_ATTEMPTS),
+                Mockito.any(Instant.class),
+                Mockito.eq(SyncEventRetentionService.DELETE_BATCH_SIZE)))
                 .thenReturn(8);
 
         service.cleanup();
@@ -46,21 +52,58 @@ class SyncEventRetentionServiceTest {
         assertThat(checkpoint.getSequenceNo()).isEqualTo(42L);
         InOrder order = Mockito.inOrder(checkpointRepository, eventRepository);
         order.verify(checkpointRepository).saveAndFlush(checkpoint);
-        order.verify(eventRepository).deletePublishedBatch(
-                Mockito.any(Instant.class), Mockito.eq(42L), Mockito.eq(SyncEventRetentionService.DELETE_BATCH_SIZE));
+        order.verify(eventRepository).deleteExpiredBatch(
+                Mockito.any(Instant.class),
+                Mockito.eq(42L),
+                Mockito.eq(SyncEventRetentionService.POISON_MAX_PUBLISH_ATTEMPTS),
+                Mockito.any(Instant.class),
+                Mockito.eq(SyncEventRetentionService.DELETE_BATCH_SIZE));
     }
 
     @Test
     void cleanupLeavesPendingEventsUntouchedWhenNoPublishedRowsExpired() {
-        Mockito.when(eventRepository.findFirstUnpublishedSequence()).thenReturn(1L);
+        Mockito.when(eventRepository.findFirstActiveUnpublishedSequence(
+                Mockito.eq(SyncEventRetentionService.POISON_MAX_PUBLISH_ATTEMPTS), Mockito.any(Instant.class)))
+                .thenReturn(1L);
         Mockito.when(eventRepository.findFirstSequenceCreatedAtOrAfter(Mockito.any(Instant.class))).thenReturn(10L);
         Mockito.when(checkpointRepository.findForUpdateByCheckpointKey("retention_floor"))
                 .thenReturn(Optional.of(checkpoint(0L)));
 
         service.cleanup();
 
-        Mockito.verify(eventRepository, Mockito.never())
-                .deletePublishedBatch(Mockito.any(Instant.class), Mockito.anyLong(), Mockito.anyInt());
+        Mockito.verify(eventRepository, Mockito.never()).deleteExpiredBatch(
+                Mockito.any(Instant.class), Mockito.anyLong(), Mockito.anyInt(),
+                Mockito.any(Instant.class), Mockito.anyInt());
+    }
+
+    @Test
+    void cleanupDoesNotStallWhenOnlyPoisonUnpublishedRowsExistBeforeCutoff() {
+        SyncEventCheckpoint checkpoint = checkpoint(0L);
+        // 所有未发布行均已超重试上限或超龄（毒丸），findFirstActiveUnpublishedSequence 返回 null，
+        // 水位应按保留期边界推进至 99 并清理过期行（含毒丸行）。
+        Mockito.when(eventRepository.findFirstActiveUnpublishedSequence(
+                Mockito.eq(SyncEventRetentionService.POISON_MAX_PUBLISH_ATTEMPTS), Mockito.any(Instant.class)))
+                .thenReturn(null);
+        Mockito.when(eventRepository.findFirstSequenceCreatedAtOrAfter(Mockito.any(Instant.class))).thenReturn(100L);
+        Mockito.when(checkpointRepository.findForUpdateByCheckpointKey("retention_floor"))
+                .thenReturn(Optional.of(checkpoint));
+        Mockito.when(eventRepository.deleteExpiredBatch(
+                Mockito.any(Instant.class),
+                Mockito.eq(99L),
+                Mockito.eq(SyncEventRetentionService.POISON_MAX_PUBLISH_ATTEMPTS),
+                Mockito.any(Instant.class),
+                Mockito.eq(SyncEventRetentionService.DELETE_BATCH_SIZE)))
+                .thenReturn(50);
+
+        service.cleanup();
+
+        assertThat(checkpoint.getSequenceNo()).isEqualTo(99L);
+        Mockito.verify(eventRepository).deleteExpiredBatch(
+                Mockito.any(Instant.class),
+                Mockito.eq(99L),
+                Mockito.eq(SyncEventRetentionService.POISON_MAX_PUBLISH_ATTEMPTS),
+                Mockito.any(Instant.class),
+                Mockito.eq(SyncEventRetentionService.DELETE_BATCH_SIZE));
     }
 
     private SyncEventCheckpoint checkpoint(long sequenceNo) {

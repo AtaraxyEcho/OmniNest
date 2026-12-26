@@ -390,20 +390,34 @@ class PhotoHostedPhotoGrid extends StatelessWidget {
               24,
             )
             : padding;
-    final spacing = isTablet ? 4.0 : 3.0;
+    final spacing = isTablet ? 8.0 : 3.0;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Padding(
-      padding: resolvedPadding,
+      padding: EdgeInsets.fromLTRB(
+        resolvedPadding.left,
+        resolvedPadding.top,
+        resolvedPadding.right,
+        0,
+      ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(isTablet ? 18 : 14),
+        borderRadius: BorderRadius.circular(isTablet ? 16 : 14),
         child: GridView.builder(
-          padding: EdgeInsets.zero,
+          padding: EdgeInsets.only(
+            bottom: resolvedPadding.bottom + bottomInset,
+          ),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
             mainAxisSpacing: spacing,
             crossAxisSpacing: spacing,
           ),
           itemCount: itemCount,
-          itemBuilder: itemBuilder,
+          itemBuilder:
+              isTablet
+                  ? (context, index) => ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: itemBuilder(context, index),
+                  )
+                  : itemBuilder,
         ),
       ),
     );

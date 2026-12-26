@@ -81,6 +81,84 @@ class ClamAvScannerTest {
     }
 
     @Test
+    void shouldRejectStreamExceedingMaxStreamBytesWithClearMessage() {
+        byte[] content = new byte[5000];
+        Arrays.fill(content, (byte) 3);
+        MockSocket socket = new MockSocket("stream: OK\0".getBytes(StandardCharsets.UTF_8));
+        ClamAvScanner scanner = new ClamAvScanner(() -> socket);
+
+        ScanResult result = scanner.scan(
+                new ByteArrayInputStream(content),
+                "localhost",
+                3310,
+                5000,
+                4096L
+        );
+
+        assertThat(result.status()).isEqualTo(Status.ERROR);
+        assertThat(result.message()).contains("超过扫描大小上限");
+    }
+
+    @Test
+    void shouldEnforceMonotonicDeadlineAcrossChunkedReads() {
+        InputStream slowResponse = new InputStream() {
+            private int count;
+
+            @Override
+            public int read() {
+                return 'x';
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) {
+                try {
+                    Thread.sleep(30);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+                if (count++ >= 10) {
+                    return -1;
+                }
+                b[off] = 'x';
+                return 1;
+            }
+        };
+        MockSocket socket = new MockSocket(slowResponse);
+        ClamAvScanner scanner = new ClamAvScanner(() -> socket);
+
+        ScanResult result = scanner.scan(
+                InputStream.nullInputStream(),
+                "localhost",
+                3310,
+                50
+        );
+
+        assertThat(result.status()).isEqualTo(Status.ERROR);
+        assertThat(result.message()).contains("超时");
+    }
+
+    @Test
+    void shouldAcceptExactResponseLimitFollowedByNullTerminator() {
+        byte[] response = new byte[4097];
+        Arrays.fill(response, 0, 4093, (byte) 'a');
+        response[4093] = ' ';
+        response[4094] = 'O';
+        response[4095] = 'K';
+        response[4096] = 0;
+        MockSocket socket = new MockSocket(response);
+        ClamAvScanner scanner = new ClamAvScanner(() -> socket);
+
+        ScanResult result = scanner.scan(
+                InputStream.nullInputStream(),
+                "localhost",
+                3310,
+                5000
+        );
+
+        assertThat(result.status()).isEqualTo(Status.CLEAN);
+    }
+
+    @Test
     void shouldReturnErrorWhenConnectionCannotBeCreated() {
         ClamAvScanner scanner = new ClamAvScanner(() -> {
             throw new IOException("connection failed");
@@ -129,7 +207,11 @@ class ClamAvScannerTest {
         private int connectTimeout;
 
         private MockSocket(byte[] response) {
-            this.response = new ByteArrayInputStream(response);
+            this(new ByteArrayInputStream(response));
+        }
+
+        private MockSocket(InputStream response) {
+            this.response = response;
         }
 
         private byte[] requestBytes() {

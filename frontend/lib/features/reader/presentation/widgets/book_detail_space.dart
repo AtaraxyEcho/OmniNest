@@ -9,6 +9,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
@@ -30,6 +31,7 @@ import 'package:omninest/features/reader/presentation/widgets/book_detail_comic_
 import 'package:omninest/features/reader/presentation/widgets/book_detail_top_bar.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_cover_image.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_book_cover.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_detail_header.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_snack_bar.dart';
 import 'package:omninest/features/reader/application/reader_local_progress.dart';
 import 'package:omninest/features/reader/application/reader_progress_snapshot.dart';
@@ -230,13 +232,37 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
         unawaited(_resolveResumeChapter());
       }
     });
+    Widget wrapFallback(Widget child) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SafeArea(
+            bottom: false,
+            child: ReaderDetailHeader(
+              title: AppLocalizations.of(context).bookDetailHeader,
+              onBack: widget.onBack,
+            ),
+          ),
+          Expanded(child: child),
+        ],
+      );
+    }
+
     return detailAsync.when(
-      loading: () => const MobileSkeletonBlock(height: 320),
+      loading:
+          () => wrapFallback(
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: MobileSkeletonBlock(height: 320),
+            ),
+          ),
       error:
-          (error, _) => AppErrorView(
-            message: errorReason(error, AppLocalizations.of(context)),
-            onRetry:
-                () => ref.invalidate(readerItemDetailProvider(widget.itemId)),
+          (error, _) => wrapFallback(
+            AppErrorView(
+              message: errorReason(error, AppLocalizations.of(context)),
+              onRetry:
+                  () => ref.invalidate(readerItemDetailProvider(widget.itemId)),
+            ),
           ),
       data: (detail) {
         final item = detail.item;
@@ -317,7 +343,7 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
             readingDirection: manifest?.readingDirection,
             progress: progress,
             isCompleted: isCompleted,
-            centeredHero: !tablet || tabletLandscape,
+            centeredHero: !tablet,
             compactLandscape: phoneLandscape,
             tabletLandscape: tabletLandscape,
           ),
@@ -391,6 +417,7 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
                   description: description,
                   tags: item.genres ?? const <String>[],
                   expanded: _aboutExpanded,
+                  tabletEditorial: tablet,
                   onToggle:
                       () => setState(() => _aboutExpanded = !_aboutExpanded),
                 );
@@ -399,6 +426,7 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
           pageCount: pageCount,
           progress: progress,
           isCompleted: isCompleted,
+          tabletVerticalCard: tablet,
         );
         final notesBlock =
             isComic
@@ -407,6 +435,7 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
                   itemId: widget.itemId,
                   item: item,
                   chapters: chapters,
+                  tabletCard: tablet,
                   onJump:
                       (chapterId, charOffset) => widget.onReadChapter(
                         chapterId,
@@ -496,13 +525,307 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
           },
         );
 
+        // 平板 Visual System v2 14B：全幅暖色书籍展示舞台 (.rd-side) +
+        // 下方 1.45fr : 320px 开放双栏编辑正文 (.rd-body-grid)。
+        if (tablet) {
+          final safePad = MediaQuery.paddingOf(context);
+          final horizPad = (viewport.width * 0.04).clamp(28.0, 52.0);
+          final isWide = viewport.width >= 900;
+          final coverWidth = isWide ? 204.0 : 168.0;
+          final coverHeight = coverWidth * 1.5;
+          final tokens = TabletV2Tokens.of(context);
+          final l10n = AppLocalizations.of(context);
+          final statusText =
+              isCompleted || progress >= 0.90
+                  ? l10n.readerStatsCompleted
+                  : progress > 0
+                  ? l10n.readerStatsInProgress
+                  : l10n.desktopFilterUnread;
+          final kindText =
+              isComic
+                  ? (item.readerType == 'MANGA'
+                      ? l10n.desktopBookTypeManga
+                      : l10n.desktopBookTypeComic)
+                  : l10n.desktopBookTypeBook;
+          final tabletActions = BookDetailActionsBar(
+            primaryLabel: _primaryLabel(
+              item: item,
+              readingStarted: readingStarted,
+              isCompleted: isCompleted,
+              pageId: detail.progress?.pageId,
+            ),
+            onRead:
+                widget.onReadOverride ??
+                (chapters.isEmpty
+                    ? null
+                    : () => _startReading(chapters, detail.progress)),
+            bookshelfAdded: widget.bookshelfAdded,
+            bookshelfBusy: widget.bookshelfBusy,
+            onToggleBookshelf: () => unawaited(widget.onToggleBookshelf()),
+            favorited: favorited,
+            favoriteBusy: _favoriteBusy,
+            onToggleFavorite: () => unawaited(_toggleFavorite(item)),
+            onMore: widget.onOpenMore,
+            inlineTablet: true,
+          );
+          final tabletProgress =
+              progress > 0
+                  ? _BookProgress(
+                    percent: progress,
+                    positionLabel: _positionLabel(
+                      item: item,
+                      snapshot: snapshot,
+                      chapters: chapters,
+                      pageId: detail.progress?.pageId,
+                    ),
+                    borderlessTablet: true,
+                  )
+                  : const SizedBox.shrink();
+          return Stack(
+            children: [
+              CustomScrollView(
+                controller: _scrollController,
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color:
+                            tokens.isLight
+                                ? TabletV2Tokens.photoWindowInk.withValues(
+                                  alpha: 0.78,
+                                )
+                                : TabletV2Tokens.photoWindowInk.withValues(
+                                  alpha: 0.02,
+                                ),
+                        border: Border(bottom: BorderSide(color: tokens.line)),
+                      ),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: _BookDetailAmbientBackdrop(item: item),
+                          ),
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              horizPad + safePad.left,
+                              safePad.top + 86,
+                              horizPad + safePad.right,
+                              40,
+                            ),
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 1120,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        borderRadius:
+                                            const BorderRadius.horizontal(
+                                              left: Radius.circular(3),
+                                              right: Radius.circular(10),
+                                            ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: context.env.readerCoverSpine,
+                                            offset: const Offset(-5, 0),
+                                          ),
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.38,
+                                            ),
+                                            blurRadius: 32,
+                                            offset: const Offset(0, 24),
+                                          ),
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.20,
+                                            ),
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 5),
+                                          ),
+                                        ],
+                                      ),
+                                      child: ClipRRect(
+                                        borderRadius:
+                                            const BorderRadius.horizontal(
+                                              left: Radius.circular(3),
+                                              right: Radius.circular(10),
+                                            ),
+                                        child: SizedBox(
+                                          width: coverWidth,
+                                          height: coverHeight,
+                                          child: ReaderBookCover(
+                                            item: item,
+                                            size: ReaderCoverSize.large,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox(width: isWide ? 44 : 28),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            '$kindText · $statusText'
+                                                .toUpperCase(),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize:
+                                                  AppTypography.labelMicro,
+                                              letterSpacing: 1.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: tokens.accText,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            item.title,
+                                            maxLines: 3,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontFamily:
+                                                  AppTypography.serifFamily,
+                                              fontFamilyFallback:
+                                                  AppTypography
+                                                      .serifFamilyFallback,
+                                              fontSize:
+                                                  isWide
+                                                      ? AppTypography
+                                                          .displayLarge
+                                                      : AppTypography
+                                                          .displaySmall,
+                                              height: 1.02,
+                                              fontWeight: FontWeight.w400,
+                                              color: tokens.panelInk,
+                                            ),
+                                          ),
+                                          if (item.authorName != null &&
+                                              item.authorName!.isNotEmpty)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: 8,
+                                              ),
+                                              child: Text(
+                                                item.authorName!,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize:
+                                                      AppTypography
+                                                          .loginTabletInput,
+                                                  color: tokens.panelMuted,
+                                                ),
+                                              ),
+                                            ),
+                                          const SizedBox(height: 16),
+                                          _BookChips(
+                                            item: item,
+                                            chapterCount: chapters.length,
+                                            comicPageCount: comicPageCount,
+                                            pageCount: pageCount,
+                                            volumeCount: seriesItems.length,
+                                            readingDirection:
+                                                manifest?.readingDirection,
+                                            progress: progress,
+                                            isCompleted: isCompleted,
+                                            centered: false,
+                                          ),
+                                          const SizedBox(height: 22),
+                                          tabletActions,
+                                          parsingStatus,
+                                          tabletProgress,
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizPad + safePad.left,
+                      36,
+                      horizPad + safePad.right,
+                      56 + safePad.bottom,
+                    ),
+                    sliver: SliverToBoxAdapter(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1120),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (isWide)
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      flex: 145,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          aboutBlock,
+                                          seriesBlock,
+                                          chaptersBlock,
+                                          catalogBlock,
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 44),
+                                    SizedBox(
+                                      width: 320,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          factsBlock,
+                                          const SizedBox(height: 20),
+                                          notesBlock,
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              else ...[
+                                aboutBlock,
+                                factsBlock,
+                                seriesBlock,
+                                chaptersBlock,
+                                catalogBlock,
+                                notesBlock,
+                              ],
+                              const SizedBox(height: 28),
+                              relatedBlock,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Positioned(top: 0, left: 0, right: 0, child: topBar),
+            ],
+          );
+        }
+
         if (splitLayout) {
-          final sidebarWidth =
-              tabletLandscape
-                  ? (viewport.width * 0.28).clamp(260.0, 300.0)
-                  : (viewport.width * 0.30).clamp(200.0, 240.0);
-          // 统一信息流：右侧连续展示简介、信息格、系列卷、目录/卷与页面、摘录笔记与相关推荐，
-          // 不再人为拆成「关于本书 / 卷与页面」孤立页签导致大面积留白。
+          final sidebarWidth = (viewport.width * 0.30).clamp(200.0, 240.0);
           final rightChildren = <Widget>[
             aboutBlock,
             factsBlock,
@@ -513,11 +836,7 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
             relatedBlock,
           ];
           final safePad = MediaQuery.paddingOf(context);
-          final topClearance = safePad.top + (tabletLandscape ? 86 : 68);
-          final outerHPad =
-              tabletLandscape
-                  ? (viewport.width * 0.036).clamp(24.0, 48.0)
-                  : 14.0;
+          final topClearance = safePad.top + 68;
           return Stack(
             children: [
               Positioned(
@@ -527,61 +846,51 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
                 height: 440,
                 child: _BookDetailAmbientBackdrop(item: item),
               ),
-              Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: tabletLandscape ? 1120 : double.infinity,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: sidebarWidth + 14.0 + safePad.left,
+                    child: SingleChildScrollView(
+                      controller: _leftScrollController,
+                      padding: EdgeInsets.fromLTRB(
+                        14.0 + safePad.left,
+                        topClearance,
+                        12,
+                        24 + safePad.bottom,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          identity,
+                          const SizedBox(height: 18),
+                          actions,
+                          parsingStatus,
+                          progressBlock,
+                        ],
+                      ),
+                    ),
                   ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(
-                        width: sidebarWidth + outerHPad + safePad.left,
-                        child: SingleChildScrollView(
-                          controller: _leftScrollController,
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: CustomScrollView(
+                      controller: _scrollController,
+                      slivers: [
+                        SliverPadding(
                           padding: EdgeInsets.fromLTRB(
-                            outerHPad + safePad.left,
+                            4,
                             topClearance,
-                            12,
-                            24 + safePad.bottom,
+                            14.0 + safePad.right,
+                            36 + safePad.bottom,
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              identity,
-                              const SizedBox(height: 18),
-                              actions,
-                              parsingStatus,
-                              progressBlock,
-                            ],
+                          sliver: SliverList(
+                            delegate: SliverChildListDelegate(rightChildren),
                           ),
                         ),
-                      ),
-                      SizedBox(width: tabletLandscape ? 28 : 16),
-                      Expanded(
-                        child: CustomScrollView(
-                          controller: _scrollController,
-                          slivers: [
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                4,
-                                topClearance,
-                                outerHPad + safePad.right,
-                                36 + safePad.bottom,
-                              ),
-                              sliver: SliverList(
-                                delegate: SliverChildListDelegate(
-                                  rightChildren,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ),
               Positioned(top: 0, left: 0, right: 0, child: topBar),
             ],
@@ -589,8 +898,6 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
         }
 
         final portraitSafe = MediaQuery.paddingOf(context);
-        final portraitHorizontalPad =
-            tablet ? math.max(20.0, (viewport.width - 650.0) / 2) : 20.0;
         return Stack(
           children: [
             Positioned(
@@ -605,9 +912,9 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
               slivers: [
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
-                    portraitHorizontalPad + portraitSafe.left,
+                    20.0 + portraitSafe.left,
                     portraitSafe.top + 68,
-                    portraitHorizontalPad + portraitSafe.right,
+                    20.0 + portraitSafe.right,
                     30 + portraitSafe.bottom,
                   ),
                   sliver: SliverList(

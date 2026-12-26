@@ -20,6 +20,7 @@ class _MobileCoverPage extends StatelessWidget {
     required this.onTogglePlayback,
     required this.onOpenSettings,
     required this.onOpenQueue,
+    this.isTabletSplitStage = false,
   });
 
   final MusicPlayableItem? item;
@@ -29,6 +30,7 @@ class _MobileCoverPage extends StatelessWidget {
   final bool enabled;
   final bool isPlaying;
   final MusicPlayMode playMode;
+  final bool isTabletSplitStage;
   final VoidCallback onShowLyrics;
   final VoidCallback? onToggleFavorite;
   final void Function(MusicPlayMode mode) onRequestPlayMode;
@@ -50,9 +52,11 @@ class _MobileCoverPage extends StatelessWidget {
         final shortLandscape =
             viewport.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
             landscape;
-        // 原型横屏双栏覆盖手机短横屏与平板横屏（短边 >= 700）。
+        // 仅在非外部双栏舞台时启用单页内左右分栏，防止宽横屏平板左栏被二次劈裂成三栏。
         final tabletLandscape =
-            landscape && ResponsiveBreakpoints.isTabletViewport(viewport);
+            !isTabletSplitStage &&
+            landscape &&
+            ResponsiveBreakpoints.isTabletViewport(viewport);
         if (shortLandscape || tabletLandscape) {
           final coverSize =
               (shortLandscape
@@ -60,11 +64,20 @@ class _MobileCoverPage extends StatelessWidget {
                         190.0,
                         math.max(120.0, constraints.maxHeight - 28.0),
                       )
-                      : math.min(
-                        440.0,
-                        math.max(220.0, constraints.maxHeight - 96.0),
-                      ))
+                      : math
+                          .min(
+                            400.0,
+                            math.min(
+                              constraints.maxHeight - 96.0,
+                              constraints.maxWidth * 0.42,
+                            ),
+                          )
+                          .clamp(180.0, 400.0))
                   .toDouble();
+          final splitGap =
+              tabletLandscape
+                  ? (constraints.maxWidth * 0.045).clamp(24.0, 56.0)
+                  : 28.0;
           return Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(
@@ -80,42 +93,45 @@ class _MobileCoverPage extends StatelessWidget {
                     isPlaying: isPlaying,
                     onShowLyrics: onShowLyrics,
                   ),
-                  SizedBox(width: tabletLandscape ? 56 : 28),
+                  SizedBox(width: splitGap),
                   Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _MobileTrackHeader(
-                          item: item,
-                          track: track,
-                          onToggleFavorite: onToggleFavorite,
-                          compact: shortLandscape,
-                        ),
-                        if (tabletLandscape)
-                          _MobileLyricPeekPill(
-                            lyrics: lyrics,
-                            player: player,
-                            onTap: onShowLyrics,
+                    child: SingleChildScrollView(
+                      physics: const ClampingScrollPhysics(),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _MobileTrackHeader(
+                            item: item,
+                            track: track,
+                            onToggleFavorite: onToggleFavorite,
+                            compact: shortLandscape,
                           ),
-                        _MobileProgress(
-                          player: player,
-                          enabled: enabled,
-                          onSeek: onSeek,
-                        ),
-                        _MobileTransportRow(
-                          enabled: enabled,
-                          isPlaying: isPlaying,
-                          playMode: playMode,
-                          onRequestPlayMode: onRequestPlayMode,
-                          onPrevious: onPrevious,
-                          onNext: onNext,
-                          onTogglePlayback: onTogglePlayback,
-                          onOpenQueue: onOpenQueue,
-                          primaryDiameter: tabletLandscape ? 72.0 : 52.0,
-                          compactButtons: shortLandscape,
-                        ),
-                      ],
+                          if (tabletLandscape && !isTabletSplitStage)
+                            _MobileLyricPeekPill(
+                              lyrics: lyrics,
+                              player: player,
+                              onTap: onShowLyrics,
+                            ),
+                          _MobileProgress(
+                            player: player,
+                            enabled: enabled,
+                            onSeek: onSeek,
+                          ),
+                          _MobileTransportRow(
+                            enabled: enabled,
+                            isPlaying: isPlaying,
+                            playMode: playMode,
+                            onRequestPlayMode: onRequestPlayMode,
+                            onPrevious: onPrevious,
+                            onNext: onNext,
+                            onTogglePlayback: onTogglePlayback,
+                            onOpenQueue: onOpenQueue,
+                            primaryDiameter: tabletLandscape ? 72.0 : 52.0,
+                            compactButtons: shortLandscape,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -161,11 +177,12 @@ class _MobileCoverPage extends StatelessWidget {
                   onToggleFavorite: onToggleFavorite,
                   compact: shortPortrait,
                 ),
-                _MobileLyricPeekPill(
-                  player: player,
-                  lyrics: lyrics,
-                  onTap: onShowLyrics,
-                ),
+                if (!isTabletSplitStage)
+                  _MobileLyricPeekPill(
+                    player: player,
+                    lyrics: lyrics,
+                    onTap: onShowLyrics,
+                  ),
                 _MobileProgress(
                   player: player,
                   enabled: enabled,
@@ -220,12 +237,14 @@ class _MobileLyricsPage extends StatelessWidget {
     required this.onRequestPlayMode,
     required this.onOpenQueue,
     required this.lyricSpec,
+    this.isTabletSplitStage = false,
   });
 
   final MusicPlayableItem? item;
   final MusicAudioPlayback player;
   final MusicTrack? track;
   final List<MusicLyricLine> lyrics;
+  final bool isTabletSplitStage;
   final bool lyricsLoadFailed;
 
   /// 复刻级歌词参数：注入后启用样例的距离透明度阶梯、景深模糊
@@ -288,7 +307,7 @@ class _MobileLyricsPage extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(0, shortLandscape ? 0 : 4, 0, 2),
       child: Column(
         children: [
-          if (!shortLandscape) ...[
+          if (!shortLandscape && !isTabletSplitStage) ...[
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               child: Row(
@@ -405,25 +424,27 @@ class _MobileLyricsPage extends StatelessWidget {
               ),
             ),
           ),
-          // 样例 `.np-lyr-foot`：歌词页底部同样完整呈现进度条 + 双端时间 +
-          // 五键控制，而不是只留歌词与手势。与封面页共用同一组控件。
-          _MobileProgress(player: player, enabled: enabled, onSeek: onSeek),
-          _MobileTransportRow(
-            enabled: enabled,
-            isPlaying: isPlaying,
-            playMode: playMode,
-            onRequestPlayMode: onRequestPlayMode,
-            onPrevious: onPrevious,
-            onNext: onNext,
-            onTogglePlayback: onTogglePlayback,
-            onOpenQueue: onOpenQueue,
-            primaryDiameter: shortLandscape ? 48.0 : 66.0,
-            sideDiameterOverride: shortLandscape ? 42 : 52,
-            sideIconSize: shortLandscape ? 22 : 26,
-            compactButtons:
-                shortLandscape ||
-                (viewport.width > viewport.height && viewport.width < 760),
-          ),
+          // 样例 `.np-lyr-foot`：手机/平板竖屏独立歌词页底部呈现进度条与五键；
+          // 平板横屏真双栏舞台左栏已有完整控制区，右栏仅保留纯净全高同步歌词流避免重复控制条。
+          if (!isTabletSplitStage) ...[
+            _MobileProgress(player: player, enabled: enabled, onSeek: onSeek),
+            _MobileTransportRow(
+              enabled: enabled,
+              isPlaying: isPlaying,
+              playMode: playMode,
+              onRequestPlayMode: onRequestPlayMode,
+              onPrevious: onPrevious,
+              onNext: onNext,
+              onTogglePlayback: onTogglePlayback,
+              onOpenQueue: onOpenQueue,
+              primaryDiameter: shortLandscape ? 48.0 : 66.0,
+              sideDiameterOverride: shortLandscape ? 42 : 52,
+              sideIconSize: shortLandscape ? 22 : 26,
+              compactButtons:
+                  shortLandscape ||
+                  (viewport.width > viewport.height && viewport.width < 760),
+            ),
+          ],
         ],
       ),
     );

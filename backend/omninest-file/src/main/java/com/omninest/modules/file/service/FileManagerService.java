@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
@@ -90,6 +91,8 @@ public class FileManagerService {
      * 后端端口只绑定回环地址，外部请求不会绕过该入口。两层上限必须同时存在。</p>
      */
     private final Semaphore batchDownloadSlots = new Semaphore(2);
+    /** 单用户并发打包上限（1 路），避免单个慢客户端占满全局 2 槽位饿死其他用户。 */
+    private final ConcurrentHashMap<UUID, Boolean> activeBatchDownloadUsers = new ConcurrentHashMap<>();
 
     @Value("${file.batch-download.max-total-bytes:5368709120}")
     void setMaxBatchDownloadTotalBytes(long maxBatchDownloadTotalBytes) {
@@ -230,6 +233,16 @@ public class FileManagerService {
         subtree.add(source);
         if (isFolder) {
             String prefix = LikePatterns.escapeSpecials(source.getNormalizedPath() + "/");
+            // 先按索引计数前置熔断，避免超大目录先全量实体化入 JVM 堆再因超限被拒。
+            long descendantCount = source.getSpaceType() == SpaceType.SHARED
+                    ? fileNodeRepository.countBySpaceTypeAndNormalizedPathStartingWithAndDeletedFalse(
+                            SpaceType.SHARED, prefix)
+                    : fileNodeRepository.countByOwnerUserIdAndSpaceTypeAndNormalizedPathStartingWithAndDeletedFalse(
+                            source.getOwnerUserId(), SpaceType.PERSONAL, prefix);
+            if (descendantCount >= MAX_SYNC_COPY_NODES) {
+                throw new BusinessException(ErrorCode.PARAM_ERROR,
+                        "单次复制目录包含节点过多（上限 " + MAX_SYNC_COPY_NODES + " 个），请分批复制");
+            }
             List<FileNode> descendants = source.getSpaceType() == SpaceType.SHARED
                     ? fileNodeRepository.findBySpaceTypeAndNormalizedPathStartingWithAndDeletedFalse(
                             SpaceType.SHARED, prefix)
@@ -469,7 +482,8 @@ public class FileManagerService {
      * @param out       输出流
      */
     public void packAsZip(RequestPrincipal requester, List<String> fileIds, OutputStream out) {
-        try (BatchDownloadLease ignored = acquireBatchDownloadLease()) {
+        UUID userId = requester != null ? requester.userId() : null;
+        try (BatchDownloadLease ignored = acquireBatchDownloadLease(userId)) {
             packZipEntries(requester, planZipEntries(requester, fileIds), out);
         }
     }
@@ -480,19 +494,49 @@ public class FileManagerService {
      * @return 需要关闭的槽位租约
      */
     public BatchDownloadLease acquireBatchDownloadLease() {
+        return acquireBatchDownloadLease(null);
+    }
+
+    /**
+     * 获取带单用户公平限制的批量打包槽位。
+     *
+     * @param userId 请求用户 ID，为空时仅受全局槽位约束
+     * @return 需要关闭的槽位租约
+     */
+    public BatchDownloadLease acquireBatchDownloadLease(UUID userId) {
+        if (userId != null && activeBatchDownloadUsers.putIfAbsent(userId, Boolean.TRUE) != null) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED, "您已有批量下载任务正在进行，请稍后重试");
+        }
         if (!batchDownloadSlots.tryAcquire()) {
+            if (userId != null) {
+                activeBatchDownloadUsers.remove(userId);
+            }
             throw new BusinessException(ErrorCode.RATE_LIMITED, "批量下载任务过多，请稍后重试");
         }
-        return new BatchDownloadLease(batchDownloadSlots);
+        return new BatchDownloadLease(batchDownloadSlots, activeBatchDownloadUsers, userId);
     }
 
     /**
      * 批量打包并发槽位租约。
      */
-    public record BatchDownloadLease(Semaphore slots) implements AutoCloseable {
+    public record BatchDownloadLease(
+            Semaphore slots,
+            ConcurrentHashMap<UUID, Boolean> activeUsers,
+            UUID userId
+    ) implements AutoCloseable {
+        public BatchDownloadLease(Semaphore slots) {
+            this(slots, null, null);
+        }
+
         @Override
         public void close() {
-            slots.release();
+            try {
+                if (activeUsers != null && userId != null) {
+                    activeUsers.remove(userId);
+                }
+            } finally {
+                slots.release();
+            }
         }
     }
 

@@ -3,6 +3,7 @@ package com.omninest.common.ratelimit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -41,10 +42,12 @@ class RedisTokenBucketRateLimiterTest {
     }
 
     @Test
-    @DisplayName("Lua 脚本处理 refill_rate 为零的除零保护")
+    @DisplayName("Lua 脚本处理 refill_rate 为零的除零保护并按动态 TTL 续期")
     void scriptGuardsAgainstDivisionByZero() {
         assertThat(RedisTokenBucketRateLimiter.TOKEN_BUCKET_SCRIPT)
-                .contains("refill_rate_x1000 > 0");
+                .contains("refill_rate_per_sec > 0")
+                .contains("tonumber(ARGV[3])")
+                .contains("redis.call('PEXPIRE', key, ttl_ms)");
     }
 
     @Test
@@ -144,5 +147,39 @@ class RedisTokenBucketRateLimiterTest {
         TokenBucketRateLimiter.TokenBucketResult rejected = limiter.tryConsumeToken(key, 10, 5.0);
         assertThat(rejected.allowed()).isFalse();
         assertThat(rejected.retryAfterMs()).isPositive();
+    }
+
+    @Test
+    @DisplayName("低速率令牌桶动态计算 PEXPIRE，且保留小于 0.001/s 的补桶速率")
+    void computesDynamicTtlForSlowRefillBuckets() {
+        assertThat(RedisTokenBucketRateLimiter.computeTtlMs(10, 5.0))
+                .isEqualTo(RedisTokenBucketRateLimiter.MIN_TTL_MS);
+        assertThat(RedisTokenBucketRateLimiter.computeTtlMs(10, 0.01))
+                .isEqualTo(2_000_000L);
+        assertThat(RedisTokenBucketRateLimiter.computeTtlMs(1, 0.0005))
+                .isEqualTo(4_000_000L);
+        assertThat(RedisTokenBucketRateLimiter.computeTtlMs(100, 1e-9))
+                .isEqualTo(RedisTokenBucketRateLimiter.MAX_TTL_MS);
+    }
+
+    @Test
+    @DisplayName("非有限 refillRatePerSecond（NaN / Infinity）被拒绝")
+    void rejectsNonFiniteRefillRate() {
+        assertThat(limiter.tryConsumeToken("nan-key", 10, Double.NaN).allowed()).isFalse();
+        assertThat(limiter.tryConsumeToken("inf-key", 10, Double.POSITIVE_INFINITY).allowed()).isFalse();
+    }
+
+    @Test
+    @DisplayName("本地降级使用独立键前缀，不与固定窗口限流器键空间碰撞")
+    void localFallbackUsesDistinctKeyNamespaceFromFixedWindowLimiter() {
+        String sharedKey = "collision-" + UUID.randomUUID();
+        // 先把固定窗口同名的本地限额耗尽（3 次）
+        assertThat(LocalFallbackRateLimiter.tryAcquire(sharedKey, 3, Duration.ofSeconds(1))).isTrue();
+        assertThat(LocalFallbackRateLimiter.tryAcquire(sharedKey, 3, Duration.ofSeconds(1))).isTrue();
+        assertThat(LocalFallbackRateLimiter.tryAcquire(sharedKey, 3, Duration.ofSeconds(1))).isTrue();
+        assertThat(LocalFallbackRateLimiter.tryAcquire(sharedKey, 3, Duration.ofSeconds(1))).isFalse();
+
+        // 令牌桶本地降级使用 token-bucket: 前缀，不受固定窗口键耗尽影响
+        assertThat(limiter.tryConsumeToken(sharedKey, 10, 0.0005).allowed()).isTrue();
     }
 }

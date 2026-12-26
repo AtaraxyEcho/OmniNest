@@ -9,6 +9,7 @@ import com.omninest.modules.photos.event.PhotoMotionRescanEvent;
 import com.omninest.modules.photos.repository.PhotoItemRepository;
 import com.omninest.modules.task.domain.TaskRecord;
 import com.omninest.modules.task.service.TaskDispatchService;
+import com.omninest.modules.task.service.TaskHeartbeatRunner;
 import com.omninest.modules.task.service.TaskRecordService;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,6 +49,7 @@ public class PhotoMotionRescanService {
     private final PhotoSourceFileService photoSourceFileService;
     private final PhotoMotionVideoService photoMotionVideoService;
     private final PlatformTransactionManager transactionManager;
+    private final TaskHeartbeatRunner taskHeartbeatRunner;
 
     public PhotoMotionRescanService(
             TaskRecordService taskRecordService,
@@ -62,6 +64,26 @@ public class PhotoMotionRescanService {
                 photoItemRepository,
                 photoSourceFileService,
                 photoMotionVideoService,
+                null,
+                null
+        );
+    }
+
+    public PhotoMotionRescanService(
+            TaskRecordService taskRecordService,
+            TaskDispatchService taskDispatchService,
+            PhotoItemRepository photoItemRepository,
+            PhotoSourceFileService photoSourceFileService,
+            PhotoMotionVideoService photoMotionVideoService,
+            PlatformTransactionManager transactionManager
+    ) {
+        this(
+                taskRecordService,
+                taskDispatchService,
+                photoItemRepository,
+                photoSourceFileService,
+                photoMotionVideoService,
+                transactionManager,
                 null
         );
     }
@@ -73,7 +95,8 @@ public class PhotoMotionRescanService {
             PhotoItemRepository photoItemRepository,
             PhotoSourceFileService photoSourceFileService,
             PhotoMotionVideoService photoMotionVideoService,
-            PlatformTransactionManager transactionManager
+            PlatformTransactionManager transactionManager,
+            TaskHeartbeatRunner taskHeartbeatRunner
     ) {
         this.taskRecordService = taskRecordService;
         this.taskDispatchService = taskDispatchService;
@@ -81,6 +104,7 @@ public class PhotoMotionRescanService {
         this.photoSourceFileService = photoSourceFileService;
         this.photoMotionVideoService = photoMotionVideoService;
         this.transactionManager = transactionManager;
+        this.taskHeartbeatRunner = taskHeartbeatRunner;
     }
 
     /**
@@ -139,6 +163,8 @@ public class PhotoMotionRescanService {
         UUID cursor = null;
         long scanned = 0;
         long detected = 0;
+        // 长回扫任务需要定期心跳续租，防止运行超过 120s 被 GenericTaskRecoveryScheduler 误判卡死并并发重投。
+        AutoCloseable heartbeat = taskHeartbeatRunner != null ? taskHeartbeatRunner.start(taskId) : null;
         try {
             while (true) {
                 if (taskRecordService.isCancelled(taskId)) {
@@ -171,6 +197,14 @@ public class PhotoMotionRescanService {
             log.info("动态照片回扫完成: taskId={}, scanned={}, detected={}", taskId, scanned, detected);
         } catch (RuntimeException ex) {
             handleRescanFailure(taskId, ownerUserId, ex);
+        } finally {
+            if (heartbeat != null) {
+                try {
+                    heartbeat.close();
+                } catch (Exception ignored) {
+                    // 心跳句柄关闭异常不影响主流程状态。
+                }
+            }
         }
     }
 

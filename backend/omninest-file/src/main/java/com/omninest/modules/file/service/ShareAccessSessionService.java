@@ -29,6 +29,8 @@ public class ShareAccessSessionService {
     private static final Duration MAX_TTL = Duration.ofMinutes(10);
     private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final String TOKEN_VERSION = "v1";
+    /** 建会话时已消费过一次访问次数的令牌版本，避免单次分享在 /authorize + /accept 路径被双重扣减。 */
+    private static final String CONSUMED_TOKEN_VERSION = "v2";
     private static final String KEY_INFO = "omninest-share-session-v1";
     private static final int KEY_LENGTH_BYTES = 32;
     private static final Base64.Encoder BASE64_ENCODER = Base64.getUrlEncoder().withoutPadding();
@@ -53,6 +55,22 @@ public class ShareAccessSessionService {
      * 签发绑定分享令牌和资源类型的短期会话。
      */
     public IssuedSession issue(String tokenHash, String resourceType, Instant linkExpiresAt) {
+        return issueWithVersion(TOKEN_VERSION, tokenHash, resourceType, linkExpiresAt);
+    }
+
+    /**
+     * 签发已在认证阶段消费过 1 次访问额度的短期会话。
+     */
+    public IssuedSession issueConsumed(String tokenHash, String resourceType, Instant linkExpiresAt) {
+        return issueWithVersion(CONSUMED_TOKEN_VERSION, tokenHash, resourceType, linkExpiresAt);
+    }
+
+    private IssuedSession issueWithVersion(
+            String version,
+            String tokenHash,
+            String resourceType,
+            Instant linkExpiresAt
+    ) {
         Instant now = Instant.now();
         if (linkExpiresAt != null && !linkExpiresAt.isAfter(now)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "分享链接已过期");
@@ -62,13 +80,21 @@ public class ShareAccessSessionService {
             expiresAt = linkExpiresAt;
         }
         String payload = String.join("|",
-                TOKEN_VERSION,
+                version,
                 tokenHash,
                 resourceType,
                 Long.toString(expiresAt.getEpochSecond()));
         String payloadPart = BASE64_ENCODER.encodeToString(payload.getBytes(StandardCharsets.UTF_8));
         String token = payloadPart + "." + BASE64_ENCODER.encodeToString(sign(payloadPart));
         return new IssuedSession(token, expiresAt);
+    }
+
+    /**
+     * 判断会话是否在签发时已消费过 1 次访问额度（已验签）。
+     */
+    public boolean isPreConsumed(String sessionToken) {
+        String[] parts = verifyAndSplit(sessionToken);
+        return parts != null && CONSUMED_TOKEN_VERSION.equals(parts[0]);
     }
 
     /**
@@ -84,32 +110,8 @@ public class ShareAccessSessionService {
      * 无状态校验，供需要布尔结果的调用方使用。
      */
     public boolean matches(String sessionToken, String tokenHash, String resourceType) {
-        if (sessionToken == null || sessionToken.isBlank()) {
-            return false;
-        }
-        int separator = sessionToken.indexOf('.');
-        if (separator <= 0 || separator == sessionToken.length() - 1) {
-            return false;
-        }
-        String payloadPart = sessionToken.substring(0, separator);
-        byte[] providedSignature;
-        try {
-            providedSignature = BASE64_DECODER.decode(sessionToken.substring(separator + 1));
-        } catch (IllegalArgumentException exception) {
-            return false;
-        }
-        byte[] expectedSignature = sign(payloadPart);
-        if (!MessageDigest.isEqual(expectedSignature, providedSignature)) {
-            return false;
-        }
-        String payload;
-        try {
-            payload = new String(BASE64_DECODER.decode(payloadPart), StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException exception) {
-            return false;
-        }
-        String[] parts = payload.split("\\|", 4);
-        if (parts.length != 4 || !TOKEN_VERSION.equals(parts[0])) {
+        String[] parts = verifyAndSplit(sessionToken);
+        if (parts == null) {
             return false;
         }
         long expiresAt;
@@ -121,6 +123,39 @@ public class ShareAccessSessionService {
         return expiresAt > Instant.now().getEpochSecond()
                 && parts[1].equals(tokenHash)
                 && parts[2].equals(resourceType);
+    }
+
+    private String[] verifyAndSplit(String sessionToken) {
+        if (sessionToken == null || sessionToken.isBlank()) {
+            return null;
+        }
+        int separator = sessionToken.indexOf('.');
+        if (separator <= 0 || separator == sessionToken.length() - 1) {
+            return null;
+        }
+        String payloadPart = sessionToken.substring(0, separator);
+        byte[] providedSignature;
+        try {
+            providedSignature = BASE64_DECODER.decode(sessionToken.substring(separator + 1));
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+        byte[] expectedSignature = sign(payloadPart);
+        if (!MessageDigest.isEqual(expectedSignature, providedSignature)) {
+            return null;
+        }
+        String payload;
+        try {
+            payload = new String(BASE64_DECODER.decode(payloadPart), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+        String[] parts = payload.split("\\|", 4);
+        if (parts.length != 4
+                || (!TOKEN_VERSION.equals(parts[0]) && !CONSUMED_TOKEN_VERSION.equals(parts[0]))) {
+            return null;
+        }
+        return parts;
     }
 
     private byte[] sign(String payloadPart) {

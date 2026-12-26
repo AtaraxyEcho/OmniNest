@@ -15,6 +15,7 @@ import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
+import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
@@ -31,10 +32,13 @@ part 'mobile_search_page_widgets.dart';
 /// 头部 48 高 r16 输入胶囊；空态 = SEARCH ACROSS OMNINEST 眉标 + 3 列
 /// 范围格 + 最近搜索行；结果行 42 r13 强调色图标盒。
 class MobileSearchPage extends ConsumerStatefulWidget {
-  const MobileSearchPage({this.initialScope, super.key});
+  const MobileSearchPage({this.initialScope, this.initialQuery, super.key});
 
   /// 进入时预选的内容档；为空即「全部」。由路由的 `scope` 查询参数传入。
   final ScopedSearchId? initialScope;
+
+  /// 进入时预填的搜索关键词；由路由 `q` 查询参数传入（如影视内联搜索回车跳转）。
+  final String? initialQuery;
 
   @override
   ConsumerState<MobileSearchPage> createState() => _MobileSearchPageState();
@@ -51,10 +55,19 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
   void initState() {
     super.initState();
     final initialScope = widget.initialScope;
-    if (initialScope != null) {
+    final initialQuery = widget.initialQuery?.trim();
+    if (initialQuery != null && initialQuery.isNotEmpty) {
+      _controller.text = initialQuery;
+    }
+    if (initialScope != null ||
+        (initialQuery != null && initialQuery.isNotEmpty)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
+        if (!mounted) return;
+        if (initialScope != null) {
           ref.read(scopedSearchSelectionProvider.notifier).select(initialScope);
+        }
+        if (initialQuery != null && initialQuery.isNotEmpty) {
+          ref.read(searchQueryProvider.notifier).updateQuery(initialQuery);
         }
       });
     }
@@ -90,6 +103,9 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
     '/library',
     '/reader',
     '/files',
+    '/tablet/movies',
+    '/tablet/music',
+    '/tablet/photos',
   };
 
   void _openRoute(String route) {
@@ -97,11 +113,23 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
     if (!mounted) {
       return;
     }
-    if (_shellBranchRoutes.contains(route)) {
-      context.go(route);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    final effectiveRoute =
+        isTablet
+            ? switch (route) {
+              '/video' => '/tablet/movies',
+              '/music' => '/tablet/music',
+              '/photos' => '/tablet/photos',
+              _ => route,
+            }
+            : route;
+    if (_shellBranchRoutes.contains(effectiveRoute)) {
+      context.go(effectiveRoute);
       return;
     }
-    GoRouter.of(context).pushReplacement(route);
+    GoRouter.of(context).pushReplacement(effectiveRoute);
   }
 
   @override
@@ -168,8 +196,9 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
                   Expanded(
                     child: MobileConstrainedContent(
                       maxWidth:
-                          MediaQuery.sizeOf(context).width >=
-                                  ResponsiveBreakpoints.tabletRail
+                          ResponsiveBreakpoints.isTabletViewport(
+                                MediaQuery.sizeOf(context),
+                              )
                               ? 760.0
                               : ResponsiveBreakpoints.moduleMainMaxWidth,
                       child: Column(
@@ -227,7 +256,11 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
             _focusNode.requestFocus();
           },
           onCommandsTap: () {
-            setState(() => _showCommands = !_showCommands);
+            final next = !_showCommands;
+            setState(() => _showCommands = next);
+            if (next) {
+              ref.read(scopedSearchSelectionProvider.notifier).select(null);
+            }
             _focusNode.requestFocus();
           },
         ),
@@ -331,7 +364,11 @@ class _MobileSearchPageState extends ConsumerState<MobileSearchPage>
     AsyncValue<ScopedSearchBatch> results,
   ) {
     final query = ref.watch(searchQueryProvider);
-    final commandRows = _commandsSection(l10n, query);
+    final selectedScope = ref.watch(scopedSearchSelectionProvider)?.scope;
+    final commandRows =
+        selectedScope == null
+            ? _commandsSection(l10n, query)
+            : const <Widget>[];
     return results.when(
       loading:
           () => ListView(

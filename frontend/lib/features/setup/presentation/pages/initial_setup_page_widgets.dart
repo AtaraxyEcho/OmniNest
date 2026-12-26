@@ -315,8 +315,12 @@ class _SetupCenteredMessage extends StatelessWidget {
       ],
     );
     if (mode.isTabletLandscape) {
-      // 分栏形态由 AuthSplitLayout 提供滚动容器与栏位。
-      return AuthCardSurface(mode: mode, child: card);
+      return AuthSplitLayout(
+        form: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+          child: AuthCardSurface(mode: mode, child: card),
+        ),
+      );
     }
     return Center(
       child: SingleChildScrollView(

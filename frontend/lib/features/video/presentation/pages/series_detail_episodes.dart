@@ -725,7 +725,12 @@ class _SeriesEpisodeRangeTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
-    final bleed = MobileShellScope.isHosted(context) ? 16.0 : 20.0;
+    final viewport = MediaQuery.sizeOf(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(viewport);
+    final bleed =
+        isTablet
+            ? (viewport.width * 0.04).clamp(28.0, 52.0)
+            : (MobileShellScope.isHosted(context) ? 16.0 : 20.0);
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: SizedBox(

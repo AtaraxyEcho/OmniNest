@@ -94,16 +94,23 @@ public class ReaderTextManifestService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void markFailed(UUID itemId, String errorCode, String message) {
-        itemRepository.findById(itemId).ifPresent(item -> {
-            if (!"TEXT".equalsIgnoreCase(item.getContentKind())) {
-                return;
-            }
-            item.setImportStatus("FAILED");
-            item.setParseErrorCode(errorCode);
-            item.setParseErrorMessage(message);
-            itemRepository.save(item);
-            syncEventService.invalidate(item.getOwnerUserId(), SyncScope.READER, "READER_LIBRARY", Map.of());
-        });
+        itemRepository.findByIdForUpdate(itemId)
+                .or(() -> itemRepository.findById(itemId))
+                .ifPresent(item -> {
+                    if (!"TEXT".equalsIgnoreCase(item.getContentKind())) {
+                        return;
+                    }
+                    // 已经 READY 的书籍绝不能被陈旧/取消/冲突的旧解析任务反向覆写为 FAILED。
+                    if ("READY".equalsIgnoreCase(item.getImportStatus())) {
+                        log.debug("文本书籍已处于 READY，忽略陈旧失败回写: itemId={}, errorCode={}", itemId, errorCode);
+                        return;
+                    }
+                    item.setImportStatus("FAILED");
+                    item.setParseErrorCode(errorCode);
+                    item.setParseErrorMessage(message);
+                    itemRepository.save(item);
+                    syncEventService.invalidate(item.getOwnerUserId(), SyncScope.READER, "READER_LIBRARY", Map.of());
+                });
     }
 
     /**
@@ -178,13 +185,22 @@ public class ReaderTextManifestService {
     }
 
     private void applyParsedMetadata(ReaderItem item, ParsedTextBook parsedBook) {
-        if (parsedBook.title() != null && !parsedBook.title().isBlank()) {
+        boolean manualOverride = ReaderMetadataService.hasManualOverride(item);
+        if (!manualOverride) {
+            if (parsedBook.title() != null && !parsedBook.title().isBlank()) {
+                item.setTitle(parsedBook.title().trim());
+            }
+            if (parsedBook.author() != null && !parsedBook.author().isBlank()) {
+                item.setAuthorName(parsedBook.author().trim());
+            }
+        } else if ((item.getTitle() == null || item.getTitle().isBlank())
+                && parsedBook.title() != null
+                && !parsedBook.title().isBlank()) {
+            // 用户已手工编辑元数据时保留手工书名与作者；仅在标题异常为空时用解析结果兜底。
             item.setTitle(parsedBook.title().trim());
         }
-        if (parsedBook.author() != null && !parsedBook.author().isBlank()) {
-            item.setAuthorName(parsedBook.author().trim());
-        }
-        if ((item.getLanguage() == null || item.getLanguage().isBlank())
+        if (!manualOverride
+                && (item.getLanguage() == null || item.getLanguage().isBlank())
                 && parsedBook.language() != null
                 && !parsedBook.language().isBlank()) {
             item.setLanguage(parsedBook.language());

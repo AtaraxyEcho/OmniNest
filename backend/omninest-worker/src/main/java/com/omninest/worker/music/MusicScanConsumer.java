@@ -1,5 +1,6 @@
 package com.omninest.worker.music;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
 
 import com.omninest.common.messaging.QueueNames;
@@ -31,12 +32,14 @@ public class MusicScanConsumer {
         try {
             log.info("收到音乐扫描任务: jobId={}, ownerUserId={}", event.jobId(), event.ownerUserId());
             musicAdminService.executeScanJob(event.jobId(), event.ownerUserId());
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "MusicScanConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             log.error("音乐扫描处理失败: jobId={}", event.jobId(), e);
             try {
                 retryService.handleScanFailure(event, e);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "MusicScanConsumer");
             } catch (RuntimeException retryException) {
                 log.error("音乐扫描失败状态写入失败，转入死信队列: taskId={}",
                         event.jobId(), retryException);

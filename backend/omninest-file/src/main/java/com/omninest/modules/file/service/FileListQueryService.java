@@ -32,6 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class FileListQueryService {
 
+    /** 非分页旧视图单次最大加载上限，防止大目录/分类视图一次性拖垮堆内存。 */
+    private static final int MAX_UNPAGED_VIEW_NODES = 2_000;
+
     private final FileNodeRepository fileNodeRepository;
     private final FileFavoriteRepository favoriteRepository;
     private final FileNodeLookupSupport lookup;
@@ -193,21 +196,44 @@ class FileListQueryService {
             return visibleNodes(nodes);
         }
         if (parentId == null) {
+            Page<FileNode> page = fileNodeRepository.findVisiblePersonalCategoryPage(
+                    ownerUserId,
+                    SpaceType.PERSONAL,
+                    category,
+                    PageRequest.of(0, MAX_UNPAGED_VIEW_NODES)
+            );
+            if (page != null && !page.getContent().isEmpty()) {
+                return visibleNodes(page.getContent());
+            }
             return visibleNodes(fileNodeRepository.findByOwnerUserIdAndSpaceTypeAndDeletedFalse(
                     ownerUserId, SpaceType.PERSONAL));
         }
         FileNode parent = lookup.resolveParent(ownerUserId, parentId);
+        String prefix = lookup.subtreePrefix(parent);
+        long descendantCount = fileNodeRepository
+                .countByOwnerUserIdAndSpaceTypeAndNormalizedPathStartingWithAndDeletedFalse(
+                        ownerUserId, SpaceType.PERSONAL, prefix);
+        if (descendantCount > MAX_UNPAGED_VIEW_NODES) {
+            return visibleNodes(fileNodeRepository.findVisibleSubtreeCategoryPage(
+                    ownerUserId,
+                    SpaceType.PERSONAL,
+                    prefix,
+                    category,
+                    PageRequest.of(0, MAX_UNPAGED_VIEW_NODES)
+            ).getContent());
+        }
         return visibleNodes(fileNodeRepository
                 .findByOwnerUserIdAndSpaceTypeAndNormalizedPathStartingWithAndDeletedFalse(
                         ownerUserId,
                         SpaceType.PERSONAL,
-                        lookup.subtreePrefix(parent)
+                        prefix
                 ));
     }
 
     private List<FileNode> visibleNodes(List<FileNode> nodes) {
         return nodes.stream()
                 .filter(node -> !SourceType.isHiddenFromFileManager(node.getSourceType()))
+                .limit(MAX_UNPAGED_VIEW_NODES)
                 .toList();
     }
 

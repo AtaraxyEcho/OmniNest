@@ -217,6 +217,9 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
     }
     void onSourceStale() {
       Future<void>.microtask(() async {
+        if (!mounted) {
+          return;
+        }
         await ref
             .read(appBackdropControllerProvider.notifier)
             .ensureFreshServerUrls(force: true);
@@ -292,6 +295,9 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
         previewCacheKey: 'backdrop-preview:${asset.id}',
         onUrlFailed:
             () => Future<void>.microtask(() async {
+              if (!mounted) {
+                return;
+              }
               await ref
                   .read(appBackdropControllerProvider.notifier)
                   .ensureFreshServerUrls(force: true);
@@ -337,6 +343,9 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
         maxDecodeWidth: 1920,
         onUrlFailed:
             () => Future<void>.microtask(() async {
+              if (!mounted) {
+                return;
+              }
               await ref
                   .read(appBackdropControllerProvider.notifier)
                   .ensureFreshServerUrls(force: true);

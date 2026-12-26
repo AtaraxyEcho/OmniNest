@@ -93,6 +93,19 @@ public class PhotoThumbnailService {
     }
 
     /**
+     * 仅按数据库登记记录查询缩略图文件节点，不触发对象存储 HEAD 远程 IO，适合在事务内调用。
+     */
+    public Optional<UUID> findRegisteredThumbnailFileNodeId(UUID ownerUserId, UUID fileNodeId) {
+        return derivedAssetStorageService.findRegisteredFileNodeId(
+                ownerUserId,
+                ResourceType.PHOTO_ITEM.getValue(),
+                fileNodeId,
+                AssetType.POSTER.getValue(),
+                FILE_NAME
+        );
+    }
+
+    /**
      * 从图片输入流生成缩略图并存储到 MinIO。
      *
      * @param ownerUserId 所有者用户 ID

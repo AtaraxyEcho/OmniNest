@@ -68,8 +68,8 @@ public class ReaderStatsService {
         if (request == null) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "会话记录请求参数不能为空");
         }
-        if (request.durationSeconds() <= 0) {
-            throw new BusinessException(ErrorCode.PARAM_ERROR, "会话时长必须大于 0");
+        if (request.durationSeconds() <= 0 || request.durationSeconds() > 86_400) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "会话时长必须在 1 到 86400 秒之间");
         }
         itemService.requireItem(ownerUserId, readerItemId);
 

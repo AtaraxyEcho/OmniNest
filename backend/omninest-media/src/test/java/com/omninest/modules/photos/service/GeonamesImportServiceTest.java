@@ -167,17 +167,29 @@ class GeonamesImportServiceTest {
                 .orElseThrow()
                 .name());
 
-        ArgumentCaptor<java.util.List<Object[]>> cityNameBatches = ArgumentCaptor.captor();
-        verify(jdbcTemplate).batchUpdate(Mockito.anyString(), cityNameBatches.capture());
-        java.util.List<Object[]> batchArgs = cityNameBatches.getValue();
-        assertEquals(1, batchArgs.size());
-        assertEquals("广州市", batchArgs.get(0)[0]);
-        assertEquals(dataset.getId(), batchArgs.get(0)[1]);
-        assertEquals(1809858L, batchArgs.get(0)[2]);
-        verify(cityRepository).updateProvinceNameZh(dataset.getId(), "Guangdong", "广东省");
-        verify(cityRepository).updateCountryNameZh(dataset.getId(), "CN", "中国");
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<java.util.List<Object[]>> batchArgsCaptor = ArgumentCaptor.captor();
+        verify(jdbcTemplate, Mockito.times(3)).batchUpdate(sqlCaptor.capture(), batchArgsCaptor.capture());
+        java.util.List<Object[]> cityArgs = batchArgsCaptor.getAllValues().get(0);
+        assertEquals(1, cityArgs.size());
+        assertEquals("广州市", cityArgs.get(0)[0]);
+        assertEquals(dataset.getId(), cityArgs.get(0)[1]);
+        assertEquals(1809858L, cityArgs.get(0)[2]);
+        // 省级中文名必须按国家码 + 省英文名联合匹配批量更新，避免跨国同名省互相覆盖。
+        assertTrue(sqlCaptor.getAllValues().get(1).contains("country_code = ?"));
+        java.util.List<Object[]> provinceArgs = batchArgsCaptor.getAllValues().get(1);
+        assertEquals(1, provinceArgs.size());
+        assertEquals("广东省", provinceArgs.get(0)[0]);
+        assertEquals(dataset.getId(), provinceArgs.get(0)[1]);
+        assertEquals("CN", provinceArgs.get(0)[2]);
+        assertEquals("Guangdong", provinceArgs.get(0)[3]);
+        java.util.List<Object[]> countryArgs = batchArgsCaptor.getAllValues().get(2);
+        assertEquals(1, countryArgs.size());
+        assertEquals("中国", countryArgs.get(0)[0]);
+        assertEquals(dataset.getId(), countryArgs.get(0)[1]);
+        assertEquals("CN", countryArgs.get(0)[2]);
         // 范围外的候选不进批次。
-        assertEquals(0L, batchArgs.stream()
+        assertEquals(0L, cityArgs.stream()
                 .filter(args -> Long.valueOf(9999999L).equals(args[2]))
                 .count());
 
@@ -226,7 +238,7 @@ class GeonamesImportServiceTest {
         service.executeImportTask(UUID.randomUUID());
 
         verify(cityRepository, never()).upsertCities(any(), anyList());
-        verify(jdbcTemplate).batchUpdate(anyString(), anyList());
+        verify(jdbcTemplate, Mockito.atLeastOnce()).batchUpdate(anyString(), anyList());
         assertEquals(GeoDataset.STATUS_PUBLISHED, dataset.getStatus());
     }
 

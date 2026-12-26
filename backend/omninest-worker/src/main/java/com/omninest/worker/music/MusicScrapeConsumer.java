@@ -1,5 +1,6 @@
 package com.omninest.worker.music;
 
+import com.omninest.worker.support.ConsumerAckSupport;
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
 
 import com.omninest.common.messaging.QueueNames;
@@ -40,12 +41,14 @@ public class MusicScrapeConsumer {
             log.info("收到音乐刮削任务: jobId={}, ownerUserId={}, force={}",
                     event.jobId(), event.ownerUserId(), event.force());
             musicScrapeService.executeScrapeLibrary(event.jobId(), event.ownerUserId(), event.force());
-            channel.basicAck(deliveryTag, false);
+            ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "MusicScrapeConsumer");
+        } catch (IOException ackException) {
+            throw ackException;
         } catch (Throwable e) {
             log.error("音乐刮削处理失败: jobId={}", event.jobId(), e);
             try {
                 retryService.handleScrapeFailure(event, e);
-                channel.basicAck(deliveryTag, false);
+                ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "MusicScrapeConsumer");
             } catch (RuntimeException retryException) {
                 log.error("音乐刮削失败状态写入失败，转入死信队列: taskId={}",
                         event.jobId(), retryException);

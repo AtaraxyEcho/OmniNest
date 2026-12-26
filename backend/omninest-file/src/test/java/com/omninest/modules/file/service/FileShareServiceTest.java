@@ -70,6 +70,7 @@ class FileShareServiceTest {
         service.toggleSharedRecursive(OWNER_ID, FOLDER_ID, true);
 
         // 前缀必须带尾斜杠：/docs 不能连带命中 /docs_2026 与 /docs.pdf
+        verify(fileNodeSupport).requireShareable(folder);
         verify(fileNodeRepository).updateSharedByPathPrefix(
                 eq(OWNER_ID),
                 eq(SpaceType.PERSONAL),

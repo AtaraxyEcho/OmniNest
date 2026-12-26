@@ -69,6 +69,9 @@ public class GenericTaskRecoveryScheduler {
     );
 
     private static final int RECOVERY_BATCH_SIZE = 100;
+    /** 停滞任务清扫单轮最大扫描行数与实际重投上限，避免前 100 条正常积压任务造成队头阻塞或重投风暴。 */
+    private static final int SWEEP_SCAN_LIMIT = 500;
+    private static final int MAX_SWEEP_REDISPATCH_PER_ROUND = 50;
 
     /** 投递记录的未决状态，存在任一状态即视为投递链路仍存活。 */
     private static final String DISPATCH_STATUS_PENDING = "PENDING";
@@ -142,14 +145,20 @@ public class GenericTaskRecoveryScheduler {
                     Math.max(60L, stuckDispatchSeconds),
                     ChronoUnit.SECONDS
             );
-            List<TaskRecord> stuck = taskRecordService.listStuckTasks(cutoff, cutoff, RECOVERY_BATCH_SIZE);
+            List<TaskRecord> stuck = taskRecordService.listStuckTasks(cutoff, cutoff, SWEEP_SCAN_LIMIT);
             if (stuck.isEmpty()) {
                 return;
             }
             Map<UUID, TaskDispatchService.TaskDispatchRoute> latestRoutes = taskDispatchService.latestRoutes(
                     stuck.stream().map(TaskRecord::getId).toList());
+            int redispatched = 0;
             for (TaskRecord record : stuck) {
-                redispatchStuckTask(record, cutoff, latestRoutes.get(record.getId()));
+                if (redispatched >= MAX_SWEEP_REDISPATCH_PER_ROUND) {
+                    break;
+                }
+                if (redispatchStuckTask(record, cutoff, latestRoutes.get(record.getId()))) {
+                    redispatched++;
+                }
             }
         } finally {
             distributedLock.unlock(SWEEP_LOCK_KEY, lockToken);
@@ -214,24 +223,31 @@ public class GenericTaskRecoveryScheduler {
      * 裁决单个停滞任务：无存活投递记录且最近一次投递已超出清扫窗口才重投，
      * 防止与 Outbox 正常投递、延迟重试产生重复消息风暴。
      */
-    private void redispatchStuckTask(
+    private boolean redispatchStuckTask(
             TaskRecord record,
             Instant dispatchCutoff,
             TaskDispatchService.TaskDispatchRoute latest
     ) {
+        // 根据重试次数放大已发送消息的重投窗口，防止队列积压超过 30 分钟时重复叠加投递放大风暴。
+        long baseSeconds = Math.max(60L, stuckDispatchSeconds);
+        long backoffFactor = Math.min(8L, 1L << Math.min(3, Math.max(0, record.getRetryCount())));
+        Instant effectiveCutoff = Instant.now().minusSeconds(baseSeconds * backoffFactor);
+        Instant guardCutoff = effectiveCutoff.isBefore(dispatchCutoff) ? effectiveCutoff : dispatchCutoff;
         if (latest != null
                 && (DISPATCH_STATUS_PENDING.equals(latest.status())
                 || DISPATCH_STATUS_PUBLISHING.equals(latest.status())
-                || latest.createdAt().isAfter(dispatchCutoff))) {
-            return;
+                || latest.createdAt().isAfter(guardCutoff))) {
+            return false;
         }
         try {
             taskRedispatchService.redispatch(record);
             log.warn("停滞任务已重新投递: taskId={}, taskType={}, status={}",
                     record.getId(), record.getTaskType(), record.getStatus());
+            return true;
         } catch (RuntimeException exception) {
             log.error("停滞任务重新投递失败: taskId={}, taskType={}",
                     record.getId(), record.getTaskType(), exception);
+            return false;
         }
     }
 }

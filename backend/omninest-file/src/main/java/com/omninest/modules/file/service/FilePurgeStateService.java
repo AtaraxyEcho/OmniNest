@@ -39,6 +39,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 文件永久删除状态、清单和最终数据库清理服务。
@@ -370,13 +372,16 @@ public class FilePurgeStateService {
         // 并发任务的节点或版本尚未删除时不能提前删行。
         List<UUID> purgedObjectIds = deleteUnreferencedObjects(candidateObjectIds);
         int deletedObjectCount = purgedObjectIds.size();
-        // 共享目录可能包含多个成员上传的文件，配额与缓存必须按节点真实所有者分别释放。
+        // 共享目录可能包含多个成员上传的文件，配额与缓存必须按节点真实所有者分别释放；
+        // Redis 缓存驱逐延后到事务提交后执行，避免回滚导致过早失效或事务内同步阻塞。
+        List<String> cacheKeysToInvalidate = new ArrayList<>();
         releasedBytesByOwner.forEach((owner, bytes) -> {
             if (bytes > 0L) {
                 storageQuotaService.decrementUsage(owner, bytes);
-                readThroughCache.invalidate("omninest:storage:stats:" + owner);
+                cacheKeysToInvalidate.add("omninest:storage:stats:" + owner);
             }
         });
+        invalidateCacheAfterCommit(cacheKeysToInvalidate);
         long releasedBytes = releasedBytesByOwner.values().stream().mapToLong(Long::longValue).sum();
         taskRecordService.markCompleted(event.taskId(), Map.of(
                 "fileNodeCount", deletedNodeCount,
@@ -711,6 +716,22 @@ public class FilePurgeStateService {
 
     private EntryKey entryKey(FilePurgeEntry entry) {
         return new EntryKey(entry.getBucketName(), entry.getObjectKey(), entry.getMinioVersionId());
+    }
+
+    private void invalidateCacheAfterCommit(List<String> cacheKeys) {
+        if (cacheKeys.isEmpty()) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    cacheKeys.forEach(readThroughCache::invalidate);
+                }
+            });
+            return;
+        }
+        cacheKeys.forEach(readThroughCache::invalidate);
     }
 
     private record EntryKey(String bucketName, String objectKey, String minioVersionId) {

@@ -13,6 +13,7 @@ import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_grid_tile.dart';
@@ -132,8 +133,12 @@ class _PhotoAlbumPhotoPickerPageState
               PhotoHostedPillButton(
                 icon: Icons.checklist_rounded,
                 label: l10n.photosDone,
-                active: selectedCount > 0,
-                onTap: () => unawaited(_submit()),
+                active: selectedCount > 0 && !state.isSubmitting,
+                onTap: () {
+                  if (!state.isSubmitting) {
+                    unawaited(_submit());
+                  }
+                },
               ),
             ],
           ),
@@ -205,6 +210,11 @@ class _PhotoAlbumPhotoPickerPageState
         return false;
       },
       child: PhotoHostedPhotoGrid(
+        crossAxisCount: () {
+          final size = MediaQuery.sizeOf(context);
+          if (!ResponsiveBreakpoints.isTabletViewport(size)) return 3;
+          return size.width >= 900 ? 6 : 4;
+        }(),
         itemCount: candidates.length + (_showFooter(state, candidates) ? 1 : 0),
         itemBuilder: (context, index) {
           if (index >= candidates.length) {

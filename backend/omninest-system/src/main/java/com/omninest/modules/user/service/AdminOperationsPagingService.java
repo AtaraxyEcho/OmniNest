@@ -370,8 +370,11 @@ public class AdminOperationsPagingService {
         if (normalized.length() > MAX_SEARCH_LENGTH) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "搜索条件长度不能超过 200 个字符");
         }
-        // 剥离 LIKE 通配符，避免管理端搜索被构造成全表模糊扫描
-        String sanitized = normalized.replace("%", "").replace("_", "");
+        // 剥离 LIKE 通配符与转义反斜杠；仅含通配符时直接短路为空串，避免退化为全表 LIKE '%%' 扫描。
+        String sanitized = normalized.replace("\\", "").replace("%", "").replace("_", "").trim();
+        if (sanitized.isEmpty()) {
+            return "";
+        }
         return "%" + sanitized + "%";
     }
 

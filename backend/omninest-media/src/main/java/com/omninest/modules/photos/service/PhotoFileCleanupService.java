@@ -120,8 +120,9 @@ public class PhotoFileCleanupService implements
             if (version.getFileId() == null) {
                 continue;
             }
+            // 事务内只读数据库登记行，禁止发 MinIO HEAD 远程 IO。
             photoThumbnailService
-                    .findStoredThumbnailFileNodeId(version.getOwnerUserId(), version.getFileId())
+                    .findRegisteredThumbnailFileNodeId(version.getOwnerUserId(), version.getFileId())
                     .ifPresent(thumbnailFileIds::add);
         }
         writer.addFileNodeIds(thumbnailFileIds);

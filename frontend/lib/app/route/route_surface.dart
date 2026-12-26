@@ -38,6 +38,9 @@ const Set<String> _shellOwnedPaths = <String>{
   '/reader',
   '/reader/bookshelf',
   '/search',
+  '/tablet/movies',
+  '/tablet/music',
+  '/tablet/photos',
 };
 
 /// 自带不透明画布/纸色底的沉浸式路由，跳过外层 `RouteEnvironmentSurface`，

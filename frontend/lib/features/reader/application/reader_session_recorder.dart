@@ -22,7 +22,8 @@ class ReaderSessionRecorder {
     required Duration activeReading,
   }) {
     final now = DateTime.now();
-    final duration = activeReading.inSeconds;
+    // 后端 /reader/items/{id}/sessions 校验 durationSeconds @Max(86400)。
+    final duration = activeReading.inSeconds.clamp(0, 86400);
     if (duration < 10) return;
 
     final clientSessionId =
@@ -50,7 +51,7 @@ class ReaderSessionRecorder {
     required int segmentIndex,
     required Duration segmentReading,
   }) {
-    final seconds = segmentReading.inSeconds;
+    final seconds = segmentReading.inSeconds.clamp(0, 86400);
     if (seconds <= 0) return;
     final endedAt = DateTime.now();
     final startedAt = endedAt.subtract(Duration(seconds: seconds));

@@ -10,48 +10,76 @@ class _MusicBatchActionBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final hosted = MobileShellScope.isHosted(context);
+    final env = context.env;
     final colors = context.musicColors;
     final notifier = ref.read(musicSelectionControllerProvider.notifier);
+    final bgColor =
+        hosted
+            ? env.surfaceTint
+            : colors.surfaceContainerHigh.withValues(alpha: 0.5);
+    final borderColor =
+        hosted ? env.line10 : colors.outline.withValues(alpha: 0.4);
+    final inkColor = hosted ? env.ink : colors.onSurface;
+    final actionStyle =
+        hosted ? TextButton.styleFrom(foregroundColor: env.accentInk) : null;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: colors.surfaceContainerHigh.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colors.outline.withValues(alpha: 0.4)),
+        color: bgColor,
+        borderRadius: BorderRadius.circular(hosted ? 14 : 8),
+        border: Border.all(color: borderColor),
       ),
       child: Row(
         children: [
           Text(
             l10n.musicSelectionCount(selection.selectedIds.length),
             style: TextStyle(
-              color: colors.onSurface,
+              color: inkColor,
               fontSize: AppTypography.bodyMedium,
               fontWeight: FontWeight.w700,
             ),
           ),
-          const Spacer(),
-          TextButton(
-            onPressed:
-                () =>
-                    notifier.selectAll(center.tracks.map((track) => track.id)),
-            child: Text(l10n.musicSelectionSelectAll),
-          ),
-          TextButton(
-            onPressed:
-                selection.hasSelection
-                    ? () => _addToPlaylist(context, ref)
-                    : null,
-            child: Text(l10n.musicAddToPlaylist),
-          ),
-          TextButton(
-            onPressed:
-                selection.hasSelection ? () => _enqueue(context, ref) : null,
-            child: Text(l10n.musicPlayNext),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              reverse: true,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton(
+                    style: actionStyle,
+                    onPressed:
+                        () => notifier.selectAll(
+                          center.tracks.map((track) => track.id),
+                        ),
+                    child: Text(l10n.musicSelectionSelectAll),
+                  ),
+                  TextButton(
+                    style: actionStyle,
+                    onPressed:
+                        selection.hasSelection
+                            ? () => _addToPlaylist(context, ref)
+                            : null,
+                    child: Text(l10n.musicAddToPlaylist),
+                  ),
+                  TextButton(
+                    style: actionStyle,
+                    onPressed:
+                        selection.hasSelection
+                            ? () => _enqueue(context, ref)
+                            : null,
+                    child: Text(l10n.musicPlayNext),
+                  ),
+                ],
+              ),
+            ),
           ),
           IconButton(
             tooltip: l10n.musicSelectionExit,
             onPressed: notifier.exitSelectionMode,
-            icon: const Icon(Icons.close_rounded, size: 18),
+            icon: Icon(Icons.close_rounded, size: 18, color: inkColor),
           ),
         ],
       ),
@@ -104,38 +132,95 @@ class _MusicBatchActionBar extends ConsumerWidget {
     WidgetRef ref,
   ) async {
     MusicPlaylist? selected;
+    final ambience = MobileSheetAmbience.capture(context);
+    final l10n = AppLocalizations.of(context);
     await showMobileModalSheet<void>(
       context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
         final playlists = center.playlists;
         return MobileSheetSemantics(
-          child: Material(
-            color: Theme.of(sheetContext).colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            child: SafeArea(
-              top: false,
-              // 歌单数量无上限：弹窗高度封顶后再让列表滚动，短列表按内容贴合。
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.6,
-                ),
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  itemCount: playlists.length,
-                  itemBuilder: (context, index) {
-                    final playlist = playlists[index];
-                    return ListTile(
-                      title: Text(playlist.name),
-                      onTap: () {
-                        selected = playlist;
-                        Navigator.of(sheetContext).pop();
-                      },
-                    );
-                  },
-                ),
-              ),
+          child: ambience.wrap(
+            Builder(
+              builder: (ctx) {
+                final env = ctx.env;
+                return ClipRRect(
+                  borderRadius: mobileSheetBorderRadius(ctx),
+                  child: Material(
+                    color: env.sheetSolid,
+                    child: SafeArea(
+                      top: false,
+                      bottom: !isMobileTabletModal(ctx),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: MediaQuery.sizeOf(ctx).height * 0.65,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const MobileSheetDragHandle(
+                              topMargin: 10,
+                              bottomMargin: 4,
+                            ),
+                            MobileSheetTitleBar(
+                              eyebrow: l10n.moduleMusicTitle,
+                              title: l10n.musicAddToPlaylist,
+                            ),
+                            Divider(height: 1, color: env.line09),
+                            Flexible(
+                              child: ListView.separated(
+                                shrinkWrap: true,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                itemCount: playlists.length,
+                                separatorBuilder:
+                                    (_, _) => Divider(
+                                      height: 1,
+                                      indent: 20,
+                                      endIndent: 20,
+                                      color: env.line07,
+                                    ),
+                                itemBuilder: (context, index) {
+                                  final playlist = playlists[index];
+                                  return ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 20,
+                                    ),
+                                    title: Text(
+                                      playlist.name,
+                                      style: TextStyle(
+                                        color: env.ink,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      l10n.musicDeckTrackCount(
+                                        playlist.trackCount,
+                                      ),
+                                      style: TextStyle(
+                                        color: env.inkMuted,
+                                        fontSize: AppTypography.labelSmall,
+                                      ),
+                                    ),
+                                    onTap: () {
+                                      selected = playlist;
+                                      Navigator.of(sheetContext).pop();
+                                    },
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         );

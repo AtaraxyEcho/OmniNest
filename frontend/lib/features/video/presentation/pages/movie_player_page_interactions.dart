@@ -318,6 +318,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
   }
 
   void _showAudioPanel(PlaybackPlan plan) {
+    if (!mounted) return;
     _onPanelOpening();
     showAudioSheet(
       context: context,
@@ -333,6 +334,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
   }
 
   void _showSubtitlePanel(PlaybackPlan plan) {
+    if (!mounted) return;
     _onPanelOpening();
     showSubtitleSheet(
       context: context,
@@ -356,6 +358,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
   }
 
   void _showSpeedPanel() {
+    if (!mounted) return;
     _onPanelOpening();
     showSpeedSheet(
       context: context,
@@ -375,6 +378,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
   }
 
   void _showAspectRatioPanel() {
+    if (!mounted) return;
     _onPanelOpening();
     showAspectRatioSheet(
       context: context,
@@ -469,6 +473,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
   }
 
   void _showInfoPanel(PlaybackPlan plan) {
+    if (!mounted) return;
     _onPanelOpening();
     showPlaybackInfo(
       context: context,

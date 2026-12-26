@@ -1,5 +1,7 @@
 package com.omninest.modules.backdrop.service;
 
+import com.omninest.common.enums.ErrorCode;
+import com.omninest.common.error.BusinessException;
 import com.omninest.common.json.JsonSupport;
 import com.omninest.common.error.StackSummaries;
 import com.omninest.common.messaging.QueueNames;
@@ -61,7 +63,7 @@ public class BackdropScanRetryService {
     public void handleFailure(BackdropSecurityScanRequestedEvent event, Throwable exception) {
         int currentRetries = taskRecordService.retryCount(event.taskId());
         String errorSummary = exception.getClass().getSimpleName();
-        if (exception instanceof FileIngressRejectedException || currentRetries >= MAX_RETRIES) {
+        if (isTerminalFailure(exception) || currentRetries >= MAX_RETRIES) {
             taskRecordService.markDeadLetter(event.taskId(), errorSummary, StackSummaries.summarize(exception));
             settleTerminal(event, "安全扫描未通过", "背景素材「" + assetTitle(event.assetId())
                     + "」安全扫描未通过或重试耗尽，已释放占用量");
@@ -205,6 +207,20 @@ public class BackdropScanRetryService {
             return "安全扫描未完成";
         }
         return message.length() <= FAIL_REASON_MAX_LENGTH ? message : message.substring(0, FAIL_REASON_MAX_LENGTH);
+    }
+
+    private boolean isTerminalFailure(Throwable exception) {
+        if (exception instanceof FileIngressRejectedException) {
+            return true;
+        }
+        if (exception instanceof BusinessException businessException) {
+            ErrorCode code = businessException.errorCode();
+            return code == ErrorCode.BACKDROP_UNSUPPORTED_FORMAT
+                    || code == ErrorCode.BACKDROP_FILE_TOO_LARGE
+                    || code == ErrorCode.BACKDROP_NOT_FOUND
+                    || code == ErrorCode.PARAM_ERROR;
+        }
+        return false;
     }
 
     private Duration retryDelay(int retryCount) {

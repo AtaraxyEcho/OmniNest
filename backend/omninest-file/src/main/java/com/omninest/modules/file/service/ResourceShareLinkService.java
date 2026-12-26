@@ -88,7 +88,7 @@ public class ResourceShareLinkService {
         verifyPassword(link, password, clientAddress);
         return transactionTemplate.execute(status -> {
             consume(link);
-            ShareAccessSessionService.IssuedSession session = shareAccessSessionService.issue(
+            ShareAccessSessionService.IssuedSession session = shareAccessSessionService.issueConsumed(
                     tokenHash,
                     sessionResourceType(expectedResourceType, link),
                     link.getExpiresAt()
@@ -156,6 +156,20 @@ public class ResourceShareLinkService {
     public void consumeAnySession(String rawToken, String sessionToken) {
         String tokenHash = sha256(rawToken);
         requireSessionRateLimit(tokenHash);
+        // 签发会话时已消费过 1 次额度的单次分享：允许该会话首次转存复用本次额度，
+        // 后续再次复用同一会话则必须重新扣减 access_count，兼顾 maxAccessCount=1 可用性与防无限重放。
+        if (shareAccessSessionService.isPreConsumed(sessionToken)) {
+            ShareLink link = requireValidLink(tokenHash, null);
+            shareAccessSessionService.require(sessionToken, tokenHash, link.getResourceType());
+            boolean firstAcceptCredit = rateLimitService.tryAcquire(
+                    "share:session:accept-credit:" + sha256(sessionToken),
+                    1,
+                    Duration.ofMinutes(15)
+            );
+            if (firstAcceptCredit) {
+                return;
+            }
+        }
         ShareLink link = requireConsumableLink(tokenHash, null);
         shareAccessSessionService.require(sessionToken, tokenHash, link.getResourceType());
         consume(link);
@@ -332,6 +346,30 @@ public class ResourceShareLinkService {
             Integer maxAccessCount,
             boolean includeLocation,
             boolean originalQuality) {
+        return update(
+                ownerUserId,
+                shareId,
+                null,
+                password,
+                expiresAt,
+                maxAccessCount,
+                includeLocation,
+                originalQuality
+        );
+    }
+
+    /**
+     * 原地更新指定资源类型白名单内的分享链接，防止低权限域端点越界修改其他域分享。
+     */
+    public ResourceShareLinkDto update(
+            UUID ownerUserId,
+            UUID shareId,
+            Collection<String> allowedResourceTypes,
+            String password,
+            Instant expiresAt,
+            Integer maxAccessCount,
+            boolean includeLocation,
+            boolean originalQuality) {
         // 事务外先算密码哈希：空白串表示清除密码，不需要哈希。
         boolean passwordProvided = password != null;
         String passwordHash = null;
@@ -343,6 +381,7 @@ public class ResourceShareLinkService {
         return transactionTemplate.execute(status -> updateInTransaction(
                 ownerUserId,
                 shareId,
+                allowedResourceTypes,
                 passwordProvided,
                 finalPasswordHash,
                 expiresAt,
@@ -355,6 +394,7 @@ public class ResourceShareLinkService {
     private ResourceShareLinkDto updateInTransaction(
             UUID ownerUserId,
             UUID shareId,
+            Collection<String> allowedResourceTypes,
             boolean passwordProvided,
             String passwordHash,
             Instant expiresAt,
@@ -363,6 +403,10 @@ public class ResourceShareLinkService {
             boolean originalQuality) {
         ShareLink share = shareLinkRepository.findByIdAndOwnerUserId(shareId, ownerUserId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "分享链接不存在"));
+        if (allowedResourceTypes != null && !allowedResourceTypes.isEmpty()
+                && !allowedResourceTypes.contains(share.getResourceType())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "分享链接不存在");
+        }
         if (share.getDisabledAt() != null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "分享链接已撤销");
         }
@@ -398,8 +442,20 @@ public class ResourceShareLinkService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void revoke(UUID ownerUserId, UUID shareId) {
+        revoke(ownerUserId, shareId, null);
+    }
+
+    /**
+     * 撤销指定资源类型白名单内的分享链接，防止相册端点越界撤销文件分享。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void revoke(UUID ownerUserId, UUID shareId, Collection<String> allowedResourceTypes) {
         ShareLink share = shareLinkRepository.findByIdAndOwnerUserId(shareId, ownerUserId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "分享链接不存在"));
+        if (allowedResourceTypes != null && !allowedResourceTypes.isEmpty()
+                && !allowedResourceTypes.contains(share.getResourceType())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "分享链接不存在");
+        }
         share.setDisabledAt(Instant.now());
         shareLinkRepository.save(share);
         // 单条撤销同样必须失效读缓存，否则访客在 5 分钟内仍能命中旧链接对象。

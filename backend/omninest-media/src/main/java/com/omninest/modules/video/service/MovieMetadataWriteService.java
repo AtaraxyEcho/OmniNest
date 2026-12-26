@@ -640,7 +640,7 @@ public class MovieMetadataWriteService {
     }
 
     private void invalidateDashboardCache(UUID ownerUserId) {
-        readThroughCache.invalidate("omninest:dashboard:video:" + ownerUserId);
+        VideoDashboardCacheInvalidator.invalidateAfterCommit(readThroughCache, ownerUserId);
     }
 
     private void recordVideoEvent(UUID ownerUserId, MediaVideoItem item, SyncAction action) {

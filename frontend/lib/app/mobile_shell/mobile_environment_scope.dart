@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 
@@ -64,13 +65,16 @@ class MobileEnvironmentScope extends StatelessWidget {
       accent: resolvedAccent,
       solidSurface: solidSurface,
     );
-    return AnimatedTheme(
-      data: base
-          .copyWith(brightness: effectiveBrightness)
-          .withEnvPalette(palette),
-      duration: MotionToken.reduced(context, MotionToken.fast),
-      curve: MotionToken.curve,
-      child: child,
+    return TabletV2AccentScope(
+      accent: resolvedAccent,
+      child: AnimatedTheme(
+        data: base
+            .copyWith(brightness: effectiveBrightness)
+            .withEnvPalette(palette),
+        duration: MotionToken.reduced(context, MotionToken.fast),
+        curve: MotionToken.curve,
+        child: child,
+      ),
     );
   }
 

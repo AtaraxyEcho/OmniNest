@@ -54,6 +54,23 @@ class LocalContentAccessTokenServiceTest {
         LocalContentAccessTokenService.AccessGrant grant = service.requireGrant(token);
         assertEquals(requesterUserId, grant.requesterUserId());
         assertEquals(SpaceType.SHARED, grant.spaceType());
+        assertTrue(grant.issuedAt() != null && !grant.issuedAt().isAfter(Instant.now()));
+    }
+
+    @Test
+    void tokenCarriesAuthSessionIdWhenIssuedWithSession() {
+        UUID ownerUserId = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        UUID requesterUserId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+
+        String token = service
+                .issue(ownerUserId, fileId, requesterUserId, SpaceType.PERSONAL, sessionId)
+                .token();
+
+        LocalContentAccessTokenService.AccessGrant grant = service.requireGrant(token);
+        assertEquals(sessionId, grant.authSessionId());
+        assertTrue(grant.issuedAt() != null);
     }
 
     @Test
