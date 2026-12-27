@@ -274,14 +274,21 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
         style: ImportButtonStyle.outlinedButton,
         label: l10n.filesImport,
         buttonBuilder:
-            (context, {required onPressed, required busy}) =>
-                MobileGlassIconButton(
-                  tooltip: l10n.filesImport,
-                  vector: OmniIcons.plus,
-                  onPressed: onPressed ?? () {},
-                ),
+            (btnContext, {required onPressed, required busy}) =>
+                MediaQuery.sizeOf(btnContext).shortestSide >= 700
+                    ? TabletTopbarActionButton(
+                      tooltip: l10n.filesImport,
+                      icon: OmniIcons.plus,
+                      onTap: onPressed ?? () {},
+                    )
+                    : MobileGlassIconButton(
+                      tooltip: l10n.filesImport,
+                      vector: OmniIcons.plus,
+                      onPressed: onPressed ?? () {},
+                    ),
       ),
       onBack: _returnToHostedOverview,
+      onOpenBookshelf: () => context.go('/reader/bookshelf'),
       onRefresh: _onRefresh,
       onSearch: (value) {
         setState(
@@ -448,40 +455,45 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
     if (hosted && !_showLibrary) {
       final tabletEmbedded = MobileShellScope.isTabletEmbedded(context);
       if (tabletEmbedded) {
-        final gutter = TabletV2Tokens.gutterFor(MediaQuery.sizeOf(context).width);
+        final gutter = TabletV2Tokens.gutterFor(
+          MediaQuery.sizeOf(context).width,
+        );
         final topbarHeight = TabletTopbar.estimatedHeight(
           context,
           hasSubtitle: l10n.mobileSpaceReaderSubtitle.isNotEmpty,
         );
         slivers.insert(
           0,
-          SliverToBoxAdapter(child: SizedBox(height: topbarHeight)),
+          SliverToBoxAdapter(child: SizedBox(height: topbarHeight + 14.0)),
         );
         slivers.add(
           SliverToBoxAdapter(child: _buildHostedSpace(data, visibleItems)),
         );
-        return TabletFloatingTopbarViewport(
-          horizontalPadding: gutter,
-          topbar: TabletTopbar(
-            title: l10n.mobileNavReader,
-            subtitle: l10n.mobileSpaceReaderSubtitle,
-            searchPlaceholder: l10n.searchTitle,
-            onSearchTap: () => context.push('/search?scope=reader'),
-            actions: [
-              ReaderLibraryImportAction(
-                style: ImportButtonStyle.outlinedButton,
-                label: l10n.filesImport,
-                buttonBuilder:
-                    (btnContext, {required onPressed, required busy}) =>
-                        TabletTopbarActionButton(
-                          tooltip: l10n.filesImport,
-                          icon: OmniIcons.plus,
-                          onTap: onPressed ?? () {},
-                        ),
-              ),
-            ],
+        return MobilePageSurface(
+          exposeBackdrop: true,
+          child: TabletFloatingTopbarViewport(
+            horizontalPadding: gutter,
+            topbar: TabletTopbar(
+              title: l10n.mobileNavReader,
+              subtitle: l10n.mobileSpaceReaderSubtitle,
+              searchPlaceholder: l10n.searchTitle,
+              onSearchTap: () => context.push('/search?scope=reader'),
+              actions: [
+                ReaderLibraryImportAction(
+                  style: ImportButtonStyle.outlinedButton,
+                  label: l10n.filesImport,
+                  buttonBuilder:
+                      (btnContext, {required onPressed, required busy}) =>
+                          TabletTopbarActionButton(
+                            tooltip: l10n.filesImport,
+                            icon: OmniIcons.plus,
+                            onTap: onPressed ?? () {},
+                          ),
+                ),
+              ],
+            ),
+            child: _buildScrollHost(slivers),
           ),
-          child: _buildScrollHost(slivers),
         );
       }
       slivers.insert(
@@ -633,7 +645,23 @@ class _ReaderCenterPageState extends ConsumerState<ReaderCenterPage> {
       freshItems: freshItems,
       recentItems: recent,
       shelfItems: shelfItems,
+      shelfHasMore: shelfState?.hasMore ?? false,
+      shelfLoadingMore: shelfState?.loadingMore ?? false,
+      onLoadMoreShelf:
+          () => unawaited(
+            ref.read(readerBookshelfControllerProvider.notifier).loadMore(),
+          ),
       libraryItems: libraryItems,
+      libraryHasMore: data.itemsHasMore,
+      libraryLoadingMore: data.itemsLoadingMore,
+      libraryTotalCount:
+          data.dashboard.overview.totalItems > libraryItems.length
+              ? data.dashboard.overview.totalItems
+              : libraryItems.length,
+      onLoadMoreLibrary:
+          () => unawaited(
+            ref.read(readerCenterControllerProvider.notifier).loadMoreItems(),
+          ),
       notes: notes,
       bookTitles: bookTitles,
       insightInProgress: overview?.inProgressCount ?? 0,

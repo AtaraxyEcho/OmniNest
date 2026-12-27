@@ -25,6 +25,7 @@ Future<void> showMusicDeckQueue(BuildContext context) {
   return showMobileModalSheet<void>(
     context: context,
     isScrollControlled: true,
+    presentation: MobileSheetPresentation.sideDrawer,
     backgroundColor: Colors.transparent,
     builder:
         (context) => ambience.wrap(
@@ -313,7 +314,8 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
                   color: Colors.transparent,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: hosted ? env.sheetSolid : colors.surfaceContainerHigh,
+                      color:
+                          hosted ? env.sheetSolid : colors.surfaceContainerHigh,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: (hosted ? env.accent : colors.primary)
@@ -400,22 +402,24 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
     );
 
     if (hosted) {
+      if (isMobileSideDrawer(context)) {
+        return MobileModalGlassShell(
+          child: BackdropVisualScope(
+            data: BackdropVisualData.inactive,
+            child: sheetBody,
+          ),
+        );
+      }
       final size = MediaQuery.sizeOf(context);
       final tabletModal = isMobileTabletModal(context);
       final maxH = size.height * 0.78;
       if (tabletModal) {
         return ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxH),
-          child: Container(
-            decoration: BoxDecoration(
-              color: env.sheetSolid,
-              borderRadius: mobileSheetBorderRadius(context),
-              border: Border.all(color: env.line13),
-            ),
-            clipBehavior: Clip.antiAlias,
+          child: MobileModalGlassShell(
             child: BackdropVisualScope(
               data: BackdropVisualData.inactive,
-              child: Material(color: Colors.transparent, child: sheetBody),
+              child: sheetBody,
             ),
           ),
         );
@@ -424,13 +428,9 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
         alignment: Alignment.bottomCenter,
         heightFactor: 1.0,
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: 520, maxHeight: maxH),
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            child: Material(
-              color: env.sheetSolid,
-              child: SafeArea(top: false, child: sheetBody),
-            ),
+          constraints: BoxConstraints(maxWidth: 540, maxHeight: maxH),
+          child: MobileModalGlassShell(
+            child: SafeArea(top: false, child: sheetBody),
           ),
         ),
       );

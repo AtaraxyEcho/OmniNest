@@ -8101,5 +8101,51 @@
       }
     }
   },
-  "desktopSetupDoneBanner": "初始化已完成，请使用新创建的管理员账号登录。"
+  "desktopSetupDoneBanner": "初始化已完成，请使用新创建的管理员账号登录。",
+  "desktopBookFromStart": "从头阅读",
+  "desktopComicPagePosition": "第 {current} / {total} 页",
+  "@desktopComicPagePosition": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookActivityLast7": "近 7 天",
+  "desktopBookActivityLast14": "近 14 天",
+  "desktopBookActivityActiveDays": "{active}/{total} 天活跃",
+  "@desktopBookActivityActiveDays": {
+    "placeholders": {
+      "active": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookActivityDailyAvg": "活跃日均 {duration}",
+  "@desktopBookActivityDailyAvg": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopBookActivityLongestStreak": "最长连续 {days} 天",
+  "@desktopBookActivityLongestStreak": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookActivityThisTitle": "本作阅读记录",
+  "desktopBookActivityCurrentPosition": "当前位置",
+  "desktopBookActivityReadingMode": "阅读方式",
+  "desktopBookActivityNotStarted": "尚未开始阅读",
+  "desktopBookActivityAlsoReading": "同时在读"
 }

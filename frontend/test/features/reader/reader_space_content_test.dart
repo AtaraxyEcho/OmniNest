@@ -196,4 +196,149 @@ void main() {
     expect(shelfOpened, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('书架与书库横滑轨不截断 10 条且滑近右端触发动态续载', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var shelfLoadMoreCalls = 0;
+    var libraryLoadMoreCalls = 0;
+    final shelfItems = [
+      for (var i = 1; i <= 12; i++) _item('s-$i', 'Shelf $i', 'Author $i'),
+    ];
+    final libraryItems = [
+      for (var i = 1; i <= 12; i++) _item('l-$i', 'Library $i', 'Author $i'),
+    ];
+
+    await tester.pumpWidget(
+      _host(
+        ReaderSpaceContent(
+          featureItem: null,
+          shelfItems: shelfItems,
+          shelfHasMore: true,
+          onLoadMoreShelf: () => shelfLoadMoreCalls++,
+          libraryItems: libraryItems,
+          libraryHasMore: true,
+          onLoadMoreLibrary: () => libraryLoadMoreCalls++,
+          notes: const [],
+          bookTitles: const {},
+          insightInProgress: 0,
+          insightFinished: 0,
+          onResume: (_) {},
+          onOpenItem: (_) {},
+          onOpenBookshelf: () {},
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+      ),
+    );
+    await tester.pump();
+
+    final shelfRail = find.byKey(
+      const ValueKey<String>('reader-space-bookshelf-rail'),
+    );
+    final libraryRail = find.byKey(
+      const ValueKey<String>('reader-space-library-rail'),
+    );
+
+    await tester.ensureVisible(shelfRail);
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey<String>('reader-space-rail-card-s-12')),
+      360,
+      scrollable: find.descendant(
+        of: shelfRail,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('reader-space-rail-card-s-12')),
+      findsOneWidget,
+    );
+    expect(shelfLoadMoreCalls, greaterThanOrEqualTo(1));
+
+    await tester.ensureVisible(libraryRail);
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey<String>('reader-space-rail-card-l-12')),
+      360,
+      scrollable: find.descendant(
+        of: libraryRail,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('reader-space-rail-card-l-12')),
+      findsOneWidget,
+    );
+    expect(libraryLoadMoreCalls, greaterThanOrEqualTo(1));
+  });
+
+  testWidgets('移动端书库横滑轨达 30 条上限后展示查看全部卡片并停止续载', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var libraryLoadMoreCalls = 0;
+    var openedLibrary = false;
+    final libraryItems = [
+      for (var i = 1; i <= 32; i++) _item('ml-$i', 'Mobile Lib $i', 'Author'),
+    ];
+
+    await tester.pumpWidget(
+      _host(
+        ReaderSpaceContent(
+          featureItem: null,
+          shelfItems: const [],
+          libraryItems: libraryItems,
+          libraryHasMore: true,
+          libraryTotalCount: 64,
+          onLoadMoreLibrary: () => libraryLoadMoreCalls++,
+          notes: const [],
+          bookTitles: const {},
+          insightInProgress: 0,
+          insightFinished: 0,
+          onResume: (_) {},
+          onOpenItem: (_) {},
+          onOpenBookshelf: () {},
+          onOpenLibrary: () => openedLibrary = true,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+      ),
+    );
+    await tester.pump();
+
+    final libraryRail = find.byKey(
+      const ValueKey<String>('reader-space-library-rail'),
+    );
+    final seeAllCard = find.byKey(
+      const ValueKey<String>('reader-space-library-see-all-card'),
+    );
+    await tester.ensureVisible(libraryRail);
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      seeAllCard,
+      480,
+      scrollable: find.descendant(
+        of: libraryRail,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pump();
+
+    expect(seeAllCard, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('reader-space-rail-card-ml-31')),
+      findsNothing,
+    );
+    expect(libraryLoadMoreCalls, 0);
+
+    await tester.tap(seeAllCard);
+    await tester.pump();
+    expect(openedLibrary, isTrue);
+  });
 }

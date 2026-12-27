@@ -30,9 +30,6 @@ import 'package:omninest/features/music/music_portal.dart';
 import 'package:omninest/features/reader/reader_dashboard.dart';
 import 'package:omninest/features/video/video_dashboard.dart';
 
-part 'desktop_home_listening_row.dart';
-part 'desktop_home_reading_card.dart';
-
 /// 继续观看轨道（样例 `.rail` + `.wide-card`）。
 class DesktopContinueRail extends ConsumerWidget {
   const DesktopContinueRail({super.key});
@@ -296,40 +293,10 @@ class _ResumeCard extends ConsumerWidget {
     final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
     final remaining = (100 - item.progressPercent).round().clamp(0, 100);
-    void showQuickLook() {
-      ref
-          .read(desktopShellProvider.notifier)
-          .showDetail(
-            DesktopDetailData(
-              id: 'film:${item.id}',
-              kind: 'film',
-              title: item.title,
-              subtitle: item.mediaType ?? '',
-              imageUrl: item.posterUrl,
-              progress: item.progressPercent / 100,
-              factsLabel: l10n.desktopOpenDetails,
-              primary: DesktopDetailAction(
-                label: l10n.desktopPlay,
-                icon: DesktopIcons.play,
-                onPressed:
-                    (ctx, r) =>
-                        desktopPush(ctx, DesktopRoutes.moviePlay(item.id)),
-              ),
-              secondary: DesktopDetailAction(
-                label: l10n.desktopOpenDetails,
-                icon: DesktopIcons.info,
-                onPressed:
-                    (ctx, r) => desktopPush(
-                      ctx,
-                      movieDetailRouteFromIds(
-                        videoItemId: item.id,
-                        seriesId: item.seriesId,
-                      ),
-                    ),
-              ),
-            ),
-          );
-    }
+    final detailRoute = movieDetailRouteFromIds(
+      videoItemId: item.id,
+      seriesId: item.seriesId,
+    );
 
     return _WideCard(
       imageUrl: item.posterUrl,
@@ -340,7 +307,7 @@ class _ResumeCard extends ConsumerWidget {
       seriesId: item.seriesId,
       durationSeconds: item.durationSeconds,
       positionSeconds: item.positionSeconds,
-      onTap: showQuickLook,
+      onTap: () => desktopPush(context, detailRoute),
       onPlay: () => context.push(DesktopRoutes.moviePlay(item.id)),
       onSecondaryTapDown:
           (details) => _openFilmMenu(
@@ -349,7 +316,7 @@ class _ResumeCard extends ConsumerWidget {
             l10n,
             item.id,
             details.globalPosition,
-            showQuickLook,
+            () => desktopPush(context, detailRoute),
             seriesId: item.seriesId,
           ),
       playLabel: l10n.desktopPlayTitle(item.title),
@@ -378,46 +345,6 @@ class _FreshCard extends ConsumerWidget {
       if (hasYear) yearText,
       if (genresShort.isNotEmpty) genresShort,
     ];
-    final genresFull = item.genres.join(' / ');
-    final runtimeText = item.runtimeText.trim();
-    final subtitleParts = <String>[
-      if (hasYear) yearText,
-      if (runtimeText.isNotEmpty) runtimeText,
-      if (genresFull.isNotEmpty) genresFull,
-    ];
-    void showQuickLook() {
-      ref
-          .read(desktopShellProvider.notifier)
-          .showDetail(
-            DesktopDetailData(
-              id: 'film:${item.id}',
-              kind: 'film',
-              title: item.title,
-              subtitle: subtitleParts.join(' · '),
-              imageUrl: item.backdropImageUrl ?? item.posterImageUrl,
-              badge:
-                  item.rating != null
-                      ? '★ ${item.rating!.toStringAsFixed(1)}'
-                      : null,
-              about: item.overview,
-              chips: item.castMembers.map((e) => e.name).take(8).toList(),
-              factsLabel: l10n.desktopOpenDetails,
-              primary: DesktopDetailAction(
-                label: l10n.desktopPlay,
-                icon: DesktopIcons.play,
-                onPressed:
-                    (ctx, r) =>
-                        desktopPush(ctx, DesktopRoutes.moviePlay(item.id)),
-              ),
-              secondary: DesktopDetailAction(
-                label: l10n.desktopOpenDetails,
-                icon: DesktopIcons.info,
-                onPressed: (ctx, r) => desktopPush(ctx, movieDetailRoute(item)),
-              ),
-            ),
-          );
-    }
-
     return _WideCard(
       imageUrl: item.backdropImageUrl ?? item.posterImageUrl,
       title: item.title,
@@ -435,7 +362,7 @@ class _FreshCard extends ConsumerWidget {
             l10n,
             item.id,
             details.globalPosition,
-            showQuickLook,
+            () => desktopPush(context, movieDetailRoute(item)),
             seriesId: item.seriesId,
           ),
       playLabel: l10n.desktopPlayTitle(item.title),
@@ -682,6 +609,563 @@ class _WideCard extends StatelessWidget {
               ),
         ),
       ),
+    );
+  }
+}
+
+/// 音乐专辑格（样例 `.album-row` + `.album`）。
+class DesktopListeningRow extends ConsumerWidget {
+  const DesktopListeningRow({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
+    final l10n = AppLocalizations.of(context);
+    final snapshotAsync = ref.watch(musicPortalSnapshotProvider);
+    final snapshot = snapshotAsync.asData?.value;
+    final tracks = snapshot?.recentTracks ?? const <MusicPortalTrack>[];
+    if (snapshot == null && snapshotAsync.hasError) {
+      return DesktopErrorView(
+        message: errorReason(snapshotAsync.error!, l10n),
+        onRetry: () => ref.invalidate(musicPortalSnapshotProvider),
+        minHeightFactor: 0.22,
+      );
+    }
+    final skeleton = LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 16.0;
+        final count = constraints.maxWidth < 420 ? 3 : 4;
+        final side = (constraints.maxWidth - gap * (count - 1)) / count;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (var index = 0; index < count; index++)
+              SizedBox(
+                width: side,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AspectRatio(
+                      aspectRatio: 1,
+                      child: DesktopSkeletonBox(radius: 14, index: index * 3),
+                    ),
+                    const SizedBox(height: 10),
+                    FractionallySizedBox(
+                      widthFactor: 0.72,
+                      alignment: Alignment.centerLeft,
+                      child: DesktopSkeletonBox(
+                        height: 12,
+                        index: index * 3 + 1,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    FractionallySizedBox(
+                      widthFactor: 0.48,
+                      alignment: Alignment.centerLeft,
+                      child: DesktopSkeletonBox(
+                        height: 10,
+                        index: index * 3 + 2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+    final content =
+        tracks.isEmpty
+            ? DesktopEmpty(
+              message: l10n.desktopHomeEmptyMusic,
+              icon: DesktopIcons.music,
+              actionLabel: l10n.desktopOpenMusic,
+              onAction: () => context.go(DesktopRoutes.music),
+            )
+            : LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = 14.0;
+                final count = constraints.maxWidth < 420 ? 3 : 4;
+                final side = (constraints.maxWidth - gap * (count - 1)) / count;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final track in tracks.take(count))
+                      SizedBox(
+                        width: side,
+                        child: DesktopHover(
+                          builder:
+                              (context, hovered) => GestureDetector(
+                                onTap:
+                                    () => ref
+                                        .read(musicPortalActionsProvider)
+                                        .playTrackById(track.id),
+                                onSecondaryTap:
+                                    () => ref
+                                        .read(desktopShellProvider.notifier)
+                                        .showDetail(
+                                          DesktopDetailData(
+                                            id: 'track:${track.id}',
+                                            kind: 'track',
+                                            title: track.title,
+                                            subtitle:
+                                                '${track.artistName} · ${track.albumTitle}',
+                                            imageUrl: track.coverUrl,
+                                            squareArt: true,
+                                            factsLabel: l10n.desktopNavMusic,
+                                            primary: DesktopDetailAction(
+                                              label: l10n.desktopPlay,
+                                              icon: DesktopIcons.play,
+                                              onPressed:
+                                                  (ctx, r) => r
+                                                      .read(
+                                                        musicPortalActionsProvider,
+                                                      )
+                                                      .playTrackById(track.id),
+                                            ),
+                                          ),
+                                        ),
+                                child: AnimatedContainer(
+                                  duration: DesktopMotion.of(
+                                    context,
+                                    DesktopMotion.soft,
+                                  ),
+                                  curve: DesktopMotion.ease,
+                                  transform: Matrix4.translationValues(
+                                    0,
+                                    hovered ? -3 : 0,
+                                    0,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      AspectRatio(
+                                        aspectRatio: 1,
+                                        child: AnimatedContainer(
+                                          duration: DesktopMotion.of(
+                                            context,
+                                            DesktopMotion.soft,
+                                          ),
+                                          curve: DesktopMotion.ease,
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(
+                                              7,
+                                            ),
+                                            boxShadow:
+                                                hovered
+                                                    ? [
+                                                      BoxShadow(
+                                                        color: Colors.black
+                                                            .withValues(
+                                                              alpha:
+                                                                  skin.isDark
+                                                                      ? 0.45
+                                                                      : 0.18,
+                                                            ),
+                                                        blurRadius: 24,
+                                                        offset: const Offset(
+                                                          0,
+                                                          10,
+                                                        ),
+                                                        spreadRadius: -8,
+                                                      ),
+                                                    ]
+                                                    : null,
+                                          ),
+                                          child: ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              7,
+                                            ),
+                                            child: Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                AnimatedScale(
+                                                  scale: hovered ? 1.04 : 1.0,
+                                                  duration: DesktopMotion.of(
+                                                    context,
+                                                    DesktopMotion.dock,
+                                                  ),
+                                                  curve: DesktopMotion.ease,
+                                                  child: DesktopCover(
+                                                    url:
+                                                        track.listCoverUrl ??
+                                                        track.coverUrl,
+                                                    kind:
+                                                        DesktopCoverKind.music,
+                                                    fallbackIcon:
+                                                        DesktopIcons.music,
+                                                    cacheKey:
+                                                        'desktop-home-${track.id}',
+                                                    cacheWidth: 360,
+                                                    cacheHeight: 360,
+                                                  ),
+                                                ),
+                                                Positioned(
+                                                  right: 8,
+                                                  bottom: 8,
+                                                  child: IgnorePointer(
+                                                    ignoring: !hovered,
+                                                    child: AnimatedOpacity(
+                                                      duration:
+                                                          DesktopMotion.of(
+                                                            context,
+                                                            DesktopMotion.fast,
+                                                          ),
+                                                      opacity: hovered ? 1 : 0,
+                                                      alwaysIncludeSemantics:
+                                                          true,
+                                                      child: AnimatedScale(
+                                                        duration:
+                                                            DesktopMotion.of(
+                                                              context,
+                                                              DesktopMotion
+                                                                  .soft,
+                                                            ),
+                                                        curve:
+                                                            DesktopMotion
+                                                                .spring,
+                                                        scale:
+                                                            hovered ? 1.0 : 0.8,
+                                                        child: Container(
+                                                          width: 34,
+                                                          height: 34,
+                                                          decoration:
+                                                              BoxDecoration(
+                                                                color:
+                                                                    skin.accent,
+                                                                shape:
+                                                                    BoxShape
+                                                                        .circle,
+                                                              ),
+                                                          child: Icon(
+                                                            DesktopIcons.play,
+                                                            size: 15,
+                                                            color:
+                                                                skin.accentInk,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        track.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: DesktopType.quietLink(
+                                          tone.text,
+                                        ).copyWith(
+                                          fontWeight: FontWeight.w500,
+                                          shadows: tone.textShadows,
+                                        ),
+                                      ),
+                                      Text(
+                                        track.artistName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: DesktopType.quietMicro(
+                                          tone.text3,
+                                        ).copyWith(shadows: tone.textShadows),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            );
+    return DesktopSkeletonSwitcher(
+      regionId: 'home-listening-row',
+      hasData: snapshot != null,
+      loading: snapshot == null && snapshotAsync.isLoading,
+      skeleton: skeleton,
+      child: content,
+    );
+  }
+}
+
+/// 在读卡（样例 `.reading-card`）。
+class DesktopReadingCard extends ConsumerWidget {
+  const DesktopReadingCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final skin = DesktopSkin.of(context);
+    final l10n = AppLocalizations.of(context);
+    final dashboardAsync = ref.watch(readerDashboardProvider);
+    final dashboard = dashboardAsync.asData?.value;
+    final book =
+        (dashboard?.continueReading.isNotEmpty ?? false)
+            ? dashboard!.continueReading.first
+            : (dashboard?.recentItems.isNotEmpty ?? false)
+            ? dashboard!.recentItems.first
+            : null;
+    if (book == null && dashboardAsync.hasError) {
+      return DesktopErrorView(
+        message: errorReason(dashboardAsync.error!, l10n),
+        onRetry: () => ref.invalidate(readerDashboardProvider),
+        minHeightFactor: 0.22,
+      );
+    }
+    final skeleton = Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: skin.panel,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: skin.line),
+      ),
+      child: const Row(
+        children: [
+          SizedBox(
+            width: 79,
+            child: AspectRatio(
+              aspectRatio: 2 / 3,
+              child: DesktopSkeletonBox(radius: 5),
+            ),
+          ),
+          SizedBox(width: 20),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DesktopSkeletonBox(width: 100, height: 9),
+                SizedBox(height: 8),
+                DesktopSkeletonBox(width: 190, height: 22),
+                SizedBox(height: 6),
+                DesktopSkeletonBox(width: 110, height: 11),
+                SizedBox(height: 12),
+                DesktopSkeletonBox(height: 4, radius: 2),
+                SizedBox(height: 14),
+                DesktopSkeletonBox(width: 96, height: 28),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    final Widget content;
+    if (book == null) {
+      content = DesktopEmpty(
+        message: l10n.desktopHomeEmptyBook,
+        icon: DesktopIcons.book,
+        actionLabel: l10n.desktopOpenReader,
+        onAction: () => context.go(DesktopRoutes.reader),
+      );
+    } else {
+      final progress = normalizeReaderProgressFraction(book.progressPercent);
+      final tone = DesktopPalette.bookToneFor(book.id);
+      final solidSurface = LowPerfScope.isSolidSurface(context);
+      final backdropActive = DesktopShellScope.isBackdropActive(context);
+      final cardRadius = BorderRadius.circular(DesktopMetrics.radiusCard);
+      final useGlass = !solidSurface && backdropActive;
+      content = DesktopHover(
+        cursor: SystemMouseCursors.click,
+        builder: (context, hovered) {
+          final cardBox = DesktopSurfaceContext(
+            onCardSurface: true,
+            child: Container(
+              padding: const EdgeInsets.all(18),
+              decoration:
+                  useGlass
+                      ? skin
+                          .cardDecorationFor(
+                            solid: false,
+                            backdropActive: true,
+                            borderRadius: cardRadius,
+                          )
+                          .copyWith(
+                            border: Border.all(
+                              color:
+                                  hovered
+                                      ? (skin.isDark
+                                          ? Colors.white.withValues(alpha: 0.24)
+                                          : Colors.white.withValues(
+                                            alpha: 0.78,
+                                          ))
+                                      : (skin.isDark
+                                          ? skin.line
+                                          : Colors.white.withValues(
+                                            alpha: 0.46,
+                                          )),
+                            ),
+                            boxShadow:
+                                hovered
+                                    ? [
+                                      BoxShadow(
+                                        color: const Color(
+                                          0xFF0A120E,
+                                        ).withValues(alpha: 0.24),
+                                        blurRadius: 28,
+                                        offset: const Offset(0, 14),
+                                        spreadRadius: -14,
+                                      ),
+                                    ]
+                                    : null,
+                          )
+                      : BoxDecoration(
+                        color:
+                            hovered
+                                ? Color.lerp(
+                                  skin.cardSurfaceFor(solid: solidSurface),
+                                  skin.accent,
+                                  0.03,
+                                )!
+                                : skin.cardSurfaceFor(solid: solidSurface),
+                        borderRadius: cardRadius,
+                        border: Border.all(
+                          color: hovered ? skin.line2 : skin.line,
+                        ),
+                        boxShadow:
+                            hovered
+                                ? [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(
+                                      alpha: skin.isDark ? 0.35 : 0.10,
+                                    ),
+                                    blurRadius: 24,
+                                    offset: const Offset(0, 12),
+                                    spreadRadius: -10,
+                                  ),
+                                ]
+                                : null,
+                      ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  AnimatedContainer(
+                    duration: DesktopMotion.of(context, DesktopMotion.soft),
+                    curve: DesktopMotion.spring,
+                    transform: Matrix4.translationValues(
+                      0,
+                      hovered ? -2 : 0,
+                      0,
+                    ),
+                    width: 92,
+                    child: AspectRatio(
+                      aspectRatio: 2 / 3,
+                      child:
+                          book.hasCover
+                              ? DesktopCover(
+                                url: book.coverUrl,
+                                kind: DesktopCoverKind.reader,
+                                readerItemId: book.id,
+                                fallbackIcon: DesktopIcons.book,
+                                borderRadius: const BorderRadius.horizontal(
+                                  left: Radius.circular(2),
+                                  right: Radius.circular(5),
+                                ),
+                              )
+                              : DesktopPaperCover(
+                                title: book.title,
+                                author: book.authorName ?? '',
+                                tone: tone.tone,
+                                ink: tone.ink,
+                                compact: true,
+                              ),
+                    ),
+                  ),
+                  const SizedBox(width: 20),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if ((book.currentChapterTitle ?? '').isNotEmpty)
+                          Text(
+                            l10n
+                                .desktopChapterLabel(book.currentChapterTitle!)
+                                .toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DesktopType.quietMicro(skin.text3),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Text(
+                            book.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: DesktopType.quietCardTitle(skin.text),
+                          ),
+                        ),
+                        if ((book.authorName ?? '').isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              book.authorName!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.quietLink(skin.text2),
+                            ),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12, bottom: 14),
+                          child: DesktopProgress(
+                            fraction: progress,
+                            label: l10n.desktopProgressPercent(
+                              (progress * 100).round(),
+                            ),
+                          ),
+                        ),
+                        DesktopButton(
+                          label: l10n.desktopContinue,
+                          icon: DesktopIcons.book,
+                          variant: DesktopButtonVariant.soft,
+                          onPressed:
+                              () => context.push(
+                                DesktopRoutes.bookDetail(book.id),
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+          return GestureDetector(
+            onTap: () => context.push(DesktopRoutes.bookDetail(book.id)),
+            behavior: HitTestBehavior.opaque,
+            child: AnimatedContainer(
+              duration: MotionToken.reduced(context, MotionToken.normal),
+              curve: MotionToken.curve,
+              // 上浮变换置于 DesktopGlassSurface 外部，避免 ClipRRect 裁切顶部 3px 与边框。
+              transform: Matrix4.translationValues(0, hovered ? -3 : 0, 0),
+              child:
+                  useGlass
+                      ? DesktopGlassSurface(
+                        borderRadius: cardRadius,
+                        blur: 22,
+                        saturation: skin.isDark ? 1.24 : 1.3,
+                        child: cardBox,
+                      )
+                      : cardBox,
+            ),
+          );
+        },
+      );
+    }
+    return DesktopSkeletonSwitcher(
+      regionId: 'home-reading-card',
+      hasData: dashboard != null,
+      loading: book == null && dashboardAsync.isLoading,
+      skeleton: skeleton,
+      child: content,
     );
   }
 }

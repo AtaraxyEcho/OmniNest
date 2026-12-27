@@ -368,7 +368,8 @@ public class VideoItemDtoConverter {
             if (backdropFileId == null) {
                 backdropFileId = movie.getBackdropFileId();
             }
-            metadata = movie.getMetadata();
+            metadata = TmdbMetadataJson.mergeEditorialMetadata(
+                    movie.getMetadata(), movie.getStudios(), movie.getCountries(), movie.getOriginalLanguage());
         } else if (episode != null) {
             // 列表卡片展示作品名（系列名），集标题不作为主标题，避免 Portal/列表显示成集数。
             title = episode.getTitle();

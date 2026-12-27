@@ -6,15 +6,14 @@ import 'package:flutter/rendering.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
+import 'package:omninest/app/desktop/widgets/desktop_top_fade.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
-part 'desktop_empty.dart';
-part 'desktop_image_loading.dart';
-part 'desktop_image.dart';
 
 /// 样例 `.eyebrow`：大写小字眉标。
 class DesktopEyebrow extends StatelessWidget {
@@ -249,36 +248,89 @@ class DesktopSliverPage extends StatefulWidget {
 
 class _DesktopSliverPageState extends State<DesktopSliverPage> {
   ScrollController? _fallbackController;
+  ScrollController? _listenedController;
+  final ValueNotifier<double> _fadeStrength = ValueNotifier<double>(0.0);
+  double? _topHeaderHeight;
+
+  ScrollController get _effectiveController =>
+      widget.controller ?? (_fallbackController ??= ScrollController());
+
+  void _attachScrollListener() {
+    final next = _effectiveController;
+    if (_listenedController == next) return;
+    _listenedController?.removeListener(_handleScroll);
+    _listenedController = next;
+    _listenedController!.addListener(_handleScroll);
+    _syncScrollOffset();
+  }
+
+  void _syncScrollOffset() {
+    final controller = _listenedController;
+    final offset =
+        controller != null && controller.hasClients
+            ? math.max(0.0, controller.offset)
+            : 0.0;
+    // 仅在 0..28px 过渡区间更新羽化强度；滚过 28px 后保持 1.0 不再触发监听重建，
+    // 彻底消除长照片墙/列表滚动期间每帧重建 DesktopContentTopFade 的开销。
+    final nextStrength = (offset / 28.0).clamp(0.0, 1.0);
+    if ((_fadeStrength.value - nextStrength).abs() > 0.004 ||
+        (nextStrength == 0.0 && _fadeStrength.value != 0.0) ||
+        (nextStrength == 1.0 && _fadeStrength.value != 1.0)) {
+      _fadeStrength.value = nextStrength;
+    }
+  }
+
+  void _handleScroll() => _syncScrollOffset();
 
   @override
   void initState() {
     super.initState();
-    if (widget.controller == null) {
-      _fallbackController = ScrollController();
-    }
+    _attachScrollListener();
   }
 
   @override
   void didUpdateWidget(DesktopSliverPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller == null && widget.controller != null) {
+      _listenedController?.removeListener(_handleScroll);
+      _listenedController = null;
       _fallbackController?.dispose();
       _fallbackController = null;
     } else if (oldWidget.controller != null && widget.controller == null) {
+      _listenedController?.removeListener(_handleScroll);
+      _listenedController = null;
       _fallbackController ??= ScrollController();
     }
+    _attachScrollListener();
   }
 
   @override
   void dispose() {
+    _listenedController?.removeListener(_handleScroll);
+    _listenedController = null;
     _fallbackController?.dispose();
     _fallbackController = null;
+    _fadeStrength.dispose();
     super.dispose();
+  }
+
+  void _onFloatingHeaderMeasured(Size size) {
+    final next = size.height;
+    if (next <= 0 || !next.isFinite) {
+      return;
+    }
+    if (_topHeaderHeight != null && (_topHeaderHeight! - next).abs() <= 1.0) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _topHeaderHeight = next);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final effectiveController = widget.controller ?? _fallbackController!;
+    final effectiveController = _effectiveController;
     final windowWidth = MediaQuery.sizeOf(context).width;
     final targetMaxWidth = _desktopResolvedPageMaxWidth(
       context,
@@ -297,6 +349,13 @@ class _DesktopSliverPageState extends State<DesktopSliverPage> {
         widget.bottomPadding == DesktopMetrics.playerBarClearance
             ? DesktopMetrics.playerBarClearanceFor(windowWidth)
             : widget.bottomPadding;
+    final DesktopStickySliver? topSticky =
+        widget.slivers.isNotEmpty && widget.slivers.first is DesktopStickySliver
+            ? widget.slivers.first as DesktopStickySliver
+            : null;
+    final bodySlivers =
+        topSticky != null ? widget.slivers.sublist(1) : widget.slivers;
+
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(end: targetMaxWidth),
       duration: DesktopMotion.of(context, DesktopMotion.sidebar),
@@ -313,32 +372,74 @@ class _DesktopSliverPageState extends State<DesktopSliverPage> {
                 windowWidth: windowWidth,
                 maxWidth: animatedMaxWidth,
               );
-              // 桌面端由 OmniNestScrollBehavior 统一挂载单一 Scrollbar，
-              // 避免嵌套双 Scrollbar 争抢点击与拖拽导致滚动条乱跳。
+              final headerExtent =
+                  topSticky != null
+                      ? (_topHeaderHeight ?? topSticky.minHeight ?? 68.0)
+                      : 0.0;
+              final scrollView = CustomScrollView(
+                key: widget.scrollStorageKey,
+                controller: effectiveController,
+                primary: false,
+                scrollCacheExtent: const ScrollCacheExtent.pixels(700),
+                slivers: [
+                  if (resolvedTopPadding + headerExtent > 0)
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: resolvedTopPadding + headerExtent,
+                      ),
+                    ),
+                  for (final sliver in bodySlivers)
+                    sliver is DesktopStickySliver
+                        ? sliver
+                        : SliverPadding(
+                          padding: EdgeInsets.symmetric(horizontal: sideInset),
+                          sliver: sliver,
+                        ),
+                  if (resolvedBottomPadding > 0)
+                    SliverToBoxAdapter(
+                      child: SizedBox(height: resolvedBottomPadding),
+                    ),
+                ],
+              );
+
+              if (topSticky == null) {
+                return RepaintBoundary(child: scrollView);
+              }
+
+              // 静止在页面顶部（scrollOffset == 0）时羽化强度为 0，首屏卡片顶部零遮挡；
+              // 顶部页头保持固定坐标不上下抖动，避免向上回滚接近顶部时与内容产生二次错位；
+              // 下滑时平滑开启底部羽化渐隐，并在滚动视图与悬浮头各自挂载独立 BackdropGroup。
+              final fadeStart = math.max(
+                0.0,
+                resolvedTopPadding + headerExtent - 16.0,
+              );
               return RepaintBoundary(
-                child: CustomScrollView(
-                  key: widget.scrollStorageKey,
-                  controller: effectiveController,
-                  primary: false,
-                  scrollCacheExtent: const ScrollCacheExtent.pixels(700),
-                  slivers: [
-                    if (resolvedTopPadding > 0)
-                      SliverToBoxAdapter(
-                        child: SizedBox(height: resolvedTopPadding),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ValueListenableBuilder<double>(
+                      valueListenable: _fadeStrength,
+                      child: BackdropGroup(child: scrollView),
+                      builder: (context, fadeStrength, staticScrollView) {
+                        return DesktopContentTopFade(
+                          fadeStartPx: fadeStart,
+                          fadeSpanPx: 26.0,
+                          strength: fadeStrength,
+                          child: staticScrollView!,
+                        );
+                      },
+                    ),
+                    Positioned(
+                      top: resolvedTopPadding,
+                      left: sideInset,
+                      right: sideInset,
+                      child: BackdropGroup(
+                        child: _StickyMeasureSize(
+                          onChange: _onFloatingHeaderMeasured,
+                          child: topSticky.child,
+                        ),
                       ),
-                    for (final sliver in widget.slivers)
-                      sliver is DesktopStickySliver
-                          ? sliver
-                          : SliverPadding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: sideInset,
-                            ),
-                            sliver: sliver,
-                          ),
-                    if (resolvedBottomPadding > 0)
-                      SliverToBoxAdapter(
-                        child: SizedBox(height: resolvedBottomPadding),
-                      ),
+                    ),
                   ],
                 ),
               );
@@ -510,76 +611,50 @@ class _DesktopStickySliverDelegate extends SliverPersistentHeaderDelegate {
                               return const SizedBox.shrink();
                             }
                             final t = opacity.clamp(0.0, 1.0);
-                            final barBox = DecoratedBox(
-                              decoration: BoxDecoration(
-                                // 对齐 surface.css:17：Solid 模式吸顶栏使用实底 var(--bg) 且不启用模糊；
-                                // 浅色吸顶玻璃采用 68% 柔雾（与顶栏/侧栏同档），避免暗动态壁纸透黑。
-                                color: skin.bg.withValues(
-                                  alpha:
-                                      (solidSurface
-                                          ? 1.0
-                                          : (skin.isDark ? 0.38 : 0.68)) *
-                                      t,
-                                ),
-                                border: Border(
-                                  bottom: BorderSide(
-                                    color: skin.line.withValues(
-                                      alpha: skin.line.a * t,
-                                    ),
+                            final backdropActive =
+                                DesktopShellScope.isBackdropActive(context);
+                            final useLightInk =
+                                DesktopShellScope.resolvedBackdropInkIsLight(
+                                  context,
+                                  isDarkTheme: skin.isDark,
+                                  topZone: true,
+                                );
+                            if (solidSurface || !backdropActive) {
+                              return DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    stops: const [0.0, 0.82, 1.0],
+                                    colors: [
+                                      skin.bg.withValues(alpha: t),
+                                      skin.bg.withValues(alpha: 0.94 * t),
+                                      skin.bg.withValues(alpha: 0.0),
+                                    ],
                                   ),
                                 ),
-                                boxShadow:
-                                    skin.isDark
-                                        ? [
-                                          BoxShadow(
-                                            color: Colors.black.withValues(
-                                              alpha: 0.60 * t,
-                                            ),
-                                            blurRadius: 24,
-                                            spreadRadius: -18,
-                                            offset: const Offset(0, 12),
-                                          ),
-                                        ]
-                                        : null,
-                              ),
-                            );
-                            if (solidSurface) {
-                              return barBox;
+                              );
                             }
-                            // 吸顶条横跨滚动视口上方：改用恒定单 Pass blur(22) + Opacity 淡入，
-                            // 避免逐帧重建 ImageFilter.compose(blur+colorMatrix) 造成每帧双倍离屏模糊开销。
-                            final fullBarBox = DecoratedBox(
+                            // 吸顶过渡采用与壁纸明暗同源的无边界羽化渐变，
+                            // 彻底移除浅色模式暗壁纸下的硬边灰白贴条与整宽模糊开销。
+                            final veilColor =
+                                useLightInk
+                                    ? DesktopPalette.backdropDimDark
+                                    : DesktopPalette.backdropDimLight;
+                            final topAlpha = (useLightInk ? 0.44 : 0.62) * t;
+                            return DecoratedBox(
                               decoration: BoxDecoration(
-                                color: skin.bg.withValues(
-                                  alpha: skin.isDark ? 0.42 : 0.72,
-                                ),
-                                border: Border(
-                                  bottom: BorderSide(color: skin.line),
-                                ),
-                                boxShadow:
-                                    skin.isDark
-                                        ? [
-                                          BoxShadow(
-                                            color: Colors.black.withValues(
-                                              alpha: 0.55,
-                                            ),
-                                            blurRadius: 20,
-                                            spreadRadius: -16,
-                                            offset: const Offset(0, 10),
-                                          ),
-                                        ]
-                                        : null,
-                              ),
-                            );
-                            return Opacity(
-                              opacity: t,
-                              alwaysIncludeSemantics: true,
-                              child: ClipRect(
-                                child: BackdropFilter.grouped(
-                                  filterConfig: ImageFilterConfig(
-                                    desktopGlassFilter(blur: 22),
-                                  ),
-                                  child: fullBarBox,
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  stops: const [0.0, 0.72, 1.0],
+                                  colors: [
+                                    veilColor.withValues(alpha: topAlpha),
+                                    veilColor.withValues(
+                                      alpha: topAlpha * 0.55,
+                                    ),
+                                    veilColor.withValues(alpha: 0.0),
+                                  ],
                                 ),
                               ),
                             );
@@ -594,14 +669,7 @@ class _DesktopStickySliverDelegate extends SliverPersistentHeaderDelegate {
                     alignment: Alignment.topLeft,
                     child: SingleChildScrollView(
                       physics: const NeverScrollableScrollPhysics(),
-                      child: DesktopSurfaceContext(
-                        // 吸顶条在浅/深主题各自铺设对应明暗磨砂底，内部控件锁定主题自身前景极性。
-                        onCardSurface: stuck,
-                        child: _DesktopStickyStuckScope(
-                          onLightBar: stuck && !skin.isDark,
-                          child: content,
-                        ),
-                      ),
+                      child: content,
                     ),
                   ),
                 ],
@@ -655,13 +723,16 @@ class _RenderStickyMeasureSize extends RenderProxyBox {
   }
 }
 
-/// 样例 `.page-head`：眉标 + 衬线大标题 + 副标题 + 右侧动作区。
+/// 样例 `.page-head`：衬线主标题（可选内联计数 / 前导返回）+ 右侧分段与工具动作区。
 class DesktopPageHead extends StatelessWidget {
   const DesktopPageHead({
     required this.title,
     this.eyebrow,
     this.subtitle,
+    this.countLabel,
+    this.leading,
     this.actions = const <Widget>[],
+    this.secondaryActions = const <Widget>[],
     this.actionsRightAlignedWhenWrapped = false,
     this.sticky = false,
     super.key,
@@ -670,16 +741,61 @@ class DesktopPageHead extends StatelessWidget {
   final String title;
   final String? eyebrow;
   final String? subtitle;
+
+  /// 主标题右侧同行弱化计数（如 `24`、`6 本`），取代标题上方杂乱眉标。
+  final String? countLabel;
+
+  /// 二级视图前导控件（如紧凑返回钮）。
+  final Widget? leading;
+
+  /// 主导航/核心右侧控件（如 `DesktopSeg`）。
   final List<Widget> actions;
+
+  /// 工具类次级动作（如「导入」「选择」），与 [actions] 自动拉开视觉分组间距。
+  final List<Widget> secondaryActions;
   final bool actionsRightAlignedWhenWrapped;
   final bool sticky;
 
   @override
   Widget build(BuildContext context) {
-    final tone = DesktopCanvasTextTone.of(
-      context,
-      topZone: true,
-      onLightSurface: _DesktopStickyStuckScope.isOnLightBar(context),
+    final tone = DesktopCanvasTextTone.of(context, topZone: true);
+    final titleRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        if (leading != null) ...[
+          Baseline(
+            baseline: 26,
+            baselineType: TextBaseline.alphabetic,
+            child: leading!,
+          ),
+          const SizedBox(width: 10),
+        ],
+        Flexible(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: DesktopType.pageTitle(
+              tone.text,
+            ).copyWith(shadows: tone.textShadows),
+          ),
+        ),
+        if (countLabel != null && countLabel!.trim().isNotEmpty) ...[
+          const SizedBox(width: 10),
+          Text(
+            countLabel!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: DesktopType.dense(tone.text3).copyWith(
+              fontWeight: FontWeight.w500,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              shadows: tone.textShadows,
+            ),
+          ),
+        ],
+      ],
     );
     final heading = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -693,13 +809,8 @@ class DesktopPageHead extends StatelessWidget {
             ).copyWith(shadows: tone.textShadows),
           ),
         Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            title,
-            style: DesktopType.pageTitle(
-              tone.text,
-            ).copyWith(shadows: tone.textShadows),
-          ),
+          padding: EdgeInsets.only(top: eyebrow != null ? 4 : 0),
+          child: titleRow,
         ),
         if (subtitle != null)
           Padding(
@@ -714,29 +825,40 @@ class DesktopPageHead extends StatelessWidget {
       ],
     );
 
+    final hasRight = actions.isNotEmpty || secondaryActions.isNotEmpty;
+    final rightItems = <Widget>[
+      ...actions,
+      if (actions.isNotEmpty && secondaryActions.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Container(width: 1, height: 18, color: tone.hairline),
+        ),
+      ...secondaryActions,
+    ];
+
     return Padding(
       padding:
           sticky
-              ? const EdgeInsets.fromLTRB(0, 10, 0, 16)
-              : const EdgeInsets.only(top: 8, bottom: 26),
+              ? const EdgeInsets.fromLTRB(0, 6, 0, 14)
+              : const EdgeInsets.only(top: 6, bottom: 22),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          if (actions.isEmpty || !actionsRightAlignedWhenWrapped) {
+          if (!hasRight || !actionsRightAlignedWhenWrapped) {
             return SizedBox(
               width: constraints.hasBoundedWidth ? constraints.maxWidth : null,
               child: Wrap(
                 alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 20,
-                runSpacing: 14,
+                runSpacing: 12,
                 children: [
                   heading,
-                  if (actions.isNotEmpty)
+                  if (hasRight)
                     Wrap(
                       spacing: 10,
                       runSpacing: 10,
                       crossAxisAlignment: WrapCrossAlignment.center,
-                      children: actions,
+                      children: rightItems,
                     ),
                 ],
               ),
@@ -748,7 +870,7 @@ class DesktopPageHead extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 heading,
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 Align(
                   alignment: Alignment.centerRight,
                   child: Wrap(
@@ -756,7 +878,7 @@ class DesktopPageHead extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 10,
                     runSpacing: 10,
-                    children: actions,
+                    children: rightItems,
                   ),
                 ),
               ],
@@ -764,7 +886,7 @@ class DesktopPageHead extends StatelessWidget {
           }
 
           return Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(child: heading),
               const SizedBox(width: 20),
@@ -782,7 +904,7 @@ class DesktopPageHead extends StatelessWidget {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 10,
                     runSpacing: 10,
-                    children: actions,
+                    children: rightItems,
                   ),
                 ),
               ),
@@ -889,26 +1011,6 @@ class DesktopSection extends StatelessWidget {
       ),
     );
   }
-}
-
-class _DesktopStickyStuckScope extends InheritedWidget {
-  const _DesktopStickyStuckScope({
-    required this.onLightBar,
-    required super.child,
-  });
-
-  final bool onLightBar;
-
-  static bool isOnLightBar(BuildContext context) {
-    return context
-            .dependOnInheritedWidgetOfExactType<_DesktopStickyStuckScope>()
-            ?.onLightBar ??
-        false;
-  }
-
-  @override
-  bool updateShouldNotify(_DesktopStickyStuckScope oldWidget) =>
-      onLightBar != oldWidget.onLightBar;
 }
 
 /// 样例 `.link`：强调色文字 + 右尖括号（`quiet` 档用于首页弱化次级链接）。
@@ -1174,5 +1276,361 @@ class DesktopKeyValues extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// 样例 `.empty`（`polish.css:235-240`）：圆形光晕章 + 标题/说明分层 + soft 按钮动作 + 450ms 入场。
+class DesktopEmpty extends StatelessWidget {
+  const DesktopEmpty({
+    required this.message,
+    this.icon = DesktopIcons.info,
+    this.description,
+    this.actionLabel,
+    this.onAction,
+    this.large = false,
+    this.small = false,
+    this.darkStage = false,
+    super.key,
+  });
+
+  final String message;
+  final IconData icon;
+  final String? description;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  /// 整页级空态（样例 `.empty.big`：`padding 90px 20px`）。
+  final bool large;
+
+  /// 面板内嵌空态（样例 `.empty-sm`：`padding 24px 16px`，图标 18 + 11）。
+  final bool small;
+
+  /// 沉浸暗舞台（如 Now Playing 歌词/队列空态）保持亮字高对比。
+  final bool darkStage;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final tone = darkStage ? null : DesktopCanvasTextTone.of(context);
+    final accent = darkStage ? skin.brightAccent : tone!.accent;
+    final compact = small && !large;
+    final titleColor = darkStage ? skin.onStage : tone!.text;
+    final bodyColor = darkStage ? skin.onStageWash(0.62) : tone!.text3;
+    final shadows = tone?.textShadows;
+    final padding =
+        large
+            ? const EdgeInsets.symmetric(vertical: 90, horizontal: 20)
+            : compact
+            ? const EdgeInsets.symmetric(vertical: 24, horizontal: 16)
+            : const EdgeInsets.symmetric(vertical: 44, horizontal: 24);
+    final iconSize = compact ? 18.0 : 24.0;
+    final iconPadding = compact ? 11.0 : 16.0;
+    return DesktopRise(
+      duration: DesktopMotion.modal,
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        label: message,
+        child: Padding(
+          padding: padding,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: EdgeInsets.only(bottom: compact ? 6 : 10),
+                child: Container(
+                  padding: EdgeInsets.all(iconPadding),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      center: const Alignment(-0.4, -0.5),
+                      radius: 1.03,
+                      colors: [
+                        accent.withValues(alpha: 0.22),
+                        accent.withValues(alpha: 0.08),
+                      ],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: accent.withValues(alpha: 0.06),
+                        blurRadius: 0,
+                        spreadRadius: 7,
+                      ),
+                    ],
+                  ),
+                  foregroundDecoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: accent.withValues(alpha: 0.22)),
+                  ),
+                  child: Icon(icon, size: iconSize, color: accent),
+                ),
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 300),
+                child: Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: DesktopType.medium(
+                    titleColor,
+                  ).copyWith(fontWeight: FontWeight.w600, shadows: shadows),
+                ),
+              ),
+              if (description != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 300),
+                    child: Text(
+                      description!,
+                      textAlign: TextAlign.center,
+                      style: DesktopType.dense(
+                        bodyColor,
+                      ).copyWith(height: 1.55, shadows: shadows),
+                    ),
+                  ),
+                ),
+              if (actionLabel != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: DesktopButton(
+                    label: actionLabel!,
+                    variant:
+                        darkStage
+                            ? DesktopButtonVariant.glass
+                            : DesktopButtonVariant.soft,
+                    onPressed: onAction,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ImageShimmer extends StatefulWidget {
+  const _ImageShimmer({required this.borderRadius});
+
+  final BorderRadius? borderRadius;
+
+  @override
+  State<_ImageShimmer> createState() => _ImageShimmerState();
+}
+
+class _ImageShimmerState extends State<_ImageShimmer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: DesktopMotion.imageShimmer,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _controller.stop();
+      _controller.value = 0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final base = skin.raise2;
+    // 样例 `polish.css:204`：100deg 扫光，中段提亮 12%。
+    final highlight = Color.lerp(base, skin.text, 0.12)!;
+    final radius = widget.borderRadius ?? BorderRadius.zero;
+    return AnimatedBuilder(
+      animation: _controller,
+      builder:
+          (context, _) => DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              gradient: LinearGradient(
+                begin: Alignment(-1.6 + _controller.value * 3.2, -0.2),
+                end: Alignment(-0.6 + _controller.value * 3.2, 0.2),
+                colors: [base, highlight, base],
+              ),
+            ),
+          ),
+    );
+  }
+}
+
+/// 解码完成后的柔滑淡入（纯图层合成 FadeTransition，避免 Windows 上 20+ 封面并发
+/// 跑 900ms 逐帧 ImageFilter.blur 导致切页掉帧与卡顿）。
+class _ImageFadeIn extends StatefulWidget {
+  const _ImageFadeIn({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ImageFadeIn> createState() => _ImageFadeInState();
+}
+
+class _ImageFadeInState extends State<_ImageFadeIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: DesktopMotion.routeFade,
+  );
+  late final Animation<double> _opacity = CurvedAnimation(
+    parent: _controller,
+    curve: DesktopMotion.ease,
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) {
+      return;
+    }
+    _started = true;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _controller.value = 1;
+      return;
+    }
+    _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_controller.value >= 1) {
+      return widget.child;
+    }
+    return FadeTransition(
+      opacity: _opacity,
+      alwaysIncludeSemantics: true,
+      child: widget.child,
+    );
+  }
+}
+
+/// 图片与悬停抬升：从 `desktop_surfaces.dart` 拆出，保持单文件行数预算。
+/// 样例 `.img`：加载期为微光底，解码后 600ms 淡入；失败保留底面不露破图。
+class DesktopImage extends StatelessWidget {
+  const DesktopImage({
+    required this.url,
+    this.fit = BoxFit.cover,
+    this.borderRadius,
+    this.cacheWidth,
+    this.fallbackIcon,
+    super.key,
+  });
+
+  final String? url;
+  final BoxFit fit;
+  final BorderRadius? borderRadius;
+
+  /// 缩略图场景按显示尺寸限制解码宽度；null 保持原图解码（全屏查看器用）。
+  final int? cacheWidth;
+  final IconData? fallbackIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final placeholder = _ImageShimmer(borderRadius: borderRadius);
+    final skin = DesktopSkin.of(context);
+    final fallback = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [skin.raise3, skin.raise],
+        ),
+      ),
+      child:
+          fallbackIcon == null
+              ? null
+              : Center(child: Icon(fallbackIcon, size: 28, color: skin.text3)),
+    );
+    Widget content = fallback;
+    final source = url;
+    if (source != null && source.isNotEmpty) {
+      content = Image.network(
+        source,
+        fit: fit,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.medium,
+        cacheWidth: cacheWidth,
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+          if (wasSynchronouslyLoaded) {
+            return child;
+          }
+          if (frame != null) {
+            return _ImageFadeIn(child: child);
+          }
+          return placeholder;
+        },
+        loadingBuilder:
+            (context, child, progress) =>
+                progress == null ? child : placeholder,
+        errorBuilder: (context, error, stack) => fallback,
+      );
+    }
+    if (borderRadius != null) {
+      content = ClipRRect(borderRadius: borderRadius!, child: content);
+    }
+    return content;
+  }
+}
+
+/// 图片加载期的微光底（样例 `.img:not(.ok){animation:shimmer 1.8s}`）。
+class DesktopHoverLift extends StatelessWidget {
+  const DesktopHoverLift({
+    required this.child,
+    this.onTap,
+    this.onSecondaryTap,
+    this.lift = 4,
+    this.tooltip,
+    super.key,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final VoidCallback? onSecondaryTap;
+  final double lift;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget content = DesktopHover(
+      enabled: onTap != null,
+      builder:
+          (context, hovered) => TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: hovered ? -lift : 0),
+            duration: MotionToken.reduced(context, DesktopMotion.lift),
+            curve: DesktopMotion.spring,
+            builder:
+                (context, dy, child) =>
+                    Transform.translate(offset: Offset(0, dy), child: child),
+            child: child,
+          ),
+    );
+    content = GestureDetector(
+      onTap: onTap,
+      onSecondaryTap: onSecondaryTap,
+      behavior: HitTestBehavior.opaque,
+      child: content,
+    );
+    if (tooltip != null) {
+      content = Tooltip(message: tooltip!, child: content);
+    }
+    return content;
   }
 }

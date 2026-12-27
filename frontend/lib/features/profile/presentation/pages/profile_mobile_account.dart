@@ -545,7 +545,8 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
                                   ? null
                                   : () => unawaited(_save()),
                           style: FilledButton.styleFrom(
-                            backgroundColor: isTablet ? tb.btnAccent : env.accent,
+                            backgroundColor:
+                                isTablet ? tb.btnAccent : env.accent,
                             foregroundColor:
                                 isTablet ? tb.btnAccentInk : env.onAccent,
                             disabledBackgroundColor: (isTablet
@@ -583,7 +584,8 @@ class _PmAccountSectionState extends ConsumerState<_PmAccountSection> {
               child: _PmSecondaryButton(
                 label: l10n.profileSwitchServer,
                 onPressed:
-                    () => unawaited(_confirmAndChangeServer(context, ref, l10n)),
+                    () =>
+                        unawaited(_confirmAndChangeServer(context, ref, l10n)),
               ),
             ),
           ),

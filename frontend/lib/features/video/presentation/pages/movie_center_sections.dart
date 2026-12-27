@@ -691,68 +691,74 @@ class _ContinueSection extends ConsumerWidget {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                    Expanded(
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(14),
-                                        child: Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            MoviePosterImage(
-                                              imageUrl: item.posterUrl,
-                                              fit: BoxFit.cover,
+                                        Expanded(
+                                          child: ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              14,
                                             ),
-                                            if (progress > 0)
-                                              Positioned(
-                                                left: 8,
-                                                right: 8,
-                                                bottom: 8,
-                                                child: ClipRRect(
-                                                  borderRadius:
-                                                      BorderRadius.circular(99),
-                                                  child: Container(
-                                                    height: 3.5,
-                                                    color: Colors.black
-                                                        .withValues(
-                                                          alpha: 0.45,
+                                            child: Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                MoviePosterImage(
+                                                  imageUrl: item.posterUrl,
+                                                  fit: BoxFit.cover,
+                                                ),
+                                                if (progress > 0)
+                                                  Positioned(
+                                                    left: 8,
+                                                    right: 8,
+                                                    bottom: 8,
+                                                    child: ClipRRect(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            99,
+                                                          ),
+                                                      child: Container(
+                                                        height: 3.5,
+                                                        color: Colors.black
+                                                            .withValues(
+                                                              alpha: 0.45,
+                                                            ),
+                                                        alignment:
+                                                            Alignment
+                                                                .centerLeft,
+                                                        child: FractionallySizedBox(
+                                                          widthFactor: progress,
+                                                          child: ColoredBox(
+                                                            color:
+                                                                tb.progAccent,
+                                                            child:
+                                                                const SizedBox.expand(),
+                                                          ),
                                                         ),
-                                                    alignment:
-                                                        Alignment.centerLeft,
-                                                    child: FractionallySizedBox(
-                                                      widthFactor: progress,
-                                                      child: ColoredBox(
-                                                        color: tb.progAccent,
-                                                        child:
-                                                            const SizedBox.expand(),
                                                       ),
                                                     ),
                                                   ),
-                                                ),
-                                              ),
-                                          ],
+                                              ],
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          item.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: tb.canvasInk,
+                                            fontSize: AppTypography.bodySmall,
+                                            fontWeight: FontWeight.w600,
+                                            shadows: tb.canvasShadows,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      item.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: tb.canvasInk,
-                                        fontSize: AppTypography.bodySmall,
-                                        fontWeight: FontWeight.w600,
-                                        shadows: tb.canvasShadows,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  );
+                                },
                               );
                             },
-                          );
-                        },
-                      ),
-                    ],
-                  );
+                          ),
+                        ],
+                      );
                     },
                   ),
                 ),

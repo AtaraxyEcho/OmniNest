@@ -3,13 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:omninest/app/l10n/app_localizations.dart';
-import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
@@ -146,51 +146,20 @@ class _AdminGroupPageState extends State<AdminGroupPage> {
         ),
       );
     }
-    final scheme = Theme.of(context).colorScheme;
     return Align(
       alignment: Alignment.centerLeft,
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        children: [
-          for (final section in tabs)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                if (section == active) return;
-                setState(() => _tab = section);
-                widget.onTabChanged(section);
-              },
-              child: Container(
-                height: 32,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color:
-                      section == active
-                          ? scheme.primary
-                          : scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: section == active ? scheme.primary : scheme.outline,
-                  ),
-                ),
-                child: Center(
-                  child: Text(
-                    _tabLabel(l10n, section),
-                    style: TextStyle(
-                      fontSize: AppTypography.labelMedium,
-                      fontWeight:
-                          section == active ? FontWeight.w600 : FontWeight.w500,
-                      color:
-                          section == active
-                              ? scheme.onPrimary
-                              : scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DesktopSeg<AdminSection>(
+          options: tabs,
+          value: active,
+          labelOf: (section) => _tabLabel(l10n, section),
+          onChanged: (section) {
+            if (section == active) return;
+            setState(() => _tab = section);
+            widget.onTabChanged(section);
+          },
+        ),
       ),
     );
   }
@@ -304,13 +273,12 @@ class _DesktopOperationsHub extends ConsumerWidget {
                 Align(
                   alignment: Alignment.centerLeft,
                   // 4 段文案在 1180px 内容槽里放得下，但窄窗口仍可能顶破行宽；
-                  // 分段条不可折行，保留横向滚动容器作为兜底。
+                  // 一级运维导航使用常规 36px 主分段 + 底部分隔线，与段内二级小分段拉开层次。
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: DesktopSeg<AdminOpsSegment>(
                       options: available,
                       value: selectedSegment,
-                      small: true,
                       labelOf:
                           (segment) => switch (segment) {
                             // 一级用侧栏分区名（后台任务 / 日志中心），二级才是
@@ -332,7 +300,10 @@ class _DesktopOperationsHub extends ConsumerWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Divider(height: 1, color: skin.line),
+                ),
                 if (bounded)
                   Flexible(child: SingleChildScrollView(child: body))
                 else
@@ -456,10 +427,18 @@ class _SummaryStateBuilder extends ConsumerWidget {
     return summaryState.when(
       data: builder,
       error:
-          (error, stackTrace) => AppErrorView(
-            message: errorReason(error, AppLocalizations.of(context)),
-            onRetry: () => ref.invalidate(adminConsoleControllerProvider),
-          ),
+          (error, stackTrace) =>
+              DesktopShellScope.isHosted(context)
+                  ? DesktopErrorView(
+                    message: errorReason(error, AppLocalizations.of(context)),
+                    onRetry:
+                        () => ref.invalidate(adminConsoleControllerProvider),
+                  )
+                  : AppErrorView(
+                    message: errorReason(error, AppLocalizations.of(context)),
+                    onRetry:
+                        () => ref.invalidate(adminConsoleControllerProvider),
+                  ),
       loading:
           () =>
               DesktopShellScope.isHosted(context)
@@ -480,10 +459,16 @@ class _UserStateBuilder extends ConsumerWidget {
     return usersState.when(
       data: builder,
       error:
-          (error, stackTrace) => AppErrorView(
-            message: errorReason(error, AppLocalizations.of(context)),
-            onRetry: () => ref.invalidate(adminUserControllerProvider),
-          ),
+          (error, stackTrace) =>
+              DesktopShellScope.isHosted(context)
+                  ? DesktopErrorView(
+                    message: errorReason(error, AppLocalizations.of(context)),
+                    onRetry: () => ref.invalidate(adminUserControllerProvider),
+                  )
+                  : AppErrorView(
+                    message: errorReason(error, AppLocalizations.of(context)),
+                    onRetry: () => ref.invalidate(adminUserControllerProvider),
+                  ),
       loading:
           () =>
               DesktopShellScope.isHosted(context)
@@ -509,10 +494,16 @@ class _AsyncStateBuilder<T> extends StatelessWidget {
     return state.when(
       data: builder,
       error:
-          (error, stackTrace) => AppErrorView(
-            message: errorReason(error, AppLocalizations.of(context)),
-            onRetry: onRetry,
-          ),
+          (error, stackTrace) =>
+              DesktopShellScope.isHosted(context)
+                  ? DesktopErrorView(
+                    message: errorReason(error, AppLocalizations.of(context)),
+                    onRetry: onRetry,
+                  )
+                  : AppErrorView(
+                    message: errorReason(error, AppLocalizations.of(context)),
+                    onRetry: onRetry,
+                  ),
       loading:
           () =>
               DesktopShellScope.isHosted(context)

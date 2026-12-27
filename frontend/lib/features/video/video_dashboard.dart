@@ -50,3 +50,14 @@ export 'package:omninest/features/video/application/movie_center_state.dart'
     show SeasonKey;
 export 'package:omninest/features/video/domain/movie_playback_models.dart'
     show SubtitleTrack;
+export 'package:omninest/features/video/domain/video_editorial_metadata.dart'
+    show
+        VideoCreditItem,
+        VideoEditorialMeta,
+        VideoStatusTone,
+        extractCoreVideoCrew,
+        extractVideoEditorialMeta,
+        localizeVideoCountry,
+        sortCastWithPortraitsFirst;
+export 'package:omninest/features/video/domain/video_genre_normalizer.dart'
+    show normalizeVideoGenres;

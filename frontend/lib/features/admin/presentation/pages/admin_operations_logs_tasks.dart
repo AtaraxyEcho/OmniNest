@@ -137,16 +137,18 @@ class _AdminTasksPageState extends ConsumerState<AdminTasksPage>
     if (page == null) {
       if (taskAsync.hasError) {
         final l10n = AppLocalizations.of(context);
-        return Center(
-          child: Text(
-            l10n.adminLoadFailed(
-              describeUserFacingError(
-                taskAsync.error!,
-                l10n: l10n,
-              ).displayMessage,
-            ),
-          ),
+        final message = l10n.adminLoadFailed(
+          describeUserFacingError(taskAsync.error!, l10n: l10n).displayMessage,
         );
+        return DesktopShellScope.isHosted(context)
+            ? DesktopErrorView(
+              message: message,
+              onRetry: () => ref.invalidate(adminTaskPageProvider(query)),
+            )
+            : AppErrorView(
+              message: message,
+              onRetry: () => ref.invalidate(adminTaskPageProvider(query)),
+            );
       }
       return const Padding(
         padding: EdgeInsets.all(16),
@@ -300,7 +302,10 @@ class _AdminTasksPageState extends ConsumerState<AdminTasksPage>
               _page = next;
               _selectedTaskIds.clear();
             }),
-        onRefresh: () => ref.invalidate(adminTaskPageProvider),
+        onRefresh: () {
+          ref.invalidate(adminTaskPageProvider);
+          ref.invalidate(adminDlqProvider);
+        },
         onExport: () => _exportTaskPage(page),
         onDiscardAllDlq: _discardAllDlq,
         onRetry: _retryTask,
@@ -653,5 +658,826 @@ class _AdminTasksPageState extends ConsumerState<AdminTasksPage>
         severity: OmniFeedbackSeverity.error,
       );
     }
+  }
+}
+
+/// 任务列表页签：桌面表格 + 行内重试/取消。
+///
+/// 任务页本身还有筛选、批量条与死信页签，拆开后两头都留在行数棘轮下限内。
+
+class _TaskListTab extends StatelessWidget {
+  const _TaskListTab({
+    required this.page,
+    required this.onPageChanged,
+    required this.onRetry,
+    required this.onCancel,
+    required this.onDetail,
+    required this.pageSize,
+    required this.onRowsPerPageChanged,
+    required this.busy,
+    required this.sort,
+    required this.onSort,
+    required this.selectedIndexes,
+    required this.onRowCheck,
+    required this.onCheckAll,
+    required this.onBatchRetry,
+    required this.onBatchCancel,
+    required this.onClearSelection,
+  });
+
+  final AdminPage<AdminTaskRecord> page;
+  final ValueChanged<int> onPageChanged;
+  final void Function(String taskId) onRetry;
+
+  /// 取消排队/等待重试任务。
+  final void Function(String taskId) onCancel;
+
+  /// 打开任务详情弹窗。
+  final ValueChanged<AdminTaskRecord> onDetail;
+  final int pageSize;
+  final ValueChanged<int> onRowsPerPageChanged;
+  final bool busy;
+  final AdminListSort sort;
+  final void Function(String columnKey, bool ascending) onSort;
+  final Set<int> selectedIndexes;
+  final void Function(int index, bool value) onRowCheck;
+  final void Function(bool value) onCheckAll;
+  final VoidCallback onBatchRetry;
+  final VoidCallback onBatchCancel;
+  final VoidCallback onClearSelection;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    // 可勾选 = 可重试或可取消：勾选同时服务批量重试与批量取消两个动作。
+    final selectableCount =
+        page.items.where((item) => item.canRetry || item.canCancel).length;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: AdminTableSection(
+        title: l10n.adminTaskList,
+        subtitle: l10n.adminTaskListSubtitle,
+        children: [
+          if (selectedIndexes.isNotEmpty) ...[
+            _AdminBatchBar(
+              count: selectedIndexes.length,
+              actionLabel: l10n.adminBatchRetryTasks,
+              actionIcon: Icons.replay_rounded,
+              onAction: onBatchRetry,
+              secondaryActionLabel: l10n.adminBatchCancelTasks,
+              secondaryActionIcon: Icons.close_rounded,
+              onSecondaryAction: onBatchCancel,
+              onClear: onClearSelection,
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (page.items.isEmpty)
+            AdminListEmptyState(message: l10n.adminNoBackgroundTasks)
+          else
+            AdminDataTable(
+              showCheckboxes: true,
+              isChecked: (index) => selectedIndexes.contains(index),
+              isCheckDisabled:
+                  (index) =>
+                      !page.items[index].canRetry &&
+                      !page.items[index].canCancel,
+              onRowCheck: onRowCheck,
+              onCheckAll: onCheckAll,
+              allChecked:
+                  selectableCount > 0 &&
+                  selectedIndexes.length == selectableCount,
+              someChecked:
+                  selectedIndexes.isNotEmpty &&
+                  selectedIndexes.length < selectableCount,
+              showIndex: true,
+              indexBase: page.page * pageSize,
+              minTableWidth: 1480,
+              columns: [
+                AdminListColumn(
+                  key: 'taskType',
+                  label: l10n.adminFilterTaskType,
+                  minWidth: 128,
+                  sortable: true,
+                ),
+                AdminListColumn(key: 'description', label: l10n.adminTaskName),
+                AdminListColumn(key: 'owner', label: l10n.adminTaskOwner),
+                AdminListColumn(
+                  key: 'progress',
+                  label: l10n.adminProgress,
+                  minWidth: 130,
+                  sortable: true,
+                ),
+                AdminListColumn(
+                  key: 'status',
+                  label: l10n.adminTaskExecutionStatus,
+                  minWidth: 100,
+                  sortable: true,
+                ),
+                AdminListColumn(
+                  key: 'retryCount',
+                  label: l10n.adminTaskRetryCount,
+                  minWidth: 88,
+                  numeric: true,
+                ),
+                AdminListColumn(
+                  key: 'error',
+                  label: l10n.adminTaskErrorSummary,
+                ),
+                AdminListColumn(
+                  key: 'createdAt',
+                  label: l10n.adminTaskCreatedAt,
+                  minWidth: 150,
+                  sortable: true,
+                ),
+                AdminListColumn(
+                  key: 'updatedAt',
+                  label: l10n.adminTaskUpdatedAt,
+                  minWidth: 150,
+                  sortable: true,
+                ),
+              ],
+              sort: sort,
+              onSort: onSort,
+              rowCount: page.items.length,
+              emptyState: AdminListEmptyState(
+                message: l10n.adminNoBackgroundTasks,
+              ),
+              rowCellsBuilder: (context, index) {
+                final item = page.items[index];
+                return [
+                  AdminCellText(item.taskType),
+                  AdminCellText(
+                    item.description.isEmpty ? item.id : item.description,
+                  ),
+                  AdminCellText(
+                    item.ownerLabel?.isNotEmpty == true
+                        ? item.ownerLabel!
+                        : '-',
+                  ),
+                  // 直角 1px 细槽进度：与用户页配额槽同一形态，去除圆角残留。
+                  SizedBox(
+                    width: 110,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color:
+                                  Theme.of(context).colorScheme.outlineVariant,
+                            ),
+                            child: FractionallySizedBox(
+                              widthFactor: (item.progress / 100).clamp(
+                                0.0,
+                                1.0,
+                              ),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                                child: const SizedBox(height: 3),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${item.progress}%',
+                          style: TextStyle(
+                            fontFamily: AppTypography.monoFamily,
+                            fontFamilyFallback:
+                                AppTypography.monoFamilyFallback,
+                            fontSize: AppTypography.labelSmall,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  AdminStatusTag(
+                    label: _taskStatusLabel(l10n, item.status),
+                    tone: _taskStatusTone(item.status),
+                  ),
+                  // 重试轮次：mono 短码 x/3（任务默认最多重试 3 次）。
+                  Text(
+                    '${item.retryCount}/3',
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontFamily: AppTypography.monoFamily,
+                      fontFamilyFallback: AppTypography.monoFamilyFallback,
+                      fontSize: AppTypography.labelSmall,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  AdminCellText(
+                    item.errorSummary ?? '-',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  Text(
+                    item.createdAt,
+                    maxLines: 1,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  Text(
+                    item.updatedAt,
+                    maxLines: 1,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ];
+              },
+              actionsBuilder: (context, index) {
+                final item = page.items[index];
+                return [
+                  AdminRowIconAction(
+                    tooltip: l10n.adminTaskDetailTitle,
+                    icon: Icons.info_outlined,
+                    onTap: () => onDetail(item),
+                  ),
+                  if (item.canRetry)
+                    AdminRowIconAction(
+                      tooltip: l10n.adminRetry,
+                      icon: Icons.replay_outlined,
+                      onTap: () => onRetry(item.id),
+                    ),
+                  if (item.canCancel)
+                    AdminRowIconAction(
+                      tooltip: l10n.adminTaskCancel,
+                      icon: Icons.block_outlined,
+                      color: context.adminColors.error,
+                      onTap: () => onCancel(item.id),
+                    ),
+                ];
+              },
+            ),
+          const SizedBox(height: 12),
+          WorkstationPaginationBar(
+            currentPage: page.page,
+            totalPages: page.totalPages,
+            totalElements: page.totalElements,
+            rowsPerPage: pageSize,
+            onRowsPerPageChanged: onRowsPerPageChanged,
+            busy: busy,
+            onPageChanged: onPageChanged,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 任务队列页配套弹窗与状态映射：从 admin_operations_logs_tasks.dart
+/// 拆出，控制单文件规模（>800 行规划拆分）。
+/// 任务状态语义色：DISCARDED 为中性终态，与排队/取消一致不可重试。
+AdminTagTone _taskStatusTone(String status) => switch (status) {
+  'COMPLETED' => AdminTagTone.success,
+  'RUNNING' => AdminTagTone.info,
+  'FAILED' || 'DLQ' => AdminTagTone.error,
+  'RETRY_WAIT' => AdminTagTone.warning,
+  _ => AdminTagTone.neutral,
+};
+
+/// 任务状态本地化标签；未知枚举回退原始值。
+String _taskStatusLabel(AppLocalizations l10n, String status) =>
+    switch (status) {
+      'RUNNING' => l10n.adminTaskStatusRunning,
+      'COMPLETED' => l10n.adminTaskStatusCompleted,
+      'DLQ' => l10n.adminTaskStatusDlq,
+      'FAILED' => l10n.statusScanFailed,
+      'CANCELLED' => l10n.statusScanCancelled,
+      'QUEUED' => l10n.statusScanQueued,
+      'RETRY_WAIT' => l10n.adminTaskStatusRetryWait,
+      'DISCARDED' => l10n.adminTaskStatusDiscarded,
+      _ => status,
+    };
+
+/// 任务详情弹窗：处理器、队列、状态、重试轮次与错误摘要。
+class _TaskDetailDialog extends StatelessWidget {
+  const _TaskDetailDialog({required this.item});
+
+  final AdminTaskRecord item;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.maybeOf(context);
+    final errorSummary = item.errorSummary ?? '';
+    final shortId = item.id.length >= 8 ? item.id.substring(0, 8) : item.id;
+    if (skin != null) {
+      final statusColor = switch (_taskStatusTone(item.status)) {
+        AdminTagTone.success => skin.ok,
+        AdminTagTone.info => skin.accent,
+        AdminTagTone.error => skin.bad,
+        AdminTagTone.warning => skin.warn,
+        AdminTagTone.neutral => skin.text3,
+      };
+      return DesktopDialog(
+        title: l10n.adminTaskDetailTitle,
+        eyebrow: shortId,
+        width: 620,
+        actions: [
+          DesktopButton(
+            label: l10n.coreClose,
+            variant: DesktopButtonVariant.soft,
+            onPressed: () => closeDesktopModal(context),
+          ),
+        ],
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _DetailKeyValueRow(
+              label: l10n.adminTaskFieldHandler,
+              value: item.taskType,
+              mono: true,
+            ),
+            _DetailKeyValueRow(
+              label: l10n.adminTaskFieldQueue,
+              value: item.routingKey ?? '-',
+              mono: true,
+            ),
+            _DetailKeyValueRow(
+              label: l10n.adminTaskExecutionStatus,
+              child: DesktopChip(
+                _taskStatusLabel(l10n, item.status),
+                tone: statusColor,
+              ),
+            ),
+            _DetailKeyValueRow(
+              label: l10n.adminTaskFieldRetryCount,
+              value: '${item.retryCount} / 3',
+              mono: true,
+            ),
+            _DetailKeyValueRow(
+              label: l10n.adminTaskUpdatedAt,
+              value: item.updatedAt,
+              mono: true,
+            ),
+            if (errorSummary.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                l10n.adminTaskErrorSummary.toUpperCase(),
+                style: DesktopType.eyebrow(skin.text3),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: skin.bad.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(DesktopMetrics.radius),
+                  border: Border.all(color: skin.bad.withValues(alpha: 0.38)),
+                ),
+                child: SelectableText(
+                  errorSummary,
+                  style: DesktopType.mono(skin.text),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return WorkstationDialogFrame(
+      title: l10n.adminTaskDetailTitle,
+      headerLabel: shortId,
+      width: 620,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _DetailKeyValueRow(
+            label: l10n.adminTaskFieldHandler,
+            value: item.taskType,
+            mono: true,
+          ),
+          _DetailKeyValueRow(
+            label: l10n.adminTaskFieldQueue,
+            value: item.routingKey ?? '-',
+            mono: true,
+          ),
+          _DetailKeyValueRow(
+            label: l10n.adminTaskExecutionStatus,
+            child: AdminStatusTag(
+              label: _taskStatusLabel(l10n, item.status),
+              tone: _taskStatusTone(item.status),
+            ),
+          ),
+          _DetailKeyValueRow(
+            label: l10n.adminTaskFieldRetryCount,
+            value: '${item.retryCount} / 3',
+            mono: true,
+          ),
+          _DetailKeyValueRow(
+            label: l10n.adminTaskUpdatedAt,
+            value: item.updatedAt,
+            mono: true,
+          ),
+          if (errorSummary.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            WorkstationDialogSectionLabel(l10n.adminTaskErrorSummary),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: scheme.error.withValues(alpha: 0.08),
+                border: Border.all(color: scheme.error.withValues(alpha: 0.45)),
+              ),
+              child: Text(
+                errorSummary,
+                style: TextStyle(
+                  fontFamily: AppTypography.monoFamily,
+                  fontFamilyFallback: AppTypography.monoFamilyFallback,
+                  fontSize: AppTypography.bodySmall,
+                  height: 16 / 12,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          autofocus: true,
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.coreClose),
+        ),
+      ],
+    );
+  }
+}
+
+class _TaskFilter extends StatelessWidget {
+  const _TaskFilter({
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.optionLabel,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String value;
+  final List<String> options;
+  final String Function(String) optionLabel;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppDropdown<String>(
+      width: AppControlTokens.filterFieldWidth,
+      value: value,
+      dense: true,
+      label: label,
+      items: [
+        for (final option in options)
+          AppDropdownItem(value: option, label: optionLabel(option)),
+      ],
+      onChanged: (next) {
+        if (next != null) onChanged(next);
+      },
+    );
+  }
+}
+
+class _DlqTab extends ConsumerStatefulWidget {
+  const _DlqTab({
+    required this.query,
+    required this.state,
+    required this.onRetry,
+    required this.onDiscard,
+  });
+
+  final String query;
+  final AsyncValue<List<AdminDlqTask>> state;
+
+  /// 重试死信任务。
+  final void Function(String taskId) onRetry;
+
+  /// 丢弃死信任务（破坏性确认）。
+  final void Function(AdminDlqTask item) onDiscard;
+
+  @override
+  ConsumerState<_DlqTab> createState() => _DlqTabState();
+}
+
+class _DlqTabState extends ConsumerState<_DlqTab> {
+  /// 勾选按业务 ID 保存：列表刷新或单行操作导致下标平移时，勾选仍跟着原来的任务。
+  final Set<String> _selectedIds = <String>{};
+
+  int _page = 0;
+  int _pageSize = 50;
+
+  @override
+  void didUpdateWidget(_DlqTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.query != widget.query) {
+      _page = 0;
+      if (_selectedIds.isNotEmpty) {
+        setState(_selectedIds.clear);
+      }
+    }
+  }
+
+  /// 当前过滤结果中仍可见的勾选：数据刷新移除的行自动退出勾选。
+  Set<String> _visibleSelection(List<AdminDlqTask> filtered) {
+    final visibleIds = filtered.map((item) => item.id).toSet();
+    return _selectedIds.where(visibleIds.contains).toSet();
+  }
+
+  /// 批量重试勾选的死信：确认后逐条执行，失败项跳过。
+  Future<void> _batchRetry(List<AdminDlqTask> filtered) async {
+    final l10n = AppLocalizations.of(context);
+    final ids = _visibleSelection(filtered).toList();
+    if (ids.isEmpty) {
+      return;
+    }
+    final confirmed = await showWorkstationConfirmDialog(
+      context,
+      title: l10n.adminBatchRetryTasks,
+      message: l10n.adminBatchConfirmMessage('${ids.length}'),
+      confirmLabel: l10n.coreConfirm,
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      final result = await ref
+          .read(adminOperationsActionsProvider)
+          .batchRetryDlq(ids);
+      if (!mounted) return;
+      setState(_selectedIds.clear);
+      showOmniFeedback(
+        context,
+        l10n.adminBatchCompleted(result.successCount, result.failedIds.length),
+        severity:
+            result.failedIds.isEmpty
+                ? OmniFeedbackSeverity.success
+                : OmniFeedbackSeverity.warning,
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      // 透传后端的具体业务原因，笼统的"操作失败"无法区分该重试还是去改配置。
+      showOmniFeedback(
+        context,
+        errorReason(error, l10n),
+        severity: OmniFeedbackSeverity.error,
+      );
+    }
+  }
+
+  /// 批量丢弃勾选的死信（破坏性，终态不可重试）：数量确认兜底，
+  /// 单行丢弃的短码口令在批量场景不可行，文案明确不可恢复。
+  Future<void> _batchDiscard(List<AdminDlqTask> filtered) async {
+    final l10n = AppLocalizations.of(context);
+    final ids = _visibleSelection(filtered).toList();
+    if (ids.isEmpty) {
+      return;
+    }
+    final confirmed = await showWorkstationConfirmDialog(
+      context,
+      title: l10n.adminTaskDiscard,
+      message: l10n.adminBatchDiscardConfirmMessage('${ids.length}'),
+      confirmLabel: l10n.adminTaskDiscard,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      final result = await ref
+          .read(adminOperationsActionsProvider)
+          .batchDiscardDlq(ids);
+      if (!mounted) return;
+      setState(_selectedIds.clear);
+      showOmniFeedback(
+        context,
+        l10n.adminBatchCompleted(result.successCount, result.failedIds.length),
+        severity:
+            result.failedIds.isEmpty
+                ? OmniFeedbackSeverity.success
+                : OmniFeedbackSeverity.warning,
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      // 透传后端的具体业务原因，笼统的"操作失败"无法区分该重试还是去改配置。
+      showOmniFeedback(
+        context,
+        errorReason(error, l10n),
+        severity: OmniFeedbackSeverity.error,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return widget.state.when(
+      loading:
+          () => const Padding(
+            padding: EdgeInsets.all(16),
+            child: AdminListSkeleton(),
+          ),
+      error:
+          (error, _) => Center(
+            child: Text(
+              l10n.adminLoadFailed(
+                describeUserFacingError(error, l10n: l10n).displayMessage,
+              ),
+            ),
+          ),
+      data: (items) {
+        final filtered =
+            widget.query.isEmpty
+                ? items
+                : items.where((item) {
+                  return item.taskType.toLowerCase().contains(
+                        widget.query.toLowerCase(),
+                      ) ||
+                      (item.errorSummary?.toLowerCase().contains(
+                            widget.query.toLowerCase(),
+                          ) ??
+                          false);
+                }).toList();
+        final visibleSelection = _visibleSelection(filtered);
+        // 前端分页：死信可能积累数百条，一次性构建全部表格行会拖慢整帧。
+        final pageCount = (filtered.length / _pageSize).ceil().clamp(
+          1,
+          1 << 30,
+        );
+        final safePage = _page.clamp(0, pageCount - 1);
+        final pageItems =
+            filtered.skip(safePage * _pageSize).take(_pageSize).toList();
+        return SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: AdminTableSection(
+            title: l10n.adminDlq,
+            subtitle: l10n.adminDlqSubtitle,
+            children: [
+              if (visibleSelection.isNotEmpty) ...[
+                _AdminBatchBar(
+                  count: visibleSelection.length,
+                  actionLabel: l10n.adminBatchRetryTasks,
+                  actionIcon: Icons.replay_rounded,
+                  onAction: () => _batchRetry(filtered),
+                  secondaryActionLabel: l10n.adminTaskDiscard,
+                  secondaryActionIcon: Icons.delete_outline_rounded,
+                  onSecondaryAction: () => _batchDiscard(filtered),
+                  onClear: () => setState(_selectedIds.clear),
+                ),
+                const SizedBox(height: 8),
+              ],
+              AdminDataTable(
+                showCheckboxes: true,
+                indexBase: safePage * _pageSize,
+                isChecked:
+                    (index) =>
+                        index >= 0 &&
+                        index < pageItems.length &&
+                        _selectedIds.contains(pageItems[index].id),
+                onRowCheck: (index, value) {
+                  if (index < 0 || index >= pageItems.length) {
+                    return;
+                  }
+                  final id = pageItems[index].id;
+                  setState(() {
+                    value ? _selectedIds.add(id) : _selectedIds.remove(id);
+                  });
+                },
+                onCheckAll: (value) {
+                  setState(() {
+                    _selectedIds.clear();
+                    if (value) {
+                      _selectedIds.addAll(filtered.map((item) => item.id));
+                    }
+                  });
+                },
+                allChecked:
+                    filtered.isNotEmpty &&
+                    _selectedIds.containsAll(filtered.map((item) => item.id)),
+                someChecked:
+                    visibleSelection.isNotEmpty &&
+                    visibleSelection.length < filtered.length,
+                showIndex: true,
+                minTableWidth: 980,
+                // 两个 48px 图标按钮需 2×48 加余量，默认 168 偏宽。
+                actionColumnWidth: 112,
+                rowCount: pageItems.length,
+                emptyState: AdminListEmptyState(
+                  // 无死信属健康态，与“筛选无匹配”区分，避免误读为异常。
+                  message:
+                      widget.query.isEmpty
+                          ? l10n.adminDlqEmptyHealthy
+                          : l10n.adminNoMatch,
+                ),
+                columns: [
+                  AdminListColumn(
+                    key: 'id',
+                    label: l10n.adminTaskIdColumn,
+                    minWidth: 120,
+                  ),
+                  AdminListColumn(
+                    key: 'taskType',
+                    label: l10n.adminFilterTaskType,
+                  ),
+                  AdminListColumn(
+                    key: 'status',
+                    label: l10n.adminTaskExecutionStatus,
+                    minWidth: 92,
+                  ),
+                  AdminListColumn(
+                    key: 'progress',
+                    label: l10n.adminProgress,
+                    minWidth: 76,
+                  ),
+                  AdminListColumn(
+                    key: 'error',
+                    label: l10n.adminTaskErrorSummary,
+                    flex: 3,
+                  ),
+                  AdminListColumn(
+                    key: 'updatedAt',
+                    label: l10n.adminTaskUpdatedAt,
+                    minWidth: 150,
+                  ),
+                ],
+                rowCellsBuilder: (context, index) {
+                  final item = pageItems[index];
+                  // 丢弃确认以任务 ID 前 8 位短码为口令，列表同步展示短码，
+                  // 悬停可见完整 ID 便于日志检索。
+                  final shortId =
+                      item.id.length >= 8 ? item.id.substring(0, 8) : item.id;
+                  return [
+                    AdminCellText(
+                      shortId,
+                      tooltipMessage: item.id,
+                      style: const TextStyle(
+                        fontFamily: AppTypography.monoFamily,
+                        fontFamilyFallback: AppTypography.monoFamilyFallback,
+                      ),
+                    ),
+                    AdminCellText(
+                      item.taskType,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    AdminStatusTag(
+                      label: item.status,
+                      tone: AdminTagTone.error,
+                    ),
+                    Text(
+                      '${item.progress}%',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    // 错误摘要被截断时悬停展示全文并附带堆栈摘要；
+                    // 富文案交给 AdminCellText 统一挂载，避免嵌套双 Tooltip。
+                    AdminCellText(
+                      item.errorSummary ?? l10n.adminNoErrorSummary,
+                      style: Theme.of(context).textTheme.bodySmall,
+                      tooltipMessage:
+                          (item.errorSummary ?? l10n.adminNoErrorSummary) +
+                          ((item.stackSummary == null ||
+                                  item.stackSummary!.isEmpty)
+                              ? ''
+                              : '\n\n${item.stackSummary}'),
+                    ),
+                    AdminCellText(
+                      item.updatedAt,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ];
+                },
+                actionsBuilder: (context, index) {
+                  final item = pageItems[index];
+                  return [
+                    AdminRowIconAction(
+                      tooltip: l10n.adminRetry,
+                      icon: Icons.replay_outlined,
+                      onTap: () => widget.onRetry(item.id),
+                    ),
+                    AdminRowIconAction(
+                      tooltip: l10n.adminTaskDiscard,
+                      icon: Icons.delete_outline,
+                      color: context.adminColors.error,
+                      onTap: () => widget.onDiscard(item),
+                    ),
+                  ];
+                },
+              ),
+              if (filtered.length > _pageSize) ...[
+                const SizedBox(height: 12),
+                WorkstationPaginationBar(
+                  currentPage: safePage,
+                  totalPages: pageCount,
+                  totalElements: filtered.length,
+                  rowsPerPage: _pageSize,
+                  onPageChanged: (next) => setState(() => _page = next),
+                  onRowsPerPageChanged:
+                      (next) => setState(() {
+                        _pageSize = next;
+                        _page = 0;
+                      }),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
   }
 }

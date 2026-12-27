@@ -18,6 +18,7 @@ import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
+import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_hover_preview.dart';
 import 'package:omninest/app/desktop/widgets/desktop_media_import_dialog.dart'
@@ -25,6 +26,7 @@ import 'package:omninest/app/desktop/widgets/desktop_media_import_dialog.dart'
         DesktopMediaImportKind,
         DesktopMediaImportSelection,
         showDesktopMediaImportDialog;
+import 'package:omninest/app/desktop/widgets/desktop_select.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_tilt.dart';
@@ -50,9 +52,6 @@ import 'package:omninest/features/video/video_dashboard.dart';
 // 单文件 800 行的源码闸门，按职责拆成 part 而不是压行数。
 part 'desktop_movies_cinema.dart';
 part 'desktop_movies_cards.dart';
-part 'desktop_movies_cards_history.dart';
-part 'desktop_movies_quick_look.dart';
-part 'desktop_movies_slivers.dart';
 
 /// 桌面影视页（样例 `Movies.tsx` 的 `Browse`）。
 enum DesktopMoviesTab {
@@ -66,14 +65,24 @@ enum DesktopMoviesTab {
   history,
 }
 
-const desktopMoviesSegTabs = <DesktopMoviesTab>[
+/// 主内容分区（4 项）：精选 / 电影 / 剧集 / 动漫，与个人清单解耦以消除拥挤。
+const desktopMoviesPrimaryTabs = <DesktopMoviesTab>[
   DesktopMoviesTab.forYou,
   DesktopMoviesTab.movies,
   DesktopMoviesTab.series,
   DesktopMoviesTab.anime,
+];
+
+/// 个人片单分区（3 项）：收藏 / 待看清单 / 观看历史，位于顶栏次级组。
+const desktopMoviesPersonalTabs = <DesktopMoviesTab>[
   DesktopMoviesTab.favorites,
   DesktopMoviesTab.watchlist,
   DesktopMoviesTab.history,
+];
+
+const desktopMoviesSegTabs = <DesktopMoviesTab>[
+  ...desktopMoviesPrimaryTabs,
+  ...desktopMoviesPersonalTabs,
 ];
 
 class DesktopMoviesPage extends ConsumerStatefulWidget {
@@ -105,6 +114,8 @@ DesktopMoviesTab desktopMoviesTabFromSection(String? section) {
 class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
   late DesktopMoviesTab _tab = widget.initialTab;
   _MoviesSort _sort = _MoviesSort.recent;
+  final TextEditingController _search = TextEditingController();
+  String? _genre;
   bool _restoredStorage = false;
   final ScrollController _scroll = ScrollController();
 
@@ -145,6 +156,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
   void dispose() {
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -153,6 +165,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialTab != widget.initialTab) {
       _tab = widget.initialTab;
+      _genre = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _ensureDesktopMoviesTabData(ref, _tab);
@@ -164,18 +177,93 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
   }
 
   void _openTab(DesktopMoviesTab tab) {
-    setState(() => _tab = tab);
-    PageStorage.maybeOf(
-      context,
-    )?.writeState(context, tab, identifier: _tabStorageKey);
-    _ensureDesktopMoviesTabData(ref, tab);
-    if (_scroll.hasClients) {
+    final tabChanged = _tab != tab;
+    if (tabChanged) {
+      setState(() {
+        _tab = tab;
+        _genre = null;
+      });
+      PageStorage.maybeOf(
+        context,
+      )?.writeState(context, tab, identifier: _tabStorageKey);
+      _ensureDesktopMoviesTabData(ref, tab);
+      // 跨分区切换时内容总高会突变（例如从「为你推荐」长页切到 1 部电影的短页），
+      // 必须立即归零滚动位，避免 400ms animateTo 与 maxScrollExtent 收缩互搏引发反复回弹。
+      if (_scroll.hasClients && _scroll.offset > 0) {
+        _scroll.jumpTo(0);
+      }
+      return;
+    }
+    if (_scroll.hasClients && _scroll.offset > 1.0) {
       _scroll.animateTo(
         0,
         duration: DesktopMotion.fade,
         curve: DesktopMotion.ease,
       );
     }
+  }
+
+  List<String> _collectGenres(
+    Iterable<List<String>> genreLists, {
+    required bool preferZh,
+  }) {
+    final unique = <String>{};
+    for (final list in genreLists) {
+      for (final genre in normalizeVideoGenres(list, preferZh: preferZh)) {
+        unique.add(genre);
+      }
+    }
+    return unique.toList()..sort();
+  }
+
+  List<MovieVideoItem> _filterMovies(
+    List<MovieVideoItem> items, {
+    required bool preferZh,
+  }) {
+    final needle = _search.text.trim().toLowerCase();
+    return items
+        .where((item) {
+          final normalizedGenres = normalizeVideoGenres(
+            item.genres,
+            preferZh: preferZh,
+          );
+          if (_genre != null && !normalizedGenres.contains(_genre)) {
+            return false;
+          }
+          if (needle.isEmpty) {
+            return true;
+          }
+          final hay =
+              '${item.title} ${normalizedGenres.join(' ')} ${item.overview ?? ''}'
+                  .toLowerCase();
+          return hay.contains(needle);
+        })
+        .toList(growable: false);
+  }
+
+  List<MovieSeries> _filterSeries(
+    List<MovieSeries> items, {
+    required bool preferZh,
+  }) {
+    final needle = _search.text.trim().toLowerCase();
+    return items
+        .where((item) {
+          final normalizedGenres = normalizeVideoGenres(
+            item.genres,
+            preferZh: preferZh,
+          );
+          if (_genre != null && !normalizedGenres.contains(_genre)) {
+            return false;
+          }
+          if (needle.isEmpty) {
+            return true;
+          }
+          final hay =
+              '${item.title} ${normalizedGenres.join(' ')} ${item.overview ?? ''}'
+                  .toLowerCase();
+          return hay.contains(needle);
+        })
+        .toList(growable: false);
   }
 
   List<MovieVideoItem> _sorted(List<MovieVideoItem> items) {
@@ -305,6 +393,8 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
             label: l10n.filesImport,
             icon: DesktopIcons.download,
             variant: DesktopButtonVariant.soft,
+            subtle: true,
+            topZone: true,
             onPressed: onPressed,
             busy: busy,
           ),
@@ -509,60 +599,131 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
       DesktopMoviesTab.forYou => l10n.desktopForYou,
     };
 
+    final isLibraryTab =
+        _tab == DesktopMoviesTab.movies ||
+        _tab == DesktopMoviesTab.series ||
+        _tab == DesktopMoviesTab.anime;
+    final isPersonalTab =
+        _tab == DesktopMoviesTab.favorites ||
+        _tab == DesktopMoviesTab.watchlist ||
+        _tab == DesktopMoviesTab.history ||
+        _tab == DesktopMoviesTab.continueWatching;
+    final preferZh = Localizations.localeOf(
+      context,
+    ).languageCode.toLowerCase().startsWith('zh');
+    final availableGenres = switch (_tab) {
+      DesktopMoviesTab.movies => _collectGenres(
+        movies.map((m) => m.genres),
+        preferZh: preferZh,
+      ),
+      DesktopMoviesTab.series => _collectGenres(
+        series.map((s) => s.genres),
+        preferZh: preferZh,
+      ),
+      DesktopMoviesTab.anime => _collectGenres(
+        anime.map((s) => s.genres),
+        preferZh: preferZh,
+      ),
+      _ => const <String>[],
+    };
+    final visibleMovies =
+        _tab == DesktopMoviesTab.movies
+            ? _sorted(_filterMovies(movies, preferZh: preferZh))
+            : movies;
+    final visibleSeries =
+        _tab == DesktopMoviesTab.series
+            ? _sortedSeries(_filterSeries(series, preferZh: preferZh))
+            : series;
+    final visibleAnime =
+        _tab == DesktopMoviesTab.anime
+            ? _sortedSeries(_filterSeries(anime, preferZh: preferZh))
+            : anime;
+    final statsTotal =
+        dashboard != null
+            ? dashboard.stats.movieCount + dashboard.stats.seriesCount
+            : 0;
+    final loadedTotal = movies.length + series.length + anime.length;
+    final totalTitleCount = statsTotal > 0 ? statsTotal : loadedTotal;
+    final headerCount = switch (_tab) {
+      DesktopMoviesTab.forYou =>
+        totalTitleCount > 0 ? '$totalTitleCount' : null,
+      DesktopMoviesTab.movies => '${visibleMovies.length}',
+      DesktopMoviesTab.series => '${visibleSeries.length}',
+      DesktopMoviesTab.anime => '${visibleAnime.length}',
+      _ => activeTabCount > 0 ? '$activeTabCount' : null,
+    };
+    final hasActiveFilters = _search.text.trim().isNotEmpty || _genre != null;
+    final headWidget = _Head(
+      tab: _tab,
+      title: isPersonalTab ? activeTabTitle : l10n.moduleMoviesTitle,
+      countLabel: headerCount,
+      showBack: isPersonalTab,
+      onBack: () => _openTab(DesktopMoviesTab.forYou),
+      onChanged: _openTab,
+      importAction: _importAction(context, l10n),
+    );
+
     return DesktopSliverPage(
       controller: _scroll,
       scrollStorageKey: const PageStorageKey<String>('desktop-movies-scroll'),
       topPadding: DesktopMetrics.pageTopPaddingCompact,
       slivers: [
-        SliverToBoxAdapter(
-          child:
-              heroItems.isNotEmpty
-                  ? _Cinema(
-                    items: heroItems,
-                    continueWatching: continueWatching,
-                  )
-                  : initialLoading
-                  ? const _CinemaSkeleton()
-                  : const _CinemaPlaceholder(),
-        ),
+        // 始终保持固定 Column 结构承载页头与筛选条，避免「为你推荐 ↔ 电影/剧集/动漫」
+        // 切换时卸载重建 _Head / DesktopSeg 导致分段滑块跳变或状态丢失。
         DesktopStickySliver(
-          child: _Head(
-            tab: _tab,
-            onChanged: _openTab,
-            importAction: _importAction(context, l10n),
-            // 占位符顺序为 {titleCount} titles · {continueCount} in progress，
-            // v16 补齐 @placeholders 后参数顺序以文案为准，不能沿用旧顺序。
-            subtitle: l10n.moviesModuleSubtitle(() {
-              final statsTotal =
-                  dashboard != null
-                      ? dashboard.stats.movieCount + dashboard.stats.seriesCount
-                      : 0;
-              final loadedTotal = movies.length + series.length + anime.length;
-              return statsTotal > 0 ? statsTotal : loadedTotal;
-            }(), continueWatching.length),
-          ),
-        ),
-        SliverToBoxAdapter(
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_tab != DesktopMoviesTab.history &&
-                  _tab != DesktopMoviesTab.continueWatching)
-                _SortRow(
+              headWidget,
+              if (isLibraryTab)
+                _MoviesFilterBar(
+                  search: _search,
                   sort: _sort,
-                  onSort: (v) {
+                  genre: _genre,
+                  genres: availableGenres,
+                  hasActiveFilters: hasActiveFilters,
+                  onSearchChanged: () => setState(() {}),
+                  onSortChanged: (v) {
                     setState(() => _sort = v);
                     PageStorage.maybeOf(
                       context,
                     )?.writeState(context, v, identifier: _sortStorageKey);
                   },
+                  onGenreChanged: (v) => setState(() => _genre = v),
+                  onClearFilters:
+                      () => setState(() {
+                        _search.clear();
+                        _genre = null;
+                      }),
                 ),
+            ],
+          ),
+        ),
+        if (_tab == DesktopMoviesTab.forYou)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 24),
+              child:
+                  heroItems.isNotEmpty
+                      ? _Cinema(
+                        items: heroItems,
+                        continueWatching: continueWatching,
+                      )
+                      : initialLoading
+                      ? const _CinemaSkeleton()
+                      : const _CinemaPlaceholder(),
+            ),
+          ),
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               if (initialLoading || tabLoading)
                 _MoviesLoadingTracks(tab: _tab)
               else if (_tab == DesktopMoviesTab.forYou) ...[
                 if (continueWatching.isNotEmpty)
                   DesktopSection(
-                    eyebrow: l10n.desktopPickUpWhereYouLeft,
                     title: l10n.desktopContinueWatching,
                     actionLabel: l10n.desktopSeeAll,
                     onAction: () => _openTab(DesktopMoviesTab.history),
@@ -570,7 +731,6 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                   ),
                 if (movies.isNotEmpty)
                   DesktopSection(
-                    eyebrow: l10n.desktopMoviesTitlesCount(movies.length),
                     title: l10n.desktopMoviesFeatureFilms,
                     actionLabel: l10n.desktopSeeAllCount(movies.length),
                     onAction: () => _openTab(DesktopMoviesTab.movies),
@@ -580,7 +740,6 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                   ),
                 if (series.isNotEmpty)
                   DesktopSection(
-                    eyebrow: l10n.desktopMoviesTitlesCount(series.length),
                     title: l10n.videoSectionSeries,
                     actionLabel: l10n.desktopSeeAllCount(series.length),
                     onAction: () => _openTab(DesktopMoviesTab.series),
@@ -590,7 +749,6 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                   ),
                 if (anime.isNotEmpty)
                   DesktopSection(
-                    eyebrow: l10n.desktopMoviesTitlesCount(anime.length),
                     title: l10n.videoSectionAnime,
                     actionLabel: l10n.desktopSeeAllCount(anime.length),
                     onAction: () => _openTab(DesktopMoviesTab.anime),
@@ -599,104 +757,58 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                     ),
                   ),
                 const _DesktopCollectionsSection(),
-              ] else ...[
-                if (_tab == DesktopMoviesTab.movies ||
-                    _tab == DesktopMoviesTab.series ||
-                    _tab == DesktopMoviesTab.anime)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: DesktopLink(
-                        label: l10n.desktopForYou,
-                        icon: DesktopIcons.left,
-                        trailing: false,
-                        onPressed: () => _openTab(DesktopMoviesTab.forYou),
-                      ),
+              ] else if (_tab == DesktopMoviesTab.history &&
+                  history.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: DesktopButton(
+                      label: l10n.videoClearHistory,
+                      icon: DesktopIcons.trash,
+                      variant: DesktopButtonVariant.dangerGhost,
+                      onPressed: () async {
+                        final confirmed = await showDesktopConfirm(
+                          context,
+                          title: l10n.videoClearHistory,
+                          message: l10n.videoClearHistoryConfirm,
+                          confirmLabel: l10n.videoClearHistory,
+                          cancelLabel: l10n.coreCancel,
+                          destructive: true,
+                        );
+                        if (!confirmed || !context.mounted) {
+                          return;
+                        }
+                        final snapshot = List<MovieWatchHistory>.of(history);
+                        try {
+                          await ref
+                              .read(movieCenterControllerProvider.notifier)
+                              .clearHistory();
+                          if (!context.mounted) {
+                            return;
+                          }
+                          showDesktopToast(
+                            context,
+                            l10n.videoClearHistory,
+                            kind: DesktopToastKind.success,
+                            actionLabel: l10n.desktopUndo,
+                            onAction:
+                                () => unawaited(_restoreHistory(snapshot)),
+                          );
+                        } on Exception catch (error) {
+                          if (!context.mounted) {
+                            return;
+                          }
+                          showDesktopToast(
+                            context,
+                            userFacingErrorText(error),
+                            kind: DesktopToastKind.error,
+                          );
+                        }
+                      },
                     ),
                   ),
-                if (_tab == DesktopMoviesTab.continueWatching ||
-                    _tab == DesktopMoviesTab.history)
-                  DesktopSection(
-                    eyebrow: l10n.desktopMoviesTitlesCount(activeTabCount),
-                    title: activeTabTitle,
-                    actionLabel:
-                        _tab == DesktopMoviesTab.history && history.isNotEmpty
-                            ? l10n.videoClearHistory
-                            : null,
-                    onAction:
-                        _tab == DesktopMoviesTab.history && history.isNotEmpty
-                            ? () async {
-                              final confirmed = await showDesktopConfirm(
-                                context,
-                                title: l10n.videoClearHistory,
-                                message: l10n.videoClearHistoryConfirm,
-                                confirmLabel: l10n.videoClearHistory,
-                                cancelLabel: l10n.coreCancel,
-                                destructive: true,
-                              );
-                              if (!confirmed || !context.mounted) {
-                                return;
-                              }
-                              final snapshot = List<MovieWatchHistory>.of(
-                                history,
-                              );
-                              try {
-                                await ref
-                                    .read(
-                                      movieCenterControllerProvider.notifier,
-                                    )
-                                    .clearHistory();
-                                if (!context.mounted) {
-                                  return;
-                                }
-                                showDesktopToast(
-                                  context,
-                                  l10n.videoClearHistory,
-                                  kind: DesktopToastKind.success,
-                                  actionLabel: l10n.desktopUndo,
-                                  onAction:
-                                      () =>
-                                          unawaited(_restoreHistory(snapshot)),
-                                );
-                              } on Exception catch (error) {
-                                if (!context.mounted) {
-                                  return;
-                                }
-                                showDesktopToast(
-                                  context,
-                                  userFacingErrorText(error),
-                                  kind: DesktopToastKind.error,
-                                );
-                              }
-                            }
-                            : null,
-                    child: const SizedBox.shrink(),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        DesktopEyebrow(
-                          l10n.desktopMoviesTitlesCount(activeTabCount),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text(
-                            activeTabTitle,
-                            style: DesktopType.sectionTitle(
-                              DesktopCanvasTextTone.of(context).text,
-                            ).copyWith(
-                              shadows:
-                                  DesktopCanvasTextTone.of(context).textShadows,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                ),
               ],
             ],
           ),
@@ -705,22 +817,58 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
             _tab == DesktopMoviesTab.continueWatching &&
             continueWatching.isNotEmpty)
           _WideSliverGrid(items: continueWatching),
-        if (!initialLoading && _tab == DesktopMoviesTab.movies)
-          _PosterSliverGrid(items: _sorted(movies)),
+        if (!initialLoading &&
+            _tab == DesktopMoviesTab.movies &&
+            visibleMovies.isNotEmpty)
+          _PosterSliverGrid(items: visibleMovies),
         if (!initialLoading &&
             _tab == DesktopMoviesTab.favorites &&
-            favorites.isNotEmpty)
+            favorites.isNotEmpty) ...[
+          if (favoriteSeries.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Text(
+                  l10n.videoSectionFilms,
+                  style: DesktopType.sectionTitle(
+                    DesktopCanvasTextTone.of(context).text,
+                  ).copyWith(
+                    shadows: DesktopCanvasTextTone.of(context).textShadows,
+                  ),
+                ),
+              ),
+            ),
           _PosterSliverGrid(items: _sorted(favorites)),
+        ],
         if (!initialLoading &&
             _tab == DesktopMoviesTab.favorites &&
-            favoriteSeries.isNotEmpty)
+            favoriteSeries.isNotEmpty) ...[
+          if (favorites.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 28, bottom: 14),
+                child: Text(
+                  l10n.videoSectionSeries,
+                  style: DesktopType.sectionTitle(
+                    DesktopCanvasTextTone.of(context).text,
+                  ).copyWith(
+                    shadows: DesktopCanvasTextTone.of(context).textShadows,
+                  ),
+                ),
+              ),
+            ),
           _SeriesSliverGrid(items: _sortedSeries(favoriteSeries)),
+        ],
         if (!initialLoading && _tab == DesktopMoviesTab.watchlist)
           _PosterSliverGrid(items: _sorted(watchlistItems)),
-        if (!initialLoading && _tab == DesktopMoviesTab.series)
-          _SeriesSliverGrid(items: _sortedSeries(series)),
-        if (!initialLoading && _tab == DesktopMoviesTab.anime)
-          _SeriesSliverGrid(items: _sortedSeries(anime)),
+        if (!initialLoading &&
+            _tab == DesktopMoviesTab.series &&
+            visibleSeries.isNotEmpty)
+          _SeriesSliverGrid(items: visibleSeries),
+        if (!initialLoading &&
+            _tab == DesktopMoviesTab.anime &&
+            visibleAnime.isNotEmpty)
+          _SeriesSliverGrid(items: visibleAnime),
         if (!initialLoading &&
             _tab == DesktopMoviesTab.history &&
             history.isNotEmpty)
@@ -730,9 +878,9 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
             !dashboardState.isLoading &&
             !centerState.isLoading &&
             _isEmptyTab(
-              movies: movies,
-              series: series,
-              anime: anime,
+              movies: visibleMovies,
+              series: visibleSeries,
+              anime: visibleAnime,
               favorites: favorites,
               favoriteSeries: favoriteSeries,
               history: history,
@@ -767,4 +915,511 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
       );
     }
   }
+}
+
+/// E-06：使用 `SliverLayoutBuilder` + `SliverGrid.builder` 恢复视口懒加载虚拟化。
+class _PosterSliverGrid extends StatelessWidget {
+  const _PosterSliverGrid({required this.items});
+
+  final List<MovieVideoItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final columns = _posterGridColumns(
+          context,
+          constraints.crossAxisExtent,
+        );
+        return SliverPadding(
+          padding: const EdgeInsets.only(bottom: DesktopMetrics.sectionGap + 8),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: 22,
+              mainAxisSpacing: 22,
+              childAspectRatio: 2 / 3,
+            ),
+            itemCount: items.length,
+            itemBuilder:
+                (context, index) =>
+                    RepaintBoundary(child: _PosterCard(item: items[index])),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SeriesSliverGrid extends StatelessWidget {
+  const _SeriesSliverGrid({required this.items});
+
+  final List<MovieSeries> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final columns = _posterGridColumns(
+          context,
+          constraints.crossAxisExtent,
+        );
+        return SliverPadding(
+          padding: const EdgeInsets.only(bottom: DesktopMetrics.sectionGap + 8),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: 22,
+              mainAxisSpacing: 22,
+              childAspectRatio: 2 / 3,
+            ),
+            itemCount: items.length,
+            itemBuilder:
+                (context, index) =>
+                    RepaintBoundary(child: _SeriesPoster(series: items[index])),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _HistorySliverGrid extends StatelessWidget {
+  const _HistorySliverGrid({required this.entries});
+
+  final List<MovieWatchHistory> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final columns = _posterGridColumns(
+          context,
+          constraints.crossAxisExtent,
+        );
+        return SliverPadding(
+          padding: const EdgeInsets.only(bottom: DesktopMetrics.sectionGap + 8),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: 22,
+              mainAxisSpacing: 22,
+              childAspectRatio: 2 / 3,
+            ),
+            itemCount: entries.length,
+            itemBuilder:
+                (context, index) => RepaintBoundary(
+                  child: _HistoryPoster(entry: entries[index]),
+                ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 构造桌面影院 Hero 横幅条目：优先精选带背景图条目，缺电影时回退已扫描系列，避免纯剧集库误显空态。
+List<MovieVideoItem> _buildDesktopHeroItems({
+  required List<MovieVideoItem> recentItems,
+  required List<MovieVideoItem> movies,
+  required List<MovieSeries> series,
+  required List<MovieSeries> anime,
+}) {
+  final featured =
+      recentItems.where((item) => item.backdropUrl != null).take(3).toList();
+  if (featured.isNotEmpty) {
+    return featured;
+  }
+  if (movies.isNotEmpty) {
+    return movies.take(3).toList();
+  }
+  final allSeries = [...series, ...anime];
+  allSeries.sort((a, b) {
+    final aHasArt = (a.backdropUrl ?? a.posterUrl) != null ? 1 : 0;
+    final bHasArt = (b.backdropUrl ?? b.posterUrl) != null ? 1 : 0;
+    return bHasArt.compareTo(aHasArt);
+  });
+  return [
+    for (final s in allSeries.take(3))
+      MovieVideoItem(
+        id: '',
+        fileNodeId: '',
+        mediaType: 'EPISODE',
+        title: s.title,
+        originalTitle: s.originalTitle,
+        releaseDate: s.firstAirDate,
+        overview: s.overview,
+        backdropUrl: s.backdropUrl ?? s.posterUrl,
+        posterUrl: s.posterUrl,
+        rating: s.rating,
+        genres: s.genres,
+        seriesId: s.id,
+        metadataStatus: 'MATCHED',
+        nfoStatus: 'DISABLED',
+        updatedAt: null,
+        metadata: const {},
+      ),
+  ];
+}
+
+/// 桌面切栏或首屏进入需按需加载的分页数据时静默触发对应分区加载。
+void _ensureDesktopMoviesTabData(WidgetRef ref, DesktopMoviesTab tab) {
+  final notifier = ref.read(movieCenterControllerProvider.notifier);
+  switch (tab) {
+    case DesktopMoviesTab.favorites:
+      unawaited(notifier.ensureSectionLoaded(MovieSection.favorites));
+    case DesktopMoviesTab.history:
+      unawaited(notifier.ensureSectionLoaded(MovieSection.history));
+    case DesktopMoviesTab.series:
+      unawaited(notifier.ensureSectionLoaded(MovieSection.tvShows));
+    case DesktopMoviesTab.anime:
+      unawaited(notifier.ensureSectionLoaded(MovieSection.anime));
+    case DesktopMoviesTab.forYou:
+    case DesktopMoviesTab.movies:
+    case DesktopMoviesTab.continueWatching:
+    case DesktopMoviesTab.watchlist:
+      break;
+  }
+}
+
+bool _isDesktopMoviesTabLoading(
+  MovieCenterState? center,
+  DesktopMoviesTab tab,
+) {
+  if (center == null) return false;
+  return switch (tab) {
+    DesktopMoviesTab.favorites => center.loadingSections.contains(
+      MovieSection.favorites,
+    ),
+    DesktopMoviesTab.history => center.loadingSections.contains(
+      MovieSection.history,
+    ),
+    DesktopMoviesTab.series => center.loadingSections.contains(
+      MovieSection.tvShows,
+    ),
+    DesktopMoviesTab.anime => center.loadingSections.contains(
+      MovieSection.anime,
+    ),
+    _ => false,
+  };
+}
+
+/// 接近桌面影库底部时为当前可分页标签触发下一页拉取。
+void _handleDesktopMoviesScroll(
+  WidgetRef ref,
+  ScrollController scroll,
+  DesktopMoviesTab tab,
+) {
+  if (!scroll.hasClients) return;
+  final position = scroll.position;
+  if (position.maxScrollExtent <= 0 ||
+      position.pixels < position.maxScrollExtent - 320) {
+    return;
+  }
+  final notifier = ref.read(movieCenterControllerProvider.notifier);
+  switch (tab) {
+    case DesktopMoviesTab.movies:
+      unawaited(notifier.loadMoreMovies());
+    case DesktopMoviesTab.series:
+      unawaited(notifier.loadMoreSeries(anime: false));
+    case DesktopMoviesTab.anime:
+      unawaited(notifier.loadMoreSeries(anime: true));
+    case DesktopMoviesTab.history:
+      unawaited(notifier.loadMoreHistory());
+    case DesktopMoviesTab.favorites:
+      unawaited(notifier.loadMoreFavorites());
+      unawaited(notifier.loadMoreFavoriteSeries());
+    case DesktopMoviesTab.forYou:
+    case DesktopMoviesTab.continueWatching:
+    case DesktopMoviesTab.watchlist:
+      break;
+  }
+}
+
+/// 分档空态（样例 `Movies.tsx:83` 的 `Empty size="lg"`）。
+class _MoviesEmpty extends StatelessWidget {
+  const _MoviesEmpty({required this.tab});
+
+  final DesktopMoviesTab tab;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final l10nIcons = switch (tab) {
+      DesktopMoviesTab.favorites => DesktopIcons.heart,
+      DesktopMoviesTab.watchlist => DesktopIcons.plus,
+      DesktopMoviesTab.history ||
+      DesktopMoviesTab.continueWatching => DesktopIcons.history,
+      DesktopMoviesTab.anime => DesktopIcons.sparkle,
+      _ => DesktopIcons.film,
+    };
+    final title = switch (tab) {
+      DesktopMoviesTab.favorites => l10n.desktopMoviesEmptyFavoritesTitle,
+      DesktopMoviesTab.watchlist => l10n.desktopMoviesEmptyWatchlistTitle,
+      DesktopMoviesTab.series => l10n.desktopMoviesEmptySeriesTitle,
+      DesktopMoviesTab.anime => l10n.desktopMoviesEmptyAnimeTitle,
+      DesktopMoviesTab.history ||
+      DesktopMoviesTab.continueWatching => l10n.desktopMoviesEmptyHistoryTitle,
+      _ => l10n.libraryNoMovies,
+    };
+    final body = switch (tab) {
+      DesktopMoviesTab.favorites => l10n.desktopMoviesEmptyFavoritesBody,
+      DesktopMoviesTab.watchlist => l10n.desktopMoviesEmptyWatchlistBody,
+      DesktopMoviesTab.series => l10n.desktopMoviesEmptySeriesBody,
+      DesktopMoviesTab.anime => l10n.desktopMoviesEmptyAnimeBody,
+      DesktopMoviesTab.history ||
+      DesktopMoviesTab.continueWatching => l10n.desktopMoviesEmptyHistoryBody,
+      _ => l10n.desktopMoviesEmptyLibraryBody,
+    };
+    return DesktopEmpty(
+      icon: l10nIcons,
+      message: title,
+      description: body,
+      large: true,
+    );
+  }
+}
+
+enum _MoviesSort { recent, rating, year }
+
+class _Head extends StatelessWidget {
+  const _Head({
+    required this.tab,
+    required this.title,
+    required this.onChanged,
+    required this.importAction,
+    this.countLabel,
+    this.showBack = false,
+    this.onBack,
+  });
+
+  final DesktopMoviesTab tab;
+  final String title;
+  final String? countLabel;
+  final bool showBack;
+  final VoidCallback? onBack;
+  final ValueChanged<DesktopMoviesTab> onChanged;
+  final Widget importAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final activePrimary = desktopMoviesPrimaryTabs.contains(tab) ? tab : null;
+    return DesktopPageHead(
+      title: title,
+      countLabel: countLabel,
+      leading:
+          showBack && onBack != null
+              ? DesktopButton.iconOnly(
+                icon: DesktopIcons.left,
+                variant: DesktopButtonVariant.soft,
+                subtle: true,
+                topZone: true,
+                tooltip: l10n.desktopForYou,
+                onPressed: onBack,
+              )
+              : null,
+      sticky: true,
+      actionsRightAlignedWhenWrapped: true,
+      actions: [
+        DesktopSeg<DesktopMoviesTab>(
+          options: desktopMoviesPrimaryTabs,
+          value: activePrimary,
+          topZone: true,
+          labelOf:
+              (value) => switch (value) {
+                DesktopMoviesTab.forYou => l10n.desktopForYou,
+                DesktopMoviesTab.movies => l10n.videoSectionFilms,
+                DesktopMoviesTab.series => l10n.videoSectionSeries,
+                DesktopMoviesTab.anime => l10n.videoSectionAnime,
+                _ => l10n.desktopForYou,
+              },
+          onChanged: onChanged,
+        ),
+      ],
+      secondaryActions: [
+        for (final personal in desktopMoviesPersonalTabs)
+          DesktopButton(
+            label: switch (personal) {
+              DesktopMoviesTab.favorites => l10n.photosTabFavorites,
+              DesktopMoviesTab.watchlist => l10n.desktopWatchlist,
+              DesktopMoviesTab.history => l10n.desktopHistory,
+              _ => '',
+            },
+            icon: switch (personal) {
+              DesktopMoviesTab.favorites => DesktopIcons.heart,
+              DesktopMoviesTab.watchlist => DesktopIcons.bookmark,
+              DesktopMoviesTab.history => DesktopIcons.history,
+              _ => DesktopIcons.film,
+            },
+            variant:
+                tab == personal
+                    ? DesktopButtonVariant.primary
+                    : DesktopButtonVariant.soft,
+            subtle: tab != personal,
+            topZone: true,
+            onPressed: () => onChanged(personal),
+          ),
+        importAction,
+      ],
+    );
+  }
+}
+
+/// 影视页右键「侧栏快速查看」：把条目折成详情坞数据，动作回调由坞传入活跃 context。
+void _showMovieQuickLook(
+  WidgetRef ref,
+  AppLocalizations l10n,
+  MovieVideoItem item,
+) {
+  final rawYear =
+      item.releaseDate?.year.toString() ??
+      item.metadata['year']?.toString().trim() ??
+      '';
+  final hasYear =
+      item.metadataStatus.toUpperCase() != 'PENDING' && rawYear.isNotEmpty;
+  final yearText = hasYear ? rawYear : '';
+  final runtimeText = item.runtimeText.trim();
+  final subtitle = [
+    if (hasYear) yearText,
+    if (runtimeText.isNotEmpty) runtimeText,
+    if (item.genres.isNotEmpty) item.genres.join(' / '),
+  ].join(' · ');
+  final facts = <MapEntry<String, String>>[
+    if (hasYear) MapEntry(l10n.desktopSortYear, yearText),
+    if (runtimeText.isNotEmpty) MapEntry(l10n.musicFieldDuration, runtimeText),
+    if (item.rating != null)
+      MapEntry(l10n.desktopSortRating, '★ ${item.rating!.toStringAsFixed(1)}'),
+    if (item.genres.isNotEmpty)
+      MapEntry(l10n.desktopBookType, item.genres.join(' · ')),
+  ];
+  ref
+      .read(desktopShellProvider.notifier)
+      .showDetail(
+        DesktopDetailData(
+          id: 'film:${item.id}',
+          kind: 'film',
+          title: item.title,
+          subtitle: subtitle.isEmpty ? null : subtitle,
+          imageUrl:
+              item.backdropImageUrl ??
+              item.posterImageUrl ??
+              item.posterUrl ??
+              item.backdropUrl,
+          badge:
+              item.rating != null
+                  ? '★ ${item.rating!.toStringAsFixed(1)}'
+                  : null,
+          about: item.overview,
+          chips: item.castMembers.map((e) => e.name).take(8).toList(),
+          factsLabel: l10n.desktopOpenDetails,
+          facts: facts,
+          primary: DesktopDetailAction(
+            label: l10n.desktopPlay,
+            icon: DesktopIcons.play,
+            onPressed:
+                (ctx, r) => desktopPush(ctx, DesktopRoutes.moviePlay(item.id)),
+          ),
+          secondary: DesktopDetailAction(
+            label: l10n.desktopOpenDetails,
+            icon: DesktopIcons.info,
+            onPressed: (ctx, r) => desktopPush(ctx, movieDetailRoute(item)),
+          ),
+        ),
+      );
+}
+
+void _showSeriesQuickLook(
+  WidgetRef ref,
+  AppLocalizations l10n,
+  MovieSeries series,
+) {
+  final yearText =
+      series.firstAirDate != null ? '${series.firstAirDate!.year}' : '';
+  final subtitle = [
+    if (yearText.isNotEmpty) yearText,
+    if (series.genres.isNotEmpty) series.genres.join(' / '),
+  ].join(' · ');
+  final facts = <MapEntry<String, String>>[
+    if (yearText.isNotEmpty) MapEntry(l10n.desktopSortYear, yearText),
+    if (series.rating != null)
+      MapEntry(
+        l10n.desktopSortRating,
+        '★ ${series.rating!.toStringAsFixed(1)}',
+      ),
+    if (series.genres.isNotEmpty)
+      MapEntry(l10n.desktopBookType, series.genres.join(' · ')),
+  ];
+  final route = '/video/series/${series.id}';
+  ref
+      .read(desktopShellProvider.notifier)
+      .showDetail(
+        DesktopDetailData(
+          id: 'series:${series.id}',
+          kind: 'film',
+          title: series.title,
+          subtitle: subtitle.isEmpty ? l10n.videoSectionSeries : subtitle,
+          imageUrl: series.backdropUrl ?? series.posterUrl,
+          badge:
+              series.rating != null
+                  ? '★ ${series.rating!.toStringAsFixed(1)}'
+                  : null,
+          about: series.overview,
+          factsLabel: l10n.desktopOpenDetails,
+          facts: facts,
+          primary: DesktopDetailAction(
+            label: l10n.desktopOpenDetails,
+            icon: DesktopIcons.info,
+            onPressed: (ctx, r) => desktopPush(ctx, route),
+          ),
+        ),
+      );
+}
+
+void _showContinueQuickLook(
+  WidgetRef ref,
+  AppLocalizations l10n,
+  MovieContinueWatching item,
+  String detailRoute,
+) {
+  final episodeTag =
+      item.seasonNumber != null && item.episodeNumber != null
+          ? 'S${item.seasonNumber}E${item.episodeNumber}'
+          : null;
+  final subtitle = [
+    if (episodeTag != null) episodeTag,
+    if (item.mediaType != null && item.mediaType!.isNotEmpty) item.mediaType!,
+  ].join(' · ');
+  ref
+      .read(desktopShellProvider.notifier)
+      .showDetail(
+        DesktopDetailData(
+          id: 'continue:${item.id}',
+          kind: 'film',
+          title: item.title,
+          subtitle: subtitle.isEmpty ? null : subtitle,
+          imageUrl: item.posterUrl,
+          progress: (item.progressPercent / 100).clamp(0.0, 1.0),
+          factsLabel: l10n.desktopOpenDetails,
+          facts: [
+            if (episodeTag != null)
+              MapEntry(l10n.videoSectionSeries, episodeTag),
+            MapEntry(
+              l10n.desktopBookProgress,
+              '${item.progressPercent.round()}%',
+            ),
+          ],
+          primary: DesktopDetailAction(
+            label: l10n.desktopContinue,
+            icon: DesktopIcons.play,
+            onPressed:
+                (ctx, r) => desktopPush(ctx, DesktopRoutes.moviePlay(item.id)),
+          ),
+          secondary: DesktopDetailAction(
+            label: l10n.desktopOpenDetails,
+            icon: DesktopIcons.info,
+            onPressed: (ctx, r) => desktopPush(ctx, detailRoute),
+          ),
+        ),
+      );
 }

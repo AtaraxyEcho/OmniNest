@@ -232,7 +232,9 @@ class _DesktopMusicQualityBadgeState
     entry?.dispose();
   }
 
-  Widget _buildOverlay(BuildContext context) {
+  Widget _buildOverlay(BuildContext overlayContext) {
+    // 必须消费 State.context（而非 rootOverlay 的 overlayContext），确保浅色模式下
+    // 在纯黑沉浸播放页（DesktopNowPlayingPage）打开时沿用暗舞台主题而非弹出白底菜单。
     final skin = DesktopSkin.of(context);
     final l10n = AppLocalizations.of(context);
     final current =

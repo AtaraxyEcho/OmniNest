@@ -216,13 +216,14 @@ class _DesktopMusicPlaylistPickerDrawerState
           ),
           const SizedBox(height: 18),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: DesktopTextField(
                   controller: _newName,
                   label: l10n.musicCreatePlaylist,
                   hint: l10n.musicPlaylistName,
+                  height: DesktopMetrics.buttonHeight,
                   maxLength: 48,
                   error: duplicate ? l10n.musicPlaylistNameDuplicate : null,
                   onChanged: (_) => setState(() {}),
@@ -230,15 +231,18 @@ class _DesktopMusicPlaylistPickerDrawerState
                 ),
               ),
               const SizedBox(width: 8),
-              DesktopButton(
-                label: l10n.musicCreate,
-                icon: DesktopIcons.plus,
-                variant: DesktopButtonVariant.primary,
-                busy: _busy && _addingId == null,
-                onPressed:
-                    canCreate
-                        ? () => unawaited(_createAndAdd(takenNames))
-                        : null,
+              Padding(
+                padding: const EdgeInsets.only(top: 23),
+                child: DesktopButton(
+                  label: l10n.musicCreate,
+                  icon: DesktopIcons.plus,
+                  variant: DesktopButtonVariant.primary,
+                  busy: _busy && _addingId == null,
+                  onPressed:
+                      canCreate
+                          ? () => unawaited(_createAndAdd(takenNames))
+                          : null,
+                ),
               ),
             ],
           ),

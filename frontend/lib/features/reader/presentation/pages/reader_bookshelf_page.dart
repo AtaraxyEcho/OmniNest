@@ -19,6 +19,7 @@ import 'package:omninest/features/files/media_import_ui.dart'
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/tablet_topbar.dart';
 import 'package:omninest/features/reader/application/reader_bookshelf_controller.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_progress_sync_service.dart';
@@ -556,11 +557,18 @@ class _ReaderBookshelfPageState extends ConsumerState<ReaderBookshelfPage> {
       allItems: shelved,
       filteredItems: filtered,
       view: displayView,
-      headerAction: MobileGlassIconButton(
-        tooltip: l10n.readerGoToLibrary,
-        vector: OmniIcons.plus,
-        onPressed: goLibrary,
-      ),
+      headerAction:
+          MediaQuery.sizeOf(context).shortestSide >= 700
+              ? TabletTopbarActionButton(
+                tooltip: l10n.readerGoToLibrary,
+                icon: OmniIcons.plus,
+                onTap: goLibrary,
+              )
+              : MobileGlassIconButton(
+                tooltip: l10n.readerGoToLibrary,
+                vector: OmniIcons.plus,
+                onPressed: goLibrary,
+              ),
       onBack: () => context.go('/reader'),
       onRefresh:
           () => ref.read(readerBookshelfControllerProvider.notifier).refresh(),

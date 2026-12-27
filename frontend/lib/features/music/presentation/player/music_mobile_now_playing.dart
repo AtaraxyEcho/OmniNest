@@ -682,6 +682,7 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
     await showMobileModalSheet<void>(
       context: sheetHostContext,
       isScrollControlled: true,
+      presentation: MobileSheetPresentation.sideDrawer,
       backgroundColor: Colors.transparent,
       isDismissible: true,
       enableDrag: true,
@@ -764,114 +765,106 @@ class _MusicMobileNowPlayingState extends ConsumerState<MusicMobileNowPlaying> {
         ];
 
         final isTablet = isMobileTabletModal(sheetContext);
-        return Theme(
-          data: theme,
-          child: MobileSheetSemantics(
-            child: Align(
-              alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
-              heightFactor: 1.0,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: isTablet ? 560 : 520,
-                  maxHeight: maxH,
-                ),
-                child: ClipRRect(
-                  borderRadius: mobileSheetBorderRadius(sheetContext),
-                  child: Material(
-                    color: env.sheetSolid,
-                    child: SafeArea(
-                      top: false,
-                      bottom: !isTablet,
-                      child: SingleChildScrollView(
+        final sideDrawer = isMobileSideDrawer(sheetContext);
+        final sheetContent = SafeArea(
+          top: false,
+          bottom: !isTablet,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const MobileSheetDragHandle(topMargin: 10, bottomMargin: 0),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
                         child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const MobileSheetDragHandle(
-                              topMargin: 10,
-                              bottomMargin: 0,
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          (track?.artistName ?? '')
-                                              .toUpperCase(),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: env.accentInk,
-                                            fontSize: AppTypography.labelMicro,
-                                            letterSpacing: 1.4,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          track?.title ?? l10n.musicNotPlaying,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontFamily:
-                                                AppTypography.serifFamily,
-                                            fontFamilyFallback:
-                                                AppTypography
-                                                    .serifFamilyFallback,
-                                            color: env.ink,
-                                            // ignore: font_size_whitelist
-                                            fontSize: 22,
-                                            height: 1.1,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  MobileGlassIconButton(
-                                    tooltip: l10n.musicClose,
-                                    vector: OmniIcons.close,
-                                    onPressed:
-                                        () => Navigator.of(sheetContext).pop(),
-                                  ),
-                                ],
+                            Text(
+                              (track?.artistName ?? '').toUpperCase(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: env.accentInk,
+                                fontSize: AppTypography.labelMicro,
+                                letterSpacing: 1.4,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                              // 原型 `.np-acts`：2 列圆角磁贴，min-height 108，
-                              // 行高随副标题自然增长。
-                              child: LayoutBuilder(
-                                builder: (context, constraints) {
-                                  final tileWidth =
-                                      (constraints.maxWidth - 10) / 2;
-                                  return Wrap(
-                                    spacing: 10,
-                                    runSpacing: 10,
-                                    children: [
-                                      for (final tile in tiles)
-                                        SizedBox(width: tileWidth, child: tile),
-                                    ],
-                                  );
-                                },
+                            const SizedBox(height: 3),
+                            Text(
+                              track?.title ?? l10n.musicNotPlaying,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppTypography.serifFamily,
+                                fontFamilyFallback:
+                                    AppTypography.serifFamilyFallback,
+                                color: env.ink,
+                                // ignore: font_size_whitelist
+                                fontSize: 22,
+                                height: 1.1,
                               ),
                             ),
-                            const SizedBox(height: 8),
                           ],
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 12),
+                      MobileGlassIconButton(
+                        tooltip: l10n.musicClose,
+                        vector: OmniIcons.close,
+                        size: isTablet ? 38 : null,
+                        iconSize: isTablet ? 17 : 18,
+                        onPressed: () => Navigator.of(sheetContext).pop(),
+                      ),
+                    ],
                   ),
                 ),
-              ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  // 原型 `.np-acts`：2 列圆角磁贴，min-height 108，
+                  // 行高随副标题自然增长。
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final tileWidth = (constraints.maxWidth - 10) / 2;
+                      return Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          for (final tile in tiles)
+                            SizedBox(width: tileWidth, child: tile),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
             ),
           ),
         );
+        final Widget modal =
+            sideDrawer
+                ? MobileModalGlassShell(forceDark: true, child: sheetContent)
+                : Align(
+                  alignment:
+                      isTablet ? Alignment.center : Alignment.bottomCenter,
+                  heightFactor: 1.0,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: isTablet ? 500 : 540,
+                      maxHeight: maxH,
+                    ),
+                    child: MobileModalGlassShell(
+                      forceDark: true,
+                      child: sheetContent,
+                    ),
+                  ),
+                );
+        return Theme(data: theme, child: MobileSheetSemantics(child: modal));
       },
     );
   }

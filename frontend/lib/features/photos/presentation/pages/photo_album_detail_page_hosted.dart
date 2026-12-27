@@ -134,11 +134,7 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
                               Expanded(child: _hostedEmptyState(context, l10n)),
                             ],
                           )
-                          : _hostedPhotoGrid(
-                            context,
-                            l10n,
-                            header: tabletHero,
-                          ),
+                          : _hostedPhotoGrid(context, l10n, header: tabletHero),
                 ),
               ],
             );
@@ -358,9 +354,8 @@ extension _PhotoAlbumDetailHostedBuild on _AlbumDetailBodyState {
                               message: l10n.photosDelete,
                               child: OutlinedButton(
                                 onPressed:
-                                    () => unawaited(
-                                      _confirmDelete(context, ref),
-                                    ),
+                                    () =>
+                                        unawaited(_confirmDelete(context, ref)),
                                 style: OutlinedButton.styleFrom(
                                   backgroundColor:
                                       TabletV2Tokens.stageGlassBtnBg,

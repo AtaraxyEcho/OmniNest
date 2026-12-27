@@ -18,8 +18,6 @@ import 'package:omninest/core/widgets/workstation_dialog.dart';
 
 export 'package:omninest/app/desktop/widgets/desktop_phrase_confirm_dialog.dart';
 
-part 'desktop_dialogs_scope.dart';
-
 /// 桌面弹层（样例 `.modal` / `.drawer`）：遮罩铺满**整个窗口**。
 ///
 /// 壳层把 Navigator 放在侧栏 232 / 坞 348 之间的内容区，且 Overlay 默认
@@ -132,11 +130,16 @@ class DesktopDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final skin =
         Theme.of(context).extension<DesktopSkin>() ?? DesktopSkin.of(context);
+    final viewport = MediaQuery.sizeOf(context);
+    final clampedWidth =
+        width
+            .clamp(280.0, (viewport.width - 40).clamp(280.0, width))
+            .toDouble();
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: width,
-          maxHeight: MediaQuery.sizeOf(context).height - 96,
+          maxWidth: clampedWidth,
+          maxHeight: (viewport.height - 96).clamp(240.0, viewport.height),
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -434,16 +437,19 @@ Future<T?> showDesktopDrawer<T>(
   double width = 440,
   bool dismissible = true,
 }) {
+  final viewportWidth = MediaQuery.sizeOf(context).width;
+  final effectiveWidth =
+      width.clamp(280.0, (viewportWidth - 32).clamp(280.0, width)).toDouble();
   return _insertDesktopModal<T>(
     context,
     align: Alignment.centerRight,
     dismissible: dismissible,
-    slideWidth: width,
+    slideWidth: effectiveWidth,
     builder:
         (drawerContext) => Material(
           type: MaterialType.transparency,
           child: SizedBox(
-            width: width,
+            width: effectiveWidth,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: DesktopSkin.of(context).panelSolid,
@@ -967,4 +973,73 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
       child: FocusScope(node: _scope, autofocus: true, child: stack),
     );
   }
+}
+
+/// 当前桌面弹层的「关闭并返回值」入口。
+///
+/// 弹层挂在壳层最外层的全窗口 Overlay，而不是 Navigator 的 route；卡片里
+/// 没有 Navigator 祖先，所以调用点统一用 [closeDesktopModal] 收口，不能用
+/// `Navigator.pop`。弹层外部（例如直接把 DesktopDialog 摆在页面里）则回退到
+/// Navigator，保持既有调用方式可用。
+class DesktopModalResultScope extends InheritedWidget {
+  const DesktopModalResultScope({
+    required this.complete,
+    required super.child,
+    super.key,
+  });
+
+  final void Function([Object? value]) complete;
+
+  static DesktopModalResultScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DesktopModalResultScope>();
+
+  @override
+  bool updateShouldNotify(DesktopModalResultScope oldWidget) => false;
+}
+
+/// 关闭当前桌面弹层并回传值；不在弹层内时退回 Navigator。
+void closeDesktopModal(BuildContext context, [Object? value]) {
+  final scope = DesktopModalResultScope.maybeOf(context);
+  if (scope != null) {
+    scope.complete(value);
+    return;
+  }
+  final navigator = Navigator.of(context);
+  if (navigator.canPop()) {
+    navigator.pop(value);
+    return;
+  }
+  unawaited(navigator.maybePop(value));
+}
+
+/// 标记桌面弹层专用的内部 `Overlay` 作用域，使弹窗/抽屉始终位于单例 `DesktopToasts` 之下。
+class DesktopModalOverlayScope extends StatelessWidget {
+  const DesktopModalOverlayScope({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final overlay = Overlay.maybeOf(context, rootOverlay: false);
+    return _DesktopModalOverlayInherited(overlay: overlay, child: child);
+  }
+}
+
+class _DesktopModalOverlayInherited extends InheritedWidget {
+  const _DesktopModalOverlayInherited({
+    required this.overlay,
+    required super.child,
+  });
+
+  final OverlayState? overlay;
+
+  static OverlayState? maybeOverlayOf(BuildContext context) {
+    return context
+        .getInheritedWidgetOfExactType<_DesktopModalOverlayInherited>()
+        ?.overlay;
+  }
+
+  @override
+  bool updateShouldNotify(_DesktopModalOverlayInherited oldWidget) =>
+      oldWidget.overlay != overlay;
 }

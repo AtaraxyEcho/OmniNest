@@ -21,6 +21,8 @@ class TabletFloatingTopbarViewport extends StatelessWidget {
   const TabletFloatingTopbarViewport({
     required this.topbar,
     required this.child,
+    this.pinnedSubheader,
+    this.pinnedSubheaderHeight = 0.0,
     this.horizontalPadding = 0.0,
     this.hasSubtitle = true,
     this.scrollResetKey,
@@ -29,6 +31,11 @@ class TabletFloatingTopbarViewport extends StatelessWidget {
 
   final Widget topbar;
   final Widget child;
+
+  /// 可选常驻于顶栏正下方的悬浮副头（如模块一级胶囊 Tab 栏）。
+  /// 由本视口统一托管高度与顶部羽化界线，避免 Sliver 吸顶时冲入顶栏透明羽化区消失或与标题重叠。
+  final Widget? pinnedSubheader;
+  final double pinnedSubheaderHeight;
   final double horizontalPadding;
   final bool hasSubtitle;
 
@@ -43,8 +50,14 @@ class TabletFloatingTopbarViewport extends StatelessWidget {
       context,
       hasSubtitle: hasSubtitle,
     );
-    final fadeStartPx = (topbarHeight - 36.0).clamp(12.0, topbarHeight);
-    final fadeEndPx = topbarHeight + 4.0;
+    final effectiveSubHeight =
+        pinnedSubheader != null ? pinnedSubheaderHeight : 0.0;
+    final totalHeaderHeight = topbarHeight + effectiveSubHeight;
+    final fadeStartPx = (totalHeaderHeight - 20.0).clamp(
+      12.0,
+      totalHeaderHeight,
+    );
+    final fadeEndPx = totalHeaderHeight + 14.0;
     final flatSolidStage = tb.isSolid && !bv.isCustomBackdrop;
 
     final Widget contentLayer;
@@ -85,8 +98,8 @@ class TabletFloatingTopbarViewport extends StatelessWidget {
               colors: <Color>[Colors.black, Colors.black],
             ).createShader(bounds);
           }
-          final start = (fadeStartPx / h).clamp(0.0, 0.25);
-          final end = (fadeEndPx / h).clamp(start + 0.01, 0.35);
+          final start = (fadeStartPx / h).clamp(0.0, 0.34);
+          final end = (fadeEndPx / h).clamp(start + 0.01, 0.44);
           final mid = start + (end - start) * 0.55;
           return LinearGradient(
             begin: Alignment.topCenter,
@@ -112,7 +125,28 @@ class TabletFloatingTopbarViewport extends StatelessWidget {
           top: 0,
           left: horizontalPadding,
           right: horizontalPadding,
-          child: topbar,
+          child:
+              pinnedSubheader == null
+                  ? topbar
+                  : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      topbar,
+                      Container(
+                        height: effectiveSubHeight,
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: tb.canvasLine),
+                          ),
+                        ),
+                        child: Align(
+                          alignment: Alignment.bottomLeft,
+                          child: pinnedSubheader,
+                        ),
+                      ),
+                    ],
+                  ),
         ),
       ],
     );

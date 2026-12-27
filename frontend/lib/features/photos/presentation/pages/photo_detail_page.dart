@@ -21,6 +21,7 @@ import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_info_panel.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_panel_host.dart';
@@ -49,11 +50,8 @@ import 'package:omninest/features/photos/presentation/widgets/photo_detail_films
 import 'package:omninest/features/photos/presentation/widgets/photo_detail_mobile_gestures.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_hosted_chrome.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_viewer_flight.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_viewer_stage_layout.dart';
 import 'package:omninest/app/navigation/photo_transition_registry.dart';
-
-part 'photo_detail_page_image.dart';
-part 'photo_detail_page_actions.dart';
-part 'photo_detail_page_stage.dart';
 
 /// 桌面端信息侧栏宽度：与幻灯片信息面板及分享侧栏一致。
 /// 照片详情/查看器页面
@@ -650,16 +648,36 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
       });
     }
 
-    final safeBottom = MediaQuery.paddingOf(context).bottom;
-    // 托管态（样例 photo-viewer）：横幅常驻、底部动作行在信息面板展开时
-    // 让位；工位态保持原有顶栏 + 紧凑档底部行的留白口径。
-    final actionsVisible = !_showInfo && (hosted || compact);
-    // 对齐原型 photos.css:130-139：托管态舞台铺满全屏（零硬留白），顶底控栏以渐变浮在上方。
-    final stagePadding =
-        hosted ? EdgeInsets.zero : const EdgeInsets.fromLTRB(40, 56, 40, 24);
+    final viewportSize = MediaQuery.sizeOf(context);
+    final safePadding = MediaQuery.paddingOf(context);
+    final safeBottom = safePadding.bottom;
+    final isTablet =
+        hosted && ResponsiveBreakpoints.isTabletViewport(viewportSize);
+    final tabletSideDrawer =
+        hosted && isPhotoTabletSideDrawerLayout(viewportSize);
+    final tabletPortraitDrawer = isTablet && !tabletSideDrawer;
+    final anyPanelOpen = _showInfo || _showSharePanel;
+    // 平板横屏展开右侧信息/分享抽屉时照片舞台向左平滑让位，底栏仍可交互；
+    // 手机与平板竖屏底部抽屉展开时隐藏底栏，避免两层叠底。
+    final actionsVisible =
+        (hosted || compact) && (tabletSideDrawer || !anyPanelOpen);
+    final stageLayout = PhotoViewerStageLayout.resolve(
+      viewportSize: viewportSize,
+      safePadding: safePadding,
+      isDesktop: !hosted,
+      isTablet: isTablet,
+      chromeVisible: _chromeVisible,
+      hasFilmstrip: _pages.length > 1,
+      sidePanelOpen: tabletSideDrawer && anyPanelOpen,
+      sidePanelWidth: photoTabletSideDrawerWidth(viewportSize.width),
+      bottomPanelOpen: tabletPortraitDrawer && anyPanelOpen,
+      bottomPanelHeight: viewportSize.height * 0.56,
+    );
+    final stagePadding = stageLayout.stagePadding;
     final badgeBottom =
         hosted ? (actionsVisible ? 126.0 : 24.0) + safeBottom : 24 + safeBottom;
-    final stageImageRadius = hosted ? 4.0 : 0.0;
+    final stageImageRadius = stageLayout.imageRadius;
+    final showStageShadow = stageLayout.showStageShadow;
     final date = currentFresh.dateTaken ?? currentFresh.createdAt;
     final viewerTitle =
         currentFresh.locationDisplay(preferZh: _prefersZhLocation(context)) ??
@@ -751,20 +769,36 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
                       stagePadding: stagePadding,
                       badgeBottom: badgeBottom,
                       imageRadius: stageImageRadius,
+                      showStageShadow: showStageShadow,
                       hosted: hosted,
                       compact: compact,
+                      onStageTap:
+                          tabletSideDrawer && anyPanelOpen
+                              ? () {
+                                if (_showSharePanel) {
+                                  setState(() => _showSharePanel = false);
+                                }
+                                if (_showInfo) {
+                                  _infoPanelNotifier.close();
+                                }
+                              }
+                              : _toggleChrome,
                     );
                   },
                 );
               },
             ),
           ),
-          // 顶部横幅：托管态用样例玻璃横幅（地名 + N of M · 时间 + 幻灯片），
-          // 工位态保留原半透明浮层；沉浸模式下随单击平滑显隐。
-          Positioned(
+          // 顶部横幅：平板横屏右侧抽屉展开时水平避让抽屉宽度，避免居中胶囊与右侧按钮被抽屉压住。
+          AnimatedPositioned(
+            duration: MotionToken.reduced(context, MotionToken.sheetEnter),
+            curve: MotionToken.curve,
             top: 0,
             left: 0,
-            right: 0,
+            right:
+                tabletSideDrawer && anyPanelOpen
+                    ? photoTabletSideDrawerWidth(viewportSize.width) + 14.0
+                    : 0,
             child: wrapChromeTransition(
               IgnorePointer(
                 ignoring: !_chromeVisible,
@@ -814,19 +848,23 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
             ),
           ),
           // 底部胶片条与动作行：信息面板以底部 sheet 呈现时不渲染，避免两层叠底；
-          // 沉浸模式下随单击平滑显隐。
-          if (actionsVisible || (!_showInfo && _pages.length > 1))
+          // 平板横屏右侧抽屉展开时底栏同样收拢到左侧舞台居中，不与抽屉重叠。
+          if (actionsVisible || (!anyPanelOpen && _pages.length > 1))
             _buildViewerBottomChrome(
               context,
               photo: currentFresh,
               hosted: hosted,
               actionsVisible: actionsVisible,
               safeBottom: safeBottom,
+              rightInset:
+                  tabletSideDrawer && anyPanelOpen
+                      ? photoTabletSideDrawerWidth(viewportSize.width) + 14.0
+                      : 0.0,
               chromeAnim: chromeAnim,
             ),
-          // 信息侧栏/抽屉必须叠在顶栏之上（对齐原型 `.modal-layer.raised` z=125 > viewer z=110），
-          // 避免顶栏按钮浮在信息遮罩上方截获点击或遮挡顶部内容。
-          if (_showInfo)
+          // 信息侧栏/抽屉：平板横屏右侧抽屉不加整屏黑幕拦截（照片保持清晰且支持点击照片关闭），
+          // 手机与非托管工位仍由底层透明幕布承接点击关闭。
+          if (_showInfo && !tabletSideDrawer)
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -841,10 +879,8 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
               onShare: _openSharePanel,
             ),
           ),
-          // 分享侧栏：与幻灯片共用组件，scrim 在面板之下。
-          // 面板必须常驻由 visible 驱动，条件挂载会让 AnimatedSlide 失去
-          // 起止两态，表现为瞬间出现、瞬间消失。
-          if (_showSharePanel)
+          // 分享侧栏：与幻灯片共用组件，面板常驻由 visible 驱动动画。
+          if (_showSharePanel && !tabletSideDrawer)
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -867,5 +903,1259 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
       ref.read(photoInfoPanelVisibleProvider.notifier).toggle();
     }
     setState(() => _showSharePanel = true);
+  }
+}
+
+/// 查看器解码档位与渐进图层：从页面主文件拆出的图片流水线。
+///
+/// 拆出原因：预取键与渲染键必须逐参数一致，逻辑独立且体量足以单独成段，
+/// 主文件保留页面编排与交互状态。
+
+/// 查看器两层图片的解码宽度档位：预取与渲染共用，保证图片缓存键一致。
+///
+/// 原图层按屏宽 256 步进量化；封面层 128 步进、上限 1024。256 档位避免
+/// 最大化/还原时屏宽连续变化反复重解码。
+({int source, int cover}) viewerDecodeWidths(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  final dpr = MediaQuery.devicePixelRatioOf(context);
+  return (
+    source: quantizedDecodeWidth(
+      logicalWidth: size.width,
+      devicePixelRatio: dpr,
+      step: 256,
+      min: 512,
+      max: 4096,
+    ),
+    cover: quantizedDecodeWidth(
+      logicalWidth: size.width,
+      devicePixelRatio: dpr,
+      step: 128,
+      min: 400,
+      max: 1024,
+    ),
+  );
+}
+
+/// 查看器渐进图层：列表封面先亮，原图就绪后淡入覆盖。
+///
+/// 分页列表项已携带签名 sourceUrl；首页最近/收藏条带的列表项不含
+/// sourceUrl，由相邻页详情预取与内存缓存种子补齐。原图按屏宽降采样
+/// 解码，避免移动端整幅原图解码卡顿。
+///
+/// 种子（列表/内存缓存）可能携带已过期的预签名 URL；签名 URL 失败后按
+/// 世代后缀重试并作废详情 provider 换取现签地址：CachedNetworkImage 的
+/// provider 相等性只看 cacheKey，同 key 的 URL 轮换不会重载已失败的
+/// 流，必须换 key 才能重试。
+///
+/// 解码宽度档位由 [viewerDecodeWidths] 统一提供，相邻页预取与渲染共用，
+/// 保证图片缓存键一致，预取才能真正命中已解码位图。
+class _ProgressivePhotoImage extends ConsumerStatefulWidget {
+  const _ProgressivePhotoImage({
+    required this.photo,
+    this.seedProvider,
+    this.deferSourceImage = false,
+    this.onDecodedAspect,
+  });
+
+  final PhotoItem photo;
+
+  /// 来源瓦片的同键缓存 ImageProvider，使进入第 0 帧即同步出图。
+  final ImageProvider? seedProvider;
+
+  /// 共享元素飞行期间延后挂载高清原图，避免飞行中解码大图或触发清晰度跳变。
+  final bool deferSourceImage;
+
+  /// 从已解码位图读取到真实宽高比后回调给舞台锁定几何。
+  final ValueChanged<double>? onDecodedAspect;
+
+  @override
+  ConsumerState<_ProgressivePhotoImage> createState() =>
+      _ProgressivePhotoImageState();
+}
+
+class _ProgressivePhotoImageState
+    extends ConsumerState<_ProgressivePhotoImage> {
+  static const int _maxRetryTicks = 2;
+
+  /// 原图层异步就绪后的短淡入时长；仅异步加载播放，同步缓存命中不播。
+  static const Duration _sourceFadeIn = Duration(milliseconds: 220);
+
+  int _retryTick = 0;
+  bool _recovering = false;
+  ImageStream? _seedStream;
+  ImageStreamListener? _seedListener;
+  double? _reportedAspect;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolveSeedAspect();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProgressivePhotoImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.seedProvider != widget.seedProvider ||
+        oldWidget.photo.id != widget.photo.id) {
+      _detachSeedListener();
+      _reportedAspect = null;
+      _resolveSeedAspect();
+    }
+  }
+
+  @override
+  void dispose() {
+    _detachSeedListener();
+    super.dispose();
+  }
+
+  void _detachSeedListener() {
+    if (_seedStream != null && _seedListener != null) {
+      _seedStream!.removeListener(_seedListener!);
+    }
+    _seedStream = null;
+    _seedListener = null;
+  }
+
+  void _resolveSeedAspect() {
+    final provider = widget.seedProvider;
+    final callback = widget.onDecodedAspect;
+    if (provider == null || callback == null) return;
+    final stream = provider.resolve(ImageConfiguration.empty);
+    final listener = ImageStreamListener((info, synchronousCall) {
+      final w = info.image.width;
+      final h = info.image.height;
+      if (w <= 0 || h <= 0) return;
+      final aspect = w / h;
+      if (_reportedAspect != null &&
+          (_reportedAspect! - aspect).abs() < 0.005) {
+        return;
+      }
+      _reportedAspect = aspect;
+      if (synchronousCall) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onDecodedAspect?.call(aspect);
+        });
+      } else if (mounted) {
+        widget.onDecodedAspect?.call(aspect);
+      }
+    }, onError: (_, _) {});
+    _seedStream = stream;
+    _seedListener = listener;
+    stream.addListener(listener);
+  }
+
+  void _handleImageError() {
+    if (_recovering || _retryTick >= _maxRetryTicks) {
+      return;
+    }
+    // post-frame 触发，避免图片流回调（可发生于 build 期）中直接改状态。
+    _recovering = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _retryTick++;
+        _recovering = false;
+      });
+      // 作废详情取现签 URL；新 URL 配合世代后缀 cacheKey 才会真正重载。
+      ref.invalidate(photoDetailProvider(widget.photo.id));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = widget.photo;
+    final retrySuffix = _retryTick > 0 ? ':r$_retryTick' : '';
+    final coverUrl = photo.coverUrl;
+    final sourceUrl = photo.sourceUrl;
+    final widths = viewerDecodeWidths(context);
+    final sourceDecodeWidth = widths.source;
+    final coverDecodeWidth = widths.cover;
+
+    final seedProvider = widget.seedProvider;
+    final seedLayer =
+        seedProvider == null
+            ? null
+            : Image(
+              image: seedProvider,
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+              filterQuality: FilterQuality.medium,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            );
+
+    if (sourceUrl == null || sourceUrl.isEmpty) {
+      if (coverUrl == null || coverUrl.isEmpty) {
+        return seedLayer ?? const SizedBox.shrink();
+      }
+      if (seedLayer == null) {
+        return _ViewerNetworkImage(
+          imageUrl: coverUrl,
+          cacheKey: '${photo.coverCacheKey}$retrySuffix',
+          memCacheWidth: sourceDecodeWidth,
+          fadeInDuration: _sourceFadeIn,
+          onError: _handleImageError,
+        );
+      }
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          seedLayer,
+          if (!widget.deferSourceImage)
+            _ViewerNetworkImage(
+              imageUrl: coverUrl,
+              cacheKey: '${photo.coverCacheKey}$retrySuffix',
+              memCacheWidth: sourceDecodeWidth,
+              fadeInDuration: _sourceFadeIn,
+              transparentWhilePending: true,
+              hideError: true,
+              onError: _handleImageError,
+            ),
+        ],
+      );
+    }
+
+    final hasCover = coverUrl != null && coverUrl.isNotEmpty;
+    final hasFallback = seedLayer != null || hasCover;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (seedLayer != null) seedLayer,
+        if (hasCover)
+          _ViewerNetworkImage(
+            imageUrl: coverUrl,
+            cacheKey: '${photo.coverCacheKey}$retrySuffix',
+            memCacheWidth: coverDecodeWidth,
+            transparentWhilePending: seedLayer != null,
+            hideError: seedLayer != null,
+            onError: _handleImageError,
+          ),
+        if (!widget.deferSourceImage)
+          _ViewerNetworkImage(
+            imageUrl: sourceUrl,
+            cacheKey: '${photo.sourceCacheKey}$retrySuffix',
+            memCacheWidth: sourceDecodeWidth,
+            // 封面/种子已在底层：原图加载中不再叠 spinner，失败时保留底层；
+            // 异步就绪后短淡入，把封面→原图的清晰度跳变柔化为交叉过渡
+            //（预取命中的同步加载会被 octo 跳过淡入，仍单帧直出）。
+            fadeInDuration: _sourceFadeIn,
+            transparentWhilePending: hasFallback,
+            hideError: hasFallback,
+            onError: _handleImageError,
+          ),
+      ],
+    );
+  }
+}
+
+/// 查看器单层网络图：按给定解码宽降采样，可选透明等待与静默失败。
+class _ViewerNetworkImage extends StatelessWidget {
+  const _ViewerNetworkImage({
+    required this.imageUrl,
+    required this.cacheKey,
+    required this.memCacheWidth,
+    this.fadeInDuration = Duration.zero,
+    this.transparentWhilePending = false,
+    this.hideError = false,
+    this.onError,
+  });
+
+  final String imageUrl;
+  final String cacheKey;
+  final int memCacheWidth;
+  final Duration fadeInDuration;
+  final bool transparentWhilePending;
+  final bool hideError;
+  final VoidCallback? onError;
+
+  @override
+  Widget build(BuildContext context) {
+    return CachedNetworkImage(
+      imageUrl: imageUrl,
+      cacheKey: cacheKey,
+      memCacheWidth: memCacheWidth,
+      fit: BoxFit.contain,
+      fadeInDuration: fadeInDuration,
+      fadeOutDuration: Duration.zero,
+      useOldImageOnUrlChange: true,
+      errorListener: (_) {
+        final callback = onError;
+        if (callback != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => callback());
+        }
+      },
+      // 原型的查看器没有加载指示：封面已在底层铺好，原图异步就绪时
+      // 直接交叉过渡。叠一个转圈会在点开瞬间抢走注意力，观感上像"卡住了"。
+      placeholder: (context, url) => const SizedBox.shrink(),
+      errorWidget:
+          hideError
+              ? (context, url, error) => const SizedBox.shrink()
+              : (context, url, error) => Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.broken_image_outlined,
+                      color: context.photosColors.onSurfaceVariant.withValues(
+                        alpha: 0.4,
+                      ),
+                      size: 48,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      AppLocalizations.of(context).photosImageLoadFailed,
+                      style: TextStyle(
+                        color: context.photosColors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+    );
+  }
+}
+
+/// LIVE 徽标：胶囊样式，激活时高亮，点按切换常驻播放。
+class _MotionBadge extends StatelessWidget {
+  const _MotionBadge({
+    required this.active,
+    required this.label,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final bool active;
+  final String label;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final background =
+        active
+            ? context.photosColors.primaryContainer
+            : isDark
+            ? Colors.black.withValues(alpha: 0.55)
+            : Colors.white.withValues(alpha: 0.78);
+    final foreground =
+        active
+            ? context.photosColors.onPrimaryContainer
+            : isDark
+            ? Colors.white.withValues(alpha: 0.92)
+            : Colors.black.withValues(alpha: 0.78);
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: background,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.motion_photos_on_rounded,
+                  size: 16,
+                  color: foreground,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: AppTypography.bodySmall,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 观看器动作：下载原片、连播、关闭、删除、加入相册与收藏。
+///
+/// 这些流程只按当前页读状态，不参与 build 的响应式订阅，因此从页面主体拆出，
+/// 避免下载与删除的分支继续把主文件堆成千行。
+extension _PhotoDetailViewerActions on _PhotoDetailBodyState {
+  // ─── 下载原片 ───
+
+  Future<void> _downloadPhoto() async {
+    final l10n = AppLocalizations.of(context);
+    final photoId = _current.id;
+    // 下载必须使用详情接口新签发的 sourceUrl：列表种子无 sourceUrl，
+    // 内存缓存与会话内旧详情都可能持有已过期的预签名地址。
+    final PhotoItem photo;
+    try {
+      ref.invalidate(photoDetailProvider(photoId));
+      photo = await ref.read(photoDetailProvider(photoId).future);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      showOmniFeedback(
+        context,
+        failureToast(l10n, l10n.photosDownloadFailed, error),
+        severity: OmniFeedbackSeverity.error,
+      );
+      return;
+    }
+    if (!mounted) return;
+    final sourceUrl = photo.sourceUrl;
+    if (sourceUrl == null || sourceUrl.isEmpty) {
+      showOmniFeedback(context, l10n.photosDownloadSourceUnavailable);
+      return;
+    }
+    final fileName = photo.downloadFileName;
+    try {
+      if (kIsWeb) {
+        await downloadPhotoBatchInBrowser(url: sourceUrl, fileName: fileName);
+        if (!mounted) {
+          return;
+        }
+        showOmniFeedback(
+          context,
+          l10n.photosDownloadStarted,
+          severity: OmniFeedbackSeverity.success,
+        );
+        return;
+      }
+      final exportResult = await ref
+          .read(photoCenterControllerProvider.notifier)
+          .savePhotoFileToDisk(
+            url: sourceUrl,
+            sizeBytes: photo.fileSize,
+            suggestedName: fileName,
+          );
+      if (!mounted || exportResult is PhotoExportCancelled) return;
+      final message = switch (exportResult) {
+        PhotoExportSaved(:final path) => l10n.photosDownloadSaved(path),
+        PhotoExportShared() => l10n.photosExportShared,
+        PhotoExportCancelled() => null,
+      };
+      if (message != null) {
+        showOmniFeedback(context, message);
+      }
+    } on Exception catch (error) {
+      if (!mounted) return;
+      showOmniFeedback(
+        context,
+        failureToast(l10n, l10n.photosDownloadFailed, error),
+        severity: OmniFeedbackSeverity.error,
+      );
+    }
+  }
+
+  /// 启动沉浸幻灯片页；关闭后按回传结果恢复查看器位置。
+  Future<void> _launchSlideshow() async {
+    final scope = ref.read(photoBrowseScopeProvider);
+    final startIndex = _currentPage.clamp(
+      0,
+      _pages.isEmpty ? 0 : _pages.length - 1,
+    );
+    final startPhoto = _pages.isEmpty ? _current : _pages[startIndex];
+    final result = await context.push<Object>(
+      '/photos/slideshow',
+      extra: {
+        'photos': _pages,
+        'initialIndex': startIndex,
+        'initialPhotoId': startPhoto.id,
+        'source': scope.source,
+        'sourceKey': scope.sourceKey,
+      },
+    );
+    if (!mounted || result is! Map) return;
+    final restored = result['photoId'];
+    if (restored is String && restored.isNotEmpty) {
+      _updateState(() => _currentPhotoId = restored);
+    }
+  }
+
+  /// 关闭查看器：先按当前页定位目标瓦片并记录起飞变换，再退出路由。
+  Future<void> _closeViewer({PhotoStageDismissSnapshot? snapshot}) async {
+    if (_closing || !mounted) return;
+    _closing = true;
+    final currentId = _current.id;
+    final effectiveSnapshot =
+        snapshot ??
+        _stageKeys[currentId]?.currentState?.readSnapshot() ??
+        const PhotoStageDismissSnapshot();
+    final skipFlight =
+        _quarterTurns % 4 != 0 || MediaQuery.disableAnimationsOf(context);
+    await PhotoTransitionRegistry.prepareExit(
+      currentPhotoId: currentId,
+      skipFlight: skipFlight,
+      startOffset: effectiveSnapshot.offset,
+      startScale: effectiveSnapshot.scale,
+      startBackdropAlpha: effectiveSnapshot.backdropAlpha,
+    );
+    if (!mounted) return;
+    context.popOrGo('/photos');
+  }
+
+  Future<void> _confirmDelete() async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showFrameConfirmDialog(
+      context,
+      title: l10n.photosMoveToTrashTitle,
+      body: l10n.photosMoveToTrashBodyOne,
+      confirmLabel: l10n.photosMoveToTrashAction,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    final deletedId = _current.id;
+    final notifier = ref.read(photoCenterControllerProvider.notifier);
+    // 删最后一张会立即退栈：预先捕获根 Navigator 上下文用于展示带「撤销」的反馈条。
+    final feedbackContext = Navigator.of(context, rootNavigator: true).context;
+    try {
+      await notifier.movePhotoToTrash(deletedId);
+      if (!mounted) return;
+      _deletedIds.add(deletedId);
+      if (feedbackContext.mounted) {
+        showOmniFeedback(
+          feedbackContext,
+          l10n.photosTrashMoved,
+          severity: OmniFeedbackSeverity.success,
+          actionLabel: l10n.photosEditorUndo,
+          onAction: () {
+            _deletedIds.remove(deletedId);
+            unawaited(notifier.restorePhotoFromTrash(deletedId));
+          },
+        );
+      }
+      if (_pages.length <= 1) {
+        unawaited(_closeViewer());
+      } else {
+        final nextPages = _pages
+            .where((item) => item.id != deletedId)
+            .toList(growable: false);
+        final nextIndex = _currentPage.clamp(0, nextPages.length - 1);
+        final nextId = nextPages[nextIndex].id;
+        _updateState(() {
+          _pages = nextPages;
+          _currentPage = nextIndex;
+          _currentPhotoId = nextId;
+          _cachedAnchorId = nextId;
+          _pageIndexById = {
+            for (var i = 0; i < nextPages.length; i++) nextPages[i].id: i,
+          };
+        });
+        PhotoTransitionRegistry.setCurrentViewerPhotoId(nextId);
+        if (_pageController.hasClients) {
+          _pageController.jumpToPage(nextIndex);
+        }
+      }
+    } on Exception catch (error) {
+      if (!mounted) return;
+      showOmniFeedback(
+        context,
+        failureToast(
+          AppLocalizations.of(context),
+          AppLocalizations.of(context).photosDeleteFailed,
+          error,
+        ),
+        severity: OmniFeedbackSeverity.error,
+      );
+    }
+  }
+
+  Future<void> _showAddToAlbumDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final albums =
+        (await ref
+            .read(photoCenterControllerProvider.notifier)
+            .listAlbumsPage(size: 100)).items;
+    if (!context.mounted) return;
+
+    final l10n = AppLocalizations.of(context);
+    final notifier = ref.read(photoCenterControllerProvider.notifier);
+    final String? selected;
+    if (MobileShellScope.isHosted(context)) {
+      final ambience = MobileSheetAmbience.capture(context);
+      final env = context.env;
+      final isZh = Localizations.localeOf(context).languageCode == 'zh';
+      selected = await showMobileModalSheet<String>(
+        context: context,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        presentation: MobileSheetPresentation.bottomSheet,
+        useSafeArea: false,
+        backgroundColor: Colors.transparent,
+        barrierColor: env.modalScrim,
+        builder: (sheetContext) {
+          final maxH = MediaQuery.sizeOf(sheetContext).height * 0.72;
+          return MobileSheetSemantics(
+            child: ambience.wrap(
+              MobileModalGlassShell(
+                forceDark: true,
+                child: SafeArea(
+                  top: false,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: maxH),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const MobileSheetDragHandle(
+                            topMargin: 0,
+                            bottomMargin: 10,
+                          ),
+                          MobileSheetTitleBar(
+                            eyebrow: isZh ? '1 张照片' : '1 photo',
+                            title: l10n.photosSelectAlbum,
+                            padding: const EdgeInsets.only(bottom: 12),
+                          ),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () async {
+                              final draft = await showFrameNewAlbumDialog(
+                                sheetContext,
+                              );
+                              if (draft == null ||
+                                  draft.$1.trim().isEmpty ||
+                                  !sheetContext.mounted) {
+                                return;
+                              }
+                              try {
+                                final created = await notifier.createAlbum(
+                                  name: draft.$1.trim(),
+                                  description:
+                                      draft.$2.trim().isEmpty
+                                          ? null
+                                          : draft.$2.trim(),
+                                );
+                                if (sheetContext.mounted) {
+                                  Navigator.of(sheetContext).pop(created.id);
+                                }
+                              } on Exception catch (error) {
+                                if (sheetContext.mounted) {
+                                  showOmniFeedback(
+                                    sheetContext,
+                                    failureToast(
+                                      l10n,
+                                      l10n.photosNewAlbum,
+                                      error,
+                                    ),
+                                    severity: OmniFeedbackSeverity.error,
+                                  );
+                                }
+                              }
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 46,
+                                    height: 46,
+                                    decoration: BoxDecoration(
+                                      color: env.accent.withValues(alpha: 0.16),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: OmniIcon(
+                                      icon: OmniIcons.plus,
+                                      size: 20,
+                                      color: env.accentInk,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      l10n.photosNewAlbum,
+                                      style: TextStyle(
+                                        color: env.ink,
+                                        fontSize: AppTypography.bodyMedium,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (albums.isNotEmpty) ...[
+                            Divider(height: 16, color: env.line09),
+                            Flexible(
+                              child: ListView.separated(
+                                shrinkWrap: true,
+                                itemCount: albums.length,
+                                separatorBuilder:
+                                    (_, _) =>
+                                        Divider(height: 1, color: env.line07),
+                                itemBuilder: (_, index) {
+                                  final album = albums[index];
+                                  return InkWell(
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap:
+                                        () => Navigator.of(
+                                          sheetContext,
+                                        ).pop(album.id),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            child: SizedBox.square(
+                                              dimension: 46,
+                                              child:
+                                                  album.coverUrl != null &&
+                                                          album
+                                                              .coverUrl!
+                                                              .isNotEmpty
+                                                      ? PhotoThumbImage(
+                                                        imageUrl:
+                                                            album.coverUrl!,
+                                                      )
+                                                      : ColoredBox(
+                                                        color: env.surfaceTint,
+                                                        child: Center(
+                                                          child: OmniIcon(
+                                                            icon:
+                                                                OmniIcons.image,
+                                                            size: 18,
+                                                            color: env.inkMuted,
+                                                          ),
+                                                        ),
+                                                      ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  album.name,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: env.ink,
+                                                    fontSize:
+                                                        AppTypography
+                                                            .bodyMedium,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  l10n.photosAlbumPhotoCountLabel(
+                                                    album.photoCount,
+                                                  ),
+                                                  style: TextStyle(
+                                                    color: env.inkMuted,
+                                                    fontSize:
+                                                        AppTypography
+                                                            .labelSmall,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    } else {
+      selected = await showFrameChoiceDialog<String>(
+        context,
+        title: l10n.photosSelectAlbum,
+        choices: [
+          for (final album in albums)
+            FrameChoice(
+              value: album.id,
+              title: album.name,
+              subtitle: l10n.photosAlbumPhotoCountLabel(album.photoCount),
+            ),
+        ],
+        emptyMessage: l10n.photosNoAlbumsCreateFirst,
+      );
+    }
+
+    if (selected != null && context.mounted) {
+      try {
+        await ref
+            .read(photoCenterControllerProvider.notifier)
+            .addPhotosToAlbum(albumId: selected, photoIds: [_current.id]);
+        if (context.mounted) {
+          showOmniFeedback(
+            context,
+            AppLocalizations.of(context).photosAddedToAlbum,
+            severity: OmniFeedbackSeverity.success,
+          );
+        }
+      } on Exception catch (error) {
+        if (context.mounted) {
+          showOmniFeedback(
+            context,
+            failureToast(
+              AppLocalizations.of(context),
+              AppLocalizations.of(context).photosAddFailed,
+              error,
+            ),
+            severity: OmniFeedbackSeverity.error,
+          );
+        }
+      }
+    }
+  }
+
+  /// 查看器收藏切换（头部与紧凑底部动作行共用）。
+  Future<void> _toggleViewerFavorite(PhotoItem photo) async {
+    // 无 activity:write 的角色：按钮保留但点击明确提示无权限。
+    if (!ref.read(userCapabilitiesProvider).canManageOwnActivity) {
+      if (mounted) {
+        showOmniFeedback(
+          context,
+          AppLocalizations.of(context).errorForbidden,
+          severity: OmniFeedbackSeverity.error,
+        );
+      }
+      return;
+    }
+    try {
+      final wasFavorite = photo.favorite;
+      await ref
+          .read(photoCenterControllerProvider.notifier)
+          .toggleFavorite(photo.id, currentFavorite: photo.favorite);
+      if (!mounted) return;
+      showOmniFeedback(
+        context,
+        wasFavorite
+            ? AppLocalizations.of(context).favoriteRemoved
+            : AppLocalizations.of(context).favoriteAdded,
+        severity: OmniFeedbackSeverity.success,
+      );
+      ref.invalidate(photoDetailProvider(photo.id));
+    } on Exception catch (error) {
+      if (mounted) {
+        showOmniFeedback(
+          context,
+          failureToast(
+            AppLocalizations.of(context),
+            AppLocalizations.of(context).photosOperationFailed,
+            error,
+          ),
+          severity: OmniFeedbackSeverity.error,
+        );
+      }
+    }
+  }
+}
+
+extension _PhotoDetailStage on _PhotoDetailBodyState {
+  Widget _buildPhotoStage(
+    BuildContext context,
+    PhotoItem photo,
+    int index,
+    int total, {
+    required EdgeInsets stagePadding,
+    required double badgeBottom,
+    required double imageRadius,
+    required bool showStageShadow,
+    required bool hosted,
+    required bool compact,
+    required VoidCallback onStageTap,
+  }) {
+    final imageUrl = photo.sourceUrl ?? photo.coverUrl;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final viewBackground =
+        hosted
+            ? photoViewerHostedStageColor
+            : isDark
+            ? FramePalette.viewerBg
+            : context.photosColors.surfaceContainerLow;
+    final hasImage = imageUrl != null && imageUrl.isNotEmpty;
+    final turns = index == _currentPage ? _quarterTurns : 0;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    Size? latestImageSize;
+    final stageContent = AnimatedPadding(
+      duration: MotionToken.reduced(context, MotionToken.pageSwitch),
+      curve: MotionToken.curve,
+      padding: stagePadding,
+      child: Center(
+        child: AnimatedScale(
+          scale: _motionHoldPlaying ? 1.02 : 1.0,
+          duration: MotionToken.reduced(context, MotionToken.pageSwitch),
+          curve: MotionToken.curve,
+          child:
+              hasImage
+                  ? photo.isVideo
+                      ? ClipRRect(
+                        borderRadius: BorderRadius.circular(imageRadius),
+                        child: PhotoVideoPlayer(
+                          key: ValueKey('photo-video-${photo.id}'),
+                          url: resolveServerApiUrl(
+                            ref.read(appEnvironmentProvider)?.apiBaseUrl ?? '',
+                            imageUrl,
+                          ),
+                          onError: _handlePhotoVideoPlayError,
+                        ),
+                      )
+                      : SizedBox.expand(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final bounds = constraints.biggest;
+                            final scope = PhotoViewerTransitionScope.maybeOf(
+                              context,
+                            );
+                            final isInFlight = scope?.isInFlight ?? false;
+                            final seedProvider =
+                                scope != null &&
+                                        scope.request.photoId == photo.id
+                                    ? scope.request.seedProvider
+                                    : null;
+                            final imageAspect = _resolveStageAspect(
+                              photo: photo,
+                              quarterTurns: turns,
+                              isInFlight: isInFlight,
+                            );
+                            final stageBounds = Rect.fromLTWH(
+                              stagePadding.left,
+                              stagePadding.top,
+                              bounds.width,
+                              bounds.height,
+                            );
+                            final destRect = resolvePhotoDisplayRect(
+                              stageBounds: stageBounds,
+                              aspectRatio: imageAspect,
+                              naturalWidth: photo.width,
+                              naturalHeight: photo.height,
+                              quarterTurns: turns,
+                              devicePixelRatio: dpr,
+                              protectLowResUpscale: !compact,
+                            );
+                            latestImageSize = destRect.size;
+                            final photoLayer = SizedBox(
+                              width: destRect.width,
+                              height: destRect.height,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(
+                                    imageRadius,
+                                  ),
+                                  boxShadow:
+                                      showStageShadow && imageAspect != null
+                                          ? [
+                                            BoxShadow(
+                                              color: Colors.black.withValues(
+                                                alpha: 0.42,
+                                              ),
+                                              blurRadius: 36,
+                                              spreadRadius: -14,
+                                              offset: const Offset(0, 16),
+                                            ),
+                                          ]
+                                          : null,
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    imageRadius,
+                                  ),
+                                  child: RotatedBox(
+                                    quarterTurns: turns,
+                                    child: _ProgressivePhotoImage(
+                                      photo: photo,
+                                      seedProvider: seedProvider,
+                                      deferSourceImage:
+                                          isInFlight &&
+                                          scope?.request.photoId == photo.id,
+                                      onDecodedAspect:
+                                          (aspect) => _recordDecodedAspect(
+                                            photo.id,
+                                            aspect,
+                                            isInFlight: isInFlight,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                            return Center(
+                              child: PhotoFlightTarget(
+                                photoId: photo.id,
+                                destRect: destRect,
+                                destRadius: imageRadius,
+                                child: photoLayer,
+                              ),
+                            );
+                          },
+                        ),
+                      )
+                  : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.photo_outlined,
+                        color: context.photosColors.onSurfaceVariant.withValues(
+                          alpha: 0.4,
+                        ),
+                        size: 64,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        photo.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: context.photosColors.onSurfaceVariant,
+                          fontSize: AppTypography.titleMedium,
+                        ),
+                      ),
+                    ],
+                  ),
+        ),
+      ),
+    );
+
+    final ambientUrl = photo.coverUrl ?? photo.sourceUrl;
+    final showAmbient =
+        hosted && !photo.isVideo && ambientUrl != null && ambientUrl.isNotEmpty;
+
+    final ambientBackdrop =
+        showAmbient
+            ? RepaintBoundary(
+              child: ColoredBox(
+                color: viewBackground,
+                child: ClipRect(
+                  child: Transform.scale(
+                    scale: 1.25,
+                    // 使用 TileMode.clamp 消除 Impeller/Skia 边缘透明混合造成的顶/底硬裁缝隙，
+                    // 并提高采样宽与 sigma 使平板端背景呈现柔滑氛围模糊（对齐 .mph-viewer-bg）。
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(
+                        sigmaX: 24,
+                        sigmaY: 24,
+                        tileMode: TileMode.clamp,
+                      ),
+                      child: ColorFiltered(
+                        colorFilter: ColorFilter.mode(
+                          Colors.black.withValues(alpha: 0.65),
+                          BlendMode.darken,
+                        ),
+                        child: PhotoThumbImage(
+                          imageUrl: ambientUrl,
+                          cacheKey:
+                              ambientUrl == photo.coverUrl
+                                  ? photo.coverCacheKey
+                                  : photo.sourceCacheKey,
+                          memCacheWidth: 128,
+                          filterQuality: FilterQuality.medium,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            )
+            : null;
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: PhotoDetailGestureStage(
+            key: _stageKeyFor(photo.id),
+            backgroundColor: showAmbient ? Colors.transparent : viewBackground,
+            backdrop: ambientBackdrop,
+            zoomEnabled: hasImage && !photo.isVideo,
+            quarterTurns: turns,
+            doubleTapScaleResolver:
+                (stageSize) => resolvePhotoDoubleTapScale(
+                  stageSize: stageSize,
+                  imageSize: latestImageSize ?? stageSize,
+                ),
+            onTapStage: onStageTap,
+            onDismiss:
+                (snapshot) => unawaited(_closeViewer(snapshot: snapshot)),
+            onZoomChanged: _setZoomed,
+            onLongPressStart:
+                photo.isMotionReady ? (_) => _setMotionHold(true) : null,
+            onLongPressEnd:
+                photo.isMotionReady ? (_) => _setMotionHold(false) : null,
+            onLongPressCancel:
+                photo.isMotionReady ? () => _setMotionHold(false) : null,
+            child: stageContent,
+          ),
+        ),
+        // 动态照片：运动视频播放层（长按或点按徽标触发），盖在照片上方、箭头之下。
+        if (photo.isMotionReady && (_motionHoldPlaying || _motionPinnedPlaying))
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => _setMotionPinned(false),
+              child: PhotoMotionPlayer(
+                key: ValueKey('motion-${photo.id}'),
+                url: photo.motionVideoUrl!,
+                onError: _handleMotionPlayError,
+              ),
+            ),
+          ),
+        // LIVE 徽标：常驻播放开关。
+        if (photo.isMotionReady)
+          Positioned(
+            left: hosted ? 16 : 24,
+            bottom: badgeBottom,
+            child: _MotionBadge(
+              active: _motionPinnedPlaying,
+              label: AppLocalizations.of(context).photosLiveBadge,
+              tooltip: AppLocalizations.of(context).photosLiveBadgeTooltip,
+              onTap: () => _setMotionPinned(!_motionPinnedPlaying),
+            ),
+          ),
+        // 圆形翻页钮：移动端隐藏常驻左右箭头，桌面宽屏随顶底栏显隐。
+        if (!hosted && !compact && _chromeVisible && index > 0)
+          PhotoViewerArrowButton(
+            icon: Icons.chevron_left_rounded,
+            tooltip: AppLocalizations.of(context).photosPrevPhoto,
+            alignRight: false,
+            onTap: () => _goToPage(index - 1),
+          ),
+        if (!hosted && !compact && _chromeVisible && index < total - 1)
+          PhotoViewerArrowButton(
+            icon: Icons.chevron_right_rounded,
+            tooltip: AppLocalizations.of(context).photosNextPhoto,
+            alignRight: true,
+            onTap: () => _goToPage(index + 1),
+          ),
+      ],
+    );
+  }
+
+  /// 底部胶片条与动作行：统一复用托管/工位动作回调，精简主页面体积。
+  Widget _buildViewerBottomChrome(
+    BuildContext context, {
+    required PhotoItem photo,
+    required bool hosted,
+    required bool actionsVisible,
+    required double safeBottom,
+    double rightInset = 0.0,
+    Animation<double>? chromeAnim,
+  }) {
+    void onToggleFavorite() => unawaited(_toggleViewerFavorite(photo));
+    void onDownload() => unawaited(_downloadPhoto());
+    void onEdit() => context.push('/photos/${photo.id}/edit');
+    void onAddToAlbum() => _showAddToAlbumDialog(context, ref);
+    void onToggleInfo() =>
+        ref.read(photoInfoPanelVisibleProvider.notifier).toggle();
+
+    final content = IgnorePointer(
+      ignoring: !_chromeVisible,
+      child: AnimatedSlide(
+        offset: _chromeVisible ? Offset.zero : const Offset(0, 0.12),
+        duration: MotionToken.reduced(context, MotionToken.pageSwitch),
+        curve: MotionToken.curve,
+        child: AnimatedOpacity(
+          opacity: _chromeVisible ? 1 : 0,
+          duration: MotionToken.reduced(context, MotionToken.pageSwitch),
+          alwaysIncludeSemantics: true,
+          child: DecoratedBox(
+            decoration:
+                hosted
+                    ? BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Colors.black.withValues(alpha: 0.82),
+                        ],
+                      ),
+                    )
+                    : const BoxDecoration(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_pages.length > 1)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: hosted ? 14 : 0,
+                      bottom: actionsVisible ? 4 : safeBottom + 8,
+                    ),
+                    child: PhotoDetailFilmstrip(
+                      photos: _pages,
+                      currentIndex: _currentPage,
+                      onSelect: (target) => _goToPage(target),
+                    ),
+                  ),
+                if (actionsVisible)
+                  hosted
+                      ? PhotoViewerHostedActions(
+                        photo: photo,
+                        onToggleFavorite: onToggleFavorite,
+                        onShare: _openSharePanel,
+                        onDownload: onDownload,
+                        onEdit: onEdit,
+                        onRotate: _rotateCurrentPhoto,
+                        onAddToAlbum: onAddToAlbum,
+                        onToggleInfo: onToggleInfo,
+                        onDelete: _confirmDelete,
+                        showInfo: _showInfo,
+                      )
+                      : PhotoViewerBottomActions(
+                        photo: photo,
+                        onToggleFavorite: onToggleFavorite,
+                        onShare: _openSharePanel,
+                        onDownload: onDownload,
+                        onEdit: onEdit,
+                        onRotate: _rotateCurrentPhoto,
+                        onAddToAlbum: onAddToAlbum,
+                        onToggleInfo: onToggleInfo,
+                        onDelete: _confirmDelete,
+                        showInfo: _showInfo,
+                      ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return AnimatedPositioned(
+      duration: MotionToken.reduced(context, MotionToken.sheetEnter),
+      curve: MotionToken.curve,
+      left: 0,
+      right: rightInset,
+      bottom: 0,
+      child:
+          chromeAnim == null
+              ? content
+              : FadeTransition(
+                opacity: chromeAnim,
+                alwaysIncludeSemantics: true,
+                child: content,
+              ),
+    );
   }
 }

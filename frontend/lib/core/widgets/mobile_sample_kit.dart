@@ -12,9 +12,6 @@ import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 
 part 'mobile_sample_kit_continue.dart';
-part 'mobile_sample_kit_hero.dart';
-part 'mobile_sample_kit_network_image.dart';
-part 'mobile_sample_kit_photo_series.dart';
 
 /// 样例内容组件族使用的固定色：影像压色与媒体占位，两极性同值。
 const Color _mediaPlaceholder = Color(0xFF222626);
@@ -872,6 +869,229 @@ class SampleNowPlayingCard extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 样例 `.feature-hero`：次级分区页的身份块。54×54 r17 图标舱 + 衬线 24 标题
+/// + 9px 说明，压在 115° 渐变、r21、酸绿 16% 描边的面板上（`.feature-hero` 的
+/// min-height 104 / padding 14 / margin 2 0 17）。
+class SampleFeatureHero extends StatelessWidget {
+  const SampleFeatureHero({
+    required this.icon,
+    required this.title,
+    required this.detail,
+    this.trailing,
+    super.key,
+  });
+
+  final OmniIconsData icon;
+  final String title;
+  final String detail;
+
+  /// 尾部状态位；无真实状态时不占位（样例的 HEALTHY/READY 是写死的演示值）。
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 104),
+      margin: const EdgeInsets.only(top: 2, bottom: 17),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        // 样例 background: linear-gradient(115deg, start, end)。
+        gradient: LinearGradient(
+          begin: const Alignment(-0.9, -0.42),
+          end: const Alignment(0.9, 0.42),
+          colors: [env.featureHeroStart, env.featureHeroEnd],
+        ),
+        borderRadius: BorderRadius.circular(21),
+        border: Border.all(color: env.featureHeroLine),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: env.featureHeroIconBg,
+              borderRadius: BorderRadius.circular(17),
+            ),
+            child: OmniIcon(icon: icon, size: 25, color: env.accentInk),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTypography.serifFamily,
+                    fontFamilyFallback: AppTypography.serifFamilyFallback,
+                    fontSize: AppTypography.headlineSmall,
+                    color: env.ink,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  detail,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppTypography.labelNano,
+                    color: env.inkMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (trailing != null) ...[const SizedBox(width: 13), trailing!],
+        ],
+      ),
+    );
+  }
+}
+
+/// 样例组件共用网络封面。
+///
+/// 统一走磁盘缓存并按布局宽度限制解码尺寸：样例组件铺满照片网格与横滑轨，
+/// 直接 `Image.network` 全尺寸解码原图会造成掉帧；保留完整 URL 作为缓存键，
+/// 签名轮换时才会重新加载，同一 URL 的重复构建仍命中缓存。
+class _SampleNetworkImage extends StatelessWidget {
+  const _SampleNetworkImage({required this.url});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final logicalWidth =
+            constraints.maxWidth.isFinite ? constraints.maxWidth : 240.0;
+        return CachedNetworkImage(
+          imageUrl: url,
+          fit: BoxFit.cover,
+          // 布局约束随窗口连续变化：严格跟随会反复换解码键、重复解码，
+          // 统一量化到离散档位后同一视觉区间共用已解码位图。
+          memCacheWidth: quantizedDecodeWidth(
+            logicalWidth: logicalWidth,
+            devicePixelRatio: devicePixelRatio,
+          ),
+          errorWidget: (_, _, _) => const ColoredBox(color: _mediaPlaceholder),
+        );
+      },
+    );
+  }
+}
+
+/// 样例 .photo-mosaic：1.45fr 1fr 1fr 三列 × 两行 120、gap 5、圆角 19；
+/// 首格跨两行特写、第四格跨两列；tiles 恰为 4 张，多余由调用方截断。
+class SamplePhotoMosaic extends StatelessWidget {
+  const SamplePhotoMosaic({required this.tiles, super.key});
+
+  /// 恰取 4 条：(url, overlay 可选如 +N, onTap)。
+  final List<({String? url, Widget? overlay, VoidCallback? onTap})> tiles;
+
+  @override
+  Widget build(BuildContext context) {
+    final list = tiles.take(4).toList();
+    Widget tile(int index, {double? width, double? height}) {
+      final data = list.length > index ? list[index] : null;
+      return InkWell(
+        onTap: data?.onTap,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (data?.url != null && data!.url!.isNotEmpty)
+              _SampleNetworkImage(url: data.url!)
+            else
+              const ColoredBox(color: _mediaPlaceholder),
+            if (data?.overlay != null) Positioned.fill(child: data!.overlay!),
+          ],
+        ),
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(19),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const gap = 5.0;
+          const rowHeight = 120.0;
+          // 1.45fr : 2fr 用 flex 表达并交给布局引擎分配：手算宽度在
+          // 浮点累加下会溢出数像素（Row overflowed 5px 的根因）。
+          return SizedBox(
+            height: rowHeight * 2 + gap,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 145,
+                  child: SizedBox(height: rowHeight * 2 + gap, child: tile(0)),
+                ),
+                const SizedBox(width: gap),
+                Expanded(
+                  flex: 200,
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: rowHeight,
+                        child: Row(
+                          children: [
+                            Expanded(child: tile(1)),
+                            const SizedBox(width: gap),
+                            Expanded(child: tile(2)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: gap),
+                      SizedBox(height: rowHeight, child: tile(3)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// 样例 .series-badge：左上角深半透胶囊 mono 徽标（7px 语义档·字距 1），
+/// 位于滚动网格每张海报上，避免嵌入 BackdropFilter 引发逐卡片 GPU 模糊回读。
+class SampleSeriesBadge extends StatelessWidget {
+  const SampleSeriesBadge({required this.label, super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: _onArtworkBadgeFill,
+        borderRadius: BorderRadius.circular(7),
+        // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
+        border: Border.all(color: _onArtworkHairline),
+      ),
+      child: Text(
+        label.toUpperCase(),
+        style: const TextStyle(
+          fontSize: AppTypography.labelFloor,
+          letterSpacing: 0.8,
+          fontWeight: FontWeight.w700,
+          // polarity-stable：压在影像上，对比由图片本身提供，两极性同值
+          color: _onArtworkIcon,
         ),
       ),
     );

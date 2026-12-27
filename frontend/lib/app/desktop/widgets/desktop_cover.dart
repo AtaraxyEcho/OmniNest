@@ -354,20 +354,6 @@ class DesktopReaderBookCover extends StatelessWidget {
                       cacheKey: 'desktop-reader-cover-$itemId',
                       iconSize: large ? 28 : 20,
                     ),
-                  if (hasArt && !compact)
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.black.withValues(alpha: 0.05),
-                            Colors.black.withValues(alpha: 0.78),
-                          ],
-                          stops: const [0.35, 1.0],
-                        ),
-                      ),
-                    ),
                   Positioned(
                     left: 0,
                     top: 0,
@@ -431,11 +417,13 @@ class DesktopReaderBookCover extends StatelessWidget {
                         ).copyWith(letterSpacing: 1.8),
                       ),
                     ),
-                  if (!compact)
+                  // 仅无实体封面时在纸封表面排版书名与作者；已有实体封面的书籍自带印刷标题，
+                  // 不再叠加黑底白字造成重影并与卡片下方书名重复。
+                  if (!compact && !hasArt)
                     Positioned(
                       left: 24,
-                      right: hasArt ? 14 : 16,
-                      bottom: hasArt ? 14 : 16,
+                      right: 16,
+                      bottom: 16,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -445,21 +433,9 @@ class DesktopReaderBookCover extends StatelessWidget {
                             maxLines: large ? 4 : 3,
                             overflow: TextOverflow.ellipsis,
                             style: DesktopType.coverTitle(
-                              hasArt ? Colors.white : paper.ink,
+                              paper.ink,
                               large: large,
-                            ).copyWith(
-                              fontWeight: FontWeight.w500,
-                              shadows:
-                                  hasArt
-                                      ? [
-                                        const Shadow(
-                                          color: Colors.black54,
-                                          blurRadius: 8,
-                                          offset: Offset(0, 1),
-                                        ),
-                                      ]
-                                      : null,
-                            ),
+                            ).copyWith(fontWeight: FontWeight.w500),
                           ),
                           const SizedBox(height: 4),
                           Text(
@@ -467,20 +443,7 @@ class DesktopReaderBookCover extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: DesktopType.micro(
-                              (hasArt ? Colors.white : paper.ink).withValues(
-                                alpha: hasArt ? 0.85 : 0.75,
-                              ),
-                            ).copyWith(
-                              shadows:
-                                  hasArt
-                                      ? [
-                                        const Shadow(
-                                          color: Colors.black54,
-                                          blurRadius: 8,
-                                          offset: Offset(0, 1),
-                                        ),
-                                      ]
-                                      : null,
+                              paper.ink.withValues(alpha: 0.75),
                             ),
                           ),
                         ],

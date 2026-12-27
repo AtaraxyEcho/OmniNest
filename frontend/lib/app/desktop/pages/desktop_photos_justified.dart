@@ -60,6 +60,10 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
 
   Set<String> _pressingPhotoIds = <String>{};
   Set<String> _landedPhotoIds = <String>{};
+  List<PhotoItem>? _cachedLayoutPhotos;
+  double? _cachedLayoutWidth;
+  double? _cachedLayoutHeight;
+  List<List<_SizedPhoto>>? _cachedLayoutRows;
   bool get _justDragged => _trailingClickGuard;
   bool get _isDragging => _draggedPhotoId != null && !_settling;
 
@@ -199,12 +203,10 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
         localPosition.dy <= 36) {
       return;
     }
-    // 详情与收藏按钮位于右上角 top: 10, right: 10 / 42；排除右上角操作热区避免误触发拖拽。
-    final rightActionZoneWidth =
-        (_onInspect != null && _onToggleFavorite != null) ? 76.0 : 40.0;
-    if ((_onInspect != null || _onToggleFavorite != null) &&
+    // 收藏按钮位于右上角 top: 10, right: 10；排除右上角操作热区避免误触发拖拽。
+    if (_onToggleFavorite != null &&
         payload.tileWidth > 0 &&
-        localPosition.dx >= payload.tileWidth - rightActionZoneWidth &&
+        localPosition.dx >= payload.tileWidth - 40.0 &&
         localPosition.dy <= 40) {
       return;
     }
@@ -780,4 +782,680 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
     _ghostPose.dispose();
     super.dispose();
   }
+}
+
+/// 按行 Sliver 虚拟化的 Justified 照片流，供按日分组、收藏、地点与相册详情统一消费。
+class _SliverJustifiedPhotos extends StatefulWidget {
+  const _SliverJustifiedPhotos({
+    super.key,
+    required this.photos,
+    required this.targetHeight,
+    required this.selection,
+    required this.onActivate,
+    required this.onToggleSelect,
+    this.onToggleFavorite,
+    this.onSecondaryTap,
+    this.onInspect,
+    this.selectionMode = false,
+    this.orderContext,
+    this.onOrderChanged,
+    this.showCaption = true,
+    this.showFavorite = true,
+    this.showSelectionControls = true,
+    this.header,
+    this.footer,
+    this.onRowHoverEnter,
+    this.onRowHoverExit,
+  });
+
+  final List<PhotoItem> photos;
+  final double targetHeight;
+  final Set<String> selection;
+  final void Function(PhotoItem photo, List<PhotoItem> photos) onActivate;
+  final ValueChanged<PhotoItem> onToggleSelect;
+  final ValueChanged<PhotoItem>? onToggleFavorite;
+  final void Function(
+    PhotoItem photo,
+    List<PhotoItem> photos,
+    Offset globalPosition,
+  )?
+  onSecondaryTap;
+  final void Function(PhotoItem photo, List<PhotoItem> photos)? onInspect;
+  final bool selectionMode;
+  final String? orderContext;
+  final _PhotoOrderChanged? onOrderChanged;
+  final bool showCaption;
+  final bool showFavorite;
+  final bool showSelectionControls;
+  final Widget? header;
+  final Widget? footer;
+  final VoidCallback? onRowHoverEnter;
+  final VoidCallback? onRowHoverExit;
+
+  @override
+  State<_SliverJustifiedPhotos> createState() => _SliverJustifiedPhotosState();
+}
+
+/// 相册缩略图右上角收藏切换钮（对齐原型 `.ph-heart`：未收藏悬停白描边、已收藏常驻红心）。
+///
+/// 组合 [DesktopPressScale] 按压回弹、[DesktopHover] 1.12× 悬停轻浮与
+/// [DesktopConfirmPop] 0.7→1.28→1.0 弹簧确认动效，配合 0ms 乐观态提供即时丝滑反馈。
+class _PhotoFavoriteButton extends StatelessWidget {
+  const _PhotoFavoriteButton({required this.favorite, this.onTap});
+
+  final bool favorite;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final fast = DesktopMotion.of(context, DesktopMotion.fast);
+    final springHover = DesktopMotion.of(context, DesktopMotion.springHover);
+    Widget buildBadge({required bool hovered}) {
+      return AnimatedScale(
+        scale: hovered ? 1.12 : 1.0,
+        duration: springHover,
+        curve: DesktopMotion.spring,
+        child: DesktopConfirmPop(
+          active: favorite,
+          child: AnimatedContainer(
+            duration: fast,
+            curve: DesktopMotion.ease,
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              color:
+                  favorite
+                      ? DesktopPalette.photoHeartBg
+                      : Colors.black.withValues(alpha: hovered ? 0.74 : 0.56),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color:
+                    favorite
+                        ? DesktopPalette.photoHeart.withValues(
+                          alpha: hovered ? 0.55 : 0.0,
+                        )
+                        : Colors.white.withValues(alpha: hovered ? 0.55 : 0.28),
+              ),
+              boxShadow:
+                  hovered
+                      ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.32),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                      : const <BoxShadow>[],
+            ),
+            child: Center(
+              child: Icon(
+                favorite ? DesktopIcons.heartFilled : DesktopIcons.heart,
+                size: 14,
+                color: favorite ? DesktopPalette.photoHeart : Colors.white,
+                shadows: const [Shadow(blurRadius: 4, color: Colors.black54)],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (onTap == null) {
+      return buildBadge(hovered: false);
+    }
+    return Tooltip(
+      message: favorite ? l10n.photosUnfavorite : l10n.photosFavorite,
+      child: DesktopPressScale(
+        enabled: true,
+        scale: 0.84,
+        child: DesktopHover(
+          builder:
+              (context, hovered) => GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: buildBadge(hovered: hovered),
+              ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 照片缩略图懒加载缩放器：常规浏览与高速滚动期间（`scale == 1.0`）
+/// 零 `AnimationController` 与 `Ticker` 分配，仅在首次悬停/选中/按压时按需创建并补间。
+class _LazyPhotoScale extends StatefulWidget {
+  const _LazyPhotoScale({
+    required this.scale,
+    required this.duration,
+    required this.curve,
+    required this.child,
+  });
+
+  final double scale;
+  final Duration duration;
+  final Curve curve;
+  final Widget child;
+
+  @override
+  State<_LazyPhotoScale> createState() => _LazyPhotoScaleState();
+}
+
+class _LazyPhotoScaleState extends State<_LazyPhotoScale>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  double _fromScale = 1.0;
+  double _toScale = 1.0;
+  double _currentScale = 1.0;
+  Curve _activeCurve = DesktopMotion.ease;
+
+  @override
+  void initState() {
+    super.initState();
+    _fromScale = widget.scale;
+    _toScale = widget.scale;
+    _currentScale = widget.scale;
+  }
+
+  AnimationController _ensureController() {
+    return _controller ??= AnimationController(
+      vsync: this,
+      duration: widget.duration,
+    )..addListener(_onTick);
+  }
+
+  void _onTick() {
+    final controller = _controller;
+    if (controller == null) return;
+    final t = _activeCurve.transform(controller.value.clamp(0.0, 1.0));
+    final next = _fromScale + (_toScale - _fromScale) * t;
+    if ((next - _currentScale).abs() > 0.0005 ||
+        controller.isCompleted ||
+        controller.isDismissed) {
+      setState(() => _currentScale = controller.isCompleted ? _toScale : next);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_LazyPhotoScale oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if ((widget.scale - _toScale).abs() <= 0.0005) {
+      return;
+    }
+    _fromScale = _currentScale;
+    _toScale = widget.scale;
+    _activeCurve = widget.curve;
+    if (widget.duration == Duration.zero) {
+      _controller?.stop();
+      _currentScale = widget.scale;
+      return;
+    }
+    final controller = _ensureController();
+    controller.duration = widget.duration;
+    controller.forward(from: 0.0);
+  }
+
+  @override
+  void dispose() {
+    _controller
+      ?..removeListener(_onTick)
+      ..dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Transform.scale(scale: _currentScale, child: widget.child);
+  }
+}
+
+/// 等高流布局行构建与容器包装（从 desktop_photos_justified.dart 拆出）。
+extension _JustifiedPhotosLayout<W extends StatefulWidget>
+    on _JustifiedPhotosStateMixin<W> {
+  List<PhotoItem> _resolveOrderedPhotos() {
+    final activeOrder = _dragOrder ?? _settlingOrder;
+    final photos =
+        activeOrder == null
+            ? _photos
+            : applyPhotoDisplayOrder(
+              _photos
+                  .where((photo) => activeOrder.contains(photo.id))
+                  .toList(growable: false),
+              activeOrder,
+            );
+    for (final photo in photos) {
+      _tileKeys.putIfAbsent(
+        photo.id,
+        () => GlobalObjectKey<State<StatefulWidget>>('photo-order-${photo.id}'),
+      );
+    }
+    return photos;
+  }
+
+  Widget _buildJustifiedRow(
+    BuildContext context,
+    List<_SizedPhoto> row,
+    List<PhotoItem> photos, {
+    required double rowWidth,
+    required double dpr,
+    required bool isReordering,
+    required bool selectionActive,
+  }) {
+    final totalRatio = row.fold<double>(0.0, (sum, item) => sum + item.ratio);
+    final availableRowWidth = math.max(0.0, rowWidth - (row.length - 1) * 8.0);
+    // 末行仅有少量照片且自然总宽不足容器 72% 时，不再强行铺满整行把竖图拉成 8:1 宽幅裁切。
+    final naturalRowWidth = totalRatio * _targetHeight;
+    final incompleteTrailingRow =
+        availableRowWidth > 0 &&
+        naturalRowWidth > 0 &&
+        naturalRowWidth < availableRowWidth * 0.72;
+    final orderContext = _orderContext;
+    final onOrderChanged = _onOrderChanged;
+    final canReorder =
+        orderContext != null && onOrderChanged != null && photos.length >= 2;
+
+    final rowWidget = RepaintBoundary(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          children: [
+            for (var i = 0; i < row.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              () {
+                final sized = row[i];
+                final photo = sized.photo;
+                final tileWidth =
+                    incompleteTrailingRow
+                        ? math.min(
+                          availableRowWidth,
+                          sized.ratio * _targetHeight,
+                        )
+                        : (totalRatio > 0
+                            ? availableRowWidth * (sized.ratio / totalRatio)
+                            : availableRowWidth);
+                final cacheWidth = quantizedDecodeWidth(
+                  logicalWidth: tileWidth > 0 ? tileWidth : _targetHeight,
+                  devicePixelRatio: dpr,
+                  step: 128,
+                  min: 128,
+                  max: 1024,
+                  scale: 1,
+                );
+                // 保持单张照片卡片在拖拽起落全过程节点树恒定，杜绝松手整组重播入场动画；
+                // 行宽直接由外层等比算出，去掉每张卡嵌套 LayoutBuilder 以消除滚动布局开销。
+                final tile = _PhotoTile(
+                  key: ValueKey<String>('desktop-photo-${photo.id}'),
+                  photo: photo,
+                  height: _targetHeight,
+                  cacheWidth: cacheWidth,
+                  onTap: (selectedPhoto) {
+                    if (_draggedPhotoId != null) {
+                      return;
+                    }
+                    if (_justDragged) return;
+                    _onActivate(selectedPhoto, photos);
+                  },
+                  onToggleSelect: _onToggleSelect,
+                  onToggleFavorite: _onToggleFavorite,
+                  onSecondaryTap:
+                      _onSecondaryTap == null
+                          ? null
+                          : (targetPhoto, globalPos) =>
+                              _onSecondaryTap!(targetPhoto, photos, globalPos),
+                  onInspect:
+                      _onInspect == null
+                          ? null
+                          : (targetPhoto) => _onInspect!(targetPhoto, photos),
+                  selected: _selection.contains(photo.id),
+                  pressing: _pressingPhotoIds.contains(photo.id),
+                  dragging: _draggedPhotoId == photo.id,
+                  reordering: isReordering,
+                  landed: _landedPhotoIds.contains(photo.id),
+                  selectionActive: selectionActive,
+                  showCaption: _showCaption,
+                  showFavorite: _showFavorite,
+                  showSelectionControls: _showSelectionControls,
+                );
+                Widget child = tile;
+                if (canReorder) {
+                  final tileKey = _tileKeys[photo.id]!;
+                  child = _FlipPhotoTile(
+                    key: tileKey,
+                    photoId: photo.id,
+                    tracker: _flipTracker,
+                    epoch: _flipTracker.epoch,
+                    child: Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerDown: (event) {
+                        // 拖拽载荷仅在真实按下时按需构造，消除滚动建帧期间每张照片的 4 份列表分配。
+                        final orderIds = photos
+                            .map((item) => item.id)
+                            .toList(growable: false);
+                        final selectedIds = _selection;
+                        final movingPhotos =
+                            selectedIds.contains(photo.id) &&
+                                    selectedIds.length > 1
+                                ? photos
+                                    .where(
+                                      (item) => selectedIds.contains(item.id),
+                                    )
+                                    .toList(growable: false)
+                                : <PhotoItem>[photo];
+                        final movingIds = movingPhotos
+                            .map((item) => item.id)
+                            .toList(growable: false);
+                        final feedbackWidth =
+                            movingPhotos.length > 1 && tileWidth > 190
+                                ? 190.0
+                                : tileWidth;
+                        final feedbackHeight =
+                            tileWidth > 0
+                                ? _targetHeight * feedbackWidth / tileWidth
+                                : _targetHeight;
+                        final payload = _PhotoDragPayload(
+                          contextKey: orderContext,
+                          orderIds: orderIds,
+                          baseOrderIds: orderIds
+                              .where(
+                                (id) =>
+                                    id == photo.id || !movingIds.contains(id),
+                              )
+                              .toList(growable: false),
+                          draggedId: photo.id,
+                          movingIds: movingIds,
+                          movingPhotos: movingPhotos,
+                          tileWidth: tileWidth,
+                          feedbackWidth: feedbackWidth,
+                          feedbackHeight: feedbackHeight,
+                          fanOffsets: const <_PhotoFlyOffset>[],
+                          grabOffset: event.localPosition,
+                        );
+                        _onTilePointerDown(payload, event, event.localPosition);
+                      },
+                      onPointerMove: _onTilePointerMove,
+                      onPointerUp: _onTilePointerUp,
+                      onPointerCancel: _onTilePointerCancel,
+                      child: tile,
+                    ),
+                  );
+                }
+                if (incompleteTrailingRow) {
+                  return SizedBox(width: tileWidth, child: child);
+                }
+                return Expanded(
+                  flex: (sized.ratio * 1000).round(),
+                  child: child,
+                );
+              }(),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (_onRowHoverEnter == null && _onRowHoverExit == null) {
+      return rowWidget;
+    }
+    return MouseRegion(
+      cursor: SystemMouseCursors.basic,
+      onEnter: (_) => _onRowHoverEnter?.call(),
+      onExit: (_) => _onRowHoverExit?.call(),
+      child: rowWidget,
+    );
+  }
+
+  /// 按行虚拟化 Sliver 构建：通过 [SliverLayoutBuilder] + [SliverFixedExtentList.builder] /
+  /// [SliverList.builder] 仅实例化视口及缓存区内的行，显著降低百张以上照片的首屏构建与滚动开销。
+  Widget _buildSliverJustified(
+    BuildContext context, {
+    Widget? header,
+    Widget? footer,
+  }) {
+    final photos = _resolveOrderedPhotos();
+    final isReordering = _draggedPhotoId != null;
+    final selectionActive = _selection.isNotEmpty || _selectionMode;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.crossAxisExtent;
+        if (photos.isEmpty) {
+          if (header == null && footer == null) {
+            return const SliverToBoxAdapter(child: SizedBox.shrink());
+          }
+          return SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (header != null) header,
+                if (footer != null) footer,
+              ],
+            ),
+          );
+        }
+        if (photos.length == 1) {
+          final solo = _soloLayout(
+            context,
+            photos.first,
+            width,
+            selectionActive,
+          );
+          final wrappedSolo =
+              _onRowHoverEnter == null && _onRowHoverExit == null
+                  ? solo
+                  : MouseRegion(
+                    cursor: SystemMouseCursors.basic,
+                    onEnter: (_) => _onRowHoverEnter?.call(),
+                    onExit: (_) => _onRowHoverExit?.call(),
+                    child: solo,
+                  );
+          if (header == null && footer == null) {
+            return SliverToBoxAdapter(child: wrappedSolo);
+          }
+          return SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (header != null) header,
+                wrappedSolo,
+                if (footer != null) footer,
+              ],
+            ),
+          );
+        }
+        final rows = _cachedLayout(width, photos);
+        if (header == null && footer == null) {
+          return SliverFixedExtentList.builder(
+            itemExtent: _targetHeight + 8.0,
+            itemCount: rows.length,
+            itemBuilder: (context, rowIndex) {
+              return _buildJustifiedRow(
+                context,
+                rows[rowIndex],
+                photos,
+                rowWidth: width,
+                dpr: dpr,
+                isReordering: isReordering,
+                selectionActive: selectionActive,
+              );
+            },
+          );
+        }
+        final hasHeader = header != null;
+        final hasFooter = footer != null;
+        final totalCount =
+            rows.length + (hasHeader ? 1 : 0) + (hasFooter ? 1 : 0);
+        return SliverList.builder(
+          itemCount: totalCount,
+          itemBuilder: (context, index) {
+            if (hasHeader && index == 0) {
+              return header;
+            }
+            final rowIndex = hasHeader ? index - 1 : index;
+            if (rowIndex >= rows.length) {
+              return footer!;
+            }
+            return _buildJustifiedRow(
+              context,
+              rows[rowIndex],
+              photos,
+              rowWidth: width,
+              dpr: dpr,
+              isReordering: isReordering,
+              selectionActive: selectionActive,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// 单张照片：照片按原比例 + `.solo-note` 旁注（polish.css:324-328）。
+  Widget _soloLayout(
+    BuildContext context,
+    PhotoItem photo,
+    double width,
+    bool selectionActive,
+  ) {
+    final ratio = _ratioOf(photo);
+    // 对齐原型 Photos.tsx:138 `.justified.solo`：单图日高度放大至 1.45× 行高。
+    final soloHeight = _targetHeight * 1.45;
+    final photoWidth = (soloHeight * ratio).clamp(120.0, width);
+    final noteWidth = (width - photoWidth - 20).clamp(220.0, 320.0);
+    final singleList = <PhotoItem>[photo];
+    final tile = SizedBox(
+      width: photoWidth,
+      height: soloHeight,
+      child: _PhotoTile(
+        photo: photo,
+        height: soloHeight,
+        onTap: (selectedPhoto) => _onActivate(selectedPhoto, singleList),
+        onToggleSelect: _onToggleSelect,
+        onToggleFavorite: _onToggleFavorite,
+        onSecondaryTap:
+            _onSecondaryTap == null
+                ? null
+                : (targetPhoto, globalPos) =>
+                    _onSecondaryTap!(targetPhoto, singleList, globalPos),
+        onInspect:
+            _onInspect == null
+                ? null
+                : (targetPhoto) => _onInspect!(targetPhoto, singleList),
+        selected: _selection.contains(photo.id),
+        selectionActive: selectionActive,
+        showCaption: _showCaption,
+        showFavorite: _showFavorite,
+        showSelectionControls: _showSelectionControls,
+      ),
+    );
+    return Wrap(
+      spacing: 20,
+      runSpacing: 12,
+      crossAxisAlignment: WrapCrossAlignment.end,
+      children: [
+        tile,
+        SizedBox(width: noteWidth, child: _SoloNote(photo: photo)),
+      ],
+    );
+  }
+
+  List<List<_SizedPhoto>> _cachedLayout(double width, List<PhotoItem> photos) {
+    final cached = _cachedLayoutRows;
+    if (cached != null &&
+        identical(_cachedLayoutPhotos, photos) &&
+        _cachedLayoutWidth == width &&
+        _cachedLayoutHeight == _targetHeight) {
+      return cached;
+    }
+    final next = _layout(width, photos);
+    _cachedLayoutPhotos = photos;
+    _cachedLayoutWidth = width;
+    _cachedLayoutHeight = _targetHeight;
+    _cachedLayoutRows = next;
+    return next;
+  }
+
+  List<List<_SizedPhoto>> _layout(double width, List<PhotoItem> photos) {
+    final rows = <List<_SizedPhoto>>[];
+    var current = <_SizedPhoto>[];
+    var ratioSum = 0.0;
+    for (final photo in photos) {
+      final ratio = _ratioOf(photo);
+      current.add(_SizedPhoto(photo: photo, ratio: ratio));
+      ratioSum += ratio;
+      if (ratioSum * _targetHeight >= width) {
+        rows.add(current);
+        current = <_SizedPhoto>[];
+        ratioSum = 0;
+      }
+    }
+    if (current.isNotEmpty) {
+      rows.add(current);
+    }
+    return rows;
+  }
+
+  /// 宽高比夹在 0.5–2.2：极端长图会把整行压成一条缝。
+  double _ratioOf(PhotoItem photo) {
+    final width = photo.width ?? 0;
+    final height = photo.height ?? 0;
+    if (width <= 0 || height <= 0) {
+      return 1.5;
+    }
+    return (width / height).clamp(0.5, 2.2);
+  }
+
+  bool _sameOrder(List<String> left, List<String> right) {
+    if (left.length != right.length) return false;
+    for (var index = 0; index < left.length; index++) {
+      if (left[index] != right[index]) return false;
+    }
+    return true;
+  }
+}
+
+class _SliverJustifiedPhotosState extends State<_SliverJustifiedPhotos>
+    with
+        TickerProviderStateMixin,
+        _JustifiedPhotosStateMixin<_SliverJustifiedPhotos> {
+  @override
+  List<PhotoItem> get _photos => widget.photos;
+  @override
+  double get _targetHeight => widget.targetHeight;
+  @override
+  Set<String> get _selection => widget.selection;
+  @override
+  void Function(PhotoItem photo, List<PhotoItem> photos) get _onActivate =>
+      widget.onActivate;
+  @override
+  ValueChanged<PhotoItem> get _onToggleSelect => widget.onToggleSelect;
+  @override
+  ValueChanged<PhotoItem>? get _onToggleFavorite => widget.onToggleFavorite;
+  @override
+  void Function(PhotoItem photo, List<PhotoItem> photos, Offset globalPosition)?
+  get _onSecondaryTap => widget.onSecondaryTap;
+  @override
+  void Function(PhotoItem photo, List<PhotoItem> photos)? get _onInspect =>
+      widget.onInspect;
+  @override
+  bool get _selectionMode => widget.selectionMode;
+  @override
+  String? get _orderContext => widget.orderContext;
+  @override
+  _PhotoOrderChanged? get _onOrderChanged => widget.onOrderChanged;
+  @override
+  bool get _showCaption => widget.showCaption;
+  @override
+  bool get _showFavorite => widget.showFavorite;
+  @override
+  bool get _showSelectionControls => widget.showSelectionControls;
+  @override
+  VoidCallback? get _onRowHoverEnter => widget.onRowHoverEnter;
+  @override
+  VoidCallback? get _onRowHoverExit => widget.onRowHoverExit;
+
+  @override
+  Widget build(BuildContext context) => _buildSliverJustified(
+    context,
+    header: widget.header,
+    footer: widget.footer,
+  );
 }

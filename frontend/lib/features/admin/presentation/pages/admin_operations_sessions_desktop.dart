@@ -76,7 +76,8 @@ class _DesktopSessionsPanel extends StatelessWidget {
                         controller: searchController,
                         hint: l10n.adminSessionSearchHint,
                         prefixIcon: DesktopIcons.search,
-                        height: 34,
+                        height: DesktopMetrics.searchBoxHeight,
+                        clearable: true,
                         onChanged: onSearch,
                       ),
                     ),
@@ -94,7 +95,7 @@ class _DesktopSessionsPanel extends StatelessWidget {
                   DesktopSelect<String>(
                     value: platform,
                     variant: DesktopSelectVariant.small,
-                    height: 34,
+                    height: DesktopMetrics.searchBoxHeight,
                     options: [
                       for (final value in platforms)
                         DesktopSelectOption(
@@ -107,7 +108,7 @@ class _DesktopSessionsPanel extends StatelessWidget {
                   DesktopSelect<int>(
                     value: retentionDays,
                     variant: DesktopSelectVariant.small,
-                    height: 34,
+                    height: DesktopMetrics.searchBoxHeight,
                     options: [
                       for (final days in const [7, 30, 90, 365])
                         DesktopSelectOption(
@@ -126,14 +127,14 @@ class _DesktopSessionsPanel extends StatelessWidget {
                 DesktopButton(
                   label: l10n.adminBatchRevokeSessions,
                   icon: DesktopIcons.signOut,
-                  variant: DesktopButtonVariant.ghost,
+                  variant: DesktopButtonVariant.soft,
                   onPressed: busy ? null : onRevokeOthers,
                 ),
                 const SizedBox(width: 6),
               ],
               DesktopButton(
                 label: l10n.adminCleanup,
-                variant: DesktopButtonVariant.ghost,
+                variant: DesktopButtonVariant.soft,
                 onPressed: busy ? null : onCleanup,
               ),
             ],

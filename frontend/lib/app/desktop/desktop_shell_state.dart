@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:omninest/core/search/scoped_search_source.dart';
+
 export 'package:omninest/app/appearance/application/desktop_appearance_controller.dart';
 
 /// 顶栏前进/后退的历史栈。
@@ -216,6 +218,7 @@ class DesktopShellState {
     this.detail,
     this.panel = DesktopPanel.none,
     this.commandPaletteOpen = false,
+    this.commandPaletteScope,
     this.shortcutsOpen = false,
     this.menu,
   });
@@ -226,6 +229,7 @@ class DesktopShellState {
   final DesktopDetailData? detail;
   final DesktopPanel panel;
   final bool commandPaletteOpen;
+  final ScopedSearchId? commandPaletteScope;
   final bool shortcutsOpen;
   final DesktopMenuRequest? menu;
 
@@ -236,6 +240,7 @@ class DesktopShellState {
     Object? detail = _sentinel,
     DesktopPanel? panel,
     bool? commandPaletteOpen,
+    Object? commandPaletteScope = _sentinel,
     bool? shortcutsOpen,
     Object? menu = _sentinel,
   }) {
@@ -249,6 +254,10 @@ class DesktopShellState {
               : detail as DesktopDetailData?,
       panel: panel ?? this.panel,
       commandPaletteOpen: commandPaletteOpen ?? this.commandPaletteOpen,
+      commandPaletteScope:
+          identical(commandPaletteScope, _sentinel)
+              ? this.commandPaletteScope
+              : commandPaletteScope as ScopedSearchId?,
       shortcutsOpen: shortcutsOpen ?? this.shortcutsOpen,
       menu:
           identical(menu, _sentinel) ? this.menu : menu as DesktopMenuRequest?,
@@ -314,15 +323,17 @@ class DesktopShellController extends Notifier<DesktopShellState> {
     final nextOpen = !state.commandPaletteOpen;
     state = state.copyWith(
       commandPaletteOpen: nextOpen,
+      commandPaletteScope: null,
       shortcutsOpen: nextOpen ? false : state.shortcutsOpen,
       panel: DesktopPanel.none,
       menu: null,
     );
   }
 
-  void setCommandPalette(bool open) =>
+  void setCommandPalette(bool open, {ScopedSearchId? initialScope}) =>
       state = state.copyWith(
         commandPaletteOpen: open,
+        commandPaletteScope: open ? initialScope : null,
         shortcutsOpen: open ? false : state.shortcutsOpen,
       );
 

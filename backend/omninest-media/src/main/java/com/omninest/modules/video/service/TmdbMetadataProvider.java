@@ -375,8 +375,11 @@ public class TmdbMetadataProvider implements MetadataProvider {
                 Integer voteCount = detail.hasNonNull("vote_count") ? detail.path("vote_count").asInt() : null;
                 Double popularity = detail.hasNonNull("popularity") ? detail.path("popularity").asDouble() : null;
                 String originalLanguage = text(detail, "original_language");
-                List<Map<String, Object>> studios = TmdbMetadataJson.parseCompanyList(detail.path("production_companies"));
-                List<Map<String, Object>> countries = TmdbMetadataJson.parseCountryList(detail.path("production_countries"));
+                List<Map<String, Object>> studios = TmdbMetadataJson.parseStudios(
+                        detail.path("production_companies"), detail.path("networks"));
+                List<Map<String, Object>> countries = TmdbMetadataJson.parseCountries(
+                        detail.path("production_countries"), detail.path("origin_country"));
+                String status = TmdbMetadataJson.parseStatus(detail);
                 List<CastMemberDto> cast = List.of();
                 List<CrewMemberDto> crew = List.of();
                 try {
@@ -405,7 +408,7 @@ public class TmdbMetadataProvider implements MetadataProvider {
                         genres, cast, crew, voteCount,
                         contentRating,
                         tagline == null || tagline.isBlank() ? null : tagline,
-                        popularity, originalLanguage, studios, countries, screenshotUrls
+                        popularity, originalLanguage, studios, countries, screenshotUrls, status
                 );
                 List<ScrapeCandidateDto> enrichedList = new ArrayList<>();
                 enrichedList.add(enriched);

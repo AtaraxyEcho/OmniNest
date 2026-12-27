@@ -7,6 +7,7 @@ import 'package:omninest/core/errors/app_exception.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/features/photos/application/photo_center_models.dart';
 import 'package:omninest/features/photos/application/photo_detail_memory_cache.dart';
+import 'package:omninest/features/photos/application/photo_paged_list_controller.dart';
 import 'package:omninest/features/photos/application/photo_repository_providers.dart';
 import 'package:omninest/features/photos/application/photo_viewer_providers.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
@@ -35,8 +36,6 @@ export 'package:omninest/features/photos/application/photo_viewer_providers.dart
 part 'photo_controller_commands.dart';
 
 part 'photo_center_providers.dart';
-
-part 'photo_center_collection_loaders.dart';
 
 enum _ImportTaskPollOutcome { completed, failed, pending, unavailable }
 
@@ -544,20 +543,14 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
     });
   }
 
-  /// 切换收藏状态。
-  ///
-  /// [currentFavorite] 必须由调用方传入照片的真实当前值（如详情页持有的
-  /// photo.favorite），避免分页快照缺失或过期时把取消收藏误判为收藏。
-  ///
-  /// 采用乐观更新：先改本地 photos/favorites，失败再回滚；成功不再整库
-  /// refresh，避免单击心形触发 dashboard+列表四连请求。
-  Future<void> toggleFavorite(
-    String photoId, {
-    required bool currentFavorite,
-  }) async {
+  /// 本地乐观同步中心态的单张收藏标记（由桌面端分页列表或自身调用）。
+  void applyFavoriteLocal(
+    String photoId,
+    bool nextFavorite, {
+    PhotoItem? fallbackItem,
+  }) {
     final current = state.asData?.value;
     if (current == null) return;
-    final nextFavorite = !currentFavorite;
     PhotoItem? seed;
     for (final photo in current.photos) {
       if (photo.id == photoId) {
@@ -571,38 +564,88 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
           return photo;
         }
       }
-      return null;
+      return fallbackItem;
     }();
+    if (seed == null) return;
     final seedWasInFavorites = current.favorites.any(
       (photo) => photo.id == photoId,
     );
-    if (seed != null) {
-      final updated = seed.copyWith(favorite: nextFavorite);
-      state = AsyncData(
-        current.copyWith(
-          photos: [
-            for (final photo in current.photos)
-              photo.id == photoId ? updated : photo,
-          ],
-          favorites:
-              nextFavorite
-                  ? [
-                    for (final photo in current.favorites)
-                      photo.id == photoId ? updated : photo,
-                    if (!seedWasInFavorites) updated,
-                  ]
-                  : [
-                    for (final photo in current.favorites)
-                      if (photo.id != photoId) photo,
-                  ],
-        ),
-      );
-      final cache = ref.read(photoDetailMemoryCacheProvider);
-      final cached = cache.get(photoId);
-      // 列表种子通常无 sourceUrl；不得覆盖已有完整详情缓存。
-      cache.put(
-        cached != null ? cached.copyWith(favorite: nextFavorite) : updated,
-      );
+    final updated = seed.copyWith(favorite: nextFavorite);
+    state = AsyncData(
+      current.copyWith(
+        photos: [
+          for (final photo in current.photos)
+            photo.id == photoId ? updated : photo,
+        ],
+        favorites:
+            nextFavorite
+                ? [
+                  for (final photo in current.favorites)
+                    photo.id == photoId ? updated : photo,
+                  if (!seedWasInFavorites) updated,
+                ]
+                : [
+                  for (final photo in current.favorites)
+                    if (photo.id != photoId) photo,
+                ],
+      ),
+    );
+  }
+
+  /// 切换收藏状态。
+  ///
+  /// [currentFavorite] 必须由调用方传入照片的真实当前值（如详情页持有的
+  /// photo.favorite），避免分页快照缺失或过期时把取消收藏误判为收藏。
+  ///
+  /// 采用乐观更新：同步修补中心态、分页图库、分页收藏与详情缓存，失败按实时状态回滚；
+  /// 即使中心控制器尚未加载完成也正常发出远端请求，不再静默丢弃点击。
+  Future<void> toggleFavorite(
+    String photoId, {
+    required bool currentFavorite,
+    PhotoItem? fallbackItem,
+  }) async {
+    final current = state.asData?.value;
+    final nextFavorite = !currentFavorite;
+    PhotoItem? seed;
+    if (current != null) {
+      for (final photo in current.photos) {
+        if (photo.id == photoId) {
+          seed = photo;
+          break;
+        }
+      }
+      seed ??= () {
+        for (final photo in current.favorites) {
+          if (photo.id == photoId) {
+            return photo;
+          }
+        }
+        return null;
+      }();
+    }
+    final seedWasInFavorites =
+        current?.favorites.any((photo) => photo.id == photoId) ?? false;
+    final listSeed =
+        ref.exists(photoListProvider)
+            ? ref
+                .read(photoListProvider.notifier)
+                .applyFavoriteLocal(photoId, nextFavorite)
+            : null;
+    final effectiveSeed = seed ?? listSeed ?? fallbackItem;
+    if (ref.exists(photoFavoritesProvider)) {
+      ref
+          .read(photoFavoritesProvider.notifier)
+          .applyFavoriteLocal(photoId, nextFavorite, seed: effectiveSeed);
+    }
+    if (current != null && seed != null) {
+      applyFavoriteLocal(photoId, nextFavorite, fallbackItem: seed);
+    }
+    final cache = ref.read(photoDetailMemoryCacheProvider);
+    final cached = cache.get(photoId);
+    if (cached != null) {
+      cache.put(cached.copyWith(favorite: nextFavorite));
+    } else if (effectiveSeed != null) {
+      cache.put(effectiveSeed.copyWith(favorite: nextFavorite));
     }
     try {
       if (currentFavorite) {
@@ -610,15 +653,37 @@ class PhotoCenterController extends AsyncNotifier<PhotoCenterState>
       } else {
         await _repo.addFavorite(photoId);
       }
-      ref.invalidate(photoDetailProvider(photoId));
+      if (ref.exists(photoDetailProvider(photoId))) {
+        ref.invalidate(photoDetailProvider(photoId));
+      }
     } on Exception catch (e) {
-      if (seed != null && ref.mounted) {
-        _revertFavoriteOptimistic(
-          captured: current,
-          photoId: photoId,
-          seed: seed,
-          seedWasInFavorites: seedWasInFavorites,
-        );
+      if (ref.mounted) {
+        if (ref.exists(photoListProvider)) {
+          ref
+              .read(photoListProvider.notifier)
+              .applyFavoriteLocal(photoId, currentFavorite);
+        }
+        if (ref.exists(photoFavoritesProvider)) {
+          ref
+              .read(photoFavoritesProvider.notifier)
+              .applyFavoriteLocal(
+                photoId,
+                currentFavorite,
+                seed: effectiveSeed,
+              );
+        }
+        if (current != null && seed != null) {
+          _revertFavoriteOptimistic(
+            captured: current,
+            photoId: photoId,
+            seed: seed,
+            seedWasInFavorites: seedWasInFavorites,
+          );
+        }
+        final liveCached = cache.get(photoId);
+        if (liveCached != null) {
+          cache.put(liveCached.copyWith(favorite: currentFavorite));
+        }
       }
       _setError(userFacingErrorText(e));
       rethrow;
@@ -677,3 +742,529 @@ final photoCenterControllerProvider =
     AsyncNotifierProvider<PhotoCenterController, PhotoCenterState>(
       PhotoCenterController.new,
     );
+
+/// 照片中心各集合加载统一使用的分页大小。
+const int _photoCenterPageSize = 50;
+
+typedef _PhotoRequestScope = ({int sessionEpoch, int generation});
+
+_PhotoRequestScope _capturePhotoRequestScope(Ref ref, int generation) => (
+  sessionEpoch: ref.read(sessionEpochProvider),
+  generation: generation,
+);
+
+bool _isCurrentPhotoRequest(
+  Ref ref,
+  _PhotoRequestScope scope,
+  int currentGeneration,
+) =>
+    ref.mounted &&
+    scope.sessionEpoch == ref.read(sessionEpochProvider) &&
+    scope.generation == currentGeneration;
+
+/// 照片中心的分页、时间线、分组与关系图谱加载命令。
+mixin PhotoCenterCollectionLoaders on AsyncNotifier<PhotoCenterState> {
+  PhotoRepository get _repo;
+  int get requestGeneration;
+
+  /// 按错误来源重试：首屏重载失败回到第 0 页，续页失败才继续追加。
+  Future<void> retryVisiblePage() {
+    final current = state.asData?.value;
+    if (current == null) return Future<void>.value();
+    final errorPage =
+        current.tab == PhotoTab.favorites
+            ? current.favoritePageErrorPage
+            : current.photoPageErrorPage;
+    if (errorPage == 0 || errorPage == null) {
+      return _reloadVisiblePage(current.tab, current.searchQuery);
+    }
+    return loadMoreVisiblePhotos();
+  }
+
+  /// 加载当前照片页签的下一页。
+  Future<void> loadMoreVisiblePhotos() async {
+    final current = state.asData?.value;
+    if (current == null) return;
+    switch (current.tab) {
+      case PhotoTab.all:
+        await _loadMorePhotos(favorites: false);
+        return;
+      case PhotoTab.favorites:
+        await _loadMorePhotos(favorites: true);
+        return;
+    }
+  }
+
+  Future<void> _loadMorePhotos({required bool favorites}) async {
+    final current = state.asData?.value;
+    if (current == null) return;
+    final loading =
+        favorites
+            ? current.isLoadingMoreFavorites
+            : current.isLoadingMorePhotos;
+    final hasMore =
+        favorites ? current.hasMoreFavorites : current.hasMorePhotos;
+    if (loading || !hasMore) return;
+    final requestScope = _capturePhotoRequestScope(ref, requestGeneration);
+    final expectedQuery = current.searchQuery.trim();
+    final expectedTab = current.tab;
+    final nextPage =
+        favorites ? current.favoritePage + 1 : current.photoPage + 1;
+    state = AsyncData(
+      current.copyWith(
+        isLoadingMoreFavorites: favorites ? true : null,
+        isLoadingMorePhotos: favorites ? null : true,
+        clearFavoritePageError: favorites,
+        clearPhotoPageError: !favorites,
+      ),
+    );
+    try {
+      final page =
+          favorites
+              ? await _repo.listFavorites(
+                query: expectedQuery,
+                page: nextPage,
+                size: _photoCenterPageSize,
+              )
+              : await _repo.listPhotos(
+                query: expectedQuery,
+                page: nextPage,
+                size: _photoCenterPageSize,
+              );
+      final latest = state.asData?.value;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.tab != expectedTab ||
+          latest.searchQuery.trim() != expectedQuery) {
+        return;
+      }
+      state = AsyncData(
+        favorites
+            ? latest.copyWith(
+              favorites: _appendUnique(latest.favorites, page.items),
+              favoritePage: page.page,
+              favoriteTotalElements: page.totalElements,
+              isLoadingMoreFavorites: false,
+            )
+            : latest.copyWith(
+              photos: _appendUnique(latest.photos, page.items),
+              photoPage: page.page,
+              photoTotalElements: page.totalElements,
+              isLoadingMorePhotos: false,
+            ),
+      );
+    } on Exception catch (error) {
+      final latest = state.asData?.value;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null) {
+        return;
+      }
+      final message = userFacingErrorText(error);
+      state = AsyncData(
+        favorites
+            ? latest.copyWith(
+              isLoadingMoreFavorites: false,
+              favoritePageError: message,
+              favoritePageErrorPage: nextPage,
+            )
+            : latest.copyWith(
+              isLoadingMorePhotos: false,
+              photoPageError: message,
+              photoPageErrorPage: nextPage,
+            ),
+      );
+    }
+  }
+
+  Future<void> _reloadVisiblePage(PhotoTab tab, String query) async {
+    final requestScope = _capturePhotoRequestScope(ref, requestGeneration);
+    try {
+      final page =
+          tab == PhotoTab.favorites
+              ? await _repo.listFavorites(
+                query: query,
+                size: _photoCenterPageSize,
+              )
+              : await _repo.listPhotos(
+                query: query,
+                size: _photoCenterPageSize,
+              );
+      final latest = state.asData?.value;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.tab != tab ||
+          latest.searchQuery != query) {
+        return;
+      }
+      state = AsyncData(
+        tab == PhotoTab.favorites
+            ? latest.copyWith(
+              favorites: page.items,
+              favoritePage: page.page,
+              favoriteTotalElements: page.totalElements,
+              favoriteRefreshVersion: latest.favoriteRefreshVersion + 1,
+              clearFavoritePageError: true,
+            )
+            : latest.copyWith(
+              photos: page.items,
+              photoPage: page.page,
+              photoTotalElements: page.totalElements,
+              photoRefreshVersion: latest.photoRefreshVersion + 1,
+              clearPhotoPageError: true,
+            ),
+      );
+    } on Exception catch (error) {
+      final latest = state.asData?.value;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.tab != tab ||
+          latest.searchQuery != query) {
+        return;
+      }
+      final message = userFacingErrorText(error);
+      state = AsyncData(
+        tab == PhotoTab.favorites
+            ? latest.copyWith(
+              favoritePageError: message,
+              favoritePageErrorPage: 0,
+            )
+            : latest.copyWith(photoPageError: message, photoPageErrorPage: 0),
+      );
+    }
+  }
+
+  List<PhotoItem> _appendUnique(
+    List<PhotoItem> existing,
+    List<PhotoItem> incoming,
+  ) {
+    final seen = existing.map((item) => item.id).toSet();
+    return <PhotoItem>[
+      ...existing,
+      ...incoming.where((item) => seen.add(item.id)),
+    ];
+  }
+
+  List<PhotoItem> _mergeRefreshedPage(
+    List<PhotoItem> existing,
+    List<PhotoItem> firstPage,
+    int totalElements,
+  ) {
+    final merged = _appendUnique(firstPage, existing);
+    var targetLength =
+        existing.length > firstPage.length ? existing.length : firstPage.length;
+    if (targetLength > totalElements) {
+      targetLength = totalElements;
+    }
+    return merged.take(targetLength).toList(growable: false);
+  }
+
+  Future<void> retryTimeline() {
+    final current = state.asData?.value;
+    if (current == null) return Future<void>.value();
+    return current.timelinePageErrorPage == 0 ||
+            current.timelinePageErrorPage == null
+        ? loadTimeline(force: true)
+        : loadMoreTimeline();
+  }
+
+  /// 加载首个时间线月份页。
+  Future<void> loadTimeline({bool force = false}) async {
+    final current = state.asData?.value;
+    if (current == null) return;
+    if (current.timeline != null && !force) return;
+    final requestScope = _capturePhotoRequestScope(ref, requestGeneration);
+    try {
+      final page = await _repo.getTimeline(size: _photoCenterPageSize);
+      final latest = state.asData?.value;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null) {
+        return;
+      }
+      final entries =
+          force && latest.timeline != null
+              ? _mergeRefreshedTimeline(
+                latest.timeline!.monthEntries,
+                page.items,
+                page.totalElements,
+              )
+              : page.items;
+      state = AsyncData(
+        latest.copyWith(
+          timeline: PhotoTimeline.fromMonthEntries(entries),
+          timelinePage: force ? latest.timelinePage : page.page,
+          timelineTotalElements: page.totalElements,
+          clearTimelinePageError: true,
+        ),
+      );
+    } on Exception catch (e) {
+      final latest = state.asData?.value;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null) {
+        return;
+      }
+      state = AsyncData(
+        latest.copyWith(
+          timelinePageError: userFacingErrorText(e),
+          timelinePageErrorPage: 0,
+        ),
+      );
+    }
+  }
+
+  /// 加载下一页时间线月份，并保留当前滚动位置。
+  Future<void> loadMoreTimeline() async {
+    final current = state.asData?.value;
+    if (current == null ||
+        current.timeline == null ||
+        current.isLoadingMoreTimeline ||
+        !current.hasMoreTimeline) {
+      return;
+    }
+    final requestScope = _capturePhotoRequestScope(ref, requestGeneration);
+    state = AsyncData(
+      current.copyWith(
+        isLoadingMoreTimeline: true,
+        clearTimelinePageError: true,
+      ),
+    );
+    try {
+      final page = await _repo.getTimeline(
+        page: current.timelinePage + 1,
+        size: _photoCenterPageSize,
+      );
+      final latest = state.asData?.value;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.timeline == null) {
+        return;
+      }
+      final entries = _appendUniqueTimeline(
+        latest.timeline!.monthEntries,
+        page.items,
+      );
+      state = AsyncData(
+        latest.copyWith(
+          timeline: PhotoTimeline.fromMonthEntries(entries),
+          timelinePage: page.page,
+          timelineTotalElements: page.totalElements,
+          isLoadingMoreTimeline: false,
+          clearTimelinePageError: true,
+        ),
+      );
+    } on Exception catch (e) {
+      final latest = state.asData?.value;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null) {
+        return;
+      }
+      state = AsyncData(
+        latest.copyWith(
+          isLoadingMoreTimeline: false,
+          timelinePageError: userFacingErrorText(e),
+          timelinePageErrorPage: current.timelinePage + 1,
+        ),
+      );
+    }
+  }
+
+  List<PhotoTimelineMonthEntry> _appendUniqueTimeline(
+    List<PhotoTimelineMonthEntry> existing,
+    List<PhotoTimelineMonthEntry> incoming,
+  ) {
+    final seen = existing.map((item) => item.key).toSet();
+    return [...existing, ...incoming.where((item) => seen.add(item.key))];
+  }
+
+  List<PhotoTimelineMonthEntry> _mergeRefreshedTimeline(
+    List<PhotoTimelineMonthEntry> existing,
+    List<PhotoTimelineMonthEntry> firstPage,
+    int totalElements,
+  ) {
+    final seen = firstPage.map((item) => item.key).toSet();
+    final merged = [
+      ...firstPage,
+      ...existing.where((item) => seen.add(item.key)),
+    ];
+    var targetLength =
+        existing.length > firstPage.length ? existing.length : firstPage.length;
+    if (targetLength > totalElements) targetLength = totalElements;
+    return merged.take(targetLength).toList(growable: false);
+  }
+
+  /// 加载关系图谱节点与边（自洽数据，不依赖分页列表）。
+  Future<void> loadRelationGraph({bool force = false}) async {
+    final current = state.asData?.value;
+    if (current == null) return;
+    if (!force && current.relationGraph.nodes.isNotEmpty) return;
+    if (current.isLoadingRelationGraph) return;
+    final requestScope = _capturePhotoRequestScope(ref, requestGeneration);
+    state = AsyncData(
+      current.copyWith(
+        isLoadingRelationGraph: true,
+        clearRelationGraphError: true,
+      ),
+    );
+    try {
+      final graph = await _repo.getRelationGraph();
+      final latest = state.asData?.value;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null) {
+        return;
+      }
+      state = AsyncData(
+        latest.copyWith(
+          relationGraph: graph,
+          isLoadingRelationGraph: false,
+          clearRelationGraphError: true,
+        ),
+      );
+    } on Exception catch (e) {
+      final latest = state.asData?.value;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null) {
+        return;
+      }
+      state = AsyncData(
+        latest.copyWith(
+          isLoadingRelationGraph: false,
+          relationGraphError: userFacingErrorText(e),
+        ),
+      );
+    }
+  }
+
+  /// 加载指定维度的首个分组页。
+  Future<void> loadGroups(GroupBy by, {bool force = false}) async {
+    final current = state.asData?.value;
+    if (current == null) return;
+    if (current.groups != null && current.groupBy == by && !force) return;
+    final requestScope = _capturePhotoRequestScope(ref, requestGeneration);
+    state = AsyncData(
+      current.copyWith(
+        groups: current.groupBy == by ? current.groups : const [],
+        groupBy: by,
+        isLoadingGroups: true,
+        isLoadingMoreGroups: false,
+        clearGroupPageError: true,
+      ),
+    );
+    try {
+      final page = await _repo.getGroups(by.value, size: _photoCenterPageSize);
+      final latest = state.asData?.value;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.groupBy != by) {
+        return;
+      }
+      final groups =
+          force && latest.groups != null
+              ? _mergeRefreshedGroups(
+                latest.groups!,
+                page.items,
+                page.totalElements,
+              )
+              : page.items;
+      state = AsyncData(
+        latest.copyWith(
+          groups: groups,
+          groupBy: by,
+          groupPage: force ? latest.groupPage : page.page,
+          groupTotalElements: page.totalElements,
+          isLoadingGroups: false,
+          clearGroupPageError: true,
+        ),
+      );
+    } on Exception catch (e) {
+      final latest = state.asData?.value;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.groupBy != by) {
+        return;
+      }
+      state = AsyncData(
+        latest.copyWith(
+          isLoadingGroups: false,
+          groupPageError: userFacingErrorText(e),
+        ),
+      );
+    }
+  }
+
+  /// 加载当前维度的下一页分组。
+  Future<void> loadMoreGroups() async {
+    final current = state.asData?.value;
+    if (current == null ||
+        current.groups == null ||
+        current.isLoadingGroups ||
+        current.isLoadingMoreGroups ||
+        !current.hasMoreGroups) {
+      return;
+    }
+    final requestScope = _capturePhotoRequestScope(ref, requestGeneration);
+    state = AsyncData(
+      current.copyWith(isLoadingMoreGroups: true, clearGroupPageError: true),
+    );
+    try {
+      final page = await _repo.getGroups(
+        current.groupBy.value,
+        page: current.groupPage + 1,
+        size: _photoCenterPageSize,
+      );
+      final latest = state.asData?.value;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.groupBy != current.groupBy) {
+        return;
+      }
+      state = AsyncData(
+        latest.copyWith(
+          groups: _appendUniqueGroups(latest.groups ?? const [], page.items),
+          groupPage: page.page,
+          groupTotalElements: page.totalElements,
+          isLoadingMoreGroups: false,
+          clearGroupPageError: true,
+        ),
+      );
+    } on Exception catch (e) {
+      final latest = state.asData?.value;
+      if (!_isCurrentPhotoRequest(ref, requestScope, requestGeneration) ||
+          latest == null ||
+          latest.groupBy != current.groupBy) {
+        return;
+      }
+      state = AsyncData(
+        latest.copyWith(
+          isLoadingMoreGroups: false,
+          groupPageError: userFacingErrorText(e),
+        ),
+      );
+    }
+  }
+
+  List<PhotoGroup> _appendUniqueGroups(
+    List<PhotoGroup> existing,
+    List<PhotoGroup> incoming,
+  ) {
+    final seen = existing.map((group) => group.groupKey).toSet();
+    return [
+      ...existing,
+      ...incoming.where((group) => seen.add(group.groupKey)),
+    ];
+  }
+
+  List<PhotoGroup> _mergeRefreshedGroups(
+    List<PhotoGroup> existing,
+    List<PhotoGroup> firstPage,
+    int totalElements,
+  ) {
+    final seen = firstPage.map((group) => group.groupKey).toSet();
+    final merged = [
+      ...firstPage,
+      ...existing.where((group) => seen.add(group.groupKey)),
+    ];
+    var targetLength =
+        existing.length > firstPage.length ? existing.length : firstPage.length;
+    if (targetLength > totalElements) targetLength = totalElements;
+    return merged.take(targetLength).toList(growable: false);
+  }
+}

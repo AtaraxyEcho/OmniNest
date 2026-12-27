@@ -788,11 +788,17 @@ class _MobileBlurredSheetRoute<T> extends ModalBottomSheetRoute<T> {
 /// 移动端抽屉/平板弹窗宽度规格（对齐原型 `tablet.css:117-128`：标准 560 / 紧凑 400 / 宽幅 760）。
 enum MobileSheetSize { standard, compact, wide }
 
-/// 移动端统一底部抽屉入口（对齐原型 `.modal-layer`：`rgba(0,0,0,.45)` + `blur(8px)`）。
-///
-/// 使用 `useSafeArea: false` 让模糊遮罩完整铺到状态栏背后，同时通过默认 `constraints`
-/// 防止抽屉顶边侵入状态栏；平板形态（`shortestSide >= 700`）按原型 `tablet.css:117-128`
-/// 自动转为居中全圆角（32dp）浮层对话框；点击遮罩任意位置均可可靠关闭。
+bool _isSheetSolidColor(Color? color, MobileEnvPalette env) {
+  if (color == null) return false;
+  return color == env.sheetSolid ||
+      color == MobileEnvPalette.dark.sheetSolid ||
+      color == MobileEnvPalette.darkSolid.sheetSolid ||
+      color == MobileEnvPalette.light.sheetSolid ||
+      color == MobileEnvPalette.lightSolid.sheetSolid;
+}
+
+/// 移动端统一模态层入口：手机走模糊底部抽屉，平板按 [presentation] 区分
+/// 居中玻璃弹窗（`dialog`）、右侧浮岛抽屉（`sideDrawer`）与贴底抽屉（`bottomSheet`）。
 Future<T?> showMobileModalSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -803,6 +809,7 @@ Future<T?> showMobileModalSheet<T>({
   Clip? clipBehavior,
   BoxConstraints? constraints,
   MobileSheetSize sheetSize = MobileSheetSize.standard,
+  MobileSheetPresentation presentation = MobileSheetPresentation.dialog,
   bool isScrollControlled = true,
   bool useRootNavigator = false,
   bool isDismissible = true,
@@ -822,34 +829,59 @@ Future<T?> showMobileModalSheet<T>({
   final rootCheckMedia = MediaQuery.of(
     Navigator.of(context, rootNavigator: true).context,
   );
-  // 对齐原型 useLayout.ts:8 & tablet-v2.css:2326-2339：平板弹窗在根导航器全屏展开（覆盖侧轨）且遮罩 blur(20) + r=20。
   final isTablet = ResponsiveBreakpoints.isTabletViewport(rootCheckMedia.size);
+  final resolvedPresentation =
+      !isTablet
+          ? MobileSheetPresentation.bottomSheet
+          : (presentation == MobileSheetPresentation.sideDrawer &&
+              rootCheckMedia.size.width < 820)
+          ? MobileSheetPresentation.bottomSheet
+          : presentation;
   final navigator = Navigator.of(
     context,
     rootNavigator: useRootNavigator || isTablet,
   );
   final localizations = MaterialLocalizations.of(context);
-  // 模态弹窗遮罩仅在低性能模式下关闭模糊；实底模式展开窗口时依然保留背景模糊遮罩以突出前景弹窗。
   final disableScrimBlur = LowPerfScope.isLowPerf(context);
   final media = MediaQuery.of(navigator.context);
-  final effectiveBlur =
-      disableScrimBlur ? 0.0 : (blurSigma ?? (isTablet ? 20.0 : 8.0));
   final env = context.env;
+  final defaultBlur = switch (resolvedPresentation) {
+    MobileSheetPresentation.sideDrawer => 6.0,
+    MobileSheetPresentation.dialog => 16.0,
+    MobileSheetPresentation.bottomSheet => isTablet ? 10.0 : 8.0,
+  };
+  final effectiveBlur = disableScrimBlur ? 0.0 : (blurSigma ?? defaultBlur);
   final effectiveBarrierColor =
       barrierColor ??
-      (disableScrimBlur
-          ? env.modalScrim.withValues(alpha: 0.62)
-          : env.modalScrim);
+      (resolvedPresentation == MobileSheetPresentation.sideDrawer
+          ? env.modalScrim.withValues(alpha: disableScrimBlur ? 0.42 : 0.28)
+          : (disableScrimBlur
+              ? env.modalScrim.withValues(alpha: 0.62)
+              : env.modalScrim));
   final defaultMaxWidth = switch (sheetSize) {
     MobileSheetSize.compact => 400.0,
-    MobileSheetSize.standard => 560.0,
-    MobileSheetSize.wide => 760.0,
+    MobileSheetSize.standard => isTablet ? 500.0 : 560.0,
+    MobileSheetSize.wide => 680.0,
   };
-  if (isTablet) {
-    final dialogMaxWidth =
-        constraints?.maxWidth.isFinite == true
-            ? constraints!.maxWidth
-            : defaultMaxWidth;
+
+  final upgradeSheetSolidToGlass = _isSheetSolidColor(backgroundColor, env);
+  final effectiveModalBg =
+      upgradeSheetSolidToGlass ? Colors.transparent : backgroundColor;
+  Widget wrapBuilderContent(BuildContext innerContext) {
+    final built = Builder(builder: builder);
+    return upgradeSheetSolidToGlass
+        ? MobileModalGlassShell(child: built)
+        : built;
+  }
+
+  if (isTablet && resolvedPresentation != MobileSheetPresentation.bottomSheet) {
+    final isSideDrawer =
+        resolvedPresentation == MobileSheetPresentation.sideDrawer;
+    final defaultDrawerWidth = switch (sheetSize) {
+      MobileSheetSize.compact => 348.0,
+      MobileSheetSize.standard => 396.0,
+      MobileSheetSize.wide => 448.0,
+    };
     final capturedThemes = InheritedTheme.capture(
       from: context,
       to: navigator.context,
@@ -860,24 +892,105 @@ Future<T?> showMobileModalSheet<T>({
         settings: routeSettings,
         barrierDismissible: isDismissible,
         barrierLabel: localizations.scrimLabel,
-        // 遮罩着色与全屏 BackdropFilter 统一放在 transitionBuilder 的 Positioned.fill + ColoredBox 内：
-        // 仅用 BackdropFilter 包裹居中弹窗会导致 Skia/Impeller 将模糊裁切到弹窗卡片自身绘制边界，
-        // 卡片之外的整屏背景完全不模糊；barrier 透明但保留 barrierDismissible 点击关闭。
+        // 遮罩着色与全屏 BackdropFilter 统一放在 transitionBuilder 的 Positioned.fill 内，
+        // 避免 Impeller/Skia 将模糊裁切到弹窗卡片自身绘制边界。
         barrierColor: Colors.transparent,
         transitionDuration: duration,
         pageBuilder: (dialogContext, _, _) {
-          // 响应式读取 MediaQuery，确保软键盘弹起与横竖屏旋转时实时重算抬升与限高，
-          // 并对内部子树剥离已消费的底部 viewInsets/padding，避免子抽屉重复叠加双倍键盘距与手势条留白。
           final dialogMedia = MediaQuery.of(dialogContext);
           final kbBottom = dialogMedia.viewInsets.bottom;
-          final maxDialogHeight = math.min(
-            math.max(240.0, dialogMedia.size.height - 56.0 - kbBottom),
-            880.0,
-          );
-          return capturedThemes.wrap(
-            Center(
+          final topSafe = math.max(dialogMedia.padding.top, 12.0);
+          final bottomSafe = math.max(dialogMedia.padding.bottom, 12.0);
+          final Widget body;
+          if (isSideDrawer) {
+            final maxDrawerWidth = math.min(
+              constraints?.maxWidth.isFinite == true
+                  ? constraints!.maxWidth
+                  : defaultDrawerWidth,
+              math.max(320.0, dialogMedia.size.width * 0.46),
+            );
+            final maxDrawerHeight = math.max(
+              280.0,
+              dialogMedia.size.height - topSafe - bottomSafe - 12.0 - kbBottom,
+            );
+            body = Align(
+              alignment: Alignment.centerRight,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(24, 28, 24, 28 + kbBottom),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  topSafe + 6,
+                  14,
+                  bottomSafe + 6 + kbBottom,
+                ),
+                child: GestureDetector(
+                  onHorizontalDragEnd:
+                      isDismissible
+                          ? (details) {
+                            if ((details.primaryVelocity ?? 0) > 280) {
+                              Navigator.of(dialogContext).maybePop();
+                            }
+                          }
+                          : null,
+                  child: SizedBox(
+                    width: maxDrawerWidth,
+                    height: maxDrawerHeight,
+                    child: MediaQuery.removeViewInsets(
+                      context: dialogContext,
+                      removeBottom: true,
+                      child: MediaQuery.removePadding(
+                        context: dialogContext,
+                        removeTop: true,
+                        removeBottom: true,
+                        child: MobileSheetPresentationScope(
+                          presentation: MobileSheetPresentation.sideDrawer,
+                          child: TabletSurfaceContext(
+                            onCardSurface: true,
+                            child: Material(
+                              color: effectiveModalBg ?? Colors.transparent,
+                              elevation: elevation ?? 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(24),
+                              ),
+                              clipBehavior:
+                                  clipBehavior ??
+                                  (effectiveModalBg == null ||
+                                          effectiveModalBg == Colors.transparent
+                                      ? Clip.none
+                                      : Clip.antiAlias),
+                              child: wrapBuilderContent(dialogContext),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          } else {
+            final dialogMaxWidth =
+                constraints?.maxWidth.isFinite == true
+                    ? constraints!.maxWidth
+                    : defaultMaxWidth;
+            final maxDialogHeight = math.min(
+              math.max(
+                240.0,
+                dialogMedia.size.height -
+                    topSafe -
+                    bottomSafe -
+                    32.0 -
+                    kbBottom,
+              ),
+              840.0,
+            );
+            body = Center(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  topSafe + 16,
+                  24,
+                  bottomSafe + 16 + kbBottom,
+                ),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     maxWidth: dialogMaxWidth,
@@ -889,27 +1002,33 @@ Future<T?> showMobileModalSheet<T>({
                     child: MediaQuery.removePadding(
                       context: dialogContext,
                       removeBottom: true,
-                      child: Material(
-                        color: backgroundColor ?? Colors.transparent,
-                        elevation: elevation ?? 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
+                      child: MobileSheetPresentationScope(
+                        presentation: MobileSheetPresentation.dialog,
+                        child: TabletSurfaceContext(
+                          onCardSurface: true,
+                          child: Material(
+                            color: effectiveModalBg ?? Colors.transparent,
+                            elevation: elevation ?? 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                            clipBehavior:
+                                clipBehavior ??
+                                (effectiveModalBg == null ||
+                                        effectiveModalBg == Colors.transparent
+                                    ? Clip.none
+                                    : Clip.antiAlias),
+                            child: wrapBuilderContent(dialogContext),
+                          ),
                         ),
-                        // 透明背景由内部自定义弹窗容器自行负责圆角裁剪与外投影，避免外层硬裁投影。
-                        clipBehavior:
-                            clipBehavior ??
-                            (backgroundColor == null ||
-                                    backgroundColor == Colors.transparent
-                                ? Clip.none
-                                : Clip.antiAlias),
-                        child: Builder(builder: builder),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          );
+            );
+          }
+          return capturedThemes.wrap(body);
         },
         transitionBuilder: (dialogContext, animation, _, child) {
           final curved = CurvedAnimation(
@@ -917,20 +1036,36 @@ Future<T?> showMobileModalSheet<T>({
             curve: MotionToken.curve,
             reverseCurve: MotionToken.curveIn,
           );
-          final animatedChild = FadeTransition(
-            opacity: curved,
-            alwaysIncludeSemantics: true,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.025),
-                end: Offset.zero,
-              ).animate(curved),
-              child: ScaleTransition(
-                scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
-                child: child,
-              ),
-            ),
-          );
+          final Widget animatedChild =
+              isSideDrawer
+                  ? FadeTransition(
+                    opacity: curved,
+                    alwaysIncludeSemantics: true,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0.18, 0),
+                        end: Offset.zero,
+                      ).animate(curved),
+                      child: child,
+                    ),
+                  )
+                  : FadeTransition(
+                    opacity: curved,
+                    alwaysIncludeSemantics: true,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.025),
+                        end: Offset.zero,
+                      ).animate(curved),
+                      child: ScaleTransition(
+                        scale: Tween<double>(
+                          begin: 0.96,
+                          end: 1.0,
+                        ).animate(curved),
+                        child: child,
+                      ),
+                    ),
+                  );
           final Widget scrimLayer =
               effectiveBlur > 0
                   ? RepaintBoundary(
@@ -971,14 +1106,13 @@ Future<T?> showMobileModalSheet<T>({
     );
   }
   final availableHeight = media.size.height - media.padding.top - 12;
+  final bottomMaxWidth =
+      isTablet ? math.min(defaultMaxWidth, 560.0) : defaultMaxWidth;
   final effectiveConstraints =
       constraints ??
       (availableHeight > 0
-          ? BoxConstraints(
-            maxWidth: defaultMaxWidth,
-            maxHeight: availableHeight,
-          )
-          : BoxConstraints(maxWidth: defaultMaxWidth));
+          ? BoxConstraints(maxWidth: bottomMaxWidth, maxHeight: availableHeight)
+          : BoxConstraints(maxWidth: bottomMaxWidth));
 
   final effectiveShape =
       shape ??
@@ -987,7 +1121,14 @@ Future<T?> showMobileModalSheet<T>({
       );
   return navigator.push(
     _MobileBlurredSheetRoute<T>(
-      builder: (routeContext) => Builder(builder: builder),
+      builder:
+          (routeContext) => MobileSheetPresentationScope(
+            presentation: MobileSheetPresentation.bottomSheet,
+            child: TabletSurfaceContext(
+              onCardSurface: true,
+              child: wrapBuilderContent(routeContext),
+            ),
+          ),
       blurSigma: effectiveBlur,
       capturedThemes: InheritedTheme.capture(
         from: context,
@@ -998,7 +1139,7 @@ Future<T?> showMobileModalSheet<T>({
       barrierOnTapHint: localizations.scrimOnTapHint(
         localizations.bottomSheetLabel,
       ),
-      backgroundColor: backgroundColor ?? Colors.transparent,
+      backgroundColor: effectiveModalBg ?? Colors.transparent,
       elevation: elevation ?? 0,
       shape: effectiveShape,
       clipBehavior: clipBehavior,
@@ -1038,13 +1179,6 @@ Future<bool> showMobileConfirmSheet(
   final l10n = MaterialLocalizations.of(context);
   final ambience = MobileSheetAmbience.capture(context);
   final env = context.env;
-  final solidSurface = LowPerfScope.isSolidSurface(context);
-  final sheetBg =
-      solidSurface
-          ? env.sheetSolid
-          : (env.brightness == Brightness.light
-              ? MobileSurfaceTokens.g3SheetLight
-              : MobileSurfaceTokens.g3SheetDark);
   final result = await showMobileModalSheet<bool>(
     context: context,
     useRootNavigator: true,
@@ -1052,152 +1186,123 @@ Future<bool> showMobileConfirmSheet(
     sheetSize: MobileSheetSize.compact,
     backgroundColor: Colors.transparent,
     builder: (sheetContext) {
-      final isTablet = ResponsiveBreakpoints.isTabletViewport(
-        MediaQuery.sizeOf(sheetContext),
-      );
-      final sheetRadius =
-          isTablet
-              ? BorderRadius.circular(32)
-              : const BorderRadius.vertical(top: Radius.circular(28));
+      final isTablet = isMobileTabletModal(sheetContext);
       return MobileSheetSemantics(
         child: ambience.wrap(
-          ClipRRect(
-            borderRadius: sheetRadius,
-            child: MobileEnvBlur(
-              sigma: solidSurface ? 0 : 28,
-              saturation: 1.45,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: sheetBg,
-                  borderRadius: sheetRadius,
-                  border:
-                      isTablet
-                          ? Border.all(color: env.line13)
-                          : Border(top: BorderSide(color: env.line13)),
-                ),
-                child: SafeArea(
-                  top: false,
-                  bottom: !isTablet,
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      isTablet ? 20 : 10,
-                      20,
-                      20,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+          MobileModalGlassShell(
+            child: SafeArea(
+              top: false,
+              bottom: !isTablet,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(20, isTablet ? 20 : 10, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!isTablet)
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 5,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: env.line25,
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        if (!isTablet)
-                          Center(
-                            child: Container(
-                              width: 40,
-                              height: 5,
-                              margin: const EdgeInsets.only(bottom: 12),
-                              decoration: BoxDecoration(
-                                color: env.line25,
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                            ),
-                          ),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (eyebrow != null && eyebrow.isNotEmpty)
-                                    Text(
-                                      eyebrow.toUpperCase(),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: AppTypography.labelFloor,
-                                        letterSpacing: 1.4,
-                                        fontWeight: FontWeight.w700,
-                                        color: env.accentInk,
-                                      ),
-                                    ),
-                                  if (eyebrow != null && eyebrow.isNotEmpty)
-                                    const SizedBox(height: 3),
-                                  Text(
-                                    title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: AppTypography.serifFamily,
-                                      fontFamilyFallback:
-                                          AppTypography.serifFamilyFallback,
-                                      fontSize: AppTypography.headlineSection,
-                                      height: 1.08,
-                                      fontWeight: FontWeight.w400,
-                                      color: env.ink,
-                                    ),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (eyebrow != null && eyebrow.isNotEmpty)
+                                Text(
+                                  eyebrow.toUpperCase(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: AppTypography.labelFloor,
+                                    letterSpacing: 1.4,
+                                    fontWeight: FontWeight.w700,
+                                    color: env.accentInk,
                                   ),
-                                ],
+                                ),
+                              if (eyebrow != null && eyebrow.isNotEmpty)
+                                const SizedBox(height: 3),
+                              Text(
+                                title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: AppTypography.serifFamily,
+                                  fontFamilyFallback:
+                                      AppTypography.serifFamilyFallback,
+                                  fontSize: AppTypography.headlineSection,
+                                  height: 1.08,
+                                  fontWeight: FontWeight.w400,
+                                  color: env.ink,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            MobileGlassIconButton(
-                              tooltip:
-                                  MaterialLocalizations.of(
-                                    sheetContext,
-                                  ).closeButtonTooltip,
-                              onPressed:
-                                  () => Navigator.of(sheetContext).pop(false),
-                              vector: OmniIcons.close,
-                              iconSize: 18,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          message,
-                          style: TextStyle(
-                            fontSize: AppTypography.bodySmall,
-                            height: 1.55,
-                            color: env.inkMuted,
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _MobileConfirmButton(
-                                label: cancelLabel ?? l10n.cancelButtonLabel,
-                                background: env.line09,
-                                foreground: env.ink,
-                                onTap:
-                                    () => Navigator.of(sheetContext).pop(false),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _MobileConfirmButton(
-                                label: confirmLabel ?? l10n.okButtonLabel,
-                                background:
-                                    destructive
-                                        ? env.statusDanger
-                                        : env.actionFill,
-                                foreground:
-                                    destructive
-                                        ? (env.brightness == Brightness.light
-                                            ? MobileEnvPalette.light.onAccent
-                                            : env.stageSolid)
-                                        : env.actionFillInk,
-                                bold: true,
-                                onTap:
-                                    () => Navigator.of(sheetContext).pop(true),
-                              ),
-                            ),
-                          ],
+                        const SizedBox(width: 12),
+                        MobileGlassIconButton(
+                          tooltip:
+                              MaterialLocalizations.of(
+                                sheetContext,
+                              ).closeButtonTooltip,
+                          onPressed:
+                              () => Navigator.of(sheetContext).pop(false),
+                          vector: OmniIcons.close,
+                          size: isTablet ? 38 : null,
+                          iconSize: isTablet ? 17 : 18,
                         ),
                       ],
                     ),
-                  ),
+                    const SizedBox(height: 8),
+                    Text(
+                      message,
+                      style: TextStyle(
+                        fontSize: AppTypography.bodySmall,
+                        height: 1.55,
+                        color: env.inkMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _MobileConfirmButton(
+                            label: cancelLabel ?? l10n.cancelButtonLabel,
+                            background: env.line09,
+                            foreground: env.ink,
+                            onTap: () => Navigator.of(sheetContext).pop(false),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _MobileConfirmButton(
+                            label: confirmLabel ?? l10n.okButtonLabel,
+                            background:
+                                destructive ? env.statusDanger : env.actionFill,
+                            foreground:
+                                destructive
+                                    ? (env.brightness == Brightness.light
+                                        ? MobileEnvPalette.light.onAccent
+                                        : env.stageSolid)
+                                    : env.actionFillInk,
+                            bold: true,
+                            onTap: () => Navigator.of(sheetContext).pop(true),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),

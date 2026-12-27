@@ -73,9 +73,7 @@ class ReaderDetailHeader extends StatelessWidget {
                 ),
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: isTablet ? 14 : 10,
-                  ),
+                  padding: EdgeInsets.symmetric(horizontal: isTablet ? 14 : 10),
                   child: Text(
                     title,
                     maxLines: 1,
@@ -88,8 +86,7 @@ class ReaderDetailHeader extends StatelessWidget {
                           isTablet ? AppTypography.serifFamilyFallback : null,
                       // ignore: font_size_whitelist
                       fontSize: isTablet ? 26 : AppTypography.bodySmall,
-                      fontWeight:
-                          isTablet ? FontWeight.w400 : FontWeight.w600,
+                      fontWeight: isTablet ? FontWeight.w400 : FontWeight.w600,
                     ),
                   ),
                 ),

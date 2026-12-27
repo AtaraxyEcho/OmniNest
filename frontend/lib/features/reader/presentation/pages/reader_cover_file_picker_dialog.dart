@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 
 class ReaderCoverFilePickerDialog extends StatelessWidget {
@@ -16,8 +17,7 @@ class ReaderCoverFilePickerDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: context.env.sheetSolid,
+    return MobileModalGlassShell(
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 480,

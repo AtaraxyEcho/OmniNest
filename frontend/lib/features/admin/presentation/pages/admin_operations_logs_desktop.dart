@@ -105,27 +105,33 @@ class _DesktopLogsPanel extends StatelessWidget {
   final VoidCallback onRetry;
 
   /// 四段二级分段：操作审计 / 登录记录 / 分享链接 / 系统日志。
-  Widget _buildTabs(AppLocalizations l10n) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: DesktopSeg<int>(
-          options: [0, 1, if (canViewShares) 2, 3],
-          value: tabIndex,
-          small: true,
-          labelOf:
-              (value) => switch (value) {
-                0 =>
-                  '${l10n.adminTabAudit} · ${auditPage?.totalElements ?? '-'}',
-                1 =>
-                  '${l10n.adminTabLoginLog} · ${loginPage?.totalElements ?? '-'}',
-                2 => l10n.adminMaintenanceSharesTitle,
-                _ => l10n.adminSystemLogs,
-              },
-          onChanged: onTab,
-        ),
+  Widget _buildTabs(AppLocalizations l10n, {Widget? trailing}) {
+    final seg = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: DesktopSeg<int>(
+        options: [0, 1, if (canViewShares) 2, 3],
+        value: tabIndex,
+        subtle: true,
+        labelOf:
+            (value) => switch (value) {
+              0 => '${l10n.adminTabAudit} · ${auditPage?.totalElements ?? '-'}',
+              1 =>
+                '${l10n.adminTabLoginLog} · ${loginPage?.totalElements ?? '-'}',
+              2 => l10n.adminMaintenanceSharesTitle,
+              _ => l10n.adminSystemLogs,
+            },
+        onChanged: onTab,
       ),
+    );
+    if (trailing == null) {
+      return Align(alignment: Alignment.centerLeft, child: seg);
+    }
+    return Wrap(
+      spacing: 12,
+      runSpacing: 10,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      alignment: WrapAlignment.spaceBetween,
+      children: [seg, trailing],
     );
   }
 
@@ -165,46 +171,64 @@ class _DesktopLogsPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showTabs) ...[_buildTabs(l10n), const SizedBox(height: 12)],
-        // 样例 Admin.tsx `Audit` `.toolbar`：左搜索+结果芯片，右导出 CSV 与清理。
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+        if (showTabs) ...[
+          _buildTabs(
+            l10n,
+            trailing:
+                embedded
+                    ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        DesktopButton(
+                          label: l10n.adminListExportCsv,
+                          icon: DesktopIcons.download,
+                          variant: DesktopButtonVariant.soft,
+                          subtle: true,
+                          onPressed: onExport,
+                        ),
+                        const SizedBox(width: 6),
+                        DesktopButton(
+                          label: l10n.adminCleanup,
+                          variant: DesktopButtonVariant.ghost,
+                          onPressed: onCleanup,
+                        ),
+                      ],
+                    )
+                    : null,
+          ),
+          const SizedBox(height: 12),
+        ],
+        // 统一 36px 基准：搜索框 + 结果芯片。
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Expanded(
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (embedded)
-                    SizedBox(
-                      width: 260,
-                      child: DesktopTextField(
-                        controller: searchController,
-                        hint: l10n.adminLoginAuditSearchHint,
-                        prefixIcon: DesktopIcons.search,
-                        height: 34,
-                        onChanged: onSearch,
-                      ),
-                    ),
-                  for (final value in options.take(14))
-                    DesktopChipButton(
-                      label: _logFilterLabel(l10n, value),
-                      selected: filter == value,
-                      onTap: () => onFilter(value),
-                    ),
-                ],
+            if (embedded)
+              SizedBox(
+                width: 260,
+                child: DesktopTextField(
+                  controller: searchController,
+                  hint: l10n.adminLoginAuditSearchHint,
+                  prefixIcon: DesktopIcons.search,
+                  height: DesktopMetrics.searchBoxHeight,
+                  clearable: true,
+                  onChanged: onSearch,
+                ),
               ),
-            ),
-            if (embedded) ...[
-              const SizedBox(width: 12),
+            for (final value in options.take(14))
+              DesktopChipButton(
+                label: _logFilterLabel(l10n, value),
+                selected: filter == value,
+                onTap: () => onFilter(value),
+              ),
+            if (embedded && !showTabs) ...[
               DesktopButton(
                 label: l10n.adminListExportCsv,
                 icon: DesktopIcons.download,
-                variant: DesktopButtonVariant.ghost,
+                variant: DesktopButtonVariant.soft,
                 onPressed: onExport,
               ),
-              const SizedBox(width: 4),
               DesktopButton(
                 label: l10n.adminCleanup,
                 variant: DesktopButtonVariant.ghost,

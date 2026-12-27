@@ -13,6 +13,7 @@ import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/desktop_player_bar.dart';
 import 'package:omninest/app/desktop/desktop_sidebar.dart';
 import 'package:omninest/app/desktop/desktop_title_bar.dart';
+import 'package:omninest/app/route/app_route_surface.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_boundary.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
@@ -425,6 +426,21 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(sidebarWidth(tester), DesktopMetrics.sidebarWidth);
+  });
+
+  testWidgets('2K 高分屏与 1.25x DPI 缩放下折叠侧栏无 RenderFlex 溢出', (tester) async {
+    final container = await pumpShell(tester);
+    tester.view.physicalSize = const Size(2560, 1440);
+    tester.view.devicePixelRatio = 1.25;
+    await tester.pump();
+
+    container.read(desktopShellProvider.notifier).toggleSidebar();
+    // 覆盖动画中段与稳定态，避免亚像素过渡帧出现 0.6px 级溢出。
+    for (final step in const [40, 80, 120, 180, 320]) {
+      await tester.pump(Duration(milliseconds: step));
+      expect(tester.takeException(), isNull);
+    }
+    expect(sidebarWidth(tester), DesktopMetrics.sidebarSlimWidth);
   });
 
   testWidgets('Ctrl+. 打开详情坞，Esc 逐层收束', (tester) async {
@@ -1097,6 +1113,48 @@ void main() {
     expect(brightTone.onDarkBackdrop, isFalse);
     expect(brightTone.text, DesktopPalette.textLight);
     expect(brightTone.accent, DesktopPalette.sageLight);
+  });
+
+  testWidgets('桌面壳内路由过渡不铺实底白幕覆盖壁纸', (tester) async {
+    await tester.pumpWidget(
+      wrapDesktop(
+        const DesktopShellScope(
+          hosted: true,
+          backdropActive: true,
+          child: RouteEnvironmentSurface(
+            environmentVisible: true,
+            child: Text('route-body'),
+          ),
+        ),
+        dark: false,
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('route-body'), findsOneWidget);
+    // 桌面壳托管时直接透出活壁纸，不叠一层实色 ColoredBox 幕布。
+    expect(
+      find.descendant(
+        of: find.byType(RouteEnvironmentSurface),
+        matching: find.byType(ColoredBox),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('播放队列抽屉精简纯净，不再展示拖拽提示词与底部播放详情入口', (tester) async {
+    await pumpShell(tester);
+    await tester.tap(find.byKey(const ValueKey('desktop-player-queue')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(DesktopPlayerBar)),
+    );
+    expect(find.text(l10n.desktopQueueHint), findsNothing);
+    expect(find.text(l10n.desktopOpenNowPlaying), findsNothing);
+    expect(find.text(l10n.desktopDockQueue), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
 

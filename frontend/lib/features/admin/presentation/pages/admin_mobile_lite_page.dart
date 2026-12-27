@@ -67,7 +67,11 @@ class _AdminMobileLitePageState extends ConsumerState<AdminMobileLitePage> {
 
   static bool _isTasksSegment(String? segment) {
     final s = segment?.trim().toLowerCase();
-    return s == 'tasks' || s == 'logs' || s == 'dlq' || s == 'ops' || s == 'operations';
+    return s == 'tasks' ||
+        s == 'logs' ||
+        s == 'dlq' ||
+        s == 'ops' ||
+        s == 'operations';
   }
 
   static _AdminLiteTab _parseTab(String? segment) {
@@ -228,8 +232,7 @@ class _AdminMobileLitePageState extends ConsumerState<AdminMobileLitePage> {
                             : _AdminNeutralSeg<_AdminLiteTab>(
                               values: _AdminLiteTab.values,
                               selected: _tab,
-                              labelBuilder:
-                                  (tab) => _adminTabLabel(l10n, tab),
+                              labelBuilder: (tab) => _adminTabLabel(l10n, tab),
                               onSelected: (next) {
                                 OmniHaptic.tap();
                                 setState(() => _tab = next);
@@ -284,11 +287,12 @@ class _AdminMobileLitePageState extends ConsumerState<AdminMobileLitePage> {
   }
 }
 
-String _adminTabLabel(AppLocalizations l10n, _AdminLiteTab tab) => switch (tab) {
-  _AdminLiteTab.overview => l10n.filesInspectorTabOverview,
-  _AdminLiteTab.security => l10n.profileGroupSecurity,
-  _AdminLiteTab.config => l10n.adminConfigCenter,
-};
+String _adminTabLabel(AppLocalizations l10n, _AdminLiteTab tab) =>
+    switch (tab) {
+      _AdminLiteTab.overview => l10n.filesInspectorTabOverview,
+      _AdminLiteTab.security => l10n.profileGroupSecurity,
+      _AdminLiteTab.config => l10n.adminConfigCenter,
+    };
 
 /// 平板端管理台滑动药丸页签条：单层高亮胶囊在页签间平滑滑移，与媒体分段导航保持一致手感。
 class _AdminTabletTabStrip extends StatelessWidget {
@@ -344,9 +348,7 @@ class _AdminFailedTasksBanner extends StatelessWidget {
         decoration: BoxDecoration(
           color: env.statusWarning.withValues(alpha: tb.isLight ? 0.12 : 0.16),
           borderRadius: BorderRadius.circular(isTablet ? 16 : 14),
-          border: Border.all(
-            color: env.statusWarning.withValues(alpha: 0.34),
-          ),
+          border: Border.all(color: env.statusWarning.withValues(alpha: 0.34)),
         ),
         child: Row(
           children: [

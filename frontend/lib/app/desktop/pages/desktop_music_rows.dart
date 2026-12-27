@@ -47,12 +47,21 @@ class _DesktopOnlineTrackRow extends StatelessWidget {
                     SizedBox(
                       width: 52,
                       child: Center(
-                        child: Text(
-                          current && playing ? '▶' : '${index + 1}',
-                          style: DesktopType.caption(
-                            current ? tone.accent : tone.text3,
-                          ).copyWith(shadows: tone.textShadows),
-                        ),
+                        child:
+                            current && playing
+                                ? DesktopEqualizer(color: tone.accent, size: 13)
+                                : hovered
+                                ? Icon(
+                                  DesktopIcons.play,
+                                  size: 14,
+                                  color: tone.accent,
+                                )
+                                : Text(
+                                  '${index + 1}',
+                                  style: DesktopType.numeric(
+                                    current ? tone.accent : tone.text3,
+                                  ).copyWith(shadows: tone.textShadows),
+                                ),
                       ),
                     ),
                     Expanded(
@@ -136,7 +145,7 @@ class _DesktopOnlineTrackRow extends StatelessWidget {
                         alignment: Alignment.centerRight,
                         child: Text(
                           duration,
-                          style: DesktopType.caption(
+                          style: DesktopType.numeric(
                             tone.text3,
                           ).copyWith(shadows: tone.textShadows),
                         ),
@@ -190,16 +199,19 @@ List<Widget> _buildTrackSlivers({
         proxyDecorator:
             (child, _, _) => Material(
               color: Colors.transparent,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: skin.pop,
-                  borderRadius: BorderRadius.circular(
-                    DesktopMetrics.radiusContextMenu,
+              child: DesktopSurfaceContext(
+                onCardSurface: true,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: skin.pop,
+                    borderRadius: BorderRadius.circular(
+                      DesktopMetrics.radiusContextMenu,
+                    ),
+                    border: Border.all(color: skin.accentWash(0.45)),
+                    boxShadow: skin.shadow,
                   ),
-                  border: Border.all(color: skin.accentWash(0.45)),
-                  boxShadow: skin.shadow,
+                  child: child,
                 ),
-                child: child,
               ),
             ),
         itemCount: tracks.length,
@@ -645,9 +657,9 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
                                         : DesktopIcons.play,
                                     size: 13,
                                     color:
-                                        tone.onDarkBackdrop
-                                            ? DesktopPalette.bgDark
-                                            : skin.bg,
+                                        tone.text.computeLuminance() < 0.4
+                                            ? Colors.white
+                                            : DesktopPalette.bgDark,
                                   ),
                                 ),
                               )

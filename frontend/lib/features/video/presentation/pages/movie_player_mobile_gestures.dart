@@ -351,6 +351,8 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
+      presentation: MobileSheetPresentation.sideDrawer,
+      sheetSize: MobileSheetSize.standard,
       backgroundColor: Colors.transparent,
       barrierColor: darkEnv.modalScrim,
       builder:
@@ -399,162 +401,158 @@ class _PlayerEpisodesSheet extends ConsumerWidget {
     final maxHeight = MediaQuery.sizeOf(context).height * 0.65;
 
     final tabletModal = isMobileTabletModal(context);
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight, maxWidth: 620),
-      child: Container(
-        decoration: BoxDecoration(
-          color: env.sheetSolid,
-          borderRadius: mobileSheetBorderRadius(context),
-          border:
-              tabletModal
-                  ? Border.all(color: env.line13)
-                  : Border(top: BorderSide(color: env.line13)),
-        ),
-        child: SafeArea(
-          top: false,
-          bottom: !tabletModal,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (tabletModal)
-                const SizedBox(height: 16)
-              else
-                const MobileSheetDragHandle(topMargin: 10, bottomMargin: 10),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
-                child: Text(
-                  l10n.videoEpisodeList,
-                  style: TextStyle(
-                    fontFamily: AppTypography.serifFamily,
-                    fontFamilyFallback: AppTypography.serifFamilyFallback,
-                    fontSize: AppTypography.titleLarge,
-                    color: env.ink,
-                  ),
+    final sideDrawer = isMobileSideDrawer(context);
+    final shell = MobileModalGlassShell(
+      forceDark: true,
+      child: SafeArea(
+        top: false,
+        bottom: !tabletModal,
+        child: Column(
+          mainAxisSize: sideDrawer ? MainAxisSize.max : MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (tabletModal)
+              const SizedBox(height: 16)
+            else
+              const MobileSheetDragHandle(topMargin: 10, bottomMargin: 10),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
+              child: Text(
+                l10n.videoEpisodeList,
+                style: TextStyle(
+                  fontFamily: AppTypography.serifFamily,
+                  fontFamilyFallback: AppTypography.serifFamilyFallback,
+                  fontSize: AppTypography.titleLarge,
+                  color: env.ink,
                 ),
               ),
-              Divider(height: 1, color: env.line09),
-              Flexible(
-                child: seasonAsync.when(
-                  loading:
-                      () => const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: AppLoading(),
-                      ),
-                  error:
-                      (error, _) => Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Text(
-                          failureToast(l10n, l10n.videoEpisodeList, error),
-                          style: TextStyle(
-                            fontSize: AppTypography.bodyMedium,
-                            color: env.inkMuted,
-                          ),
+            ),
+            Divider(height: 1, color: env.line09),
+            Flexible(
+              child: seasonAsync.when(
+                loading:
+                    () => const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: AppLoading(),
+                    ),
+                error:
+                    (error, _) => Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        failureToast(l10n, l10n.videoEpisodeList, error),
+                        style: TextStyle(
+                          fontSize: AppTypography.bodyMedium,
+                          color: env.inkMuted,
                         ),
                       ),
-                  data: (season) {
-                    final episodes = season.episodes;
-                    if (episodes.isEmpty) {
-                      return Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          l10n.videoNoMediaItems,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: AppTypography.bodyMedium,
-                            color: env.inkMuted,
+                    ),
+                data: (season) {
+                  final episodes = season.episodes;
+                  if (episodes.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        l10n.videoNoMediaItems,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: AppTypography.bodyMedium,
+                          color: env.inkMuted,
+                        ),
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                    itemCount: episodes.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
+                    itemBuilder: (context, index) {
+                      final ep = episodes[index];
+                      final active = ep.id == currentEpisodeId;
+                      final epNum = ep.episodeNumber ?? (index + 1);
+                      final title =
+                          ep.cleanEpisodeTitle?.trim().isNotEmpty == true
+                              ? ep.cleanEpisodeTitle!.trim()
+                              : ep.title;
+                      return Material(
+                        color:
+                            active
+                                ? env.accentInk.withValues(alpha: 0.14)
+                                : env.surfaceGlass,
+                        borderRadius: BorderRadius.circular(14),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => onSelect(ep),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color:
+                                    active
+                                        ? env.accentInk.withValues(alpha: 0.45)
+                                        : env.line10,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Text(
+                                  'E${epNum.toString().padLeft(2, '0')}',
+                                  style: TextStyle(
+                                    fontFamily: AppTypography.monoFamily,
+                                    fontFamilyFallback:
+                                        AppTypography.monoFamilyFallback,
+                                    fontSize: AppTypography.bodySmall,
+                                    fontWeight: FontWeight.w700,
+                                    color:
+                                        active ? env.accentInk : env.inkMuted,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: AppTypography.bodyMedium,
+                                      fontWeight:
+                                          active
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                      color: active ? env.accentInk : env.ink,
+                                    ),
+                                  ),
+                                ),
+                                if (active)
+                                  Icon(
+                                    Icons.equalizer_rounded,
+                                    size: 18,
+                                    color: env.accentInk,
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                       );
-                    }
-                    return ListView.separated(
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
-                      itemCount: episodes.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 6),
-                      itemBuilder: (context, index) {
-                        final ep = episodes[index];
-                        final active = ep.id == currentEpisodeId;
-                        final epNum = ep.episodeNumber ?? (index + 1);
-                        final title =
-                            ep.cleanEpisodeTitle?.trim().isNotEmpty == true
-                                ? ep.cleanEpisodeTitle!.trim()
-                                : ep.title;
-                        return Material(
-                          color:
-                              active
-                                  ? env.accentInk.withValues(alpha: 0.14)
-                                  : env.surfaceGlass,
-                          borderRadius: BorderRadius.circular(14),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () => onSelect(ep),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
-                              ),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color:
-                                      active
-                                          ? env.accentInk.withValues(
-                                            alpha: 0.45,
-                                          )
-                                          : env.line10,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Text(
-                                    'E${epNum.toString().padLeft(2, '0')}',
-                                    style: TextStyle(
-                                      fontFamily: AppTypography.monoFamily,
-                                      fontFamilyFallback:
-                                          AppTypography.monoFamilyFallback,
-                                      fontSize: AppTypography.bodySmall,
-                                      fontWeight: FontWeight.w700,
-                                      color:
-                                          active ? env.accentInk : env.inkMuted,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: AppTypography.bodyMedium,
-                                        fontWeight:
-                                            active
-                                                ? FontWeight.w700
-                                                : FontWeight.w500,
-                                        color: active ? env.accentInk : env.ink,
-                                      ),
-                                    ),
-                                  ),
-                                  if (active)
-                                    Icon(
-                                      Icons.equalizer_rounded,
-                                      size: 18,
-                                      color: env.accentInk,
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    );
-                  },
-                ),
+                    },
+                  );
+                },
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
+    );
+    if (sideDrawer) {
+      return shell;
+    }
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight, maxWidth: 620),
+      child: shell,
     );
   }
 }

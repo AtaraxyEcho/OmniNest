@@ -17,6 +17,8 @@ export 'package:omninest/features/music/application/music_portal_integration.dar
 export 'package:omninest/features/music/application/music_controller.dart';
 export 'package:omninest/features/music/application/music_cover_artwork.dart'
     show musicCoverCacheManagerProvider, musicCoverRenderMethodForWeb;
+export 'package:omninest/features/music/domain/music_cover_paths.dart'
+    show isMusicCoverApiPath;
 export 'package:omninest/features/music/application/music_immersive_controller.dart'
     show musicImmersiveControllerProvider;
 // 桌面常驻播放条需要「播放模式 / 收藏 / 队列编辑 / 音量」四类命令。

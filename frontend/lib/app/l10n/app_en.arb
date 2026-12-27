@@ -8790,5 +8790,51 @@
       }
     }
   },
-  "desktopSetupDoneBanner": "Setup complete. Sign in with your new administrator account."
+  "desktopSetupDoneBanner": "Setup complete. Sign in with your new administrator account.",
+  "desktopBookFromStart": "Read from start",
+  "desktopComicPagePosition": "Page {current} of {total}",
+  "@desktopComicPagePosition": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookActivityLast7": "7 days",
+  "desktopBookActivityLast14": "14 days",
+  "desktopBookActivityActiveDays": "{active}/{total} active days",
+  "@desktopBookActivityActiveDays": {
+    "placeholders": {
+      "active": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookActivityDailyAvg": "Avg {duration}/active day",
+  "@desktopBookActivityDailyAvg": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopBookActivityLongestStreak": "Longest {days}d",
+  "@desktopBookActivityLongestStreak": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookActivityThisTitle": "This title",
+  "desktopBookActivityCurrentPosition": "Current position",
+  "desktopBookActivityReadingMode": "Reading mode",
+  "desktopBookActivityNotStarted": "Not started yet",
+  "desktopBookActivityAlsoReading": "Also reading"
 }

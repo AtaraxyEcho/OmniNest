@@ -1,7 +1,17 @@
 /// 阅读模块提供给跨 Feature 仪表盘的只读契约，以及桌面书详需要的
-/// 批注/书签/统计与控制器入口。
+/// 漫画清单、批注/书签/统计与控制器入口。
 library;
 
+export 'package:omninest/features/reader/application/reader_bookshelf_controller.dart'
+    show readerBookshelfControllerProvider;
+export 'package:omninest/features/reader/application/reader_comic_image_provider.dart'
+    show comicImageLoaderProvider;
+export 'package:omninest/features/reader/application/reader_comic_service.dart'
+    show
+        ComicManifestMonitorState,
+        ReaderComicService,
+        comicManifestMonitorProvider,
+        readerComicServiceProvider;
 export 'package:omninest/features/reader/application/reader_controller.dart'
     show
         readerCenterControllerProvider,
@@ -11,10 +21,25 @@ export 'package:omninest/features/reader/application/reader_controller.dart'
         readerItemDetailProvider,
         readerStatsProvider,
         readerStatsOverviewProvider;
-// 后端 `ReaderItemDetailDto` 只有 item + progress，章节一律来自文本清单；
-// 桌面书详此前只读 detail.chapters，生产环境恒为空。
+export 'package:omninest/features/reader/application/reader_favorite_provider.dart'
+    show readerItemFavoriteProvider, setReaderItemFavorited;
+export 'package:omninest/features/reader/application/reader_notes_exporter.dart'
+    show saveReaderNotesText;
+export 'package:omninest/features/reader/application/reader_read_status.dart'
+    show setReaderItemReadStatus;
+// 后端 `ReaderItemDetailDto` 只有 item + progress，文本章节来自文本清单，
+// 漫画目录与画页来自漫画清单。
 export 'package:omninest/features/reader/application/reader_book_provider.dart'
     show parsedBookProvider;
+export 'package:omninest/features/reader/domain/comic_models.dart'
+    show
+        ComicCatalogNode,
+        ComicManifest,
+        ComicPage,
+        ComicParseTask,
+        ComicSource;
+export 'package:omninest/features/reader/domain/comic_navigation.dart'
+    show comicReaderRoute, resolveComicCatalogStartPage;
 export 'package:omninest/features/reader/domain/reader_annotation.dart'
     show ReaderAnnotation;
 export 'package:omninest/features/reader/domain/reader_bookmark.dart'
@@ -29,3 +54,5 @@ export 'package:omninest/features/reader/domain/reader_models.dart'
         ReaderProgress;
 export 'package:omninest/features/reader/domain/reader_stats.dart'
     show ReaderDailyMinutes, ReaderReadingStats, ReaderStatsOverview;
+export 'package:omninest/features/reader/domain/reader_status_constants.dart'
+    show ReaderImportStatus, ReaderSourceStatus;

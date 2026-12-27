@@ -24,7 +24,7 @@ void main() {
         .join('\n');
     final dropSource = [
       'lib/features/files/presentation/widgets/file_drop_upload_surface.dart',
-      'lib/app/desktop/pages/desktop_files_drop.dart',
+      'lib/app/desktop/pages/desktop_files_page.dart',
     ].map((path) => File(path).readAsStringSync()).join('\n');
 
     expect(pageSource, contains('Icons.upload_file_rounded'));

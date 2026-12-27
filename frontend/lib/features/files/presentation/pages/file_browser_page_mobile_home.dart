@@ -1568,6 +1568,7 @@ void showFileMoreSectionsSheet(
     showDragHandle: true,
     useRootNavigator: true,
     isScrollControlled: true,
+    presentation: MobileSheetPresentation.bottomSheet,
     constraints: BoxConstraints(
       maxHeight: MediaQuery.sizeOf(context).height * 0.85,
     ),

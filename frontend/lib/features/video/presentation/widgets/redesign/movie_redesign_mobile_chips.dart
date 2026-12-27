@@ -271,6 +271,7 @@ class _StatusFilterEntry extends StatelessWidget {
     final ambience = MobileSheetAmbience.capture(context);
     await showMobileModalSheet<void>(
       context: context,
+      presentation: MobileSheetPresentation.bottomSheet,
       backgroundColor: Colors.transparent,
       barrierColor: context.env.modalScrim,
       builder:
@@ -313,31 +314,27 @@ class _StatusFilterSheet extends StatelessWidget {
       heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
-        child: ClipRRect(
-          borderRadius: mobileSheetBorderRadius(context),
-          child: ColoredBox(
-            color: context.env.sheetSolid,
-            child: SafeArea(
-              top: false,
-              bottom: !isTablet,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const MobileSheetDragHandle(topMargin: 10, bottomMargin: 4),
-                  MobileSheetTitleBar(
-                    title: title,
-                    padding: const EdgeInsets.fromLTRB(20, 4, 14, 8),
+        child: MobileModalGlassShell(
+          child: SafeArea(
+            top: false,
+            bottom: !isTablet,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const MobileSheetDragHandle(topMargin: 10, bottomMargin: 4),
+                MobileSheetTitleBar(
+                  title: title,
+                  padding: const EdgeInsets.fromLTRB(20, 4, 14, 8),
+                ),
+                for (final (value, label) in options)
+                  _StatusFilterOptionRow(
+                    label: label,
+                    selected: value == filter,
+                    onTap: () => onSelected(value),
                   ),
-                  for (final (value, label) in options)
-                    _StatusFilterOptionRow(
-                      label: label,
-                      selected: value == filter,
-                      onTap: () => onSelected(value),
-                    ),
-                  const SizedBox(height: 8),
-                ],
-              ),
+                const SizedBox(height: 8),
+              ],
             ),
           ),
         ),

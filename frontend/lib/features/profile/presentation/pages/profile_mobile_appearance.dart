@@ -423,7 +423,9 @@ class _PmAccentSwatchCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
-    final swatchColor = accent.resolve(isDark: env.brightness == Brightness.dark);
+    final swatchColor = accent.resolve(
+      isDark: env.brightness == Brightness.dark,
+    );
     return Semantics(
       button: true,
       selected: selected,

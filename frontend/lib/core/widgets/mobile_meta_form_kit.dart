@@ -209,23 +209,14 @@ class MobileMetaModalShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final env = context.env;
     final isTablet = isMobileTabletModal(context);
-    final isSolid = LowPerfScope.isSolidSurface(context);
-    final isLight = env.brightness == Brightness.light;
-    final radius = mobileSheetBorderRadius(context);
     final size = MediaQuery.sizeOf(context);
-    final bottomInset = isTablet ? 0.0 : MediaQuery.viewInsetsOf(context).bottom;
+    final bottomInset =
+        isTablet ? 0.0 : MediaQuery.viewInsetsOf(context).bottom;
     final maxHeight =
         isTablet
             ? (size.height - 56.0).clamp(320.0, 820.0)
             : size.height * 0.90;
     final hPad = isTablet ? 28.0 : 20.0;
-
-    final surfaceColor =
-        isSolid
-            ? env.sheetSolid
-            : (isLight
-                ? MobileSurfaceTokens.g3SheetLight
-                : MobileSurfaceTokens.g3SheetDark);
 
     final header = Padding(
       padding: EdgeInsets.fromLTRB(
@@ -291,11 +282,7 @@ class MobileMetaModalShell extends StatelessWidget {
               minimumSize: Size.square(isTablet ? 38 : 36),
               shape: const CircleBorder(),
             ),
-            icon: OmniIcon(
-              icon: OmniIcons.close,
-              size: 17,
-              color: env.ink,
-            ),
+            icon: OmniIcon(icon: OmniIcons.close, size: 17, color: env.ink),
           ),
         ],
       ),
@@ -312,8 +299,7 @@ class MobileMetaModalShell extends StatelessWidget {
           isTablet
               ? Row(
                 children: [
-                  if (restoreOriginalLabel != null &&
-                      onRestoreOriginal != null)
+                  if (restoreOriginalLabel != null && onRestoreOriginal != null)
                     TextButton.icon(
                       onPressed: saving ? null : onRestoreOriginal,
                       style: TextButton.styleFrom(
@@ -443,22 +429,7 @@ class MobileMetaModalShell extends StatelessWidget {
               ),
     );
 
-    final modalCard = DecoratedBox(
-      decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: radius,
-        border:
-            isTablet
-                ? Border.all(color: env.line13)
-                : Border(top: BorderSide(color: env.line13)),
-        boxShadow: [
-          BoxShadow(
-            color: env.sheetGlow,
-            blurRadius: 48,
-            offset: Offset(0, isTablet ? 20 : -16),
-          ),
-        ],
-      ),
+    final modalCard = MobileModalGlassShell(
       child: SafeArea(
         top: false,
         bottom: !isTablet,
@@ -470,23 +441,12 @@ class MobileMetaModalShell extends StatelessWidget {
               const MobileSheetDragHandle(topMargin: 10, bottomMargin: 8),
             header,
             Divider(height: 1, color: env.line09),
-            if (expandBody)
-              Expanded(child: body)
-            else
-              Flexible(child: body),
+            if (expandBody) Expanded(child: body) else Flexible(child: body),
             Divider(height: 1, color: env.line09),
             footer,
           ],
         ),
       ),
-    );
-
-    final clipped = ClipRRect(
-      borderRadius: radius,
-      child:
-          isSolid
-              ? modalCard
-              : MobileEnvBlur(sigma: 28, saturation: 1.5, child: modalCard),
     );
 
     return Padding(
@@ -499,7 +459,7 @@ class MobileMetaModalShell extends StatelessWidget {
             maxWidth: MobileMetaForm.maxWidthForSize(size),
             maxHeight: maxHeight,
           ),
-          child: clipped,
+          child: modalCard,
         ),
       ),
     );

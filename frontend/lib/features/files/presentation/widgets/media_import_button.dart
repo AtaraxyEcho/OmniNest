@@ -384,50 +384,47 @@ class MediaImportButtonState extends ConsumerState<MediaImportButton> {
       final ambience = MobileSheetAmbience.capture(context);
       final source = await showMobileModalSheet<String>(
         context: context,
+        presentation: MobileSheetPresentation.bottomSheet,
+        backgroundColor: Colors.transparent,
         builder: (sheetContext) {
           return MobileSheetSemantics(
             child: ambience.wrap(
               Builder(
                 builder: (innerContext) {
                   final env = innerContext.env;
-                  return ClipRRect(
-                    borderRadius: mobileSheetBorderRadius(innerContext),
-                    child: ColoredBox(
-                      color: env.sheetSolid,
-                      child: SafeArea(
-                        top: false,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ListTile(
-                              leading: OmniIcon(
-                                icon: OmniIcons.folder,
-                                size: 20,
-                                color: env.ink,
-                              ),
-                              title: Text(
-                                l10n.importFiles,
-                                style: TextStyle(color: env.ink),
-                              ),
-                              onTap:
-                                  () => Navigator.of(sheetContext).pop('files'),
+                  return MobileModalGlassShell(
+                    child: SafeArea(
+                      top: false,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ListTile(
+                            leading: OmniIcon(
+                              icon: OmniIcons.folder,
+                              size: 20,
+                              color: env.ink,
                             ),
-                            ListTile(
-                              leading: OmniIcon(
-                                icon: OmniIcons.image,
-                                size: 20,
-                                color: env.ink,
-                              ),
-                              title: Text(
-                                l10n.filesCameraTakePhoto,
-                                style: TextStyle(color: env.ink),
-                              ),
-                              onTap:
-                                  () =>
-                                      Navigator.of(sheetContext).pop('camera'),
+                            title: Text(
+                              l10n.importFiles,
+                              style: TextStyle(color: env.ink),
                             ),
-                          ],
-                        ),
+                            onTap:
+                                () => Navigator.of(sheetContext).pop('files'),
+                          ),
+                          ListTile(
+                            leading: OmniIcon(
+                              icon: OmniIcons.image,
+                              size: 20,
+                              color: env.ink,
+                            ),
+                            title: Text(
+                              l10n.filesCameraTakePhoto,
+                              style: TextStyle(color: env.ink),
+                            ),
+                            onTap:
+                                () => Navigator.of(sheetContext).pop('camera'),
+                          ),
+                        ],
                       ),
                     ),
                   );
@@ -481,6 +478,7 @@ class MediaImportButtonState extends ConsumerState<MediaImportButton> {
     final result = await showMobileModalSheet<MediaImportBatchResult>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       // 遮罩恒为 dismissible：不可关闭的 ModalBarrier 被点击会发系统 alert
       // （Windows 上是 MessageBeep）。导入进行中不允许关闭的语义交给
       // PopScope，点遮罩只是静默地被拦下。
@@ -493,25 +491,20 @@ class MediaImportButtonState extends ConsumerState<MediaImportButton> {
               child: ambience.wrap(
                 Builder(
                   builder: (innerContext) {
-                    final env = innerContext.env;
-                    return ClipRRect(
-                      borderRadius: mobileSheetBorderRadius(innerContext),
-                      child: ColoredBox(
-                        color: env.sheetSolid,
-                        child: SafeArea(
-                          top: false,
-                          child: _ImportProgressContent(
-                            importService: importService,
-                            files: files,
-                            subsystemDirectory: widget.subsystemDirectory,
-                            spaceType: spaceType,
-                            reuseExistingFiles: widget.reuseExistingFiles,
-                            l10n: l10n,
-                            onComplete:
-                                (result) =>
-                                    _completeImport(sheetContext, result),
-                            onClose: () => _closeProgressRoute(sheetContext),
-                          ),
+                    return MobileModalGlassShell(
+                      child: SafeArea(
+                        top: false,
+                        bottom: !isMobileTabletModal(innerContext),
+                        child: _ImportProgressContent(
+                          importService: importService,
+                          files: files,
+                          subsystemDirectory: widget.subsystemDirectory,
+                          spaceType: spaceType,
+                          reuseExistingFiles: widget.reuseExistingFiles,
+                          l10n: l10n,
+                          onComplete:
+                              (result) => _completeImport(sheetContext, result),
+                          onClose: () => _closeProgressRoute(sheetContext),
                         ),
                       ),
                     );

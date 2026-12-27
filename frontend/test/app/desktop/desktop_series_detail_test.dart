@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/desktop/pages/desktop_series_detail_page.dart';
+import 'package:omninest/features/video/domain/movie_library_models.dart'
+    show MovieCastMember, MovieCrewMember;
 import 'package:omninest/features/video/domain/series_play_target.dart';
 import 'package:omninest/features/video/video_dashboard.dart';
 
@@ -394,14 +396,137 @@ void main() {
     await tester.ensureVisible(find.text('Season 2'));
     await tester.pump();
     await tester.tap(find.text('Season 2'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 320));
+    // 收缩过程中真实分集内容保持挂载随裁剪高度平滑滑入头部，不在首帧瞬隐。
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(find.text('折叠验证单集'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 260));
     expect(find.text('折叠验证单集'), findsNothing);
 
     await tester.tap(find.text('Season 2'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));
     expect(find.text('折叠验证单集'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('剧集详情单源零重复：主演出现在主创网格之上，过滤 3D Director，右侧聚合分集技术规格', (
+    tester,
+  ) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final animeSeries = MovieSeries(
+      id: 's-anime',
+      title: 'Frieren',
+      originalTitle: '葬送のフリーレン',
+      metadataStatus: 'MATCHED',
+      metadata: const {
+        'provider': 'TMDB',
+        'externalId': '209867',
+        'studios': ['Madhouse'],
+        'countries': ['JP'],
+        'status': 'Returning Series',
+      },
+      firstAirDate: DateTime(2023, 9, 29),
+      overview: 'After a ten-year quest to defeat the Demon King.',
+      seriesType: 'ANIME',
+      rating: 8.8,
+      genres: const ['Animation', 'Sci-Fi & Fantasy'],
+    );
+    const seasons = [
+      MovieSeason(
+        id: 'sn-1',
+        seasonNumber: 1,
+        title: 'Season 1',
+        episodeCount: 2,
+      ),
+    ];
+    const episodes = [
+      MovieVideoItem(
+        id: 'ep-1',
+        fileNodeId: 'fn-1',
+        mediaType: 'EPISODE',
+        title: 'Frieren',
+        seriesId: 's-anime',
+        seasonNumber: 1,
+        episodeNumber: 1,
+        metadataStatus: 'MATCHED',
+        nfoStatus: 'DISABLED',
+        updatedAt: null,
+        metadata: {},
+        videoCodec: 'hevc',
+        audioCodec: 'flac',
+        containerFormat: 'mkv',
+        resolutionWidth: 1920,
+        resolutionHeight: 1080,
+        librarySourceName: 'Anime Vault',
+        libraryVisibility: 'PRIVATE',
+      ),
+    ];
+    final animeDetail = MovieSeriesDetail(
+      series: animeSeries,
+      seasons: seasons,
+      cast: const [
+        MovieCastMember(
+          name: 'Atsumi Tanezaki',
+          character: 'Frieren',
+          profilePath: 'https://img.test/frieren.jpg',
+        ),
+      ],
+      crew: const [
+        MovieCrewMember(
+          name: 'Keiichiro Saito',
+          job: 'Director',
+          department: 'Directing',
+        ),
+        MovieCrewMember(
+          name: 'Ignored 3D Lead',
+          job: '3D Director',
+          department: 'Visual Effects',
+        ),
+        MovieCrewMember(
+          name: 'Ignored Assoc',
+          job: 'Associate Producer',
+          department: 'Production',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...desktopSeedOverrides(),
+          movieSeriesDetailProvider.overrideWith(
+            (ref, id) async => animeDetail,
+          ),
+          seriesFavoriteProvider.overrideWith((ref, id) async => false),
+          movieSeriesEpisodesProvider.overrideWith((ref, id) async => episodes),
+        ],
+        child: wrapDesktop(const DesktopSeriesDetailPage(seriesId: 's-anime')),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    // 复合类型拆分为独立胶囊且仅出现一次。
+    expect(find.text('Animation'), findsOneWidget);
+    expect(find.text('Sci-Fi'), findsOneWidget);
+    expect(find.text('Fantasy'), findsOneWidget);
+    // 简介区展示原名、制作公司、国家、连载状态、演员与核心主创（过滤 3D Director / Associate Producer）。
+    expect(find.text('葬送のフリーレン'), findsOneWidget);
+    expect(find.text('Madhouse'), findsOneWidget);
+    expect(find.text('Japan'), findsOneWidget);
+    expect(find.text('Returning'), findsOneWidget);
+    expect(find.text('Atsumi Tanezaki'), findsOneWidget);
+    expect(find.text('Keiichiro Saito'), findsOneWidget);
+    expect(find.text('Ignored 3D Lead'), findsNothing);
+    expect(find.text('Ignored Assoc'), findsNothing);
+    // 右侧详情卡聚合分集真实技术参数与库源。
+    expect(find.text('HEVC · 1920×1080 · MKV'), findsOneWidget);
+    expect(find.text('Anime Vault'), findsOneWidget);
+    expect(find.text('TMDB #209867'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

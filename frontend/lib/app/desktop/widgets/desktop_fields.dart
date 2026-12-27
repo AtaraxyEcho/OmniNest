@@ -2,11 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart'
     show LengthLimitingTextInputFormatter, TextInputFormatter;
 
+import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
-import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
-import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 
@@ -49,6 +48,8 @@ class DesktopTextField extends StatefulWidget {
     this.focusNode,
     this.keyName,
     this.focusRing = true,
+    this.clearable = false,
+    this.hasError = false,
     super.key,
   });
 
@@ -117,6 +118,12 @@ class DesktopTextField extends StatefulWidget {
   /// 是否在聚焦时于边框外侧绘制镂空聚焦光环；工具栏紧凑筛选框可传 false。
   final bool focusRing;
 
+  /// 搜索栏在有内容且未传 [trailing] 时自动展示一键清空 `×` 按钮。
+  final bool clearable;
+
+  /// 仅标红边框而不额外占行显示错误文案（用于表格/配置行内校验，避免外包双边框）。
+  final bool hasError;
+
   @override
   State<DesktopTextField> createState() => _DesktopTextFieldState();
 }
@@ -178,53 +185,35 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
     final radius = BorderRadius.circular(
       page ? DesktopMetrics.radiusIconButton : DesktopMetrics.radiusButton,
     );
+    final controlStyle = DesktopControlSurfaceStyle.resolve(context);
     final onCard = DesktopSurfaceContext.isOnCardSurface(context);
-    final backdropActive = DesktopShellScope.isBackdropActive(context);
-    final solid = LowPerfScope.isSolidSurface(context);
-    final bareWallpaper = !onCard && backdropActive;
-    final solidOverBd = bareWallpaper && solid;
-    final tone =
-        bareWallpaper && !solid ? DesktopCanvasTextTone.of(context) : null;
     final fill =
-        solidOverBd
-            ? skin.panelSolid
-            : tone != null
-            ? (tone.onDarkBackdrop
-                ? DesktopPalette.wallpaperControlGlassBottom
-                : DesktopPalette.brightWallpaperControlGlass)
-            : (page ? skin.bg : skin.raise);
+        controlStyle.onWallpaper
+            ? controlStyle.fill
+            : (page
+                ? skin.bg
+                : (onCard && !skin.isDark ? controlStyle.fill : skin.raise));
     final fillFocused =
-        solidOverBd
-            ? skin.panelSolid
-            : tone != null
-            ? (tone.onDarkBackdrop
-                ? DesktopPalette.wallpaperControlGlassHover
-                : DesktopPalette.brightWallpaperControlHover)
-            : (page ? skin.bg2 : skin.raise2);
-    final textColor =
-        tone != null
-            ? (tone.onDarkBackdrop
-                ? DesktopPalette.wallpaperControlInk
-                : DesktopPalette.canvasDarkText)
-            : skin.text;
+        controlStyle.onWallpaper
+            ? controlStyle.focusFill
+            : (page
+                ? skin.bg2
+                : (onCard && !skin.isDark
+                    ? controlStyle.focusFill
+                    : skin.raise2));
+    final textColor = controlStyle.onWallpaper ? controlStyle.text : skin.text;
     final hintColor =
-        tone != null
-            ? (tone.onDarkBackdrop
-                ? DesktopPalette.wallpaperControlInkMuted
-                : DesktopPalette.canvasDarkText3)
-            : skin.text3;
-    final accentColor = tone != null ? tone.accent : skin.accent;
-    final bad = widget.error != null;
+        controlStyle.onWallpaper ? controlStyle.textMuted : skin.text3;
+    final accentColor = controlStyle.accent;
+    final bad = widget.hasError || widget.error != null;
     final idleLine =
-        tone != null
-            ? (tone.onDarkBackdrop
-                ? DesktopPalette.wallpaperControlBorder
-                : DesktopPalette.brightWallpaperControlBorder)
-            : skin.line2;
+        controlStyle.onWallpaper ? controlStyle.border : skin.line2;
     final lineColor = bad ? skin.bad : idleLine;
     final borderColor =
         !widget.enabled
-            ? (tone != null ? tone.hairline : skin.line)
+            ? (controlStyle.onWallpaper
+                ? controlStyle.border.withValues(alpha: 0.5)
+                : skin.line)
             : (focused && !bad ? accentColor : lineColor);
     final motionDuration = MotionToken.reduced(
       context,
@@ -233,6 +222,202 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
     // 将圆角底色、1px 边框与外侧镂空聚焦光环统一绘制在同一个外层容器上，
     // 内部 TextField 透明无边框并在单行时垂直居中撑满容器，彻底消除底部断层，
     // 1:1 对齐样例 desktop.css:105-106。
+    final Widget innerContainer = AnimatedContainer(
+      duration: motionDuration,
+      curve: Curves.easeOut,
+      height: widget.height,
+      alignment: multiline ? Alignment.topLeft : Alignment.centerLeft,
+      decoration: BoxDecoration(
+        color: focused ? fillFocused : fill,
+        borderRadius: radius,
+        border: Border.all(color: borderColor, width: 1),
+        boxShadow: controlStyle.surfaceShadows,
+      ),
+      child:
+          multiline
+              ? TextField(
+                key:
+                    widget.keyName == null
+                        ? null
+                        : ValueKey<String>(widget.keyName!),
+                controller: widget.controller,
+                focusNode: _focus,
+                enabled: widget.enabled,
+                autofocus: widget.autofocus,
+                obscureText: widget.obscure,
+                autocorrect: !widget.obscure,
+                enableSuggestions: !widget.obscure,
+                onChanged: widget.onChanged,
+                onSubmitted: widget.onSubmitted,
+                style: DesktopType.field(textColor),
+                cursorColor: accentColor,
+                maxLines: null,
+                minLines: null,
+                expands: true,
+                textAlignVertical: TextAlignVertical.top,
+                maxLength: widget.maxLength,
+                keyboardType: widget.keyboardType,
+                textInputAction: widget.textInputAction,
+                buildCounter:
+                    (
+                      _, {
+                      required int currentLength,
+                      required bool isFocused,
+                      required int? maxLength,
+                    }) => null,
+                inputFormatters: [
+                  ...?widget.inputFormatters,
+                  if (widget.maxLength != null)
+                    LengthLimitingTextInputFormatter(widget.maxLength),
+                ],
+                decoration: InputDecoration(
+                  isDense: true,
+                  visualDensity: VisualDensity.standard,
+                  constraints: const BoxConstraints(),
+                  filled: false,
+                  fillColor: Colors.transparent,
+                  hintText: widget.hint,
+                  hintStyle: DesktopType.field(hintColor),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
+                ),
+              )
+              : Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (widget.prefixIcon != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 11, right: 7),
+                      child: Icon(
+                        widget.prefixIcon,
+                        size: 15,
+                        color: hintColor,
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      key:
+                          widget.keyName == null
+                              ? null
+                              : ValueKey<String>(widget.keyName!),
+                      controller: widget.controller,
+                      focusNode: _focus,
+                      enabled: widget.enabled,
+                      autofocus: widget.autofocus,
+                      obscureText: widget.obscure,
+                      autocorrect: !widget.obscure,
+                      enableSuggestions: !widget.obscure,
+                      onChanged: widget.onChanged,
+                      onSubmitted: widget.onSubmitted,
+                      style: DesktopType.field(textColor).copyWith(
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
+                      strutStyle: StrutStyle.fromTextStyle(
+                        DesktopType.field(textColor),
+                        forceStrutHeight: true,
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
+                      cursorColor: accentColor,
+                      maxLines: 1,
+                      minLines: 1,
+                      textAlignVertical: TextAlignVertical.center,
+                      maxLength: widget.maxLength,
+                      keyboardType: widget.keyboardType,
+                      textInputAction: widget.textInputAction,
+                      buildCounter:
+                          (
+                            _, {
+                            required int currentLength,
+                            required bool isFocused,
+                            required int? maxLength,
+                          }) => null,
+                      inputFormatters: [
+                        ...?widget.inputFormatters,
+                        if (widget.maxLength != null)
+                          LengthLimitingTextInputFormatter(widget.maxLength),
+                      ],
+                      // 必须显式重置 constraints，防止继承全局 InputDecorationTheme 的
+                      // minHeight（36/44）导致 isCollapsed 输入框被撑高且文本贴顶。
+                      decoration: InputDecoration(
+                        isCollapsed: true,
+                        isDense: true,
+                        visualDensity: VisualDensity.standard,
+                        constraints: const BoxConstraints(),
+                        filled: false,
+                        fillColor: Colors.transparent,
+                        hintText: widget.hint,
+                        hintStyle: DesktopType.field(hintColor).copyWith(
+                          leadingDistribution: TextLeadingDistribution.even,
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        errorBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
+                      ),
+                    ),
+                  ),
+                  if (widget.trailing != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, right: 6),
+                      child: widget.trailing,
+                    )
+                  else if (widget.clearable && widget.enabled)
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: widget.controller,
+                      builder: (context, value, _) {
+                        if (value.text.isEmpty) {
+                          return const SizedBox(width: 12);
+                        }
+                        return MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              widget.controller.clear();
+                              widget.onChanged?.call('');
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 6,
+                              ),
+                              child: Icon(
+                                DesktopIcons.close,
+                                size: 13,
+                                color: hintColor,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    )
+                  else
+                    const SizedBox(width: 12),
+                ],
+              ),
+    );
+    final Widget surfaceChild =
+        controlStyle.useGlassBlur
+            ? DesktopGlassSurface(
+              borderRadius: radius,
+              blur: controlStyle.blur,
+              saturation: controlStyle.saturation,
+              child: innerContainer,
+            )
+            : innerContainer;
     final field = TweenAnimationBuilder<double>(
       tween: Tween<double>(end: (widget.focusRing && focused) ? 1.0 : 0.0),
       duration: motionDuration,
@@ -260,164 +445,7 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: widget.enabled ? () => _focus.requestFocus() : null,
-        child: AnimatedContainer(
-          duration: motionDuration,
-          curve: Curves.easeOut,
-          height: widget.height,
-          alignment: multiline ? Alignment.topLeft : Alignment.centerLeft,
-          decoration: BoxDecoration(
-            color: focused ? fillFocused : fill,
-            borderRadius: radius,
-            border: Border.all(color: borderColor, width: 1),
-          ),
-          child:
-              multiline
-                  ? TextField(
-                    key:
-                        widget.keyName == null
-                            ? null
-                            : ValueKey<String>(widget.keyName!),
-                    controller: widget.controller,
-                    focusNode: _focus,
-                    enabled: widget.enabled,
-                    autofocus: widget.autofocus,
-                    obscureText: widget.obscure,
-                    autocorrect: !widget.obscure,
-                    enableSuggestions: !widget.obscure,
-                    onChanged: widget.onChanged,
-                    onSubmitted: widget.onSubmitted,
-                    style: DesktopType.field(textColor),
-                    cursorColor: accentColor,
-                    maxLines: null,
-                    minLines: null,
-                    expands: true,
-                    textAlignVertical: TextAlignVertical.top,
-                    maxLength: widget.maxLength,
-                    keyboardType: widget.keyboardType,
-                    textInputAction: widget.textInputAction,
-                    buildCounter:
-                        (
-                          _, {
-                          required int currentLength,
-                          required bool isFocused,
-                          required int? maxLength,
-                        }) => null,
-                    inputFormatters: [
-                      ...?widget.inputFormatters,
-                      if (widget.maxLength != null)
-                        LengthLimitingTextInputFormatter(widget.maxLength),
-                    ],
-                    decoration: InputDecoration(
-                      isDense: true,
-                      visualDensity: VisualDensity.standard,
-                      constraints: const BoxConstraints(),
-                      filled: false,
-                      fillColor: Colors.transparent,
-                      hintText: widget.hint,
-                      hintStyle: DesktopType.field(hintColor),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      disabledBorder: InputBorder.none,
-                      errorBorder: InputBorder.none,
-                      focusedErrorBorder: InputBorder.none,
-                    ),
-                  )
-                  : Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      if (widget.prefixIcon != null)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 11, right: 7),
-                          child: Icon(
-                            widget.prefixIcon,
-                            size: 15,
-                            color: hintColor,
-                          ),
-                        )
-                      else
-                        const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          key:
-                              widget.keyName == null
-                                  ? null
-                                  : ValueKey<String>(widget.keyName!),
-                          controller: widget.controller,
-                          focusNode: _focus,
-                          enabled: widget.enabled,
-                          autofocus: widget.autofocus,
-                          obscureText: widget.obscure,
-                          autocorrect: !widget.obscure,
-                          enableSuggestions: !widget.obscure,
-                          onChanged: widget.onChanged,
-                          onSubmitted: widget.onSubmitted,
-                          style: DesktopType.field(textColor).copyWith(
-                            leadingDistribution: TextLeadingDistribution.even,
-                          ),
-                          strutStyle: StrutStyle.fromTextStyle(
-                            DesktopType.field(textColor),
-                            forceStrutHeight: true,
-                            leadingDistribution: TextLeadingDistribution.even,
-                          ),
-                          cursorColor: accentColor,
-                          maxLines: 1,
-                          minLines: 1,
-                          textAlignVertical: TextAlignVertical.center,
-                          maxLength: widget.maxLength,
-                          keyboardType: widget.keyboardType,
-                          textInputAction: widget.textInputAction,
-                          buildCounter:
-                              (
-                                _, {
-                                required int currentLength,
-                                required bool isFocused,
-                                required int? maxLength,
-                              }) => null,
-                          inputFormatters: [
-                            ...?widget.inputFormatters,
-                            if (widget.maxLength != null)
-                              LengthLimitingTextInputFormatter(
-                                widget.maxLength,
-                              ),
-                          ],
-                          // 必须显式重置 constraints，防止继承全局 InputDecorationTheme 的
-                          // minHeight（36/44）导致 isCollapsed 输入框被撑高且文本贴顶。
-                          decoration: InputDecoration(
-                            isCollapsed: true,
-                            isDense: true,
-                            visualDensity: VisualDensity.standard,
-                            constraints: const BoxConstraints(),
-                            filled: false,
-                            fillColor: Colors.transparent,
-                            hintText: widget.hint,
-                            hintStyle: DesktopType.field(hintColor).copyWith(
-                              leadingDistribution: TextLeadingDistribution.even,
-                            ),
-                            contentPadding: EdgeInsets.zero,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            disabledBorder: InputBorder.none,
-                            errorBorder: InputBorder.none,
-                            focusedErrorBorder: InputBorder.none,
-                          ),
-                        ),
-                      ),
-                      if (widget.trailing != null)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 4, right: 6),
-                          child: widget.trailing,
-                        )
-                      else
-                        const SizedBox(width: 12),
-                    ],
-                  ),
-        ),
+        child: surfaceChild,
       ),
     );
     return field;

@@ -415,7 +415,7 @@ class _CinemaCopy extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final meta = _metaLine(item);
+    final meta = _metaLine(context, item);
     final progressItem = progress;
     final progressLabel =
         progressItem == null
@@ -533,7 +533,10 @@ class _CinemaCopy extends ConsumerWidget {
   }
 }
 
-String _metaLine(MovieVideoItem item) {
+String _metaLine(BuildContext context, MovieVideoItem item) {
+  final preferZh = Localizations.localeOf(
+    context,
+  ).languageCode.toLowerCase().startsWith('zh');
   final parts = <String>[];
   if (item.rating != null) {
     parts.add('★ ${item.rating!.toStringAsFixed(1)}');
@@ -544,7 +547,7 @@ String _metaLine(MovieVideoItem item) {
   if (item.runtimeSeconds != null) {
     parts.add(_runtime(item.runtimeSeconds!));
   }
-  parts.addAll(item.genres.take(2));
+  parts.addAll(normalizeVideoGenres(item.genres, preferZh: preferZh).take(3));
   return parts.join(' · ');
 }
 

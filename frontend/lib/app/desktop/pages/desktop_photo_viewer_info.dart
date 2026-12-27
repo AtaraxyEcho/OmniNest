@@ -82,8 +82,22 @@ class _InfoPanel extends ConsumerWidget {
                     l10n.desktopPhotosTaken,
                     _formatDateTime(photo.dateTaken!),
                   ),
-                if (_placeLabel(photo) != null)
-                  MapEntry(l10n.desktopPhotosLocation, _placeLabel(photo)!),
+                if ((photo.locationDisplay(
+                          preferZh: Localizations.localeOf(
+                            context,
+                          ).languageCode.toLowerCase().startsWith('zh'),
+                        ) ??
+                        _placeLabel(photo)) !=
+                    null)
+                  MapEntry(
+                    l10n.desktopPhotosLocation,
+                    photo.locationDisplay(
+                          preferZh: Localizations.localeOf(
+                            context,
+                          ).languageCode.toLowerCase().startsWith('zh'),
+                        ) ??
+                        _placeLabel(photo)!,
+                  ),
                 if (camera.isNotEmpty)
                   MapEntry(l10n.desktopPhotosCamera, camera),
                 if (exposure.isNotEmpty)
@@ -171,37 +185,58 @@ class _InfoPanel extends ConsumerWidget {
                 children: [for (final tag in photo.tags) DesktopChip(tag)],
               ),
             ],
-            const SizedBox(height: 18),
-            Text(
-              l10n.desktopPhotosZoom.toUpperCase(),
-              style: DesktopType.eyebrow(skin.text3),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                DesktopIconButton(
-                  icon: DesktopIcons.zoomOut,
-                  size: 28,
-                  iconSize: 14,
-                  onPressed: () => onZoom(scale - 0.5),
-                ),
-                Expanded(
-                  child: DesktopSlider(
-                    value: scale.clamp(1, 5),
-                    min: 1,
-                    max: 5,
-                    thumbAlwaysVisible: true,
-                    onChanged: onZoom,
+            if (!photo.isVideo) ...[
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Text(
+                    l10n.desktopPhotosZoom.toUpperCase(),
+                    style: DesktopType.eyebrow(skin.text3),
                   ),
-                ),
-                DesktopIconButton(
-                  icon: DesktopIcons.zoomIn,
-                  size: 28,
-                  iconSize: 14,
-                  onPressed: () => onZoom(scale + 0.5),
-                ),
-              ],
-            ),
+                  const Spacer(),
+                  Text(
+                    '${(scale * 100).round()}%',
+                    style: DesktopType.numeric(skin.text2),
+                  ),
+                  if (scale > 1.02) ...[
+                    const SizedBox(width: 6),
+                    DesktopIconButton(
+                      icon: DesktopIcons.undo,
+                      size: 24,
+                      iconSize: 13,
+                      tooltip: l10n.readerPdfResetZoom,
+                      onPressed: () => onZoom(1.0),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  DesktopIconButton(
+                    icon: DesktopIcons.zoomOut,
+                    size: 28,
+                    iconSize: 14,
+                    onPressed: () => onZoom(scale - 0.5),
+                  ),
+                  Expanded(
+                    child: DesktopSlider(
+                      value: scale.clamp(1, 5),
+                      min: 1,
+                      max: 5,
+                      thumbAlwaysVisible: true,
+                      onChanged: onZoom,
+                    ),
+                  ),
+                  DesktopIconButton(
+                    icon: DesktopIcons.zoomIn,
+                    size: 28,
+                    iconSize: 14,
+                    onPressed: () => onZoom(scale + 0.5),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -305,6 +340,8 @@ class _ViewerStage extends StatelessWidget {
     required this.rotation,
     required this.slideshow,
     required this.slideshowActive,
+    required this.chromeVisible,
+    required this.hasFilmstrip,
     required this.kenBurnsDuration,
     required this.crossfadeDuration,
     required this.infoOpen,
@@ -328,6 +365,8 @@ class _ViewerStage extends StatelessWidget {
   final double rotation;
   final bool slideshow;
   final bool slideshowActive;
+  final bool chromeVisible;
+  final bool hasFilmstrip;
   final Duration kenBurnsDuration;
   final Duration crossfadeDuration;
   final bool infoOpen;
@@ -343,11 +382,14 @@ class _ViewerStage extends StatelessWidget {
   final VoidCallback onVideoError;
   final VoidCallback onMotionError;
 
-  Widget _buildPhotoImage(BuildContext context, PhotoItem target) {
+  Widget _buildPhotoImage(
+    BuildContext context,
+    PhotoItem target, {
+    required double imageRadius,
+  }) {
     final skin = DesktopSkin.of(context);
     final source = target.coverUrl;
-    // 与飞行落点圆角保持一致（样例 Photos.tsx:286 round 4px），消除落地交接瞬间的圆角跳变。
-    final radius = BorderRadius.circular(4);
+    final radius = BorderRadius.circular(imageRadius);
     final hideForFlight =
         DesktopPhotoTransitionFlightScope.shouldHideStageImage(context);
     final warmTileCacheWidth =
@@ -404,11 +446,39 @@ class _ViewerStage extends StatelessWidget {
         (width != null && height != null && width > 0 && height > 0
             ? width / height
             : null);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final quarterTurns = ((rotation / 90).round()).abs() % 4;
+    // 不在舞台图片外层叠加填充盒底的 BoxShadow：一旦元数据缺少宽高导致容器按整块舞台
+    // 撑满，Flutter 的实心盒阴影会直接把照片左右/上下露出的留白涂成大黑边。
     final framed = ClipRRect(borderRadius: radius, child: content);
-    final sized =
-        aspectRatio != null && aspectRatio.isFinite && aspectRatio > 0
-            ? AspectRatio(aspectRatio: aspectRatio, child: framed)
-            : framed;
+    final sized = LayoutBuilder(
+      builder: (context, constraints) {
+        final bounds = constraints.biggest;
+        if (bounds.isEmpty ||
+            !bounds.width.isFinite ||
+            !bounds.height.isFinite) {
+          return aspectRatio != null && aspectRatio.isFinite && aspectRatio > 0
+              ? AspectRatio(aspectRatio: aspectRatio, child: framed)
+              : framed;
+        }
+        final rect = resolvePhotoDisplayRect(
+          stageBounds: Offset.zero & bounds,
+          aspectRatio: aspectRatio,
+          naturalWidth: width,
+          naturalHeight: height,
+          quarterTurns: quarterTurns,
+          devicePixelRatio: dpr,
+          protectLowResUpscale: true,
+        );
+        return Center(
+          child: SizedBox(
+            width: rect.width,
+            height: rect.height,
+            child: framed,
+          ),
+        );
+      },
+    );
     return Opacity(
       key: imageKey,
       opacity: hideForFlight ? 0.0 : 1.0,
@@ -421,14 +491,15 @@ class _ViewerStage extends StatelessWidget {
     BuildContext context,
     PhotoItem target,
     Duration effectiveKenBurns,
-    bool animateKenBurns,
-  ) {
+    bool animateKenBurns, {
+    required double imageRadius,
+  }) {
     Widget photoContent = Center(
       child: AnimatedRotation(
         turns: motionPlaying ? 0 : rotation / 360,
         duration: DesktopMotion.of(context, DesktopMotion.fast),
         curve: DesktopMotion.ease,
-        child: _buildPhotoImage(context, target),
+        child: _buildPhotoImage(context, target, imageRadius: imageRadius),
       ),
     );
     if (target.isMotionReady) {
@@ -487,26 +558,25 @@ class _ViewerStage extends StatelessWidget {
     final effectiveKenBurns = DesktopMotion.of(context, kenBurnsDuration);
     final animateKenBurns = slideshow && effectiveKenBurns != Duration.zero;
     final effectiveCrossfade = DesktopMotion.of(context, crossfadeDuration);
-    final compact = MediaQuery.sizeOf(context).width <= 760;
-    final basePadding =
-        compact
-            ? const EdgeInsets.fromLTRB(12, 68, 12, 84)
-            : const EdgeInsets.fromLTRB(92, 72, 92, 92);
-    final effectivePadding =
-        infoOpen && !compact
-            ? EdgeInsets.fromLTRB(
-              basePadding.left,
-              basePadding.top,
-              350,
-              basePadding.bottom,
-            )
-            : basePadding;
+    final stageLayout = PhotoViewerStageLayout.resolve(
+      viewportSize: MediaQuery.sizeOf(context),
+      safePadding: MediaQuery.paddingOf(context),
+      isDesktop: true,
+      isTablet: false,
+      chromeVisible: chromeVisible,
+      slideshowActive: slideshowActive && !chromeVisible,
+      hasFilmstrip: hasFilmstrip,
+      sidePanelOpen: infoOpen,
+      sidePanelWidth: 326.0,
+    );
+    final effectivePadding = stageLayout.stagePadding;
 
     final slideChild = _buildSlideBody(
       context,
       photo,
       effectiveKenBurns,
       animateKenBurns,
+      imageRadius: stageLayout.imageRadius,
     );
     final Widget stageContent;
     if (photo.isVideo) {

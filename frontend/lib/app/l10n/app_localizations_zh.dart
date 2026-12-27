@@ -17436,4 +17436,48 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get desktopSetupDoneBanner => '初始化已完成，请使用新创建的管理员账号登录。';
+
+  @override
+  String get desktopBookFromStart => '从头阅读';
+
+  @override
+  String desktopComicPagePosition(int current, int total) {
+    return '第 $current / $total 页';
+  }
+
+  @override
+  String get desktopBookActivityLast7 => '近 7 天';
+
+  @override
+  String get desktopBookActivityLast14 => '近 14 天';
+
+  @override
+  String desktopBookActivityActiveDays(int active, int total) {
+    return '$active/$total 天活跃';
+  }
+
+  @override
+  String desktopBookActivityDailyAvg(String duration) {
+    return '活跃日均 $duration';
+  }
+
+  @override
+  String desktopBookActivityLongestStreak(int days) {
+    return '最长连续 $days 天';
+  }
+
+  @override
+  String get desktopBookActivityThisTitle => '本作阅读记录';
+
+  @override
+  String get desktopBookActivityCurrentPosition => '当前位置';
+
+  @override
+  String get desktopBookActivityReadingMode => '阅读方式';
+
+  @override
+  String get desktopBookActivityNotStarted => '尚未开始阅读';
+
+  @override
+  String get desktopBookActivityAlsoReading => '同时在读';
 }

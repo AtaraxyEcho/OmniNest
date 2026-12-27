@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_press.dart';
+import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
+import 'package:omninest/app/desktop/widgets/desktop_top_fade.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 
@@ -256,5 +258,103 @@ void main() {
     final style = tester.widget<Text>(find.text('Files')).style!;
     expect(style.fontFamily, DesktopType.serifFamily);
     expect(style.fontSize, DesktopType.sizeCrumb);
+  });
+
+  testWidgets('分段控件支持空选中态并在重新选中后展示指示块', (tester) async {
+    String? value;
+    await tester.pumpWidget(
+      wrapDesktop(
+        StatefulBuilder(
+          builder:
+              (context, setState) => Center(
+                child: DesktopSeg<String>(
+                  options: const ['day', 'week'],
+                  value: value,
+                  labelOf: (option) => option,
+                  onChanged: (next) => setState(() => value = next),
+                ),
+              ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.descendant(
+        of: find.byType(DesktopSeg<String>),
+        matching: find.byType(AnimatedPositioned),
+      ),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('day'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      find.descendant(
+        of: find.byType(DesktopSeg<String>),
+        matching: find.byType(AnimatedPositioned),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('DesktopSliverPage 静止在顶部不施加羽化遮罩，下滑后才渐显羽化', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      wrapDesktop(
+        DesktopSliverPage(
+          controller: controller,
+          slivers: [
+            const DesktopStickySliver(
+              child: DesktopPageHead(title: 'Reader', sticky: true),
+            ),
+            SliverList.builder(
+              itemCount: 30,
+              itemBuilder:
+                  (context, index) =>
+                      SizedBox(height: 80, child: Text('Item $index')),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    DesktopContentTopFade topFade() => tester.widget<DesktopContentTopFade>(
+      find.byType(DesktopContentTopFade),
+    );
+
+    // 首屏零滚动时羽化强度为 0，卡片顶部零遮挡。
+    expect(topFade().strength, 0.0);
+    final initialScrollState = tester.state<ScrollableState>(
+      find.byType(Scrollable),
+    );
+
+    // 下滑 80px 后羽化开启，再回滚至顶部不重挂 Scrollable（杜绝回顶跳动错位）。
+    controller.jumpTo(80);
+    await tester.pump();
+    expect(topFade().strength, greaterThan(0.9));
+    expect(
+      identical(
+        tester.state<ScrollableState>(find.byType(Scrollable)),
+        initialScrollState,
+      ),
+      isTrue,
+    );
+
+    controller.jumpTo(0);
+    await tester.pump();
+    expect(topFade().strength, 0.0);
+    expect(
+      identical(
+        tester.state<ScrollableState>(find.byType(Scrollable)),
+        initialScrollState,
+      ),
+      isTrue,
+    );
   });
 }

@@ -3,6 +3,7 @@ import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/backdrop/domain/app_backdrop_policy.dart';
 import 'package:omninest/features/backdrop/presentation/app_backdrop_scene_scope.dart';
 
@@ -112,6 +113,11 @@ class RouteEnvironmentSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 桌面工作区由外层 `_desktopWorkspaceTransitionPage` / `_DesktopBranchTransitionContainer`
+    // 在连续壁纸之上直接完成交叉淡入淡出，不可再垫一层不透明 `colorScheme.surface` 白/灰底。
+    if (DesktopShellScope.isHosted(context)) {
+      return MetaData(behavior: HitTestBehavior.opaque, child: child);
+    }
     final surfaceColor = Theme.of(context).colorScheme.surface;
     if (!environmentVisible) {
       return ColoredBox(color: surfaceColor, child: child);

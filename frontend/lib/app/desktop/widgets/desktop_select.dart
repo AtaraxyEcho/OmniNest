@@ -3,12 +3,12 @@ import 'package:flutter/services.dart';
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
-import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 
@@ -153,14 +153,14 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
     final height =
         widget.height ??
         switch (widget.variant) {
-          DesktopSelectVariant.small => 32.0,
-          DesktopSelectVariant.pill => 36.0,
-          DesktopSelectVariant.field => 40.0,
+          DesktopSelectVariant.small => DesktopMetrics.searchBoxHeight,
+          DesktopSelectVariant.pill => DesktopMetrics.searchBoxHeight,
+          DesktopSelectVariant.field => DesktopMetrics.fieldHeight,
         };
     final radius = switch (widget.variant) {
       DesktopSelectVariant.pill => DesktopMetrics.radiusCapsule,
       DesktopSelectVariant.field => DesktopMetrics.radiusButton,
-      DesktopSelectVariant.small => 9.0,
+      DesktopSelectVariant.small => DesktopMetrics.radiusButton,
     };
     final focused = _focus.hasFocus || _open;
     final current = _current;
@@ -203,65 +203,40 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                         widget.width != null ||
                         (widget.variant == DesktopSelectVariant.field &&
                             constraints.hasBoundedWidth);
-                    final onCard = DesktopSurfaceContext.isOnCardSurface(
+                    final controlStyle = DesktopControlSurfaceStyle.resolve(
                       context,
                     );
-                    final backdropActive = DesktopShellScope.isBackdropActive(
-                      context,
-                    );
-                    final solid = LowPerfScope.isSolidSurface(context);
-                    final bareWallpaper = !onCard && backdropActive;
-                    final solidOverBd = bareWallpaper && solid;
-                    final tone =
-                        bareWallpaper && !solid
-                            ? DesktopCanvasTextTone.of(context)
-                            : null;
                     final bgColor =
-                        solidOverBd
-                            ? skin.panelSolid
-                            : tone != null
-                            ? (tone.onDarkBackdrop
-                                ? (hovered
-                                    ? DesktopPalette.wallpaperControlGlassHover
-                                    : DesktopPalette
-                                        .wallpaperControlGlassBottom)
-                                : (hovered
-                                    ? DesktopPalette.brightWallpaperControlHover
-                                    : DesktopPalette
-                                        .brightWallpaperControlGlass))
+                        controlStyle.onWallpaper
+                            ? (hovered || _open
+                                ? controlStyle.hoverFill
+                                : controlStyle.fill)
                             : switch (widget.variant) {
                               DesktopSelectVariant.field => skin.bg,
-                              DesktopSelectVariant.small => skin.raise,
+                              DesktopSelectVariant.small =>
+                                hovered ? skin.raise2 : skin.raise,
                               DesktopSelectVariant.pill =>
                                 hovered ? skin.raise2 : skin.raise,
                             };
                     final fgColor =
-                        tone != null
-                            ? (tone.onDarkBackdrop
-                                ? DesktopPalette.wallpaperControlInk
-                                : DesktopPalette.canvasDarkText)
+                        controlStyle.onWallpaper
+                            ? controlStyle.text
                             : skin.text;
                     final mutedColor =
-                        tone != null
-                            ? (tone.onDarkBackdrop
-                                ? DesktopPalette.wallpaperControlInkMuted
-                                : DesktopPalette.canvasDarkText3)
+                        controlStyle.onWallpaper
+                            ? controlStyle.textMuted
                             : skin.text3;
                     final iconColor =
-                        tone != null
-                            ? (tone.onDarkBackdrop
-                                ? DesktopPalette.wallpaperControlInkMuted
-                                : DesktopPalette.canvasDarkText2)
+                        controlStyle.onWallpaper
+                            ? controlStyle.textMuted
                             : skin.text2;
-                    final accentColor =
-                        tone != null ? tone.accent : skin.accent;
+                    final accentColor = controlStyle.accent;
                     final idleBorder =
-                        tone != null
-                            ? (tone.onDarkBackdrop
-                                ? DesktopPalette.wallpaperControlBorder
-                                : DesktopPalette.brightWallpaperControlBorder)
+                        controlStyle.onWallpaper
+                            ? controlStyle.border
                             : skin.line2;
-                    return AnimatedContainer(
+                    final borderRadius = BorderRadius.circular(radius);
+                    Widget triggerBox = AnimatedContainer(
                       duration: DesktopMotion.of(context, DesktopMotion.fast),
                       curve: Curves.easeOut,
                       width:
@@ -276,7 +251,7 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                       ),
                       decoration: BoxDecoration(
                         color: bgColor,
-                        borderRadius: BorderRadius.circular(radius),
+                        borderRadius: borderRadius,
                         boxShadow:
                             focused &&
                                     widget.variant != DesktopSelectVariant.pill
@@ -287,7 +262,7 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                                     spreadRadius: 4,
                                   ),
                                 ]
-                                : const <BoxShadow>[],
+                                : controlStyle.surfaceShadows,
                         border: Border.all(
                           color:
                               widget.invalid
@@ -322,6 +297,7 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                                 ).copyWith(
                                   leadingDistribution:
                                       TextLeadingDistribution.even,
+                                  shadows: controlStyle.textShadows,
                                 ),
                               ),
                             )
@@ -336,6 +312,7 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                                 ).copyWith(
                                   leadingDistribution:
                                       TextLeadingDistribution.even,
+                                  shadows: controlStyle.textShadows,
                                 ),
                               ),
                             ),
@@ -353,6 +330,15 @@ class _DesktopSelectState<T> extends State<DesktopSelect<T>>
                         ],
                       ),
                     );
+                    if (controlStyle.useGlassBlur) {
+                      triggerBox = DesktopGlassSurface(
+                        borderRadius: borderRadius,
+                        blur: controlStyle.blur,
+                        saturation: controlStyle.saturation,
+                        child: triggerBox,
+                      );
+                    }
+                    return triggerBox;
                   },
                 ),
               ),

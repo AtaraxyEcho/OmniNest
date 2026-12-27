@@ -50,8 +50,7 @@ class BookDetailTopBar extends StatelessWidget {
         color: env.ink,
         fontFamily: wide ? AppTypography.serifFamily : null,
         fontFamilyFallback: wide ? AppTypography.serifFamilyFallback : null,
-        fontSize:
-            wide ? AppTypography.loginOtpDigit : AppTypography.bodyMedium,
+        fontSize: wide ? AppTypography.loginOtpDigit : AppTypography.bodyMedium,
         fontWeight: wide ? FontWeight.w400 : FontWeight.w600,
       ),
     );

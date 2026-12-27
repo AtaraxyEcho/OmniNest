@@ -28,6 +28,7 @@ Future<void> showMusicPlaybackSettingsDialog(
   return showMobileModalSheet<void>(
     context: context,
     isScrollControlled: true,
+    presentation: MobileSheetPresentation.sideDrawer,
     backgroundColor: Colors.transparent,
     builder:
         (context) => ambience.wrap(
@@ -372,17 +373,20 @@ class _MusicPlaybackSettingsSheetState
             ),
           ),
         ),
-        if (widget.onManageSources != null)
+        if (widget.onManageSources != null) ...[
+          Divider(color: outline, height: 1),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
             child: ListTile(
               contentPadding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
               leading: OmniIcon(icon: OmniIcons.cloud, size: 20, color: ink),
               title: Text(
                 l10n.musicSourcesAndAccounts,
                 style: TextStyle(
                   color: ink,
                   fontSize: AppTypography.bodyMedium,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
               trailing: OmniIcon(
@@ -396,36 +400,28 @@ class _MusicPlaybackSettingsSheetState
               },
             ),
           ),
+        ],
       ],
     );
 
     if (hosted) {
-      final maxH = MediaQuery.sizeOf(context).height * 0.72;
+      if (isMobileSideDrawer(context)) {
+        return MobileModalGlassShell(child: sheetBody);
+      }
+      final maxH = MediaQuery.sizeOf(context).height * 0.78;
       if (isMobileTabletModal(context)) {
         return ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxH),
-          child: Container(
-            decoration: BoxDecoration(
-              color: env.sheetSolid,
-              borderRadius: mobileSheetBorderRadius(context),
-              border: Border.all(color: env.line13),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Material(color: Colors.transparent, child: sheetBody),
-          ),
+          child: MobileModalGlassShell(child: sheetBody),
         );
       }
       return Align(
         alignment: Alignment.bottomCenter,
         heightFactor: 1.0,
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: 520, maxHeight: maxH),
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            child: Material(
-              color: env.sheetSolid,
-              child: SafeArea(top: false, child: sheetBody),
-            ),
+          constraints: BoxConstraints(maxWidth: 540, maxHeight: maxH),
+          child: MobileModalGlassShell(
+            child: SafeArea(top: false, child: sheetBody),
           ),
         ),
       );
@@ -501,12 +497,22 @@ class _SettingsSection extends StatelessWidget {
     final ink = hosted ? env.ink : colors.onSurface;
     final muted = hosted ? env.inkMuted : colors.onSurfaceVariant;
     if (hosted) {
-      // 托管移动端采用原型分组卡（.m-card）承载播放设置项，与设置抽屉视觉统一。
-      return MobileSettingsGroupCard(
-        title: title,
-        padding: const EdgeInsets.all(14),
-        showDividers: false,
-        children: [child],
+      // 托管玻璃抽屉采用发丝线 + 轻量眉标分组，消除「弹窗框套卡片框再套芯片框」的三层冗余描边。
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title.toUpperCase(),
+            style: TextStyle(
+              color: env.inkMuted,
+              fontSize: AppTypography.labelFloor,
+              letterSpacing: 1.2,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 10),
+          child,
+        ],
       );
     }
     return Column(
@@ -699,26 +705,22 @@ class _HostedPlaybackCoreControlsState
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        Container(
-          decoration: BoxDecoration(
-            color: env.surfaceTint,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: env.line07),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: MobileFeatureListRow(
-            icon: OmniIcons.image,
-            title: l10n.desktopBackdropLibrary,
-            detail: isZh ? '背景与动态氛围' : 'Wallpapers & ambience',
-            showChevron: true,
-            onTap: () {
-              Navigator.of(context).pop();
-              context.push('/profile?section=backdrop');
-            },
-          ),
+        const SizedBox(height: 16),
+        Divider(color: env.line09, height: 1),
+        const SizedBox(height: 12),
+        MobileFeatureListRow(
+          icon: OmniIcons.image,
+          title: l10n.desktopBackdropLibrary,
+          detail: isZh ? '背景与动态氛围' : 'Wallpapers & ambience',
+          showChevron: true,
+          onTap: () {
+            Navigator.of(context).pop();
+            context.push('/profile?section=backdrop');
+          },
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 12),
+        Divider(color: env.line09, height: 1),
+        const SizedBox(height: 18),
       ],
     );
   }

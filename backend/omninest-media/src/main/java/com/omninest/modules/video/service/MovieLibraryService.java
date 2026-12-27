@@ -929,7 +929,8 @@ public class MovieLibraryService {
                 item.getBackdropFileId(),
                 item.getMetadataStatus(),
                 item.getUpdatedAt(),
-                item.getMetadata(),
+                TmdbMetadataJson.mergeEditorialMetadata(
+                        item.getMetadata(), item.getStudios(), item.getCountries(), item.getOriginalLanguage()),
                 resolvedPosterUrl,
                 resolvedBackdropUrl,
                 safeAssets,

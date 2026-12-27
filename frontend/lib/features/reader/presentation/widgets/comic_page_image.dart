@@ -334,34 +334,49 @@ class _ImageFailure extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: surfaceColor,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.broken_image_outlined,
-              size: 42,
-              color: Colors.grey[600],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              message,
-              style: TextStyle(
-                color: Colors.grey[400],
-                fontSize: AppTypography.bodyMedium,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact =
+              constraints.maxHeight < 170 || constraints.maxWidth < 140;
+          if (compact) {
+            return Center(
+              child: Icon(
+                Icons.broken_image_outlined,
+                size: 24,
+                color: Colors.grey[500],
               ),
+            );
+          }
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.broken_image_outlined,
+                  size: 42,
+                  color: Colors.grey[600],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  message,
+                  style: TextStyle(
+                    color: Colors.grey[400],
+                    fontSize: AppTypography.bodyMedium,
+                  ),
+                ),
+                if (onRetry != null) ...[
+                  const SizedBox(height: 8),
+                  IconButton(
+                    tooltip: AppLocalizations.of(context).readerRetry,
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh_rounded),
+                    color: Colors.white70,
+                  ),
+                ],
+              ],
             ),
-            if (onRetry != null) ...[
-              const SizedBox(height: 8),
-              IconButton(
-                tooltip: AppLocalizations.of(context).readerRetry,
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh_rounded),
-                color: Colors.white70,
-              ),
-            ],
-          ],
-        ),
+          );
+        },
       ),
     );
   }

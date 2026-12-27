@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_theme.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/features/admin/domain/admin_ops_view.dart';
 import 'package:omninest/features/admin/presentation/pages/admin_dashboard_page.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_models.dart';
@@ -84,5 +85,54 @@ void main() {
     expect(find.text('Identity & Permissions'), findsOneWidget);
     expect(find.text('Operations'), findsOneWidget);
     expect(find.text('System Config'), findsOneWidget);
+  });
+
+  testWidgets('宽屏放大下管理台居中限宽且左导航卡与右侧内容卡顶边齐平', (tester) async {
+    const wideViewport = Size(2560, 1440);
+    tester.view.physicalSize = wideViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: desktopSeedOverrides(session: _AdminSession.new),
+        child: MediaQuery(
+          data: const MediaQueryData(size: wideViewport),
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: DesktopTheme.resolve(isDark: true),
+            localizationsDelegates: kOmniNestLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('en'),
+            home: const DesktopShellScope(
+              hosted: true,
+              child: AdminDashboardPage(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 360));
+
+    final headerBox = tester.getRect(find.text('Admin Console').first);
+    // 2560 宽屏下居中限宽至 1420，左起始坐标应明显大于铺满全屏时的 58px。
+    expect(headerBox.left, greaterThan(400));
+    expect(tester.takeException(), isNull);
+  });
+
+  test('任务筛选深链保持 RUNNING/ACTIVE/FAILED 大写规范透传', () {
+    expect(
+      AdminOpsView.taskStatusFromUri(Uri.parse('/admin/tasks?filter=running')),
+      'RUNNING',
+    );
+    expect(
+      AdminOpsView.taskStatusFromUri(Uri.parse('/admin/tasks?filter=ACTIVE')),
+      'ACTIVE',
+    );
+    expect(
+      AdminOpsView.taskStatusFromUri(Uri.parse('/admin/tasks?filter=failed')),
+      'FAILED',
+    );
   });
 }

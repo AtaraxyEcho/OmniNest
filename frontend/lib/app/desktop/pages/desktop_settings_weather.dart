@@ -2,7 +2,7 @@ part of 'desktop_settings_page.dart';
 
 /// Settings 内的天气位置与实时状态，位置偏好仍由 Portal 的共享控制器保存。
 class _WeatherSettingsCard extends ConsumerStatefulWidget {
-  const _WeatherSettingsCard();
+  const _WeatherSettingsCard({super.key});
 
   @override
   ConsumerState<_WeatherSettingsCard> createState() =>
@@ -134,6 +134,7 @@ class _WeatherSettingsCardState extends ConsumerState<_WeatherSettingsCard> {
               DesktopSeg<bool>(
                 options: const [false, true],
                 value: fahrenheit,
+                small: true,
                 labelOf: (f) => f ? '°F' : '°C',
                 onChanged:
                     (value) => ref
@@ -239,6 +240,7 @@ class _WeatherSettingsCardState extends ConsumerState<_WeatherSettingsCard> {
     }
     return Container(
       margin: const EdgeInsets.only(top: 6),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: skin.panelSolid,
         border: Border.all(color: skin.line),

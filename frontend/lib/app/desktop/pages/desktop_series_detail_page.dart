@@ -10,13 +10,14 @@ import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/desktop/pages/desktop_series_detail_actions.dart';
+import 'package:omninest/app/desktop/widgets/desktop_cinema_detail_kit.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover_field.dart';
+import 'package:omninest/app/desktop/widgets/desktop_detail_kit.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
-import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_select.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/desktop/widgets/desktop_subtitle_panel.dart';
@@ -28,8 +29,8 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
-import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/tasks/application/task_controller.dart';
@@ -42,12 +43,7 @@ import 'package:omninest/features/video/presentation/widgets/subtitle_file_decod
 import 'package:omninest/features/video/video_dashboard.dart';
 import 'package:omninest/platform/file_pick.dart';
 
-part 'desktop_series_detail_hero.dart';
-part 'desktop_series_detail_sections.dart';
-part 'desktop_series_detail_episode_sections.dart';
-part 'desktop_series_detail_season_card.dart';
-part 'desktop_series_detail_files_sections.dart';
-part 'desktop_series_detail_subtitle_sections.dart';
+part 'desktop_series_detail_tabs.dart';
 
 /// 桌面剧集详情使用 series/season/episode 真实数据，不复用移动详情的黑金画布。
 class DesktopSeriesDetailPage extends ConsumerStatefulWidget {
@@ -144,9 +140,9 @@ class _DesktopSeriesDetailPageState
     final detailAsync = ref.watch(movieSeriesDetailProvider(widget.seriesId));
     return detailAsync.when(
       loading: () {
-        final heroHeight = (MediaQuery.sizeOf(context).height * 0.48).clamp(
-          360.0,
-          500.0,
+        final heroHeight = (MediaQuery.sizeOf(context).height * 0.50).clamp(
+          380.0,
+          520.0,
         );
         return SingleChildScrollView(
           child: DesktopPage(
@@ -162,14 +158,12 @@ class _DesktopSeriesDetailPageState
                 radius: DesktopMetrics.radiusHero,
                 index: 0,
               ),
-              const SizedBox(height: 22),
-              const DesktopSkeletonBox(height: 82, radius: 16, index: 1),
-              const SizedBox(height: 22),
+              const SizedBox(height: 18),
               const DesktopSkeletonBox(
                 width: 300,
                 height: 38,
                 radius: 10,
-                index: 2,
+                index: 1,
               ),
               const SizedBox(height: 20),
               const DesktopSkeletonRows(count: 4, avatar: false),
@@ -180,6 +174,11 @@ class _DesktopSeriesDetailPageState
       error:
           (error, _) => DesktopErrorView(
             message: failureToast(l10n, l10n.desktopNavMovies, error),
+            onBack:
+                () => exitDetailRoute(
+                  context,
+                  fallbackRoute: DesktopRoutes.movies,
+                ),
             onRetry:
                 () =>
                     ref.invalidate(movieSeriesDetailProvider(widget.seriesId)),
@@ -243,7 +242,7 @@ class _DesktopSeriesDetailPageState
                   const SizedBox(height: 6),
                   _SeriesHero(
                     series: series,
-                    seasons: detail.seasons.length,
+                    seasonsList: detail.seasons,
                     favorite: favorite,
                     busy: _playing || _savingFavorite,
                     resumeProgress: resumeProgress,
@@ -263,13 +262,7 @@ class _DesktopSeriesDetailPageState
                             ),
                     onToggleFavorite: () => _toggleFavorite(favorite),
                   ),
-                  const SizedBox(height: 22),
-                  _SeriesMetaStrip(
-                    series: series,
-                    seasons: detail.seasons,
-                    onOpenEpisodes: () => _openEpisodes(),
-                  ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 16),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: DesktopSeg<_SeriesTab>(
@@ -285,40 +278,42 @@ class _DesktopSeriesDetailPageState
                 ],
               ),
             ),
-            if (_tab == _SeriesTab.files)
-              _FilesTab(seriesId: series.id)
-            else
-              SliverToBoxAdapter(
-                child: DesktopTabTransition(
-                  tabIndex: _tab.index,
-                  child: KeyedSubtree(
-                    key: ValueKey(_tab),
-                    child: switch (_tab) {
-                      _SeriesTab.overview => _OverviewTab(
-                        detail: detail,
-                        onSelectSeason:
-                            (seasonNumber) =>
-                                _openEpisodes(seasonNumber: seasonNumber),
-                      ),
-                      _SeriesTab.episodes => _EpisodesTab(
-                        detail: detail,
-                        selectedSeasonNumber: _selectedSeasonNumber,
-                        focusEpisodeId: _focusEpisodeId,
-                        onSelectSeason:
-                            (seasonNumber) => setState(() {
-                              _selectedSeasonNumber = seasonNumber;
-                              _focusEpisodeId = null;
-                            }),
-                        onPlay: (episode) => _playEpisode(episode.id),
-                      ),
-                      _SeriesTab.subtitles => _SubtitlesTab(
-                        seriesId: series.id,
-                      ),
-                      _SeriesTab.files => const SizedBox.shrink(),
-                    },
-                  ),
+            SliverToBoxAdapter(
+              child: DesktopTabTransition(
+                tabIndex: _tab.index,
+                minHeight: 380,
+                child: KeyedSubtree(
+                  key: ValueKey(_tab),
+                  child: switch (_tab) {
+                    _SeriesTab.overview => _OverviewTab(
+                      detail: detail,
+                      onSelectSeason:
+                          (seasonNumber) =>
+                              _openEpisodes(seasonNumber: seasonNumber),
+                      onOpenFiles:
+                          () => setState(() => _tab = _SeriesTab.files),
+                      onPlayEpisode: (episode) => _playEpisode(episode.id),
+                    ),
+                    _SeriesTab.episodes => _EpisodesTab(
+                      detail: detail,
+                      selectedSeasonNumber: _selectedSeasonNumber,
+                      focusEpisodeId: _focusEpisodeId,
+                      onSelectSeason:
+                          (seasonNumber) => setState(() {
+                            _selectedSeasonNumber = seasonNumber;
+                            _focusEpisodeId = null;
+                          }),
+                      onPlay: (episode) => _playEpisode(episode.id),
+                    ),
+                    _SeriesTab.files => _FilesTab(
+                      seriesId: series.id,
+                      seasons: detail.seasons,
+                    ),
+                    _SeriesTab.subtitles => _SubtitlesTab(seriesId: series.id),
+                  },
                 ),
               ),
+            ),
             if (related.isNotEmpty)
               SliverToBoxAdapter(
                 child: Column(
@@ -423,5 +418,1695 @@ class _DesktopSeriesDetailPageState
     } finally {
       if (mounted) setState(() => _savingFavorite = false);
     }
+  }
+}
+
+/// 影院级剧集沉浸剧照顶幕（方案 A）：
+/// 剧照底部羽化融入画布，单行刊头聚合评分/年份/季集数/分级/类型，
+/// 彻底移除冗余的五格统计条与歪斜海报。
+class _SeriesHero extends StatelessWidget {
+  const _SeriesHero({
+    required this.series,
+    required this.seasonsList,
+    required this.favorite,
+    required this.busy,
+    required this.onBack,
+    required this.onPlay,
+    required this.onToggleFavorite,
+    this.onOpenEpisodes,
+    this.resumeProgress = 0,
+    this.onFromStart,
+  });
+
+  final MovieSeries series;
+  final List<MovieSeason> seasonsList;
+  final bool favorite;
+  final bool busy;
+  final VoidCallback onBack;
+  final VoidCallback onPlay;
+  final VoidCallback onToggleFavorite;
+  final VoidCallback? onOpenEpisodes;
+  final double resumeProgress;
+  final VoidCallback? onFromStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final seasonCount = seasonsList.length;
+    final episodeCount = seasonsList.fold<int>(
+      0,
+      (sum, season) => sum + (season.episodeCount ?? 0),
+    );
+    final hasEpisodeCount =
+        seasonsList.any((season) => season.episodeCount != null) &&
+        episodeCount > 0;
+
+    final badges = <Widget>[
+      DesktopChip(_seriesTypeLabel(series.seriesType, l10n), solid: true),
+      if (_seriesNotScraped(series))
+        DesktopChip(l10n.desktopMoviesNotScraped, tone: DesktopPalette.warn),
+    ];
+
+    final facts = <DesktopCinemaFact>[
+      if (series.rating != null)
+        DesktopCinemaFact(
+          '★ ${series.rating!.toStringAsFixed(1)}',
+          highlight: true,
+        ),
+      if (series.firstAirDate != null)
+        DesktopCinemaFact('${series.firstAirDate!.year}'),
+      if (seasonCount > 0)
+        DesktopCinemaFact(
+          hasEpisodeCount
+              ? '${l10n.desktopSeriesSeasonCount(seasonCount)} · ${l10n.desktopSeriesEpisodesCount(episodeCount)}'
+              : l10n.desktopSeriesSeasonCount(seasonCount),
+          onTap: onOpenEpisodes,
+        ),
+      if ((series.contentRating ?? '').trim().isNotEmpty)
+        DesktopCinemaFact(series.contentRating!.trim()),
+    ];
+
+    final actions = <Widget>[
+      DesktopButton(
+        label: resumeProgress > 0.02 ? l10n.videoHeroResume : l10n.videoPlay,
+        icon: DesktopIcons.play,
+        variant: DesktopButtonVariant.primary,
+        large: true,
+        busy: busy,
+        onPressed: busy ? null : onPlay,
+      ),
+      if (resumeProgress > 0.02 && onFromStart != null)
+        DesktopButton(
+          label: l10n.desktopMoviesFromStart,
+          variant: DesktopButtonVariant.glass,
+          large: true,
+          onPressed: busy ? null : onFromStart,
+        ),
+      DesktopButton.iconOnly(
+        icon: favorite ? DesktopIcons.heartFilled : DesktopIcons.heart,
+        variant: DesktopButtonVariant.glass,
+        large: true,
+        active: favorite,
+        foregroundOverride:
+            favorite ? DesktopPalette.likedImmersive : skin.onStage,
+        tooltip: l10n.videoFavorite,
+        onPressed: busy ? null : onToggleFavorite,
+      ),
+    ];
+
+    return DesktopCinemaHero(
+      title: series.title,
+      backLabel: l10n.desktopNavMovies,
+      onBack: onBack,
+      backdropUrl: series.backdropImageUrl,
+      posterUrl: series.posterImageUrl,
+      badges: badges,
+      facts: facts,
+      progress: resumeProgress > 0.02 ? resumeProgress : null,
+      progressLabel:
+          resumeProgress > 0.02 ? '${(resumeProgress * 100).round()}%' : null,
+      actions: actions,
+    );
+  }
+}
+
+bool _seriesNotScraped(MovieSeries series) {
+  final status = series.metadataStatus.toUpperCase();
+  return status.isEmpty || status == 'PENDING' || status == 'FAILED';
+}
+
+String _seriesTypeLabel(String rawType, AppLocalizations l10n) {
+  return switch (rawType.trim().toUpperCase()) {
+    'ANIME' => l10n.videoLibraryTypeAnime,
+    'TV' || 'SERIES' => l10n.videoLibraryTypeTvSeries,
+    'MOVIE' => l10n.videoLibraryTypeMovie,
+    _ => rawType,
+  };
+}
+
+String _seriesMetadataStatusLabel(String rawStatus, BuildContext context) {
+  final l10n = AppLocalizations.of(context);
+  return switch (rawStatus.trim().toUpperCase()) {
+    'MATCHED' => l10n.videoRedesignStatusMatched,
+    'MANUAL' => l10n.videoMetadataStatusManual,
+    'PENDING' => l10n.videoRedesignStatusPending,
+    'FAILED' => l10n.videoMetadataStatusFailed,
+    _ => rawStatus.isEmpty ? '—' : rawStatus,
+  };
+}
+
+class _SeriesFactsCard extends StatelessWidget {
+  const _SeriesFactsCard({
+    required this.series,
+    required this.seasons,
+    required this.episodes,
+    this.onOpenFiles,
+    this.manageSection,
+  });
+
+  final MovieSeries series;
+  final List<MovieSeason> seasons;
+  final List<MovieVideoItem> episodes;
+  final VoidCallback? onOpenFiles;
+  final Widget? manageSection;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final preferZh = Localizations.localeOf(
+      context,
+    ).languageCode.toLowerCase().startsWith('zh');
+    final editorial = extractVideoEditorialMeta(
+      series.metadata,
+      preferZh: preferZh,
+    );
+    final specs = _aggregateSeriesSpecs(episodes);
+    final totalEpisodes =
+        episodes.isNotEmpty
+            ? episodes.length
+            : seasons.fold<int>(
+              0,
+              (sum, season) => sum + (season.episodeCount ?? 0),
+            );
+    final availableEpisodes = episodes.where((ep) => ep.available).length;
+    final statusLabel = _seriesMetadataStatusLabel(
+      series.metadataStatus,
+      context,
+    );
+
+    final topBadges = <Widget>[
+      if (specs.resolutionLabel != null)
+        DesktopChip(specs.resolutionLabel!, tone: skin.accent),
+      if (specs.videoCodec != null) DesktopChip(specs.videoCodec!),
+      if (specs.audioCodec != null) DesktopChip(specs.audioCodec!),
+      if (specs.container != null) DesktopChip(specs.container!),
+      if (specs.storageSourceKind != null)
+        MovieSourceBadge(storageSourceKind: specs.storageSourceKind!),
+      DesktopChip(statusLabel),
+    ];
+
+    final videoSummary = [
+      if (specs.videoCodec != null) specs.videoCodec!,
+      if (specs.resolutionDimensions != null) specs.resolutionDimensions!,
+      if (specs.container != null) specs.container!,
+    ].join(' · ');
+
+    final filesDisplay =
+        episodes.isNotEmpty && availableEpisodes != totalEpisodes
+            ? '$availableEpisodes / $totalEpisodes'
+            : (totalEpisodes > 0
+                ? l10n.desktopSeriesEpisodesCount(totalEpisodes)
+                : null);
+
+    final visibilityLabel = switch (specs.libraryVisibility) {
+      'PUBLIC' || 'MEMBERS' => l10n.videoLibraryVisibilityMembers,
+      'SELECTED' => l10n.videoLibraryVisibilitySelected,
+      'PRIVATE' => l10n.videoLibraryVisibilityPrivate,
+      _ => null,
+    };
+
+    final rows = <(String, String, VoidCallback?)>[
+      if (videoSummary.isNotEmpty) (l10n.videoVideo, videoSummary, null),
+      if (specs.audioCodec != null) (l10n.videoAudio, specs.audioCodec!, null),
+      if (filesDisplay != null)
+        (l10n.desktopSeriesFiles, filesDisplay, onOpenFiles),
+      if (specs.librarySourceName != null)
+        (l10n.desktopMoviesDetailLibrary, specs.librarySourceName!, null),
+      if (visibilityLabel != null)
+        (l10n.desktopMoviesDetailVisibility, visibilityLabel, null),
+      if (editorial.externalSourceLabel != null)
+        (l10n.videoScrapeStatus, editorial.externalSourceLabel!, null)
+      else
+        (l10n.videoScrapeStatus, statusLabel, null),
+      if (series.updatedAt != null)
+        (l10n.readerDetailAdded, _formatSeriesDate(series.updatedAt!), null),
+    ];
+
+    return DesktopDetailPanel(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.desktopBookDetails.toUpperCase(),
+            style: DesktopType.eyebrow(skin.text3),
+          ),
+          const SizedBox(height: 12),
+          Wrap(spacing: 6, runSpacing: 6, children: topBadges),
+          const SizedBox(height: 12),
+          for (final row in rows)
+            _SeriesSpecRow(label: row.$1, value: row.$2, onTap: row.$3),
+          if (manageSection != null) ...[
+            const SizedBox(height: 14),
+            manageSection!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SeriesSpecRow extends StatelessWidget {
+  const _SeriesSpecRow({required this.label, required this.value, this.onTap});
+
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final valueWidget = Text(
+      value,
+      textAlign: TextAlign.right,
+      style: DesktopType.dense(onTap != null ? skin.accent : skin.text),
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: skin.line)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 84,
+            child: Text(label, style: DesktopType.caption(skin.text3)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child:
+                onTap != null
+                    ? Align(
+                      alignment: Alignment.centerRight,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: onTap,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              valueWidget,
+                              const SizedBox(width: 2),
+                              Icon(
+                                DesktopIcons.chevron,
+                                size: 14,
+                                color: skin.accent,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                    : valueWidget,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SeriesAggregatedSpecs {
+  const _SeriesAggregatedSpecs({
+    this.resolutionLabel,
+    this.resolutionDimensions,
+    this.videoCodec,
+    this.audioCodec,
+    this.container,
+    this.storageSourceKind,
+    this.librarySourceName,
+    this.libraryVisibility,
+  });
+
+  final String? resolutionLabel;
+  final String? resolutionDimensions;
+  final String? videoCodec;
+  final String? audioCodec;
+  final String? container;
+  final String? storageSourceKind;
+  final String? librarySourceName;
+  final String? libraryVisibility;
+}
+
+_SeriesAggregatedSpecs _aggregateSeriesSpecs(List<MovieVideoItem> episodes) {
+  if (episodes.isEmpty) return const _SeriesAggregatedSpecs();
+
+  String? pickDominant(Iterable<String?> rawValues) {
+    final counts = <String, int>{};
+    for (final raw in rawValues) {
+      final clean = (raw ?? '').trim().toUpperCase();
+      if (clean.isEmpty) continue;
+      counts[clean] = (counts[clean] ?? 0) + 1;
+    }
+    if (counts.isEmpty) return null;
+    return (counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
+        .first
+        .key;
+  }
+
+  int maxHeight = 0;
+  int maxWidth = 0;
+  for (final ep in episodes) {
+    final h = ep.resolutionHeight ?? 0;
+    if (h > maxHeight) {
+      maxHeight = h;
+      maxWidth = ep.resolutionWidth ?? 0;
+    }
+  }
+  final resolutionLabel =
+      maxHeight >= 2160
+          ? '4K'
+          : maxHeight >= 1080
+          ? '1080p'
+          : maxHeight > 0
+          ? '${maxHeight}p'
+          : null;
+  final resolutionDimensions =
+      maxWidth > 0 && maxHeight > 0 ? '$maxWidth×$maxHeight' : null;
+
+  final firstLibrary =
+      episodes
+          .map((ep) => (ep.librarySourceName ?? '').trim())
+          .where((name) => name.isNotEmpty)
+          .firstOrNull;
+  final firstVisibility =
+      episodes
+          .map((ep) => (ep.libraryVisibility ?? '').trim().toUpperCase())
+          .where((v) => v.isNotEmpty)
+          .firstOrNull;
+  final firstStorage =
+      episodes
+          .map((ep) => ep.storageSourceKind.trim())
+          .where((s) => s.isNotEmpty)
+          .firstOrNull;
+
+  return _SeriesAggregatedSpecs(
+    resolutionLabel: resolutionLabel,
+    resolutionDimensions: resolutionDimensions,
+    videoCodec: pickDominant(episodes.map((ep) => ep.videoCodec)),
+    audioCodec: pickDominant(episodes.map((ep) => ep.audioCodec)),
+    container: pickDominant(episodes.map((ep) => ep.containerFormat)),
+    storageSourceKind: firstStorage,
+    librarySourceName: firstLibrary,
+    libraryVisibility: firstVisibility,
+  );
+}
+
+String _formatSeriesDate(DateTime value) {
+  final local = value.toLocal();
+  final m = local.month.toString().padLeft(2, '0');
+  final d = local.day.toString().padLeft(2, '0');
+  return '${local.year}-$m-$d';
+}
+
+/// 卡片与详情共用同一剧集编辑器；卡片先补齐演员数据，不复制表单实现。
+Future<void> showDesktopSeriesMetadataDialog(
+  BuildContext context,
+  WidgetRef ref,
+  MovieSeries series,
+) async {
+  final l10n = AppLocalizations.of(context);
+  try {
+    final detail = await ref.read(movieSeriesDetailProvider(series.id).future);
+    if (!context.mounted) return;
+    if (!detail.writable) {
+      showDesktopToast(
+        context,
+        l10n.errorForbidden,
+        kind: DesktopToastKind.error,
+        icon: DesktopIcons.info,
+      );
+      return;
+    }
+    await showDesktopDrawer<void>(
+      context,
+      width: 520,
+      builder:
+          (_) => _SeriesEditDialog(series: detail.series, cast: detail.cast),
+    );
+  } on Object catch (error) {
+    if (!context.mounted) return;
+    showDesktopToast(
+      context,
+      failureToast(l10n, l10n.desktopMoviesEditDetails, error),
+      kind: DesktopToastKind.error,
+      icon: DesktopIcons.info,
+    );
+  }
+}
+
+class _OverviewTab extends ConsumerWidget {
+  const _OverviewTab({
+    required this.detail,
+    required this.onSelectSeason,
+    required this.onOpenFiles,
+    required this.onPlayEpisode,
+  });
+
+  final MovieSeriesDetail detail;
+  final ValueChanged<int> onSelectSeason;
+  final VoidCallback onOpenFiles;
+  final ValueChanged<MovieVideoItem> onPlayEpisode;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final series = detail.series;
+    final synopsis =
+        series.overview?.trim().isNotEmpty == true
+            ? series.overview!
+            : l10n.desktopMoviesNoMetadataHint;
+    final preferZh = Localizations.localeOf(
+      context,
+    ).languageCode.toLowerCase().startsWith('zh');
+    final genres = normalizeVideoGenres(series.genres, preferZh: preferZh);
+    final editorial = extractVideoEditorialMeta(
+      series.metadata,
+      preferZh: preferZh,
+    );
+    final originalTitle = (series.originalTitle ?? '').trim();
+    final showOriginalTitle =
+        originalTitle.isNotEmpty &&
+        originalTitle.toLowerCase() != series.title.trim().toLowerCase();
+
+    final castPeople = <DesktopCinemaPerson>[
+      for (final person in detail.cast.take(16))
+        DesktopCinemaPerson(
+          name: person.name,
+          role: person.character ?? l10n.videoCast,
+          imageUrl: person.profilePath,
+        ),
+    ];
+    final mergedCastCount =
+        DesktopCinemaCastRail.mergeDuplicates(castPeople).length;
+    final coreCrew = extractCoreVideoCrew(
+      detail.crew.map(
+        (member) => (
+          name: member.name,
+          job: member.job,
+          department: member.department,
+        ),
+      ),
+      preferZh: preferZh,
+    );
+
+    final episodes =
+        ref.watch(movieSeriesEpisodesProvider(series.id)).asData?.value ??
+        const <MovieVideoItem>[];
+    final historyList =
+        ref.watch(movieSeriesHistoryProvider(series.id)).asData?.value ??
+        const <MovieWatchHistory>[];
+    final historyByItem = <String, MovieWatchHistory>{
+      for (final entry in historyList) entry.videoItemId: entry,
+    };
+    final playIntent =
+        ref.watch(seriesPlayIntentProvider(series.id)).asData?.value;
+
+    final totalEpisodes =
+        episodes.isNotEmpty
+            ? episodes.length
+            : detail.seasons.fold<int>(
+              0,
+              (sum, season) => sum + (season.episodeCount ?? 0),
+            );
+    final watchedEpisodes =
+        episodes.where((ep) => historyByItem[ep.id]?.completed == true).length;
+    final resumeEpisode =
+        playIntent?.kind == SeriesPlayIntentKind.resume &&
+                playIntent?.videoItemId != null
+            ? episodes
+                .where((ep) => ep.id == playIntent!.videoItemId)
+                .firstOrNull
+            : null;
+    final showWatchBanner =
+        (totalEpisodes > 0 && watchedEpisodes > 0) || resumeEpisode != null;
+    final watchFraction =
+        totalEpisodes > 0
+            ? (watchedEpisodes / totalEpisodes).clamp(0.0, 1.0)
+            : 0.0;
+
+    Widget buildOverviewCard(double maxTextWidth) {
+      return DesktopDetailPanel(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  l10n.videoOverview.toUpperCase(),
+                  style: DesktopType.eyebrow(skin.text3),
+                ),
+                for (final genre in genres) DesktopChip(genre),
+              ],
+            ),
+            if (showOriginalTitle || editorial.hasEditorialLine) ...[
+              const SizedBox(height: 10),
+              DesktopCinemaEditorialMetaLine(
+                editorial: editorial,
+                originalTitle: showOriginalTitle ? originalTitle : null,
+              ),
+            ],
+            const SizedBox(height: 12),
+            _SeriesSynopsis(text: synopsis, maxWidth: maxTextWidth),
+            if (showWatchBanner) ...[
+              const SizedBox(height: 16),
+              DesktopCinemaWatchBanner(
+                label:
+                    totalEpisodes > 0
+                        ? l10n.seriesEpisodesWatchedProgress(
+                          watchedEpisodes,
+                          totalEpisodes,
+                        )
+                        : l10n.desktopSeriesContinue,
+                sublabel:
+                    totalEpisodes > 0
+                        ? '${(watchFraction * 100).round()}%'
+                        : null,
+                fraction: watchFraction,
+                actionLabel:
+                    resumeEpisode != null
+                        ? '${l10n.videoHeroResume} ${l10n.videoEpisodeShortLabel(resumeEpisode.seasonNumber ?? 0, resumeEpisode.episodeNumber ?? 0)}'
+                        : null,
+                onAction:
+                    resumeEpisode != null
+                        ? () => onPlayEpisode(resumeEpisode)
+                        : null,
+              ),
+            ],
+            if (mergedCastCount > 0) ...[
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Text(
+                    l10n.videoCast.toUpperCase(),
+                    style: DesktopType.eyebrow(skin.text3),
+                  ),
+                  const SizedBox(width: 8),
+                  DesktopChip('$mergedCastCount'),
+                ],
+              ),
+              const SizedBox(height: 14),
+              DesktopCinemaCastRail(people: castPeople),
+            ],
+            if (coreCrew.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Text(
+                    l10n.videoCrew.toUpperCase(),
+                    style: DesktopType.eyebrow(skin.text3),
+                  ),
+                  const SizedBox(width: 8),
+                  DesktopChip('${coreCrew.length}'),
+                ],
+              ),
+              const SizedBox(height: 12),
+              DesktopCinemaCrewGrid(credits: coreCrew),
+            ],
+          ],
+        ),
+      );
+    }
+
+    final right = _SeriesFactsCard(
+      series: series,
+      seasons: detail.seasons,
+      episodes: episodes,
+      onOpenFiles: onOpenFiles,
+      manageSection:
+          detail.writable
+              ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Divider(height: 1, color: skin.line),
+                  const SizedBox(height: 14),
+                  Text(
+                    l10n.desktopFilesManage.toUpperCase(),
+                    style: DesktopType.eyebrow(skin.text3),
+                  ),
+                  const SizedBox(height: 10),
+                  DesktopSeriesOverviewActions(
+                    series: series,
+                    onEdit:
+                        () => unawaited(
+                          showDesktopDrawer<void>(
+                            context,
+                            width: 520,
+                            builder:
+                                (_) => _SeriesEditDialog(
+                                  series: series,
+                                  cast: detail.cast,
+                                ),
+                          ),
+                        ),
+                  ),
+                ],
+              )
+              : null,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (detail.seasons.isNotEmpty) ...[
+          _SeriesOverviewEpisodesStrip(
+            seasons: detail.seasons,
+            episodes: episodes,
+            historyByItem: historyByItem,
+            playIntent: playIntent,
+            onSelectSeason: onSelectSeason,
+            onPlayEpisode: onPlayEpisode,
+          ),
+          const SizedBox(height: 16),
+        ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth < 820) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  buildOverviewCard(constraints.maxWidth - 44),
+                  const SizedBox(height: 16),
+                  right,
+                ],
+              );
+            }
+            final rightWidth = math.max(
+              300.0,
+              (constraints.maxWidth - 20) * 0.34,
+            );
+            final textWidth = constraints.maxWidth - 20 - rightWidth - 44;
+            // 左右两栏独立自适应高度：展开长简介时右侧详情卡不再被强行撑出空白。
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: buildOverviewCard(textWidth)),
+                const SizedBox(width: 20),
+                SizedBox(width: rightWidth, child: right),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// 剧集概览首屏追更分集速览条：
+/// - 铺满整行宽展示大尺寸 16:9 剧集卡片，支持鼠标按住横向拖拽与边缘翻页；
+/// - 点击分季胶囊可在原地切换预览季（不跳 Tab、不乱跳滚动条），点击「全部剧集」直达剧集分页；
+/// - 隐藏无效的「未知时长」，仅展示真实时长、简介摘要与进度状态。
+class _SeriesOverviewEpisodesStrip extends StatefulWidget {
+  const _SeriesOverviewEpisodesStrip({
+    required this.seasons,
+    required this.episodes,
+    required this.historyByItem,
+    required this.playIntent,
+    required this.onSelectSeason,
+    required this.onPlayEpisode,
+  });
+
+  final List<MovieSeason> seasons;
+  final List<MovieVideoItem> episodes;
+  final Map<String, MovieWatchHistory> historyByItem;
+  final SeriesPlayIntent? playIntent;
+  final ValueChanged<int> onSelectSeason;
+  final ValueChanged<MovieVideoItem> onPlayEpisode;
+
+  @override
+  State<_SeriesOverviewEpisodesStrip> createState() =>
+      _SeriesOverviewEpisodesStripState();
+}
+
+class _SeriesOverviewEpisodesStripState
+    extends State<_SeriesOverviewEpisodesStrip> {
+  int? _previewSeasonNumber;
+
+  int _resolveActiveSeason() {
+    final chosen = _previewSeasonNumber;
+    if (chosen != null &&
+        widget.seasons.any((season) => season.seasonNumber == chosen)) {
+      return chosen;
+    }
+    return widget.playIntent?.seasonNumber ??
+        widget.seasons
+            .where((season) => season.seasonNumber > 0)
+            .firstOrNull
+            ?.seasonNumber ??
+        widget.seasons.first.seasonNumber;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final activeSeasonNum = _resolveActiveSeason();
+    final previewEpisodes = widget.episodes
+        .where((ep) => ep.seasonNumber == activeSeasonNum)
+        .toList(growable: false)
+      ..sort((a, b) => (a.episodeNumber ?? 0).compareTo(b.episodeNumber ?? 0));
+
+    return DesktopDetailPanel(
+      padding: const EdgeInsets.fromLTRB(22, 18, 22, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      l10n.desktopSeriesEpisodes.toUpperCase(),
+                      style: DesktopType.eyebrow(skin.text3),
+                    ),
+                    for (final season in widget.seasons)
+                      _SeasonQuickPill(
+                        label: seriesSeasonDisplayLabel(l10n, season),
+                        episodeCount: season.episodeCount,
+                        selected: season.seasonNumber == activeSeasonNum,
+                        interactive: widget.seasons.length > 1,
+                        onTap:
+                            widget.seasons.length > 1
+                                ? () => setState(
+                                  () =>
+                                      _previewSeasonNumber =
+                                          season.seasonNumber,
+                                )
+                                : null,
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              DesktopLink(
+                label: l10n.seriesAllEpisodes,
+                onPressed: () => widget.onSelectSeason(activeSeasonNum),
+              ),
+            ],
+          ),
+          if (previewEpisodes.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            DesktopDraggableHorizontalScroll(
+              scrollStep: 560,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < previewEpisodes.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 14),
+                    _QuickEpisodeCard(
+                      episode: previewEpisodes[i],
+                      history: widget.historyByItem[previewEpisodes[i].id],
+                      isResumeTarget:
+                          widget.playIntent?.kind ==
+                              SeriesPlayIntentKind.resume &&
+                          widget.playIntent?.videoItemId ==
+                              previewEpisodes[i].id,
+                      onPlay: () => widget.onPlayEpisode(previewEpisodes[i]),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SeasonQuickPill extends StatelessWidget {
+  const _SeasonQuickPill({
+    required this.label,
+    required this.episodeCount,
+    required this.selected,
+    required this.interactive,
+    this.onTap,
+  });
+
+  final String label;
+  final int? episodeCount;
+  final bool selected;
+  final bool interactive;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final countText =
+        episodeCount != null && episodeCount! > 0
+            ? l10n.desktopSeriesEpisodesCount(episodeCount!)
+            : null;
+    Widget buildBody(bool hovered) {
+      return AnimatedContainer(
+        duration: DesktopMotion.of(context, DesktopMotion.fast),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        decoration: BoxDecoration(
+          color:
+              selected
+                  ? skin.accentWash(hovered ? 0.22 : 0.16)
+                  : (hovered ? skin.raise2 : skin.raise),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color:
+                selected
+                    ? skin.accent.withValues(alpha: 0.45)
+                    : (hovered ? skin.line2 : skin.line),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: DesktopType.chip(selected ? skin.accent : skin.text),
+            ),
+            if (countText != null) ...[
+              Container(
+                width: 3,
+                height: 3,
+                margin: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color:
+                      selected
+                          ? skin.accent.withValues(alpha: 0.65)
+                          : skin.text3,
+                ),
+              ),
+              Text(
+                countText,
+                style: DesktopType.nano(
+                  selected ? skin.accent.withValues(alpha: 0.90) : skin.text3,
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    if (!interactive || onTap == null) {
+      return buildBody(false);
+    }
+    return DesktopHover(
+      cursor: SystemMouseCursors.click,
+      builder:
+          (context, hovered) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: buildBody(hovered),
+          ),
+    );
+  }
+}
+
+class _QuickEpisodeCard extends StatelessWidget {
+  const _QuickEpisodeCard({
+    required this.episode,
+    required this.history,
+    required this.isResumeTarget,
+    required this.onPlay,
+  });
+
+  final MovieVideoItem episode;
+  final MovieWatchHistory? history;
+  final bool isResumeTarget;
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final watched = history?.completed == true;
+    final progress =
+        history != null && history!.durationSeconds > 0
+            ? (history!.positionSeconds / history!.durationSeconds).clamp(
+              0.0,
+              1.0,
+            )
+            : 0.0;
+    final epNum = episode.episodeNumber ?? 0;
+    final title =
+        episode.cleanEpisodeTitle ??
+        (episode.episodeNumber != null
+            ? l10n.videoEpisodeLabel(episode.episodeNumber!)
+            : episode.title);
+    final hasRealRuntime =
+        episode.runtimeSeconds != null && episode.runtimeSeconds! > 0;
+    final runtimeLabel = hasRealRuntime ? episode.runtimeText.trim() : null;
+    final overview = (episode.overview ?? '').trim();
+    final shortCode = l10n.videoEpisodeShortLabel(
+      episode.seasonNumber ?? 0,
+      epNum,
+    );
+
+    return DesktopHover(
+      enabled: episode.available,
+      cursor: SystemMouseCursors.click,
+      builder:
+          (context, hovered) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: episode.available ? onPlay : null,
+            child: AnimatedContainer(
+              duration: DesktopMotion.of(context, DesktopMotion.fast),
+              width: 264,
+              decoration: BoxDecoration(
+                color: hovered ? skin.raise2 : skin.raise,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color:
+                      isResumeTarget
+                          ? skin.accent
+                          : hovered
+                          ? skin.line2
+                          : skin.line,
+                  width: isResumeTarget ? 1.4 : 1,
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 显式 ClipRect 裁切 16:9 封面区，防止悬停缩放图片溢出到遮罩外或底部白底上。
+                  ClipRect(
+                    child: SizedBox(
+                      height: 148,
+                      width: double.infinity,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Positioned.fill(
+                            child: AnimatedScale(
+                              scale: hovered ? 1.04 : 1.0,
+                              duration: DesktopMotion.of(
+                                context,
+                                DesktopMotion.cardSlide,
+                              ),
+                              curve: DesktopMotion.ease,
+                              child: DesktopCover(
+                                url:
+                                    episode.backdropImageUrl ??
+                                    episode.posterImageUrl,
+                                fallbackIcon: DesktopIcons.film,
+                                cacheKey: 'desktop-episode-quick:${episode.id}',
+                                cacheWidth: 540,
+                              ),
+                            ),
+                          ),
+                          // 底部轻暗纱，保证集号与时长角标在亮色剧照上依然清晰锐利。
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            height: 54,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      DesktopPalette.stageBlack.withValues(
+                                        alpha: 0.0,
+                                      ),
+                                      DesktopPalette.stageBlack.withValues(
+                                        alpha: 0.72,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: AnimatedOpacity(
+                                opacity: hovered && episode.available ? 1 : 0,
+                                duration: DesktopMotion.of(
+                                  context,
+                                  DesktopMotion.fast,
+                                ),
+                                alwaysIncludeSemantics: true,
+                                child: ColoredBox(
+                                  color: DesktopPalette.stageBlack.withValues(
+                                    alpha: 0.34,
+                                  ),
+                                  child: Center(
+                                    child: AnimatedScale(
+                                      scale: hovered ? 1.0 : 0.88,
+                                      duration: DesktopMotion.of(
+                                        context,
+                                        DesktopMotion.fast,
+                                      ),
+                                      curve: DesktopMotion.ease,
+                                      child: Container(
+                                        width: 42,
+                                        height: 42,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.94,
+                                          ),
+                                          shape: BoxShape.circle,
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: DesktopPalette.stageBlack
+                                                  .withValues(alpha: 0.30),
+                                              blurRadius: 14,
+                                              offset: const Offset(0, 4),
+                                            ),
+                                          ],
+                                        ),
+                                        child: Icon(
+                                          DesktopIcons.play,
+                                          size: 22,
+                                          color: DesktopPalette.stageBlack,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: 10,
+                            bottom: 10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color:
+                                    isResumeTarget
+                                        ? skin.accent
+                                        : DesktopPalette.stageBlack.withValues(
+                                          alpha: 0.68,
+                                        ),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'E${epNum.toString().padLeft(2, '0')}',
+                                style: DesktopType.nano(
+                                  isResumeTarget
+                                      ? skin.accentInk
+                                      : Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (runtimeLabel != null && runtimeLabel.isNotEmpty)
+                            Positioned(
+                              right: 10,
+                              bottom: 10,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: DesktopPalette.stageBlack.withValues(
+                                    alpha: 0.62,
+                                  ),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  runtimeLabel,
+                                  style: DesktopType.nano(Colors.white),
+                                ),
+                              ),
+                            ),
+                          if (watched)
+                            Positioned(
+                              right: 10,
+                              top: 10,
+                              child: Container(
+                                width: 24,
+                                height: 24,
+                                decoration: BoxDecoration(
+                                  color: skin.accent,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  DesktopIcons.check,
+                                  size: 14,
+                                  color: skin.accentInk,
+                                ),
+                              ),
+                            ),
+                          if (progress > 0 && !watched)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: Container(
+                                height: 3,
+                                color: DesktopPalette.stageBlack.withValues(
+                                  alpha: 0.45,
+                                ),
+                                alignment: Alignment.centerLeft,
+                                child: FractionallySizedBox(
+                                  widthFactor: progress,
+                                  child: ColoredBox(color: skin.accent),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.rowTitle(skin.text),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          overview.isNotEmpty ? overview : shortCode,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.caption(skin.text3),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+    );
+  }
+}
+
+/// 样例 `.bp-about.clamp`：三行折叠 + accent 链接。
+class _SeriesSynopsis extends StatefulWidget {
+  const _SeriesSynopsis({required this.text, required this.maxWidth});
+
+  final String text;
+  final double maxWidth;
+
+  @override
+  State<_SeriesSynopsis> createState() => _SeriesSynopsisState();
+}
+
+class _SeriesSynopsisState extends State<_SeriesSynopsis> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final style = DesktopType.detailProse(skin.text2);
+    final painter = TextPainter(
+      text: TextSpan(text: widget.text, style: style),
+      maxLines: 3,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: math.max(120.0, widget.maxWidth));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          widget.text,
+          maxLines: _expanded ? null : 3,
+          overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+          style: style,
+        ),
+        if (painter.didExceedMaxLines) ...[
+          const SizedBox(height: 4),
+          DesktopLink(
+            label:
+                _expanded
+                    ? l10n.desktopMoviesShowLess
+                    : l10n.desktopMoviesReadMore,
+            trailing: false,
+            onPressed: () => setState(() => _expanded = !_expanded),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _SeriesEditDialog extends ConsumerStatefulWidget {
+  const _SeriesEditDialog({required this.series, required this.cast});
+
+  final MovieSeries series;
+  final List<MovieCastMember> cast;
+
+  @override
+  ConsumerState<_SeriesEditDialog> createState() => _SeriesEditDialogState();
+}
+
+/// 样例 `FilmEditor` 的剧集分支：统一封面控件 + 标题/类型/年份/时长/评分/
+/// 演员/简介 + 恢复原始元数据，字段与影片共用一套排版。
+class _SeriesEditDialogState extends ConsumerState<_SeriesEditDialog> {
+  late final TextEditingController _title = TextEditingController(
+    text: widget.series.title,
+  );
+  late final TextEditingController _genre = TextEditingController(
+    text: widget.series.genres.join(', '),
+  );
+  late final TextEditingController _year = TextEditingController(
+    text: widget.series.firstAirDate?.year.toString() ?? '',
+  );
+  late final TextEditingController _runtime = TextEditingController(
+    text: (widget.series.metadata['manualRuntime'] ?? '').toString(),
+  );
+  late final TextEditingController _rating = TextEditingController(
+    text: widget.series.rating?.toStringAsFixed(1) ?? '',
+  );
+  late final TextEditingController _cast = TextEditingController(
+    text: widget.cast.map((member) => member.name).join(', '),
+  );
+  late final TextEditingController _posterUrl = TextEditingController(
+    text: _initialExternalPosterUrl(widget.series),
+  );
+  late final String _initialPosterUrl = _posterUrl.text;
+  late final TextEditingController _overview = TextEditingController(
+    text: widget.series.overview ?? '',
+  );
+  DesktopPickedCover? _pickedPoster;
+  bool _clearPoster = false;
+  bool _saving = false;
+  String? _titleError;
+  String? _yearError;
+  String? _ratingError;
+  String? _posterUrlError;
+
+  bool get _canRestoreOriginal =>
+      widget.series.metadata['manualMetadataOriginal'] is Map;
+
+  static String _initialExternalPosterUrl(MovieSeries series) {
+    final manual = series.metadata['manualPosterUrl']?.toString().trim();
+    if (manual != null && manual.isNotEmpty) {
+      return manual;
+    }
+    final fallback = series.posterUrl?.trim();
+    if (series.posterFileId == null &&
+        fallback != null &&
+        _isHttpUrl(fallback)) {
+      return fallback;
+    }
+    return '';
+  }
+
+  static bool _isHttpUrl(String value) {
+    if (value.length > 2048) return false;
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        (uri.scheme.toLowerCase() == 'http' ||
+            uri.scheme.toLowerCase() == 'https') &&
+        uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty;
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _genre.dispose();
+    _year.dispose();
+    _runtime.dispose();
+    _rating.dispose();
+    _cast.dispose();
+    _posterUrl.dispose();
+    _overview.dispose();
+    super.dispose();
+  }
+
+  List<String> _split(String value) => value
+      .split(',')
+      .map((part) => part.trim())
+      .where((part) => part.isNotEmpty)
+      .toList(growable: false);
+
+  Future<void> _save() async {
+    final l10n = AppLocalizations.of(context);
+    final title = _title.text.trim();
+    final yearText = _year.text.trim();
+    final ratingText = _rating.text.trim();
+    final posterUrl = _posterUrl.text.trim();
+    final year = int.tryParse(yearText);
+    final rating = double.tryParse(ratingText);
+    setState(() {
+      _titleError = title.isEmpty ? l10n.videoTitleRequired : null;
+      _yearError =
+          yearText.isNotEmpty &&
+                  (!RegExp(r'^\d{4}$').hasMatch(yearText) || year == null)
+              ? 'YYYY'
+              : null;
+      _ratingError =
+          ratingText.isNotEmpty &&
+                  (rating == null ||
+                      !rating.isFinite ||
+                      rating < 0 ||
+                      rating > 10)
+              ? '0.0 – 10.0'
+              : null;
+      _posterUrlError =
+          _pickedPoster == null &&
+                  !_clearPoster &&
+                  posterUrl.isNotEmpty &&
+                  !_isHttpUrl(posterUrl)
+              ? l10n.videoMetaPosterUrlInvalid
+              : null;
+    });
+    if (_titleError != null ||
+        _yearError != null ||
+        _ratingError != null ||
+        _posterUrlError != null) {
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final posterUrlChanged = posterUrl != _initialPosterUrl.trim();
+      await ref
+          .read(movieCenterControllerProvider.notifier)
+          .updateSeriesMetadata(
+            seriesId: widget.series.id,
+            title: title,
+            overview: _overview.text.trim(),
+            seriesType: widget.series.seriesType,
+            firstAirDate:
+                year == null ? null : DateTime(year, DateTime.january, 1),
+            rating: rating,
+            genres: _split(_genre.text),
+            cast: _split(_cast.text),
+            runtime: _runtime.text.trim(),
+            posterUrl:
+                !_clearPoster && _pickedPoster == null && posterUrlChanged
+                    ? posterUrl
+                    : null,
+            posterBytes: _pickedPoster?.bytes,
+            posterFileName: _pickedPoster?.fileName,
+            clearPoster: _clearPoster && _pickedPoster == null,
+          );
+      if (!mounted) return;
+      ref.invalidate(movieSeriesDetailProvider(widget.series.id));
+      showDesktopToast(
+        context,
+        l10n.videoMetadataSaved,
+        kind: DesktopToastKind.success,
+        icon: DesktopIcons.check,
+      );
+      closeDesktopModal(context);
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(l10n, l10n.desktopMoviesEditDetails, error),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _restoreOriginal() async {
+    if (_saving || !_canRestoreOriginal) return;
+    final l10n = AppLocalizations.of(context);
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(movieCenterControllerProvider.notifier)
+          .updateSeriesMetadata(
+            seriesId: widget.series.id,
+            title:
+                _title.text.trim().isEmpty
+                    ? widget.series.title
+                    : _title.text.trim(),
+            restoreOriginal: true,
+          );
+      if (!mounted) return;
+      ref.invalidate(movieSeriesDetailProvider(widget.series.id));
+      showDesktopToast(
+        context,
+        l10n.readerMetadataRestored,
+        kind: DesktopToastKind.success,
+        icon: DesktopIcons.undo,
+      );
+      closeDesktopModal(context);
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(l10n, l10n.desktopMoviesEditDetails, error),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    return DesktopDrawerFrame(
+      eyebrow: l10n.videoMetaEyebrow,
+      title: l10n.videoMetaEditDetails,
+      footer: Row(
+        children: [
+          if (_canRestoreOriginal)
+            DesktopButton(
+              label: l10n.readerRestoreOriginalMetadata,
+              icon: DesktopIcons.undo,
+              onPressed: _saving ? null : () => unawaited(_restoreOriginal()),
+            ),
+          const Spacer(),
+          DesktopButton(
+            label: l10n.coreCancel,
+            onPressed: _saving ? null : () => closeDesktopModal(context),
+          ),
+          const SizedBox(width: 10),
+          DesktopButton(
+            label: l10n.videoDetailSave,
+            variant: DesktopButtonVariant.primary,
+            busy: _saving,
+            onPressed: _saving ? null : () => unawaited(_save()),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DesktopCoverField(
+            label: l10n.videoMetaFieldPosterUrl,
+            shape: DesktopCoverFieldShape.poster,
+            previewUrl: widget.series.posterImageUrl,
+            fallbackIcon: DesktopIcons.film,
+            urlController: _posterUrl,
+            pickedCover: _pickedPoster,
+            cleared: _clearPoster,
+            urlError: _posterUrlError,
+            enabled: !_saving,
+            onPicked: (picked) {
+              setState(() {
+                _pickedPoster = picked;
+                _clearPoster = false;
+                _posterUrlError = null;
+              });
+            },
+            onClear: () {
+              setState(() {
+                _pickedPoster = null;
+                _clearPoster = true;
+                _posterUrlError = null;
+              });
+            },
+            onUrlChanged: (_) {
+              setState(() {
+                _pickedPoster = null;
+                _clearPoster = false;
+                _posterUrlError = null;
+              });
+            },
+          ),
+          const SizedBox(height: 16),
+          DesktopTextField(
+            controller: _title,
+            label: l10n.videoMetaFieldTitle,
+            required: true,
+            error: _titleError,
+            autofocus: true,
+            onChanged: (_) => setState(() => _titleError = null),
+          ),
+          const SizedBox(height: 14),
+          DesktopTextField(
+            controller: _genre,
+            label: l10n.videoMetaFieldGenre,
+            hint: l10n.videoMetaCommaSeparated,
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                flex: 8,
+                child: DesktopTextField(
+                  controller: _year,
+                  label: l10n.videoMetaFieldYear,
+                  hint: '2024',
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  error: _yearError,
+                  onChanged: (_) => setState(() => _yearError = null),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                flex: 14,
+                child: DesktopTextField(
+                  controller: _runtime,
+                  label: l10n.videoMetaFieldRuntime,
+                  hint: '48m',
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                flex: 8,
+                child: DesktopTextField(
+                  controller: _rating,
+                  label: l10n.videoMetaFieldRating,
+                  hint: '8.0',
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  error: _ratingError,
+                  onChanged: (_) => setState(() => _ratingError = null),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          DesktopTextField(
+            controller: _cast,
+            label: l10n.videoMetaFieldCast,
+            hint: l10n.videoMetaCommaSeparated,
+          ),
+          const SizedBox(height: 14),
+          DesktopTextField(
+            controller: _overview,
+            label: l10n.videoMetaFieldSynopsis,
+            maxLines: 5,
+            height: 124,
+          ),
+          const SizedBox(height: 14),
+          Text(
+            l10n.videoMetadataScopeNote,
+            style: DesktopType.caption(skin.text3),
+          ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+}
+
+class _RelatedSeriesRail extends StatelessWidget {
+  const _RelatedSeriesRail({required this.items});
+
+  final List<MovieSeries> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    // 样例 `.poster-grid`：auto-fill minmax(clamp(190px,15vw,250px),1fr)、gap 22。
+    const gap = 22.0;
+    final minimum = (viewportWidth * 0.15).clamp(190.0, 250.0);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns =
+            math
+                .max(
+                  1,
+                  ((constraints.maxWidth + gap) / (minimum + gap)).floor(),
+                )
+                .toInt();
+        final cardWidth =
+            (constraints.maxWidth - gap * (columns - 1)) / columns;
+        final tone = DesktopCanvasTextTone.of(context);
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final series in items)
+              SizedBox(
+                width: cardWidth,
+                child: DesktopHoverLift(
+                  onTap:
+                      () => desktopPush(context, '/video/series/${series.id}'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AspectRatio(
+                        aspectRatio: 2 / 3,
+                        child: DesktopCover(
+                          url: series.posterImageUrl,
+                          fallbackIcon: DesktopIcons.film,
+                          cacheKey: 'desktop-related-series:${series.id}',
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        series.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DesktopType.bodyStrong(tone.text).copyWith(
+                          fontSize: DesktopType.sizeBodyPlus,
+                          shadows: tone.textShadows,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          if (series.firstAirDate != null)
+                            '${series.firstAirDate!.year}',
+                          ...normalizeVideoGenres(
+                            series.genres,
+                            preferZh: Localizations.localeOf(
+                              context,
+                            ).languageCode.toLowerCase().startsWith('zh'),
+                          ).take(2),
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DesktopType.caption(
+                          tone.text3,
+                        ).copyWith(shadows: tone.textShadows),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 }

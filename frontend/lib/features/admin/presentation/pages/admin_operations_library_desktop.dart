@@ -649,41 +649,47 @@ class _DesktopTmdbDisabledBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: skin.warn.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
-        border: Border.all(color: skin.warn.withValues(alpha: 0.32)),
-      ),
-      child: Row(
-        children: [
-          Icon(DesktopIcons.info, size: 18, color: skin.warn),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${l10n.adminConfigTmdbEnabled} · ${l10n.adminDisabled}',
-                  style: DesktopType.bodyStrong(skin.warn),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  l10n.adminConfigProviderToggleDescription,
-                  style: DesktopType.caption(skin.text2),
-                ),
-              ],
+    return DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(
+            skin.warn.withValues(alpha: 0.12),
+            skin.panelSolid,
+          ),
+          borderRadius: BorderRadius.circular(DesktopMetrics.radiusButton),
+          border: Border.all(color: skin.warn.withValues(alpha: 0.36)),
+        ),
+        child: Row(
+          children: [
+            Icon(DesktopIcons.info, size: 18, color: skin.warn),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${l10n.adminConfigTmdbEnabled} · ${l10n.adminDisabled}',
+                    style: DesktopType.bodyStrong(skin.warn),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    l10n.adminConfigProviderToggleDescription,
+                    style: DesktopType.caption(skin.text2),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          DesktopButton(
-            label: l10n.adminConfigCenter,
-            icon: DesktopIcons.settings,
-            variant: DesktopButtonVariant.soft,
-            onPressed: onConfigure,
-          ),
-        ],
+            const SizedBox(width: 12),
+            DesktopButton(
+              label: l10n.adminConfigCenter,
+              icon: DesktopIcons.settings,
+              variant: DesktopButtonVariant.soft,
+              onPressed: onConfigure,
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -732,6 +732,8 @@ class _PdfSettingsPanel extends StatelessWidget {
           value: settings.brightness.toDouble(),
           min: 30,
           max: 100,
+          trackColor: colors.controlFill,
+          fillColor: colors.accent,
           onChanged: (v) => onChanged(settings.copyWith(brightness: v.round())),
         ),
         const SizedBox(height: 18),
@@ -753,6 +755,8 @@ class _PdfSettingsPanel extends StatelessWidget {
           value: settings.warmth.toDouble(),
           min: 0,
           max: 60,
+          trackColor: colors.controlFill,
+          fillColor: colors.accent,
           onChanged: (v) => onChanged(settings.copyWith(warmth: v.round())),
         ),
         const SizedBox(height: 18),
@@ -764,8 +768,9 @@ class _PdfSettingsPanel extends StatelessWidget {
                 style: DesktopType.denseStrong(colors.onSurface),
               ),
             ),
-            Switch(
+            DesktopToggle(
               value: settings.autoNight,
+              label: l10n.readerAutoNight,
               onChanged: (v) => onChanged(settings.copyWith(autoNight: v)),
             ),
           ],

@@ -19,6 +19,7 @@ class SeededFileBrowser extends FileBrowserController {
   SeededFileBrowser(this.seed);
 
   final FileBrowserState seed;
+  int goToRootCalls = 0;
 
   @override
   Future<FileBrowserState> build() async => seed;
@@ -28,6 +29,15 @@ class SeededFileBrowser extends FileBrowserController {
     FileManagerSection section, {
     bool background = false,
   }) async {}
+
+  @override
+  Future<void> goToRoot() async {
+    goToRootCalls++;
+    final current = state.asData?.value;
+    if (current != null) {
+      state = AsyncData(current.copyWith(breadcrumbs: const <FileNode>[]));
+    }
+  }
 }
 
 final FileNode seededFolder = FileNode(
@@ -644,5 +654,52 @@ void main() {
       decoration.border,
       Border(bottom: BorderSide(color: lightSkin.line2)),
     );
+  });
+
+  testWidgets('子目录内点击左侧「我的文件」回到根目录', (tester) async {
+    final controller = SeededFileBrowser(
+      FileBrowserState(
+        section: FileManagerSection.allFiles,
+        breadcrumbs: <FileNode>[seededFolder],
+        files: <FileNode>[seededPdf],
+        recycleBin: const <FileNode>[],
+      ),
+    );
+    await pumpFiles(tester, fileController: controller);
+
+    // 左侧导航树里的 "My files" 入口在子目录中点击时应调用 goToRoot。
+    await tester.tap(find.text('My files').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+
+    expect(controller.goToRootCalls, 1);
+  });
+
+  testWidgets('存储统计页呈现新版容量概览、KPI 与类型分布卡片且零溢出', (tester) async {
+    await pumpFiles(
+      tester,
+      state: FileBrowserState(
+        section: FileManagerSection.storageStats,
+        files: <FileNode>[seededFolder, seededPdf, seededVideo, seededAudio],
+        recycleBin: const <FileNode>[],
+        storageStats: const FileStorageStats(
+          totalFiles: 34,
+          totalFolders: 3,
+          usedBytes: 330301440,
+          quotaBytes: -1,
+          quotaStatus: 'NORMAL',
+          typeDistribution: <FileTypeStats>[
+            FileTypeStats(category: 'IMAGE', count: 20, sizeBytes: 175321907),
+            FileTypeStats(category: 'ARCHIVE', count: 4, sizeBytes: 48339353),
+            FileTypeStats(category: 'AUDIO', count: 10, sizeBytes: 29255270),
+          ],
+        ),
+      ),
+    );
+
+    expect(find.text('315.0 MB'), findsWidgets);
+    expect(find.text('Images'), findsWidgets);
+    expect(find.text('Audio'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 }

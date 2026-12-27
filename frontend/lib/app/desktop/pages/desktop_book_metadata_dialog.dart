@@ -14,6 +14,8 @@ import 'package:omninest/app/desktop/widgets/desktop_cover_field.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/desktop/desktop_skin.dart';
+import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/features/reader/reader_dashboard.dart';
 
@@ -193,20 +195,26 @@ class _DesktopBookMetadataDrawerState
             padding: const EdgeInsets.only(bottom: 12),
             child: Row(
               children: [
-                Text(l10n.desktopBookType),
+                Text(
+                  l10n.desktopBookType,
+                  style: DesktopType.fieldLabel(DesktopSkin.of(context).text2),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: DesktopSeg<String>(
-                    options: _readerTypes,
-                    value: _readerType,
-                    labelOf:
-                        (type) => switch (type) {
-                          'COMIC' => l10n.desktopBookTypeComic,
-                          'MANGA' => l10n.desktopBookTypeManga,
-                          _ => l10n.desktopBookTypeBook,
-                        },
-                    onChanged: (value) => setState(() => _readerType = value),
-                    small: true,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: DesktopSeg<String>(
+                      options: _readerTypes,
+                      value: _readerType,
+                      labelOf:
+                          (type) => switch (type) {
+                            'COMIC' => l10n.desktopBookTypeComic,
+                            'MANGA' => l10n.desktopBookTypeManga,
+                            _ => l10n.desktopBookTypeBook,
+                          },
+                      onChanged: (value) => setState(() => _readerType = value),
+                      small: true,
+                    ),
                   ),
                 ),
               ],

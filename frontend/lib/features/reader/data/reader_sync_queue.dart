@@ -11,8 +11,6 @@ import 'package:omninest/features/reader/domain/reader_models.dart';
 
 part 'reader_sync_queue_flush.dart';
 part 'reader_sync_queue_payload.dart';
-part 'reader_sync_queue_replacements.dart';
-part 'reader_sync_queue_versions.dart';
 
 /// 阅读器离线同步队列
 ///
@@ -739,3 +737,313 @@ typedef ReaderPendingMutations =
       Set<String> deletingIds,
       Map<String, Map<String, dynamic>> updatingPayloads,
     });
+
+/// 创建回包的 ID 归位：把客户端临时 ID 改写成服务端真实 ID。
+///
+/// 从 [ReaderSyncQueue] 拆出，职责是「一次创建成功后需要对齐的三件事」：
+/// 改写指向 localId 的后续操作、替换本地行、以及本地行已被删时补发清理。
+/// 与队列本体的差别在于它只处理创建回包，不参与入队与刷写调度。
+class ReaderSyncReplacements {
+  /// 创建请求在途期间用户可能已经删除或改写了这条本地记录：回包后既不能把已删的
+  /// 记录写回本地（服务端刚创建的那份也得跟着清），也不能让服务端返回值覆盖用户
+  /// 刚写的内容（那才是最新意图，需要补一条更新把服务端对齐过来）。
+  static ReaderLocalStorage get _localStorage => ReaderLocalStorage(
+    ReaderSyncQueue._database,
+    textCipher: ReaderSyncQueue._textCipher,
+    userId: ReaderSyncQueue._userId,
+  );
+
+  static Future<void> replaceBookmark(
+    String? localId,
+    ReaderBookmark bookmark,
+  ) async {
+    if (localId == null || localId.isEmpty || localId == bookmark.id) {
+      return;
+    }
+    final rewritten = await _rewritePendingReference(
+      localId: localId,
+      serverId: bookmark.id,
+      types: const {ReaderSyncQueue.opBookmarkDelete},
+      field: 'bookmarkId',
+    );
+    final replaced = await _localStorage.replaceBookmarkId(
+      localId: localId,
+      serverBookmark: bookmark,
+    );
+    if (!replaced && !rewritten.contains(ReaderSyncQueue.opBookmarkDelete)) {
+      await ReaderSyncQueue.enqueueBookmarkDelete(bookmarkId: bookmark.id);
+    }
+  }
+
+  static Future<void> replaceAnnotation(
+    String? localId,
+    ReaderAnnotation annotation,
+  ) async {
+    if (localId == null || localId.isEmpty || localId == annotation.id) {
+      return;
+    }
+    // 创建在途期间用户已排队的更新/删除仍指向 localId；服务端真 ID 回来后
+    // 必须先改写这些操作，否则它们会带着临时 ID 必定失败。
+    final rewritten = await _rewritePendingReference(
+      localId: localId,
+      serverId: annotation.id,
+      types: const {
+        ReaderSyncQueue.opAnnotationUpdate,
+        ReaderSyncQueue.opAnnotationDelete,
+      },
+      field: 'annotationId',
+    );
+    // 旧行由替换事务自己读出：本地行在 HTTP 在途期间被删时返回 null，
+    // 此时服务端刚创建的记录要补发删除，也不能再为一条已删记录排更新。
+    final local = await _localStorage.replaceAnnotationId(
+      localId: localId,
+      serverAnnotation: annotation,
+    );
+    if (local == null) {
+      if (!rewritten.contains(ReaderSyncQueue.opAnnotationDelete)) {
+        await ReaderSyncQueue.enqueueAnnotationDelete(
+          annotationId: annotation.id,
+        );
+      }
+      return;
+    }
+    final note = local.note ?? annotation.note;
+    final color = local.color;
+    if (note != annotation.note || color != annotation.color) {
+      await ReaderSyncQueue.enqueueAnnotationUpdate(
+        annotationId: annotation.id,
+        note: note,
+        color: color,
+      );
+    }
+  }
+
+  static Future<void> replaceNote(String? localId, ReaderNote note) async {
+    if (localId == null || localId.isEmpty || localId == note.id) {
+      return;
+    }
+    final rewritten = await _rewritePendingReference(
+      localId: localId,
+      serverId: note.id,
+      types: const {ReaderSyncQueue.opNoteUpdate, ReaderSyncQueue.opNoteDelete},
+      field: 'noteId',
+    );
+    final local = await _localStorage.replaceNoteId(
+      localId: localId,
+      serverNote: note,
+    );
+    if (local == null) {
+      if (!rewritten.contains(ReaderSyncQueue.opNoteDelete)) {
+        await ReaderSyncQueue.enqueueNoteDelete(noteId: note.id);
+      }
+      return;
+    }
+    if (local.title != note.title || local.content != note.content) {
+      await ReaderSyncQueue.enqueueNoteUpdate(
+        noteId: note.id,
+        title: local.title,
+        content: local.content,
+      );
+    }
+  }
+
+  /// 把队列中指向客户端临时 ID 的更新/删除操作改写到服务端真实 ID。
+  ///
+  /// 只处理当前账号的 pending/failed 行；已完成行会在 flush 末尾清理。
+  static Future<Set<String>> _rewritePendingReference({
+    required String localId,
+    required String serverId,
+    required Set<String> types,
+    required String field,
+  }) async {
+    final database = ReaderSyncQueue._database;
+    final operations =
+        await (database.select(database.syncOperations)..where(
+          (table) =>
+              table.type.isIn(types) &
+              table.status.isIn(const ['pending', 'failed']) &
+              ReaderSyncQueue._ownedByCurrentUser(table.userId),
+        )).get();
+    final rewritten = <String>{};
+    for (final operation in operations) {
+      final payload = await _decodePayload(operation);
+      if (payload == null || payload[field] != localId) {
+        continue;
+      }
+      payload[field] = serverId;
+      await (database.update(database.syncOperations)
+        ..where((table) => table.id.equals(operation.id))).write(
+        SyncOperationsCompanion(
+          payload: Value(await _serializePayload(operation.type, payload)),
+        ),
+      );
+      rewritten.add(operation.type);
+    }
+    return rewritten;
+  }
+}
+
+/// 更新请求的乐观锁版本：读本地最后看到的版本、成功后回写、冲突时取回远端版本。
+///
+/// 从 [ReaderSyncQueue] 拆出，只服务「更新已有记录」这一条链路：创建走
+/// `ReaderSyncReplacements`，进度与书签不需要版本。冲突重试仍是本地内容覆盖，
+/// 只是让它在覆盖前经过一次显式确认，避免并发编辑完全无感地互相抹掉。
+class ReaderSyncVersions {
+  /// 更新批注：带上本地最后看到的版本；被其他设备改过时取回新版本重试一次。
+  static Future<void> dispatchAnnotationUpdate(
+    ReaderApi api,
+    Map<String, dynamic> payload,
+  ) async {
+    final annotationId = payload['annotationId'] as String;
+    final note = payload['note'] as String?;
+    final color = payload['color'] as String?;
+    try {
+      await _applyAnnotationUpdate(api, annotationId, note: note, color: color);
+    } on AppException catch (error) {
+      if (error.code != AppErrorCodes.conflict) rethrow;
+      if (!await rebaseAnnotation(api, annotationId)) {
+        // 服务端已没有这条批注：本地无从对齐版本，留给失败队列显式暴露。
+        rethrow;
+      }
+      await _applyAnnotationUpdate(api, annotationId, note: note, color: color);
+    }
+  }
+
+  static Future<void> dispatchNoteUpdate(
+    ReaderApi api,
+    Map<String, dynamic> payload,
+  ) async {
+    final noteId = payload['noteId'] as String;
+    final title = payload['title'] as String?;
+    final content = payload['content'] as String;
+    try {
+      await _applyNoteUpdate(api, noteId, title: title, content: content);
+    } on AppException catch (error) {
+      if (error.code != AppErrorCodes.conflict) rethrow;
+      if (!await rebaseNote(api, noteId)) {
+        rethrow;
+      }
+      await _applyNoteUpdate(api, noteId, title: title, content: content);
+    }
+  }
+
+  static Future<void> _applyAnnotationUpdate(
+    ReaderApi api,
+    String annotationId, {
+    String? note,
+    String? color,
+  }) async {
+    final updated = await api.updateAnnotation(
+      annotationId,
+      note: note,
+      color: color,
+      expectedVersion: await localAnnotationVersion(annotationId),
+    );
+    await writeAnnotationVersion(annotationId, updated.version);
+  }
+
+  static Future<void> _applyNoteUpdate(
+    ReaderApi api,
+    String noteId, {
+    String? title,
+    required String content,
+  }) async {
+    final updated = await api.updateNote(
+      noteId,
+      title: title,
+      content: content,
+      expectedVersion: await localNoteVersion(noteId),
+    );
+    await writeNoteVersion(noteId, updated.version);
+  }
+
+  static Future<int?> localAnnotationVersion(String annotationId) async {
+    final db = ReaderSyncQueue._db;
+    if (db == null) return null;
+    final row =
+        await (db.select(db.cachedReaderAnnotations)..where(
+          (t) =>
+              t.id.equals(annotationId) &
+              ReaderSyncQueue._ownedByCurrentUser(t.userId),
+        )).getSingleOrNull();
+    return row?.version;
+  }
+
+  static Future<void> writeAnnotationVersion(
+    String annotationId,
+    int? version,
+  ) async {
+    final db = ReaderSyncQueue._db;
+    if (db == null || version == null) return;
+    await (db.update(db.cachedReaderAnnotations)..where(
+      (t) =>
+          t.id.equals(annotationId) &
+          ReaderSyncQueue._ownedByCurrentUser(t.userId),
+    )).write(CachedReaderAnnotationsCompanion(version: Value(version)));
+  }
+
+  /// 冲突后取回服务端当前版本写入本地，供下一次（也是最后一次）重试携带。
+  static Future<bool> rebaseAnnotation(
+    ReaderApi api,
+    String annotationId,
+  ) async {
+    final db = ReaderSyncQueue._db;
+    if (db == null) return false;
+    final row =
+        await (db.select(db.cachedReaderAnnotations)..where(
+          (t) =>
+              t.id.equals(annotationId) &
+              ReaderSyncQueue._ownedByCurrentUser(t.userId),
+        )).getSingleOrNull();
+    if (row == null) return false;
+    final remote = await api.annotations(row.readerItemId);
+    for (final annotation in remote) {
+      if (annotation.id == annotationId) {
+        await writeAnnotationVersion(annotationId, annotation.version);
+        return annotation.version != null;
+      }
+    }
+    return false;
+  }
+
+  static Future<int?> localNoteVersion(String noteId) async {
+    final db = ReaderSyncQueue._db;
+    if (db == null) return null;
+    final row =
+        await (db.select(db.cachedReaderNotes)..where(
+          (t) =>
+              t.id.equals(noteId) &
+              ReaderSyncQueue._ownedByCurrentUser(t.userId),
+        )).getSingleOrNull();
+    return row?.version;
+  }
+
+  static Future<void> writeNoteVersion(String noteId, int? version) async {
+    final db = ReaderSyncQueue._db;
+    if (db == null || version == null) return;
+    await (db.update(db.cachedReaderNotes)..where(
+      (t) =>
+          t.id.equals(noteId) & ReaderSyncQueue._ownedByCurrentUser(t.userId),
+    )).write(CachedReaderNotesCompanion(version: Value(version)));
+  }
+
+  static Future<bool> rebaseNote(ReaderApi api, String noteId) async {
+    final db = ReaderSyncQueue._db;
+    if (db == null) return false;
+    final row =
+        await (db.select(db.cachedReaderNotes)..where(
+          (t) =>
+              t.id.equals(noteId) &
+              ReaderSyncQueue._ownedByCurrentUser(t.userId),
+        )).getSingleOrNull();
+    if (row == null) return false;
+    final remote = await api.notes(row.readerItemId);
+    for (final note in remote) {
+      if (note.id == noteId) {
+        await writeNoteVersion(noteId, note.version);
+        return note.version != null;
+      }
+    }
+    return false;
+  }
+}

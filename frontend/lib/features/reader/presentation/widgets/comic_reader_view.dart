@@ -44,7 +44,6 @@ import 'package:omninest/features/reader/reader_debug_log.dart';
 import 'package:omninest/platform/android/reader_volume_key_service.dart';
 
 part 'comic_reader_view_sections.dart';
-part 'comic_reader_view_sections_parts.dart';
 part 'comic_reader_view_builders.dart';
 
 /// 漫画阅读模式：支持 Book 3D 仿真翻页、Swipe 水平滑动、Scroll 竖向卷轴。

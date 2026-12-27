@@ -22,6 +22,8 @@ abstract final class DesktopRoutes {
   static const String filesRecent = '/files?section=recent';
   static const String filesStorage = '/files?section=storageStats';
   static const String settingsAppearance = '/profile?section=appearance';
+  static const String settingsWeather =
+      '/profile?section=appearance&focus=weather';
   static const String settingsSecurity = '/profile?section=security';
   static const String settingsNotifications = '/profile?section=notifications';
   static const String settingsBackdrop = '/profile?section=backdrop';

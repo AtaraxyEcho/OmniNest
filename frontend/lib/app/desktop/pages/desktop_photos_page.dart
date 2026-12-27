@@ -33,6 +33,7 @@ import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/providers.dart';
 import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/desktop/widgets/desktop_detail_kit.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
@@ -47,6 +48,8 @@ import 'package:omninest/app/desktop/widgets/desktop_media_import_dialog.dart'
         DesktopMediaImportSelection,
         showDesktopMediaImportDialog;
 import 'package:omninest/app/desktop/widgets/desktop_places_globe.dart';
+import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
+import 'package:omninest/app/desktop/widgets/desktop_press.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
@@ -72,21 +75,10 @@ import 'package:omninest/features/photos/presentation/widgets/photo_share_dialog
 import 'package:omninest/features/photos/presentation/widgets/photo_common_widgets.dart'
     show photoImportNoticeText;
 
-part 'desktop_photos_groups.dart';
-part 'desktop_photos_selection.dart';
-part 'desktop_photos_album_picker.dart';
-part 'desktop_photos_album_detail.dart';
+part 'desktop_photos_albums.dart';
 part 'desktop_photos_sections.dart';
-part 'desktop_photos_places_hero.dart';
 part 'desktop_photos_justified.dart';
-part 'desktop_photos_reorder.dart';
-part 'desktop_photos_import_actions.dart';
-part 'desktop_photos_album_shelf.dart';
-part 'desktop_photos_solo.dart';
 part 'desktop_photos_actions.dart';
-part 'desktop_photos_justified_shell.dart';
-part 'desktop_photos_justified_tile.dart';
-part 'desktop_photos_single_actions.dart';
 
 /// 桌面相册页（样例 `Photos.tsx`）。
 ///
@@ -147,6 +139,7 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
       GlobalKey<MediaImportButtonState>();
   bool _selectionBusy = false;
   bool _purgingTrash = false;
+  final Set<String> _favoriteInFlightIds = <String>{};
   late String? _selectedAlbumId = widget.initialAlbumId;
   DateTime? _lastLoadMoreAttemptAt;
   final Map<String, _PhotoDayHoverState> _dayHoverStates =
@@ -393,156 +386,139 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
               topPadding: DesktopMetrics.pageTopPaddingCompact,
               slivers: [
                 DesktopStickySliver(
-                  child: Stack(
-                    children: [
-                      DesktopPageHead(
-                        eyebrow:
-                            eyebrowLoading
-                                ? ' '
-                                : l10n
-                                    .desktopPhotosCount(
-                                      dashboard?.totalPhotos ?? 0,
-                                      dashboard?.totalVideos ?? 0,
+                  child: DesktopPageHead(
+                    title: l10n.modulePhotosTitle,
+                    countLabel:
+                        eyebrowLoading
+                            ? null
+                            : () {
+                              final photosCount = dashboard?.totalPhotos ?? 0;
+                              final videosCount = dashboard?.totalVideos ?? 0;
+                              if (videosCount > 0) {
+                                return l10n.desktopPhotosCount(
+                                  photosCount,
+                                  videosCount,
+                                );
+                              }
+                              return photosCount > 0 ? '$photosCount' : null;
+                            }(),
+                    sticky: true,
+                    actionsRightAlignedWhenWrapped: true,
+                    actions: [
+                      DesktopSeg<DesktopPhotosTab>(
+                        options: DesktopPhotosTab.values,
+                        value: _tab,
+                        topZone: true,
+                        labelOf: (value) => labels[value] ?? '',
+                        onChanged: (value) {
+                          setState(() {
+                            _tab = value;
+                            // 无论切到其他 Tab 还是重击「相册」，都退出当前相册详情。
+                            _selectedAlbumId = null;
+                            // 换分区时清空选中：样例的选中集只作用于当前列表。
+                            _selection.clear();
+                            _selectionMode = false;
+                            _lastSelectedPhotoId = null;
+                          });
+                          if (_photosScrollController.hasClients &&
+                              _photosScrollController.offset > 0) {
+                            _photosScrollController.jumpTo(0);
+                          }
+                          ref.read(desktopShellProvider.notifier).clearDetail();
+                          if (value == DesktopPhotosTab.library ||
+                              value == DesktopPhotosTab.favorites) {
+                            _checkForMorePhotosAfterFrame();
+                          }
+                          if (value == DesktopPhotosTab.trash) {
+                            // 回收站按需取数：进入分区才请求，避免首屏多打一次。
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (mounted) {
+                                ref
+                                    .read(
+                                      photoCenterControllerProvider.notifier,
                                     )
-                                    .toUpperCase(),
-                        title: l10n.modulePhotosTitle,
-                        sticky: true,
-                        actionsRightAlignedWhenWrapped: true,
-                        actions: [
-                          _importAction(context, l10n),
-                          // 对齐 `Photos.tsx:108-115`：Import → Seg → Select(soft) → Zoom。
-                          DesktopSeg<DesktopPhotosTab>(
-                            options: DesktopPhotosTab.values,
-                            value: _tab,
-                            labelOf: (value) => labels[value] ?? '',
-                            onChanged: (value) {
-                              setState(() {
-                                _tab = value;
-                                if (value != DesktopPhotosTab.albums) {
-                                  _selectedAlbumId = null;
-                                }
-                                // 换分区时清空选中：样例的选中集只作用于当前列表。
+                                    .setFrameView(FrameView.trash);
+                              }
+                            });
+                          }
+                        },
+                      ),
+                    ],
+                    secondaryActions: [
+                      _importAction(context, l10n),
+                      if (supportsSelection && selectionActive) ...[
+                        () {
+                          final pool =
+                              _tab == DesktopPhotosTab.favorites
+                                  ? (favorites?.items ?? const <PhotoItem>[])
+                                  : (page?.items ?? const <PhotoItem>[]);
+                          final allSelected =
+                              pool.isNotEmpty &&
+                              pool.every(
+                                (item) => _selection.contains(item.id),
+                              );
+                          return DesktopButton(
+                            label:
+                                allSelected
+                                    ? l10n.desktopFilesClear
+                                    : l10n.filesSelectAll,
+                            icon:
+                                allSelected
+                                    ? DesktopIcons.close
+                                    : DesktopIcons.check,
+                            variant: DesktopButtonVariant.ghost,
+                            topZone: true,
+                            onPressed:
+                                pool.isEmpty
+                                    ? null
+                                    : () {
+                                      setState(() {
+                                        if (allSelected) {
+                                          _selection.clear();
+                                        } else {
+                                          _selection
+                                            ..clear()
+                                            ..addAll(
+                                              pool.map((item) => item.id),
+                                            );
+                                        }
+                                      });
+                                    },
+                          );
+                        }(),
+                      ],
+                      if (supportsSelection)
+                        DesktopButton(
+                          label:
+                              selectionActive
+                                  ? l10n.photosDone
+                                  : l10n.desktopPhotosSelect,
+                          icon:
+                              selectionActive
+                                  ? DesktopIcons.close
+                                  : DesktopIcons.check,
+                          variant:
+                              selectionActive
+                                  ? DesktopButtonVariant.primary
+                                  : DesktopButtonVariant.soft,
+                          subtle: !selectionActive,
+                          topZone: true,
+                          onPressed: () {
+                            setState(() {
+                              if (selectionActive) {
                                 _selection.clear();
                                 _selectionMode = false;
                                 _lastSelectedPhotoId = null;
-                              });
+                              } else {
+                                _selectionMode = true;
+                              }
+                            });
+                            if (selectionActive) {
                               ref
                                   .read(desktopShellProvider.notifier)
                                   .clearDetail();
-                              if (value == DesktopPhotosTab.library ||
-                                  value == DesktopPhotosTab.favorites) {
-                                _checkForMorePhotosAfterFrame();
-                              }
-                              if (value == DesktopPhotosTab.trash) {
-                                // 回收站按需取数：进入分区才请求，避免首屏多打一次。
-                                WidgetsBinding.instance.addPostFrameCallback((
-                                  _,
-                                ) {
-                                  if (mounted) {
-                                    ref
-                                        .read(
-                                          photoCenterControllerProvider
-                                              .notifier,
-                                        )
-                                        .setFrameView(FrameView.trash);
-                                  }
-                                });
-                              }
-                            },
-                          ),
-                          if (supportsSelection && selectionActive) ...[
-                            () {
-                              final pool =
-                                  _tab == DesktopPhotosTab.favorites
-                                      ? (favorites?.items ??
-                                          const <PhotoItem>[])
-                                      : (page?.items ?? const <PhotoItem>[]);
-                              final allSelected =
-                                  pool.isNotEmpty &&
-                                  pool.every(
-                                    (item) => _selection.contains(item.id),
-                                  );
-                              return DesktopButton(
-                                label:
-                                    allSelected
-                                        ? l10n.desktopFilesClear
-                                        : l10n.filesSelectAll,
-                                icon:
-                                    allSelected
-                                        ? DesktopIcons.close
-                                        : DesktopIcons.check,
-                                variant: DesktopButtonVariant.ghost,
-                                onPressed:
-                                    pool.isEmpty
-                                        ? null
-                                        : () {
-                                          setState(() {
-                                            if (allSelected) {
-                                              _selection.clear();
-                                            } else {
-                                              _selection
-                                                ..clear()
-                                                ..addAll(
-                                                  pool.map((item) => item.id),
-                                                );
-                                            }
-                                          });
-                                        },
-                              );
-                            }(),
-                          ],
-                          if (supportsSelection)
-                            DesktopButton(
-                              label:
-                                  selectionActive
-                                      ? l10n.photosDone
-                                      : l10n.desktopPhotosSelect,
-                              icon:
-                                  selectionActive
-                                      ? DesktopIcons.close
-                                      : DesktopIcons.check,
-                              variant:
-                                  selectionActive
-                                      ? DesktopButtonVariant.primary
-                                      : DesktopButtonVariant.soft,
-                              onPressed: () {
-                                setState(() {
-                                  if (selectionActive) {
-                                    _selection.clear();
-                                    _selectionMode = false;
-                                    _lastSelectedPhotoId = null;
-                                  } else {
-                                    _selectionMode = true;
-                                  }
-                                });
-                                if (selectionActive) {
-                                  ref
-                                      .read(desktopShellProvider.notifier)
-                                      .clearDetail();
-                                }
-                              },
-                            ),
-                          if (_tab == DesktopPhotosTab.library)
-                            _DensitySlider(
-                              value: _density,
-                              onChanged:
-                                  (value) => setState(() => _density = value),
-                            ),
-                        ],
-                      ),
-                      if (eyebrowLoading)
-                        const Positioned(
-                          left: 0,
-                          top: 10,
-                          child: IgnorePointer(
-                            child: ExcludeSemantics(
-                              child: DesktopSkeletonBox(
-                                width: 96,
-                                height: 11,
-                                radius: 5,
-                              ),
-                            ),
-                          ),
+                            }
+                          },
                         ),
                     ],
                   ),
@@ -558,6 +534,10 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                             ? errorReason(pageAsync.error!, l10n)
                             : null,
                     onRetry: () => ref.invalidate(photoListProvider),
+                    firstHeaderTrailing: _DensitySlider(
+                      value: _density,
+                      onChanged: (value) => setState(() => _density = value),
+                    ),
                     density: _density,
                     selection: _selection,
                     selectionMode: _selectionMode,
@@ -796,4 +776,1191 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
   }
 
   void _update(VoidCallback fn) => setState(fn);
+}
+
+/// 按拍摄日分组，同一天内保持服务端顺序。
+Map<DateTime?, List<PhotoItem>> _groupPhotosByDay(List<PhotoItem> items) {
+  final groups = <DateTime?, List<PhotoItem>>{};
+  for (final item in items) {
+    final taken = item.dateTaken ?? item.createdAt;
+    final key =
+        taken == null ? null : DateTime(taken.year, taken.month, taken.day);
+    groups.putIfAbsent(key, () => <PhotoItem>[]).add(item);
+  }
+  return groups;
+}
+
+/// 单日分组悬停联动状态（由组头与同级 `_SliverJustifiedPhotos` 共享，
+/// 拆平 `SliverMainAxisGroup` 后依然 100% 保持组头/照片行悬停联动）。
+class _PhotoDayHoverState {
+  final ValueNotifier<bool> hovered = ValueNotifier<bool>(false);
+  int _depth = 0;
+
+  void enter() {
+    if (DesktopScrollMotion.isWheelScrolling) {
+      return;
+    }
+    _depth += 1;
+    if (!hovered.value) {
+      hovered.value = true;
+    }
+  }
+
+  void exit() {
+    if (_depth > 0) {
+      _depth -= 1;
+    }
+    if (_depth == 0 && hovered.value) {
+      hovered.value = false;
+    }
+  }
+
+  void dispose() {
+    hovered.dispose();
+  }
+}
+
+/// 将照片库拆分为扁平同级 Sliver 列表（移除 `SliverMainAxisGroup` 以避免 Windows
+/// `ui::AXTree` 在分组 Sliver 边界产生语义断链），100% 保留按行虚拟化、FLIP 拖拽与悬停联动。
+List<Widget> _buildPhotoGroupSlivers({
+  required BuildContext context,
+  required List<PhotoItem> photos,
+  required Map<String, List<String>> displayOrders,
+  required bool loading,
+  required VoidCallback onRetry,
+  String? error,
+  required double density,
+  required Set<String> selection,
+  bool selectionMode = false,
+  required void Function(PhotoItem photo, List<PhotoItem> photos) onActivate,
+  required ValueChanged<PhotoItem> onToggleSelect,
+  ValueChanged<PhotoItem>? onToggleFavorite,
+  void Function(PhotoItem photo, List<PhotoItem> photos, Offset globalPosition)?
+  onSecondaryTap,
+  void Function(PhotoItem photo, List<PhotoItem> photos)? onInspect,
+  required ValueChanged<List<PhotoItem>> onSelectMany,
+  required _PhotoOrderChanged onOrderChanged,
+  required Future<void> Function(String contextKey) onResetOrder,
+  _PhotoDayHoverState Function(String contextKey)? hoverStateOf,
+  Widget? firstHeaderTrailing,
+}) {
+  final l10n = AppLocalizations.of(context);
+  if (error != null) {
+    return <Widget>[
+      SliverToBoxAdapter(
+        child: DesktopErrorView(message: error, onRetry: onRetry),
+      ),
+    ];
+  }
+  if (loading || photos.isEmpty) {
+    return <Widget>[
+      SliverToBoxAdapter(
+        child: DesktopSkeletonSwitcher(
+          regionId: 'photos-library',
+          hasData: photos.isNotEmpty,
+          loading: loading,
+          skeleton: DesktopSkeletonPhotoGrid(targetHeight: density),
+          child: DesktopEmpty(
+            icon: DesktopIcons.image,
+            message: l10n.desktopHomeEmptyPhotos,
+            description: l10n.desktopPhotosEmptyBody,
+            large: true,
+          ),
+        ),
+      ),
+    ];
+  }
+
+  final groups = _groupPhotosByDay(photos);
+  final browsePhotos = applyPhotoLibraryDisplayOrder(photos, displayOrders);
+  final selectionActive = selection.isNotEmpty || selectionMode;
+  final locale = Localizations.localeOf(context).toString();
+
+  final slivers = <Widget>[];
+  var groupIndex = 0;
+  for (final entry in groups.entries) {
+    final isFirstGroup = groupIndex == 0;
+    groupIndex += 1;
+    final contextKey = photoOrderContextForDay(entry.key);
+    final dayPhotos = entry.value;
+    final orderedDayPhotos = applyPhotoDisplayOrder(
+      dayPhotos,
+      displayOrders[contextKey],
+    );
+    final selectedCount =
+        dayPhotos.where((photo) => selection.contains(photo.id)).length;
+    final label =
+        entry.key == null ? '—' : DateFormat.yMMMMd(locale).format(entry.key!);
+    final hoverState = hoverStateOf?.call(contextKey) ?? _PhotoDayHoverState();
+    final ownsHoverState = hoverStateOf == null;
+
+    slivers.add(
+      SliverToBoxAdapter(
+        key: ValueKey<String>('photo-day-head-$contextKey'),
+        child: Semantics(
+          container: true,
+          child: _PhotoDayHeaderHost(
+            hoverState: hoverState,
+            ownsHoverState: ownsHoverState,
+            label: label,
+            count: dayPhotos.length,
+            selectedCount: selectedCount,
+            selectionActive: selectionActive,
+            onToggleDay: () => onSelectMany(dayPhotos),
+            onReset:
+                displayOrders.containsKey(contextKey)
+                    ? () => onResetOrder(contextKey)
+                    : null,
+            trailing: isFirstGroup ? firstHeaderTrailing : null,
+          ),
+        ),
+      ),
+    );
+    slivers.add(
+      _SliverJustifiedPhotos(
+        key: ValueKey<String>('photo-day-grid-$contextKey'),
+        photos: orderedDayPhotos,
+        targetHeight: density,
+        selection: selection,
+        selectionMode: selectionMode,
+        onActivate: (photo, _) => onActivate(photo, browsePhotos),
+        onToggleSelect: onToggleSelect,
+        onToggleFavorite: onToggleFavorite,
+        onSecondaryTap:
+            onSecondaryTap == null
+                ? null
+                : (photo, _, globalPos) =>
+                    onSecondaryTap(photo, browsePhotos, globalPos),
+        onInspect:
+            onInspect == null
+                ? null
+                : (photo, _) => onInspect(photo, browsePhotos),
+        orderContext: contextKey,
+        onOrderChanged: onOrderChanged,
+        onRowHoverEnter: hoverState.enter,
+        onRowHoverExit: hoverState.exit,
+      ),
+    );
+    slivers.add(
+      SliverToBoxAdapter(
+        key: ValueKey<String>('photo-day-gap-$contextKey'),
+        child: const SizedBox(height: 34),
+      ),
+    );
+  }
+  return slivers;
+}
+
+class _PhotoDayHeaderHost extends StatefulWidget {
+  const _PhotoDayHeaderHost({
+    required this.hoverState,
+    required this.ownsHoverState,
+    required this.label,
+    required this.count,
+    required this.selectedCount,
+    required this.selectionActive,
+    required this.onToggleDay,
+    this.onReset,
+    this.trailing,
+  });
+
+  final _PhotoDayHoverState hoverState;
+  final bool ownsHoverState;
+  final String label;
+  final int count;
+  final int selectedCount;
+  final bool selectionActive;
+  final VoidCallback onToggleDay;
+  final VoidCallback? onReset;
+  final Widget? trailing;
+
+  @override
+  State<_PhotoDayHeaderHost> createState() => _PhotoDayHeaderHostState();
+}
+
+class _PhotoDayHeaderHostState extends State<_PhotoDayHeaderHost> {
+  @override
+  void didUpdateWidget(covariant _PhotoDayHeaderHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ownsHoverState &&
+        !identical(oldWidget.hoverState, widget.hoverState)) {
+      oldWidget.hoverState.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.ownsHoverState) {
+      widget.hoverState.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.basic,
+      onEnter: (_) => widget.hoverState.enter(),
+      onExit: (_) => widget.hoverState.exit(),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: ValueListenableBuilder<bool>(
+          valueListenable: widget.hoverState.hovered,
+          builder:
+              (context, hovered, _) => _GroupHead(
+                label: widget.label,
+                count: widget.count,
+                selectedCount: widget.selectedCount,
+                hovered: hovered,
+                selectionActive: widget.selectionActive,
+                onToggleDay: widget.onToggleDay,
+                onReset: widget.onReset,
+                trailing: widget.trailing,
+              ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupHead extends StatelessWidget {
+  const _GroupHead({
+    required this.label,
+    required this.count,
+    required this.selectedCount,
+    required this.hovered,
+    required this.selectionActive,
+    required this.onToggleDay,
+    this.onReset,
+    this.trailing,
+  });
+
+  final String label;
+  final int count;
+  final int selectedCount;
+  final bool hovered;
+  final bool selectionActive;
+  final VoidCallback onToggleDay;
+  final VoidCallback? onReset;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
+    final l10n = AppLocalizations.of(context);
+    final allSelected = count > 0 && selectedCount == count;
+    final partiallySelected = selectedCount > 0 && !allSelected;
+    final selectionLabel =
+        allSelected ? l10n.photosDeselectDay : l10n.photosSelectDay;
+    // 样例 `.g-head`：22px 圆形日选择位于日期左侧，悬停整日区块任意照片、
+    // 已有选择或开启多选开关时显现；右侧在悬停或有自定义排序时展示重置排序。
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        IgnorePointer(
+          ignoring: !(hovered || selectionActive),
+          child: AnimatedOpacity(
+            opacity: hovered || selectionActive ? 1 : 0,
+            duration: DesktopMotion.fast,
+            alwaysIncludeSemantics: true,
+            child: AnimatedScale(
+              scale: hovered || selectionActive ? 1 : 0.8,
+              duration: DesktopMotion.soft,
+              child: IconButton(
+                onPressed: onToggleDay,
+                tooltip: selectionLabel,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 22,
+                  height: 22,
+                ),
+                style: IconButton.styleFrom(
+                  backgroundColor:
+                      allSelected
+                          ? skin.accent
+                          : partiallySelected
+                          ? skin.accentWash(0.3)
+                          : Colors.transparent,
+                  foregroundColor:
+                      allSelected
+                          ? skin.accentInk
+                          : partiallySelected
+                          ? tone.accent
+                          : Colors.transparent,
+                  side: BorderSide(
+                    color:
+                        allSelected || partiallySelected
+                            ? tone.accent
+                            : tone.text3,
+                    width: 1.8,
+                  ),
+                  shape: const CircleBorder(),
+                ),
+                icon: const Icon(DesktopIcons.check, size: 12),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          label,
+          style: DesktopType.displaySm(
+            tone.text,
+          ).copyWith(shadows: tone.textShadows),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            selectedCount > 0
+                ? l10n.photosGroupSelectedCount(selectedCount, count)
+                : l10n.photosItemCount(count),
+            style: DesktopType.caption(
+              tone.text3,
+            ).copyWith(shadows: tone.textShadows),
+          ),
+        ),
+        if (onReset != null) ...[
+          IgnorePointer(
+            ignoring: !(hovered || selectionActive),
+            child: AnimatedOpacity(
+              opacity: hovered || selectionActive ? 1 : 0,
+              duration: DesktopMotion.fast,
+              alwaysIncludeSemantics: true,
+              child: DesktopLink(
+                label: l10n.desktopPhotosResetOrder,
+                color: tone.accent,
+                shadows: tone.textShadows,
+                onPressed: onReset,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+        ],
+        if (trailing != null) trailing!,
+      ],
+    );
+  }
+}
+
+class _SizedPhoto {
+  const _SizedPhoto({required this.photo, required this.ratio});
+
+  final PhotoItem photo;
+  final double ratio;
+}
+
+/// 样例 `.solo-note`：单张照片旁的拍摄信息块。
+class _SoloNote extends StatelessWidget {
+  const _SoloNote({required this.photo});
+
+  final PhotoItem photo;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
+    final camera = <String?>[
+      photo.cameraMake,
+      photo.cameraModel,
+    ].whereType<String>().where((part) => part.trim().isNotEmpty).join(' ');
+    final exposure = <String?>[
+      photo.aperture,
+      photo.shutterSpeed,
+      photo.iso == null ? null : 'ISO ${photo.iso}',
+    ].whereType<String>().where((part) => part.trim().isNotEmpty).join(' · ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          l10n.desktopPhotosSingleCapture.toUpperCase(),
+          style: DesktopType.eyebrow(
+            tone.text3,
+          ).copyWith(shadows: tone.textShadows),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          photo.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: DesktopType.panelTitle(
+            tone.text,
+          ).copyWith(shadows: tone.textShadows),
+        ),
+        if (_placeLabel(photo) case final place?) ...[
+          const SizedBox(height: 2),
+          Text(
+            place,
+            style: DesktopType.dense(
+              tone.text3,
+            ).copyWith(shadows: tone.textShadows),
+          ),
+        ],
+        if (camera.isNotEmpty || exposure.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          if (camera.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 74,
+                    child: Text(
+                      l10n.desktopPhotosCamera,
+                      style: DesktopType.secondary(
+                        tone.text3,
+                      ).copyWith(shadows: tone.textShadows),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      camera,
+                      style: DesktopType.secondary(
+                        tone.text2,
+                      ).copyWith(shadows: tone.textShadows),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (exposure.isNotEmpty)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 74,
+                  child: Text(
+                    l10n.desktopPhotosExposure,
+                    style: DesktopType.secondary(
+                      tone.text3,
+                    ).copyWith(shadows: tone.textShadows),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    exposure,
+                    style: DesktopType.secondary(
+                      tone.text2,
+                    ).copyWith(shadows: tone.textShadows),
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+/// 样例照片的 `place`：`gpsLocation` 里第一个可读地名。
+String? _placeLabel(PhotoItem photo) {
+  final location = photo.gpsLocation;
+  if (location == null || location.isEmpty) {
+    return null;
+  }
+  for (final key in const ['name', 'displayName', 'locality', 'city']) {
+    final value = location[key];
+    if (value is String && value.isNotEmpty) {
+      return value;
+    }
+  }
+  return null;
+}
+
+/// 缩略图行高滑杆胶囊（样例 `.zoom`）：150–320，默认 210；
+/// 采用与全站工具控件同源的 8 态 36px 光学玻璃/哑光胶囊，放置于图库首行右端。
+class _DensitySlider extends StatelessWidget {
+  const _DensitySlider({required this.value, required this.onChanged});
+
+  final double value;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DesktopControlSurfaceStyle.resolve(context, subtle: true);
+    final radius = BorderRadius.circular(DesktopMetrics.radiusButton);
+    final thumbColor = style.text;
+    Widget capsule = Container(
+      height: DesktopMetrics.searchBoxHeight,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: style.fill,
+        borderRadius: radius,
+        border: Border.all(color: style.border),
+        boxShadow: style.surfaceShadows,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(DesktopIcons.zoomOut, size: 14, color: style.textMuted),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 112,
+            child: DesktopSlider(
+              value: value,
+              min: 150,
+              max: 320,
+              thumbAlwaysVisible: true,
+              trackColor: style.textMuted.withValues(alpha: 0.28),
+              fillColor: style.accent,
+              thumbColor: thumbColor,
+              onChanged: (next) => onChanged(next.clamp(150, 320)),
+              keyboardStep: 1,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Icon(DesktopIcons.zoomIn, size: 14, color: style.textMuted),
+        ],
+      ),
+    );
+    if (style.useGlassBlur) {
+      capsule = DesktopGlassSurface(
+        borderRadius: radius,
+        blur: style.blur,
+        saturation: style.saturation,
+        child: capsule,
+      );
+    }
+    return capsule;
+  }
+}
+
+/// 缩略图（样例 `.ph`）：选中双内环，按压缩放整张 tile，悬停缩放内层图片。
+class _PhotoTile extends StatelessWidget {
+  const _PhotoTile({
+    super.key,
+    required this.photo,
+    required this.height,
+    this.cacheWidth,
+    this.onTap,
+    this.onToggleSelect,
+    this.onToggleFavorite,
+    this.onSecondaryTap,
+    this.onInspect,
+    this.selected = false,
+    this.pressing = false,
+    this.dragging = false,
+    this.reordering = false,
+    this.landed = false,
+    this.selectionActive = false,
+    this.showCaption = true,
+    this.showFavorite = true,
+    this.showSelectionControls = true,
+  });
+
+  final PhotoItem photo;
+  final double height;
+  final int? cacheWidth;
+  final ValueChanged<PhotoItem>? onTap;
+  final ValueChanged<PhotoItem>? onToggleSelect;
+  final ValueChanged<PhotoItem>? onToggleFavorite;
+  final void Function(PhotoItem photo, Offset globalPosition)? onSecondaryTap;
+  final ValueChanged<PhotoItem>? onInspect;
+  final bool selected;
+  final bool pressing;
+  final bool dragging;
+  final bool reordering;
+  final bool landed;
+
+  /// 已有选中项或开启顶栏多选开关：所有缩略图的勾选圈一起显形。
+  final bool selectionActive;
+  final bool showCaption;
+  final bool showFavorite;
+  final bool showSelectionControls;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final radius = selected || dragging ? 12.0 : 10.0;
+    return DesktopPhotoAnchor(
+      photo: photo,
+      borderRadius: radius,
+      child: DesktopHover(
+        builder: (context, hovered) {
+          final content = DecoratedBox(
+            decoration: BoxDecoration(
+              color:
+                  selected
+                      ? skin.accentWash(0.18)
+                      : dragging
+                      ? Color.lerp(skin.raise2, skin.accent, 0.16)
+                      : skin.raise2,
+              borderRadius: BorderRadius.circular(radius),
+              border:
+                  dragging
+                      ? Border.all(
+                        color: skin.accent.withValues(alpha: 0.5),
+                        width: 1.5,
+                      )
+                      : null,
+              boxShadow:
+                  pressing
+                      ? [
+                        BoxShadow(
+                          color: skin.accent.withValues(alpha: 0.7),
+                          blurRadius: 0,
+                          spreadRadius: 3,
+                        ),
+                      ]
+                      : !selected && hovered && !dragging
+                      ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          offset: const Offset(0, 14),
+                          blurRadius: 32,
+                          spreadRadius: -14,
+                        ),
+                      ]
+                      : const <BoxShadow>[],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(radius),
+              child: GestureDetector(
+                onTap: onTap == null ? null : () => onTap!(photo),
+                onSecondaryTapUp:
+                    onSecondaryTap == null
+                        ? null
+                        : (details) =>
+                            onSecondaryTap!(photo, details.globalPosition),
+                child: SizedBox(
+                  height: height,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // 仅在长按提亮时挂载 ColorFiltered（避免常驻 GPU 离屏 saveLayer），
+                      // 仅在选中缩图时挂载内层 ClipRRect，静止态直出 DesktopCover 以保证滚动流畅。
+                      () {
+                        Widget cover = DesktopCover(
+                          url: photo.coverUrl,
+                          kind: DesktopCoverKind.network,
+                          fallbackIcon: DesktopIcons.image,
+                          cacheKey: 'desktop-photo-${photo.id}',
+                          cacheWidth: cacheWidth,
+                        );
+                        if (pressing) {
+                          cover = ColorFiltered(
+                            colorFilter: ColorFilter.matrix(
+                              desktopColorMatrix(brightness: 1.06),
+                            ),
+                            child: cover,
+                          );
+                        }
+                        if (selected) {
+                          cover = ClipRRect(
+                            borderRadius: BorderRadius.circular(9),
+                            child: cover,
+                          );
+                        }
+                        cover = _LazyPhotoScale(
+                          scale:
+                              pressing
+                                  ? 1
+                                  : dragging
+                                  ? 1
+                                  : selected
+                                  ? (hovered ? 0.92 : 0.90)
+                                  : reordering
+                                  ? 0.97
+                                  : hovered
+                                  ? (selectionActive ? 1.03 : 1.05)
+                                  : 1,
+                          duration: DesktopMotion.of(
+                            context,
+                            pressing
+                                ? DesktopMotion.photoReorderPressScale
+                                : DesktopMotion.photoTileImageHover,
+                          ),
+                          curve:
+                              pressing
+                                  ? DesktopMotion.photoReorderPressCurve
+                                  : DesktopMotion.ease,
+                          child: cover,
+                        );
+                        if (!dragging) {
+                          return cover;
+                        }
+                        return AnimatedOpacity(
+                          opacity: 0.22,
+                          duration: DesktopMotion.of(
+                            context,
+                            DesktopMotion.photoReorderSourceFade,
+                          ),
+                          alwaysIncludeSemantics: true,
+                          child: cover,
+                        );
+                      }(),
+                      if (!dragging && (selected || hovered))
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient:
+                                    selected
+                                        ? LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            Color.lerp(
+                                              Colors.black.withValues(
+                                                alpha: 0.28,
+                                              ),
+                                              skin.accent,
+                                              0.22,
+                                            )!,
+                                            Colors.transparent,
+                                          ],
+                                          stops: const [0, 0.38],
+                                        )
+                                        : const LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            Color(0x59000000),
+                                            Colors.transparent,
+                                            Colors.transparent,
+                                            Color(0x80000000),
+                                          ],
+                                          stops: [0, 0.35, 0.65, 1],
+                                        ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (showCaption && !dragging)
+                        // 静止态 opacity=0 时 RenderOpacity 直接短路不分配图层，同时保留文本节点供辅助语义与检索。
+                        Positioned(
+                          left: 12,
+                          right: 16,
+                          bottom: 10,
+                          child: Opacity(
+                            opacity: hovered ? 1 : 0,
+                            alwaysIncludeSemantics: true,
+                            child: Text(
+                              photo.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: DesktopType.caption(Colors.white),
+                            ),
+                          ),
+                        ),
+                      if (showFavorite &&
+                          !dragging &&
+                          (photo.favorite ||
+                              (hovered && onToggleFavorite != null)))
+                        // 收藏红心（对齐原型 Photos.tsx:66-71 + polish.css:842）：
+                        // 已收藏常驻 #ff3b52 红心，未收藏悬停显现空心白心，固定锚定右上角。
+                        Positioned(
+                          top: 10,
+                          right: 10,
+                          child: _PhotoFavoriteButton(
+                            favorite: photo.favorite,
+                            onTap:
+                                onToggleFavorite == null
+                                    ? null
+                                    : () => onToggleFavorite!(photo),
+                          ),
+                        ),
+                      if (selected && !dragging)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: CustomPaint(
+                              key: ValueKey<String>(
+                                'desktop-photo-selected-ring-${photo.id}',
+                              ),
+                              painter: _PhotoSelectionRingPainter(
+                                accent: skin.accent,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (showSelectionControls &&
+                          !dragging &&
+                          (hovered || selected || selectionActive))
+                        Positioned(
+                          top: 10,
+                          left: 10,
+                          child: _SelectCheck(
+                            selected: selected,
+                            visible: true,
+                            onTap:
+                                onToggleSelect == null
+                                    ? null
+                                    : () => onToggleSelect!(photo),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+          // 合并按压与落位缩放为单一节点，静止态零额外缩放动画器。
+          final outerScale =
+              pressing
+                  ? (selected && selectionActive ? 0.955 : 0.975)
+                  : landed
+                  ? 0.985
+                  : 1.0;
+          if (outerScale == 1.0 && !pressing && !landed) {
+            return content;
+          }
+          return AnimatedScale(
+            scale: outerScale,
+            duration: DesktopMotion.of(
+              context,
+              pressing
+                  ? DesktopMotion.photoReorderPressScale
+                  : DesktopMotion.soft,
+            ),
+            curve:
+                pressing
+                    ? DesktopMotion.photoReorderPressCurve
+                    : DesktopMotion.riseCurve,
+            child: content,
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _PhotoSelectionRingPainter extends CustomPainter {
+  const _PhotoSelectionRingPainter({required this.accent});
+
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = Radius.circular(12);
+    final accentRect = Offset.zero & size;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(accentRect.deflate(1.5), radius),
+      Paint()
+        ..color = accent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(accentRect.deflate(5), radius),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PhotoSelectionRingPainter oldDelegate) =>
+      accent != oldDelegate.accent;
+}
+
+/// 缩略图左上角的勾选圈（样例 `.check`）：24 圆环，悬停/选中才显形，
+/// 选中态换成主色实心并放大到 1.1。
+class _SelectCheck extends StatelessWidget {
+  const _SelectCheck({
+    required this.selected,
+    required this.visible,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final bool visible;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final l10n = AppLocalizations.of(context);
+    return AnimatedOpacity(
+      opacity: visible ? 1 : 0,
+      duration: DesktopMotion.of(context, DesktopMotion.soft),
+      alwaysIncludeSemantics: true,
+      child: AnimatedScale(
+        scale: selected ? 1.1 : 1,
+        duration: DesktopMotion.of(context, DesktopMotion.soft),
+        curve: DesktopMotion.spring,
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: l10n.desktopPhotosSelect,
+          child: GestureDetector(
+            onTap: onTap,
+            behavior: HitTestBehavior.opaque,
+            child: Container(
+              width: 26,
+              height: 26,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: selected ? skin.accent : const Color(0x26000000),
+                border: Border.all(
+                  color:
+                      selected
+                          ? skin.accent
+                          : Colors.white.withValues(alpha: 0.85),
+                  width: 1.8,
+                ),
+              ),
+              child: Icon(
+                DesktopIcons.check,
+                size: 14,
+                color: selected ? skin.accentInk : Colors.transparent,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 底部居中的多选操作条（样例 `.sel-bar`）。
+///
+/// 它是浮层而不是页面流的一段：样例用 `position:absolute; left:50%;
+/// bottom:90px` 把它钉在播放条上方，选中变化时 `translate(-50%,30px) → 0`
+/// 弹入。放进流里会把下面的相片墙整体推下去，选一张就跳一次版。
+class _PhotoSelectionOverlay extends StatelessWidget {
+  const _PhotoSelectionOverlay({
+    required this.count,
+    required this.busy,
+    required this.onFavorite,
+    required this.onAlbum,
+    required this.onDownload,
+    required this.onDelete,
+    required this.onClear,
+  });
+
+  final int count;
+  final bool busy;
+  final VoidCallback onFavorite;
+  final VoidCallback onAlbum;
+  final VoidCallback onDownload;
+  final VoidCallback onDelete;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = count > 0;
+    return IgnorePointer(
+      ignoring: !visible,
+      child: AnimatedSlide(
+        // 操作条约 52px 高，0.58 的相对位移对应样例的 30px 入场距离。
+        offset: visible ? Offset.zero : const Offset(0, 0.58),
+        duration: DesktopMotion.of(context, DesktopMotion.pane),
+        curve: DesktopMotion.spring,
+        child: AnimatedOpacity(
+          opacity: visible ? 1 : 0,
+          duration: DesktopMotion.of(context, DesktopMotion.pane),
+          curve: DesktopMotion.ease,
+          alwaysIncludeSemantics: true,
+          child: Center(
+            child: _PhotoSelectionBar(
+              count: count,
+              busy: busy,
+              onFavorite: onFavorite,
+              onAlbum: onAlbum,
+              onDownload: onDownload,
+              onDelete: onDelete,
+              onClear: onClear,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PhotoSelectionBar extends ConsumerWidget {
+  const _PhotoSelectionBar({
+    required this.count,
+    required this.busy,
+    required this.onFavorite,
+    required this.onAlbum,
+    required this.onDownload,
+    required this.onDelete,
+    required this.onClear,
+  });
+
+  final int count;
+  final bool busy;
+  final VoidCallback onFavorite;
+  final VoidCallback onAlbum;
+  final VoidCallback onDownload;
+  final VoidCallback onDelete;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final solidSurface =
+        LowPerfScope.isSolidSurface(context) ||
+        LowPerfScope.disablesBlur(context);
+    final bar = DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 8, 10, 8),
+        decoration: BoxDecoration(
+          color: solidSurface ? skin.panelSolid : skin.pop,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: skin.line2),
+          boxShadow: skin.shadow,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l10n.filesSelectedCount(count),
+              style: DesktopType.denseStrong(
+                skin.text,
+              ).copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(width: 10),
+            DesktopButton(
+              label: l10n.photosFavorite,
+              icon: DesktopIcons.heart,
+              variant: DesktopButtonVariant.ghost,
+              onPressed: busy ? null : onFavorite,
+            ),
+            const SizedBox(width: 4),
+            DesktopButton(
+              label: l10n.photosAddToAlbum,
+              icon: DesktopIcons.album,
+              variant: DesktopButtonVariant.ghost,
+              onPressed: busy ? null : onAlbum,
+            ),
+            const SizedBox(width: 4),
+            DesktopButton(
+              label: l10n.photosDownload,
+              icon: DesktopIcons.download,
+              variant: DesktopButtonVariant.ghost,
+              onPressed: busy ? null : onDownload,
+            ),
+            const SizedBox(width: 4),
+            DesktopButton(
+              label: l10n.photosDelete,
+              icon: DesktopIcons.trash,
+              variant: DesktopButtonVariant.ghost,
+              onPressed: busy ? null : onDelete,
+            ),
+            const SizedBox(width: 4),
+            DesktopIconButton(
+              icon: DesktopIcons.close,
+              tooltip: l10n.desktopPhotosClearSelection,
+              onPressed: onClear,
+            ),
+          ],
+        ),
+      ),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child:
+          solidSurface
+              ? bar
+              : BackdropFilter.grouped(
+                filterConfig: ImageFilterConfig(
+                  ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                ),
+                child: bar,
+              ),
+    );
+  }
+}
+
+/// 选中项的批量动作（加入相册、下载）。
+///
+/// 写成 part 里的 extension 而不是塞进 State：主页面的行数已经贴着源码
+/// 棘轮（`source_size_baseline.dart`），动作逻辑又只依赖 `_selection` /
+/// `ref` / `setState`，放这里语义一样、文件不再膨胀。
+extension _PhotoSelectionActions on _DesktopPhotosPageState {
+  /// 逐张下载选中照片（样例 `.sel-bar` 的 Download 动作）。
+  ///
+  /// 每张走系统保存对话框（桌面口径），用户取消即停并按已保存数量收尾。
+  /// 列表数据未必带原图地址：`sourceUrl` 为空时直接提示先打开照片，
+  /// 而不是拿缩略图地址糊一张降级图下来。
+  Future<void> _downloadSelected(void Function(VoidCallback) setState) async {
+    final l10n = AppLocalizations.of(context);
+    final ids = _selection.toList(growable: false);
+    final visible = <String, PhotoItem>{
+      for (final photo
+          in ref.read(photoFavoritesProvider).asData?.value.items ??
+              const <PhotoItem>[])
+        photo.id: photo,
+      for (final photo
+          in ref.read(photoListProvider).asData?.value.items ??
+              const <PhotoItem>[])
+        photo.id: photo,
+    };
+    final photos = ids
+        .map((id) => visible[id])
+        .whereType<PhotoItem>()
+        .where((photo) => (photo.sourceUrl?.isNotEmpty ?? false))
+        .toList(growable: false);
+    if (photos.isEmpty) {
+      showDesktopToast(
+        context,
+        l10n.photosDownloadNeedsOriginal,
+        kind: DesktopToastKind.warn,
+        icon: DesktopIcons.download,
+      );
+      return;
+    }
+    setState(() => _selectionBusy = true);
+    var saved = 0;
+    try {
+      for (final photo in photos) {
+        if (!mounted) {
+          return;
+        }
+        final ext = photo.format.isEmpty ? 'jpg' : photo.format.toLowerCase();
+        final name = '${photo.title}.$ext';
+        final path = await resolvePhotoExportPath(suggestedName: name);
+        if (!mounted || path == null) {
+          break;
+        }
+        await ref
+            .read(photoRepositoryProvider)
+            .downloadPhotoFile(
+              url: photo.sourceUrl!,
+              sizeBytes: photo.fileSize,
+              destinationPath: path,
+            );
+        if (!mounted) {
+          return;
+        }
+        await deliverPhotoExport(path: path, fileName: name);
+        saved++;
+      }
+      if (!mounted) {
+        return;
+      }
+      if (saved > 0) {
+        showDesktopToast(
+          context,
+          l10n.photosSavedCount(saved),
+          icon: DesktopIcons.check,
+        );
+        setState(() {
+          _selection.clear();
+          _selectionMode = false;
+        });
+      }
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showDesktopToast(
+        context,
+        userFacingErrorText(error),
+        kind: DesktopToastKind.error,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _selectionBusy = false);
+      }
+    }
+  }
 }

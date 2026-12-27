@@ -9,7 +9,6 @@ import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
-import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
@@ -381,18 +380,18 @@ class _HealthChip extends StatelessWidget {
         color:
             ok
                 ? skin.ok.withValues(alpha: 0.14)
-                : DesktopPalette.bad.withValues(alpha: 0.14),
+                : skin.bad.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(DesktopMetrics.radiusPill),
         border: Border.all(
           color:
               ok
                   ? skin.ok.withValues(alpha: 0.34)
-                  : DesktopPalette.bad.withValues(alpha: 0.4),
+                  : skin.bad.withValues(alpha: 0.4),
         ),
       ),
       child: Text(
         item.detail.isEmpty ? item.name : '${item.name} · ${item.detail}',
-        style: DesktopType.caption(ok ? skin.ok : DesktopPalette.bad),
+        style: DesktopType.caption(ok ? skin.ok : skin.bad),
       ),
     );
   }

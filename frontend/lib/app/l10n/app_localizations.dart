@@ -32639,6 +32639,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Setup complete. Sign in with your new administrator account.'**
   String get desktopSetupDoneBanner;
+
+  /// No description provided for @desktopBookFromStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Read from start'**
+  String get desktopBookFromStart;
+
+  /// No description provided for @desktopComicPagePosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {current} of {total}'**
+  String desktopComicPagePosition(int current, int total);
+
+  /// No description provided for @desktopBookActivityLast7.
+  ///
+  /// In en, this message translates to:
+  /// **'7 days'**
+  String get desktopBookActivityLast7;
+
+  /// No description provided for @desktopBookActivityLast14.
+  ///
+  /// In en, this message translates to:
+  /// **'14 days'**
+  String get desktopBookActivityLast14;
+
+  /// No description provided for @desktopBookActivityActiveDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{active}/{total} active days'**
+  String desktopBookActivityActiveDays(int active, int total);
+
+  /// No description provided for @desktopBookActivityDailyAvg.
+  ///
+  /// In en, this message translates to:
+  /// **'Avg {duration}/active day'**
+  String desktopBookActivityDailyAvg(String duration);
+
+  /// No description provided for @desktopBookActivityLongestStreak.
+  ///
+  /// In en, this message translates to:
+  /// **'Longest {days}d'**
+  String desktopBookActivityLongestStreak(int days);
+
+  /// No description provided for @desktopBookActivityThisTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This title'**
+  String get desktopBookActivityThisTitle;
+
+  /// No description provided for @desktopBookActivityCurrentPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Current position'**
+  String get desktopBookActivityCurrentPosition;
+
+  /// No description provided for @desktopBookActivityReadingMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading mode'**
+  String get desktopBookActivityReadingMode;
+
+  /// No description provided for @desktopBookActivityNotStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Not started yet'**
+  String get desktopBookActivityNotStarted;
+
+  /// No description provided for @desktopBookActivityAlsoReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Also reading'**
+  String get desktopBookActivityAlsoReading;
 }
 
 class _AppLocalizationsDelegate

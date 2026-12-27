@@ -192,71 +192,63 @@ Future<void> showMovieDetailManagementSheet({
     useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: false,
+    presentation: MobileSheetPresentation.sideDrawer,
+    sheetSize: MobileSheetSize.standard,
     backgroundColor: Colors.transparent,
     barrierColor: env.modalScrim,
     builder: (sheetContext) {
       final isTablet = isMobileTabletModal(sheetContext);
-      return MobileSheetSemantics(
-        child: ambience.wrap(
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: 560,
-              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.82,
-            ),
-            child: Container(
-              decoration: BoxDecoration(
-                color: env.sheetSolid,
-                borderRadius: mobileSheetBorderRadius(sheetContext),
-                border: isTablet ? Border.all(color: env.line13) : null,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Material(
-                color: Colors.transparent,
-                child: SafeArea(
-                  top: false,
-                  bottom: !isTablet,
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          20,
-                          isTablet ? 14 : 8,
-                          12,
-                          8,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                title,
-                                style: TextStyle(
-                                  color: env.ink,
-                                  fontSize: AppTypography.titleMedium,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: AppLocalizations.of(context).coreClose,
-                              onPressed: () => Navigator.of(sheetContext).pop(),
-                              icon: const Icon(Icons.close_rounded),
-                            ),
-                          ],
+      final sideDrawer = isMobileSideDrawer(sheetContext);
+      final shell = MobileModalGlassShell(
+        child: SafeArea(
+          top: false,
+          bottom: !isTablet,
+          child: Column(
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, isTablet ? 14 : 8, 12, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          color: env.ink,
+                          fontSize: AppTypography.titleMedium,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      Divider(height: 1, color: env.line07),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                          child: child,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                    IconButton(
+                      tooltip: AppLocalizations.of(context).coreClose,
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
                 ),
               ),
-            ),
+              Divider(height: 1, color: env.line07),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                  child: child,
+                ),
+              ),
+            ],
           ),
+        ),
+      );
+      return MobileSheetSemantics(
+        child: ambience.wrap(
+          sideDrawer
+              ? shell
+              : ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 560,
+                  maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.82,
+                ),
+                child: shell,
+              ),
         ),
       );
     },

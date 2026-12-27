@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_panel_host.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_viewer_stage_layout.dart';
 
 void main() {
   Finder hostStack() => find.byType(Stack);
@@ -28,7 +30,10 @@ void main() {
       of: hostStack(),
       matching: find.byWidgetPredicate(
         (widget) =>
-            widget is Positioned && widget.left == 0 && widget.bottom == 0,
+            widget is Positioned &&
+            widget.left == 0 &&
+            widget.top == null &&
+            widget.bottom == 0,
       ),
     );
   }
@@ -47,10 +52,12 @@ void main() {
     expect(positioned.width, isNull, reason: '紧凑形态为全宽，不定宽');
 
     final constrained = tester.widget<ConstrainedBox>(
-      find.descendant(
-        of: bottomAnchoredFinder(),
-        matching: find.byType(ConstrainedBox),
-      ),
+      find
+          .descendant(
+            of: bottomAnchoredFinder(),
+            matching: find.byType(ConstrainedBox),
+          )
+          .first,
     );
     expect(
       constrained.constraints.maxHeight,
@@ -134,5 +141,89 @@ void main() {
       wideDecoration.border,
       isA<Border>().having((border) => border.left, 'left border', isNotNull),
     );
+  });
+
+  testWidgets('托管平板横屏渲染右侧悬浮玻璃抽屉并支持右滑关闭', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 800);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    var closed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MobileShellScope(
+          hosted: true,
+          child: Scaffold(
+            body: Stack(
+              children: [
+                PhotoPanelHost(
+                  visible: true,
+                  onClose: () => closed = true,
+                  child: const SizedBox.expand(
+                    child: ColoredBox(color: Color(0xFF0A0A0A)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final expectedWidth = photoTabletSideDrawerWidth(1280);
+    final sideDrawer = find.byWidgetPredicate(
+      (widget) =>
+          widget is Positioned &&
+          widget.right == 14 &&
+          widget.width == expectedWidth,
+    );
+    expect(sideDrawer, findsOneWidget);
+
+    await tester.fling(find.byType(ColoredBox).last, const Offset(240, 0), 900);
+    await tester.pumpAndSettle();
+    expect(closed, isTrue);
+  });
+
+  testWidgets('托管平板竖屏回落底部抽屉且上限 56% 屏高保留上方照片区', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1200);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MobileShellScope(
+          hosted: true,
+          child: Scaffold(
+            body: Stack(
+              children: [
+                PhotoPanelHost(
+                  visible: true,
+                  onClose: () {},
+                  child: const SizedBox.expand(
+                    child: ColoredBox(color: Color(0xFF0A0A0A)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(bottomAnchoredFinder(), findsOneWidget);
+    final constrained = tester.widget<ConstrainedBox>(
+      find
+          .descendant(
+            of: bottomAnchoredFinder(),
+            matching: find.byType(ConstrainedBox),
+          )
+          .first,
+    );
+    expect(constrained.constraints.maxHeight, closeTo(1200 * 0.56, 0.1));
+    expect(constrained.constraints.maxWidth, 600.0);
   });
 }

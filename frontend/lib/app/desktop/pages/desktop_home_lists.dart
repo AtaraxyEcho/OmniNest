@@ -415,13 +415,17 @@ class DesktopRecentFiles extends ConsumerWidget {
                                       files[index].name,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: DesktopType.rowTitle(tone.text),
+                                      style: DesktopType.rowTitle(
+                                        tone.text,
+                                      ).copyWith(shadows: tone.textShadows),
                                     ),
                                   ),
                                   const SizedBox(width: 12),
                                   Text(
                                     formatFileSize(files[index].sizeBytes),
-                                    style: DesktopType.caption(tone.text3),
+                                    style: DesktopType.caption(
+                                      tone.text3,
+                                    ).copyWith(shadows: tone.textShadows),
                                   ),
                                   if (files[index].updatedAt != null) ...[
                                     const SizedBox(width: 12),

@@ -948,23 +948,21 @@ class _SpatialHomeSectionHeading extends StatelessWidget {
             builder: (context) {
               final size = MediaQuery.sizeOf(context);
               final isTablet = size.width >= 700 && size.height > 480;
-              final tb = isTablet ? TabletV2Tokens.of(context) : null;
-              final fg = isTablet ? tb!.panelInk2 : pillInk;
+              final surface =
+                  isTablet
+                      ? TabletV2Tokens.of(context).controlSurface(context)
+                      : null;
+              final fg = isTablet ? surface!.chipIdleInk : pillInk;
               final bg =
                   isTablet
-                      ? (tb!.panelColor ??
-                          tb.panelGradient?.colors.first ??
-                          backdropVisual.actionPillFill(
-                            env,
-                            solidSurface: solidSurface,
-                          ))
+                      ? surface!.chipIdleFill
                       : backdropVisual.actionPillFill(
                         env,
                         solidSurface: solidSurface,
                       );
               final border =
                   isTablet
-                      ? tb!.panelBorder
+                      ? surface!.chipIdleBorder
                       : backdropVisual.actionPillBorder(
                         env,
                         solidSurface: solidSurface,

@@ -163,43 +163,56 @@ class _SidePanel extends ConsumerWidget {
         const SizedBox(height: 16),
         // 分段栏与音质切换徽章同排齐平（12px 独立间隔，避免音质独占一行），
         // 右端就近放置歌词专属控件（译文切换、歌词编辑），切换队列/关于时自动收起。
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
           children: [
-            DesktopSeg<int>(
-              options: const [0, 1, 2],
-              value: tab,
-              labelOf:
-                  (value) => switch (value) {
-                    0 => l10n.musicNowPlayingLyrics,
-                    1 => l10n.musicQueueTitle,
-                    _ => l10n.musicNowPlayingAbout,
-                  },
-              small: true,
-              onChanged: onTab,
-            ),
-            const SizedBox(width: 12),
-            const DesktopMusicQualityBadge(onStage: true),
-            const Spacer(),
-            if (tab == 0) ...[
-              if (hasTranslation || timedLyrics.isNotEmpty) ...[
-                _TranslationToggleChip(
-                  active: hasTranslation && showTranslation,
-                  enabled: hasTranslation,
-                  accent: skin.accent,
-                  onTap: hasTranslation ? onToggleTranslation : null,
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                DesktopSeg<int>(
+                  options: const [0, 1, 2],
+                  value: tab,
+                  labelOf:
+                      (value) => switch (value) {
+                        0 => l10n.musicNowPlayingLyrics,
+                        1 => l10n.musicQueueTitle,
+                        _ => l10n.musicNowPlayingAbout,
+                      },
+                  small: true,
+                  onChanged: onTab,
                 ),
-                const SizedBox(width: 6),
+                const DesktopMusicQualityBadge(onStage: true),
               ],
-              DesktopIconButton(
-                key: const ValueKey('desktop-np-edit-lyrics'),
-                icon: DesktopIcons.edit,
-                size: 30,
-                iconSize: 15,
-                color: Colors.white.withValues(alpha: 0.72),
-                tooltip: l10n.musicEditDetailsLyrics,
-                onPressed: onEdit,
+            ),
+            if (tab == 0)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (hasTranslation || timedLyrics.isNotEmpty) ...[
+                    _TranslationToggleChip(
+                      active: hasTranslation && showTranslation,
+                      enabled: hasTranslation,
+                      accent: skin.accent,
+                      onTap: hasTranslation ? onToggleTranslation : null,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  DesktopIconButton(
+                    key: const ValueKey('desktop-np-edit-lyrics'),
+                    icon: DesktopIcons.edit,
+                    size: 30,
+                    iconSize: 15,
+                    color: Colors.white.withValues(alpha: 0.72),
+                    tooltip: l10n.musicEditDetailsLyrics,
+                    onPressed: onEdit,
+                  ),
+                ],
               ),
-            ],
           ],
         ),
         const SizedBox(height: 12),
@@ -432,7 +445,7 @@ class _NowPlayingQueueListState extends State<_NowPlayingQueueList> {
                             : Text(
                               '${index + 1}',
                               style: DesktopType.numeric(
-                                Colors.white.withValues(alpha: 0.45),
+                                Colors.white.withValues(alpha: 0.62),
                               ),
                             ),
                   ),
@@ -466,15 +479,15 @@ class _NowPlayingQueueListState extends State<_NowPlayingQueueList> {
                         style: DesktopType.dense(
                           active
                               ? Colors.white
-                              : Colors.white.withValues(alpha: 0.82),
+                              : Colors.white.withValues(alpha: 0.88),
                         ),
                       ),
                       Text(
                         item.track.artistName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: DesktopType.nano(
-                          Colors.white.withValues(alpha: 0.5),
+                        style: DesktopType.micro(
+                          Colors.white.withValues(alpha: 0.68),
                         ),
                       ),
                     ],

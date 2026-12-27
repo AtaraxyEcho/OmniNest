@@ -683,9 +683,7 @@ class _DockFavoriteButton extends StatelessWidget {
                   : Icons.favorite_border_rounded,
               key: ValueKey<bool>(favorited),
               color:
-                  favorited
-                      ? MusicChromeColors.favoriteHeart
-                      : chrome.iconIdle,
+                  favorited ? MusicChromeColors.favoriteHeart : chrome.iconIdle,
               size: 15 * scale,
             ),
           ),

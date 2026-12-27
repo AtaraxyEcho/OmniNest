@@ -295,11 +295,11 @@ class _UnifiedOmniToastCardState extends State<_UnifiedOmniToastCard>
     final env = widget.env;
     final tb = widget.tb;
     return switch (widget.severity) {
-      OmniFeedbackSeverity.success => (SeverityColors.good, Icons.check_rounded),
-      OmniFeedbackSeverity.info => (
-        tb.accText,
-        Icons.info_outline_rounded,
+      OmniFeedbackSeverity.success => (
+        SeverityColors.good,
+        Icons.check_rounded,
       ),
+      OmniFeedbackSeverity.info => (tb.accText, Icons.info_outline_rounded),
       OmniFeedbackSeverity.warning => (
         env.statusWarning,
         Icons.warning_amber_rounded,
@@ -512,9 +512,7 @@ void showOmniError(BuildContext context, Object error) {
   final userFacing = describeUserFacingError(error, l10n: l10n);
   showOmniFeedback(
     context,
-    userFacing.message.isEmpty
-        ? l10n.errorOperationFailed
-        : userFacing.message,
+    userFacing.message.isEmpty ? l10n.errorOperationFailed : userFacing.message,
     severity: OmniFeedbackSeverity.error,
   );
 }

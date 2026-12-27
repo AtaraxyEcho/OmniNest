@@ -49,93 +49,89 @@ class _ReaderBookManageSheetState extends ConsumerState<ReaderBookManageSheet> {
       heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: isTablet ? 560 : 520),
-        child: ClipRRect(
-          borderRadius: mobileSheetBorderRadius(context),
-          child: ColoredBox(
-            color: context.env.sheetSolid,
-            child: SafeArea(
-              top: false,
-              bottom: !isTablet,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const MobileSheetDragHandle(topMargin: 0, bottomMargin: 12),
-                    if (_showFiles)
-                      _ManageHead(
-                        eyebrow: item.title,
-                        title: l10n.readerDetailFilesTitle,
-                        onBack: () => setState(() => _showFiles = false),
-                      )
-                    else
-                      _ManageHead(
-                        eyebrow: item.title,
-                        title: l10n.readerDetailManageBook,
+        child: MobileModalGlassShell(
+          child: SafeArea(
+            top: false,
+            bottom: !isTablet,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const MobileSheetDragHandle(topMargin: 0, bottomMargin: 12),
+                  if (_showFiles)
+                    _ManageHead(
+                      eyebrow: item.title,
+                      title: l10n.readerDetailFilesTitle,
+                      onBack: () => setState(() => _showFiles = false),
+                    )
+                  else
+                    _ManageHead(
+                      eyebrow: item.title,
+                      title: l10n.readerDetailManageBook,
+                    ),
+                  if (_showFiles)
+                    _FilesInfo(item: item, pageCount: widget.pageCount)
+                  else
+                    Container(
+                      decoration: BoxDecoration(
+                        color: context.env.surfaceTint,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: context.env.line09),
                       ),
-                    if (_showFiles)
-                      _FilesInfo(item: item, pageCount: widget.pageCount)
-                    else
-                      Container(
-                        decoration: BoxDecoration(
-                          color: context.env.surfaceTint,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: context.env.line09),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (widget.canEdit) ...[
-                              MobileFeatureListRow(
-                                icon: OmniIcons.edit,
-                                title: l10n.desktopBookEditMetadata,
-                                detail: l10n.readerDetailManageEditState,
-                                showChevron: true,
-                                onTap: () {
-                                  Navigator.of(context).pop();
-                                  widget.onEditMetadata();
-                                },
-                              ),
-                              Divider(
-                                height: 1,
-                                indent: 56,
-                                color: context.env.line09,
-                              ),
-                            ],
-                            if (widget.canReparse) ...[
-                              MobileFeatureListRow(
-                                icon: OmniIcons.refresh,
-                                title: l10n.desktopBookReparse,
-                                detail: l10n.readerDetailManageReparseState,
-                                showChevron: true,
-                                onTap: () {
-                                  Navigator.of(context).pop();
-                                  widget.onReparse();
-                                },
-                              ),
-                              Divider(
-                                height: 1,
-                                indent: 56,
-                                color: context.env.line09,
-                              ),
-                            ],
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (widget.canEdit) ...[
                             MobileFeatureListRow(
-                              icon: OmniIcons.folder,
-                              title: l10n.readerDetailFilesTitle,
-                              detail: l10n.readerDetailManageFilesState(
-                                _formatLabel(l10n, item),
-                                widget.pageCount ?? 0,
-                              ),
+                              icon: OmniIcons.edit,
+                              title: l10n.desktopBookEditMetadata,
+                              detail: l10n.readerDetailManageEditState,
                               showChevron: true,
-                              onTap: () => setState(() => _showFiles = true),
+                              onTap: () {
+                                Navigator.of(context).pop();
+                                widget.onEditMetadata();
+                              },
+                            ),
+                            Divider(
+                              height: 1,
+                              indent: 56,
+                              color: context.env.line09,
                             ),
                           ],
-                        ),
+                          if (widget.canReparse) ...[
+                            MobileFeatureListRow(
+                              icon: OmniIcons.refresh,
+                              title: l10n.desktopBookReparse,
+                              detail: l10n.readerDetailManageReparseState,
+                              showChevron: true,
+                              onTap: () {
+                                Navigator.of(context).pop();
+                                widget.onReparse();
+                              },
+                            ),
+                            Divider(
+                              height: 1,
+                              indent: 56,
+                              color: context.env.line09,
+                            ),
+                          ],
+                          MobileFeatureListRow(
+                            icon: OmniIcons.folder,
+                            title: l10n.readerDetailFilesTitle,
+                            detail: l10n.readerDetailManageFilesState(
+                              _formatLabel(l10n, item),
+                              widget.pageCount ?? 0,
+                            ),
+                            showChevron: true,
+                            onTap: () => setState(() => _showFiles = true),
+                          ),
+                        ],
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             ),
           ),

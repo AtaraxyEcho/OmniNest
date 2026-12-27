@@ -332,7 +332,9 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
         MobileSettingsGroupCard(
           showDividers: !isWide,
           padding:
-              isWide ? const EdgeInsets.symmetric(vertical: 6) : EdgeInsets.zero,
+              isWide
+                  ? const EdgeInsets.symmetric(vertical: 6)
+                  : EdgeInsets.zero,
           children: [
             _PmRow(
               icon: Icons.person_outline_rounded,
@@ -415,7 +417,9 @@ class _ProfileMobileViewState extends ConsumerState<ProfileMobileView> {
         MobileSettingsGroupCard(
           showDividers: false,
           padding:
-              isWide ? const EdgeInsets.symmetric(vertical: 4) : EdgeInsets.zero,
+              isWide
+                  ? const EdgeInsets.symmetric(vertical: 4)
+                  : EdgeInsets.zero,
           children: [
             _PmRow(
               icon: Icons.logout_rounded,
@@ -643,7 +647,8 @@ class _PmRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final env = context.env;
     final tb = TabletV2Tokens.of(context);
-    final fg = danger ? env.statusDanger : (sidebarRail ? tb.panelInk : env.ink);
+    final fg =
+        danger ? env.statusDanger : (sidebarRail ? tb.panelInk : env.ink);
     final iconBg =
         sidebarRail && selected
             ? tb.btnAccent
@@ -698,7 +703,8 @@ class _PmRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: AppTypography.titleSmall,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500,
                         color:
                             danger
                                 ? env.statusDanger
@@ -799,8 +805,8 @@ class _PmRow extends StatelessWidget {
       Icons.motion_photos_off_outlined => OmniIcons.sparkle,
       Icons.vibration_rounded => OmniIcons.bell,
       Icons.logout_rounded => OmniIcons.logout,
-      Icons.library_music_outlined || Icons.music_note_outlined =>
-        OmniIcons.music,
+      Icons.library_music_outlined ||
+      Icons.music_note_outlined => OmniIcons.music,
       Icons.visibility_outlined => OmniIcons.eye,
       _ => null,
     };

@@ -138,19 +138,22 @@ class _DesktopVideoLibrarySourceDrawerState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (mountAllowed) ...[
-            DesktopSeg<bool>(
-              options: const [true, false],
-              value: _mountMode,
-              labelOf:
-                  (isMount) =>
-                      isMount
-                          ? l10n.videoSourceFromMount
-                          : l10n.videoStorageLocation,
-              onChanged: (value) {
-                if (!busy) {
-                  setState(() => _mountMode = value);
-                }
-              },
+            Align(
+              alignment: Alignment.centerLeft,
+              child: DesktopSeg<bool>(
+                options: const [true, false],
+                value: _mountMode,
+                labelOf:
+                    (isMount) =>
+                        isMount
+                            ? l10n.videoSourceFromMount
+                            : l10n.videoStorageLocation,
+                onChanged: (value) {
+                  if (!busy) {
+                    setState(() => _mountMode = value);
+                  }
+                },
+              ),
             ),
             const SizedBox(height: 16),
           ],

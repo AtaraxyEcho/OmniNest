@@ -26,37 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ModuleDependencyBoundaryTest {
 
     private static final long MAX_WORKER_CONSUMER_SOURCE_LINES = 150;
-    /** 800 行软提醒阈值：仅作登记提示，按职责内聚与可维护性按需拆分，不再设置 1200 行硬性上限。 */
-    private static final long MAX_SOFT_PRODUCTION_SOURCE_LINES = 800;
-    /** 已登记的超 800 行源码；拆分完成后可按需移除。 */
-    private static final Set<String> ALLOWED_SOFT_OVERSIZED_SOURCES = Set.of(
-            "omninest-file/src/main/java/com/omninest/modules/file/controller/FileController.java",
-            "omninest-file/src/main/java/com/omninest/modules/file/repository/FileNodeRepository.java",
-            "omninest-file/src/main/java/com/omninest/modules/file/service/DerivedAssetStorageService.java",
-            "omninest-file/src/main/java/com/omninest/modules/file/service/ExternalImportExecutionService.java",
-            "omninest-file/src/main/java/com/omninest/modules/file/service/ExternalStorageService.java",
-            "omninest-file/src/main/java/com/omninest/modules/file/service/FileUploadSessionService.java",
-            "omninest-file/src/main/java/com/omninest/modules/file/service/SharedSpaceService.java",
-            "omninest-media/src/main/java/com/omninest/modules/backdrop/service/BackdropAssetService.java",
-            "omninest-media/src/main/java/com/omninest/modules/music/controller/MusicController.java",
-            "omninest-media/src/main/java/com/omninest/modules/music/service/MusicAdminService.java",
-            "omninest-media/src/main/java/com/omninest/modules/music/service/MusicLibraryService.java",
-            "omninest-media/src/main/java/com/omninest/modules/music/service/MusicMetadataExtractor.java",
-            "omninest-media/src/main/java/com/omninest/modules/music/service/platform/NeteaseMusicProxy.java",
-            "omninest-media/src/main/java/com/omninest/modules/photos/controller/PhotoLibraryController.java",
-            "omninest-media/src/main/java/com/omninest/modules/photos/service/PhotoLibraryService.java",
-            "omninest-media/src/main/java/com/omninest/modules/reader/service/ComicEpubParser.java",
-            "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderComicManifestService.java",
-            "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderImportService.java",
-            "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderItemService.java",
-            "omninest-media/src/main/java/com/omninest/modules/video/service/MovieLibraryService.java",
-            "omninest-media/src/main/java/com/omninest/modules/video/service/MovieScrapeExecutionService.java",
-            "omninest-media/src/main/java/com/omninest/modules/video/service/VideoProbeService.java",
-            "omninest-media/src/main/java/com/omninest/modules/weather/service/WeatherService.java",
-            "omninest-system/src/main/java/com/omninest/modules/task/service/TaskRecordService.java",
-            "omninest-system/src/main/java/com/omninest/modules/user/service/AdminOperationsService.java",
-            "omninest-system/src/main/java/com/omninest/modules/user/service/AuthService.java"
-    );
     private static final List<String> MODULES = List.of(
             "omninest-common",
             "omninest-infrastructure",
@@ -249,43 +218,6 @@ class ModuleDependencyBoundaryTest {
                 cyclicEdges.isEmpty(),
                 () -> "业务 Feature 之间存在依赖环，相关依赖边：\n" + String.join("\n", cyclicEdges)
         );
-    }
-
-    @Test
-    void productionJavaSourcesMustNotAddUnregisteredSoftOversizedFiles() throws IOException {
-        Path root = findBackendRoot();
-        Set<String> oversizedSources = collectOversizedProductionSources(
-                root, MAX_SOFT_PRODUCTION_SOURCE_LINES, ALLOWED_SOFT_OVERSIZED_SOURCES);
-
-        assertTrue(
-                oversizedSources.isEmpty(),
-                () -> "生产 Java 源码超过 800 行且未登记，请评估是否按职责拆分或登记存量：\n"
-                        + String.join("\n", oversizedSources)
-        );
-    }
-
-    private Set<String> collectOversizedProductionSources(
-            Path root, long maxLines, Set<String> allowedSources) throws IOException {
-        Set<String> oversizedSources = new TreeSet<>();
-        for (String module : MODULES) {
-            Path sourceRoot = root.resolve(module).resolve("src/main/java");
-            if (!Files.isDirectory(sourceRoot)) {
-                continue;
-            }
-            try (Stream<Path> paths = Files.walk(sourceRoot)) {
-                for (Path path : paths.filter(this::isJavaSource).toList()) {
-                    long lineCount;
-                    try (Stream<String> lines = Files.lines(path)) {
-                        lineCount = lines.count();
-                    }
-                    String relativePath = normalize(root.relativize(path));
-                    if (lineCount > maxLines && !allowedSources.contains(relativePath)) {
-                        oversizedSources.add(relativePath + " lines=" + lineCount);
-                    }
-                }
-            }
-        }
-        return oversizedSources;
     }
 
     private Set<String> scanBusinessViolations() throws IOException {

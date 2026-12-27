@@ -72,6 +72,7 @@ Future<void> _showVideoDetailSheet(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    presentation: MobileSheetPresentation.bottomSheet,
     backgroundColor: Colors.transparent,
     barrierColor: env.modalScrim,
     builder: (sheetContext) {
@@ -84,34 +85,26 @@ Future<void> _showVideoDetailSheet(
             heightFactor: 1.0,
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: 650, maxHeight: maxHeight),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: env.sheetSolid,
-                  borderRadius: mobileSheetBorderRadius(sheetContext),
-                  border: isTablet ? Border.all(color: env.line13) : null,
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Material(
-                  color: Colors.transparent,
-                  child: SafeArea(
-                    top: false,
-                    bottom: !isTablet,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (!isTablet)
-                          const MobileSheetDragHandle(
-                            topMargin: 10,
-                            bottomMargin: 10,
-                          ),
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            20,
-                            isTablet ? 18 : 2,
-                            16,
-                            12,
-                          ),
+              child: MobileModalGlassShell(
+                child: SafeArea(
+                  top: false,
+                  bottom: !isTablet,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!isTablet)
+                        const MobileSheetDragHandle(
+                          topMargin: 10,
+                          bottomMargin: 10,
+                        ),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          isTablet ? 18 : 2,
+                          16,
+                          12,
+                        ),
                         child: Row(
                           children: [
                             Expanded(
@@ -249,8 +242,7 @@ Future<void> _showVideoDetailSheet(
             ),
           ),
         ),
-      ),
-    );
+      );
     },
   );
 }

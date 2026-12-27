@@ -1059,21 +1059,13 @@ Future<void> _showBackdropPreviewSheet(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    presentation: MobileSheetPresentation.sideDrawer,
     sheetSize: MobileSheetSize.wide,
     backgroundColor: Colors.transparent,
-    barrierColor: env.modalScrim,
     builder:
         (sheetContext) => ambience.wrap(
           MobileSheetSemantics(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: env.sheetSolid,
-                borderRadius: mobileSheetBorderRadius(sheetContext),
-                border:
-                    isMobileTabletModal(sheetContext)
-                        ? Border.all(color: env.line13)
-                        : Border(top: BorderSide(color: env.line13)),
-              ),
+            child: MobileModalGlassShell(
               child: SafeArea(
                 top: false,
                 child: Padding(

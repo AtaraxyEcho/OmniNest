@@ -323,8 +323,9 @@ class _DesktopUserRow extends ConsumerWidget {
             builder: (context) => _EditQuotaDialog(user: user),
           ),
     );
+    // 固定操作列宽，避免 SuperAdmin 行多出 48px 保护徽章导致同行角色列与配额列向左偏移。
     final actions = SizedBox(
-      width: user.isSuperAdmin ? 156 : 108,
+      width: 156,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
@@ -582,7 +583,7 @@ Future<void> _confirmResetTwoFactor(
   }
 }
 
-Future<void> _confirmDeleteUser(
+Future<bool> _confirmDeleteUser(
   BuildContext context,
   WidgetRef ref,
   AdminUser user,
@@ -596,10 +597,11 @@ Future<void> _confirmDeleteUser(
     confirmLabel: l10n.adminDeleteUser,
   );
   if (!confirmed || !context.mounted) {
-    return;
+    return false;
   }
   try {
     await ref.read(adminUserControllerProvider.notifier).deleteUser(user.id);
+    return true;
   } catch (error) {
     if (context.mounted) {
       showOmniFeedback(
@@ -608,6 +610,7 @@ Future<void> _confirmDeleteUser(
         severity: OmniFeedbackSeverity.error,
       );
     }
+    return false;
   }
 }
 

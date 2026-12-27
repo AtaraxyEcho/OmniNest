@@ -16,9 +16,6 @@ import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/music_portal.dart'
     show LyricScrollController;
 
-part 'desktop_now_playing_lyric_fill.dart';
-part 'desktop_now_playing_lyric_row.dart';
-
 /// 双语对照副行字号（样例译文按原文 `0.62×` 呈现，11.5 是 18.5px 原文的对齐值）。
 const _translationSize = 11.5;
 
@@ -726,5 +723,697 @@ class _DesktopNowPlayingLyricsState extends State<DesktopNowPlayingLyrics>
         );
       },
     );
+  }
+}
+
+/// 折行可视切片的排版度量：文本子串、实测字形像素宽与词级时长权重。
+class _DesktopVisualLineMetrics {
+  const _DesktopVisualLineMetrics({
+    required this.segments,
+    required this.widths,
+    required this.consumedWidths,
+    required this.totalWidth,
+    required this.timeWeights,
+    required this.consumedTimes,
+    required this.totalTime,
+  });
+
+  final List<String> segments;
+  final List<double> widths;
+  final List<double> consumedWidths;
+  final double totalWidth;
+  final List<double>? timeWeights;
+  final List<double>? consumedTimes;
+  final double totalTime;
+}
+
+class _VisualLineWordFillText extends StatefulWidget {
+  const _VisualLineWordFillText({
+    required this.text,
+    required this.words,
+    required this.textStyle,
+    required this.progress,
+    required this.wordFill,
+    required this.fillPaint,
+    required this.basePaint,
+    required this.baseOpacity,
+    required this.glow,
+  });
+
+  final String text;
+  final List<MusicLyricWord> words;
+  final TextStyle textStyle;
+  final double progress;
+  final bool wordFill;
+  final DesktopNpPaint fillPaint;
+  final DesktopNpPaint basePaint;
+  final double baseOpacity;
+  final bool glow;
+
+  @override
+  State<_VisualLineWordFillText> createState() =>
+      _VisualLineWordFillTextState();
+}
+
+class _VisualLineWordFillTextState extends State<_VisualLineWordFillText> {
+  _DesktopVisualLineMetrics? _cached;
+  String? _cachedText;
+  int? _cachedWordsIdentity;
+  TextStyle? _cachedStyle;
+  double? _cachedMaxWidth;
+  TextDirection? _cachedTextDirection;
+  TextScaler? _cachedTextScaler;
+
+  _DesktopVisualLineMetrics _resolveMetrics({
+    required String text,
+    required List<MusicLyricWord> words,
+    required TextStyle style,
+    required double maxWidth,
+    required TextDirection textDirection,
+    required TextScaler textScaler,
+  }) {
+    final wordsId = identityHashCode(words);
+    final cached = _cached;
+    if (cached != null &&
+        _cachedText == text &&
+        _cachedWordsIdentity == wordsId &&
+        _cachedStyle == style &&
+        _cachedMaxWidth == maxWidth &&
+        _cachedTextDirection == textDirection &&
+        _cachedTextScaler == textScaler) {
+      return cached;
+    }
+    final next = _measureVisualLines(
+      text: text,
+      words: words,
+      style: style,
+      maxWidth: maxWidth,
+      textDirection: textDirection,
+      textScaler: textScaler,
+    );
+    _cached = next;
+    _cachedText = text;
+    _cachedWordsIdentity = wordsId;
+    _cachedStyle = style;
+    _cachedMaxWidth = maxWidth;
+    _cachedTextDirection = textDirection;
+    _cachedTextScaler = textScaler;
+    return next;
+  }
+
+  bool get _isSolidFill =>
+      !widget.fillPaint.split && !widget.fillPaint.top.gradient;
+
+  bool get _isSolidBase =>
+      !widget.basePaint.split && !widget.basePaint.top.gradient;
+
+  @override
+  Widget build(BuildContext context) {
+    final glowShadows =
+        widget.glow
+            ? <Shadow>[
+              Shadow(
+                color: widget.fillPaint.primaryColor.withValues(alpha: 0.55),
+                blurRadius: 24,
+              ),
+            ]
+            : null;
+
+    if (!widget.wordFill) {
+      if (_isSolidFill) {
+        return Text(
+          widget.text,
+          style: widget.textStyle.copyWith(
+            color: widget.fillPaint.primaryColor,
+            shadows: glowShadows,
+          ),
+        );
+      }
+      final masked = ShaderMask(
+        blendMode: BlendMode.srcIn,
+        shaderCallback: (rect) => widget.fillPaint.createShader(rect),
+        child: Text(widget.text, style: widget.textStyle),
+      );
+      if (glowShadows == null) {
+        return masked;
+      }
+      return Stack(
+        children: [
+          IgnorePointer(
+            child: Text(
+              widget.text,
+              style: widget.textStyle.copyWith(
+                color: Colors.transparent,
+                shadows: glowShadows,
+              ),
+            ),
+          ),
+          masked,
+        ],
+      );
+    }
+
+    final solidPair = _isSolidFill && _isSolidBase;
+    final solidFillColor = widget.fillPaint.primaryColor;
+    final solidBaseColor = widget.basePaint.primaryColor.withValues(
+      alpha: widget.basePaint.primaryColor.a * widget.baseOpacity,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth;
+        final metrics = _resolveMetrics(
+          text: widget.text,
+          words: widget.words,
+          style: widget.textStyle,
+          maxWidth: maxWidth,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        );
+        final progress = widget.progress.clamp(0.0, 1.0);
+        final timeWeights = metrics.timeWeights;
+        final consumedTimes = metrics.consumedTimes;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < metrics.segments.length; i++)
+              Builder(
+                builder: (context) {
+                  final segment = metrics.segments[i];
+                  final segWidth = metrics.widths[i];
+                  final double lineFrac;
+                  if (timeWeights != null &&
+                      consumedTimes != null &&
+                      timeWeights[i] > 0) {
+                    final elapsed = (progress * metrics.totalTime -
+                            consumedTimes[i])
+                        .clamp(0.0, timeWeights[i]);
+                    lineFrac = elapsed / timeWeights[i];
+                  } else if (segWidth > 0 && metrics.totalWidth > 0) {
+                    final consumed = (progress * metrics.totalWidth -
+                            metrics.consumedWidths[i])
+                        .clamp(0.0, segWidth);
+                    lineFrac = consumed / segWidth;
+                  } else {
+                    lineFrac = progress;
+                  }
+
+                  // 默认纯色方案：单次 Text 前景 Paint 着色，零 ShaderMask 离屏 saveLayer。
+                  if (solidPair) {
+                    if (lineFrac <= 0.001) {
+                      return Text(
+                        segment,
+                        style: widget.textStyle.copyWith(color: solidBaseColor),
+                        maxLines: 1,
+                      );
+                    }
+                    if (lineFrac >= 0.999) {
+                      return Text(
+                        segment,
+                        style: widget.textStyle.copyWith(
+                          color: solidFillColor,
+                          shadows: glowShadows,
+                        ),
+                        maxLines: 1,
+                      );
+                    }
+                    final softEdge = (lineFrac + 0.025).clamp(0.0, 1.0);
+                    final shaderWidth = math.max(segWidth, 1.0);
+                    final shaderRect = Rect.fromLTWH(
+                      0,
+                      0,
+                      shaderWidth,
+                      (widget.textStyle.fontSize ?? 28) * 1.4,
+                    );
+                    final sweepPaint =
+                        Paint()
+                          ..shader = LinearGradient(
+                            colors: <Color>[
+                              solidFillColor,
+                              solidFillColor,
+                              solidBaseColor,
+                              solidBaseColor,
+                            ],
+                            stops: <double>[0.0, lineFrac, softEdge, 1.0],
+                          ).createShader(shaderRect);
+                    final sweepText = Text(
+                      segment,
+                      style: widget.textStyle.copyWith(foreground: sweepPaint),
+                      maxLines: 1,
+                    );
+                    if (glowShadows == null) {
+                      return sweepText;
+                    }
+                    // 仅对已唱区域用 ClipRect（GPU scissor 裁剪，零 saveLayer）绘制外发光，
+                    // 防止未唱暗字在 lineFrac 刚越过 0.001 时瞬间整行爆亮。
+                    return Stack(
+                      children: [
+                        IgnorePointer(
+                          child: ClipRect(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: lineFrac,
+                              child: Text(
+                                segment,
+                                style: widget.textStyle.copyWith(
+                                  color: Colors.transparent,
+                                  shadows: glowShadows,
+                                ),
+                                maxLines: 1,
+                              ),
+                            ),
+                          ),
+                        ),
+                        sweepText,
+                      ],
+                    );
+                  }
+
+                  final Widget baseLayer =
+                      _isSolidBase
+                          ? Text(
+                            segment,
+                            style: widget.textStyle.copyWith(
+                              color: solidBaseColor,
+                            ),
+                            maxLines: 1,
+                          )
+                          : ShaderMask(
+                            blendMode: BlendMode.srcIn,
+                            shaderCallback:
+                                (rect) => widget.basePaint.createShader(
+                                  rect,
+                                  opacity: widget.baseOpacity,
+                                ),
+                            child: Text(
+                              segment,
+                              style: widget.textStyle,
+                              maxLines: 1,
+                            ),
+                          );
+
+                  if (lineFrac <= 0.001) {
+                    return baseLayer;
+                  }
+
+                  final Widget sungLayer =
+                      _isSolidFill
+                          ? Text(
+                            segment,
+                            style: widget.textStyle.copyWith(
+                              color: solidFillColor,
+                              shadows: glowShadows,
+                            ),
+                            maxLines: 1,
+                          )
+                          : ShaderMask(
+                            blendMode: BlendMode.srcIn,
+                            shaderCallback:
+                                (rect) => widget.fillPaint.createShader(rect),
+                            child: Text(
+                              segment,
+                              style: widget.textStyle.copyWith(
+                                shadows: glowShadows,
+                              ),
+                              maxLines: 1,
+                            ),
+                          );
+
+                  if (lineFrac >= 0.999) {
+                    return sungLayer;
+                  }
+
+                  final softEdge = (lineFrac + 0.025).clamp(0.0, 1.0);
+                  return Stack(
+                    children: [
+                      baseLayer,
+                      ShaderMask(
+                        blendMode: BlendMode.dstIn,
+                        shaderCallback: (rect) {
+                          return LinearGradient(
+                            colors: const <Color>[
+                              Colors.white,
+                              Colors.white,
+                              Colors.transparent,
+                              Colors.transparent,
+                            ],
+                            stops: <double>[0.0, lineFrac, softEdge, 1.0],
+                          ).createShader(rect);
+                        },
+                        child: sungLayer,
+                      ),
+                    ],
+                  );
+                },
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  _DesktopVisualLineMetrics _measureVisualLines({
+    required String text,
+    required List<MusicLyricWord> words,
+    required TextStyle style,
+    required double maxWidth,
+    required TextDirection textDirection,
+    required TextScaler textScaler,
+  }) {
+    if (text.isEmpty || !maxWidth.isFinite || maxWidth <= 0) {
+      return _DesktopVisualLineMetrics(
+        segments: <String>[text],
+        widths: const <double>[1.0],
+        consumedWidths: const <double>[0.0],
+        totalWidth: 1.0,
+        timeWeights: null,
+        consumedTimes: null,
+        totalTime: 0.0,
+      );
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: textDirection,
+      textScaler: textScaler,
+    );
+    try {
+      painter.layout(maxWidth: maxWidth);
+      final metrics = painter.computeLineMetrics();
+      final segments = <String>[];
+      final widths = <double>[];
+      final rawRanges = <(int, int)>[];
+      if (metrics.length <= 1) {
+        segments.add(text);
+        widths.add(
+          metrics.isEmpty ? painter.width : math.max(metrics.first.width, 1.0),
+        );
+        rawRanges.add((0, text.length));
+      } else {
+        var start = 0;
+        for (var i = 0; i < metrics.length; i++) {
+          final metric = metrics[i];
+          final y = metric.baseline - metric.ascent * 0.5;
+          final endOffset =
+              i == metrics.length - 1
+                  ? text.length
+                  : painter
+                      .getPositionForOffset(Offset(maxWidth, y))
+                      .offset
+                      .clamp(start, text.length);
+          if (endOffset > start) {
+            final slice = text.substring(start, endOffset).trimRight();
+            if (slice.isNotEmpty) {
+              segments.add(slice);
+              widths.add(math.max(metric.width, 1.0));
+              rawRanges.add((start, endOffset));
+            }
+            start = endOffset;
+          }
+        }
+        if (start < text.length) {
+          final tail = text.substring(start).trim();
+          if (tail.isNotEmpty) {
+            segments.add(tail);
+            widths.add(math.max(metrics.last.width, 1.0));
+            rawRanges.add((start, text.length));
+          }
+        }
+      }
+      if (segments.isEmpty) {
+        segments.add(text);
+        widths.add(math.max(painter.width, 1.0));
+        rawRanges.add((0, text.length));
+      }
+
+      final consumedWidths = <double>[];
+      var totalWidth = 0.0;
+      for (final w in widths) {
+        consumedWidths.add(totalWidth);
+        totalWidth += w;
+      }
+
+      // 有词级时间轴时按词元重叠占比分配各可视行时长权重。
+      List<double>? timeWeights;
+      List<double>? consumedTimes;
+      var totalTime = 0.0;
+      if (words.isNotEmpty && segments.length > 1) {
+        final weights = List<double>.filled(segments.length, 0.0);
+        var matchedTime = 0.0;
+        var cursor = 0;
+        for (final word in words) {
+          if (word.isBlank) continue;
+          final ms = word.duration.inMilliseconds.toDouble();
+          totalTime += ms;
+          final idx = text.indexOf(word.text, cursor);
+          if (idx < 0) continue;
+          final len = math.max(word.text.length, 1);
+          cursor = idx + len;
+          matchedTime += ms;
+          for (var k = 0; k < rawRanges.length; k++) {
+            final (rStart, rEnd) = rawRanges[k];
+            final overlap = math.min(idx + len, rEnd) - math.max(idx, rStart);
+            if (overlap > 0) {
+              weights[k] += ms * overlap / len;
+            }
+          }
+        }
+        if (matchedTime > 0 && matchedTime * 2 >= totalTime) {
+          if (matchedTime < totalTime) {
+            final scale = totalTime / matchedTime;
+            for (var k = 0; k < weights.length; k++) {
+              weights[k] *= scale;
+            }
+          }
+          timeWeights = weights;
+          consumedTimes = <double>[];
+          var acc = 0.0;
+          for (final w in weights) {
+            consumedTimes.add(acc);
+            acc += w;
+          }
+        } else {
+          totalTime = 0.0;
+        }
+      }
+
+      return _DesktopVisualLineMetrics(
+        segments: segments,
+        widths: widths,
+        consumedWidths: consumedWidths,
+        totalWidth: totalWidth,
+        timeWeights: timeWeights,
+        consumedTimes: consumedTimes,
+        totalTime: totalTime,
+      );
+    } finally {
+      painter.dispose();
+    }
+  }
+}
+
+class _LyricRowItem extends StatelessWidget {
+  const _LyricRowItem({
+    required this.line,
+    required this.isCurrent,
+    required this.distance,
+    required this.lyricSize,
+    required this.style,
+    required this.fillPaint,
+    required this.baseOpacity,
+    required this.showTranslation,
+    required this.activeProgress,
+    required this.userScrolling,
+    required this.onSeek,
+  });
+
+  final MusicLyricLine line;
+  final bool isCurrent;
+  final int distance;
+  final double lyricSize;
+  final DesktopNpStyle style;
+  final DesktopNpPaint fillPaint;
+  final double baseOpacity;
+  final bool showTranslation;
+  final ValueNotifier<double> activeProgress;
+  final ValueNotifier<bool> userScrolling;
+  final VoidCallback onSeek;
+
+  @override
+  Widget build(BuildContext context) {
+    // 统一使用 w600 字重，避免当前行/非当前行切换时临界宽度句子重新折行导致整列跳动。
+    final textStyle = DesktopType.sectionTitle(
+      Colors.white,
+    ).copyWith(fontSize: lyricSize, height: 1.28, fontWeight: FontWeight.w600);
+    final plainSolidBase =
+        !style.basePaint.split && !style.basePaint.top.gradient;
+
+    return DesktopHover(
+      cursor: SystemMouseCursors.click,
+      builder: (context, isHovered) {
+        final effectiveBaseOp =
+            isHovered
+                ? (baseOpacity + 0.35).clamp(0.45, 0.92)
+                : (distance >= 4
+                    ? (baseOpacity * 0.45).clamp(0.08, 1.0)
+                    : baseOpacity);
+
+        Widget lyricBody;
+        if (isCurrent) {
+          lyricBody = ValueListenableBuilder<double>(
+            valueListenable: activeProgress,
+            builder: (context, progress, _) {
+              return _VisualLineWordFillText(
+                text: line.text,
+                words: line.words,
+                textStyle: textStyle,
+                progress: style.wordFill ? progress : 1.0,
+                wordFill: style.wordFill,
+                fillPaint: fillPaint,
+                basePaint: style.basePaint,
+                baseOpacity: baseOpacity,
+                glow: style.glow,
+              );
+            },
+          );
+        } else if (plainSolidBase) {
+          // 纯色非当前行直接绘制带透明度文本，跳过逐行 ShaderMask 离屏合成层。
+          lyricBody = Text(
+            line.text,
+            style: textStyle.copyWith(
+              color: style.basePaint.top.start.withValues(
+                alpha: style.basePaint.top.start.a * effectiveBaseOp,
+              ),
+            ),
+          );
+        } else {
+          lyricBody = ShaderMask(
+            blendMode: BlendMode.srcIn,
+            shaderCallback:
+                (rect) => style.basePaint.createShader(
+                  rect,
+                  opacity: effectiveBaseOp,
+                ),
+            child: Text(line.text, style: textStyle),
+          );
+        }
+
+        Widget content = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            lyricBody,
+            if (showTranslation && line.hasTranslation) ...[
+              const SizedBox(height: 5),
+              Text(
+                line.translation!,
+                style: DesktopType.dense(
+                  Colors.white.withValues(
+                    alpha: isCurrent ? 0.78 : (isHovered ? 0.62 : 0.34),
+                  ),
+                ).copyWith(fontSize: lyricSize * 0.62, height: 1.35),
+              ),
+            ],
+          ],
+        );
+
+        // 仅对紧邻当前行的 1..3 档施加景深模糊；手动滚动浏览期间暂停模糊使所有歌词清晰可读。
+        final blurSigma =
+            (!isCurrent && !isHovered && distance >= 1 && distance <= 3)
+                ? (distance * 0.7).clamp(0.0, 2.1)
+                : 0.0;
+        if (blurSigma > 0) {
+          content = ValueListenableBuilder<bool>(
+            valueListenable: userScrolling,
+            builder: (context, browsing, child) {
+              if (browsing) {
+                return child!;
+              }
+              return ImageFiltered(
+                imageFilter: ImageFilter.blur(
+                  sigmaX: blurSigma,
+                  sigmaY: blurSigma,
+                ),
+                child: child,
+              );
+            },
+            child: content,
+          );
+        }
+
+        // 当前行轻度放大 1.06×（左对齐原点）。
+        content = AnimatedScale(
+          scale: isCurrent ? 1.06 : 1.0,
+          alignment: Alignment.centerLeft,
+          duration: DesktopMotion.of(context, DesktopMotion.lyricLineScale),
+          curve: DesktopMotion.ease,
+          child: content,
+        );
+
+        return GestureDetector(
+          onTap: onSeek,
+          behavior: HitTestBehavior.opaque,
+          child: AnimatedContainer(
+            duration: DesktopMotion.of(context, DesktopMotion.fast),
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color:
+                  isHovered && !isCurrent
+                      ? Colors.white.withValues(alpha: 0.06)
+                      : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                content,
+                // 悬停跳转胶囊以 Stack 浮层贴右显示，避免挤压正文宽度导致悬停时折行抖动。
+                if (isHovered && !isCurrent)
+                  Positioned(
+                    right: 0,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xCC12161B),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.22),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            DesktopIcons.play,
+                            size: 11,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _formatTimestamp(line.position),
+                            style: DesktopType.numeric(
+                              Colors.white,
+                            ).copyWith(fontSize: _translationSize),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  String _formatTimestamp(Duration value) {
+    final totalSec = value.inSeconds < 0 ? 0 : value.inSeconds;
+    final minutes = (totalSec ~/ 60).toString().padLeft(2, '0');
+    final seconds = (totalSec % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
   }
 }

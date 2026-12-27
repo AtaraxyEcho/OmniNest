@@ -304,9 +304,30 @@ extension _DesktopPhotosActions on _DesktopPhotosPageState {
     }
     _update(() => _selectionBusy = true);
     try {
-      final controller = ref.read(photoCenterControllerProvider.notifier);
+      final repo = ref.read(photoRepositoryProvider);
+      final cache = ref.read(photoDetailMemoryCacheProvider);
       for (final photo in pending) {
-        await controller.toggleFavorite(photo.id, currentFavorite: false);
+        if (ref.exists(photoListProvider)) {
+          ref
+              .read(photoListProvider.notifier)
+              .applyFavoriteLocal(photo.id, true);
+        }
+        if (ref.exists(photoFavoritesProvider)) {
+          ref
+              .read(photoFavoritesProvider.notifier)
+              .applyFavoriteLocal(photo.id, true, seed: photo);
+        }
+        if (ref.exists(photoCenterControllerProvider)) {
+          ref
+              .read(photoCenterControllerProvider.notifier)
+              .applyFavoriteLocal(photo.id, true, fallbackItem: photo);
+        }
+        final cached = cache.get(photo.id);
+        cache.put((cached ?? photo).copyWith(favorite: true));
+        await repo.addFavorite(photo.id);
+        if (ref.exists(photoDetailProvider(photo.id))) {
+          ref.invalidate(photoDetailProvider(photo.id));
+        }
       }
       if (!mounted) {
         return;
@@ -732,4 +753,433 @@ extension _DesktopPhotosActions on _DesktopPhotosPageState {
       ),
     );
   }
+}
+
+extension _DesktopPhotosImportActions on _DesktopPhotosPageState {
+  Widget _importAction(BuildContext context, AppLocalizations l10n) {
+    final appContainer = ProviderScope.containerOf(context, listen: false);
+    bool isCurrentSession(int epoch) =>
+        appContainer.read(sessionEpochProvider) == epoch;
+
+    void refreshVisibleData() {
+      appContainer.invalidate(photoDashboardProvider);
+      appContainer.invalidate(photoListProvider);
+      appContainer.invalidate(photoFavoritesProvider);
+      appContainer.invalidate(photoAlbumsProvider);
+    }
+
+    Future<MediaImportCompletionState?> completeImport(
+      MediaImportBatchResult result, {
+      required int sessionEpoch,
+    }) async {
+      if (!isCurrentSession(sessionEpoch)) return null;
+      if (result.imported.isEmpty) {
+        return result.failures.isEmpty
+            ? MediaImportCompletionState.completed
+            : MediaImportCompletionState.failed;
+      }
+      final controller = appContainer.read(
+        photoCenterControllerProvider.notifier,
+      );
+      final visible = await controller.refreshAfterImport(
+        expectedFileIds: result.imported.map((file) => file.fileNodeId),
+        taskIds:
+            result.imported
+                .map((file) => file.mediaAutoImportTaskId)
+                .whereType<String>(),
+      );
+      if (!isCurrentSession(sessionEpoch)) return null;
+      refreshVisibleData();
+      final failure = controller.lastImportNotice;
+      if (!visible && failure != null && mounted && context.mounted) {
+        showDesktopToast(
+          context,
+          photoImportNoticeText(l10n, failure),
+          kind: DesktopToastKind.warn,
+        );
+        return MediaImportCompletionState.failed;
+      }
+      return visible
+          ? MediaImportCompletionState.completed
+          : MediaImportCompletionState.processing;
+    }
+
+    return MediaImportButton(
+      key: _mediaImportKey,
+      subsystemDirectory: 'Photos',
+      allowSharedSpace: false,
+      reuseExistingFiles: true,
+      acceptedExtensions: importExtensionsFor(DesktopImportModule.photo),
+      label: l10n.filesImport,
+      onPressedOverride: () => unawaited(_openImportDialog(context, l10n)),
+      buttonBuilder:
+          (context, {required onPressed, required busy}) => DesktopButton(
+            label: l10n.filesImport,
+            icon: DesktopIcons.download,
+            variant: DesktopButtonVariant.soft,
+            onPressed: onPressed,
+            busy: busy,
+          ),
+      onFilesPicked: (files, spaceType) {
+        final importSessionEpoch = appContainer.read(sessionEpochProvider);
+        ref
+            .read(mediaImportQueueProvider.notifier)
+            .enqueue(
+              files: files,
+              directoryName: 'Photos',
+              spaceType: spaceType,
+              reuseExistingFiles: true,
+              titleForFile:
+                  (file) =>
+                      '${l10n.desktopMediaImportTaskPhotos} · ${file.name}',
+              onComplete: (result) async {
+                final completion = await completeImport(
+                  result,
+                  sessionEpoch: importSessionEpoch,
+                );
+                if (!isCurrentSession(importSessionEpoch) ||
+                    !mounted ||
+                    !context.mounted) {
+                  return;
+                }
+                if (result.failures.isNotEmpty ||
+                    completion == MediaImportCompletionState.failed) {
+                  showDesktopToast(
+                    context,
+                    l10n.importFailed,
+                    kind: DesktopToastKind.warn,
+                  );
+                } else if (completion ==
+                    MediaImportCompletionState.processing) {
+                  showDesktopToast(
+                    context,
+                    l10n.importProcessing(result.imported.length),
+                    icon: DesktopIcons.download,
+                    actionLabel: l10n.desktopBackgroundTasks,
+                    onAction:
+                        () => appContainer
+                            .read(desktopShellProvider.notifier)
+                            .setPanel(DesktopPanel.tasks),
+                  );
+                } else if (completion == MediaImportCompletionState.completed) {
+                  showDesktopToast(
+                    context,
+                    l10n.importComplete(result.imported.length),
+                    icon: DesktopIcons.check,
+                  );
+                }
+              },
+            );
+        showDesktopToast(
+          context,
+          l10n.desktopMediaImportQueued(files.length),
+          icon: DesktopIcons.download,
+          actionLabel: l10n.desktopViewTasks,
+          onAction:
+              () => appContainer
+                  .read(desktopShellProvider.notifier)
+                  .setPanel(DesktopPanel.tasks),
+        );
+      },
+      onImportComplete: refreshVisibleData,
+      onImportCompleteWithResult:
+          (result) => completeImport(
+            result,
+            sessionEpoch: appContainer.read(sessionEpochProvider),
+          ),
+    );
+  }
+
+  Future<void> _openImportDialog(
+    BuildContext context,
+    AppLocalizations l10n,
+  ) async {
+    final selection = await showDesktopMediaImportDialog(
+      context,
+      kind: DesktopMediaImportKind.photos,
+      allowSharedSpace: false,
+    );
+    if (!mounted || !context.mounted || selection == null) return;
+    if (selection.deviceFiles.isNotEmpty) {
+      await _mediaImportKey.currentState?.importFiles(selection.deviceFiles);
+      return;
+    }
+    if (selection.fileNodeIds.isNotEmpty) {
+      await _importExistingFiles(context, l10n, selection);
+    }
+  }
+
+  Future<void> _importExistingFiles(
+    BuildContext context,
+    AppLocalizations l10n,
+    DesktopMediaImportSelection selection,
+  ) async {
+    try {
+      final tasks = await ref
+          .read(fileBrowserControllerProvider.notifier)
+          .requestMediaImports(
+            fileNodeIds: selection.fileNodeIds,
+            mediaType: 'PHOTO',
+          );
+      if (!mounted || !context.mounted) return;
+      final controller = ref.read(photoCenterControllerProvider.notifier);
+      final visible = await controller.refreshAfterImport(
+        expectedFileIds: selection.fileNodeIds,
+        taskIds: tasks.map((task) => task.taskId),
+      );
+      if (!mounted || !context.mounted) return;
+      ref.invalidate(photoDashboardProvider);
+      ref.invalidate(photoListProvider);
+      ref.invalidate(photoFavoritesProvider);
+      ref.invalidate(photoAlbumsProvider);
+      final failure = controller.lastImportNotice;
+      if (!visible && failure != null) {
+        showDesktopToast(
+          context,
+          photoImportNoticeText(l10n, failure),
+          kind: DesktopToastKind.warn,
+        );
+      } else if (visible) {
+        showDesktopToast(
+          context,
+          l10n.importComplete(selection.fileNodeIds.length),
+          kind: DesktopToastKind.success,
+        );
+      } else {
+        showDesktopToast(
+          context,
+          l10n.importProcessing(tasks.length),
+          kind: DesktopToastKind.info,
+        );
+      }
+    } on Object catch (error) {
+      if (!mounted || !context.mounted) return;
+      showDesktopToast(
+        context,
+        failureToast(l10n, l10n.filesImport, error),
+        kind: DesktopToastKind.error,
+      );
+    }
+  }
+}
+
+/// 单张照片上下文菜单、收藏、下载与删除动作（从 desktop_photos_page.dart 拆出）。
+extension _DesktopPhotosSingleActions on _DesktopPhotosPageState {
+  void _openPhotoContextMenu(
+    PhotoItem photo,
+    List<PhotoItem> photos,
+    Offset globalPosition, {
+    required PhotoBrowseSource source,
+  }) {
+    final l10n = AppLocalizations.of(context);
+    final isSelected = _selection.contains(photo.id);
+    ref.read(desktopShellProvider.notifier).openMenu(globalPosition, [
+      DesktopMenuItem(
+        label: l10n.filesOpen,
+        icon: DesktopIcons.image,
+        onPressed: () => _openPhoto(photo, photos, source),
+      ),
+      DesktopMenuItem(
+        label: l10n.desktopPhotosInspectInfo,
+        icon: DesktopIcons.info,
+        onPressed: () => _inspectPhoto(photo, photos, source: source),
+      ),
+      DesktopMenuItem(
+        label:
+            isSelected
+                ? l10n.desktopPhotosClearSelection
+                : l10n.desktopPhotosSelect,
+        icon: DesktopIcons.check,
+        onPressed: () => _toggleSelect(photo),
+      ),
+      const DesktopMenuItem.separator(),
+      DesktopMenuItem(
+        label: photo.favorite ? l10n.photosUnfavorite : l10n.photosFavorite,
+        icon: DesktopIcons.heart,
+        onPressed: () => unawaited(_toggleSingleFavorite(photo)),
+      ),
+      DesktopMenuItem(
+        label: l10n.photosAddToAlbum,
+        icon: DesktopIcons.album,
+        onPressed: () {
+          if (!_selection.contains(photo.id)) {
+            _update(() {
+              _selection
+                ..clear()
+                ..add(photo.id);
+            });
+          }
+          unawaited(_addSelectedToAlbum(_update));
+        },
+      ),
+      DesktopMenuItem(
+        label: l10n.photosDownload,
+        icon: DesktopIcons.download,
+        onPressed: () => unawaited(_downloadSinglePhoto(photo)),
+      ),
+      const DesktopMenuItem.separator(),
+      DesktopMenuItem(
+        label: l10n.photosDelete,
+        icon: DesktopIcons.trash,
+        danger: true,
+        onPressed: () => unawaited(_deleteSinglePhoto(photo)),
+      ),
+    ]);
+  }
+
+  Future<void> _toggleSingleFavorite(PhotoItem photo) async {
+    if (_favoriteInFlightIds.contains(photo.id)) {
+      return;
+    }
+    _favoriteInFlightIds.add(photo.id);
+    final l10n = AppLocalizations.of(context);
+    final currentFavorite = photo.favorite;
+    final nextFavorite = !currentFavorite;
+    // 0ms 乐观更新当前可见的分页图库、收藏页、详情缓存及已挂载的中心态，
+    // 不主动触发未激活的 photoCenterControllerProvider 全库 5 路初始化请求。
+    if (ref.exists(photoListProvider)) {
+      ref
+          .read(photoListProvider.notifier)
+          .applyFavoriteLocal(photo.id, nextFavorite);
+    }
+    if (ref.exists(photoFavoritesProvider)) {
+      ref
+          .read(photoFavoritesProvider.notifier)
+          .applyFavoriteLocal(photo.id, nextFavorite, seed: photo);
+    }
+    if (ref.exists(photoCenterControllerProvider)) {
+      ref
+          .read(photoCenterControllerProvider.notifier)
+          .applyFavoriteLocal(photo.id, nextFavorite, fallbackItem: photo);
+    }
+    final cache = ref.read(photoDetailMemoryCacheProvider);
+    final cached = cache.get(photo.id);
+    cache.put((cached ?? photo).copyWith(favorite: nextFavorite));
+
+    try {
+      final repo = ref.read(photoRepositoryProvider);
+      if (currentFavorite) {
+        await repo.removeFavorite(photo.id);
+      } else {
+        await repo.addFavorite(photo.id);
+      }
+      if (ref.exists(photoDetailProvider(photo.id))) {
+        ref.invalidate(photoDetailProvider(photo.id));
+      }
+    } on Object catch (error) {
+      if (ref.exists(photoListProvider)) {
+        ref
+            .read(photoListProvider.notifier)
+            .applyFavoriteLocal(photo.id, currentFavorite);
+      }
+      if (ref.exists(photoFavoritesProvider)) {
+        ref
+            .read(photoFavoritesProvider.notifier)
+            .applyFavoriteLocal(photo.id, currentFavorite, seed: photo);
+      }
+      if (ref.exists(photoCenterControllerProvider)) {
+        ref
+            .read(photoCenterControllerProvider.notifier)
+            .applyFavoriteLocal(photo.id, currentFavorite, fallbackItem: photo);
+      }
+      final liveCached = cache.get(photo.id);
+      if (liveCached != null) {
+        cache.put(liveCached.copyWith(favorite: currentFavorite));
+      }
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(l10n, l10n.photosFavorite, error),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    } finally {
+      _favoriteInFlightIds.remove(photo.id);
+    }
+  }
+
+  Future<void> _downloadSinglePhoto(PhotoItem photo) async {
+    final l10n = AppLocalizations.of(context);
+    final url = photo.sourceUrl;
+    if (url == null || url.isEmpty) {
+      showDesktopToast(
+        context,
+        l10n.photosDownloadNeedsOriginal,
+        kind: DesktopToastKind.warn,
+        icon: DesktopIcons.download,
+      );
+      return;
+    }
+    try {
+      final ext = photo.format.isEmpty ? 'jpg' : photo.format.toLowerCase();
+      final name = '${photo.title}.$ext';
+      final path = await resolvePhotoExportPath(suggestedName: name);
+      if (path == null || !mounted) return;
+      await ref
+          .read(photoRepositoryProvider)
+          .downloadPhotoFile(
+            url: url,
+            sizeBytes: photo.fileSize,
+            destinationPath: path,
+          );
+      await deliverPhotoExport(path: path, fileName: name);
+      if (!mounted) return;
+      showDesktopToast(
+        context,
+        l10n.photosSavedCount(1),
+        icon: DesktopIcons.check,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          userFacingErrorText(error),
+          kind: DesktopToastKind.error,
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteSinglePhoto(PhotoItem photo) async {
+    final l10n = AppLocalizations.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final ids = <String>[photo.id];
+    try {
+      await ref
+          .read(photoCenterControllerProvider.notifier)
+          .movePhotosToTrash(ids);
+      if (!mounted) return;
+      _update(() => _selection.remove(photo.id));
+      showDesktopToast(
+        context,
+        l10n.desktopPhotosMovedToTrash(1),
+        icon: DesktopIcons.trash,
+        actionLabel: l10n.desktopUndo,
+        onAction:
+            () => unawaited(_restoreSelectedFromTrash(container, ids, l10n)),
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(l10n, l10n.photosDelete, error),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    }
+  }
+
+  void _openPhoto(
+    PhotoItem photo,
+    List<PhotoItem> photos,
+    PhotoBrowseSource source,
+  ) {
+    ref.read(desktopAmbientHintProvider.notifier).rememberPhotoId(photo.id);
+    ref.read(photoBrowseScopeProvider.notifier).set(photos, source);
+    desktopPush(context, DesktopRoutes.photoDetail(photo.id));
+  }
+
+  /// 供拆分出的动作扩展调用的状态刷新出口。
 }

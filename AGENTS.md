@@ -49,8 +49,9 @@ mvn -f backend/pom.xml test -pl omninest-app -am -Dtest="*Architecture*Test,*Bou
 | **修改 Nginx 模板或 `render-config.sh`** | `deploy/prod/nginx/templates/*.conf.template` 中所有 `${UPPER_CASE}` 变量必须列入 `render-config.sh` 的 `envsubst` 白名单；所有指向 `api` 或 `ws` 的 `location` 路径必须以 `${OMNINEST_WEB_BASE_PATH}` 开头（严禁前置正则 `^` 破坏前缀断言），且含 `proxy_pass` 的平级块必须完整保留 `rewrite ^${OMNINEST_WEB_BASE_PATH}(api/.*)$ /$1 break;` 与转发头。 | `deploy_env_template_contract_test.dart`、`SecurityHeaderPolicyConsistencyTest.java` |
 | **修改备份与恢复脚本 (`backup.sh` / `restore.sh`)** | 容器内仅执行 `tar` / `pg_dump` 流式输出，加密统一在宿主机管道通过 `openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BACKUP_PASSPHRASE` 执行（`alpine` 裸镜像无 `openssl`；严禁使用命令行明文密码参数）；`sh -c` 执行外部路径时必须通过位置参数 `-- "$1"` 传递，严禁字符串拼接。 | `ComposeNetworkTopologyTest.java` |
 
-## 4. 全局安全、注释与技术栈禁令
+## 4. 全局安全、代码组织与技术栈禁令
 
+- **按职责边界内聚组织代码（严禁按行数机械拆分）**：前后端均**不设 800 行、1,200 行等固定文件行数上限**。文件与类的拆分必须基于清晰的软件设计理由（单一职责、独立复用、领域/分层边界、可独立测试或解耦高扇出依赖），严禁为了压行数将同一页面或同一业务单元内紧密耦合的局部（例如页面 Hero、私有子区块、少量辅助函数）拆成碎片化的 `part` 或孤立小文件。
 - **代码注释与编码**：所有源文件使用 UTF-8；注释使用客观中文，围绕“为什么这样设计（Why）”撰写，禁止尾行注释、情绪化表达或复述代码的模板注释。
 - **敏感信息零泄露**：严禁将密钥、密码、Token、KEK、外部存储凭据写入代码或提交版本控制；日志必须使用参数占位符，严禁打印凭据、完整敏感路径或带签名的原始访问 URL。
 - **禁止擅自引入重型技术栈**：严禁默认引入 Elasticsearch/OpenSearch、FUSE/rclone mount、Spring Cloud、React/Vue、原生 Android/Desktop 独立客户端或未批准的 AI 大模型依赖；禁止通过关闭 lint、删除或弱化现有测试断言、空 `catch` 吞异常来掩盖问题。

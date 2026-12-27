@@ -189,6 +189,8 @@ Future<void> showOmniAccountSheet(BuildContext ownerContext) {
   return showMobileModalSheet<void>(
     context: ownerContext,
     isScrollControlled: true,
+    presentation: MobileSheetPresentation.sideDrawer,
+    sheetSize: MobileSheetSize.standard,
     backgroundColor: Colors.transparent,
     sheetAnimationStyle:
         MotionToken.prefersReduced(ownerContext)
@@ -252,17 +254,43 @@ class _OmniAccountSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final size = MediaQuery.sizeOf(context);
     final isTablet = isMobileTabletModal(context);
+    final sideDrawer = isMobileSideDrawer(context);
     final shortLandscape = size.height <= 480 && size.width > size.height;
+    final content = SafeArea(
+      top: false,
+      bottom: !isTablet,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          isTablet ? 24 : 16,
+          isTablet ? 20 : 10,
+          isTablet ? 24 : 16,
+          isTablet ? 22 : 14,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!isTablet) const _SheetHandle(),
+            _AccountSheetHeader(isTablet: isTablet),
+            const _AccountProfileRow(),
+            _AccountQuickThemeRow(onThemeModeSelected: onThemeModeSelected),
+            const _AccountQuickSurfaceRow(),
+            const _AccountQuickLanguageRow(),
+            const _AccountStatusRow(),
+            _AccountNavRows(ownerContext: ownerContext),
+          ],
+        ),
+      ),
+    );
+    if (sideDrawer) {
+      return MobileModalGlassShell(child: content);
+    }
     final maxHeight =
         isTablet
-            ? (size.height - 56.0).clamp(240.0, 880.0)
+            ? (size.height - 56.0).clamp(240.0, 840.0)
             : size.height * (shortLandscape ? 0.94 : 0.85);
     final sheetMaxWidth =
-        isTablet ? 560.0 : (size.width >= 600 ? 520.0 : double.infinity);
-    final radius =
-        isTablet
-            ? BorderRadius.circular(20)
-            : const BorderRadius.vertical(top: Radius.circular(28));
+        isTablet ? 500.0 : (size.width >= 600 ? 520.0 : double.infinity);
     return Align(
       alignment: isTablet ? Alignment.center : Alignment.bottomCenter,
       heightFactor: 1.0,
@@ -271,67 +299,7 @@ class _OmniAccountSheet extends ConsumerWidget {
           maxHeight: maxHeight,
           maxWidth: sheetMaxWidth,
         ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            boxShadow: [
-              BoxShadow(
-                color: context.env.sheetGlow,
-                blurRadius: 50,
-                offset: Offset(0, isTablet ? 20 : -20),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: radius,
-            child: MobileEnvBlur(
-              sigma: 30,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color:
-                      LowPerfScope.isSolidSurface(context)
-                          ? context.env.sheetSolid
-                          : (context.env.brightness == Brightness.light
-                              ? MobileSurfaceTokens.g3SheetLight
-                              : MobileSurfaceTokens.g3SheetDark),
-                  borderRadius: radius,
-                  border:
-                      isTablet
-                          ? Border.all(color: context.env.line13)
-                          : Border(top: BorderSide(color: context.env.line13)),
-                ),
-                child: SafeArea(
-                  top: false,
-                  bottom: !isTablet,
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
-                      isTablet ? 26 : 16,
-                      isTablet ? 22 : 10,
-                      isTablet ? 26 : 16,
-                      isTablet ? 24 : 14,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (!isTablet) const _SheetHandle(),
-                        _AccountSheetHeader(isTablet: isTablet),
-                        const _AccountProfileRow(),
-                        _AccountQuickThemeRow(
-                          onThemeModeSelected: onThemeModeSelected,
-                        ),
-                        const _AccountQuickSurfaceRow(),
-                        const _AccountQuickLanguageRow(),
-                        const _AccountStatusRow(),
-                        _AccountNavRows(ownerContext: ownerContext),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+        child: MobileModalGlassShell(child: content),
       ),
     );
   }

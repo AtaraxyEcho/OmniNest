@@ -799,15 +799,14 @@ class _FileTableHead extends StatelessWidget {
             solidSurface
                 ? skin.panelSolid
                 : skin.isDark
-                ? skin.bg.withValues(alpha: 0.7)
+                ? skin.panelSolid.withValues(alpha: 0.90)
                 : lightBackdropGlass
                 ? skin.raise
                 : DesktopPalette.filesHeadSurfaceLight,
         borderRadius: radius,
-        border:
-            skin.isDark || lightBackdropGlass
-                ? null
-                : Border(bottom: BorderSide(color: skin.line2)),
+        border: Border(
+          bottom: BorderSide(color: skin.isDark ? skin.line : skin.line2),
+        ),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {

@@ -12,10 +12,6 @@ import 'package:omninest/features/reader/presentation/widgets/reader_pagination_
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 import 'package:omninest/features/reader/reader_debug_log.dart';
 
-part 'reader_content_loader_page_navigator.dart';
-part 'reader_content_loader_models.dart';
-part 'reader_content_loader_positions.dart';
-
 /// 滚动模式的高度表是否已不属于当前排版参数。
 ///
 /// 未记录过参数（-1）同样算过期：那张表不是在当前列宽下测出来的。
@@ -700,4 +696,752 @@ class ReaderContentLoader {
     final previous = index > 0 ? data.cumulativeHeights[index - 1] : 0;
     return cumulative - previous;
   }
+}
+
+/// 翻页模式的懒分页导航器。
+///
+/// 按需计算单页并保留页边界，避免重复执行文本测量。
+class PageNavigator {
+  PageNavigator({required this.blocks, required this.computeFn});
+
+  final List<ContentBlock> blocks;
+
+  /// 上一页 → 下一页。页链的推进与到底判定都在分页布局里（`computeNextPage`），
+  /// 导航器只管缓存与页码：零宽块链的续页位置不在字符轴上，这里自己算游标就会算错。
+  final PageSlice? Function(PageSlice? previous) computeFn;
+
+  final _cache = <int, PageSlice>{};
+  int _currentPage = 0;
+
+  /// 已计算到的最高页码（用于估算总页数）。
+  int _maxComputedPage = -1;
+
+  /// 最后一页是否返回了 null（即内容已耗尽）。
+  bool _reachedEnd = false;
+  bool _prefetching = false;
+  int _prefetchTargetPage = -1;
+  int? _confirmedTotalPages;
+  bool _fullPaginating = false;
+  int _fullPaginationToken = 0;
+
+  int? get confirmedTotalPages => _confirmedTotalPages;
+
+  int get _chapterTotalChars => blocks.fold<int>(
+    0,
+    (sum, block) => sum + BlockClipper.blockCharCount(block),
+  );
+
+  /// 稳定的展示总页数：全章分页完成后返回精确真实总页数；
+  /// 测算中返回字符密度估算值，彻底消除「翻一页总页数+1」。
+  int get displayTotalPages {
+    if (_confirmedTotalPages != null) return _confirmedTotalPages!;
+    if (_reachedEnd) return _maxComputedPage + 1;
+    if (_maxComputedPage < 0) return 1;
+    final lastSlice = _cache[_maxComputedPage];
+    final coveredChars = lastSlice?.endCharOffset ?? 0;
+    final totalChars = _chapterTotalChars;
+    if (coveredChars <= 0 || totalChars <= coveredChars) {
+      return _maxComputedPage + 1;
+    }
+    final avgCharsPerPage = coveredChars / (_maxComputedPage + 1);
+    return math.max(
+      _maxComputedPage + 1,
+      (totalChars / avgCharsPerPage).ceil(),
+    );
+  }
+
+  /// 时间片后台全章分页：每帧预算 <= 6ms，算完锁定 [confirmedTotalPages]。
+  void scheduleFullPagination({
+    VoidCallback? onCompleted,
+    bool Function()? isCancelled,
+  }) {
+    if (_reachedEnd || _confirmedTotalPages != null) {
+      _confirmedTotalPages ??= _maxComputedPage + 1;
+      onCompleted?.call();
+      return;
+    }
+    if (_fullPaginating) return;
+    _fullPaginating = true;
+    final token = ++_fullPaginationToken;
+    unawaited(_runFullPagination(token, onCompleted, isCancelled));
+  }
+
+  Future<void> _runFullPagination(
+    int token,
+    VoidCallback? onCompleted,
+    bool Function()? isCancelled,
+  ) async {
+    try {
+      final sw = Stopwatch();
+      while (!_reachedEnd && token == _fullPaginationToken) {
+        if (isCancelled?.call() ?? false) return;
+        sw
+          ..reset()
+          ..start();
+        while (!_reachedEnd && sw.elapsedMilliseconds < 6) {
+          final nextPage = _maxComputedPage + 1;
+          final slice = _computeSlice(nextPage);
+          if (slice == null) {
+            _reachedEnd = true;
+            _confirmedTotalPages = _maxComputedPage + 1;
+            break;
+          }
+          _cache[nextPage] = slice;
+          _maxComputedPage = nextPage;
+        }
+        sw.stop();
+        if (_reachedEnd) break;
+        await Future<void>.delayed(Duration.zero);
+      }
+      if (_reachedEnd && token == _fullPaginationToken) {
+        _confirmedTotalPages = _maxComputedPage + 1;
+        onCompleted?.call();
+      }
+    } finally {
+      if (token == _fullPaginationToken) {
+        _fullPaginating = false;
+      }
+    }
+  }
+
+  void cancelFullPagination() {
+    _fullPaginationToken++;
+    _fullPaginating = false;
+  }
+
+  int get currentPage => _currentPage;
+
+  /// 确认可读的页数（不含探测页）。
+  ///
+  /// 已分页完毕时返回精确值；未完毕时返回已确认有内容的页数。
+  /// PageView.itemCount 应使用此值。
+  int get readablePageCount => _maxComputedPage + 1;
+
+  /// 是否已确认所有页都计算完毕。
+  bool get isFullyPaginated => _reachedEnd;
+
+  /// 获取指定页的切片（按需顺序递推 + 尾部窗口裁剪）。
+  PageSlice? getSlice(int pageIndex) {
+    if (pageIndex < 0) return null;
+    if (_reachedEnd && pageIndex > _maxComputedPage) return null;
+
+    final cached = _cache[pageIndex];
+    if (cached != null) {
+      _currentPage = pageIndex;
+      // 命中缓存也要按新的当前页裁窗：只在新计算页时裁剪的话，连续回跳
+      // 会让缓存停在历史峰值上，远端尾部页一直占着内存。
+      _evictFarPages();
+      return cached;
+    }
+
+    final sw = Stopwatch()..start();
+    // 从已确认的最高连续页向后逐页推进：递归调 getSlice(pageIndex - 1) 时，
+    // 前缀一旦缺失就会在一帧内从目标页同步回滚到第 0 页重算，长章直接卡死 UI。
+    for (var page = _maxComputedPage + 1; page <= pageIndex; page++) {
+      final slice = _computeSlice(page);
+      if (slice == null) {
+        _reachedEnd = true;
+        _confirmedTotalPages = _maxComputedPage + 1;
+        break;
+      }
+      _cache[page] = slice;
+      _maxComputedPage = page;
+    }
+    sw.stop();
+    if (kDebugMode && sw.elapsedMilliseconds > 8) {
+      // 帧预算观测：单页测量超过半帧（8ms/120Hz 预算）时告警。
+      readerDebugLog(
+        'PageNavigator: slice#$pageIndex computed in '
+        '${sw.elapsedMilliseconds}ms',
+      );
+    }
+    final result = _cache[pageIndex];
+    if (result == null) {
+      return null;
+    }
+    _currentPage = pageIndex;
+    _evictFarPages();
+    return result;
+  }
+
+  /// 窗口保护式淘汰：前缀 `[0, _maxComputedPage]` 是递推与二分查找的基础，必须连续保留；
+  /// 缓存超限时只裁掉 `hi` 之后的远端尾部页，并把 `_maxComputedPage` 同步回拨。
+  /// 只裁尾不裁头，否则 `_findCachedPage` 的二分会落进空洞并把整段已算页当没算过。
+  static const _evictWindow = 64;
+  static const _maxCacheSize = 512;
+
+  void _evictFarPages() {
+    if (_cache.length <= _maxCacheSize) {
+      return;
+    }
+    final hi = _currentPage + _evictWindow;
+    if (_maxComputedPage > hi) {
+      _cache.removeWhere((page, _) => page > hi);
+      _maxComputedPage = hi;
+      // 尾部是被裁掉的、不是到底的：恢复可继续向前推进。
+      _reachedEnd = false;
+    }
+  }
+
+  /// 计算单页切片（调用前 `pageIndex - 1` 必然已在缓存里）。
+  ///
+  /// 下一页的起点由分页布局从上一页推出来（游标 + 零宽块链的续页索引），
+  /// 确保 pages[i].endCharOffset == pages[i+1].startCharOffset。
+  PageSlice? _computeSlice(int pageIndex) {
+    final prevSlice = pageIndex > 0 ? _cache[pageIndex - 1] : null;
+    if (pageIndex > 0 && prevSlice == null) {
+      return null;
+    }
+    final slice = computeFn(prevSlice);
+    if (slice == null) {
+      return null;
+    }
+    // 无进展保护：游标校正后若得到与上一页完全相同的页（块与行范围一致），
+    // 说明无法继续推进，判定内容结束，避免页链死循环。
+    if (prevSlice != null &&
+        slice.startIndex == prevSlice.startIndex &&
+        slice.startLine == prevSlice.startLine &&
+        slice.endIndex == prevSlice.endIndex &&
+        slice.endLine == prevSlice.endLine &&
+        slice.nextCursor <= prevSlice.nextCursor) {
+      return null;
+    }
+    return slice;
+  }
+
+  /// 在当前帧结束后逐页预热后续分页结果。
+  ///
+  /// 每轮只计算一页并让出事件循环，避免把多个文本测量任务集中到翻页手势帧。
+  void schedulePrefetch(
+    int currentIndex, {
+    int pagesAhead = 3,
+    VoidCallback? onPageReady,
+  }) {
+    final targetPage = currentIndex + pagesAhead;
+    if (targetPage > _prefetchTargetPage) {
+      _prefetchTargetPage = targetPage;
+    }
+    if (_prefetching || _reachedEnd) {
+      return;
+    }
+    _prefetching = true;
+    unawaited(_runPrefetch(onPageReady));
+  }
+
+  Future<void> _runPrefetch(VoidCallback? onPageReady) async {
+    try {
+      while (!_reachedEnd && _maxComputedPage < _prefetchTargetPage) {
+        await Future<void>.delayed(Duration.zero);
+        final nextPage = _maxComputedPage + 1;
+        final beforeCount = readablePageCount;
+        getSlice(nextPage);
+        if (readablePageCount > beforeCount) {
+          onPageReady?.call();
+        }
+        SchedulerBinding.instance.scheduleFrame();
+        await SchedulerBinding.instance.endOfFrame;
+      }
+    } finally {
+      _prefetching = false;
+      if (!_reachedEnd && _maxComputedPage < _prefetchTargetPage) {
+        schedulePrefetch(
+          _maxComputedPage,
+          pagesAhead: _prefetchTargetPage - _maxComputedPage,
+          onPageReady: onPageReady,
+        );
+      }
+    }
+  }
+
+  /// 确保指定页已计算并缓存。返回该页切片，或 null（章节结束）。
+  PageSlice? ensurePage(int pageIndex) => getSlice(pageIndex);
+
+  /// 分批定位包含指定字符偏移的页码。
+  ///
+  /// 每计算一组页面后让出事件循环，避免长章节恢复进度时连续占用 UI 线程。
+  Future<int?> findPageByCharOffset(
+    int charOffset, {
+    int pagesPerBatch = 8,
+    bool Function()? isCancelled,
+  }) async {
+    if (charOffset <= 0 || blocks.isEmpty) {
+      return 0;
+    }
+
+    var pageIndex = 0;
+    if (_maxComputedPage >= 0) {
+      final cachedPage = _findCachedPage(charOffset);
+      if (cachedPage != null) {
+        return cachedPage;
+      }
+      pageIndex = _maxComputedPage + 1;
+    }
+
+    final batchSize = pagesPerBatch.clamp(1, 32);
+    while (true) {
+      if (isCancelled?.call() ?? false) {
+        return null;
+      }
+      for (var index = 0; index < batchSize; index++) {
+        if (isCancelled?.call() ?? false) {
+          return null;
+        }
+        final slice = getSlice(pageIndex);
+        if (slice == null) {
+          return pageIndex > 0 ? pageIndex - 1 : 0;
+        }
+        if (charOffset < slice.endCharOffset) {
+          return pageIndex;
+        }
+        pageIndex++;
+      }
+      await Future<void>.delayed(Duration.zero);
+    }
+  }
+
+  int? _findCachedPage(int charOffset) {
+    var low = 0;
+    var high = _maxComputedPage;
+    while (low <= high) {
+      final middle = low + ((high - low) >> 1);
+      final slice = _cache[middle];
+      if (slice == null) {
+        return null;
+      }
+      if (charOffset < slice.startCharOffset) {
+        high = middle - 1;
+      } else if (charOffset >= slice.endCharOffset) {
+        low = middle + 1;
+      } else {
+        return middle;
+      }
+    }
+    return null;
+  }
+}
+
+class ChapterData {
+  ChapterData({
+    required this.chapterId,
+    required this.content,
+    required this.blocks,
+    List<PageSlice> slices = const [],
+    List<double> cumulativeHeights = const [],
+    this.totalChars = 0,
+    this.anchors = const {},
+  }) : _slices = slices,
+       _cumulativeHeights = cumulativeHeights;
+
+  final String chapterId;
+  final ReaderChapterContent content;
+  final List<ContentBlock> blocks;
+  final int totalChars;
+
+  /// 章内锚点（`id` / `name`）在字符域里的位置，与块偏移、页区间同一个口径。
+  final Map<String, int> anchors;
+
+  List<PageSlice> get slices => _slices;
+  final List<PageSlice> _slices;
+
+  List<double> get cumulativeHeights => _cumulativeHeights;
+  List<double> _cumulativeHeights;
+
+  List<int> _blockCharPrefixes = const [];
+
+  ChapterSearchCorpus? _searchCorpus;
+
+  /// 章内检索语料：面板给出的命中下标是可绘制文本位置，跳转前要经它换算到块源字符域。
+  ///
+  /// 与块内容同生命周期，惰性构建一次；块换章或重解析后 ChapterData 会重建，缓存自然失效。
+  ChapterSearchCorpus get searchCorpus =>
+      _searchCorpus ??= ChapterSearchCorpus.fromBlocks(blocks);
+
+  /// 累积字符前缀：`blockCharPrefixes[i]` = 前 i 块的字符数之和，
+  /// 长度 = 块数 + 1。blocks 创建后内容不变，惰性计算一次；
+  /// 供 contentYToCharOffset / charOffsetToPixelOffset 消除逐帧线性累加。
+  List<int> get blockCharPrefixes {
+    if (_blockCharPrefixes.length != blocks.length + 1) {
+      final prefixes = List<int>.filled(blocks.length + 1, 0);
+      for (var i = 0; i < blocks.length; i++) {
+        prefixes[i + 1] = prefixes[i] + BlockClipper.blockCharCount(blocks[i]);
+      }
+      _blockCharPrefixes = prefixes;
+    }
+    return _blockCharPrefixes;
+  }
+
+  /// 滚动列表逐项确定高度；尚未整章精测时返回 null。
+  ///
+  /// 提供确定高度可让 maxScrollExtent 与"当前构建了哪些项"无关：懒构建的
+  /// SliverList 会用已构建项均值外推未构建项，深位置恢复按虚高范围 jumpTo
+  /// 后，范围随构建收缩会把落点钳到目标之前。itemExtentBuilder 不接受
+  /// 空洞高度，因此只在整章测得后给出。
+  ///
+  /// 判据必须用精测标记而不是数组长度：估算填充同样是整章长度，把它当成
+  /// 确定高度会强制未测尾部按均值占位——真实文本更高时被裁字，更矮时留白。
+  List<double>? get blockExtents {
+    if (!_hasPreciseHeights) return null;
+    final heights = _cumulativeHeights;
+    if (heights.isEmpty || heights.length != blocks.length) return null;
+    final extents = List<double>.filled(heights.length, 0);
+    var previous = 0.0;
+    for (var i = 0; i < heights.length; i++) {
+      extents[i] = heights[i] - previous;
+      previous = heights[i];
+    }
+    return extents.every((extent) => extent >= 0) ? extents : null;
+  }
+
+  /// 翻页模式的懒分页导航器（按需计算单页）。
+  PageNavigator? _pageNavigator;
+
+  void cancelFullPagination() {
+    _pageNavigator?.cancelFullPagination();
+  }
+
+  double? _navigatorPageWidth;
+  double? _navigatorPageHeight;
+  double? _navigatorFontSize;
+  double? _navigatorLineHeight;
+  String? _navigatorFontFamily;
+  double? _navigatorTextScale;
+  bool? _navigatorFollowBookTypesetting;
+  bool? _navigatorJustify;
+  String? _navigatorMarginPreset;
+
+  /// 获取或创建翻页导航器。
+  ///
+  /// 当视口尺寸或排版参数变化时自动重建 navigator。
+  PageNavigator getOrCreatePageNavigator(
+    double pageWidth,
+    double pageHeight,
+    ReaderViewSettings settings, {
+    double textScale = 1.0,
+  }) {
+    final layoutChanged =
+        !_sameDimension(_navigatorPageWidth, pageWidth) ||
+        !_sameDimension(_navigatorPageHeight, pageHeight) ||
+        _navigatorFontSize != settings.fontSize ||
+        _navigatorLineHeight != settings.lineHeight ||
+        _navigatorFontFamily != settings.fontFamily ||
+        _navigatorTextScale != textScale ||
+        // 「跟随原书排版」改变段距、对齐与行高：漏这一项时同一份页链会被当成
+        // 还是旧排版算出来的那些页，翻页按书的版式落位、装页按读者的默认档。
+        _navigatorFollowBookTypesetting != settings.followBookTypesetting ||
+        _navigatorJustify != settings.justify ||
+        _navigatorMarginPreset != settings.marginPreset;
+    if (_pageNavigator != null && layoutChanged) {
+      _pageNavigator = null;
+    }
+    if (_pageNavigator == null) {
+      final pageLayout = ReaderPaginationEngine.preparePageLayout(
+        blocks,
+        pageWidth,
+        pageHeight,
+        settings,
+        textScale: textScale,
+      );
+      _pageNavigator?.cancelFullPagination();
+      _pageNavigator = PageNavigator(
+        blocks: blocks,
+        computeFn: pageLayout.computeNextPage,
+      );
+    }
+    _navigatorPageWidth = pageWidth;
+    _navigatorPageHeight = pageHeight;
+    _navigatorFontSize = settings.fontSize;
+    _navigatorLineHeight = settings.lineHeight;
+    _navigatorFontFamily = settings.fontFamily;
+    _navigatorTextScale = textScale;
+    _navigatorFollowBookTypesetting = settings.followBookTypesetting;
+    _navigatorJustify = settings.justify;
+    _navigatorMarginPreset = settings.marginPreset;
+    return _pageNavigator!;
+  }
+
+  /// 清除翻页导航器缓存（设置变更或窗口变化时调用）。
+  void invalidatePageNavigator() {
+    _pageNavigator = null;
+    _navigatorPageWidth = null;
+    _navigatorPageHeight = null;
+    _navigatorFontSize = null;
+    _navigatorLineHeight = null;
+    _navigatorFontFamily = null;
+    _navigatorTextScale = null;
+    _navigatorFollowBookTypesetting = null;
+    _navigatorJustify = null;
+    _navigatorMarginPreset = null;
+  }
+
+  static bool _sameDimension(double? previous, double current) =>
+      previous != null && (previous - current).abs() < 0.5;
+
+  /// 更新累积高度（仅限 ReaderContentLoader 调用）。
+  ///
+  /// 估算填充与精测分批都经此入口，更新即视为未精测；
+  /// 精测全部批次完成后由 [markPreciseHeights] 置位。
+  void updateCumulativeHeights(List<double> newHeights) {
+    _cumulativeHeights = newHeights;
+    _hasPreciseHeights = false;
+  }
+
+  bool _hasPreciseHeights = false;
+
+  /// 累积高度是否已完成第二阶段精测。
+  bool get hasPreciseHeights => _hasPreciseHeights;
+
+  /// 精测全部批次完成标记（仅限 ReaderContentLoader 调用）。
+  void markPreciseHeights() => _hasPreciseHeights = true;
+
+  /// 本表所依据的列宽与文字缩放；与之不符的表视为过期。
+  ///
+  /// 缓存键只含章节与字号/行高/字体，视口变化不会换键，因此宽度与缩放要
+  /// 由表自身记账，否则换宽后条目实际高度与表不符，字符偏移↔像素映射整章偏。
+  double scrollLayoutPageWidth = -1;
+  double scrollLayoutTextScale = -1;
+
+  /// 记录本表对应的列宽与文字缩放（仅限 ReaderContentLoader 调用）。
+  void markScrollLayout(double pageWidth, double textScale) {
+    scrollLayoutPageWidth = pageWidth;
+    scrollLayoutTextScale = textScale;
+  }
+
+  /// 本章精测代次。
+  ///
+  /// 代次必须按章隔离：loader 级单一计数器会让邻章预取的每一次排批
+  /// 都在批次边界杀死当前章的在途精测，当前章又因高度表非空不再重测，
+  /// 于是整章永久停留在估算高度上，进度与恢复落点全部按估算计算。
+  int heightsGeneration = 0;
+
+  /// 已精测到的块下标（用于中断后续测，而不是从第 0 块重来）。
+  int measuredThrough = 0;
+
+  /// 在途精测任务。重复请求（例如恢复落位每帧轮询）必须等同一个任务，
+  /// 不能再各起一轮互相杀死。
+  Future<void>? precisePass;
+
+  /// 作废在途精测：设置变更、缓存失效或重新排期前调用。
+  void cancelPrecisePass() {
+    heightsGeneration++;
+    // 在途句柄必须一并释放：只抬代次的话，新一轮请求会复用这个注定早退的旧
+    // 任务并立刻返回，新参数下反而再没人排精测，整章永久停在估算上。
+    precisePass = null;
+  }
+}
+
+/// 滚动模式测高分批参数：头部精确测量块数与每批测量块数。
+const _metricsPhaseOneBlocks = 12;
+const _metricsBatchBlocks = 40;
+
+/// 允许同步测完整章的块数上限，超过则改走"估算＋分批精测"。
+///
+/// 章节首次准备滚动布局与设置变更重测共用该预算：同步测完整章会让首帧
+/// 或改字号那一帧停住数百毫秒，只在块数足够小时才值得换掉估算窗口。
+const _syncFullMeasureBlocks = 200;
+
+/// 内容加载器：管理章节内容的加载、解析、缓存、预加载。
+///
+/// 缓存 key 包含字体设置，确保设置变化后自动失效。
+/// 缓存 key：chapterId + 字体设置指纹。
+class _CacheKey {
+  final String chapterId;
+  final double fontSize;
+  final double lineHeight;
+  final String fontFamily;
+
+  /// 书的排版意图参与块高与装页，所以它也是缓存键的一维：
+  /// 少了这一维，打开或关闭「跟随原书」会复用上一档测出来的高度表与页区间，
+  /// 版面看着像没反应，实际是拿旧表在渲染。
+  final bool followBookTypesetting;
+
+  const _CacheKey({
+    required this.chapterId,
+    required this.fontSize,
+    required this.lineHeight,
+    required this.fontFamily,
+    required this.followBookTypesetting,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is _CacheKey &&
+          chapterId == other.chapterId &&
+          fontSize == other.fontSize &&
+          lineHeight == other.lineHeight &&
+          fontFamily == other.fontFamily &&
+          followBookTypesetting == other.followBookTypesetting);
+
+  @override
+  int get hashCode => Object.hash(
+    chapterId,
+    fontSize,
+    lineHeight,
+    fontFamily,
+    followBookTypesetting,
+  );
+}
+
+/// 字符偏移与像素偏移互算（从 ReaderContentLoader 主体拆出）。
+extension ReaderContentLoaderPositions on ReaderContentLoader {
+  double charOffsetToPixelOffset(
+    String chapterId,
+    int charOffset, {
+    required double pageWidth,
+    required ReaderViewSettings settings,
+    double textScale = 1.0,
+  }) {
+    // 同一章在缓存里按排版参数各有一份；只按 chapterId 取会拿旧字号的高度表
+    // 与新 settings 混算，模式切换时的滚动位置就会落到别的行上。
+    final data = get(chapterId, settings) ?? getByChapterId(chapterId);
+    if (data == null || data.blocks.isEmpty) return 0;
+    if (charOffset <= 0) return 0;
+    if (charOffset >= data.totalChars) {
+      return data.cumulativeHeights.isEmpty ? 0 : data.cumulativeHeights.last;
+    }
+    // 二分定位 charOffset 所在块（字符前缀表），替代逐块线性累加。
+    final prefixes = data.blockCharPrefixes;
+    var lo = 0;
+    var hi = data.blocks.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (prefixes[mid + 1] <= charOffset) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    final accumulated = prefixes[lo];
+    // charOffset 落在这个 block 内
+    final blockStart = lo > 0 ? data.cumulativeHeights[lo - 1] : 0.0;
+    final charOffsetInBlock = charOffset - accumulated;
+    final block = data.blocks[lo];
+    // 用 TextPainter 精确测量块内高度（与分页引擎同一套逻辑）
+    final heightInBlock = ReaderPaginationEngine.measureHeightToCharOffset(
+      block,
+      pageWidth,
+      settings,
+      charOffsetInBlock,
+      textScale: textScale,
+      blockGlobalOffset: accumulated,
+      isContinuation: false,
+    );
+    // 渲染侧把块顶留白（段前留白、引用盒上内缩）画在第一行文字之前：
+    // 不收这一份，块起点到首行之间差的那一截会让换算落在上一条文字上。
+    // 列表等整块口径的非文本块，measureHeightToCharOffset 返回的块高已含这份留白。
+    final leading =
+        _hasLineFlowChrome(block)
+            ? ReaderContentBlockItem.blockLeadingChrome(block, settings)
+            : 0.0;
+    return blockStart + leading + heightInBlock;
+  }
+
+  /// 块内按视觉行累加定位的文本块：只有这些块需要单独收块顶留白。
+  static bool _hasLineFlowChrome(ContentBlock block) =>
+      block is ParagraphBlock || block is BlockquoteBlock;
+
+  /// 内容坐标 Y → 字符偏移（用于保存阅读进度）。
+  ///
+  /// [contentY] 是内容坐标系中的 Y 位置（scrollOffset + viewportAnchorY）。
+  /// 与 [charOffsetToContentY] 互为逆运算，使用同一套累积块高度坐标系。
+  int contentYToCharOffset(
+    String chapterId,
+    double contentY, {
+    required double pageWidth,
+    ReaderViewSettings? settings,
+    double textScale = 1.0,
+  }) {
+    // 与 charOffsetToPixelOffset 同一把尺：先按当前排版参数精确命中缓存，
+    // 命中不到才退回按章找，避免用旧字号的高度表解释新的 contentY。
+    final data =
+        (settings != null ? get(chapterId, settings) : null) ??
+        getByChapterId(chapterId);
+    if (data == null || data.blocks.isEmpty) return 0;
+    if (data.cumulativeHeights.isEmpty) return 0;
+
+    final totalHeight = data.cumulativeHeights.last;
+    if (totalHeight <= 0) return 0;
+
+    // 直接用 contentY（不再通过 maxExtent 换算比例）
+    final normalizedOffset = contentY.clamp(0.0, totalHeight);
+
+    // 二分查找 normalizedOffset 落在哪个 block 的累积高度区间内
+    var lo = 0;
+    var hi = data.cumulativeHeights.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi) ~/ 2;
+      if (data.cumulativeHeights[mid] < normalizedOffset) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+
+    // lo 是 normalizedOffset 落入的 block 索引
+    // 前缀表 O(1) 取前 lo 个 block 的字符数
+    var charOffset = data.blockCharPrefixes[lo];
+
+    // 在 block 内：用 TextPainter 视觉行测量精确计算（与 charOffsetToContentY 互逆）
+    final blockHeight = _blockHeightAt(data, lo);
+    if (blockHeight > 0 && settings != null) {
+      final blockStart = lo > 0 ? data.cumulativeHeights[lo - 1] : 0;
+      final offsetInBlock = normalizedOffset - blockStart;
+      final block = data.blocks[lo];
+      final blockChars = BlockClipper.blockCharCount(block);
+
+      if (blockChars > 0 &&
+          block is! ImageBlock &&
+          block is! DividerBlock &&
+          block is! TableBlock &&
+          block is! HeadingBlock) {
+        // 文本块：用视觉行测量精确查找 charOffset
+        final visualLines = ReaderPaginationEngine.measureVisualLines(
+          block,
+          pageWidth,
+          settings,
+          textScale,
+          blockGlobalOffset: charOffset,
+        );
+        if (visualLines.isNotEmpty) {
+          // 累积起点是块顶留白之后，不是块顶：段前留白画在第一行文字之前，
+          // 从 0 起算会让整块的行号向下错一格，落在这个块里的进度因此少读一行。
+          var accumulated =
+              _hasLineFlowChrome(block)
+                  ? ReaderContentBlockItem.blockLeadingChrome(block, settings)
+                  : 0.0;
+          for (var vi = 0; vi < visualLines.length; vi++) {
+            final vl = visualLines[vi];
+            if (offsetInBlock <= accumulated + vl.height) {
+              // 目标在当前视觉行内
+              final vlLocalStart = vl.globalStart - charOffset;
+              final vlLocalEnd = vl.globalEnd - charOffset;
+              final lineChars = vlLocalEnd - vlLocalStart;
+              if (lineChars > 0 && vl.height > 0) {
+                final ratioInLine = ((offsetInBlock - accumulated) / vl.height)
+                    .clamp(0.0, 1.0);
+                charOffset += vlLocalStart + (ratioInLine * lineChars).round();
+              } else {
+                charOffset += vlLocalStart;
+              }
+              return charOffset.clamp(0, data.totalChars);
+            }
+            accumulated += vl.height;
+          }
+          // 超出所有视觉行，返回块末尾
+          charOffset += blockChars;
+          return charOffset.clamp(0, data.totalChars);
+        }
+      }
+
+      // 非文本块或视觉行为空：线性插值
+      if (blockChars > 0) {
+        final progressInBlock = (offsetInBlock / blockHeight).clamp(0.0, 1.0);
+        charOffset += (progressInBlock * blockChars).round();
+      }
+    }
+
+    return charOffset.clamp(0, data.totalChars);
+  }
+
+  /// 获取指定 block 的高度（非累积）。
 }

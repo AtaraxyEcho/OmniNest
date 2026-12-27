@@ -89,20 +89,14 @@ Future<int?> showMobileActionSheet(
   final ambience = MobileSheetAmbience.capture(context);
   final env = context.env;
   final solidSurface = LowPerfScope.isSolidSurface(context);
-  final sheetBg =
-      solidSurface
-          ? env.sheetSolid
-          : (env.brightness == Brightness.light
-              ? MobileSurfaceTokens.g3SheetLight
-              : MobileSurfaceTokens.g3SheetDark);
   return showMobileModalSheet<int>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    presentation: MobileSheetPresentation.bottomSheet,
     backgroundColor: Colors.transparent,
     builder: (sheetContext) {
       final isTablet = isMobileTabletModal(sheetContext);
-      final sheetRadius = mobileSheetBorderRadius(sheetContext);
       // 始终使用宿主捕获的 env（避免 rootNavigator 未包 ambience 前读回暗色基准导致浅色变灰板）。
       final cardBg = solidSurface ? env.surfaceRaised : env.surfaceTint;
 
@@ -136,118 +130,103 @@ Future<int?> showMobileActionSheet(
 
       return MobileSheetSemantics(
         child: ambience.wrap(
-          ClipRRect(
-            borderRadius: sheetRadius,
-            child: MobileEnvBlur(
-              sigma: solidSurface ? 0 : 28,
-              saturation: 1.45,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: sheetBg,
-                  borderRadius: sheetRadius,
-                  border:
-                      isTablet
-                          ? Border.all(color: env.line13)
-                          : Border(top: BorderSide(color: env.line13)),
-                ),
-                child: SafeArea(
-                  top: false,
-                  bottom: !isTablet,
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(16, isTablet ? 14 : 0, 16, 16),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const MobileSheetDragHandle(),
-                        if (title != null || eyebrow != null)
-                          MobileSheetTitleBar(
-                            title: title ?? '',
-                            eyebrow: eyebrow,
-                            subtitle: hero == null ? subtitle : null,
-                            padding: EdgeInsets.fromLTRB(
-                              4,
-                              isTablet ? 0 : 4,
-                              0,
-                              12,
-                            ),
-                            onClose: () => Navigator.of(sheetContext).pop(),
-                          )
-                        else if (hero != null)
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: MobileGlassIconButton(
-                                tooltip:
-                                    MaterialLocalizations.of(
-                                      sheetContext,
-                                    ).closeButtonTooltip,
-                                vector: OmniIcons.close,
-                                iconSize: 18,
-                                onPressed:
-                                    () => Navigator.of(sheetContext).pop(),
+          MobileModalGlassShell(
+            child: SafeArea(
+              top: false,
+              bottom: !isTablet,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(16, isTablet ? 14 : 0, 16, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const MobileSheetDragHandle(),
+                    if (title != null || eyebrow != null)
+                      MobileSheetTitleBar(
+                        title: title ?? '',
+                        eyebrow: eyebrow,
+                        subtitle: hero == null ? subtitle : null,
+                        padding: EdgeInsets.fromLTRB(
+                          4,
+                          isTablet ? 0 : 4,
+                          0,
+                          12,
+                        ),
+                        onClose: () => Navigator.of(sheetContext).pop(),
+                      )
+                    else if (hero != null)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: MobileGlassIconButton(
+                            tooltip:
+                                MaterialLocalizations.of(
+                                  sheetContext,
+                                ).closeButtonTooltip,
+                            vector: OmniIcons.close,
+                            size: isTablet ? 38 : null,
+                            iconSize: isTablet ? 17 : 18,
+                            onPressed: () => Navigator.of(sheetContext).pop(),
+                          ),
+                        ),
+                      ),
+                    if (hero != null) ...[hero, const SizedBox(height: 14)],
+                    if (quickTiles.isNotEmpty) ...[
+                      Row(
+                        children: [
+                          for (var i = 0; i < quickTiles.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            Expanded(
+                              child: _ActionQuickTileButton(
+                                tile: quickTiles[i],
+                                cardBg: cardBg,
+                                onPressed: () {
+                                  Navigator.of(sheetContext).pop();
+                                  quickTiles[i].onTap();
+                                },
                               ),
                             ),
-                          ),
-                        if (hero != null) ...[hero, const SizedBox(height: 14)],
-                        if (quickTiles.isNotEmpty) ...[
-                          Row(
-                            children: [
-                              for (var i = 0; i < quickTiles.length; i++) ...[
-                                if (i > 0) const SizedBox(width: 8),
-                                Expanded(
-                                  child: _ActionQuickTileButton(
-                                    tile: quickTiles[i],
-                                    cardBg: cardBg,
-                                    onPressed: () {
-                                      Navigator.of(sheetContext).pop();
-                                      quickTiles[i].onTap();
-                                    },
-                                  ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    for (var g = 0; g < grouped.length; g++) ...[
+                      if (g > 0) const SizedBox(height: 10),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: env.line09),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var r = 0; r < grouped[g].length; r++) ...[
+                              if (r > 0)
+                                Divider(
+                                  height: 1,
+                                  indent: 64,
+                                  endIndent: 0,
+                                  color: env.line09,
                                 ),
-                              ],
+                              _ActionSheetRow(
+                                action: grouped[g][r].item,
+                                onTap: () {
+                                  Navigator.of(
+                                    sheetContext,
+                                  ).pop(grouped[g][r].index);
+                                  grouped[g][r].item.onTap();
+                                },
+                              ),
                             ],
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        for (var g = 0; g < grouped.length; g++) ...[
-                          if (g > 0) const SizedBox(height: 10),
-                          Container(
-                            decoration: BoxDecoration(
-                              color: cardBg,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: env.line09),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                for (var r = 0; r < grouped[g].length; r++) ...[
-                                  if (r > 0)
-                                    Divider(
-                                      height: 1,
-                                      indent: 64,
-                                      endIndent: 0,
-                                      color: env.line09,
-                                    ),
-                                  _ActionSheetRow(
-                                    action: grouped[g][r].item,
-                                    onTap: () {
-                                      Navigator.of(
-                                        sheetContext,
-                                      ).pop(grouped[g][r].index);
-                                      grouped[g][r].item.onTap();
-                                    },
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
@@ -298,8 +277,7 @@ class _ActionQuickTileButton extends StatelessWidget {
             color: bg,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color:
-                  tile.active ? accent.withValues(alpha: 0.34) : env.line07,
+              color: tile.active ? accent.withValues(alpha: 0.34) : env.line07,
             ),
           ),
           child: Column(

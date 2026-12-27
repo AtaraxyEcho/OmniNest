@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/desktop/pages/desktop_music_page.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
+import 'package:omninest/app/desktop/widgets/desktop_pager.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_tilt.dart';
+import 'package:omninest/app/desktop/widgets/desktop_top_fade.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
@@ -121,15 +123,14 @@ void main() {
   testWidgets('首页主视觉读当前曲目与曲库计数', (tester) async {
     await pumpMusic(tester);
 
-    expect(find.textContaining('2 TRACKS'), findsOneWidget);
+    expect(find.text('2'), findsWidgets);
     expect(find.text('Evening Drift'), findsWidgets);
     expect(find.textContaining('Aoi Trio'), findsWidgets);
     // 原型 `Music.tsx`：Playing from {album}。
     expect(find.text('PLAYING FROM BLUE HOURS'), findsOneWidget);
     expect(find.text('Pause'), findsOneWidget);
-    // v16 起音乐页头与影视/照片/阅读一致改为固定分类栏（DesktopStickySliver），
-    // 滚动时只保留 26px 玻璃页头，不再把整块标题压住内容。
-    expect(find.byType(SliverPersistentHeader), findsOneWidget);
+    // 顶部采用与移动端同源的无框羽化悬浮头（DesktopContentTopFade）。
+    expect(find.byType(DesktopContentTopFade), findsOneWidget);
   });
 
   testWidgets('专辑分区使用音乐文案且卡片不带指针柔光', (tester) async {
@@ -356,7 +357,7 @@ void main() {
     expect(find.text('Night Highway'), findsOneWidget);
   });
 
-  testWidgets('浅色模式叠暗壁纸时吸顶栏控件翻回深墨且画布歌单/曲目使用浅色字', (tester) async {
+  testWidgets('浅色模式叠暗壁纸时悬浮羽化头保持亮白晶透极性与顶栏一致', (tester) async {
     tester.view.physicalSize = kDesktopViewport;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -400,10 +401,180 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));
 
+    // 羽化悬浮头在浅色+暗壁纸下不再翻回深墨灰白贴条，保持与顶栏/侧栏同源的亮白文字。
     final stickySegLabel = tester.widget<Text>(find.text('Tracks').first);
-    expect(stickySegLabel.style?.color, DesktopPalette.text2Light);
+    expect(
+      stickySegLabel.style?.color,
+      DesktopPalette.wallpaperControlInk.withValues(alpha: 0.80),
+    );
 
     final stickyImportLabel = tester.widget<Text>(find.text('Import').first);
-    expect(stickyImportLabel.style?.color, DesktopPalette.textLight);
+    expect(stickyImportLabel.style?.color, DesktopPalette.wallpaperControlInk);
   });
+
+  testWidgets('曲目页移除分页器并随滚动无缝续载本地与在线歌曲', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final fakeApi = _PagedTracksMusicApi();
+    final pagedMusic = _PagedMusicCenter();
+    final pagedPlatform = _PagedLikedPlatformLibrary();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: desktopSeedOverrides(),
+        child: ProviderScope(
+          overrides: [
+            musicApiProvider.overrideWithValue(fakeApi),
+            musicCenterControllerProvider.overrideWith(() => pagedMusic),
+            musicPlatformLibraryProvider.overrideWith(() => pagedPlatform),
+          ],
+          child: wrapDesktop(
+            const DesktopMusicPage(initialTab: DesktopMusicTab.tracks),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 320));
+
+    expect(find.byType(DesktopPager), findsNothing);
+
+    final mainScroll =
+        find
+            .descendant(
+              of: find.byKey(
+                const PageStorageKey<String>('desktop-music-scroll'),
+              ),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+    await tester.scrollUntilVisible(
+      find.text('Track 25'),
+      420,
+      scrollable: mainScroll,
+    );
+    await tester.pump();
+
+    expect(find.text('Track 25'), findsOneWidget);
+    expect(fakeApi.tracksPageCalls, greaterThanOrEqualTo(1));
+    expect(pagedPlatform.loadMoreLikedCalls, greaterThanOrEqualTo(1));
+
+    await tester.scrollUntilVisible(
+      find.text('Track 26'),
+      420,
+      scrollable: mainScroll,
+    );
+    await tester.pump();
+    expect(find.text('Track 26'), findsOneWidget);
+  });
+}
+
+MusicTrack _makeLocalTrack(int index) {
+  final num = index.toString().padLeft(2, '0');
+  return MusicTrack(
+    id: 'trk-$num',
+    fileNodeId: 'fn-$num',
+    title: 'Track $num',
+    artistName: 'Artist $num',
+    albumTitle: 'Album $num',
+    durationSeconds: 180 + index,
+    favorite: false,
+    format: 'FLAC',
+  );
+}
+
+class _PagedTracksMusicApi implements MusicApi {
+  int tracksPageCalls = 0;
+
+  @override
+  Future<MusicPagedResult<MusicTrack>> tracks({
+    int page = 0,
+    int size = 50,
+    String sort = 'createdAt,desc',
+  }) async {
+    tracksPageCalls++;
+    return MusicPagedResult<MusicTrack>(
+      items: [_makeLocalTrack(26), _makeLocalTrack(27)],
+      page: page,
+      size: size,
+      totalElements: 27,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _PagedMusicCenter extends MusicCenterController {
+  @override
+  Future<MusicCenterState> build() async => MusicCenterState(
+    dashboard: MusicDashboard.empty(),
+    tracks: [for (var i = 1; i <= 25; i++) _makeLocalTrack(i)],
+    albums: const [],
+    playlists: const [],
+    artists: const [],
+    currentItem: null,
+    isPlaying: false,
+    playbackItems: const [],
+    playbackIndex: 0,
+    hasMoreTracks: true,
+  );
+}
+
+class _PagedLikedPlatformLibrary extends MusicPlatformLibraryController {
+  int loadMoreLikedCalls = 0;
+
+  @override
+  Future<MusicPlatformLibraryState> build() async =>
+      const MusicPlatformLibraryState(
+        statuses: [
+          MusicPlatformStatus(
+            platform: 'netease',
+            displayName: 'NetEase',
+            enabled: true,
+            connected: true,
+            capabilities: MusicPlatformCapabilities(likedTracks: true),
+          ),
+        ],
+        likedTracksByPlatform: {
+          'netease': MusicPagedResult<OnlineTrack>(
+            items: [_testOnlineTrack],
+            page: 0,
+            size: 1,
+            totalElements: 2,
+          ),
+        },
+      );
+
+  @override
+  Future<void> loadMoreLikedTracks(Iterable<String> platforms) async {
+    final current = state.asData?.value;
+    if (current == null || current.loadingMoreLiked) return;
+    loadMoreLikedCalls++;
+    const nextOnline = OnlineTrack(
+      platform: 'netease',
+      songId: 'ns-2',
+      title: 'Zeta Dawn',
+      artistName: 'Kuro',
+      albumTitle: 'Neon Coast',
+      durationSeconds: 210,
+    );
+    state = AsyncData(
+      current.copyWith(
+        likedTracksByPlatform: const {
+          'netease': MusicPagedResult<OnlineTrack>(
+            items: [_testOnlineTrack, nextOnline],
+            page: 1,
+            size: 1,
+            totalElements: 2,
+          ),
+        },
+        loadingMoreLikedPlatforms: const <String>{},
+      ),
+    );
+  }
 }

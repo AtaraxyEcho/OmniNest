@@ -284,35 +284,46 @@ class _FileTile extends StatelessWidget {
                     Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          width: 84,
-                          height: 84,
-                          decoration: BoxDecoration(
-                            color:
-                                _hasFileThumbnail(node)
-                                    ? Colors.transparent
-                                    : _fileTone(
-                                      node,
-                                      skin,
-                                    ).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          alignment: Alignment.center,
-                          clipBehavior: Clip.antiAlias,
-                          child:
-                              _hasFileThumbnail(node)
-                                  ? FileThumbnail(
-                                    file: node,
-                                    size: 84,
-                                    borderRadius: BorderRadius.circular(18),
-                                    zoomOnHover: true,
-                                  )
-                                  : Icon(
-                                    _fileIcon(node),
-                                    size: 36,
-                                    color: _fileTone(node, skin),
-                                  ),
-                        ),
+                        () {
+                          final hasThumb = _hasFileThumbnail(node);
+                          final tone = _fileTone(node, skin);
+                          return Container(
+                            width: 84,
+                            height: 84,
+                            decoration: BoxDecoration(
+                              color:
+                                  hasThumb
+                                      ? Colors.transparent
+                                      : tone.withValues(
+                                        alpha: skin.isDark ? 0.18 : 0.14,
+                                      ),
+                              borderRadius: BorderRadius.circular(18),
+                              border:
+                                  hasThumb
+                                      ? null
+                                      : Border.all(
+                                        color: tone.withValues(
+                                          alpha: skin.isDark ? 0.30 : 0.24,
+                                        ),
+                                      ),
+                            ),
+                            alignment: Alignment.center,
+                            clipBehavior: Clip.antiAlias,
+                            child:
+                                hasThumb
+                                    ? FileThumbnail(
+                                      file: node,
+                                      size: 84,
+                                      borderRadius: BorderRadius.circular(18),
+                                      zoomOnHover: true,
+                                    )
+                                    : Icon(
+                                      _fileIcon(node),
+                                      size: 38,
+                                      color: tone,
+                                    ),
+                          );
+                        }(),
                         const SizedBox(height: 10),
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -655,11 +666,20 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
     if (FocusManager.instance.primaryFocus?.context?.widget is EditableText) {
       return KeyEventResult.ignored;
     }
+    final isFileListingSection =
+        section == FileManagerSection.allFiles ||
+        section == FileManagerSection.sharedSpace ||
+        section == FileManagerSection.recent ||
+        section == FileManagerSection.favorites ||
+        section == FileManagerSection.recycleBin;
     final meta =
         HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
-    final selected = _selectedNodes(state);
-    if (meta && event.logicalKey == LogicalKeyboardKey.keyA) {
+    final selected =
+        isFileListingSection ? _selectedNodes(state) : const <FileNode>[];
+    if (isFileListingSection &&
+        meta &&
+        event.logicalKey == LogicalKeyboardKey.keyA) {
       final visible = _itemsForSection(state, section, _search.text);
       controller.selectAll(visible.map((node) => node.id));
       _syncSelectionDetail();
@@ -670,11 +690,17 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
       ref.read(desktopShellProvider.notifier).clearDetail();
       return KeyEventResult.handled;
     }
-    if (event.logicalKey == LogicalKeyboardKey.f2 && selected.length == 1) {
+    if (isFileListingSection &&
+        section != FileManagerSection.recycleBin &&
+        event.logicalKey == LogicalKeyboardKey.f2 &&
+        selected.length == 1) {
       _beginRename(controller, state, selected.first);
       return KeyEventResult.handled;
     }
-    if (event.logicalKey == LogicalKeyboardKey.enter && selected.length == 1) {
+    if (isFileListingSection &&
+        section != FileManagerSection.recycleBin &&
+        event.logicalKey == LogicalKeyboardKey.enter &&
+        selected.length == 1) {
       _activate(
         controller,
         selected.first,
@@ -682,7 +708,9 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
       );
       return KeyEventResult.handled;
     }
-    if (event.logicalKey == LogicalKeyboardKey.delete && selected.isNotEmpty) {
+    if (isFileListingSection &&
+        event.logicalKey == LogicalKeyboardKey.delete &&
+        selected.isNotEmpty) {
       if (section == FileManagerSection.recycleBin) {
         _showPurgeDialog(context, controller, selected);
       } else {

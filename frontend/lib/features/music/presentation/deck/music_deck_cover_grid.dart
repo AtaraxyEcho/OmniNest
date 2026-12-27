@@ -408,6 +408,7 @@ class _MusicDeckCoverTileState extends State<_MusicDeckCoverTile> {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
+      presentation: MobileSheetPresentation.bottomSheet,
       backgroundColor: Colors.transparent,
       builder:
           (sheetContext) => MobileSheetSemantics(
@@ -415,54 +416,50 @@ class _MusicDeckCoverTileState extends State<_MusicDeckCoverTile> {
               Builder(
                 builder: (ctx) {
                   final env = ctx.env;
-                  return ClipRRect(
-                    borderRadius: mobileSheetBorderRadius(ctx),
-                    child: Material(
-                      color: env.sheetSolid,
-                      child: SafeArea(
-                        top: false,
-                        bottom: !isMobileTabletModal(ctx),
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const MobileSheetDragHandle(
-                                topMargin: 10,
-                                bottomMargin: 4,
-                              ),
-                              MobileSheetTitleBar(title: widget.item.title),
-                              Divider(height: 1, color: env.line09),
-                              for (final action in widget.item.actions)
-                                ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 20,
-                                  ),
-                                  leading: Icon(
-                                    action.icon,
+                  return MobileModalGlassShell(
+                    child: SafeArea(
+                      top: false,
+                      bottom: !isMobileTabletModal(ctx),
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const MobileSheetDragHandle(
+                              topMargin: 10,
+                              bottomMargin: 4,
+                            ),
+                            MobileSheetTitleBar(title: widget.item.title),
+                            Divider(height: 1, color: env.line09),
+                            for (final action in widget.item.actions)
+                              ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                ),
+                                leading: Icon(
+                                  action.icon,
+                                  color:
+                                      action.destructive
+                                          ? env.statusDanger
+                                          : env.ink,
+                                ),
+                                title: Text(
+                                  action.label,
+                                  style: TextStyle(
                                     color:
                                         action.destructive
                                             ? env.statusDanger
                                             : env.ink,
+                                    fontWeight: FontWeight.w500,
                                   ),
-                                  title: Text(
-                                    action.label,
-                                    style: TextStyle(
-                                      color:
-                                          action.destructive
-                                              ? env.statusDanger
-                                              : env.ink,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  onTap: () {
-                                    Navigator.of(sheetContext).pop();
-                                    action.onSelected();
-                                  },
                                 ),
-                            ],
-                          ),
+                                onTap: () {
+                                  Navigator.of(sheetContext).pop();
+                                  action.onSelected();
+                                },
+                              ),
+                          ],
                         ),
                       ),
                     ),

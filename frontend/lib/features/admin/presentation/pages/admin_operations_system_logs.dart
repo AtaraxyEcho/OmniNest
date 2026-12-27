@@ -150,6 +150,7 @@ class _AdminSystemLogsPageState extends ConsumerState<AdminSystemLogsPage> {
                       hint: l10n.adminSearchHint,
                       prefixIcon: DesktopIcons.search,
                       height: DesktopMetrics.searchBoxHeight,
+                      clearable: true,
                       onChanged: _onSearchChanged,
                     ),
                   ),

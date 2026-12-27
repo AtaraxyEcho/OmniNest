@@ -109,7 +109,8 @@ class _VideoPosterPickerSectionState extends State<VideoPosterPickerSection> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               GestureDetector(
-                onTap: (widget.enabled && !widget.picking) ? widget.onPick : null,
+                onTap:
+                    (widget.enabled && !widget.picking) ? widget.onPick : null,
                 child: AspectRatio(
                   aspectRatio: 2 / 3,
                   child: Container(
@@ -273,7 +274,8 @@ class _VideoPosterPickerSectionState extends State<VideoPosterPickerSection> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               GestureDetector(
-                onTap: (widget.enabled && !widget.picking) ? widget.onPick : null,
+                onTap:
+                    (widget.enabled && !widget.picking) ? widget.onPick : null,
                 child: Container(
                   width: 84,
                   height: 124,

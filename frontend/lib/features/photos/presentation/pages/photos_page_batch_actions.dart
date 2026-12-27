@@ -287,6 +287,7 @@ class _BatchActionBar extends StatelessWidget {
         useRootNavigator: true,
         isScrollControlled: true,
         useSafeArea: false,
+        presentation: MobileSheetPresentation.bottomSheet,
         backgroundColor: Colors.transparent,
         barrierColor: env.modalScrim,
         builder: (sheetContext) {
@@ -295,15 +296,7 @@ class _BatchActionBar extends StatelessWidget {
           final maxH = MediaQuery.sizeOf(sheetContext).height * 0.72;
           return MobileSheetSemantics(
             child: ambience.wrap(
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: env.sheetSolid,
-                  borderRadius: mobileSheetBorderRadius(sheetContext),
-                  border:
-                      isMobileTabletModal(sheetContext)
-                          ? Border.all(color: env.line13)
-                          : Border(top: BorderSide(color: env.line13)),
-                ),
+              MobileModalGlassShell(
                 child: SafeArea(
                   top: false,
                   child: ConstrainedBox(

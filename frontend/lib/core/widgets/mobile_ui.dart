@@ -15,6 +15,7 @@ import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/mobile_sheet_chrome.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 
@@ -64,8 +65,8 @@ class MobilePageSurface extends StatelessWidget {
       // "内页关窗" 22px/34px 环境层（Light Glass 零白雾）；Solid 模式下仅在未开启自定义壁纸时
       // 铺纯净硬件实底，开启自定义壁纸（.has-backdrop）时保持透明让壁纸透出。
       if (MobileShellScope.isTabletEmbedded(context)) {
-        final hasCustomBackdrop =
-            BackdropVisualScope.of(context).isCustomBackdrop;
+        final bv = BackdropVisualScope.of(context);
+        final hasCustomBackdrop = bv.isCustomBackdrop;
         if (solidSurface && !hasCustomBackdrop) {
           return ColoredBox(
             color:
@@ -76,6 +77,43 @@ class MobilePageSurface extends StatelessWidget {
               data: BackdropVisualData.inactive,
               child: child,
             ),
+          );
+        }
+        // 平板内页在开启壁纸（含无法全屏实时模糊的视频壁纸）时叠一层轻量护眼氛围幕，
+        // 既保留壁纸流动与情绪，又兜住局部纯白高光，确保全屏任何角落文字与控件清晰可读。
+        if (bv.active) {
+          final Gradient veil =
+              !isLight
+                  ? const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: <double>[0.0, 0.45, 1.0],
+                    colors: <Color>[
+                      TabletV2Tokens.tabletInnerVeilDarkTop,
+                      TabletV2Tokens.tabletInnerVeilDarkMid,
+                      TabletV2Tokens.tabletInnerVeilDarkBottom,
+                    ],
+                  )
+                  : const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      TabletV2Tokens.tabletInnerVeilLightTop,
+                      TabletV2Tokens.tabletInnerVeilLightBottom,
+                    ],
+                  );
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(gradient: veil),
+                  ),
+                ),
+              ),
+              child,
+            ],
           );
         }
         return child;
@@ -257,11 +295,11 @@ class _MobileSegmentedControlState<T> extends State<MobileSegmentedControl<T>> {
       context: context,
       labels: labels,
       selectedIndex: selectedIndex,
-      gap: tabletStyle ? 2 : 4,
-      containerPadding: tabletStyle ? 3.5 : 4,
-      minimumSegmentWidth: tabletStyle ? 64 : 66,
-      labelPadding: tabletStyle ? 15 : 14,
-      labelSize: tabletStyle ? AppTypography.bodySmall : 12,
+      gap: tabletStyle ? 18 : 4,
+      containerPadding: tabletStyle ? 0 : 4,
+      minimumSegmentWidth: tabletStyle ? 44 : 66,
+      labelPadding: tabletStyle ? 4 : 14,
+      labelSize: tabletStyle ? AppTypography.bodyMedium : 12,
     );
     final target = (centerX - position.viewportDimension / 2).clamp(
       0.0,
@@ -423,28 +461,31 @@ class _MobileSegmentedControlState<T> extends State<MobileSegmentedControl<T>> {
     );
   }
 
-  /// 平板端五态材质分段栏（对标桌面 `DesktopSeg`）：
-  /// 按 Glass / Solid × 亮暗 × 开放壁纸 / 卡片内 / 沉浸舞台自动解析柔和提亮滑块，
-  /// 采用 r=13 外槽 + 3.5px 内衬 + r=9.5 滑块 + 弹簧曲线，彻底消除刺眼纯黑白反色与锯齿贴边。
+  /// 平板端无外框极简编辑式 Tab 栏（Apple TV / Infuse 杂志流）：
+  /// 彻底取消厚重外槽与刺眼纯白实心砖块；激活态以清晰亮/深墨加粗字 + 底缘 2.5px 圆头主题流光滑条承载，
+  /// 未激活态保持柔和次级文字，与上方衬线大标题、右侧工具胶囊及下方二级轻胶囊形成清晰主次层级。
   Widget _buildTabletFloatingPills(
     BuildContext context, {
     required List<String> labels,
   }) {
     final tokens = TabletV2Tokens.of(context);
-    final surface = tokens.controlSurface(
-      context,
-      onDarkStage: widget.onDarkStage,
-    );
     final selectedIndex = widget.values.indexOf(widget.selected);
     final safeIdx = selectedIndex < 0 ? 0 : selectedIndex;
-    const outerRadius = BorderRadius.all(Radius.circular(13));
-    const innerRadius = BorderRadius.all(Radius.circular(9.5));
-
-    final trackDecoration = BoxDecoration(
-      color: surface.trackFill,
-      borderRadius: outerRadius,
-      border: Border.all(color: surface.trackBorder),
-    );
+    final isDarkVisual = widget.onDarkStage || tokens.usesLightCanvasInk;
+    final activeInk =
+        widget.onDarkStage ? TabletV2Tokens.photoWindowInk : tokens.canvasInk;
+    final idleInk =
+        widget.onDarkStage
+            ? TabletV2Tokens.photoWindowInk.withValues(alpha: 0.62)
+            : tokens.canvasMuted;
+    final indicatorColor =
+        widget.onDarkStage || tokens.usesLightCanvasInk
+            ? tokens.btnAccent
+            : tokens.progAccent;
+    final hoverFill =
+        isDarkVisual
+            ? TabletV2Tokens.photoWindowInk.withValues(alpha: 0.08)
+            : TabletV2Tokens.solidDarkPageBg.withValues(alpha: 0.06);
 
     final row = MobileSlidingSegmentRow(
       labels: labels,
@@ -455,54 +496,46 @@ class _MobileSegmentedControlState<T> extends State<MobileSegmentedControl<T>> {
         widget.onSelected(widget.values[index]);
       },
       pill: BoxDecoration(
-        color: surface.indicatorFill,
-        borderRadius: innerRadius,
-        border:
-            surface.indicatorTopHighlight != null
-                ? Border(top: BorderSide(color: surface.indicatorTopHighlight!))
-                : null,
-        boxShadow: surface.indicatorShadows,
+        color: indicatorColor,
+        borderRadius: BorderRadius.circular(999),
+        boxShadow:
+            isDarkVisual
+                ? <BoxShadow>[
+                  BoxShadow(
+                    color: indicatorColor.withValues(alpha: 0.42),
+                    blurRadius: 8,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+                : const <BoxShadow>[],
       ),
-      activeInk: surface.activeInk,
-      idleInk: surface.idleInk,
-      hoverColor: surface.hoverFill,
-      textShadows: surface.textShadows,
+      activeInk: activeInk,
+      idleInk: idleInk,
+      hoverColor: hoverFill,
+      textShadows: widget.onDarkStage ? null : tokens.canvasShadows,
       splashless: true,
+      underlineIndicator: true,
+      underlineHeight: 2.5,
       slideDuration: MotionToken.tabletRailGlider,
       slideCurve: MotionToken.tabletRailCurve,
-      gap: 2,
-      containerPadding: 3.5,
-      segmentHeight: 38,
-      minimumSegmentWidth: 64,
-      labelPadding: 15,
-      labelSize: AppTypography.bodySmall,
-      cornerRadius: 9.5,
-    );
-
-    final track = DecoratedBox(
-      decoration: trackDecoration,
-      child: SingleChildScrollView(
-        controller: _scrollController,
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        child: row,
-      ),
+      gap: 18,
+      containerPadding: 0,
+      segmentHeight: 42,
+      minimumSegmentWidth: 44,
+      labelPadding: 4,
+      labelSize: AppTypography.bodyMedium,
+      cornerRadius: 8,
     );
 
     return Semantics(
       container: true,
       child: Align(
         alignment: Alignment.centerLeft,
-        child: ClipRRect(
-          borderRadius: outerRadius,
-          child:
-              surface.useBlur
-                  ? MobileEnvBlur(
-                    sigma: tokens.blurSigma,
-                    saturation: tokens.blurSaturation,
-                    child: track,
-                  )
-                  : track,
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: row,
         ),
       ),
     );

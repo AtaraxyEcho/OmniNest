@@ -104,8 +104,7 @@ class _NotificationMobileViewState
                 ? l10n.notificationUnreadCount(unreadCount)
                 : l10n.notificationSubtitleAllRead,
         headerHorizontalPadding: headerHorizontalPad,
-        onBack:
-            () => context.canPop() ? context.pop() : context.go('/portal'),
+        onBack: () => context.canPop() ? context.pop() : context.go('/portal'),
         scrollResetKey: state.filter,
         actions: [
           if (isTablet)
@@ -126,85 +125,77 @@ class _NotificationMobileViewState
                   () => unawaited(context.push('/profile/notifications')),
             ),
         ],
-            bodyBuilder:
-                (context, topInset) => Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    // 对齐原型 tablet.css:221-232：顶栏通栏铺满，正文区在平板使用 1120px 宽舞台。
-                    constraints: BoxConstraints(
-                      maxWidth: isTablet ? 1120 : 650,
-                    ),
-                    child: NestedScrollView(
-                      headerSliverBuilder:
-                          (context, _) => [
-                            SliverToBoxAdapter(
-                              child: SizedBox(height: topInset),
+        bodyBuilder:
+            (context, topInset) => Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                // 对齐原型 tablet.css:221-232：顶栏通栏铺满，正文区在平板使用 1120px 宽舞台。
+                constraints: BoxConstraints(maxWidth: isTablet ? 1120 : 650),
+                child: NestedScrollView(
+                  headerSliverBuilder:
+                      (context, _) => [
+                        SliverToBoxAdapter(child: SizedBox(height: topInset)),
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              horizontalPad,
+                              isTablet ? 20 : 2,
+                              horizontalPad,
+                              14,
                             ),
-                            SliverToBoxAdapter(
-                              child: Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  horizontalPad,
-                                  isTablet ? 20 : 2,
-                                  horizontalPad,
-                                  14,
-                                ),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Flexible(
-                                      child: MobileSegmentedControl<
-                                        NotificationFilter
-                                      >(
-                                        values: const [
-                                          NotificationFilter.all,
-                                          NotificationFilter.unread,
-                                        ],
-                                        selected: state.filter,
-                                        shrinkToFit: true,
-                                        labelBuilder:
-                                            (filter) => switch (filter) {
-                                              NotificationFilter.all =>
-                                                AppLocalizations.of(
-                                                  context,
-                                                ).notificationFilterAllLabel,
-                                              NotificationFilter.unread =>
-                                                AppLocalizations.of(
-                                                  context,
-                                                ).notificationFilterUnreadLabel,
-                                            },
-                                        onSelected: (filter) {
-                                          ref
-                                              .read(
-                                                notificationControllerProvider
-                                                    .notifier,
-                                              )
-                                              .setFilter(
-                                                filter,
-                                                size: _pageSize,
-                                              );
-                                        },
-                                      ),
-                                    ),
-                                    if (canManage) ...[
-                                      const SizedBox(width: 10),
-                                      _NotificationMarkAllButton(
-                                        label: l10n.notificationMarkAllRead,
-                                        enabled: unreadCount > 0,
-                                        onTap: _markAllRead,
-                                      ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: MobileSegmentedControl<
+                                    NotificationFilter
+                                  >(
+                                    values: const [
+                                      NotificationFilter.all,
+                                      NotificationFilter.unread,
                                     ],
-                                  ],
+                                    selected: state.filter,
+                                    shrinkToFit: true,
+                                    labelBuilder:
+                                        (filter) => switch (filter) {
+                                          NotificationFilter.all =>
+                                            AppLocalizations.of(
+                                              context,
+                                            ).notificationFilterAllLabel,
+                                          NotificationFilter.unread =>
+                                            AppLocalizations.of(
+                                              context,
+                                            ).notificationFilterUnreadLabel,
+                                        },
+                                    onSelected: (filter) {
+                                      ref
+                                          .read(
+                                            notificationControllerProvider
+                                                .notifier,
+                                          )
+                                          .setFilter(filter, size: _pageSize);
+                                    },
+                                  ),
                                 ),
-                              ),
+                                if (canManage) ...[
+                                  const SizedBox(width: 10),
+                                  _NotificationMarkAllButton(
+                                    label: l10n.notificationMarkAllRead,
+                                    enabled: unreadCount > 0,
+                                    onTap: _markAllRead,
+                                  ),
+                                ],
+                              ],
                             ),
-                          ],
-                      body: _buildBody(context, state, canManage),
-                    ),
-                  ),
+                          ),
+                        ),
+                      ],
+                  body: _buildBody(context, state, canManage),
                 ),
-          ),
-        );
+              ),
+            ),
+      ),
+    );
     // 重进通知分支时节流刷新列表与未读数；平板 14D 子页使用纯净 --tb-page，不叠半透模糊层。
     return ModuleEntryRefreshListener(
       modulePath: '/notifications',
@@ -643,10 +634,7 @@ class _NotificationMobileRow extends StatelessWidget {
     final tb = TabletV2Tokens.of(context);
     final row = Container(
       constraints: const BoxConstraints(minHeight: 68),
-      padding: EdgeInsets.symmetric(
-        horizontal: isTablet ? 8 : 0,
-        vertical: 12,
-      ),
+      padding: EdgeInsets.symmetric(horizontal: isTablet ? 8 : 0, vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [

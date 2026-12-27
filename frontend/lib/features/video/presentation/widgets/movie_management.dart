@@ -45,9 +45,6 @@ import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 
 part 'movie_admin_list.dart';
-part 'movie_admin_list_widgets.dart';
-part 'movie_admin_tasks.dart';
-part 'movie_library_access_management.dart';
 part 'movie_library_review.dart';
 part 'movie_library_management_components.dart';
 part 'desktop_video_library_source_drawer.dart';

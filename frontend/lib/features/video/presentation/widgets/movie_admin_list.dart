@@ -797,3 +797,406 @@ class _MovieAdminSectionState extends ConsumerState<MovieAdminSection> {
     );
   }
 }
+
+/// 影视管理列表的叶子部件：行数据载体、海报缩略与各类状态徽标。
+
+/// 它们只按入参渲染，不持有列表状态，因此从列表文件拆出，
+/// 让分页、筛选与行操作的代码留在同一个文件里。
+class _AdminRowEntry {
+  const _AdminRowEntry({
+    required this.item,
+    this.episodeCount,
+    this.seriesTitle,
+    this.isAnime = false,
+  });
+
+  final MovieVideoItem item;
+  final int? episodeCount;
+
+  /// 多集分组行的系列名与动漫归类（单文件条目为空）。
+  final String? seriesTitle;
+  final bool isAnime;
+}
+
+class _PosterThumb extends StatelessWidget {
+  const _PosterThumb({required this.item});
+
+  final MovieVideoItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 44,
+      height: 62,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: MovieRedesignPalette.borderRadius,
+        color: context.movieRedesign.muted,
+        border: Border.all(color: context.movieRedesign.border),
+      ),
+      child:
+          item.posterImageUrl != null
+              ? MoviePosterImage(
+                imageUrl: item.posterImageUrl,
+                cacheKey: 'movie-poster:${item.id}',
+                cacheWidth: MoviePosterImage.decodeWidth(context, 44, cap: 176),
+                fallback: Icon(
+                  Icons.movie_rounded,
+                  size: 18,
+                  color: context.movieRedesign.mutedForeground,
+                ),
+              )
+              : Icon(
+                Icons.movie_rounded,
+                size: 18,
+                color: context.movieRedesign.mutedForeground,
+              ),
+    );
+  }
+}
+
+class _MetadataStatusPill extends StatelessWidget {
+  const _MetadataStatusPill({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final label = switch (status) {
+      'MATCHED' => l10n.videoMatched,
+      'PENDING' => l10n.videoPendingScrape,
+      'FAILED' => l10n.videoMatchFailed,
+      'MANUAL' => l10n.videoManualEdit,
+      _ => status,
+    };
+    final color = switch (status) {
+      'MATCHED' => Colors.green.shade600,
+      'PENDING' => Colors.amber.shade700,
+      'FAILED' => Theme.of(context).colorScheme.error,
+      _ => context.videoColors.onSurfaceVariant,
+    };
+    return _StatusPill(label: label, color: color);
+  }
+}
+
+class _NfoStatusPill extends StatelessWidget {
+  const _NfoStatusPill({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final color =
+        status.toUpperCase() == 'NONE'
+            ? context.videoColors.onSurfaceVariant
+            : context.videoColors.primary;
+    return _StatusPill(label: 'NFO · $status', color: color);
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: MovieRedesignPalette.borderRadius,
+        border: Border.all(color: color.withValues(alpha: 0.30)),
+      ),
+      child: Text(
+        label,
+        // ignore: font_size_whitelist
+        style: context.movieRedesignText.mono(size: 10, color: color),
+      ),
+    );
+  }
+}
+
+/// 管理区头部单行文字动作（等宽样式，替代旧版实底按钮）。
+class _AdminTextAction extends StatelessWidget {
+  const _AdminTextAction({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.movieRedesign;
+    return Material(
+      color: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: MovieRedesignPalette.borderRadius,
+        side: BorderSide(color: palette.border),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: MovieRedesignPalette.borderRadius,
+        hoverColor: palette.foreground.withValues(alpha: 0.06),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Text(
+            label,
+            style: context.movieRedesignText.mono(
+              size: 12,
+              color: palette.foreground,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _showNfoPreview(BuildContext context, MovieVideoItem item) async {
+  await showWorkstationDialog<void>(
+    context: context,
+    builder:
+        (dialogContext) => AlertDialog(
+          backgroundColor: dialogContext.videoColors.surfaceContainerHigh,
+          title: Text(
+            AppLocalizations.of(dialogContext).videoNfoPreviewTitle(item.title),
+          ),
+          content: SizedBox(
+            width: 600,
+            height: 500,
+            // 弹窗内订阅 autoDispose 提供器：一次性 read 的快照永远停在加载态，
+            // 且没有监听者时提供器会立即销毁。
+            child: Consumer(
+              builder: (dialogContext, dialogRef, _) {
+                final nfoAsync = dialogRef.watch(
+                  movieNfoPreviewProvider(item.id),
+                );
+                final l10n = AppLocalizations.of(dialogContext);
+                return nfoAsync.when(
+                  data:
+                      (nfo) => SingleChildScrollView(
+                        child: SelectableText(
+                          nfo.content,
+                          style: TextStyle(
+                            fontFamily: AppTypography.monoFamily,
+                            fontFamilyFallback:
+                                AppTypography.monoFamilyFallback,
+                            fontSize: AppTypography.bodySmall,
+                            color: dialogContext.videoColors.onSurface,
+                          ),
+                        ),
+                      ),
+                  loading:
+                      () => const Center(child: CircularProgressIndicator()),
+                  error:
+                      (e, _) => Center(
+                        child: Text(
+                          l10n.videoLoadFailedWith(movieErrorMessage(e, l10n)),
+                        ),
+                      ),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(AppLocalizations.of(dialogContext).videoClose),
+            ),
+          ],
+        ),
+  );
+}
+
+class _MovieAdminTaskDialog extends ConsumerStatefulWidget {
+  const _MovieAdminTaskDialog();
+
+  @override
+  ConsumerState<_MovieAdminTaskDialog> createState() =>
+      _MovieAdminTaskDialogState();
+}
+
+class _MovieAdminTaskDialogState extends ConsumerState<_MovieAdminTaskDialog> {
+  Timer? _refreshTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      _handleRefreshTick();
+    });
+  }
+
+  /// 仅存在非终态任务时继续轮询；realtime 已覆盖任务事件，轮询只作
+  /// 断线兜底，全部终态即停，避免对话框开着就持续请求。
+  void _handleRefreshTick() {
+    if (!mounted) {
+      return;
+    }
+    final tasks = ref.read(movieCenterControllerProvider).asData?.value.tasks;
+    // 任务列表尚未加载完成时保持轮询等待首份快照；已加载（含空列表）
+    // 且全部终态即停止，避免无任务或任务全部完成后仍持续请求。
+    if (tasks != null &&
+        tasks.every((task) => _isTerminalStatus(task.status))) {
+      _refreshTimer?.cancel();
+      _refreshTimer = null;
+      return;
+    }
+    ref.read(movieCenterControllerProvider.notifier).refreshTasksForRealtime();
+  }
+
+  static bool _isTerminalStatus(String status) {
+    return switch (status.toUpperCase()) {
+      'COMPLETED' || 'FAILED' || 'CANCELLED' => true,
+      _ => false,
+    };
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final tasks = ref.watch(
+      movieCenterControllerProvider.select(
+        (state) => state.asData?.value.tasks,
+      ),
+    );
+    final taskList = tasks ?? const <MovieTask>[];
+    return AlertDialog(
+      title: Text(l10n.videoTaskProgressDialog),
+      content: SizedBox(
+        width: 560,
+        height: 440,
+        child:
+            taskList.isEmpty
+                ? EmptyMovieState(message: l10n.videoNoTasks)
+                : ListView.builder(
+                  itemCount: taskList.length,
+                  itemBuilder:
+                      (context, index) =>
+                          _TaskProgressRow(task: taskList[index]),
+                ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.videoClose),
+        ),
+      ],
+    );
+  }
+}
+
+class _TaskProgressRow extends StatelessWidget {
+  const _TaskProgressRow({required this.task});
+
+  final MovieTask task;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final status = task.status.toUpperCase();
+    final failed = status == 'FAILED';
+    final completed = status == 'COMPLETED';
+    final running = status == 'RUNNING' || status == 'QUEUED';
+    final statusColor =
+        failed
+            ? Theme.of(context).colorScheme.error
+            : completed || running
+            ? context.videoColors.primary
+            : context.videoColors.onSurfaceVariant;
+    final taskLabel = switch (task.taskType) {
+      'AUDIO_EXTRACT' => l10n.videoAudioExtract,
+      'VIDEO_TRANSCODE' => l10n.videoTranscode,
+      'MEDIA_SCRAPE' => l10n.videoMetadataScrape,
+      'MEDIA_SCAN' => l10n.videoMediaScan,
+      'LOCAL_VIDEO_LIBRARY_DISCOVERY' => l10n.videoLocalDiscoveryTask,
+      'LOCAL_VIDEO_LIBRARY_APPLY' => l10n.videoLocalImportTask,
+      _ => task.taskType,
+    };
+    final statusLabel = switch (status) {
+      'QUEUED' => l10n.videoQueued,
+      'RUNNING' => l10n.videoRunning,
+      'COMPLETED' => l10n.videoCompleted,
+      'FAILED' => l10n.videoFailed,
+      'CANCELLED' => l10n.videoCancelled,
+      'DLQ' => l10n.videoDeadLetterQueue,
+      _ => task.status,
+    };
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.videoColors.surfaceContainerHighest.withValues(
+          alpha: 0.46,
+        ),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              StatusDot(color: statusColor),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '$taskLabel · $statusLabel',
+                  style: TextStyle(
+                    color: context.videoColors.onSurface,
+                    fontSize: AppTypography.bodyMedium,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Text(
+                '${task.progress}%',
+                style: TextStyle(
+                  color: statusColor,
+                  fontSize: AppTypography.bodySmall,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: task.progress / 100.0,
+              minHeight: 4,
+              backgroundColor: context.videoColors.surfaceContainerHighest
+                  .withValues(alpha: 0.6),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                failed
+                    ? Theme.of(context).colorScheme.error
+                    : context.videoColors.primary,
+              ),
+            ),
+          ),
+          if (task.errorSummary != null && task.errorSummary!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              task.errorSummary!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.error,
+                fontSize: AppTypography.bodySmall,
+                height: 16 / 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

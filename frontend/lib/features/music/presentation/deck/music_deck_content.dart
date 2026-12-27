@@ -59,11 +59,8 @@ import 'package:omninest/features/music/presentation/widgets/music_playing_bars.
 import 'package:omninest/app/theme/feature/music_chrome_colors.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 
-part 'music_deck_content_actions.dart';
-
 part 'music_deck_content_support.dart';
 
-part 'music_deck_local_management.dart';
 part 'music_deck_content_sections.dart';
 
 part 'music_deck_content_mobile_widgets.dart';
@@ -979,4 +976,661 @@ String _collectionSelectionKey(MusicDeckCollectionSelection selection) {
     OnlineArtistMusicDeckCollection(:final platform, :final name) =>
       'online-artist-${platform.apiValue}-$name',
   };
+}
+
+/// 曲库批量操作条：全选、加入歌单、下一首播放与退出多选。
+class _MusicBatchActionBar extends ConsumerWidget {
+  const _MusicBatchActionBar({required this.center, required this.selection});
+
+  final MusicCenterState center;
+  final MusicSelectionState selection;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final hosted = MobileShellScope.isHosted(context);
+    final env = context.env;
+    final colors = context.musicColors;
+    final notifier = ref.read(musicSelectionControllerProvider.notifier);
+    final bgColor =
+        hosted
+            ? env.surfaceTint
+            : colors.surfaceContainerHigh.withValues(alpha: 0.5);
+    final borderColor =
+        hosted ? env.line10 : colors.outline.withValues(alpha: 0.4);
+    final inkColor = hosted ? env.ink : colors.onSurface;
+    final actionStyle =
+        hosted ? TextButton.styleFrom(foregroundColor: env.accentInk) : null;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(hosted ? 14 : 8),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        children: [
+          Text(
+            l10n.musicSelectionCount(selection.selectedIds.length),
+            style: TextStyle(
+              color: inkColor,
+              fontSize: AppTypography.bodyMedium,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              reverse: true,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton(
+                    style: actionStyle,
+                    onPressed:
+                        () => notifier.selectAll(
+                          center.tracks.map((track) => track.id),
+                        ),
+                    child: Text(l10n.musicSelectionSelectAll),
+                  ),
+                  TextButton(
+                    style: actionStyle,
+                    onPressed:
+                        selection.hasSelection
+                            ? () => _addToPlaylist(context, ref)
+                            : null,
+                    child: Text(l10n.musicAddToPlaylist),
+                  ),
+                  TextButton(
+                    style: actionStyle,
+                    onPressed:
+                        selection.hasSelection
+                            ? () => _enqueue(context, ref)
+                            : null,
+                    child: Text(l10n.musicPlayNext),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: l10n.musicSelectionExit,
+            onPressed: notifier.exitSelectionMode,
+            icon: Icon(Icons.close_rounded, size: 18, color: inkColor),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addToPlaylist(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context);
+    final playlist = await _showPlaylistPicker(context, ref);
+    if (playlist == null || !context.mounted) {
+      return;
+    }
+    final notifier = ref.read(musicSelectionControllerProvider.notifier);
+    final results = await notifier.addSelectedToPlaylist(
+      playlist,
+      center.tracks,
+    );
+    if (!context.mounted) {
+      return;
+    }
+    final success = results.where((item) => item.success).length;
+    final failedTitles =
+        results
+            .where((item) => !item.success)
+            .map((item) => item.title)
+            .toList();
+    final failed = failedTitles.length;
+    final text =
+        failed == 0
+            ? l10n.musicBatchAddedToPlaylist(success, playlist.name)
+            : '${l10n.musicBatchPartial(success, failed)}'
+                ' · ${l10n.musicBatchFailedTitles(failedTitles.join(', '))}';
+    showOmniFeedback(context, text);
+  }
+
+  Future<void> _enqueue(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context);
+    final notifier = ref.read(musicSelectionControllerProvider.notifier);
+    final results = notifier.enqueueSelected(center.tracks);
+    notifier.exitSelectionMode();
+    if (!context.mounted) {
+      return;
+    }
+    final success = results.where((item) => item.success).length;
+    showOmniFeedback(context, l10n.musicBatchEnqueued(success));
+  }
+
+  Future<MusicPlaylist?> _showPlaylistPicker(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    MusicPlaylist? selected;
+    final ambience = MobileSheetAmbience.capture(context);
+    final l10n = AppLocalizations.of(context);
+    await showMobileModalSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      presentation: MobileSheetPresentation.bottomSheet,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final playlists = center.playlists;
+        return MobileSheetSemantics(
+          child: ambience.wrap(
+            Builder(
+              builder: (ctx) {
+                final env = ctx.env;
+                return MobileModalGlassShell(
+                  child: SafeArea(
+                    top: false,
+                    bottom: !isMobileTabletModal(ctx),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(ctx).height * 0.65,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const MobileSheetDragHandle(
+                            topMargin: 10,
+                            bottomMargin: 4,
+                          ),
+                          MobileSheetTitleBar(
+                            eyebrow: l10n.moduleMusicTitle,
+                            title: l10n.musicAddToPlaylist,
+                          ),
+                          Divider(height: 1, color: env.line09),
+                          Flexible(
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              itemCount: playlists.length,
+                              separatorBuilder:
+                                  (_, _) => Divider(
+                                    height: 1,
+                                    indent: 20,
+                                    endIndent: 20,
+                                    color: env.line07,
+                                  ),
+                              itemBuilder: (context, index) {
+                                final playlist = playlists[index];
+                                return ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                  ),
+                                  title: Text(
+                                    playlist.name,
+                                    style: TextStyle(
+                                      color: env.ink,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    l10n.musicDeckTrackCount(
+                                      playlist.trackCount,
+                                    ),
+                                    style: TextStyle(
+                                      color: env.inkMuted,
+                                      fontSize: AppTypography.labelSmall,
+                                    ),
+                                  ),
+                                  onTap: () {
+                                    selected = playlist;
+                                    Navigator.of(sheetContext).pop();
+                                  },
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+    return selected;
+  }
+}
+
+/// 艺人详情页的专辑横向封面架，进入详情时按需加载。
+class _ArtistAlbumsShelf extends ConsumerStatefulWidget {
+  const _ArtistAlbumsShelf({required this.artistId, required this.onOpenAlbum});
+
+  final String artistId;
+  final ValueChanged<MusicAlbum> onOpenAlbum;
+
+  @override
+  ConsumerState<_ArtistAlbumsShelf> createState() => _ArtistAlbumsShelfState();
+}
+
+class _ArtistAlbumsShelfState extends ConsumerState<_ArtistAlbumsShelf> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref
+            .read(musicArtistAlbumsControllerProvider.notifier)
+            .ensureLoaded(widget.artistId);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(musicArtistAlbumsControllerProvider);
+    final albums = state.albumsByArtist[widget.artistId];
+    if (albums == null || albums.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final l10n = AppLocalizations.of(context);
+    final items = [
+      for (final album in albums)
+        MusicDeckCoverItem(
+          id: album.id,
+          title: album.title,
+          subtitle: l10n.musicDeckTrackCount(album.trackCount),
+          imageUrl: album.listCoverUrl,
+          icon: Icons.album_rounded,
+          onTap: () => widget.onOpenAlbum(album),
+        ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: MusicDeckCoverShelf(items: items),
+    );
+  }
+}
+
+/// 流派浏览：客户端聚合本地曲目 genre → 计数，点按流派过滤曲目。
+class _GenresContent extends ConsumerStatefulWidget {
+  const _GenresContent({
+    required this.center,
+    required this.platform,
+    required this.sources,
+  });
+
+  final MusicCenterState center;
+  final MusicPlatformLibraryState platform;
+  final Set<MusicPlatform> sources;
+
+  @override
+  ConsumerState<_GenresContent> createState() => _GenresContentState();
+}
+
+class _GenresContentState extends ConsumerState<_GenresContent> {
+  String? _selectedGenre;
+  List<MusicTrack>? _groupedTracks;
+  Map<String, List<MusicTrack>>? _groupedByGenre;
+
+  /// 按曲目列表身份缓存分组：中心状态每次发布都是新实例，但 `tracks` 列表
+  /// 通常原样传递，列表未变时不再整表重分组。
+  Map<String, List<MusicTrack>> _groupByGenre(List<MusicTrack> tracks) {
+    final cached = _groupedByGenre;
+    if (cached != null && identical(_groupedTracks, tracks)) {
+      return cached;
+    }
+    final result = <String, List<MusicTrack>>{};
+    for (final track in tracks) {
+      final genre = track.genre?.trim();
+      if (genre == null || genre.isEmpty) {
+        continue;
+      }
+      result.putIfAbsent(genre, () => []).add(track);
+    }
+    _groupedTracks = tracks;
+    _groupedByGenre = result;
+    return result;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final byGenre = _groupByGenre(widget.center.tracks);
+    final genres = byGenre.keys.toList()..sort();
+    if (genres.isEmpty) {
+      return _InlineEmpty(message: l10n.musicGenresEmpty);
+    }
+    final selectedGenre =
+        _selectedGenre != null && genres.contains(_selectedGenre)
+            ? _selectedGenre!
+            : null;
+    final filteredTracks =
+        selectedGenre == null ? <MusicTrack>[] : byGenre[selectedGenre]!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(
+            children: [
+              for (final genre in genres)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text('$genre (${byGenre[genre]!.length})'),
+                    selected: selectedGenre == genre,
+                    onSelected: (selected) {
+                      setState(() {
+                        _selectedGenre = selected ? genre : null;
+                      });
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child:
+              selectedGenre == null
+                  ? Center(
+                    child: Text(
+                      l10n.musicGenresPickHint,
+                      style: TextStyle(
+                        color: context.musicColors.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                  : MusicDeckTrackList(
+                    items: filteredTracks
+                        .map(MusicPlayableItem.local)
+                        .toList(growable: false),
+                    currentPlayableKey: widget.center.currentItem?.playableKey,
+                    onPlay:
+                        (index) => ref
+                            .read(musicCenterControllerProvider.notifier)
+                            .playItems(
+                              filteredTracks
+                                  .map(MusicPlayableItem.local)
+                                  .toList(growable: false),
+                              startIndex: index,
+                            ),
+                    onToggleFavorite: _favoriteHandler(context, ref),
+                    onDelete: _deleteTrackHandler(context, ref),
+                    onEnqueue: _enqueueTrackHandler(context, ref),
+                    onAddToPlaylist: _addToPlaylistHandler(context, ref),
+                  ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 本地资源分区：导入、刮削、扫描入口与曲目行的编辑/删除动作。
+class _LocalManagementContent extends ConsumerWidget {
+  const _LocalManagementContent({required this.center, super.key});
+
+  final MusicCenterState center;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final scanJob = ref.watch(musicScanJobControllerProvider);
+    final activeScan = scanJob.job ?? center.lastScanJob;
+    final scanRunning = scanJob.polling;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _ContentHeader(
+          title: l10n.musicDeckLocalManagement,
+          subtitle: l10n.musicLocalManagementSubtitle,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 三个操作按钮统一为描边样式 + 中性前景，
+              // 不使用主题 primary（模块语境下为绿色）。
+              MediaImportButton(
+                subsystemDirectory: 'Music',
+                allowSharedSpace: true,
+                acceptedExtensions: const [
+                  'mp3',
+                  'flac',
+                  'aac',
+                  'm4a',
+                  'ogg',
+                  'opus',
+                  'wav',
+                  'wma',
+                  'ape',
+                  'aiff',
+                  'aif',
+                  'alac',
+                ],
+                onImportComplete: () async {
+                  // 上传完成后立即扫描，把新文件导入曲库并刷新列表。
+                  await ref
+                      .read(musicScanJobControllerProvider.notifier)
+                      .startScan();
+                  if (!context.mounted) {
+                    return;
+                  }
+                  await ref
+                      .read(musicCenterControllerProvider.notifier)
+                      .refresh();
+                },
+                onImportCompleteWithOptions: (
+                  result, {
+                  required matchMetadata,
+                }) async {
+                  final waiter = ref.read(mediaImportTaskWaiterProvider);
+                  for (final imported in result.imported) {
+                    final taskId = imported.mediaAutoImportTaskId;
+                    if (taskId == null || taskId.isEmpty) continue;
+                    await waiter.waitForTerminal(taskId);
+                    if (!context.mounted) return null;
+                  }
+                  if (!context.mounted) return null;
+                  await ref
+                      .read(musicScanJobControllerProvider.notifier)
+                      .startScan();
+                  if (!context.mounted) return null;
+                  await ref
+                      .read(musicCenterControllerProvider.notifier)
+                      .refresh();
+                  return MediaImportCompletionState.completed;
+                },
+                onExistingFilesPicked: ({
+                  required fileNodeIds,
+                  required spaceType,
+                  required matchMetadata,
+                }) async {
+                  final tasks = await ref
+                      .read(fileBrowserControllerProvider.notifier)
+                      .requestMediaImports(
+                        fileNodeIds: fileNodeIds,
+                        mediaType: 'MUSIC',
+                      );
+                  final waiter = ref.read(mediaImportTaskWaiterProvider);
+                  for (final task in tasks) {
+                    await waiter.waitForTerminal(task.taskId);
+                    if (!context.mounted) return null;
+                  }
+                  if (!context.mounted) return null;
+                  await ref
+                      .read(musicCenterControllerProvider.notifier)
+                      .refresh();
+                  return MediaImportCompletionState.completed;
+                },
+                style: ImportButtonStyle.outlinedButton,
+                color: context.musicColors.onSurface,
+              ),
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                onPressed: () => _confirmScrapeLibrary(context, ref),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.musicColors.onSurface,
+                ),
+                icon: const Icon(
+                  Icons.travel_explore_rounded,
+                  size: AppControlTokens.buttonIconSize,
+                ),
+                label: Text(l10n.musicScrapeLibrary),
+              ),
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                onPressed:
+                    scanRunning ? null : () => _confirmStartScan(context, ref),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.musicColors.onSurface,
+                ),
+                icon: const Icon(
+                  Icons.radar_rounded,
+                  size: AppControlTokens.buttonIconSize,
+                ),
+                label: Text(l10n.musicStartScan),
+              ),
+            ],
+          ),
+        ),
+        if (activeScan != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            l10n.musicScanStatus(
+              activeScan.id,
+              activeScan.status,
+              activeScan.progress,
+              activeScan.scannedFiles,
+            ),
+            style: TextStyle(
+              color: context.musicColors.onSurfaceVariant,
+              fontSize: AppTypography.bodySmall,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: activeScan.progress > 0 ? activeScan.progress / 100 : null,
+              minHeight: 4,
+            ),
+          ),
+          if (activeScan.message != null && activeScan.message!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              activeScan.message!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: context.musicColors.onSurfaceVariant,
+                fontSize: AppTypography.bodySmall,
+              ),
+            ),
+          ],
+          if (scanJob.timedOut)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                l10n.musicScanPollTimeout,
+                style: TextStyle(
+                  color: context.musicColors.onSurfaceVariant,
+                  fontSize: AppTypography.bodySmall,
+                ),
+              ),
+            ),
+        ],
+        const SizedBox(height: 16),
+        Expanded(
+          child:
+              center.tracks.isEmpty
+                  ? _InlineEmpty(message: l10n.musicNoMetadataHint)
+                  : ListView.separated(
+                    itemCount: center.tracks.length,
+                    separatorBuilder:
+                        (context, index) => Divider(
+                          color: context.musicColors.outline,
+                          height: 1,
+                        ),
+                    itemBuilder: (context, index) {
+                      final track = center.tracks[index];
+                      return ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        leading: SizedBox.square(
+                          dimension: 44,
+                          child: MusicDeckArtwork(
+                            title: track.title,
+                            imageUrl: track.listCoverUrl,
+                          ),
+                        ),
+                        title: Text(
+                          track.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: context.musicColors.onSurface,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${track.artistName} · ${track.albumTitle}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: context.musicColors.onSurfaceVariant,
+                          ),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: l10n.musicEditMetadata,
+                              onPressed: () => _editMetadata(context, track),
+                              icon: const Icon(Icons.edit_outlined),
+                            ),
+                            IconButton(
+                              tooltip: l10n.musicDeleteLocalTrack,
+                              onPressed:
+                                  () => _deleteTrackHandler(context, ref)(
+                                    MusicPlayableItem.local(track),
+                                  ),
+                              icon: Icon(
+                                Icons.delete_outline_rounded,
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+        ),
+      ],
+    );
+  }
+
+  /// 打开元数据编辑弹窗；保存成功后给一次全局瞬时成功反馈。
+  Future<void> _editMetadata(BuildContext context, MusicTrack track) async {
+    final saved =
+        MobileShellScope.isHosted(context)
+            ? await showMusicMetadataEditMobileSheet(
+              context: context,
+              trackId: track.id,
+              initialTrack: track,
+            )
+            : await showMusicMetadataEditDialog(
+              context: context,
+              trackId: track.id,
+            );
+    if (saved != true || !context.mounted) {
+      return;
+    }
+    showOmniFeedback(
+      context,
+      AppLocalizations.of(context).musicMetadataSaved,
+      severity: OmniFeedbackSeverity.success,
+    );
+  }
 }

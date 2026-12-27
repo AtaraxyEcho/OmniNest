@@ -102,55 +102,57 @@ class DesktopToolsPage extends ConsumerWidget {
       ),
     ];
 
-    return DesktopPage(
-      maxWidth: 980,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: DesktopLink(
-              label: l10n.desktopNavHome,
-              icon: DesktopIcons.left,
-              trailing: false,
-              onPressed:
-                  () => exitDetailRoute(
-                    context,
-                    fallbackRoute: DesktopRoutes.home,
-                  ),
+    return SingleChildScrollView(
+      child: DesktopPage(
+        maxWidth: 980,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: DesktopLink(
+                label: l10n.desktopNavHome,
+                icon: DesktopIcons.left,
+                trailing: false,
+                onPressed:
+                    () => exitDetailRoute(
+                      context,
+                      fallbackRoute: DesktopRoutes.home,
+                    ),
+              ),
             ),
           ),
-        ),
-        DesktopPageHead(
-          eyebrow: l10n.toolsIntroEyebrow,
-          title: l10n.toolsTitle,
-          subtitle: l10n.toolsSubtitle,
-        ),
-        for (final group in groups) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 16, bottom: 10),
-            child: DesktopEyebrow(group.label),
+          DesktopPageHead(
+            eyebrow: l10n.toolsIntroEyebrow,
+            title: l10n.toolsTitle,
+            subtitle: l10n.toolsSubtitle,
           ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 680 ? 2 : 1;
-              final itemWidth =
-                  (constraints.maxWidth - (columns - 1) * 12) / columns;
-              return Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  for (final item in group.items)
-                    SizedBox(
-                      width: itemWidth,
-                      child: _DesktopToolCard(item: item),
-                    ),
-                ],
-              );
-            },
-          ),
+          for (final group in groups) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 16, bottom: 10),
+              child: DesktopEyebrow(group.label),
+            ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = constraints.maxWidth >= 680 ? 2 : 1;
+                final itemWidth =
+                    (constraints.maxWidth - (columns - 1) * 12) / columns;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (final item in group.items)
+                      SizedBox(
+                        width: itemWidth,
+                        child: _DesktopToolCard(item: item),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -271,7 +273,9 @@ class _DesktopSearchRoutePageState
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.read(desktopShellProvider.notifier).setCommandPalette(true);
+      ref
+          .read(desktopShellProvider.notifier)
+          .setCommandPalette(true, initialScope: widget.initialScope);
     });
   }
 
@@ -287,84 +291,89 @@ class _DesktopSearchRoutePageState
       (l10n.desktopNavReader, DesktopIcons.book, DesktopRoutes.reader),
     ];
 
-    return DesktopPage(
-      maxWidth: 840,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: DesktopLink(
-              label: l10n.desktopNavHome,
-              icon: DesktopIcons.left,
-              trailing: false,
-              onPressed:
-                  () => exitDetailRoute(
-                    context,
-                    fallbackRoute: DesktopRoutes.home,
-                  ),
+    return SingleChildScrollView(
+      child: DesktopPage(
+        maxWidth: 840,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: DesktopLink(
+                label: l10n.desktopNavHome,
+                icon: DesktopIcons.left,
+                trailing: false,
+                onPressed:
+                    () => exitDetailRoute(
+                      context,
+                      fallbackRoute: DesktopRoutes.home,
+                    ),
+              ),
             ),
           ),
-        ),
-        DesktopPageHead(
-          eyebrow: l10n.desktopSearchScope,
-          title: l10n.desktopSearchEverything,
-        ),
-        DesktopCard(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.desktopSearchPill,
-                          style: DesktopType.panelTitle(skin.text),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          l10n.desktopPaletteHint,
-                          style: DesktopType.dense(skin.text3),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  DesktopButton(
-                    label: l10n.desktopSearchEverything,
-                    icon: DesktopIcons.search,
-                    variant: DesktopButtonVariant.primary,
-                    onPressed:
-                        () => ref
-                            .read(desktopShellProvider.notifier)
-                            .setCommandPalette(true),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Divider(height: 1, color: skin.line),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final (label, icon, route) in scopes)
-                    DesktopButton(
-                      label: label,
-                      icon: icon,
-                      variant: DesktopButtonVariant.soft,
-                      onPressed: () => context.go(route),
-                    ),
-                ],
-              ),
-            ],
+          DesktopPageHead(
+            eyebrow: l10n.desktopSearchScope,
+            title: l10n.desktopSearchEverything,
           ),
-        ),
-      ],
+          DesktopCard(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.desktopSearchPill,
+                            style: DesktopType.panelTitle(skin.text),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            l10n.desktopPaletteHint,
+                            style: DesktopType.dense(skin.text3),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    DesktopButton(
+                      label: l10n.desktopSearchEverything,
+                      icon: DesktopIcons.search,
+                      variant: DesktopButtonVariant.primary,
+                      onPressed:
+                          () => ref
+                              .read(desktopShellProvider.notifier)
+                              .setCommandPalette(
+                                true,
+                                initialScope: widget.initialScope,
+                              ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Divider(height: 1, color: skin.line),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final (label, icon, route) in scopes)
+                      DesktopButton(
+                        label: label,
+                        icon: icon,
+                        variant: DesktopButtonVariant.soft,
+                        onPressed: () => context.go(route),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

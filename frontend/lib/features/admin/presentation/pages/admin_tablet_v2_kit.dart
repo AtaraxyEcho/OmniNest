@@ -571,198 +571,172 @@ Future<void> _showAdminDetailModal(
 }) async {
   final l10n = AppLocalizations.of(context);
   final ambience = MobileSheetAmbience.capture(context);
-  final env = context.env;
   final tb = TabletV2Tokens.of(context);
   await showMobileModalSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: false,
+    presentation: MobileSheetPresentation.sideDrawer,
     backgroundColor: Colors.transparent,
     sheetSize: MobileSheetSize.standard,
     builder: (sheetContext) {
-      final isTablet = ResponsiveBreakpoints.isTabletViewport(
-        MediaQuery.sizeOf(sheetContext),
-      );
-      final radius = mobileSheetBorderRadius(sheetContext);
+      final isTablet = isMobileTabletModal(sheetContext);
+      final sideDrawer = isMobileSideDrawer(sheetContext);
       final safeBottom = MediaQuery.paddingOf(sheetContext).bottom;
-      return MobileSheetSemantics(
-        child: Container(
-          decoration: BoxDecoration(
-            color: env.sheetSolid,
-            borderRadius: radius,
-            border: isTablet ? Border.all(color: env.line13) : null,
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: BackdropVisualScope(
-            data: BackdropVisualData.inactive,
-            child: ambience.wrap(
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.82,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        22,
-                        isTablet ? 20 : 18,
-                        18,
-                        14,
+      final content = Column(
+        mainAxisSize: sideDrawer ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(22, isTablet ? 20 : 18, 18, 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppTypography.serifFamily,
+                                fontFamilyFallback:
+                                    AppTypography.serifFamilyFallback,
+                                color: tb.panelInk,
+                                fontSize: AppTypography.headlineSmall,
+                                height: 1.15,
+                              ),
+                            ),
+                          ),
+                          if (badge != null) ...[
+                            const SizedBox(width: 10),
+                            badge,
+                          ],
+                        ],
                       ),
+                      if (subtitle != null && subtitle.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: tb.panelMuted,
+                            fontFamily: AppTypography.monoFamily,
+                            fontFamilyFallback:
+                                AppTypography.monoFamilyFallback,
+                            fontSize: AppTypography.labelSmall,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                MobileGlassIconButton(
+                  vector: OmniIcons.close,
+                  tooltip: l10n.coreClose,
+                  size: isTablet ? 40 : 36,
+                  onPressed: () => Navigator.of(sheetContext).pop(),
+                ),
+              ],
+            ),
+          ),
+          Divider(height: 1, thickness: 1, color: tb.line),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                22,
+                14,
+                22,
+                actions.isEmpty ? (safeBottom + 20) : 16,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < fields.length; i++) ...[
+                    if (i > 0) Divider(height: 1, thickness: 1, color: tb.line),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 11),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        title,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontFamily: AppTypography.serifFamily,
-                                          fontFamilyFallback:
-                                              AppTypography.serifFamilyFallback,
-                                          color: tb.panelInk,
-                                          fontSize: AppTypography.headlineSmall,
-                                          height: 1.15,
-                                        ),
-                                      ),
-                                    ),
-                                    if (badge != null) ...[
-                                      const SizedBox(width: 10),
-                                      badge,
-                                    ],
-                                  ],
-                                ),
-                                if (subtitle != null &&
-                                    subtitle.isNotEmpty) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    subtitle,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: tb.panelMuted,
-                                      fontFamily: AppTypography.monoFamily,
-                                      fontFamilyFallback:
-                                          AppTypography.monoFamilyFallback,
-                                      fontSize: AppTypography.labelSmall,
-                                    ),
-                                  ),
-                                ],
-                              ],
+                          SizedBox(
+                            width: isTablet ? 132 : 100,
+                            child: Text(
+                              fields[i].label,
+                              style: TextStyle(
+                                color: tb.panelMuted,
+                                fontSize: AppTypography.labelSmall,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
-                          MobileGlassIconButton(
-                            vector: OmniIcons.close,
-                            tooltip: l10n.coreClose,
-                            size: isTablet ? 40 : 36,
-                            onPressed: () => Navigator.of(sheetContext).pop(),
+                          Expanded(
+                            child: SelectableText(
+                              fields[i].value,
+                              style: TextStyle(
+                                color: fields[i].tone ?? tb.panelInk,
+                                fontFamily:
+                                    fields[i].mono
+                                        ? AppTypography.monoFamily
+                                        : null,
+                                fontFamilyFallback:
+                                    fields[i].mono
+                                        ? AppTypography.monoFamilyFallback
+                                        : null,
+                                fontSize: AppTypography.bodySmall,
+                                height: 1.45,
+                              ),
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    Divider(height: 1, thickness: 1, color: tb.line),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        padding: EdgeInsets.fromLTRB(
-                          22,
-                          14,
-                          22,
-                          actions.isEmpty ? (safeBottom + 20) : 16,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (var i = 0; i < fields.length; i++) ...[
-                              if (i > 0)
-                                Divider(
-                                  height: 1,
-                                  thickness: 1,
-                                  color: tb.line,
-                                ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 11,
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    SizedBox(
-                                      width: isTablet ? 132 : 100,
-                                      child: Text(
-                                        fields[i].label,
-                                        style: TextStyle(
-                                          color: tb.panelMuted,
-                                          fontSize: AppTypography.labelSmall,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: SelectableText(
-                                        fields[i].value,
-                                        style: TextStyle(
-                                          color: fields[i].tone ?? tb.panelInk,
-                                          fontFamily:
-                                              fields[i].mono
-                                                  ? AppTypography.monoFamily
-                                                  : null,
-                                          fontFamilyFallback:
-                                              fields[i].mono
-                                                  ? AppTypography
-                                                      .monoFamilyFallback
-                                                  : null,
-                                          fontSize: AppTypography.bodySmall,
-                                          height: 1.45,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (actions.isNotEmpty) ...[
-                      Divider(height: 1, thickness: 1, color: tb.line),
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          22,
-                          14,
-                          22,
-                          safeBottom + 18,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            for (var i = 0; i < actions.length; i++) ...[
-                              if (i > 0) const SizedBox(width: 10),
-                              actions[i],
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
                   ],
-                ),
+                ],
               ),
             ),
           ),
+          if (actions.isNotEmpty) ...[
+            Divider(height: 1, thickness: 1, color: tb.line),
+            Padding(
+              padding: EdgeInsets.fromLTRB(22, 14, 22, safeBottom + 18),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < actions.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 10),
+                    actions[i],
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      );
+      final shell = MobileModalGlassShell(
+        child: BackdropVisualScope(
+          data: BackdropVisualData.inactive,
+          child:
+              sideDrawer
+                  ? content
+                  : ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.82,
+                    ),
+                    child: content,
+                  ),
         ),
       );
+      return MobileSheetSemantics(child: ambience.wrap(shell));
     },
   );
 }

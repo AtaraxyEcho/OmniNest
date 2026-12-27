@@ -1,23 +1,153 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 
-/// 移动端弹窗在平板尺寸下转为居中全圆角弹窗的统一判定（对齐原型 `useLayout.ts:8` & `tablet.css:3, 117`）。
+/// 平板端模态层呈现形态（手机端统一保持底部抽屉）。
+enum MobileSheetPresentation {
+  /// 平板端居中精致玻璃弹窗（确认框、短表单、编辑元数据等专注决策）。
+  dialog,
+
+  /// 平板横屏/宽屏（宽 ≥ 820）走右侧悬浮玻璃抽屉（播放设置、队列、外观、详情等可对照主画布的面板）；
+  /// 平板竖屏与手机自动回落底部抽屉。
+  sideDrawer,
+
+  /// 平板端也保持贴底抽屉（操作菜单、轻量快选，避免短列表孤悬屏幕正中）。
+  bottomSheet,
+}
+
+/// 向模态子树广播当前实际生效的呈现形态，避免内部组件自行猜错圆角、拖手或限高。
+class MobileSheetPresentationScope extends InheritedWidget {
+  const MobileSheetPresentationScope({
+    required this.presentation,
+    required super.child,
+    super.key,
+  });
+
+  final MobileSheetPresentation presentation;
+
+  static MobileSheetPresentation? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<MobileSheetPresentationScope>()
+        ?.presentation;
+  }
+
+  @override
+  bool updateShouldNotify(MobileSheetPresentationScope oldWidget) =>
+      presentation != oldWidget.presentation;
+}
+
+/// 模态层在当前上下文是否以平板独立容器（居中弹窗或右侧抽屉）呈现。
 bool isMobileTabletModal(BuildContext context) {
+  final scoped = MobileSheetPresentationScope.maybeOf(context);
+  if (scoped != null) {
+    return scoped != MobileSheetPresentation.bottomSheet;
+  }
   return ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context));
 }
 
-/// 移动端抽屉/弹窗外框圆角：平板 v2 全圆角 `20`（`--tb-r-l`），手机顶部圆角 `28`（`tablet-v2.css:2336` / `detail.css:346`）。
+/// 模态层当前是否处于平板右侧悬浮抽屉形态。
+bool isMobileSideDrawer(BuildContext context) {
+  return MobileSheetPresentationScope.maybeOf(context) ==
+      MobileSheetPresentation.sideDrawer;
+}
+
+/// 移动端抽屉/弹窗外框圆角：平板弹窗与右侧浮岛抽屉统一 `24dp`，底部抽屉顶部圆角 `28dp`。
 BorderRadius mobileSheetBorderRadius(BuildContext context) {
   return isMobileTabletModal(context)
-      ? BorderRadius.circular(20)
+      ? BorderRadius.circular(24)
       : const BorderRadius.vertical(top: Radius.circular(28));
 }
 
-/// 移动端抽屉拖拽条：手机 `40×5` `line25`，平板居中弹窗自动隐藏（`detail.css:348` / `tablet.css:123`）。
+/// 统一模态层玻璃/实底外壳：对齐 `TabletV2Tokens` 的磨砂层次、高光描边与柔和投影，
+/// 彻底淘汰平板弹窗里生硬的纯灰不透明方盒。
+class MobileModalGlassShell extends StatelessWidget {
+  const MobileModalGlassShell({
+    required this.child,
+    this.borderRadius,
+    this.forceDark = false,
+    super.key,
+  });
+
+  final Widget child;
+  final BorderRadius? borderRadius;
+
+  /// 沉浸暗舞台（如照片查看器、播放详情）强制走深色玻璃极性，防止浅色主题串入白底。
+  final bool forceDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final tabletModal = isMobileTabletModal(context);
+    final radius = borderRadius ?? mobileSheetBorderRadius(context);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final env =
+        forceDark
+            ? (solidSurface
+                ? MobileEnvPalette.darkSolid
+                : MobileEnvPalette.dark)
+            : context.env;
+    final tokens = TabletV2Tokens.of(context);
+    final isDarkSurface = forceDark || env.brightness == Brightness.dark;
+    final sigma =
+        solidSurface
+            ? 0.0
+            : (isDarkSurface ? tokens.blurSigma : tokens.blurSigma);
+    final saturation =
+        solidSurface ? 1.0 : (isDarkSurface ? 1.38 : tokens.blurSaturation);
+    final Color? fillColor;
+    final Gradient? fillGradient;
+    final Color borderColor;
+    final List<BoxShadow>? shadows;
+    if (solidSurface) {
+      fillColor = env.sheetSolid;
+      fillGradient = null;
+      borderColor = env.line13;
+      shadows = tabletModal ? tokens.panelShadows : null;
+    } else if (!isDarkSurface) {
+      fillColor = null;
+      fillGradient = tokens.panelDenseGradient;
+      borderColor = tokens.panelBorder;
+      shadows = tabletModal ? tokens.panelShadows : null;
+    } else {
+      fillColor = env.sheetSolid.withValues(alpha: 0.84);
+      fillGradient = null;
+      borderColor = tokens.panelBorder;
+      shadows = tabletModal ? tokens.panelShadows : null;
+    }
+    final border =
+        tabletModal
+            ? Border.all(color: borderColor)
+            : Border(top: BorderSide(color: borderColor));
+    return DecoratedBox(
+      decoration: BoxDecoration(borderRadius: radius, boxShadow: shadows),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: MobileEnvBlur(
+          sigma: sigma,
+          saturation: saturation,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: fillColor,
+              gradient: fillGradient,
+              borderRadius: radius,
+              border: border,
+            ),
+            child: TabletSurfaceContext(
+              onCardSurface: true,
+              child: Material(color: Colors.transparent, child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 移动端抽屉拖拽条：手机与平板贴底抽屉显示 `40×5` `line25`，平板弹窗/右侧抽屉自动隐藏。
 class MobileSheetDragHandle extends StatelessWidget {
   const MobileSheetDragHandle({
     this.topMargin = 10,
@@ -47,7 +177,7 @@ class MobileSheetDragHandle extends StatelessWidget {
   }
 }
 
-/// 移动端抽屉/弹窗统一标题栏：可选眉标 + Instrument Serif 标题 + 右侧 48×48 关闭 `×` 按钮。
+/// 移动端抽屉/弹窗统一标题栏：可选眉标 + Instrument Serif 标题 + 右侧精致关闭 `×` 按钮。
 class MobileSheetTitleBar extends StatelessWidget {
   const MobileSheetTitleBar({
     required this.title,
@@ -69,6 +199,7 @@ class MobileSheetTitleBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final env = context.env;
+    final tabletModal = isMobileTabletModal(context);
     return Padding(
       padding: padding,
       child: Row(
@@ -126,7 +257,8 @@ class MobileSheetTitleBar extends StatelessWidget {
           MobileGlassIconButton(
             tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
             vector: OmniIcons.close,
-            iconSize: 18,
+            size: tabletModal ? 38 : null,
+            iconSize: tabletModal ? 17 : 18,
             onPressed: onClose ?? () => Navigator.of(context).maybePop(),
           ),
         ],

@@ -24,9 +24,6 @@ import 'package:omninest/features/reader/presentation/pages/reader_view_page.dar
 import 'package:omninest/features/reader/presentation/widgets/scroll_restore.dart';
 import 'package:omninest/features/reader/reader_debug_log.dart';
 
-part 'reader_view_page_mixin_load.dart';
-part 'reader_view_page_mixin_progress.dart';
-part 'reader_view_page_mixin_return.dart';
 
 /// reader_view_page.dart 的业务逻辑 mixin。
 ///
@@ -804,4 +801,537 @@ bool shouldOfferProgressJumpCue({
   required int snapshotCharOffset,
 }) {
   return !isOwnEcho && snapshotCharOffset > 0;
+}
+
+/// 章节内容加载、预取与导航意图应用。
+extension ReaderViewPageMixinLoad on ReaderViewPageMixin {
+  // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  // 内容加载
+  // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  /// 初始化内容加载器（仅首次）。
+  void initContentLoader(List<ReaderChapter> chapters) {
+    if (contentLoader != null) return;
+    contentLoader = ReaderContentLoader(allChapters: chapters);
+  }
+
+  /// 加载当前章节内容并恢复阅读进度。
+  Future<void> loadCurrentChapter(ReaderChapterContent content) async {
+    if (kDebugMode) {
+      readerDebugLog(
+        'ReaderView: loadCurrentChapter called, contentLoader=${contentLoader != null}, isLoadingChapter=$isLoadingChapter',
+      );
+    }
+    if (contentLoader == null || isLoadingChapter) return;
+    if (!mounted) {
+      if (kDebugMode) {
+        readerDebugLog('ReaderView: loadCurrentChapter aborted - not mounted');
+      }
+      return;
+    }
+    final requestedChapterId = currentChapterId;
+    final generation = loadGeneration;
+    final navigationIntent = chapterNavigationIntent;
+    isLoadingChapter = true;
+    contentLoader!.setActive(requestedChapterId);
+    // 正文已经取到后仍可能在排版、测高或分页阶段失败。把这一段也纳入
+    // 同一个协调器，根构建树才能从“正文已取到但画面空白”切换到可重试的
+    // 错误反馈，而不是把失败吞在异步任务里。
+    final layoutRequestGeneration = chapterLoadCoordinator.begin(
+      requestedChapterId,
+    );
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+
+    try {
+      if (kDebugMode) {
+        readerDebugLog(
+          'ReaderView: loadChapter starting for $requestedChapterId, content length=${content.content.length}',
+        );
+      }
+
+      final progressFuture =
+          navigationIntent.entryPoint == ReaderChapterEntryPoint.resume
+              ? loadLocalProgress(requestedChapterId)
+              : Future<ReaderProgressSnapshot?>.value();
+      final chapterData = await contentLoader!.loadChapter(
+        chapterId: requestedChapterId,
+        content: content,
+        pageWidth: computePageWidth(),
+        pageHeight: isPageMode ? computePageHeight() : 0.0,
+        settings: settings,
+        textScale: textScale,
+        prepareScrollLayout: !isPageMode,
+      );
+      if (kDebugMode) {
+        readerDebugLog(
+          'ReaderView: loadChapter completed for $requestedChapterId',
+        );
+      }
+
+      if (!_isCurrentChapterRequest(requestedChapterId, generation)) {
+        if (kDebugMode) {
+          readerDebugLog(
+            'ReaderView: loadCurrentChapter aborted after load - mounted=$mounted, generation=$generation, loadGeneration=$loadGeneration',
+          );
+        }
+        return;
+      }
+
+      preloadAdjacent();
+
+      final snapshot = await progressFuture;
+      if (!_isCurrentChapterRequest(requestedChapterId, generation)) return;
+
+      if (navigationIntent.entryPoint == ReaderChapterEntryPoint.resume &&
+          snapshot != null) {
+        applyProgressSnapshot(snapshot);
+      } else {
+        _applyChapterNavigationIntent(
+          navigationIntent,
+          requestedChapterId,
+          chapterData,
+        );
+      }
+
+      chapterLoadCoordinator.succeed(
+        layoutRequestGeneration,
+        requestedChapterId,
+      );
+
+      chapterNavigationIntent = const ReaderChapterNavigationIntent.resume();
+      chapterLoadingTimer?.cancel();
+      showChapterLoadingOverlay = false;
+      isSwitchingChapter = false;
+      isLoadingChapter = false;
+      refreshBookProgressNow();
+      if (mounted) _updateState(() {});
+    } catch (e) {
+      if (kDebugMode) {
+        readerDebugLog('ReaderView: loadCurrentChapter failed: $e');
+      }
+      if (_isCurrentChapterRequest(requestedChapterId, generation)) {
+        chapterLoadCoordinator.fail(
+          layoutRequestGeneration,
+          requestedChapterId,
+          reason: e is TxtChapterTextException ? e.reason : null,
+        );
+        isRestoringProgress = false;
+        restore.cancel();
+      }
+    } finally {
+      if (_isCurrentChapterRequest(requestedChapterId, generation)) {
+        chapterLoadingTimer?.cancel();
+        showChapterLoadingOverlay = false;
+        isSwitchingChapter = false;
+        isLoadingChapter = false;
+        refreshBookProgressNow();
+        if (mounted) _updateState(() {});
+      }
+    }
+  }
+
+  bool _isCurrentChapterRequest(String chapterId, int generation) {
+    return mounted &&
+        generation == loadGeneration &&
+        chapterId == currentChapterId;
+  }
+
+  void _applyChapterNavigationIntent(
+    ReaderChapterNavigationIntent intent,
+    String chapterId,
+    ChapterData chapterData,
+  ) {
+    final charOffset = switch (intent.entryPoint) {
+      ReaderChapterEntryPoint.resume => 0,
+      ReaderChapterEntryPoint.start => 0,
+      ReaderChapterEntryPoint.end => math.max(0, chapterData.totalChars - 1),
+      ReaderChapterEntryPoint.offset => (intent.charOffset ?? 0).clamp(
+        0,
+        chapterData.totalChars,
+      ),
+      // 比例只在落位这一侧换算：目标章的 painted 字符数到这里才拿到。
+      ReaderChapterEntryPoint.proportion =>
+        ((intent.chapterRatio ?? 0.0).clamp(0.0, 1.0) * chapterData.totalChars)
+            .round(),
+      ReaderChapterEntryPoint.anchor =>
+        resolveAnchorCharOffset(chapterId, intent.anchorHref) ?? 0,
+    };
+    pendingChapterProgress = null;
+    // 目录跳章等显式导航：先展示"返回原阅读进度"胶囊（3s 自动隐藏，
+    // 点按回跳），再处理章首/章尾的落位分支——start 意图 charOffset=0
+    // 会走下方早退，展示逻辑必须在早退之前。
+    if (intent.offerReturn && returnToProgressSnapshot != null) {
+      showReturnToProgressSnackBar();
+    }
+    if (charOffset <= 0) {
+      pendingRestoreCharOffset = null;
+      isRestoringProgress = false;
+      pageModePage = 0;
+      scrollProgress = 0;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && scrollController.hasClients) {
+          scrollController.jumpTo(0);
+        }
+      });
+      return;
+    }
+    pendingRestoreCharOffset = charOffset;
+    isRestoringProgress = true;
+  }
+
+  /// 预加载相邻章节。
+  void preloadAdjacent() {
+    if (contentLoader == null) return;
+    final needFetch = contentLoader!.setActive(currentChapterId);
+    for (final chapterId in needFetch) {
+      unawaited(prefetchChapter(chapterId));
+    }
+  }
+
+  /// 预加载指定章节内容。
+  Future<void> prefetchChapter(String chapterId) async {
+    if (!mounted) return;
+    try {
+      final book = await ref.read(parsedBookProvider(itemId).future);
+      if (!mounted) return;
+      final content = await getChapterContent(ref, itemId, book, chapterId);
+      if (!mounted || contentLoader == null || content == null) return;
+      final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+      await contentLoader!.loadChapter(
+        chapterId: chapterId,
+        content: content,
+        pageWidth: computePageWidth(),
+        pageHeight: 0.0,
+        settings: settings,
+        textScale: textScale,
+        // 预取期完成 phase-one 测高：切章帧零测量，消除落点顶走内容。
+        prepareScrollLayout: true,
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        readerDebugLog('ReaderView: prefetch $chapterId failed: $e');
+      }
+    }
+  }
+
+  /// 按需加载当前章节内容（仅当缓存内容不匹配时）。
+  Future<void> loadChapterContentIfNeeded(ParsedBook parsedBook) async {
+    if (!mounted) {
+      return;
+    }
+    final requestedChapterId = canonicalReaderChapterId(
+      parsedBook,
+      currentChapterId,
+    );
+    if (requestedChapterId != currentChapterId) {
+      currentChapterId = requestedChapterId;
+    }
+    if (cachedContent != null && requestedChapterId == lastLoadedChapterId) {
+      return;
+    }
+    if (chapterLoadCoordinator.hasFailed(requestedChapterId)) {
+      return;
+    }
+    if (chapterLoadCoordinator.isLoading &&
+        chapterLoadCoordinator.loadingChapterId == requestedChapterId) {
+      return;
+    }
+
+    final requestGeneration = chapterLoadCoordinator.begin(requestedChapterId);
+    try {
+      if (kDebugMode) {
+        readerDebugLog(
+          'ReaderView: loading chapter content for $requestedChapterId',
+        );
+      }
+      final content = await getChapterContent(
+        ref,
+        itemId,
+        parsedBook,
+        requestedChapterId,
+      );
+      if (kDebugMode) {
+        readerDebugLog(
+          'ReaderView: chapter content loaded: ${content != null ? "${content.title} (${content.content.length} chars)" : "null"}',
+        );
+      }
+      if (mounted &&
+          content != null &&
+          chapterLoadCoordinator.isCurrent(
+            requestGeneration,
+            requestedChapterId,
+          ) &&
+          requestedChapterId == currentChapterId) {
+        chapterLoadCoordinator.succeed(requestGeneration, requestedChapterId);
+        _updateState(() {
+          cachedContent = content;
+          lastLoadedChapterId = requestedChapterId;
+        });
+      } else if (mounted &&
+          content == null &&
+          chapterLoadCoordinator.isCurrent(
+            requestGeneration,
+            requestedChapterId,
+          ) &&
+          requestedChapterId == currentChapterId) {
+        chapterLoadCoordinator.fail(requestGeneration, requestedChapterId);
+        isSwitchingChapter = false;
+        isRestoringProgress = false;
+        _updateState(() {});
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        readerDebugLog('ReaderView: chapter content load failed: $e');
+      }
+      if (mounted &&
+          chapterLoadCoordinator.isCurrent(
+            requestGeneration,
+            requestedChapterId,
+          ) &&
+          requestedChapterId == currentChapterId) {
+        chapterLoadCoordinator.fail(
+          requestGeneration,
+          requestedChapterId,
+          reason: e is TxtChapterTextException ? e.reason : null,
+        );
+        isSwitchingChapter = false;
+        isRestoringProgress = false;
+        _updateState(() {});
+      }
+    }
+  }
+}
+
+/// 进度快照读取与本地/服务端同步。
+extension ReaderViewPageMixinProgress on ReaderViewPageMixin {
+  // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  // 进度恢复与保存
+  // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  /// 加载本地+服务端+路由进度，返回最新的快照。
+  Future<ReaderProgressSnapshot?> loadLocalProgress(String chapterId) async {
+    final localSnapshot = await ReaderProgressHelper.loadLocalProgress(
+      itemId: itemId,
+      chapterId: chapterId,
+    );
+    if (!mounted) return null;
+    final progressDetail = ref.read(readerItemDetailProvider(itemId)).value;
+    final serverSnapshot = ReaderProgressSnapshot.fromServer(
+      progressDetail?.progress,
+    );
+    final result = latestProgressForCurrentChapter([
+      localSnapshot,
+      serverSnapshot,
+    ]);
+    if (kDebugMode) {
+      readerDebugLog(
+        'ProgressLoad RESULT: ${result != null ? "chapterId=${result.chapterId}, chapterProgress=${result.chapterProgress}, charOffset=${result.charOffset}" : "null"}',
+      );
+    }
+    return result;
+  }
+
+  /// 从候选快照中选取当前章节最新的进度。
+  ReaderProgressSnapshot? latestProgressForCurrentChapter(
+    List<ReaderProgressSnapshot?> snapshots,
+  ) {
+    final all = snapshots.whereType<ReaderProgressSnapshot>().toList();
+    ReaderProgressSnapshot? chapterMatch;
+    for (final s in all) {
+      if (s.chapterId == currentChapterId) {
+        chapterMatch = ReaderProgressSnapshot.latest(chapterMatch, s);
+      }
+    }
+    if (chapterMatch != null) return chapterMatch;
+    // chapterId 为空的 generic 快照无法证明属于当前章节，施加会把
+    // 服务端旧数据错映射到任意打开的章节；只记录观测日志不再回退。
+    if (all.any((s) => s.chapterId.isEmpty) && kDebugMode) {
+      readerDebugLog(
+        'ProgressLoad: generic snapshot ignored for $currentChapterId',
+      );
+    }
+    return null;
+  }
+
+  /// dispose 后构建简单快照（不依赖 ref）。
+  ///
+  /// 全程不得触碰 Provider：Element 卸载后 `ref.read` 会抛
+  /// "Cannot use ref after disposed"，因此全书进度取通知器里的最近值。
+  ReaderProgressSnapshot? buildSimpleSnapshot(double? progressOverride) {
+    final chapterProg = (progressOverride ?? scrollProgress).clamp(0.0, 1.0);
+    return ReaderProgressSnapshot(
+      chapterId: currentChapterId,
+      bookProgress: lastKnownBookProgress,
+      chapterProgress: chapterProg,
+      chapterTitle: currentChapterTitle,
+      mode: isPageMode ? 'page' : 'scroll',
+      manifestVersion: lastKnownManifestVersion,
+      updatedAt: DateTime.now(),
+    );
+  }
+
+  /// 计算当前阅读进度。
+  double computeProgress() {
+    return scrollProgress;
+  }
+
+  /// 异步同步进度到本地和服务端。
+  ///
+  /// 服务端采用主流阅读器的节流策略：本地写入保持连续（协调器合并），
+  /// 上报仅在「距上次超过最小间隔且位置确有变化」或 force 时执行，
+  /// 避免滚动/点击逐次产生请求；章节切换等强一致场景传 force。
+  Future<void> syncProgressAsync({
+    double? progressOverride,
+    bool force = false,
+    String? chapterId,
+    int? charOffset,
+    int? generation,
+  }) async {
+    if (generation != null && generation != syncProgressGeneration) {
+      return;
+    }
+    if (isLoadingChapter && !force) {
+      if (kDebugMode) {
+        readerDebugLog(
+          'ProgressSync SKIP: isLoadingChapter=true, force=$force',
+        );
+      }
+      return;
+    }
+    final snapshot =
+        mounted
+            ? buildProgressSnapshot(
+              progressOverride: progressOverride,
+              chapterId: chapterId,
+              charOffset: charOffset,
+            )
+            : buildSimpleSnapshot(progressOverride);
+    if (snapshot == null) {
+      if (kDebugMode) {
+        readerDebugLog('ProgressSync SKIP: snapshot is null');
+      }
+      return;
+    }
+    if (kDebugMode) {
+      readerDebugLog(
+        'ProgressSync START: chapter=${snapshot.chapterId}, '
+        'progress=${snapshot.bookProgress}, mode=${snapshot.mode}',
+      );
+    }
+
+    progressSaveCoordinator.schedule(snapshot);
+    noteOwnProgressSave(snapshot);
+    await progressSaveCoordinator.flush();
+    if (!mounted ||
+        (generation != null && generation != syncProgressGeneration)) {
+      return;
+    }
+
+    final bookProgress = snapshot.bookProgress;
+    if (bookProgress == null) {
+      // 全书口径未知（清单或本章字符数尚未就绪）：本地记账已落盘，
+      // 上报会写成误导性的百分比，跳过而不是拿章内比例顶替。
+      if (kDebugMode) {
+        readerDebugLog('ProgressSync SKIP: book progress unknown');
+      }
+      return;
+    }
+
+    // 节流判定：未跨过最小间隔且位置变化不显著时不上报
+    final now = DateTime.now();
+    final lastAt = _lastServerSyncAt;
+    final movedEnough =
+        snapshot.chapterId != _lastSyncedChapterId ||
+        (snapshot.charOffset - (_lastSyncedCharOffset ?? -1)).abs() >= 64 ||
+        (bookProgress - (_lastSyncedProgress ?? -1)).abs() >= 0.002;
+    if (!force &&
+        (now.difference(lastAt ?? DateTime.fromMillisecondsSinceEpoch(0)) <
+                ReaderViewPageMixin._serverSyncMinInterval ||
+            !movedEnough)) {
+      return;
+    }
+    // 先占位以保持节流对并发调用的去重能力；上报失败时整组回退，
+    // 否则一次失败会静默阻塞后续最小间隔内的同一位置重试。
+    // 远端网络失败已在同步服务内转为离线入队，走到这里的只剩
+    // 入队本身失败或 Error。
+    final previousSyncAt = _lastServerSyncAt;
+    final previousProgress = _lastSyncedProgress;
+    final previousChapterId = _lastSyncedChapterId;
+    final previousCharOffset = _lastSyncedCharOffset;
+    _lastServerSyncAt = now;
+    _lastSyncedProgress = bookProgress;
+    _lastSyncedChapterId = snapshot.chapterId;
+    _lastSyncedCharOffset = snapshot.charOffset;
+    try {
+      await ref
+          .read(readerProgressSyncServiceProvider)
+          .sync(
+            itemId: itemId,
+            charOffset: snapshot.charOffset,
+            progressPercent: bookProgress,
+            readingMode: snapshot.mode,
+            chapterId: snapshot.chapterId,
+            manifestVersion: snapshot.manifestVersion,
+            clientUpdatedAt: snapshot.updatedAt,
+          );
+    } catch (error) {
+      // 只有仍代表当前状态的调用才有权回退节流戳：generation 已被新
+      // 上报推进的过期调用回退，会抹掉新调用刚占位的时间，最小间隔失效。
+      if (generation == null || generation == syncProgressGeneration) {
+        _lastServerSyncAt = previousSyncAt;
+        _lastSyncedProgress = previousProgress;
+        _lastSyncedChapterId = previousChapterId;
+        _lastSyncedCharOffset = previousCharOffset;
+      }
+      if (error is Exception) {
+        // 远端失败已在同步服务内离线入队；走到这里说明连入队也失败，
+        // 本地进度已落盘。记日志而不是把异常抛给无人 await 的调用点。
+        if (kDebugMode) {
+          readerDebugLog('ProgressSync FAILED: $error');
+        }
+        return;
+      }
+      rethrow;
+    }
+  }
+
+  /// 同步保存进度到本地（不阻塞、不依赖 mounted 状态）。
+  void syncProgressSync() {
+    if (restore.shouldSuppressWrites) return;
+    final snapshot = buildProgressSnapshot();
+    if (snapshot == null) return;
+    if (kDebugMode) {
+      readerDebugLog(
+        'ProgressSyncSync: chapter=${snapshot.chapterId}, '
+        'progress=${snapshot.bookProgress}, offset=${snapshot.charOffset}',
+      );
+    }
+    progressSaveCoordinator.schedule(snapshot);
+    noteOwnProgressSave(snapshot);
+    unawaited(progressSaveCoordinator.flush());
+  }
+}
+
+/// 「返回原进度」浮动控件的显示与隐藏。
+extension ReaderViewPageMixinReturn on ReaderViewPageMixin {
+  /// 显示"返回原进度"浮动控件。
+  void showReturnToProgressSnackBar() {
+    if (!mounted) return;
+    // 两个控件共用同一条底部轨道，后者覆盖前者而不是叠放。
+    hideProgressJumpCue();
+    returnControlTimer?.cancel();
+    _updateState(() => showReturnControl = true);
+
+    returnControlTimer = Timer(const Duration(seconds: 3), () {
+      hideReturnControl();
+    });
+  }
+
+  /// 隐藏"返回原进度"控件。
+  void hideReturnControl() {
+    if (!mounted) return;
+    if (showReturnControl) {
+      _updateState(() => showReturnControl = false);
+    }
+  }
 }

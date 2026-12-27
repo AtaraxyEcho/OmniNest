@@ -23,7 +23,11 @@ class _SeededNotificationPreferences extends NotificationPreferencesController {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<void> pumpSettings(WidgetTester tester, {String? section}) async {
+  Future<void> pumpSettings(
+    WidgetTester tester, {
+    String? section,
+    String? focus,
+  }) async {
     tester.view.physicalSize = kDesktopViewport;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -62,7 +66,9 @@ void main() {
             ],
           ),
         ],
-        child: wrapDesktop(DesktopSettingsPage(initialSection: section)),
+        child: wrapDesktop(
+          DesktopSettingsPage(initialSection: section, initialFocus: focus),
+        ),
       ),
     );
     await tester.pump();
@@ -177,5 +183,18 @@ void main() {
     expect(find.text('Storage'), findsWidgets);
     // 样例 Storage 卡用分段条 + GB 图例，不写百分比。
     expect(find.textContaining('GB'), findsWidgets);
+  });
+
+  testWidgets('从首页点击天气进入外观页并携带 focus=weather 时平滑滚到底部天气卡片', (tester) async {
+    await pumpSettings(tester, section: 'appearance', focus: 'weather');
+    await tester.pump(const Duration(milliseconds: 600));
+
+    final weatherField = find.byKey(
+      const ValueKey<String>('desktop-weather-city'),
+    );
+    expect(weatherField, findsOneWidget);
+    final rect = tester.getRect(weatherField);
+    expect(rect.top, lessThan(kDesktopViewport.height));
+    expect(tester.takeException(), isNull);
   });
 }

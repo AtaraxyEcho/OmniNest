@@ -15,6 +15,7 @@ Future<String?> showVideoSubtitleLanguageSheet(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    presentation: MobileSheetPresentation.bottomSheet,
     backgroundColor: Colors.transparent,
     barrierColor: context.env.modalScrim,
     builder: (sheetContext) {
@@ -62,15 +63,7 @@ class _VideoSubtitleLanguageSheetState
       heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
-        child: Container(
-          decoration: BoxDecoration(
-            color: env.sheetSolid,
-            borderRadius: mobileSheetBorderRadius(context),
-            border:
-                isTablet
-                    ? Border.all(color: env.line13)
-                    : Border(top: BorderSide(color: env.line13)),
-          ),
+        child: MobileModalGlassShell(
           child: SafeArea(
             top: false,
             bottom: !isTablet,

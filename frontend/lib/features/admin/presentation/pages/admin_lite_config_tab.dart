@@ -739,21 +739,12 @@ Future<void> _openAdminConfigEditor(
     backgroundColor: Colors.transparent,
     sheetSize: MobileSheetSize.standard,
     builder: (sheetContext) {
-      final isTablet = ResponsiveBreakpoints.isTabletViewport(
-        MediaQuery.sizeOf(sheetContext),
-      );
       return MobileSheetSemantics(
-        child: Container(
-          decoration: BoxDecoration(
-            color: env.sheetSolid,
-            borderRadius: mobileSheetBorderRadius(sheetContext),
-            border: isTablet ? Border.all(color: env.line13) : null,
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: BackdropVisualScope(
-            data: BackdropVisualData.inactive,
-            child: ambience.wrap(
-              _AdminConfigEditorSheet(
+        child: ambience.wrap(
+          MobileModalGlassShell(
+            child: BackdropVisualScope(
+              data: BackdropVisualData.inactive,
+              child: _AdminConfigEditorSheet(
                 item: item,
                 title: title,
                 description: description,

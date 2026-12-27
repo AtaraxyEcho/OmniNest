@@ -68,25 +68,16 @@ import 'package:omninest/features/files/presentation/widgets/share_link_sheet.da
 import 'package:omninest/platform/file_pick.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-part 'files_operation_l10n.dart';
 part 'file_browser_page_workspace.dart';
 part 'file_browser_page_upload.dart';
-part 'file_browser_page_sharing.dart';
-part 'file_browser_page_external.dart';
 part 'file_browser_page_batch.dart';
-part 'file_browser_page_share_workspaces.dart';
-part 'file_browser_page_upload_queue.dart';
-part 'file_browser_page_transfer_workspaces.dart';
 part 'file_browser_page_folder_picker.dart';
 part 'file_browser_page_dialogs.dart';
 part 'file_browser_page_mobile_actions.dart';
 part 'file_browser_page_mobile_home.dart';
 part 'file_mobile_folder_view.dart';
 part 'file_mobile_section_views.dart';
-part 'file_mobile_upload_queue.dart';
-part 'file_mobile_shares_page.dart';
 part 'file_browser_page_storage_stats.dart';
-part 'file_browser_page_meta.dart';
 part 'file_browser_page_mobile_tools.dart';
 part 'file_browser_tablet_v2_workbench.dart';
 
@@ -581,18 +572,11 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
+      presentation: MobileSheetPresentation.sideDrawer,
       useSafeArea: false,
       backgroundColor: Colors.transparent,
-      barrierColor: context.env.modalScrim,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
       builder: (sheetContext) {
-        final isTablet = isMobileTabletModal(sheetContext);
-        final sheetRadius =
-            isTablet
-                ? BorderRadius.circular(32)
-                : const BorderRadius.vertical(top: Radius.circular(28));
+        final sideDrawer = isMobileSideDrawer(sheetContext);
         return MobileSheetSemantics(
           child: ambience.wrap(
             Consumer(
@@ -612,51 +596,43 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
                   recycle: state.section == FileManagerSection.recycleBin,
                   favorites: favorites,
                 );
-                return ClipRRect(
-                  borderRadius: sheetRadius,
-                  child: Container(
+                final panel = MobileModalGlassShell(
+                  child: Column(
+                    mainAxisSize:
+                        sideDrawer ? MainAxisSize.max : MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: FileInspectorPanel(
+                          file: node,
+                          actions: actions,
+                          // 版本历史只在个人空间可用：回收站与共享空间不提供。
+                          loadVersions:
+                              (state.section == FileManagerSection.recycleBin ||
+                                      state.spaceType == 'SHARED')
+                                  ? null
+                                  : (fileId) => sheetRef
+                                      .read(
+                                        fileBrowserControllerProvider.notifier,
+                                      )
+                                      .listFileVersions(fileId),
+                          onClose: () => Navigator.of(sheetContext).pop(),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+                if (sideDrawer) {
+                  return panel;
+                }
+                return Padding(
+                  padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom,
+                  ),
+                  child: ConstrainedBox(
                     constraints: BoxConstraints(
                       maxHeight: MediaQuery.sizeOf(context).height * 0.85,
                     ),
-                    margin: EdgeInsets.only(
-                      bottom: MediaQuery.viewInsetsOf(context).bottom,
-                    ),
-                    decoration: BoxDecoration(
-                      // 托管态环境重绑后的 surfaceContainer 是玻璃半透明，
-                      // 贴底抽屉需实底（样例 glass-sheet #171E1C）。
-                      color: context.env.sheetSolid,
-                      borderRadius: sheetRadius,
-                      border:
-                          isTablet
-                              ? Border.all(color: context.env.line13)
-                              : Border(
-                                top: BorderSide(color: context.env.line13),
-                              ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: FileInspectorPanel(
-                            file: node,
-                            actions: actions,
-                            // 版本历史只在个人空间可用：回收站与共享空间不提供。
-                            loadVersions:
-                                (state.section ==
-                                            FileManagerSection.recycleBin ||
-                                        state.spaceType == 'SHARED')
-                                    ? null
-                                    : (fileId) => sheetRef
-                                        .read(
-                                          fileBrowserControllerProvider
-                                              .notifier,
-                                        )
-                                        .listFileVersions(fileId),
-                            onClose: () => Navigator.of(sheetContext).pop(),
-                          ),
-                        ),
-                      ],
-                    ),
+                    child: panel,
                   ),
                 );
               },
@@ -684,5 +660,911 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
     }
     _inspectorSheetOpen = false;
     Navigator.of(context, rootNavigator: true).pop();
+  }
+}
+
+/// 将稳定操作标识映射为当前语言的展示文案。
+String filesOperationLabel(AppLocalizations l10n, FileOperation operation) {
+  return switch (operation) {
+    FileOperation.refresh => l10n.filesOpRefresh,
+    FileOperation.switchSpace => l10n.filesOpSwitchSpace,
+    FileOperation.loadRecent => l10n.filesOpLoadRecent,
+    FileOperation.loadFavorites => l10n.filesOpLoadFavorites,
+    FileOperation.loadRecycleBin => l10n.filesOpLoadRecycleBin,
+    FileOperation.loadShared => l10n.filesOpLoadShared,
+    FileOperation.loadSharedSpace => l10n.filesOpLoadSharedSpace,
+    FileOperation.openSharedFolder => l10n.filesOpOpenSharedFolder,
+    FileOperation.navigateSharedUp => l10n.filesOpNavigateSharedUp,
+    FileOperation.moveToSharedSpace => l10n.filesOpMoveToSharedSpace,
+    FileOperation.moveToPersonalSpace => l10n.filesOpMoveToPersonalSpace,
+    FileOperation.createSharedFolder => l10n.filesOpCreateSharedFolder,
+    FileOperation.deleteSharedFile => l10n.filesOpDeleteSharedFile,
+    FileOperation.loadMyShares => l10n.filesOpLoadMyShares,
+    FileOperation.loadShareLinks => l10n.filesOpLoadShareLinks,
+    FileOperation.loadStorageStats => l10n.filesOpLoadStorageStats,
+    FileOperation.loadUploadQueue => l10n.filesOpLoadUploadQueue,
+    FileOperation.loadExternalStorage => l10n.filesOpLoadExternalStorage,
+    FileOperation.openFolder => l10n.filesOpOpenFolder,
+    FileOperation.navigateToRoot => l10n.filesOpNavigateToRoot,
+    FileOperation.changeDirectory => l10n.filesOpChangeDirectory,
+    FileOperation.filterFileType => l10n.filesOpFilterFileType,
+    FileOperation.createFolder => l10n.filesOpCreateFolder,
+    FileOperation.rename => l10n.filesOpRename,
+    FileOperation.copy => l10n.filesOpCopy,
+    FileOperation.move => l10n.filesOpMove,
+    FileOperation.moveToRecycleBin => l10n.filesOpMoveToRecycleBin,
+    FileOperation.restore => l10n.filesOpRestore,
+    FileOperation.purge => l10n.filesOpPurge,
+    FileOperation.addFavorite => l10n.filesOpAddFavorite,
+    FileOperation.removeFavorite => l10n.filesOpRemoveFavorite,
+    FileOperation.batchMoveToRecycleBin => l10n.filesOpBatchMoveToRecycleBin,
+    FileOperation.batchRestore => l10n.filesOpBatchRestore,
+    FileOperation.batchPurge => l10n.filesOpBatchPurge,
+    FileOperation.batchMove => l10n.filesOpBatchMove,
+    FileOperation.batchAddFavorite => l10n.filesOpBatchAddFavorite,
+    FileOperation.batchRemoveFavorite => l10n.filesOpBatchRemoveFavorite,
+    FileOperation.createShareLink => l10n.filesOpCreateShareLink,
+    FileOperation.revokeShare => l10n.filesOpRevokeShare,
+    FileOperation.upload => l10n.filesOpUpload,
+    FileOperation.createUploadSession => l10n.filesOpUpload,
+    FileOperation.completeUploadSession => l10n.filesOpUpload,
+    FileOperation.resumeUpload => l10n.filesOpResumeUpload,
+    FileOperation.deleteUploadTask => l10n.filesOpDeleteUploadTask,
+    FileOperation.deleteServerSession => l10n.filesOpDeleteUploadTask,
+    FileOperation.addExternalStorage => l10n.filesOpAddExternalStorage,
+    FileOperation.disableExternalStorage => l10n.filesOpDisableExternalStorage,
+    FileOperation.deleteMount => l10n.filesOpDeleteMount,
+    FileOperation.updateExternalStorage => l10n.filesOpUpdateExternalStorage,
+    FileOperation.browseRemoteDirectory => l10n.filesOpBrowseRemoteDirectory,
+    FileOperation.openRemoteSubdirectory => l10n.filesOpOpenRemoteSubdirectory,
+    FileOperation.mkdirExternalStorage => l10n.filesOpMkdirExternalStorage,
+    FileOperation.deleteExternalFile => l10n.filesOpDeleteExternalFile,
+    FileOperation.renameExternalFile => l10n.filesOpRenameExternalFile,
+    FileOperation.createImportTask => l10n.filesOpCreateImportTask,
+    FileOperation.loadImportTasks => l10n.filesOpLoadImportTasks,
+    FileOperation.cancelImportTask => l10n.filesOpCancelImportTask,
+    FileOperation.deleteImportTask => l10n.filesOpDeleteImportTask,
+    FileOperation.cameraUpload => l10n.filesOpUpload,
+    FileOperation.importMedia => l10n.filesOpImportMedia,
+    FileOperation.toggleFavorite => l10n.filesOpAddFavorite,
+    FileOperation.deleteFile => l10n.filesOpDeleteFile,
+    FileOperation.listVersions => l10n.filesOpListVersions,
+    FileOperation.restoreVersion => l10n.filesOpRestoreVersion,
+    FileOperation.saveVersion => l10n.filesOpSaveVersion,
+  };
+}
+
+enum _FileMoreSectionGroup {
+  files,
+  sharing,
+  transfer,
+  storage;
+
+  String labelOf(AppLocalizations l10n) {
+    return switch (this) {
+      _FileMoreSectionGroup.files => l10n.filesGroupFiles,
+      _FileMoreSectionGroup.sharing => l10n.filesGroupSharing,
+      _FileMoreSectionGroup.transfer => l10n.filesGroupTransfer,
+      _FileMoreSectionGroup.storage => l10n.filesGroupStorage,
+    };
+  }
+}
+
+const _fileMoreSectionGroups =
+    <_FileMoreSectionGroup, List<FileManagerSection>>{
+      _FileMoreSectionGroup.files: [
+        FileManagerSection.allFiles,
+        FileManagerSection.recent,
+        FileManagerSection.favorites,
+        FileManagerSection.recycleBin,
+      ],
+      // shareManagement 已并入 myShares（页内“我的/全部”作用域切换）。
+      _FileMoreSectionGroup.sharing: [
+        FileManagerSection.sharedWithMe,
+        FileManagerSection.myShares,
+      ],
+      _FileMoreSectionGroup.transfer: [FileManagerSection.uploadQueue],
+      _FileMoreSectionGroup.storage: [
+        FileManagerSection.externalStorage,
+        FileManagerSection.importTasks,
+      ],
+    };
+
+const _superAdminOnlySections = <FileManagerSection>{
+  FileManagerSection.externalStorage,
+  FileManagerSection.importTasks,
+};
+
+abstract final class FilesInspectorAdaptive {
+  /// 仅文件列表分区提供检视：传输/分享/存储等子页没有可检视的
+  /// FileNode，贴底抽屉只会挤占空间。
+  static bool sectionHasFileList(FileManagerSection section) {
+    return switch (section) {
+      FileManagerSection.allFiles ||
+      FileManagerSection.sharedSpace ||
+      FileManagerSection.recent ||
+      FileManagerSection.favorites ||
+      FileManagerSection.recycleBin ||
+      FileManagerSection.storageStats => true,
+      _ => false,
+    };
+  }
+}
+
+extension FileManagerSectionMeta on FileManagerSection {
+  String labelOf(AppLocalizations l10n) {
+    return switch (this) {
+      FileManagerSection.allFiles => l10n.filesAllFiles,
+      FileManagerSection.recent => l10n.filesRecent,
+      FileManagerSection.favorites => l10n.filesFavorites,
+      FileManagerSection.recycleBin => l10n.filesRecycleBin,
+      FileManagerSection.sharedSpace => l10n.filesSharedSpace,
+      FileManagerSection.sharedWithMe => l10n.filesSharedWithMe,
+      FileManagerSection.myShares => l10n.filesMyShares,
+      FileManagerSection.shareManagement => l10n.filesShareManagement,
+      FileManagerSection.storageStats => l10n.filesStorageStats,
+      FileManagerSection.uploadQueue => l10n.filesUploadQueue,
+      FileManagerSection.externalStorage => l10n.filesExternalStorage,
+      FileManagerSection.importTasks => l10n.filesImportTasks,
+    };
+  }
+
+  /// 样例 FeaturePage 承载的三个次级分区：页头给 `.feature-hero` 身份块，
+  /// 而不是 FolderView 的三档分段。
+  bool get isSampleFeaturePage {
+    return switch (this) {
+      FileManagerSection.recent ||
+      FileManagerSection.favorites ||
+      FileManagerSection.sharedWithMe => true,
+      _ => false,
+    };
+  }
+
+  /// `.feature-hero-icon` 舱内图标，与样例 featureMeta 各页给的那枚同源。
+  /// 只在 [isSampleFeaturePage] 为真时读取。
+  OmniIconsData get featureHeroIcon {
+    return switch (this) {
+      FileManagerSection.recent => OmniIcons.clock,
+      FileManagerSection.favorites => OmniIcons.heart,
+      FileManagerSection.sharedWithMe => OmniIcons.share,
+      _ => OmniIcons.download,
+    };
+  }
+
+  String descriptionOf(AppLocalizations l10n) {
+    return switch (this) {
+      FileManagerSection.allFiles => l10n.filesAllFilesDesc,
+      FileManagerSection.recent => l10n.filesRecentDesc,
+      FileManagerSection.favorites => l10n.filesFavoritesDesc,
+      FileManagerSection.recycleBin => l10n.filesRecycleBinDesc,
+      FileManagerSection.sharedSpace => l10n.filesSharedSpaceDesc,
+      FileManagerSection.sharedWithMe => l10n.filesSharedWithMeDesc,
+      FileManagerSection.myShares => l10n.filesMySharesDesc,
+      FileManagerSection.shareManagement => l10n.filesShareManagementDesc,
+      FileManagerSection.storageStats => l10n.filesStorageStatsDesc,
+      FileManagerSection.uploadQueue => l10n.filesUploadQueueDesc,
+      FileManagerSection.externalStorage => l10n.filesExternalStorageDesc,
+      FileManagerSection.importTasks => l10n.filesImportTasksDesc,
+    };
+  }
+
+  IconData get icon {
+    return switch (this) {
+      FileManagerSection.allFiles => Icons.folder_open_outlined,
+      FileManagerSection.recent => Icons.history_rounded,
+      FileManagerSection.favorites => Icons.star_border_rounded,
+      FileManagerSection.recycleBin => Icons.delete_outline_rounded,
+      FileManagerSection.sharedSpace => Icons.workspaces_outlined,
+      FileManagerSection.sharedWithMe => Icons.group_outlined,
+      FileManagerSection.myShares => Icons.ios_share_rounded,
+      FileManagerSection.shareManagement => Icons.link_rounded,
+      FileManagerSection.storageStats => Icons.pie_chart_outline_rounded,
+      FileManagerSection.uploadQueue => Icons.cloud_upload_outlined,
+      FileManagerSection.externalStorage => Icons.cloud_queue_rounded,
+      FileManagerSection.importTasks => Icons.cloud_download_rounded,
+    };
+  }
+}
+
+extension FileBrowserFileCategoryMeta on FileBrowserFileCategory {
+  String labelOf(AppLocalizations l10n) {
+    return switch (this) {
+      FileBrowserFileCategory.all => l10n.filesCategoryAll,
+      FileBrowserFileCategory.folders => l10n.filesCategoryFolder,
+      FileBrowserFileCategory.image => l10n.filesCategoryImage,
+      FileBrowserFileCategory.video => l10n.filesCategoryVideo,
+      FileBrowserFileCategory.audio => l10n.filesCategoryAudio,
+      FileBrowserFileCategory.document => l10n.filesCategoryDocument,
+      FileBrowserFileCategory.novel => l10n.filesCategoryNovel,
+      FileBrowserFileCategory.comic => l10n.filesCategoryComic,
+      FileBrowserFileCategory.archive => l10n.filesCategoryArchive,
+      FileBrowserFileCategory.other => l10n.filesCategoryOther,
+    };
+  }
+
+  IconData get icon {
+    return switch (this) {
+      FileBrowserFileCategory.all => Icons.all_inclusive_rounded,
+      FileBrowserFileCategory.folders => Icons.folder_outlined,
+      FileBrowserFileCategory.image => Icons.image_outlined,
+      FileBrowserFileCategory.video => Icons.movie_outlined,
+      FileBrowserFileCategory.audio => Icons.library_music_outlined,
+      FileBrowserFileCategory.document => Icons.description_outlined,
+      FileBrowserFileCategory.novel => Icons.menu_book_outlined,
+      FileBrowserFileCategory.comic => Icons.auto_stories_outlined,
+      FileBrowserFileCategory.archive => Icons.inventory_2_outlined,
+      FileBrowserFileCategory.other => Icons.category_outlined,
+    };
+  }
+}
+
+/// 按目录标记、MIME 或文件扩展名匹配托管态文件图标。
+OmniIconsData _fileGlyphForName(
+  String name, {
+  bool isDir = false,
+  String? mimeType,
+}) {
+  if (isDir) {
+    return OmniIcons.folder;
+  }
+  final mime = mimeType?.toLowerCase() ?? '';
+  if (mime.startsWith('image/')) {
+    return OmniIcons.image;
+  }
+  if (mime.startsWith('video/')) {
+    return OmniIcons.film;
+  }
+  if (mime.startsWith('audio/')) {
+    return OmniIcons.music;
+  }
+  final dot = name.lastIndexOf('.');
+  final ext = dot >= 0 ? name.substring(dot + 1).toLowerCase() : '';
+  return switch (ext) {
+    'jpg' ||
+    'jpeg' ||
+    'png' ||
+    'gif' ||
+    'webp' ||
+    'heic' ||
+    'heif' ||
+    'bmp' ||
+    'svg' ||
+    'avif' => OmniIcons.image,
+    'mp4' ||
+    'mov' ||
+    'mkv' ||
+    'avi' ||
+    'webm' ||
+    'm4v' ||
+    'flv' ||
+    'ts' ||
+    'wmv' => OmniIcons.film,
+    'mp3' ||
+    'flac' ||
+    'wav' ||
+    'aac' ||
+    'ogg' ||
+    'm4a' ||
+    'opus' ||
+    'wma' => OmniIcons.music,
+    'zip' || 'rar' || '7z' || 'tar' || 'gz' || 'bz2' || 'xz' => OmniIcons.grid,
+    _ => OmniIcons.book,
+  };
+}
+
+/// 外部存储 provider 枚举本地化展示。
+String _externalProviderLabel(AppLocalizations l10n, String provider) {
+  return switch (provider.toUpperCase()) {
+    'S3' => l10n.filesS3Compatible,
+    'WEBDAV' => 'WebDAV',
+    'ONEDRIVE' => 'OneDrive',
+    'GDRIVE' || 'GOOGLE_DRIVE' => 'Google Drive',
+    'DROPBOX' => 'Dropbox',
+    _ => provider,
+  };
+}
+
+/// 导入外部文件，先弹出空间选择器。
+Future<void> _importExternalBrowseItem(
+  BuildContext context,
+  FileBrowserController controller,
+  String accountId,
+  ExternalFileItem item,
+) async {
+  final l10n = AppLocalizations.of(context);
+
+  final spaceSelection = await showSpaceSelectorSheet(context);
+  if (spaceSelection == null) {
+    return;
+  }
+  if (!context.mounted) {
+    return;
+  }
+
+  final spaceType =
+      spaceSelection == SpaceSelection.shared ? 'SHARED' : 'PERSONAL';
+
+  await _confirmAndRun(
+    context,
+    title: l10n.filesImportConfirm,
+    message:
+        '${l10n.filesImportMessage(item.name)}\n'
+        '${l10n.filesImportSizeGuardHint}',
+    confirmLabel: l10n.filesImport,
+    action:
+        () => controller.createImportTask(
+          accountId,
+          item.path,
+          sourceKind: item.isDir ? 'DIRECTORY' : 'FILE',
+          spaceType: spaceType,
+        ),
+  );
+}
+
+/// OAuth 型外部存储提供商判定。
+bool _isOAuthProvider(String provider) {
+  final code = provider.toUpperCase();
+  return code == 'ONEDRIVE' ||
+      code == 'GDRIVE' ||
+      code == 'GOOGLE_DRIVE' ||
+      code == 'DROPBOX';
+}
+
+Future<void> _addExternalStorage({
+  required BuildContext context,
+  required WidgetRef ref,
+  required FileBrowserController controller,
+}) async {
+  final account = await _showExternalStorageDialog(
+    context: context,
+    ref: ref,
+    onSubmit: controller.createExternalStorage,
+  );
+  if (account == null || !context.mounted) {
+    return;
+  }
+  if (_isOAuthProvider(account.provider)) {
+    await _startOAuthAuthorize(context, ref, controller, account);
+  }
+}
+
+Future<void> _startOAuthAuthorize(
+  BuildContext context,
+  WidgetRef ref,
+  FileBrowserController controller,
+  ExternalStorageAccount account,
+) async {
+  final l10n = AppLocalizations.of(context);
+  try {
+    final url = await controller.startExternalOAuth(
+      connectorCode: account.provider,
+      accountId: account.id,
+    );
+    if (!context.mounted) {
+      return;
+    }
+    // 授权在浏览器里完成，弹窗必须保留到用户确认后再刷新；提前 pop 只会
+    // 在授权尚未落库时查一次旧状态，页面长期停在“未授权”。
+    await showExternalOAuthAuthorizeDialog(
+      context,
+      l10n: l10n,
+      url: url,
+      onOpen:
+          (dialogContext) => _openAuthorizationUrl(dialogContext, l10n, url),
+      onCopy: (dialogContext) async {
+        final copied = await copyTextToClipboard(url);
+        if (!dialogContext.mounted) {
+          return;
+        }
+        showOmniFeedback(
+          dialogContext,
+          copied ? l10n.twoFactorCopied : l10n.clipboardCopyFailed,
+          severity:
+              copied
+                  ? OmniFeedbackSeverity.success
+                  : OmniFeedbackSeverity.error,
+        );
+      },
+    );
+    if (context.mounted) {
+      await controller.showExternalStorage();
+    }
+  } on Exception catch (error) {
+    if (context.mounted) {
+      showOmniFeedback(
+        context,
+        errorReason(error, AppLocalizations.of(context)),
+        severity: OmniFeedbackSeverity.error,
+      );
+    }
+  }
+}
+
+/// 外部存储 OAuth 授权弹窗。
+///
+/// 打开/复制后不自动关闭：用户还要在浏览器完成授权，只有“我已完成授权”
+/// 才结束弹窗并触发刷新。抽成公开函数便于 Widget 测试锁定关闭时机。
+Future<void> showExternalOAuthAuthorizeDialog(
+  BuildContext context, {
+  required AppLocalizations l10n,
+  required String url,
+  required Future<void> Function(BuildContext dialogContext) onOpen,
+  required Future<void> Function(BuildContext dialogContext) onCopy,
+}) {
+  return showFilesDialog<void>(
+    context: context,
+    builder:
+        (dialogContext) => AlertDialog(
+          title: Text(l10n.filesAuthorizeAccount),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.filesAuthorizeHint),
+              const SizedBox(height: 12),
+              SelectableText(url),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(l10n.filesCancel),
+            ),
+            TextButton(
+              onPressed: () => onCopy(dialogContext),
+              child: Text(l10n.filesCopyLink),
+            ),
+            FilledButton.tonal(
+              onPressed: () => onOpen(dialogContext),
+              child: Text(l10n.filesOpen),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(l10n.filesOAuthCompleted),
+            ),
+          ],
+        ),
+  );
+}
+
+/// 打开授权地址：Web 用新标签，原生端拉起系统浏览器；失败后退回复制链接。
+Future<void> _openAuthorizationUrl(
+  BuildContext context,
+  AppLocalizations l10n,
+  String url,
+) async {
+  var opened = false;
+  final uri = Uri.tryParse(url);
+  // 只允许 http/https：服务端配置被篡改成自定义 scheme 时不交给系统处理。
+  final schemeAllowed =
+      uri != null && (uri.scheme == 'https' || uri.scheme == 'http');
+  if (!schemeAllowed) {
+    opened = false;
+  } else if (kIsWeb) {
+    opened = openDownloadUrl(url);
+  } else {
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } on Exception {
+      opened = false;
+    }
+  }
+  if (opened || !context.mounted) {
+    return;
+  }
+  final copied = await copyTextToClipboard(url);
+  if (!context.mounted) {
+    return;
+  }
+  showOmniFeedback(
+    context,
+    copied ? l10n.twoFactorCopied : l10n.clipboardCopyFailed,
+    severity:
+        copied ? OmniFeedbackSeverity.success : OmniFeedbackSeverity.error,
+  );
+}
+
+/// 外部存储 OAuth 回调后的统一反馈：刷新账户列表并提示结果。
+///
+/// 回调来自后端 `/#/files?oauth=...`，只消费一次，页面重建不会重复弹提示。
+void scheduleFileOAuthStatusFeedback({
+  required BuildContext context,
+  required WidgetRef ref,
+  required String? status,
+}) {
+  if (status == null) {
+    return;
+  }
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!context.mounted) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    unawaited(
+      ref.read(fileBrowserControllerProvider.notifier).showExternalStorage(),
+    );
+    showOmniFeedback(
+      context,
+      status == 'success'
+          ? l10n.filesExternalOAuthSuccess
+          : l10n.filesExternalOAuthFailed,
+      severity:
+          status == 'success'
+              ? OmniFeedbackSeverity.success
+              : OmniFeedbackSeverity.error,
+    );
+  });
+}
+
+String _derivedShareState(FileShareLink share) {
+  final status = share.status.toUpperCase();
+  if (share.disabledAt != null || status == 'REVOKED' || status == 'DISABLED') {
+    return 'REVOKED';
+  }
+  if (status == 'EXPIRED' ||
+      status == 'EXHAUSTED' ||
+      (share.expiresAt != null && share.expiresAt!.isBefore(DateTime.now()))) {
+    return 'EXPIRED';
+  }
+  return 'ACTIVE';
+}
+
+class _SharedWithMeWorkspace extends ConsumerStatefulWidget {
+  const _SharedWithMeWorkspace({required this.state});
+
+  final FileBrowserState state;
+
+  @override
+  ConsumerState<_SharedWithMeWorkspace> createState() =>
+      _SharedWithMeWorkspaceState();
+}
+
+class _SharedWithMeWorkspaceState
+    extends ConsumerState<_SharedWithMeWorkspace> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(fileBrowserControllerProvider.notifier).refreshForRealtime();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = widget.state.sharedWithMeMeta;
+    final controller = ref.read(fileBrowserControllerProvider.notifier);
+    return _HostedSharedWithMe(
+      state: widget.state,
+      // 「已加载」取真实在列条数：续载是追加语义，按页窗推算会虚报。
+      loadedCount: widget.state.sharedWithMe.length,
+      totalCount: meta.totalElements,
+      onLoadNext: () => controller.loadMoreSharedWithMe(),
+      onMore:
+          (item) =>
+              unawaited(_showSharedWithMeActions(context, controller, item)),
+    );
+  }
+}
+
+class _ShareWorkspace extends ConsumerWidget {
+  const _ShareWorkspace({required this.shares, required this.state});
+
+  final List<FileShareLink> shares;
+  final FileBrowserState state;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    return _HostedSharesPage(
+      l10n: l10n,
+      shares: shares,
+      loadedCount: shares.length,
+      totalCount: state.sharesMeta.totalElements,
+      onLoadNext: () {
+        final controller = ref.read(fileBrowserControllerProvider.notifier);
+        if (state.shareScopeAll) {
+          controller.loadMoreShareLinks();
+        } else {
+          controller.loadMoreMyShares();
+        }
+      },
+      onOpen:
+          (share) => ShareLinkSheet.show(
+            context,
+            existingShare: share,
+            file: FileNode(
+              id: share.resourceId,
+              parentId: null,
+              name: share.resourceName,
+              isFolder: share.resourceType.toUpperCase() == 'FOLDER',
+              nodeType: share.resourceType,
+              normalizedPath: share.resourceName,
+              sizeBytes: 0,
+              updatedAt: share.createdAt,
+            ),
+          ),
+    );
+  }
+}
+
+/// 与我共享条目操作面板：支持下载文件与转存到我的文件（统一走原型 ActionSheet `.m-rows` 风格）。
+Future<void> _showSharedWithMeActions(
+  BuildContext context,
+  FileBrowserController controller,
+  SharedFileItem item,
+) async {
+  final l10n = AppLocalizations.of(context);
+  final file = item.file;
+  await showMobileActionSheet(
+    context,
+    title: file.name,
+    eyebrow: l10n.filesSharedWithMe,
+    actions: [
+      if (!file.isFolder)
+        MobileActionItem(
+          label: l10n.filesDownload,
+          vector: OmniIcons.download,
+          onTap: () => unawaited(_downloadFile(context, controller, file)),
+        ),
+      MobileActionItem(
+        label: l10n.filesSaveToMyFiles,
+        icon: Icons.drive_file_move_outlined,
+        enabled: item.canTransfer,
+        onTap: () => unawaited(_transferSharedItem(context, controller, item)),
+      ),
+    ],
+  );
+}
+
+Future<void> _transferSharedItem(
+  BuildContext context,
+  FileBrowserController controller,
+  SharedFileItem item,
+) async {
+  final l10n = AppLocalizations.of(context);
+  final targetParentId = await showFilesFolderPickerDialog(context: context);
+  if (!context.mounted || targetParentId == null) {
+    return;
+  }
+  try {
+    await controller.transferShare(
+      item,
+      targetParentId: targetParentId.isEmpty ? null : targetParentId,
+    );
+    if (!context.mounted) {
+      return;
+    }
+    showOmniFeedback(
+      context,
+      l10n.filesSavedToMyFiles,
+      severity: OmniFeedbackSeverity.success,
+    );
+  } on Object catch (error) {
+    if (!context.mounted) {
+      return;
+    }
+    showOmniFeedback(
+      context,
+      failureToast(l10n, l10n.filesSaveToMyFiles, error),
+      severity: OmniFeedbackSeverity.error,
+    );
+  }
+}
+
+class _ExternalStorageWorkspace extends ConsumerWidget {
+  const _ExternalStorageWorkspace({required this.state});
+
+  final FileBrowserState state;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.read(fileBrowserControllerProvider.notifier);
+    final browsing = state.externalBrowseAccountId != null;
+    if (!browsing) {
+      return _HostedExternalStorage(
+        state: state,
+        onAdd:
+            () => unawaited(
+              _addExternalStorage(
+                context: context,
+                ref: ref,
+                controller: controller,
+              ),
+            ),
+        onOpenAccount:
+            (accountId) => unawaited(
+              _runFileAction(
+                context,
+                () => controller.browseExternalStorage(accountId),
+              ),
+            ),
+      );
+    }
+    final accountId = state.externalBrowseAccountId!;
+    final browsePath = state.externalBrowsePath ?? '/';
+    final segments = browsePath
+        .split('/')
+        .where((segment) => segment.isNotEmpty)
+        .toList(growable: false);
+    return _HostedExternalBrowse(
+      state: state,
+      space: state.externalSpace,
+      segments: segments,
+      onEnterDirectory:
+          (path) => unawaited(
+            _runFileAction(
+              context,
+              () => controller.browseExternalSubdirectory(accountId, path),
+            ),
+          ),
+      onGoUp:
+          () => unawaited(
+            _runFileAction(
+              context,
+              () => controller.browseExternalSubdirectory(
+                accountId,
+                segments.length <= 1
+                    ? '/'
+                    : '/${segments.take(segments.length - 1).join('/')}',
+              ),
+            ),
+          ),
+      onClose: controller.closeExternalBrowse,
+      onImport:
+          (item) => unawaited(
+            _importExternalBrowseItem(context, controller, accountId, item),
+          ),
+      onLoadNext: () => unawaited(controller.loadMoreExternalBrowse()),
+      onRetry:
+          () => unawaited(
+            _runFileAction(
+              context,
+              () =>
+                  controller.browseExternalStorage(accountId, path: browsePath),
+            ),
+          ),
+    );
+  }
+}
+
+class _ImportTasksWorkspace extends ConsumerWidget {
+  const _ImportTasksWorkspace({required this.state});
+
+  final FileBrowserState state;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final meta = state.importMeta;
+    return _HostedImportTasks(
+      state: state,
+      // 「已加载」取真实在列条数：续载是追加语义，按页窗推算会虚报。
+      loadedCount: state.importTasks.length,
+      totalCount: meta.totalElements,
+      onLoadNext:
+          () => unawaited(
+            ref
+                .read(fileBrowserControllerProvider.notifier)
+                .loadMoreImportTasks(),
+          ),
+    );
+  }
+}
+
+/// 托管态我的分享：原型 `.feature-list`——计数眉标 + 发丝线行 + 状态丸。
+///
+/// 稿子的 file-shared 页签是 Links/People，本项目后端只有分享链接与其派生状态，
+/// 因此不照抄页签，只给有效/已过期/已撤销的真实计数与逐条状态；编辑与撤销在
+/// 点开的分享面板内完成。本组件自带纵向滚动视图（弹性物理效果），
+/// 内部使用紧凑纵向列，不在横排取 stretch。
+class _HostedSharesPage extends StatelessWidget {
+  const _HostedSharesPage({
+    required this.l10n,
+    required this.shares,
+    required this.loadedCount,
+    required this.totalCount,
+    required this.onLoadNext,
+    required this.onOpen,
+  });
+
+  final AppLocalizations l10n;
+  final List<FileShareLink> shares;
+  final int loadedCount;
+  final int totalCount;
+  final VoidCallback onLoadNext;
+  final void Function(FileShareLink share) onOpen;
+
+  static MobileStatusTone _toneOf(String state) {
+    return switch (state) {
+      'REVOKED' => MobileStatusTone.danger,
+      'EXPIRED' => MobileStatusTone.warning,
+      _ => MobileStatusTone.calm,
+    };
+  }
+
+  String _stateLabel(String state) {
+    return switch (state) {
+      'REVOKED' => l10n.filesShareRevoked,
+      'EXPIRED' => l10n.filesShareExpired,
+      _ => l10n.filesShareActive,
+    };
+  }
+
+  String get _summaryText {
+    int countOf(String state) =>
+        shares.where((share) => _derivedShareState(share) == state).length;
+    return '${l10n.filesMyShares} · '
+        '${l10n.filesShareActive} ${countOf('ACTIVE')} · '
+        '${l10n.filesShareExpired} ${countOf('EXPIRED')} · '
+        '${l10n.filesShareRevoked} ${countOf('REVOKED')}';
+  }
+
+  String _expiryLabel(BuildContext context, FileShareLink share) {
+    final expiresAt = share.expiresAt;
+    if (expiresAt == null) {
+      return l10n.filesSharePermanent;
+    }
+    return DateFormat(
+      'yyyy-MM-dd',
+      Localizations.localeOf(context).toString(),
+    ).format(expiresAt);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasMore = loadedCount < totalCount;
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _HostedSectionMetaRow(
+            text: _summaryText,
+            action:
+                hasMore
+                    ? _HostedPillAction(
+                      icon: Icons.expand_more_rounded,
+                      label: l10n.filesUploadQueueLoadMore(
+                        '$loadedCount',
+                        '$totalCount',
+                      ),
+                      onTap: onLoadNext,
+                    )
+                    : null,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child:
+                shares.isEmpty
+                    ? EnvEmptyState(
+                      icon: OmniIcons.share,
+                      title: l10n.filesSharesEmptyTitle,
+                      message: l10n.filesSharesEmptyMessage,
+                    )
+                    : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final share in shares)
+                          _HostedInfoRow(
+                            icon: Icons.link_rounded,
+                            title: share.resourceName,
+                            subtitle: _expiryLabel(context, share),
+                            trailing: MobileStatusPill(
+                              label: _stateLabel(_derivedShareState(share)),
+                              tone: _toneOf(_derivedShareState(share)),
+                            ),
+                            onTap: () => onOpen(share),
+                          ),
+                      ],
+                    ),
+          ),
+        ],
+      ),
+    );
   }
 }

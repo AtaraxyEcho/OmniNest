@@ -238,14 +238,10 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
       ),
     );
     final expandedWidth = DesktopMetrics.sidebarExpandedWidthFor(viewportWidth);
-    final horizontalPad =
-        veryNarrow
-            ? 10.0
-            : viewportWidth >= DesktopMetrics.tier4kBreakpoint
-            ? 18.0
-            : viewportWidth >= DesktopMetrics.tier2kBreakpoint
-            ? 16.0
-            : 14.0;
+    // 侧栏收起态固定为 68px（右描边 1px + 两侧 14px 内边距 = 39px 净宽），
+    // 与 `_SidebarItem`（11+18+10）及 `_SidebarStorageFooter`（2.5+34+2.5）严丝合缝，
+    // 在 2K / 4K 屏及 125%/150% Windows DPI 缩放下同样零溢出且图标横坐标纹丝不动。
+    final horizontalPad = veryNarrow ? 10.0 : 14.0;
     final expandedInnerWidth = expandedWidth - horizontalPad * 2;
     final itemHeight =
         compact
@@ -397,6 +393,12 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                                       final skin = DesktopSkin.of(
                                         feedbackContext,
                                       );
+                                      final solidChrome =
+                                          DesktopChromeGlassStyle.resolve(
+                                            feedbackContext,
+                                            solidSurface: true,
+                                            backdropActive: false,
+                                          );
                                       return Material(
                                         type: MaterialType.transparency,
                                         child: Container(
@@ -413,7 +415,20 @@ class _DesktopSidebarState extends ConsumerState<DesktopSidebar>
                                           ),
                                           child: DesktopSurfaceContext(
                                             onCardSurface: true,
-                                            child: item,
+                                            child: _SidebarItem(
+                                              icon: icon,
+                                              label: label,
+                                              count: count,
+                                              active: active,
+                                              expanded: expanded,
+                                              labelOpacity: _labelOpacity,
+                                              expandedInnerWidth:
+                                                  expandedInnerWidth,
+                                              height: subItemHeight,
+                                              dense: true,
+                                              chrome: solidChrome,
+                                              onTap: () {},
+                                            ),
                                           ),
                                         ),
                                       );
@@ -619,7 +634,7 @@ class _SidebarItem extends StatelessWidget {
     final iconSize = dense ? 16.0 : DesktopMetrics.iconMedium;
     final trailingWidth = math.max(
       0.0,
-      expandedInnerWidth - 1.0 - leftPad - rightPad - iconSize,
+      expandedInnerWidth - 1.0 - leftPad - iconSize,
     );
     final item = Semantics(
       button: true,
@@ -662,15 +677,16 @@ class _SidebarItem extends StatelessWidget {
                           active
                               ? chrome.activeItemForeground
                               : Color.lerp(chrome.text2, chrome.text, hoverT)!;
+                      final borderWidth = hasBorder ? 1.0 : 0.0;
                       return Container(
                         height: height,
-                        // 样例 `quiet.css:225-226`：展开与折叠采用完全相同的左内边距，
-                        // 有 1px 水晶透镜描边时两侧各扣除 1px，既保持图标 x 坐标纹丝不动，
-                        // 也避免 39px 收起胶囊被 2px 描边挤出 2px 横向溢出。
+                        // 仅在左侧留白并扣减描边宽度，右侧留白放进 OverflowBox 内部；
+                        // 折叠态图标居中且保留 ~9px 裕度，彻底消除高分屏与非整数 DPI 缩放下的 RenderFlex 溢出，
+                        // 同时避免引入 LayoutBuilder 触发 SliverFillRemaining 的固有尺寸断言。
                         padding: EdgeInsets.fromLTRB(
-                          math.max(0, leftPad - (hasBorder ? 1.0 : 0.0)),
+                          math.max(0.0, leftPad - borderWidth),
                           0,
-                          math.max(0, rightPad - (hasBorder ? 1.0 : 0.0)),
+                          0,
                           0,
                         ),
                         decoration: BoxDecoration(
@@ -700,8 +716,11 @@ class _SidebarItem extends StatelessWidget {
                                       opacity: labelOpacity,
                                       alwaysIncludeSemantics: true,
                                       child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          left: 12,
+                                        padding: EdgeInsets.fromLTRB(
+                                          12,
+                                          0,
+                                          rightPad,
+                                          0,
                                         ),
                                         child: Row(
                                           children: [
@@ -826,11 +845,9 @@ class _StorageCard extends StatelessWidget {
               child: AnimatedContainer(
                 duration: DesktopMotion.of(context, DesktopMotion.fast),
                 curve: DesktopMotion.ease,
-                // 2.5 + 34 + 2.5 = 39px（匹配 68 - 28 - 1 侧栏内宽），收起态环形居中不裁边。
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 2.5,
-                  vertical: 8,
-                ),
+                // 仅左侧留白 2.5px（2.5 + 34 = 36.5px < 39px），保留 2.5px 右侧裕度防止亚像素溢出，
+                // 且不使用 LayoutBuilder 避免触发 SliverFillRemaining 固有尺寸断言。
+                padding: const EdgeInsets.fromLTRB(2.5, 8, 0, 8),
                 decoration: BoxDecoration(
                   color: hovered ? chrome.raise2 : Colors.transparent,
                   borderRadius: BorderRadius.circular(
@@ -882,7 +899,12 @@ class _StorageCard extends StatelessWidget {
                               opacity: labelOpacity,
                               alwaysIncludeSemantics: true,
                               child: Padding(
-                                padding: const EdgeInsets.only(left: 12),
+                                padding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  0,
+                                  2.5,
+                                  0,
+                                ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,

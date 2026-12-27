@@ -177,12 +177,8 @@ class _MusicMetadataEditMobileSheetState
           maxWidth: tabletModal ? 560 : 520,
           maxHeight: MediaQuery.sizeOf(context).height * 0.86,
         ),
-        child: ClipRRect(
-          borderRadius: mobileSheetBorderRadius(context),
-          child: Material(
-            color: env.sheetSolid,
-            child: SafeArea(top: false, bottom: !tabletModal, child: body),
-          ),
+        child: MobileModalGlassShell(
+          child: SafeArea(top: false, bottom: !tabletModal, child: body),
         ),
       ),
     );
@@ -534,10 +530,7 @@ class _MobileMetadataEditFormState
                 enabled: !_saving,
                 keyboardType: TextInputType.url,
               ),
-              if (isTablet) ...[
-                const SizedBox(height: 14),
-                fileDetailsCard,
-              ],
+              if (isTablet) ...[const SizedBox(height: 14), fileDetailsCard],
             ],
           ),
           fields: [
@@ -595,10 +588,7 @@ class _MobileMetadataEditFormState
                 }
               },
             ),
-            if (!isTablet) ...[
-              const SizedBox(height: 12),
-              fileDetailsCard,
-            ],
+            if (!isTablet) ...[const SizedBox(height: 12), fileDetailsCard],
             const SizedBox(height: 10),
             Text(
               l10n.musicMetadataScopeNote,

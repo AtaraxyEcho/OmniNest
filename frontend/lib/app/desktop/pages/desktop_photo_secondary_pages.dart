@@ -20,6 +20,7 @@ import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/errors/user_facing_error_l10n.dart';
 import 'package:omninest/core/navigation/navigation_extensions.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_editor_configs.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_grid_tile.dart';
@@ -261,57 +262,46 @@ class _DesktopPhotoAlbumPickerPageState
 
     return DesktopSliverPage(
       slivers: [
-        SliverToBoxAdapter(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: DesktopLink(
-                    label: l10n.photosBack,
-                    icon: DesktopIcons.left,
-                    trailing: false,
-                    onPressed:
-                        () =>
-                            context.popOrGo('/photos/albums/${widget.albumId}'),
-                  ),
+        DesktopStickySliver(
+          child: DesktopPageHead(
+            title: l10n.photosAddPhotos,
+            countLabel: l10n.photosSelectedCount(selectedCount),
+            leading: DesktopButton.iconOnly(
+              icon: DesktopIcons.left,
+              variant: DesktopButtonVariant.soft,
+              subtle: true,
+              topZone: true,
+              tooltip: l10n.photosBack,
+              onPressed:
+                  () => context.popOrGo('/photos/albums/${widget.albumId}'),
+            ),
+            sticky: true,
+            actions: [
+              if (selectedCount > 0)
+                DesktopButton(
+                  label: l10n.coreCancel,
+                  variant: DesktopButtonVariant.ghost,
+                  topZone: true,
+                  onPressed: notifier.clearSelection,
                 ),
+              DesktopButton(
+                label: l10n.photosSelectAll,
+                icon: DesktopIcons.check,
+                variant: DesktopButtonVariant.soft,
+                subtle: true,
+                topZone: true,
+                onPressed:
+                    candidates.isEmpty ? null : notifier.selectAllCandidates,
               ),
-              DesktopPageHead(
-                eyebrow: l10n.photosHostedToolbarCount(candidates.length),
-                title: l10n.photosAddPhotos,
-                actions: [
-                  DesktopChip(
-                    l10n.photosSelectedCount(selectedCount),
-                    tone: selectedCount > 0 ? skin.accent : null,
-                  ),
-                  if (selectedCount > 0)
-                    DesktopButton(
-                      label: l10n.coreCancel,
-                      variant: DesktopButtonVariant.ghost,
-                      onPressed: notifier.clearSelection,
-                    ),
-                  DesktopButton(
-                    label: l10n.photosSelectAll,
-                    icon: DesktopIcons.check,
-                    variant: DesktopButtonVariant.soft,
-                    onPressed:
-                        candidates.isEmpty
-                            ? null
-                            : notifier.selectAllCandidates,
-                  ),
-                  DesktopButton(
-                    label: l10n.photosDone,
-                    variant: DesktopButtonVariant.primary,
-                    busy: state.isSubmitting,
-                    onPressed:
-                        selectedCount == 0 || state.isSubmitting
-                            ? null
-                            : () => unawaited(_submit()),
-                  ),
-                ],
+              DesktopButton(
+                label: l10n.photosDone,
+                variant: DesktopButtonVariant.primary,
+                topZone: true,
+                busy: state.isSubmitting,
+                onPressed:
+                    selectedCount == 0 || state.isSubmitting
+                        ? null
+                        : () => unawaited(_submit()),
               ),
             ],
           ),
@@ -583,26 +573,32 @@ class _DesktopPhotoEditorFallback extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    return Scaffold(
-      backgroundColor: skin.bg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              child: Row(
-                children: [
-                  DesktopLink(
-                    label: l10n.photosBackToPhotos,
-                    icon: DesktopIcons.left,
-                    trailing: false,
-                    onPressed: () => context.popOrGo('/photos/$photoId'),
-                  ),
-                ],
+    return DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Scaffold(
+        backgroundColor: skin.bg,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 16,
+                ),
+                child: Row(
+                  children: [
+                    DesktopLink(
+                      label: l10n.photosBackToPhotos,
+                      icon: DesktopIcons.left,
+                      trailing: false,
+                      onPressed: () => context.popOrGo('/photos/$photoId'),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Expanded(child: Center(child: child)),
-          ],
+              Expanded(child: Center(child: child)),
+            ],
+          ),
         ),
       ),
     );

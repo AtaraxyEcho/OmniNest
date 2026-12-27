@@ -829,6 +829,8 @@ public class MovieScrapeExecutionService {
         metadata.put("originalLanguage", candidate.originalLanguage());
         metadata.put("contentRating", candidate.contentRating());
         metadata.put("tagline", candidate.tagline());
+        TmdbMetadataJson.applyEditorialMetadata(
+                metadata, candidate.studios(), candidate.countries(), candidate.status(), candidate.originalLanguage());
         metadata.put("scrapedAt", Instant.now().toString());
         movie.setMetadata(metadata);
     }
@@ -868,6 +870,12 @@ public class MovieScrapeExecutionService {
         } catch (NumberFormatException exception) {
             log.debug("系列外部 ID 不是 TMDB 数字 ID: provider={}", candidate.provider());
         }
+        if (candidate.studios() != null && !candidate.studios().isEmpty()) {
+            series.setStudios(candidate.studios());
+        }
+        if (candidate.countries() != null && !candidate.countries().isEmpty()) {
+            series.setCountries(candidate.countries());
+        }
         Map<String, Object> externalIds = new LinkedHashMap<>(series.getExternalIds());
         externalIds.put("provider", candidate.provider());
         externalIds.put("externalId", candidate.externalId());
@@ -877,6 +885,8 @@ public class MovieScrapeExecutionService {
         metadata.put("externalId", candidate.externalId());
         metadata.put("providerPosterUrl", candidate.posterUrl());
         metadata.put("providerBackdropUrl", candidate.backdropUrl());
+        TmdbMetadataJson.applyEditorialMetadata(
+                metadata, candidate.studios(), candidate.countries(), candidate.status(), candidate.originalLanguage());
         metadata.put("scrapedAt", Instant.now().toString());
         series.setMetadata(metadata);
         // 本地约定目录（Anime/TV）已定型系列类型；刮削仅在无库源归属时推断，

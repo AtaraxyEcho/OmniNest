@@ -459,13 +459,17 @@ class _ModeSwitchTabState extends State<_ModeSwitchTab> {
                 _ReaderLineIcon(widget.icon, size: 15, color: color),
                 if (!widget.iconOnly) ...[
                   const SizedBox(width: 6),
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 12.5, // ignore: font_size_whitelist
-                      fontWeight:
-                          widget.selected ? FontWeight.w600 : FontWeight.w400,
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 12.5, // ignore: font_size_whitelist
+                        fontWeight:
+                            widget.selected ? FontWeight.w600 : FontWeight.w400,
+                      ),
                     ),
                   ),
                 ],

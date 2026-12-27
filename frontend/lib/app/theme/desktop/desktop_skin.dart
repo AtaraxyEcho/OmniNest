@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 
+export 'package:omninest/app/theme/desktop/desktop_control_surface.dart';
+
 /// 桌面壳层与桌面页面消费的材质令牌。
 ///
 /// 字段逐一对应样例 `desktop.css` 的 CSS 变量：`--bg/--panel/--raise*/
@@ -473,6 +475,13 @@ abstract final class DesktopMetrics {
     return 1120;
   }
 
+  /// 管理控制台居中限宽梯级（避免 2K/4K 或全屏放大时卡片被拉成铺满全屏的稀疏长条）。
+  static double adminMaxWidthFor(double width) {
+    if (width >= tier4kBreakpoint) return 1520;
+    if (width >= tier2kBreakpoint) return 1420;
+    return 1320;
+  }
+
   /// `.playerbar`（`playerctl.css:41-59, 671-711`）雕塑感 900×84 悬浮岛几何令牌。
   static const double playerBarHeight = 84;
   static const double playerBar2kHeight = 88;
@@ -551,9 +560,12 @@ abstract final class DesktopMetrics {
   static const double navItemSubHeight = 35;
   static const double navItemSubHeightCompact = 30;
 
-  /// `.btn` / `.btn.lg` / `.tb-btn` / `.tb-btn.big`。
-  static const double buttonHeight = 34;
+  /// `.btn` / `.btn.lg` / `.seg` / `.chip-btn` / `.tb-btn` 统一高度阶梯。
+  static const double buttonHeight = 36;
   static const double buttonLargeHeight = 42;
+  static const double segHeight = 36;
+  static const double segSmallHeight = 32;
+  static const double chipHeight = 30;
   static const double iconButtonSize = 32;
   static const double iconButtonBigSize = 40;
   static const double iconButtonSmallSize = 24;
@@ -572,6 +584,8 @@ abstract final class DesktopMetrics {
   static const double radiusLarge = 18;
   static const double radiusButton = 10;
   static const double radiusButtonLarge = 12;
+  static const double radiusSeg = 10;
+  static const double radiusSegThumb = 7;
   static const double radiusIconButton = 9;
   static const double radiusIconButtonBig = 12;
 
@@ -944,12 +958,12 @@ class DesktopCanvasTextTone {
       }
       return DesktopCanvasTextTone(
         onDarkBackdrop: true,
-        text: skin.text,
-        text2: skin.text2,
-        text3: skin.text3,
+        text: DesktopPalette.quietWindowInk,
+        text2: DesktopPalette.quietWindowInk.withValues(alpha: 0.86),
+        text3: DesktopPalette.quietWindowInk.withValues(alpha: 0.72),
         accent: skin.accent,
-        hoverFill: skin.raise2,
-        hairline: skin.line,
+        hoverFill: Colors.white.withValues(alpha: 0.12),
+        hairline: Colors.white.withValues(alpha: 0.18),
         textShadows: _wallpaperShadows,
       );
     }

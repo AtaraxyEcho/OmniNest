@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +16,7 @@ import 'package:omninest/app/theme/desktop/desktop_theme.dart';
 import 'package:omninest/features/photos/photo_dashboard.dart';
 import 'package:omninest/features/photos/application/photo_display_order_controller.dart';
 import 'package:omninest/features/photos/data/photo_api.dart';
+import 'package:omninest/features/photos/domain/photo_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'desktop_test_harness.dart';
@@ -47,7 +49,7 @@ void main() {
   testWidgets('图库按日分组并铺成等高一排', (tester) async {
     await pumpPhotos(tester);
 
-    expect(find.textContaining('4382 PHOTOS'), findsOneWidget);
+    expect(find.textContaining('4382'), findsOneWidget);
     expect(find.text('Library'), findsWidgets);
     expect(find.text('Favorites'), findsWidgets);
     expect(find.text('Albums'), findsWidgets);
@@ -385,6 +387,127 @@ void main() {
     expect(find.text('No photos yet.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('悬停点击照片收藏钮 0ms 乐观切红心，且不等待远端往返也不拉起中心控制器', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final completer = Completer<void>();
+    final repo = _DeferredFavoritePhotoRepository(completer);
+    final baseOverrides = desktopSeedOverrides()
+        .where((o) => !o.toString().contains('photoRepositoryProvider'))
+        .toList(growable: true);
+    // 直接嵌套一层 ProviderScope 覆盖 photoRepositoryProvider，避免同级重复 override。
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: baseOverrides,
+        child: ProviderScope(
+          overrides: [photoRepositoryProvider.overrideWithValue(repo)],
+          child: wrapDesktop(const DesktopPhotosPage()),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 320));
+
+    final pageElement = tester.element(find.byType(DesktopPhotosPage));
+    final l10n = AppLocalizations.of(pageElement);
+    // p-0 在种子数据中已收藏，选用未收藏的 p-1 验证悬停显心与 0ms 乐观切红心。
+    final tile = find.byKey(const ValueKey<String>('desktop-photo-p-1'));
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(pointer.hover(tester.getCenter(tile)));
+    await tester.pump();
+
+    final favBtn = find.descendant(
+      of: tile,
+      matching: find.byTooltip(l10n.photosFavorite),
+    );
+    expect(favBtn, findsOneWidget);
+    // 已移除无意义的右上角详情按钮，悬停只保留收藏钮。
+    expect(
+      find.descendant(
+        of: tile,
+        matching: find.byTooltip(l10n.desktopOpenDetails),
+      ),
+      findsNothing,
+    );
+
+    // 点击收藏：在远端 addFavorite 尚未返回前（Completer 未完成），UI 已同步乐观翻为红心，
+    // 且不会无故拉起未挂载的 photoCenterControllerProvider 全库初始化请求。
+    await tester.tap(favBtn);
+    await tester.pump();
+    expect(repo.addedIds, ['p-1']);
+    expect(
+      find.descendant(
+        of: tile,
+        matching: find.byTooltip(l10n.photosUnfavorite),
+      ),
+      findsOneWidget,
+    );
+    final container = ProviderScope.containerOf(pageElement);
+    expect(container.exists(photoCenterControllerProvider), isFalse);
+
+    completer.complete();
+    await tester.pump(const Duration(milliseconds: 520));
+    expect(
+      find.descendant(
+        of: tile,
+        matching: find.byTooltip(l10n.photosUnfavorite),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _DeferredFavoritePhotoRepository implements PhotoRepository {
+  _DeferredFavoritePhotoRepository(this._completer);
+
+  final Completer<void> _completer;
+  final List<String> addedIds = <String>[];
+
+  @override
+  Future<PhotoPage> listPhotos({
+    int page = 0,
+    String? query,
+    int size = 50,
+    String sort = 'dateTaken,desc',
+  }) async => PhotoPage(
+    items: seededPhotoDashboard.recentPhotos,
+    page: 0,
+    size: 50,
+    totalElements: seededPhotoDashboard.recentPhotos.length,
+    totalPages: 1,
+  );
+
+  @override
+  Future<PhotoPage> listFavorites({
+    int page = 0,
+    String? query,
+    int size = 50,
+    String sort = 'dateTaken,desc',
+  }) async => PhotoPage(
+    items: seededPhotoDashboard.favoritePhotos,
+    page: 0,
+    size: 50,
+    totalElements: seededPhotoDashboard.favoritePhotos.length,
+    totalPages: 1,
+  );
+
+  @override
+  Future<void> addFavorite(String photoId) {
+    addedIds.add(photoId);
+    return _completer.future;
+  }
+
+  @override
+  Future<void> removeFavorite(String photoId) => _completer.future;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// 只实现展示排序端点的照片 API 桩：其余方法在测试里不应被触达。

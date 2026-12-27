@@ -34,7 +34,14 @@ class ReaderSpaceContent extends StatelessWidget {
     this.freshItems = const <ReaderItem>[],
     this.recentItems = const <ReaderItem>[],
     this.shelfItems = const <ReaderItem>[],
+    this.shelfHasMore = false,
+    this.shelfLoadingMore = false,
+    this.onLoadMoreShelf,
     this.libraryItems = const <ReaderItem>[],
+    this.libraryHasMore = false,
+    this.libraryLoadingMore = false,
+    this.libraryTotalCount,
+    this.onLoadMoreLibrary,
     this.railItems,
     required this.notes,
     required this.bookTitles,
@@ -60,9 +67,16 @@ class ReaderSpaceContent extends StatelessWidget {
 
   /// 书架首页横滑预览。
   final List<ReaderItem> shelfItems;
+  final bool shelfHasMore;
+  final bool shelfLoadingMore;
+  final VoidCallback? onLoadMoreShelf;
 
   /// 书库首页横滑预览。
   final List<ReaderItem> libraryItems;
+  final bool libraryHasMore;
+  final bool libraryLoadingMore;
+  final int? libraryTotalCount;
+  final VoidCallback? onLoadMoreLibrary;
 
   /// 兼容此前 Reader 首页调用方；新页面分别传入独立栏目数据。
   final List<ReaderItem>? railItems;
@@ -183,7 +197,14 @@ class ReaderSpaceContent extends StatelessWidget {
         if (effectiveShelfItems.isEmpty && onOpenLibrary != null)
           _ShelfEmptyState(onOpenLibrary: onOpenLibrary!)
         else if (effectiveShelfItems.isNotEmpty) ...[
-          _BookRail(items: effectiveShelfItems, onOpenItem: onOpenItem),
+          _BookRail(
+            railKey: const ValueKey<String>('reader-space-bookshelf-rail'),
+            items: effectiveShelfItems,
+            onOpenItem: onOpenItem,
+            hasMore: shelfHasMore,
+            loadingMore: shelfLoadingMore,
+            onLoadMore: onLoadMoreShelf,
+          ),
           const SizedBox(height: ReaderSpaceMetrics.railBottomGap),
         ],
         _SpaceSectionHeader(
@@ -194,7 +215,20 @@ class ReaderSpaceContent extends StatelessWidget {
           onAction: onOpenLibrary,
         ),
         if (libraryItems.isNotEmpty) ...[
-          _BookRail(items: libraryItems, onOpenItem: onOpenItem),
+          _BookRail(
+            railKey: const ValueKey<String>('reader-space-library-rail'),
+            seeAllCardKey: const ValueKey<String>(
+              'reader-space-library-see-all-card',
+            ),
+            items: libraryItems,
+            onOpenItem: onOpenItem,
+            maxGroups: _kReaderSpaceLibraryRailLimit,
+            totalCount: libraryTotalCount,
+            hasMore: libraryHasMore,
+            loadingMore: libraryLoadingMore,
+            onLoadMore: onLoadMoreLibrary,
+            onSeeAll: onOpenLibrary,
+          ),
           const SizedBox(height: ReaderSpaceMetrics.librarySectionBottomGap),
         ],
         if (notes.isNotEmpty) ...[
@@ -288,33 +322,76 @@ class _SpaceSectionHeader extends StatelessWidget {
                 ),
               ),
               if (actionLabel != null && onAction != null)
-                TextButton(
-                  onPressed: onAction,
-                  style: TextButton.styleFrom(
-                    foregroundColor: actionInk,
-                    minimumSize: const Size(48, 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    textStyle: TextStyle(
-                      fontSize: AppTypography.labelSmall,
-                      shadows: shadows,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        actionLabelIsViewAll
-                            ? AppLocalizations.of(context).readerViewAll
-                            : actionLabel!,
+                Builder(
+                  builder: (context) {
+                    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+                      MediaQuery.sizeOf(context),
+                    );
+                    if (isTablet) {
+                      final surface = TabletV2Tokens.of(
+                        context,
+                      ).controlSurface(context);
+                      return TextButton(
+                        onPressed: onAction,
+                        style: TextButton.styleFrom(
+                          backgroundColor: surface.chipIdleFill,
+                          foregroundColor: surface.chipIdleInk,
+                          side: BorderSide(color: surface.chipIdleBorder),
+                          minimumSize: const Size(48, 36),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          shape: const StadiumBorder(),
+                          textStyle: const TextStyle(
+                            fontSize: AppTypography.bodySmall,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              actionLabelIsViewAll
+                                  ? AppLocalizations.of(context).readerViewAll
+                                  : actionLabel!,
+                            ),
+                            const SizedBox(width: 2),
+                            OmniIcon(
+                              icon: OmniIcons.chevron,
+                              size: 14,
+                              color: surface.chipIdleInk,
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    return TextButton(
+                      onPressed: onAction,
+                      style: TextButton.styleFrom(
+                        foregroundColor: actionInk,
+                        minimumSize: const Size(48, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        textStyle: TextStyle(
+                          fontSize: AppTypography.labelSmall,
+                          shadows: shadows,
+                        ),
                       ),
-                      const SizedBox(width: 1),
-                      OmniIcon(
-                        icon: OmniIcons.chevron,
-                        size: 16,
-                        color: actionInk,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            actionLabelIsViewAll
+                                ? AppLocalizations.of(context).readerViewAll
+                                : actionLabel!,
+                          ),
+                          const SizedBox(width: 1),
+                          OmniIcon(
+                            icon: OmniIcons.chevron,
+                            size: 16,
+                            color: actionInk,
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
             ],
           ),
@@ -392,239 +469,245 @@ class _ContinueFeature extends StatelessWidget {
                       solidSurface: solidSurface,
                       borderRadius: BorderRadius.circular(cardRadius),
                     ),
-          child: Stack(
-            children: [
-              if (hasCover)
-                Positioned.fill(
-                  child: ExcludeSemantics(
-                    child: Transform.scale(
-                      scale: 1.2,
-                      child: ImageFiltered(
-                        imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                        child: AuthCoverImage(
-                          itemId: item.id,
-                          coverUrl: item.coverUrl,
-                          thumbnailWidth: 200,
-                          fit: BoxFit.cover,
-                          fallback: const SizedBox.shrink(),
+            child: Stack(
+              children: [
+                if (hasCover)
+                  Positioned.fill(
+                    child: ExcludeSemantics(
+                      child: Transform.scale(
+                        scale: 1.2,
+                        child: ImageFiltered(
+                          imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                          child: AuthCoverImage(
+                            itemId: item.id,
+                            coverUrl: item.coverUrl,
+                            thumbnailWidth: 200,
+                            fit: BoxFit.cover,
+                            fallback: const SizedBox.shrink(),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors:
-                          hasCover
-                              ? [
-                                ReaderSpaceColors.heroWashScrimTop,
-                                ReaderSpaceColors.heroWashScrimMid,
-                              ]
-                              : [
-                                env.surfaceTint,
-                                env.surfaceTint.withValues(alpha: 0.65),
-                              ],
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors:
+                            hasCover
+                                ? [
+                                  ReaderSpaceColors.heroWashScrimTop,
+                                  ReaderSpaceColors.heroWashScrimMid,
+                                ]
+                                : [
+                                  env.surfaceTint,
+                                  env.surfaceTint.withValues(alpha: 0.65),
+                                ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              Builder(
-                builder: (context) {
-                  final vp = MediaQuery.sizeOf(context);
-                  final shortLandscape =
-                      vp.height <= 480 && vp.width > vp.height;
-                  return Padding(
-                    padding:
-                        shortLandscape
-                            ? const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            )
-                            : const EdgeInsets.all(18),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        _FeatureCover(item: item, compact: shortLandscape),
-                        SizedBox(width: shortLandscape ? 14 : 18),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                l10n.readerSpaceContinueEyebrow.toUpperCase(),
-                                style: TextStyle(
-                                  color:
-                                      hasCover
-                                          ? MobileEnvPalette.dark.ink
-                                              .withValues(alpha: 0.75)
-                                          : noCoverAccent,
-                                  fontSize: AppTypography.labelMicro,
-                                  letterSpacing: 1.3,
-                                  fontWeight: FontWeight.w700,
+                Builder(
+                  builder: (context) {
+                    final vp = MediaQuery.sizeOf(context);
+                    final shortLandscape =
+                        vp.height <= 480 && vp.width > vp.height;
+                    return Padding(
+                      padding:
+                          shortLandscape
+                              ? const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              )
+                              : const EdgeInsets.all(18),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          _FeatureCover(item: item, compact: shortLandscape),
+                          SizedBox(width: shortLandscape ? 14 : 18),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  l10n.readerSpaceContinueEyebrow.toUpperCase(),
+                                  style: TextStyle(
+                                    color:
+                                        hasCover
+                                            ? MobileEnvPalette.dark.ink
+                                                .withValues(alpha: 0.75)
+                                            : noCoverAccent,
+                                    fontSize: AppTypography.labelMicro,
+                                    letterSpacing: 1.3,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                              SizedBox(height: shortLandscape ? 4 : 8),
-                              Text(
-                                item.title,
-                                maxLines: shortLandscape ? 1 : 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  // polarity-stable
-                                  color: hasCover ? Colors.white : noCoverInk,
-                                  fontFamily: AppTypography.serifFamily,
-                                  fontFamilyFallback:
-                                      AppTypography.serifFamilyFallback,
-                                  // ignore: font_size_whitelist
-                                  fontSize: shortLandscape ? 17 : 26,
-                                  height: 1.04,
-                                  fontWeight: FontWeight.w400,
+                                SizedBox(height: shortLandscape ? 4 : 8),
+                                Text(
+                                  item.title,
+                                  maxLines: shortLandscape ? 1 : 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    // polarity-stable
+                                    color: hasCover ? Colors.white : noCoverInk,
+                                    fontFamily: AppTypography.serifFamily,
+                                    fontFamilyFallback:
+                                        AppTypography.serifFamilyFallback,
+                                    // ignore: font_size_whitelist
+                                    fontSize: shortLandscape ? 17 : 26,
+                                    height: 1.04,
+                                    fontWeight: FontWeight.w400,
+                                  ),
                                 ),
-                              ),
-                              if (item.authorName?.isNotEmpty == true)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 5),
-                                  child: Text(
-                                    item.authorName!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color:
-                                          hasCover
-                                              // polarity-stable
-                                              ? Colors.white.withValues(
-                                                alpha: 0.72,
-                                              )
-                                              : env.inkMuted,
-                                      fontSize: AppTypography.labelSmall,
-                                      height: 1.3,
+                                if (item.authorName?.isNotEmpty == true)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 5),
+                                    child: Text(
+                                      item.authorName!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color:
+                                            hasCover
+                                                // polarity-stable
+                                                ? Colors.white.withValues(
+                                                  alpha: 0.72,
+                                                )
+                                                : env.inkMuted,
+                                        fontSize: AppTypography.labelSmall,
+                                        height: 1.3,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              if (hasProgress)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: 14,
-                                    bottom: 12,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: ClipRRect(
-                                          borderRadius: BorderRadius.circular(
-                                            2,
+                                if (hasProgress)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: 14,
+                                      bottom: 12,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              2,
+                                            ),
+                                            child: LinearProgressIndicator(
+                                              value: fraction,
+                                              minHeight: 3,
+                                              color:
+                                                  tb?.progAccent ??
+                                                  (hasCover
+                                                      ? env.accent
+                                                      : env.accentInk),
+                                              backgroundColor:
+                                                  hasCover
+                                                      // polarity-stable
+                                                      ? Colors.white.withValues(
+                                                        alpha: 0.22,
+                                                      )
+                                                      : env.line15,
+                                            ),
                                           ),
-                                          child: LinearProgressIndicator(
-                                            value: fraction,
-                                            minHeight: 3,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          '${(fraction * 100).round()}%',
+                                          style: TextStyle(
                                             color:
-                                                tb?.progAccent ??
-                                                (hasCover
-                                                    ? env.accent
-                                                    : env.accentInk),
-                                            backgroundColor:
                                                 hasCover
                                                     // polarity-stable
                                                     ? Colors.white.withValues(
-                                                      alpha: 0.22,
+                                                      alpha: 0.78,
                                                     )
-                                                    : env.line15,
+                                                    : env.inkMuted,
+                                            fontSize: AppTypography.labelMicro,
                                           ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        '${(fraction * 100).round()}%',
-                                        style: TextStyle(
-                                          color:
-                                              hasCover
-                                                  // polarity-stable
-                                                  ? Colors.white.withValues(
-                                                    alpha: 0.78,
-                                                  )
-                                                  : env.inkMuted,
-                                          fontSize: AppTypography.labelMicro,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                )
-                              else
-                                const SizedBox(height: 14),
-                              Builder(
-                                builder: (context) {
-                                  final isTablet =
-                                      ResponsiveBreakpoints.isTabletViewport(
-                                        MediaQuery.sizeOf(context),
-                                      );
-                                  return Consumer(
-                                    builder: (context, ref, _) {
-                                      final tb =
-                                          isTablet
-                                              ? TabletV2Tokens.of(
-                                                context,
-                                                accent: ref.watch(
-                                                  desktopAppearanceProvider
-                                                      .select(
-                                                        (value) => value.accent,
-                                                      ),
-                                                ),
-                                              )
-                                              : null;
-                                      final bg =
-                                          tb?.btnAccent ??
-                                          (hasCover
-                                              ? MobileEnvPalette.dark.buttonInk
-                                              : env.buttonInk);
-                                      final fg =
-                                          tb?.btnAccentInk ??
-                                          (hasCover
-                                              ? MobileEnvPalette
-                                                  .dark
-                                                  .onButtonInk
-                                              : env.onButtonInk);
-                                      return FilledButton.icon(
-                                        onPressed: () => onResume(item),
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: bg,
-                                          foregroundColor: fg,
-                                          minimumSize: const Size(0, 38),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 15,
+                                      ],
+                                    ),
+                                  )
+                                else
+                                  const SizedBox(height: 14),
+                                Builder(
+                                  builder: (context) {
+                                    final isTablet =
+                                        ResponsiveBreakpoints.isTabletViewport(
+                                          MediaQuery.sizeOf(context),
+                                        );
+                                    return Consumer(
+                                      builder: (context, ref, _) {
+                                        final tb =
+                                            isTablet
+                                                ? TabletV2Tokens.of(
+                                                  context,
+                                                  accent: ref.watch(
+                                                    desktopAppearanceProvider
+                                                        .select(
+                                                          (value) =>
+                                                              value.accent,
+                                                        ),
+                                                  ),
+                                                )
+                                                : null;
+                                        final bg =
+                                            tb?.btnAccent ??
+                                            (hasCover
+                                                ? MobileEnvPalette
+                                                    .dark
+                                                    .buttonInk
+                                                : env.buttonInk);
+                                        final fg =
+                                            tb?.btnAccentInk ??
+                                            (hasCover
+                                                ? MobileEnvPalette
+                                                    .dark
+                                                    .onButtonInk
+                                                : env.onButtonInk);
+                                        return FilledButton.icon(
+                                          onPressed: () => onResume(item),
+                                          style: FilledButton.styleFrom(
+                                            backgroundColor: bg,
+                                            foregroundColor: fg,
+                                            minimumSize: const Size(0, 38),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 15,
+                                            ),
+                                            textStyle: const TextStyle(
+                                              fontSize:
+                                                  AppTypography.labelSmall,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                            shape: const StadiumBorder(),
                                           ),
-                                          textStyle: const TextStyle(
-                                            fontSize: AppTypography.labelSmall,
-                                            fontWeight: FontWeight.w700,
+                                          icon: OmniIcon(
+                                            icon: OmniIcons.book,
+                                            size: 15,
+                                            color: fg,
                                           ),
-                                          shape: const StadiumBorder(),
-                                        ),
-                                        icon: OmniIcon(
-                                          icon: OmniIcons.book,
-                                          size: 15,
-                                          color: fg,
-                                        ),
-                                        label: Text(l10n.readerContinueChapter),
-                                      );
-                                    },
-                                  );
-                                },
-                              ),
-                            ],
+                                          label: Text(
+                                            l10n.readerContinueChapter,
+                                          ),
+                                        );
+                                      },
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ],
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
     );
   }
 }
@@ -948,16 +1031,114 @@ class _InsightStrip extends StatelessWidget {
   }
 }
 
-/// 书轨按原型断点显示 3/5/7 张封面，横向滑动浏览剩余条目。
-class _BookRail extends StatelessWidget {
-  const _BookRail({required this.items, required this.onOpenItem});
+/// 移动/平板首页「书库」横滑轨上限：超出后在轨尾展示「查看全部」引导卡，书架不设上限。
+const int _kReaderSpaceLibraryRailLimit = 30;
+
+/// 书轨按原型断点显示 3/5/7 张封面，横向滑动无缝浏览并按需动态续载。
+class _BookRail extends StatefulWidget {
+  const _BookRail({
+    required this.items,
+    required this.onOpenItem,
+    this.maxGroups,
+    this.totalCount,
+    this.hasMore = false,
+    this.loadingMore = false,
+    this.onLoadMore,
+    this.onSeeAll,
+    this.railKey,
+    this.seeAllCardKey,
+  });
 
   final List<ReaderItem> items;
   final ValueChanged<ReaderItem> onOpenItem;
+  final int? maxGroups;
+  final int? totalCount;
+  final bool hasMore;
+  final bool loadingMore;
+  final VoidCallback? onLoadMore;
+  final VoidCallback? onSeeAll;
+  final Key? railKey;
+  final Key? seeAllCardKey;
+
+  @override
+  State<_BookRail> createState() => _BookRailState();
+}
+
+class _BookRailState extends State<_BookRail> {
+  final ScrollController _controller = ScrollController();
+  int _lastPrefetchedRawCount = -1;
+
+  bool _reachedLimit(int groupCount) =>
+      widget.maxGroups != null && groupCount >= widget.maxGroups!;
+
+  bool _canLoadMore(int groupCount) =>
+      !_reachedLimit(groupCount) && widget.hasMore;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleViewportFill();
+  }
+
+  @override
+  void didUpdateWidget(covariant _BookRail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.items.length != widget.items.length ||
+        oldWidget.hasMore != widget.hasMore ||
+        oldWidget.maxGroups != widget.maxGroups ||
+        (oldWidget.loadingMore && !widget.loadingMore)) {
+      _scheduleViewportFill();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  /// 系列折叠导致当前页不足以横滑时自动补拉下一页，避免书轨停在无滚动条状态。
+  void _scheduleViewportFill() {
+    final groupCount = groupReaderSeries(widget.items).length;
+    if (!_canLoadMore(groupCount) ||
+        widget.loadingMore ||
+        widget.onLoadMore == null ||
+        widget.items.isEmpty ||
+        _lastPrefetchedRawCount == widget.items.length) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !_canLoadMore(groupReaderSeries(widget.items).length) ||
+          widget.loadingMore ||
+          widget.onLoadMore == null ||
+          !_controller.hasClients ||
+          _lastPrefetchedRawCount == widget.items.length) {
+        return;
+      }
+      final position = _controller.position;
+      if (position.hasContentDimensions && position.maxScrollExtent <= 1) {
+        _lastPrefetchedRawCount = widget.items.length;
+        widget.onLoadMore!.call();
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final groups = groupReaderSeries(items).take(10).toList(growable: false);
+    final allGroups = groupReaderSeries(widget.items);
+    final reachedLimit = _reachedLimit(allGroups.length);
+    final canLoadMore = _canLoadMore(allGroups.length);
+    final visibleGroups =
+        widget.maxGroups != null && allGroups.length > widget.maxGroups!
+            ? allGroups.take(widget.maxGroups!).toList(growable: false)
+            : allGroups;
+    final showSeeAll =
+        reachedLimit &&
+        (allGroups.length > widget.maxGroups! || widget.hasMore) &&
+        widget.onSeeAll != null;
+    final showSpinner = widget.loadingMore && !reachedLimit;
+    final trailingCount = (showSeeAll || showSpinner) ? 1 : 0;
     final screen = MediaQuery.sizeOf(context);
     final columns = ReaderSpaceMetrics.railColumnsFor(screen);
     return LayoutBuilder(
@@ -983,78 +1164,238 @@ class _BookRail extends StatelessWidget {
             ReaderSpaceMetrics.railTopPadding +
             ReaderSpaceMetrics.railBottomPadding +
             ReaderSpaceMetrics.railTrackRoundingAllowance;
-        return SizedBox(
-          height: trackHeight,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            padding: const EdgeInsets.only(
-              top: ReaderSpaceMetrics.railTopPadding,
-              bottom: ReaderSpaceMetrics.railBottomPadding,
-            ),
-            itemCount: groups.length,
-            separatorBuilder:
-                (_, _) => const SizedBox(width: ReaderSpaceMetrics.railItemGap),
-            itemBuilder: (context, index) {
-              final group = groups[index];
-              final item = group.item;
-              return MobilePressable(
-                semanticLabel: item.title,
-                onTap: () => onOpenItem(item),
-                child: SizedBox(
-                  width: itemWidth,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _RailCover(item: item, volumeCount: group.volumes.length),
-                      const SizedBox(
-                        height: ReaderSpaceMetrics.coverCaptionGap,
-                      ),
-                      Text(
-                        item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: BackdropVisualScope.of(
-                            context,
-                          ).floatingInk(context.env),
-                          fontSize: AppTypography.bodySmall,
-                          height: 1.2,
-                          fontWeight: FontWeight.w600,
-                          shadows: BackdropVisualScope.of(
-                            context,
-                          ).floatingShadows(context.env),
+        return NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (notification.metrics.axis == Axis.horizontal &&
+                notification is ScrollUpdateNotification &&
+                notification.metrics.extentAfter < 320 &&
+                canLoadMore &&
+                !widget.loadingMore &&
+                widget.onLoadMore != null) {
+              widget.onLoadMore!.call();
+            }
+            return false;
+          },
+          child: SizedBox(
+            height: trackHeight,
+            child: ListView.separated(
+              key: widget.railKey,
+              controller: _controller,
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              scrollCacheExtent: const ScrollCacheExtent.pixels(480),
+              padding: const EdgeInsets.only(
+                top: ReaderSpaceMetrics.railTopPadding,
+                bottom: ReaderSpaceMetrics.railBottomPadding,
+              ),
+              itemCount: visibleGroups.length + trailingCount,
+              separatorBuilder:
+                  (_, _) =>
+                      const SizedBox(width: ReaderSpaceMetrics.railItemGap),
+              itemBuilder: (context, index) {
+                if (index >= visibleGroups.length) {
+                  if (showSeeAll) {
+                    return _MobileSeeAllRailCard(
+                      key: widget.seeAllCardKey,
+                      width: itemWidth,
+                      totalCount: widget.totalCount,
+                      onTap: widget.onSeeAll!,
+                    );
+                  }
+                  return SizedBox(
+                    width: 48,
+                    child: Center(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: context.env.accent,
                         ),
                       ),
-                      if (item.authorName?.isNotEmpty == true)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            top: ReaderSpaceMetrics.authorCaptionGap,
+                    ),
+                  );
+                }
+                final group = visibleGroups[index];
+                final item = group.item;
+                return MobilePressable(
+                  key: ValueKey<String>('reader-space-rail-card-${item.id}'),
+                  semanticLabel: item.title,
+                  onTap: () => widget.onOpenItem(item),
+                  child: SizedBox(
+                    width: itemWidth,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _RailCover(
+                          item: item,
+                          volumeCount: group.volumes.length,
+                        ),
+                        const SizedBox(
+                          height: ReaderSpaceMetrics.coverCaptionGap,
+                        ),
+                        Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: BackdropVisualScope.of(
+                              context,
+                            ).floatingInk(context.env),
+                            fontSize: AppTypography.bodySmall,
+                            height: 1.2,
+                            fontWeight: FontWeight.w600,
+                            shadows: BackdropVisualScope.of(
+                              context,
+                            ).floatingShadows(context.env),
                           ),
-                          child: Text(
-                            item.authorName!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: BackdropVisualScope.of(
-                                context,
-                              ).floatingMutedInk(context.env),
-                              fontSize: AppTypography.labelSmall,
-                              height: 1.2,
-                              shadows: BackdropVisualScope.of(
-                                context,
-                              ).floatingShadows(context.env),
+                        ),
+                        if (item.authorName?.isNotEmpty == true)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              top: ReaderSpaceMetrics.authorCaptionGap,
+                            ),
+                            child: Text(
+                              item.authorName!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: BackdropVisualScope.of(
+                                  context,
+                                ).floatingMutedInk(context.env),
+                                fontSize: AppTypography.labelSmall,
+                                height: 1.2,
+                                shadows: BackdropVisualScope.of(
+                                  context,
+                                ).floatingShadows(context.env),
+                              ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         );
       },
+    );
+  }
+}
+
+/// 移动/平板端书库横滑轨末端的「查看全部」引导卡片。
+class _MobileSeeAllRailCard extends StatelessWidget {
+  const _MobileSeeAllRailCard({
+    required this.width,
+    required this.onTap,
+    this.totalCount,
+    super.key,
+  });
+
+  final double width;
+  final int? totalCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final env = context.env;
+    final visual = BackdropVisualScope.of(context);
+    final shadows = visual.floatingShadows(env);
+    const radius = BorderRadius.only(
+      topLeft: Radius.circular(3),
+      topRight: Radius.circular(9),
+      bottomRight: Radius.circular(9),
+      bottomLeft: Radius.circular(3),
+    );
+    return MobilePressable(
+      semanticLabel: l10n.desktopSeeAll,
+      onTap: onTap,
+      child: SizedBox(
+        width: width,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: ReaderSpaceMetrics.bookCoverAspectRatio,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: env.stageSolid.withValues(alpha: 0.56),
+                  borderRadius: radius,
+                  border: Border.all(color: env.line15),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: env.accent.withValues(alpha: 0.16),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: env.accent.withValues(alpha: 0.34),
+                          ),
+                        ),
+                        child: Center(
+                          child: OmniIcon(
+                            icon: OmniIcons.chevron,
+                            size: 16,
+                            color: env.accent,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        l10n.desktopSeeAll,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: env.ink,
+                          fontSize: AppTypography.bodySmall,
+                          height: 1.2,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (totalCount != null && totalCount! > 0) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          l10n.desktopReaderTitleCount(totalCount!),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: env.inkMuted,
+                            fontSize: AppTypography.labelSmall,
+                            height: 1.2,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: ReaderSpaceMetrics.coverCaptionGap),
+            Text(
+              l10n.readerNavLibrary,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: visual.floatingInk(env),
+                fontSize: AppTypography.bodySmall,
+                height: 1.2,
+                fontWeight: FontWeight.w600,
+                shadows: shadows,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

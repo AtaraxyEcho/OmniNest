@@ -751,30 +751,29 @@ public final class MovieDtos {
     }
 
     public record ScrapeCandidateDto(
-            String provider,
-            String externalId,
-            String title,
-            String originalTitle,
-            LocalDate releaseDate,
-            Integer year,
-            String overview,
-            String posterUrl,
-            String backdropUrl,
-            Integer runtimeMinutes,
-            Double voteAverage,
-            String imdbId,
-            List<String> genres,
-            List<CastMemberDto> castMembers,
-            List<CrewMemberDto> crewMembers,
-            Integer voteCount,
-            String contentRating,
-            String tagline,
-            Double popularity,
-            String originalLanguage,
-            List<Map<String, Object>> studios,
-            List<Map<String, Object>> countries,
-            List<String> screenshotUrls
+            String provider, String externalId, String title, String originalTitle,
+            LocalDate releaseDate, Integer year, String overview, String posterUrl,
+            String backdropUrl, Integer runtimeMinutes, Double voteAverage, String imdbId,
+            List<String> genres, List<CastMemberDto> castMembers, List<CrewMemberDto> crewMembers,
+            Integer voteCount, String contentRating, String tagline, Double popularity,
+            String originalLanguage, List<Map<String, Object>> studios,
+            List<Map<String, Object>> countries, List<String> screenshotUrls, String status
     ) {
+        /** 兼容旧 23 参构造器（未包含发行/完结状态）。 */
+        public ScrapeCandidateDto(
+                String provider, String externalId, String title, String originalTitle,
+                LocalDate releaseDate, Integer year, String overview, String posterUrl,
+                String backdropUrl, Integer runtimeMinutes, Double voteAverage, String imdbId,
+                List<String> genres, List<CastMemberDto> castMembers, List<CrewMemberDto> crewMembers,
+                Integer voteCount, String contentRating, String tagline, Double popularity,
+                String originalLanguage, List<Map<String, Object>> studios,
+                List<Map<String, Object>> countries, List<String> screenshotUrls
+        ) {
+            this(provider, externalId, title, originalTitle, releaseDate, year, overview,
+                    posterUrl, backdropUrl, runtimeMinutes, voteAverage, imdbId, genres,
+                    castMembers, crewMembers, voteCount, contentRating, tagline, popularity,
+                    originalLanguage, studios, countries, screenshotUrls, null);
+        }
     }
 
     public record NfoExportDto(

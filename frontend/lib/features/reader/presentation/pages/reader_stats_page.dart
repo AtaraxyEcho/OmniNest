@@ -18,6 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_scaffold.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_stats_tablet_view.dart';
 
 /// 统计页：统计卡、14 天活动柱状图、书库构成与在读列表。
 class ReaderStatsPage extends ConsumerWidget {
@@ -26,6 +27,12 @@ class ReaderStatsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hosted = MobileShellScope.isHosted(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    if (hosted && isTablet) {
+      return const ReaderStatsTabletView();
+    }
     final rc = context.readerColors;
     final ink = hosted ? context.env.ink : rc.onSurface;
     final divider =

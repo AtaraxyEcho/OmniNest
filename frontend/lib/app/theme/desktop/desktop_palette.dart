@@ -84,6 +84,53 @@ abstract final class DesktopPalette {
   static const Color brightWallpaperSegIndicator = Color(0xFFFFFFFF);
   static const Color wallpaperTextShadowNear = Color(0x85000000);
   static const Color wallpaperTextShadowFar = Color(0x52000000);
+
+  // ── 8 态桌面控件光学玻璃与哑光实底令牌 ─────────────────────────────
+  // 1) Dark + Glass + Dark Wallpaper（深烟光学磨砂）
+  static const Color darkGlassControlFill = Color(0x8A0B1014);
+  static const Color darkGlassControlHover = Color(0xB30B1014);
+  static const Color darkGlassControlSubtle = Color(0x590B1014);
+  static const Color darkGlassControlBorder = Color(0x33FFFFFF);
+  static const Color darkGlassControlBorderHover = Color(0x52FFFFFF);
+  static const Color darkGlassSegThumb = Color(0x38FFFFFF);
+  static const Color darkGlassSegThumbBorder = Color(0x47FFFFFF);
+
+  // 2) Light + Glass + Dark Wallpaper（晶透烟玻璃，与顶栏/侧栏同源）
+  static const Color lightOnDarkGlassControlFill = Color(0x6610161C);
+  static const Color lightOnDarkGlassControlHover = Color(0x8A10161C);
+  static const Color lightOnDarkGlassControlSubtle = Color(0x4710161C);
+  static const Color lightOnDarkGlassControlBorder = Color(0x47FFFFFF);
+  static const Color lightOnDarkGlassSegThumb = Color(0x47FFFFFF);
+
+  // 3) Bright Wallpaper + Glass（柔白霜玻璃）
+  static const Color brightGlassControlFill = Color(0xBAFAFCF9);
+  static const Color brightGlassControlHover = Color(0xE0FFFFFF);
+  static const Color brightGlassControlSubtle = Color(0x99FAFCF9);
+  static const Color brightGlassControlBorder = Color(0x2414201A);
+  static const Color brightGlassSegThumb = Color(0xFFFFFFFF);
+  static const Color brightGlassSegThumbShadow = Color(0x2414201A);
+
+  // 4) 无壁纸 / 卡片内 / Solid 哑光分段凹槽与抬升滑块（零模糊高触感）
+  static const Color lightMatteSegTrack = Color(0x1418241E);
+  static const Color lightMatteSegTrackSubtle = Color(0x0D18241E);
+  static const Color lightMatteSegTrackBorder = Color(0x1418241E);
+  static const Color lightMatteSegThumb = Color(0xF2FFFFFF);
+  static const Color lightMatteSegThumbSubtle = Color(0xCCFFFFFF);
+  static const Color lightMatteSegThumbBorder = Color(0x1718241E);
+  static const Color lightMatteSegThumbShadow = Color(0x1818241E);
+  static const Color lightCardControlFill = Color(0x1218241E);
+  static const Color lightCardControlHover = Color(0x1E18241E);
+  static const Color lightCardFieldFill = Color(0x88FFFFFF);
+  static const Color lightCardFieldFocus = Color(0xD9FFFFFF);
+  static const Color darkMatteSegTrack = Color(0xFF191A18);
+  static const Color darkCardSegTrack = Color(0x52080B0A);
+  static const Color darkCardSegTrackSubtle = Color(0x33080B0A);
+  static const Color darkMatteSegThumb = Color(0xFF2B2D29);
+  static const Color darkSolidSegThumb = Color(0xFF333530);
+  static const Color darkMatteSegThumbBorder = Color(0x1EFFFFFF);
+  static const Color solidWallpaperShadowDark = Color(0x4A000000);
+  static const Color solidWallpaperShadowLight = Color(0x1F18241E);
+
   static const Color filesMainSurfaceLight = Color(0xCCF7F9F6);
   static const Color filesHeadSurfaceLight = Color(0xEBF7F9F6);
   static const Color raiseBaseLight = Color(0xFF18241E);
@@ -181,13 +228,21 @@ abstract final class DesktopPalette {
   static const Color photoHeart = Color(0xFFFF3B52);
   static const Color photoHeartBg = Color(0x520C0E10);
 
-  // ── 文件类别色（样例 desktop.css `.fi`）───────────────────────────
-  static const Color kindFolder = Color(0xFFD6A67A);
-  static const Color kindDocument = Color(0xFFD98E88);
-  static const Color kindVideo = Color(0xFFD9B46C);
-  static const Color kindAudio = Color(0xFF7DBCC9);
-  static const Color kindImage = Color(0xFF8CC5A2);
-  static const Color kindText = Color(0xFFA9A4D6);
+  // ── 文件类别色（深色柔亮 / 浅色高对比，确保玻璃与实底卡面清晰辨识）─────
+  static const Color kindFolder = Color(0xFFE0B17A);
+  static const Color kindFolderLight = Color(0xFFB36B1E);
+  static const Color kindDocument = Color(0xFFE0918B);
+  static const Color kindDocumentLight = Color(0xFFC0453E);
+  static const Color kindVideo = Color(0xFFE0BA6E);
+  static const Color kindVideoLight = Color(0xFF9F7014);
+  static const Color kindAudio = Color(0xFF7EC2D0);
+  static const Color kindAudioLight = Color(0xFF1F788A);
+  static const Color kindImage = Color(0xFF88CAA2);
+  static const Color kindImageLight = Color(0xFF287D55);
+  static const Color kindText = Color(0xFFB0ABE0);
+  static const Color kindTextLight = Color(0xFF5A52A8);
+  static const Color kindArchive = Color(0xFFD99E68);
+  static const Color kindArchiveLight = Color(0xFFA65E1A);
 
   /// 存储分布图的类别色，对应样例 `data.ts:157` 的固定类别色。
   static const Color storageVideo = Color(0xFFC58C5C);

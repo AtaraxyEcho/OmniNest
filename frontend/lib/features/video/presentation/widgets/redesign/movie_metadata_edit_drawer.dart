@@ -7,6 +7,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/application/movie_metadata_commands.dart';
@@ -362,18 +363,13 @@ class _MovieMetadataEditPanelState
                 parsedRating >= 0 &&
                 parsedRating <= 10 &&
                 runtimeValid));
-    return Material(
-      color: env.sheetSolid,
-      shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.horizontal(left: Radius.circular(20)),
-        side: BorderSide(color: env.line12),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: SafeArea(
-        left: false,
-        child: SizedBox(
-          width: panelWidth,
-          height: double.infinity,
+    return SizedBox(
+      width: panelWidth,
+      height: double.infinity,
+      child: MobileModalGlassShell(
+        borderRadius: const BorderRadius.horizontal(left: Radius.circular(24)),
+        child: SafeArea(
+          left: false,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

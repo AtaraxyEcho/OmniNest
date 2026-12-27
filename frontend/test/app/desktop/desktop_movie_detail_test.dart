@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/desktop/pages/desktop_movie_detail_page.dart';
+import 'package:omninest/features/video/domain/movie_library_models.dart'
+    show MovieCastMember, MovieCrewMember;
 import 'package:omninest/features/video/video_dashboard.dart';
 
 import 'desktop_test_harness.dart';
@@ -338,5 +340,69 @@ void main() {
     expect(find.text('Family Archive'), findsOneWidget);
     expect(find.text('Selected users'), findsOneWidget);
     expect(find.text('/Library/Movies'), findsNothing);
+  });
+
+  testWidgets('单源零重复：类型仅在简介区展示一次，简介区承载制作档案与主创网格，详情卡仅展示技术参数', (tester) async {
+    const richMovie = MovieVideoItem(
+      id: 'v-1',
+      fileNodeId: 'f-1',
+      movieId: 'm-1',
+      mediaType: 'MOVIE',
+      title: 'Night of the Living Dead',
+      originalTitle: 'Night of the Living Dead (1968)',
+      metadataStatus: 'MATCHED',
+      nfoStatus: 'PRESENT',
+      updatedAt: null,
+      metadata: {
+        'provider': 'TMDB',
+        'externalId': '10331',
+        'studios': ['Image Ten'],
+        'countries': ['US'],
+        'status': 'Released',
+      },
+      genres: ['Horror'],
+      rating: 7.6,
+      runtimeSeconds: 5760,
+      videoCodec: 'hevc',
+      audioCodec: 'aac',
+      containerFormat: 'mkv',
+      resolutionWidth: 1920,
+      resolutionHeight: 1080,
+      castMembers: [MovieCastMember(name: 'Duane Jones', character: 'Ben')],
+      crewMembers: [
+        MovieCrewMember(
+          name: 'George A. Romero',
+          job: 'Director',
+          department: 'Directing',
+        ),
+        MovieCrewMember(
+          name: 'George A. Romero',
+          job: 'Writer',
+          department: 'Writing',
+        ),
+        MovieCrewMember(
+          name: 'Noise Person',
+          job: 'Associate Producer',
+          department: 'Production',
+        ),
+      ],
+      overview: 'A group of people hide from bloodthirsty ghouls.',
+    );
+
+    await pumpDetail(tester, item: richMovie);
+
+    // 类型胶囊仅在简介区渲染一次，不在顶幕和右侧详情卡重复。
+    expect(find.text('Horror'), findsOneWidget);
+    // 简介区展示原名、制作公司、国家、上映状态与主创网格（排除 Associate Producer）。
+    expect(find.text('Night of the Living Dead (1968)'), findsOneWidget);
+    expect(find.text('Image Ten'), findsOneWidget);
+    expect(find.text('United States'), findsOneWidget);
+    expect(find.text('Released'), findsOneWidget);
+    expect(find.text('Duane Jones'), findsOneWidget);
+    expect(find.text('George A. Romero'), findsOneWidget);
+    expect(find.text('Noise Person'), findsNothing);
+    // 右侧详情卡展示专业技术参数与数据源。
+    expect(find.text('TMDB #10331'), findsOneWidget);
+    expect(find.text('HEVC · 1920×1080 · MKV'), findsOneWidget);
   });
 }

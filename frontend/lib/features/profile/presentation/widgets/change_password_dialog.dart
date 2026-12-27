@@ -64,18 +64,9 @@ class _ChangePasswordSheetHost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final env = context.env;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: env.sheetSolid,
-          borderRadius: mobileSheetBorderRadius(context),
-          border:
-              isMobileTabletModal(context)
-                  ? Border.all(color: env.line09)
-                  : Border(top: BorderSide(color: env.line09)),
-        ),
+      child: MobileModalGlassShell(
         child: SafeArea(
           top: false,
           bottom: !isMobileTabletModal(context),

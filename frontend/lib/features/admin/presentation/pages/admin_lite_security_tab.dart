@@ -275,9 +275,10 @@ class _AdminLiteSecurityTabState extends ConsumerState<_AdminLiteSecurityTab> {
                   ? _AdminPillButton(
                     label: l10n.adminRevokeOtherSessions,
                     tone: _AdminPillButtonTone.danger,
-                    onTap: () => unawaited(
-                      _revokeOtherSessions(context, otherActive),
-                    ),
+                    onTap:
+                        () => unawaited(
+                          _revokeOtherSessions(context, otherActive),
+                        ),
                   )
                   : null,
           children:
@@ -322,8 +323,7 @@ class _AdminLiteSecurityTabState extends ConsumerState<_AdminLiteSecurityTab> {
         session.username?.isNotEmpty == true
             ? session.username!
             : session.userId;
-    final initial =
-        name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : '?';
+    final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : '?';
     final isRevoked = session.revokedAt != null;
     final tint = TabletV2Tokens.castMonogramTint(index, isLight: tb.isLight);
     final meta = <String>[
@@ -452,9 +452,8 @@ class _AdminLiteSecurityTabState extends ConsumerState<_AdminLiteSecurityTab> {
       height: 36,
       selectedIndex: _AdminAuditFilter.values.indexOf(_auditFilter),
       onSelected:
-          (index) => setState(
-            () => _auditFilter = _AdminAuditFilter.values[index],
-          ),
+          (index) =>
+              setState(() => _auditFilter = _AdminAuditFilter.values[index]),
       items: [
         _AdminSlidingPillItem(label: l10n.readerSegmentAll),
         _AdminSlidingPillItem(label: l10n.adminTasksFailed, danger: true),

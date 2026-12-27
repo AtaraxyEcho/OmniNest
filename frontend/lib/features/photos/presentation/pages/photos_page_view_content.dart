@@ -443,32 +443,30 @@ class _ToolbarPillButton extends StatelessWidget {
     final noBlur =
         tb == null || tb.isSolid || LowPerfScope.disablesBlur(context);
     if (tb != null) {
-      final fg = active ? tb.btnAccentInk : tb.panelInk;
+      final surface = tb.controlSurface(context);
+      final fg = active ? surface.chipActiveInk : surface.chipIdleInk;
+      final bg = active ? surface.chipActiveFill : surface.chipIdleFill;
+      final border = active ? surface.chipActiveBorder : surface.chipIdleBorder;
       final pill = Container(
         constraints: const BoxConstraints(minHeight: 38),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration:
-            active
-                ? BoxDecoration(
-                  color: tb.btnAccent,
-                  borderRadius: BorderRadius.circular(12),
-                )
-                : tb.panelDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  showShadow: false,
-                ),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: border),
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
               Icon(icon, size: 15, color: fg),
-              const SizedBox(width: 5),
+              const SizedBox(width: 6),
             ],
             Text(
               label,
               style: TextStyle(
                 fontSize: AppTypography.labelSmall,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w600,
                 color: fg,
               ),
             ),
@@ -479,9 +477,9 @@ class _ToolbarPillButton extends StatelessWidget {
         semanticLabel: label,
         onTap: onPressed,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(999),
           child:
-              noBlur || active
+              !surface.useBlur || noBlur || active
                   ? pill
                   : MobileEnvBlur(
                     sigma: tb.blurSigma,

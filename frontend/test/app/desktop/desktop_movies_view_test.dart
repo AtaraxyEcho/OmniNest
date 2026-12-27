@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/desktop/pages/desktop_movies_page.dart';
+import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/features/video/domain/movie_models.dart'
     show MovieStats;
 import 'package:omninest/features/video/video_dashboard.dart';
@@ -57,28 +59,26 @@ void main() {
     expect(find.text('Details'), findsOneWidget);
     expect(find.text('HD'), findsWidgets);
 
-    // 页头计数来自 stats/continueWatching，而不是写死。
-    // 影视主页页头合计电影（128）与系列（24）总数（152），确保纯剧集库不误报 0 titles。
-    expect(find.textContaining('152 TITLES'), findsWidgets);
+    // 页头计数来自 stats/continueWatching，而不是写死（去除了眉标改为内联数字）。
+    // 影视主页页头合计电影（128）与系列（24）总数（152），确保纯剧集库不误报 0。
+    expect(find.text('152'), findsWidgets);
 
-    // 分页与排序。
+    // 主导航分段与精选轨道。
     expect(find.text('For you'), findsWidgets);
     expect(find.text('Collections'), findsWidgets);
     expect(find.text('Continue watching'), findsWidgets);
-    expect(find.text('Recent'), findsOneWidget);
-    expect(find.text('Rating'), findsOneWidget);
-    expect(find.text('Year'), findsOneWidget);
 
     // 继续观看轨道：进度百分比来自真实进度。
     expect(find.textContaining('36%'), findsWidgets);
   });
 
-  testWidgets('切到影视分页后只留海报网格', (tester) async {
+  testWidgets('切到影视分页后收起轮播并展示搜索、排序与类型筛选栏', (tester) async {
     await pumpMovies(tester, tab: DesktopMoviesTab.movies);
 
     expect(find.text('Aperture'), findsWidgets);
-    // 样例 Seg 没有 Continue watching 这一档，切换分档后该文案只属于 For you。
+    // 切离精选后收起影院轮播，展示片库搜索与排序下拉。
     expect(find.text('Continue watching'), findsNothing);
+    expect(find.text('Recent'), findsOneWidget);
   });
 
   testWidgets('收藏分页读影视中心的收藏列表', (tester) async {
@@ -139,7 +139,7 @@ void main() {
     );
 
     expect(find.text('Aperture'), findsWidgets);
-    expect(find.textContaining('36%'), findsWidgets);
+    expect(find.byTooltip('For you'), findsOneWidget);
   });
 
   testWidgets('空库时落到空态而不是空白页', (tester) async {
@@ -244,10 +244,9 @@ void main() {
       tab: DesktopMoviesTab.movies,
       extra: overrides,
     );
-    expect(find.textContaining('1 TITLES'), findsOneWidget);
+    expect(find.text('0'), findsWidgets);
     expect(find.text('Nothing to watch yet'), findsOneWidget);
     expect(find.text('Your library is empty'), findsNothing);
-    expect(find.text('仙剑奇侠传'), findsWidgets);
     expect(tester.takeException(), isNull);
 
     await pumpMovies(
@@ -300,6 +299,89 @@ void main() {
 
     expect(find.text('仙剑奇侠传'), findsWidgets);
     expect(find.textContaining('S1E3'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('为你推荐 ↔ 电影 ↔ 收藏切换保留主分段实例且个人清单不误高亮为你推荐', (tester) async {
+    await pumpMovies(tester);
+
+    final segFinder = find.byType(DesktopSeg<DesktopMoviesTab>);
+    expect(segFinder, findsOneWidget);
+    final initialState = tester.state(segFinder);
+    expect(
+      tester.widget<DesktopSeg<DesktopMoviesTab>>(segFinder).value,
+      DesktopMoviesTab.forYou,
+    );
+
+    // 切到电影页：不卸载重建主分段，滑块平滑切到 movies。
+    await tester.tap(
+      find.descendant(of: segFinder, matching: find.text('Films')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(identical(tester.state(segFinder), initialState), isTrue);
+    expect(
+      tester.widget<DesktopSeg<DesktopMoviesTab>>(segFinder).value,
+      DesktopMoviesTab.movies,
+    );
+
+    // 切到个人收藏：主分段取消选中（value == null），避免双高亮。
+    await tester.tap(find.text('Favorites').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(identical(tester.state(segFinder), initialState), isTrue);
+    expect(
+      tester.widget<DesktopSeg<DesktopMoviesTab>>(segFinder).value,
+      isNull,
+    );
+
+    // 点主分段「For you」：能准确切回为你推荐并重新点亮。
+    await tester.tap(
+      find.descendant(of: segFinder, matching: find.text('For you')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(identical(tester.state(segFinder), initialState), isTrue);
+    expect(
+      tester.widget<DesktopSeg<DesktopMoviesTab>>(segFinder).value,
+      DesktopMoviesTab.forYou,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('为你推荐下滑后点查看全部切入电影页：滚动位即刻归零且不重挂滚动容器', (tester) async {
+    await pumpMovies(tester);
+
+    final scrollableFinder = find.byType(Scrollable).first;
+    final scrollableState = tester.state<ScrollableState>(scrollableFinder);
+    scrollableState.position.jumpTo(320);
+    await tester.pump();
+    expect(scrollableState.position.pixels, greaterThan(100));
+
+    final seeAllFilms = find.text('See all (1)').first;
+    await tester.ensureVisible(seeAllFilms);
+    await tester.pump();
+    await tester.tap(seeAllFilms);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(
+      identical(
+        tester.state<ScrollableState>(scrollableFinder),
+        scrollableState,
+      ),
+      isTrue,
+    );
+    expect(scrollableState.position.pixels, 0.0);
+    expect(
+      tester
+          .widget<DesktopSeg<DesktopMoviesTab>>(
+            find.byType(DesktopSeg<DesktopMoviesTab>),
+          )
+          .value,
+      DesktopMoviesTab.movies,
+    );
     expect(tester.takeException(), isNull);
   });
 }

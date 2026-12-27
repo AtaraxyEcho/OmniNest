@@ -57,28 +57,22 @@ class _QuietWeatherGlass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
     final data = weather != null && weather!.status == 'OK' ? weather : null;
-    final solidSurface = LowPerfScope.isSolidSurface(context);
-    final lightSolid = solidSurface && !skin.isDark;
-    final ink = lightSolid ? skin.text : DesktopPalette.quietWindowInk;
+    // Glass 与 Solid 模式统一采用无底纯文本编排，直接叠于 Hero 视窗右上角自然暗角之上。
+    const ink = DesktopPalette.quietWindowInk;
     final condition = _conditionOf(data);
-    final radius = BorderRadius.circular(14);
-    final textShadows =
-        solidSurface
-            ? null
-            : const <Shadow>[
-              Shadow(
-                color: DesktopPalette.quietWeatherShadowNear,
-                blurRadius: 4,
-                offset: Offset(0, 1),
-              ),
-              Shadow(
-                color: DesktopPalette.quietWeatherShadowFar,
-                blurRadius: 10,
-                offset: Offset(0, 2),
-              ),
-            ];
+    const textShadows = <Shadow>[
+      Shadow(
+        color: DesktopPalette.quietWeatherShadowNear,
+        blurRadius: 4,
+        offset: Offset(0, 1),
+      ),
+      Shadow(
+        color: DesktopPalette.quietWeatherShadowFar,
+        blurRadius: 10,
+        offset: Offset(0, 2),
+      ),
+    ];
 
     final alignment =
         compact ? CrossAxisAlignment.start : CrossAxisAlignment.end;
@@ -86,10 +80,7 @@ class _QuietWeatherGlass extends StatelessWidget {
         compact ? MainAxisAlignment.start : MainAxisAlignment.end;
 
     final content = Padding(
-      padding:
-          solidSurface
-              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 14)
-              : const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: alignment,
@@ -103,7 +94,7 @@ class _QuietWeatherGlass extends StatelessWidget {
                 condition: condition,
                 isDay: isDay,
                 size: 38,
-                lightSurface: lightSolid,
+                lightSurface: false,
               ),
               const SizedBox(width: 10),
               if (data != null)
@@ -223,34 +214,8 @@ class _QuietWeatherGlass extends StatelessWidget {
       ),
     );
 
-    Widget card;
-    if (solidSurface) {
-      card = DesktopOutsetShadow(
-        borderRadius: radius,
-        shadows: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.28),
-            blurRadius: 40,
-            spreadRadius: -18,
-            offset: const Offset(0, 18),
-          ),
-        ],
-        child: ClipRRect(
-          borderRadius: radius,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: skin.panelSolid,
-              borderRadius: radius,
-              border: Border.all(color: skin.line2),
-            ),
-            child: content,
-          ),
-        ),
-      );
-    } else {
-      // 纯透明直接叠于 Hero 视窗右上角自然暗角之上，无框无底，完整透出画面。
-      card = content;
-    }
+    // Glass 与 Solid 统一无框无底，直接透出 Hero 视窗画面。
+    final Widget card = content;
 
     if (onTap == null) {
       return card;

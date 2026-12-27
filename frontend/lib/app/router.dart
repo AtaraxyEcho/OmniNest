@@ -102,10 +102,6 @@ import 'package:omninest/core/window/desktop_close_action.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 export 'package:omninest/app/route/auth_gate.dart';
 
-part 'router_desktop_transitions.dart';
-part 'router_library_photo_transition.dart';
-part 'router_mobile_transitions.dart';
-
 /// 根 Navigator 键：复用 `desktopCloseNavigatorKey`，确保窗口关闭确认弹窗与
 /// 沉浸式全窗路由均挂载在桌面工作区壳层之上的同一根导航器中。
 final GlobalKey<NavigatorState> rootNavigatorKey = desktopCloseNavigatorKey;
@@ -305,6 +301,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             (state) => DesktopFormSwitch(
               desktop: DesktopSettingsPage(
                 initialSection: state.uri.queryParameters['section'],
+                initialFocus: state.uri.queryParameters['focus'],
               ),
               mobile: MobileHostedRoute(
                 child: ProfilePage(
@@ -1038,4 +1035,977 @@ String? _redirect(Ref ref, GoRouterState state) {
     location: location,
     canAccessAdminConsole: ref.read(canAccessAdminConsoleProvider),
   );
+}
+
+/// 音乐沉浸播放页专属上滑淡入（700ms）与下滑淡出（400ms），
+/// 带播放条封面到唱盘的共享元素过渡（`motion.css:42-44`）。
+GoRoute _desktopNowPlayingRoute(
+  String path,
+  Widget Function(GoRouterState state) builder, {
+  GlobalKey<NavigatorState>? parentNavigatorKey,
+}) {
+  return GoRoute(
+    path: path,
+    parentNavigatorKey: parentNavigatorKey,
+    pageBuilder: (context, state) {
+      final child = routeSurface(path, builder(state));
+      if (!_isDesktopRouteContext(context)) {
+        return _MobileNowPlayingPage(key: state.pageKey, child: child);
+      }
+      final hasArtSource = DesktopNowPlayingArtTransition.sourceRect != null;
+      return CustomTransitionPage<void>(
+        key: state.pageKey,
+        transitionDuration:
+            hasArtSource
+                ? DesktopMotion.npArtTransition
+                : DesktopMotion.nowPlayingIn,
+        reverseTransitionDuration: DesktopMotion.nowPlayingOut,
+        child: DesktopImmersiveOverlay(
+          path: state.uri.toString(),
+          child: child,
+        ),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+            return child;
+          }
+          return DesktopNowPlayingTransitionWrapper(
+            animation: animation,
+            child: child,
+          );
+        },
+      );
+    },
+  );
+}
+
+Page<void> _immersiveTransitionPage(
+  BuildContext context,
+  GoRouterState state,
+  Widget child, {
+  required Duration duration,
+  Duration? reverseDuration,
+  bool pureFade = false,
+  bool readerMode = false,
+  bool videoMode = false,
+  String? photoTransitionId,
+}) {
+  final isDesktop = _isDesktopRouteContext(context);
+  final wrapped =
+      isDesktop
+          ? DesktopImmersiveOverlay(path: state.uri.toString(), child: child)
+          : child;
+  // 对齐原型 polish.css:191-247：手机/平板沉浸阅读器走横向推入（400ms/300ms），不走居中淡缩。
+  if (readerMode && !isDesktop) {
+    return _mobileSecondaryTransitionPage(
+      context,
+      state.pageKey,
+      wrapped,
+      kind: _MobileRouteTransitionKind.push,
+    );
+  }
+  final isDesktopPhotoViewer = isDesktop && photoTransitionId != null;
+  final effectiveOpen =
+      isDesktopPhotoViewer
+          ? DesktopMotion.photoViewerOpen
+          : readerMode
+          ? DesktopMotion.readerEnter
+          : videoMode
+          ? (isDesktop
+              ? DesktopMotion.videoEnter
+              : MotionToken.mobileVideoEnter)
+          : duration;
+  final effectiveClose =
+      isDesktopPhotoViewer
+          ? DesktopMotion.photoViewerClose
+          : readerMode
+          ? DesktopMotion.readerExit
+          : videoMode
+          ? (isDesktop ? DesktopMotion.readerExit : MotionToken.mobileVideoExit)
+          : (reverseDuration ?? duration);
+  final photoTransitionRequest =
+      !isDesktop && photoTransitionId != null
+          ? PhotoTransitionRegistry.requestFor(photoTransitionId)
+          : null;
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    // 照片查看器按样例 .viewer 全窗浮层叠加在照片墙之上，避免关闭首帧把
+    // 下层 DesktopShell 与照片墙从 offstage 重新整树光栅化导致卡顿。
+    opaque: !isDesktopPhotoViewer && photoTransitionRequest == null,
+    transitionDuration:
+        photoTransitionRequest == null
+            ? (photoTransitionId != null && !isDesktop
+                ? MotionToken.photoViewerEnter
+                : effectiveOpen)
+            : MotionToken.photoViewerEnter,
+    reverseTransitionDuration:
+        photoTransitionRequest == null
+            ? (photoTransitionId != null && !isDesktop
+                ? MotionToken.photoViewerExit
+                : effectiveClose)
+            : MotionToken.photoViewerExit,
+    child: wrapped,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+        return child;
+      }
+      if (isDesktop && photoTransitionId != null) {
+        return DesktopPhotoViewerTransition(
+          initialPhotoId: photoTransitionId,
+          animation: animation,
+          child: child,
+        );
+      }
+      if (photoTransitionRequest != null) {
+        return PhotoViewerSharedTransition(
+          animation: animation,
+          request: photoTransitionRequest,
+          child: child,
+        );
+      }
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: DesktopMotion.ease,
+        reverseCurve:
+            (readerMode || videoMode)
+                ? DesktopMotion.easeOutExit.flipped
+                : DesktopMotion.ease.flipped,
+      );
+      if (videoMode && isDesktop) {
+        // 对齐原型 desktop/motion.css:118-119：桌面视频 500ms scale(1.02→1) 入场，300ms 纯淡出。
+        final entering = animation.status != AnimationStatus.reverse;
+        return FadeTransition(
+          opacity: curved,
+          alwaysIncludeSemantics: true,
+          child:
+              entering
+                  ? ScaleTransition(
+                    scale: Tween<double>(begin: 1.02, end: 1.0).animate(curved),
+                    child: child,
+                  )
+                  : child,
+        );
+      }
+      if (readerMode && isDesktop) {
+        // 对齐原型 desktop/motion.css:123-126 `bv-in / bv-out`：
+        // 500ms 入 / 300ms 出，opacity + translateY(2.5%) + scale(0.985→1)。
+        return FadeTransition(
+          opacity: curved,
+          alwaysIncludeSemantics: true,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.025),
+              end: Offset.zero,
+            ).animate(curved),
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.985, end: 1.0).animate(curved),
+              child: child,
+            ),
+          ),
+        );
+      }
+      if (pureFade) {
+        return FadeTransition(
+          opacity: curved,
+          alwaysIncludeSemantics: true,
+          child: child,
+        );
+      }
+      return FadeTransition(
+        opacity: curved,
+        alwaysIncludeSemantics: true,
+        child: ScaleTransition(
+          scale: Tween<double>(
+            begin: photoTransitionId != null && !isDesktop ? 0.92 : 0.985,
+            end: 1.0,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+/// 全局查看器（Video / Reader / Comic / PhotoViewer）的柔和缩放/淡入淡出路由。
+GoRoute _desktopViewerRoute(
+  String path,
+  Widget Function(GoRouterState state) builder, {
+  required Duration duration,
+  Duration? reverseDuration,
+  bool pureFade = false,
+  bool readerMode = false,
+  bool videoMode = false,
+  GlobalKey<NavigatorState>? parentNavigatorKey,
+  String Function(GoRouterState state)? photoTransitionIdBuilder,
+}) {
+  return GoRoute(
+    path: path,
+    parentNavigatorKey: parentNavigatorKey,
+    pageBuilder:
+        (context, state) => _immersiveTransitionPage(
+          context,
+          state,
+          routeSurface(path, builder(state)),
+          duration: duration,
+          reverseDuration: reverseDuration,
+          pureFade: pureFade,
+          readerMode: readerMode,
+          videoMode: videoMode,
+          photoTransitionId: photoTransitionIdBuilder?.call(state),
+        ),
+  );
+}
+
+/// 桌面工作区页面统一跨路由交错过渡（严格对齐原型 `motion.css:107-115` View Transitions）：
+///
+/// 旧页在 `0..300ms` 按 `--motion-ease-out`（`cubic-bezier(.4,0,.6,1)`）淡出并上移
+/// `-6px`、微缩 `0.992`；新页延迟 `120ms`（`calc(.3s * .4)`）后在 `120..420ms`
+/// 按 `--motion-ease`（`cubic-bezier(.22,.8,.24,1)`）淡入并由 `+14px / 0.992` 落位。
+/// `opaque: false` 避免压出黑底闪屏，退场期间屏蔽指针与语义保持 Windows `ui::AXTree` 稳定。
+Page<void> _desktopWorkspaceTransitionPage(
+  BuildContext context,
+  LocalKey key,
+  Widget child,
+) {
+  const double outEnd = 300 / 420;
+  const double inStart = 120 / 420;
+  return CustomTransitionPage<void>(
+    key: key,
+    opaque: false,
+    transitionDuration: DesktopMotion.routeTransitionTotal,
+    reverseTransitionDuration: DesktopMotion.routeTransitionTotal,
+    child: child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+        return child;
+      }
+      final primaryEnter = CurvedAnimation(
+        parent: animation,
+        curve: const Interval(inStart, 1.0, curve: DesktopMotion.ease),
+        reverseCurve: Interval(
+          inStart,
+          1.0,
+          curve: DesktopMotion.easeOutExit.flipped,
+        ),
+      );
+      final secondaryExit = CurvedAnimation(
+        parent: secondaryAnimation,
+        curve: const Interval(0.0, outEnd, curve: DesktopMotion.easeOutExit),
+        reverseCurve: Interval(0.0, outEnd, curve: DesktopMotion.ease.flipped),
+      );
+
+      return AnimatedBuilder(
+        animation: Listenable.merge(<Listenable>[
+          animation,
+          secondaryAnimation,
+        ]),
+        builder: (context, inner) {
+          final isPrimaryExiting = animation.status == AnimationStatus.reverse;
+          final isSecondaryActive = secondaryAnimation.value > 0.001;
+          final isSecondaryExiting =
+              isSecondaryActive &&
+              secondaryAnimation.status != AnimationStatus.reverse;
+          final isExiting = isPrimaryExiting || isSecondaryExiting;
+
+          final pVal = primaryEnter.value.clamp(0.0, 1.0);
+          final sVal = secondaryExit.value.clamp(0.0, 1.0);
+          final opacity = (pVal * (1.0 - sVal)).clamp(0.0, 1.0);
+
+          // 区分主进/主退与次退/次返：进场自 +14px 落位，退场向 -6px 退让。
+          final primaryDy =
+              isPrimaryExiting ? -6.0 * (1.0 - pVal) : 14.0 * (1.0 - pVal);
+          final secondaryDy =
+              secondaryAnimation.status == AnimationStatus.reverse
+                  ? 14.0 * sVal
+                  : -6.0 * sVal;
+          final dy = primaryDy + secondaryDy;
+
+          final primaryScale = 0.992 + 0.008 * pVal;
+          final secondaryScale = 1.0 - 0.008 * sVal;
+          final scale = primaryScale * secondaryScale;
+
+          return IgnorePointer(
+            ignoring: isExiting,
+            child: ExcludeSemantics(
+              excluding: isExiting,
+              child: Opacity(
+                opacity: opacity,
+                alwaysIncludeSemantics: true,
+                child: Transform.translate(
+                  offset: Offset(0, dy),
+                  child: Transform.scale(
+                    scale: scale,
+                    alignment: Alignment.topCenter,
+                    child: inner,
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+        child: RepaintBoundary(child: child),
+      );
+    },
+  );
+}
+
+/// 桌面端工作区顶层分支切换过渡容器（样例 `quiet.css:39-40` `.route`）。
+///
+/// 切换侧边栏主模块时，旧分支在 260ms 内平滑淡出（同时屏蔽指针与语义避免
+/// Windows AXTree 断链），新分支同步淡入并轻柔上浮 10px，其余分支保持
+/// Offstage + TickerMode(false) + ExcludeSemantics 零开销休眠。
+class _DesktopBranchTransitionContainer extends StatefulWidget {
+  const _DesktopBranchTransitionContainer({
+    required this.currentIndex,
+    required this.children,
+  });
+
+  final int currentIndex;
+  final List<Widget> children;
+
+  @override
+  State<_DesktopBranchTransitionContainer> createState() =>
+      _DesktopBranchTransitionContainerState();
+}
+
+class _DesktopBranchTransitionContainerState
+    extends State<_DesktopBranchTransitionContainer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: DesktopMotion.routeTransitionTotal,
+    value: 1,
+  )..addStatusListener(_onStatusChanged);
+  int? _exitingIndex;
+  late final List<int> _branchEpochs = List<int>.filled(
+    widget.children.length,
+    0,
+    growable: true,
+  );
+
+  void _onStatusChanged(AnimationStatus status) {
+    if (status == AnimationStatus.completed && _exitingIndex != null) {
+      setState(() => _exitingIndex = null);
+    }
+  }
+
+  void _ensureEpochsLength() {
+    while (_branchEpochs.length < widget.children.length) {
+      _branchEpochs.add(0);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _DesktopBranchTransitionContainer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _ensureEpochsLength();
+    if (oldWidget.currentIndex == widget.currentIndex) {
+      return;
+    }
+    // 不再在分支切换时递增 `_branchEpochs`：已常驻挂载的页面无需重置为
+    // opacity 0 重播长达 ~1s 的区块级联入场，由当前容器的交叉淡入淡出直接承接。
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _exitingIndex = null;
+      _controller.value = 1;
+      return;
+    }
+    _exitingIndex = oldWidget.currentIndex;
+    _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller
+      ..removeStatusListener(_onStatusChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _ensureEpochsLength();
+    final current = widget.currentIndex;
+    final exiting = _exitingIndex;
+    return Semantics(
+      explicitChildNodes: true,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          const double outEnd = 300 / 420;
+          const double inStart = 120 / 420;
+          final raw = _controller.value.clamp(0.0, 1.0);
+          final enterRaw = ((raw - inStart) / (1.0 - inStart)).clamp(0.0, 1.0);
+          final exitRaw = (raw / outEnd).clamp(0.0, 1.0);
+          final enterT = DesktopMotion.ease.transform(enterRaw).clamp(0.0, 1.0);
+          final exitProgress = DesktopMotion.easeOutExit
+              .transform(exitRaw)
+              .clamp(0.0, 1.0);
+          final exitT = 1.0 - exitProgress;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              for (var index = 0; index < widget.children.length; index++)
+                _DesktopBranchSlot(
+                  key: ValueKey<int>(index),
+                  isCurrent: index == current,
+                  isExiting: index == exiting && index != current,
+                  opacity:
+                      index == current
+                          ? enterT
+                          : (index == exiting ? exitT : 0.0),
+                  dy:
+                      index == current
+                          ? (1.0 - enterT) * 14.0
+                          : (index == exiting ? -exitProgress * 6.0 : 0.0),
+                  scale:
+                      index == current
+                          ? 0.992 + 0.008 * enterT
+                          : (index == exiting
+                              ? 1.0 - 0.008 * exitProgress
+                              : 1.0),
+                  epoch: _branchEpochs[index],
+                  child: widget.children[index],
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// 顶层分支槽位：统一使用恒定树深（`IgnorePointer -> ExcludeSemantics ->
+/// Offstage -> TickerMode -> Opacity -> Transform -> RepaintBoundary`），
+/// 切页退场或休眠时绝不重排父节点或重挂载 StatefulShellBranch Navigator，
+/// 从根源消除 Windows `ui::AXTree` 节点父子断链报错。
+class _DesktopBranchSlot extends StatelessWidget {
+  const _DesktopBranchSlot({
+    required this.isCurrent,
+    required this.isExiting,
+    required this.opacity,
+    required this.dy,
+    required this.scale,
+    required this.epoch,
+    required this.child,
+    super.key,
+  });
+
+  final bool isCurrent;
+  final bool isExiting;
+  final double opacity;
+  final double dy;
+  final double scale;
+  final int epoch;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      ignoring: !isCurrent,
+      child: ExcludeSemantics(
+        excluding: !isCurrent,
+        child: Offstage(
+          offstage: !isCurrent && !isExiting,
+          child: TickerMode(
+            enabled: isCurrent || isExiting,
+            child: Opacity(
+              opacity: opacity,
+              alwaysIncludeSemantics: true,
+              child: Transform.translate(
+                offset: Offset(0, dy),
+                child: Transform.scale(
+                  scale: scale,
+                  alignment: Alignment.topCenter,
+                  child: RepaintBoundary(
+                    child: DesktopRouteEpochScope(epoch: epoch, child: child),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 桌面端二级详情页与管理后台页面构造。
+///
+/// 工作区（`DesktopShellMode.chrome`）内的常规与二级路由统一交由外层单一
+/// `_RouteEnter` 承载 GPU 合成层过渡，此处直接返回 `NoTransitionPage` 消除
+/// 双重入场动画打架；移动端保持平台默认 `MaterialPage`。
+Page<void> _desktopRoutePage(
+  BuildContext context,
+  GoRouterState state,
+  Widget child, {
+  LocalKey? pageKey,
+  _MobileRouteTransitionKind mobileKind = _MobileRouteTransitionKind.push,
+}) {
+  final key = pageKey ?? state.pageKey;
+  if (!_isDesktopRouteContext(context)) {
+    return _mobileSecondaryTransitionPage(
+      context,
+      key,
+      child,
+      kind: mobileKind,
+    );
+  }
+  if (desktopShellModeForPath(state.uri.path) == DesktopShellMode.chrome) {
+    return _desktopWorkspaceTransitionPage(context, key, child);
+  }
+  return CustomTransitionPage<void>(
+    key: key,
+    transitionDuration: const Duration(milliseconds: 300),
+    reverseTransitionDuration: DesktopMotion.routeExit,
+    child: child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+        return child;
+      }
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: DesktopMotion.ease,
+        reverseCurve: DesktopMotion.easeOutExit.flipped,
+      );
+      return FadeTransition(
+        opacity: curved,
+        alwaysIncludeSemantics: true,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.015),
+            end: Offset.zero,
+          ).animate(curved),
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.992, end: 1.0).animate(curved),
+            alignment: Alignment.topCenter,
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
+}
+
+GoRoute _libraryPhotoViewerRoute() {
+  return GoRoute(
+    path: 'photo/:photoId',
+    parentNavigatorKey: rootNavigatorKey,
+    pageBuilder: (context, state) {
+      final photoId = state.pathParameters['photoId']!;
+      return _immersiveTransitionPage(
+        context,
+        state,
+        routeSurface('/photos/:photoId', _buildPhotoViewerContent(state)),
+        duration: DesktopMotion.photoViewerEnter,
+        photoTransitionId: photoId,
+      );
+    },
+  );
+}
+
+/// 路径参数变化时按 photoId 重建查看器，避免复用上一张照片的页面状态。
+Widget _buildPhotoViewerContent(GoRouterState state) {
+  final photoId = state.pathParameters['photoId']!;
+  return DesktopFormSwitch(
+    desktop: DesktopPhotoViewerPage(
+      key: ValueKey<String>('desktop-photo-viewer-$photoId'),
+      photoId: photoId,
+    ),
+    mobile: PhotoDetailPage(
+      key: ValueKey<String>('mobile-photo-detail-$photoId'),
+      photoId: photoId,
+    ),
+  );
+}
+
+/// 移动端二级路由转场形态（对齐原型 `polish.css:188-265`）：
+/// - [push]：模块全屏页与阅读器（手机右推 `34%` / 退 `28%`，平板轻滑 `5%`）；
+/// - [rise]：详情页（自下浮起 `7%` + `0.98 → 1.0` 轻缩放，退场下沉 `9%`）；
+/// - [soft]：全局搜索与视频播放器（`0.985 ↔ 1.0` 柔和缩放淡入淡出）。
+enum _MobileRouteTransitionKind { push, rise, soft }
+
+/// 移动端二级路由方向性入场转场（对齐原型 `motion-tokens.css` & `polish.css`）：
+/// - 入场 `--motion-t`（400ms）/ 轻层 `--motion-t-fast`（300ms），退场统一 300ms；
+/// - 退场期间自动屏蔽指针与语义，并通过 `RepaintBoundary` 隔离重绘。
+Page<void> _mobileSecondaryTransitionPage(
+  BuildContext context,
+  LocalKey key,
+  Widget child, {
+  _MobileRouteTransitionKind kind = _MobileRouteTransitionKind.push,
+}) {
+  final enterDuration =
+      kind == _MobileRouteTransitionKind.push
+          ? MotionToken.mobilePushEnter
+          : MotionToken.mobilePushExit;
+  return CustomTransitionPage<void>(
+    key: key,
+    transitionDuration: enterDuration,
+    reverseTransitionDuration: MotionToken.mobilePushExit,
+    child: child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+        return child;
+      }
+      final size = MediaQuery.sizeOf(context);
+      final isWideOrLandscape =
+          ResponsiveBreakpoints.isTabletViewport(size) ||
+          (size.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
+              size.width > size.height);
+      final merged = Listenable.merge([animation, secondaryAnimation]);
+      return AnimatedBuilder(
+        animation: merged,
+        child: RepaintBoundary(child: child),
+        builder: (context, inner) {
+          final isReversing = animation.status == AnimationStatus.reverse;
+          final rawEnter = animation.value.clamp(0.0, 1.0);
+          final enterT = (isReversing
+                  ? MotionToken.mobileExitCurve
+                  : MotionToken.easeOutMobile)
+              .transform(rawEnter)
+              .clamp(0.0, 1.0);
+          final exitT = MotionToken.easeOutMobile
+              .transform(secondaryAnimation.value.clamp(0.0, 1.0))
+              .clamp(0.0, 1.0);
+          final isCovered = secondaryAnimation.value > 0.001;
+
+          final double dx;
+          final double dy;
+          final double scale;
+          switch (kind) {
+            case _MobileRouteTransitionKind.push:
+              final shiftRatio =
+                  isWideOrLandscape ? 0.05 : (isReversing ? 0.28 : 0.34);
+              final parallax = isWideOrLandscape ? 0.02 : 0.06;
+              dx =
+                  size.width * shiftRatio * (1.0 - enterT) -
+                  size.width * parallax * exitT;
+              dy = 0.0;
+              scale = 1.0;
+            case _MobileRouteTransitionKind.rise:
+              final riseRatio = isReversing ? 0.09 : 0.07;
+              dx = 0.0;
+              dy = size.height * riseRatio * (1.0 - enterT);
+              scale = 0.98 + 0.02 * enterT;
+            case _MobileRouteTransitionKind.soft:
+              // 原型 polish.css:263-266：搜索等柔入浮层带 -16px 顶部轻落位移。
+              dx = 0.0;
+              dy = -16.0 * (1.0 - enterT);
+              scale = 0.985 + 0.015 * enterT;
+          }
+
+          // 被覆盖的下层页面保持不透明（仅随视差位移），避免二次推入/弹出时把底层壁纸透出来。
+          final opacity = enterT.clamp(0.0, 1.0);
+          Widget transformed = inner!;
+          if (scale != 1.0) {
+            transformed = Transform.scale(scale: scale, child: transformed);
+          }
+          if (dx != 0.0 || dy != 0.0) {
+            transformed = Transform.translate(
+              offset: Offset(dx, dy),
+              child: transformed,
+            );
+          }
+          return IgnorePointer(
+            ignoring: isCovered,
+            child: ExcludeSemantics(
+              excluding: isCovered,
+              child: Opacity(
+                opacity: opacity,
+                alwaysIncludeSemantics: true,
+                child: transformed,
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
+/// 移动端四空间分支切换容器（对齐原型 `foundation.css:48-52` 与 `336-351`）：
+/// - 切换动画期间同时保持入场页（active）与退场页（was）可见，消除旧页瞬间消失的闪断感；
+/// - 手机竖屏：240ms 双向并行滑移交叉淡化（旧页 `0 → -28px*dir`，新页 `+28px*dir → 0`）；
+/// - 平板/横屏：400ms 序贯切换（旧页前 45% 原地淡出，新页 35% 延迟后从 `+16px` 浮入）；
+/// - 动画完成后旧分支切回 `Offstage`，不残留后台绘制成本。
+class _MobileBranchTransitionContainer extends StatefulWidget {
+  const _MobileBranchTransitionContainer({
+    required this.currentIndex,
+    required this.children,
+  });
+
+  final int currentIndex;
+  final List<Widget> children;
+
+  @override
+  State<_MobileBranchTransitionContainer> createState() =>
+      _MobileBranchTransitionContainerState();
+}
+
+class _MobileBranchTransitionContainerState
+    extends State<_MobileBranchTransitionContainer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: MotionToken.spaceSwitch,
+    value: 1,
+  )..addStatusListener(_handleStatusChanged);
+
+  int? _previousIndex;
+  double _direction = 1.0;
+
+  void _handleStatusChanged(AnimationStatus status) {
+    if (status == AnimationStatus.completed && _previousIndex != null) {
+      setState(() {
+        _previousIndex = null;
+      });
+    }
+  }
+
+  bool _isRailMode(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return ResponsiveBreakpoints.isTabletViewport(size) ||
+        (size.height <= ResponsiveBreakpoints.shortLandscapeMaxHeight &&
+            size.width > size.height);
+  }
+
+  @override
+  void didUpdateWidget(covariant _MobileBranchTransitionContainer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentIndex == widget.currentIndex) {
+      return;
+    }
+    _direction = widget.currentIndex >= oldWidget.currentIndex ? 1.0 : -1.0;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _previousIndex = null;
+      _controller.value = 1;
+      return;
+    }
+    _previousIndex = oldWidget.currentIndex;
+    _controller.duration =
+        _isRailMode(context)
+            ? MotionToken.mobileSpaceTablet
+            : MotionToken.spaceSwitch;
+    _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller.removeStatusListener(_handleStatusChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = widget.currentIndex;
+    final previous = _previousIndex;
+    final isRailMode = _isRailMode(context);
+    return Semantics(
+      explicitChildNodes: true,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final raw = _controller.value.clamp(0.0, 1.0);
+          final double enterOpacity;
+          final Offset enterOffset;
+          final double exitOpacity;
+          final Offset exitOffset;
+
+          if (isRailMode) {
+            // 平板/横屏严格序贯切换：旧页前 38% 彻底淡出离场，新页自 38% 起从 +16px 浮入，
+            // 避免旧/新空间顶栏在同一帧重叠产生残影（对齐原型 foundation.css:336-351）。
+            final outRaw = (raw / 0.38).clamp(0.0, 1.0);
+            exitOpacity =
+                raw >= 0.38
+                    ? 0.0
+                    : 1.0 -
+                        MotionToken.mobileExitCurve
+                            .transform(outRaw)
+                            .clamp(0.0, 1.0);
+            exitOffset = Offset.zero;
+
+            final inRaw = ((raw - 0.38) / 0.62).clamp(0.0, 1.0);
+            final inT = MotionToken.easeOutMobile
+                .transform(inRaw)
+                .clamp(0.0, 1.0);
+            enterOpacity = inT;
+            enterOffset = Offset(0, 16.0 * (1.0 - inT));
+          } else {
+            // 手机竖屏双向并行滑移交叉淡化。
+            final t = MotionToken.easeOutMobile.transform(raw).clamp(0.0, 1.0);
+            enterOpacity = t;
+            enterOffset = Offset(28.0 * _direction * (1.0 - t), 0);
+            exitOpacity = (1.0 - t).clamp(0.0, 1.0);
+            exitOffset = Offset(-28.0 * _direction * t, 0);
+          }
+
+          // 严格保持 Stack 子节点固定顺序 0..N-1，严禁重排：分支内含 Navigator 与
+          // InheritedWidget，重排会触发 Element 失活重挂并抛出 `_dependents.isEmpty` 断言。
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              for (var index = 0; index < widget.children.length; index++)
+                _MobileBranchSlot(
+                  key: ValueKey<int>(index),
+                  isCurrent: index == current,
+                  isVisible:
+                      (index == current && (!isRailMode || raw >= 0.38)) ||
+                      (previous != null &&
+                          index == previous &&
+                          exitOpacity > 0.001 &&
+                          raw < 1.0),
+                  opacity:
+                      index == current
+                          ? enterOpacity
+                          : (index == previous ? exitOpacity : 0.0),
+                  offset:
+                      index == current
+                          ? enterOffset
+                          : (index == previous ? exitOffset : Offset.zero),
+                  child: widget.children[index],
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _MobileBranchSlot extends StatelessWidget {
+  const _MobileBranchSlot({
+    required this.isCurrent,
+    required this.isVisible,
+    required this.opacity,
+    required this.offset,
+    required this.child,
+    super.key,
+  });
+
+  final bool isCurrent;
+  final bool isVisible;
+  final double opacity;
+  final Offset offset;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      ignoring: !isCurrent,
+      child: ExcludeSemantics(
+        excluding: !isCurrent,
+        child: Offstage(
+          offstage: !isVisible,
+          child: TickerMode(
+            enabled: isCurrent,
+            child: Opacity(
+              opacity: opacity,
+              alwaysIncludeSemantics: true,
+              child: Transform.translate(
+                offset: offset,
+                child: RepaintBoundary(child: child),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 将移动端正在播放路由的 [AnimationController] 暴露给子树，供后续跟手下拉收起复用。
+class MobileNowPlayingTransitionScope extends InheritedWidget {
+  const MobileNowPlayingTransitionScope({
+    required this.controller,
+    required super.child,
+    super.key,
+  });
+
+  final AnimationController? controller;
+
+  static AnimationController? maybeControllerOf(BuildContext context) {
+    return context
+        .getInheritedWidgetOfExactType<MobileNowPlayingTransitionScope>()
+        ?.controller;
+  }
+
+  @override
+  bool updateShouldNotify(MobileNowPlayingTransitionScope oldWidget) {
+    return oldWidget.controller != controller;
+  }
+}
+
+/// 移动端 `/music/now-playing` 专属非不透明上滑展开页面。
+class _MobileNowPlayingPage extends Page<void> {
+  const _MobileNowPlayingPage({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Route<void> createRoute(BuildContext context) {
+    return _MobileNowPlayingRoute(settings: this, child: child);
+  }
+}
+
+class _MobileNowPlayingRoute extends PageRoute<void> {
+  _MobileNowPlayingRoute({required this.child, super.settings});
+
+  final Widget child;
+
+  @override
+  bool get opaque => false;
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Duration get transitionDuration => MotionToken.mobilePushEnter;
+
+  @override
+  Duration get reverseTransitionDuration => MotionToken.mobilePushExit;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    return MobileNowPlayingTransitionScope(
+      controller: controller,
+      child: child,
+    );
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      return child;
+    }
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: MotionToken.easeOutMobile,
+      reverseCurve: MotionToken.mobileExitCurve,
+    );
+    // 保持 100% 不透明纯上滑/下滑，避免 0.92 淡入淡出在进出首尾几帧透出下层首页背景图。
+    return SlideTransition(
+      position: Tween<Offset>(
+        begin: const Offset(0, 1),
+        end: Offset.zero,
+      ).animate(curved),
+      child: RepaintBoundary(child: child),
+    );
+  }
 }

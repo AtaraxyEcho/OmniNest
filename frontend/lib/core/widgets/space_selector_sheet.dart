@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
@@ -24,12 +25,19 @@ Future<SpaceSelection?> showSpaceSelectorSheet(
     MediaQuery.sizeOf(context).width,
   );
 
-  if (isCompact) {
+  if (isCompact || MobileShellScope.isHosted(context)) {
+    final ambience = MobileSheetAmbience.capture(context);
     return showMobileModalSheet<SpaceSelection>(
       context: context,
       isScrollControlled: true,
+      presentation: MobileSheetPresentation.bottomSheet,
+      backgroundColor: Colors.transparent,
       builder:
-          (_) => MobileSheetSemantics(child: const _SpaceSelectorContent()),
+          (_) => ambience.wrap(
+            const MobileSheetSemantics(
+              child: MobileModalGlassShell(child: _SpaceSelectorContent()),
+            ),
+          ),
     );
   }
   return showWorkstationDialog<SpaceSelection>(

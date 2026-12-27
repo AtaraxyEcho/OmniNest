@@ -268,11 +268,22 @@ class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
                 context,
                 hasSubtitle: subtitleText.isNotEmpty,
               );
+              const subheaderHeight = 46.0;
               return MobilePageSurface(
                 exposeBackdrop: true,
                 child: TabletFloatingTopbarViewport(
                   horizontalPadding: movieHorizPad,
                   scrollResetKey: _isMainSection ? null : titleText,
+                  pinnedSubheaderHeight: _isMainSection ? subheaderHeight : 0.0,
+                  pinnedSubheader:
+                      _isMainSection
+                          ? _MovieMobileSectionBar(
+                            section: widget.section,
+                            onSectionSelected: widget.onSectionSelected,
+                            compactVerticalPad: true,
+                            horizontalPaddingOverride: 0.0,
+                          )
+                          : null,
                   topbar: TabletTopbar(
                     title: titleText,
                     subtitle: subtitleText,
@@ -300,17 +311,14 @@ class _MovieMobileShellState extends ConsumerState<_MovieMobileShell> {
                     headerSliverBuilder:
                         (context, _) => [
                           SliverToBoxAdapter(
-                            child: SizedBox(height: topbarHeight),
-                          ),
-                          if (_isMainSection)
-                            TabletFloatingTabBarSliver(
-                              height: 60,
-                              child: _MovieMobileSectionBar(
-                                section: widget.section,
-                                onSectionSelected: widget.onSectionSelected,
-                                compactVerticalPad: true,
-                              ),
+                            child: SizedBox(
+                              height:
+                                  topbarHeight +
+                                  (_isMainSection
+                                      ? subheaderHeight + 14.0
+                                      : 12.0),
                             ),
+                          ),
                         ],
                     body:
                         _isMainSection
@@ -549,11 +557,13 @@ class _MovieMobileSectionBar extends StatelessWidget {
     required this.section,
     required this.onSectionSelected,
     this.compactVerticalPad = false,
+    this.horizontalPaddingOverride,
   });
 
   final MovieSection section;
   final ValueChanged<MovieSection>? onSectionSelected;
   final bool compactVerticalPad;
+  final double? horizontalPaddingOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -571,15 +581,16 @@ class _MovieMobileSectionBar extends StatelessWidget {
     final mediaSize = MediaQuery.sizeOf(context);
     final isTablet = ResponsiveBreakpoints.isTabletViewport(mediaSize);
     final horizPad =
-        isTablet ? TabletV2Tokens.gutterFor(mediaSize.width) : 20.0;
+        horizontalPaddingOverride ??
+        (isTablet ? TabletV2Tokens.gutterFor(mediaSize.width) : 20.0);
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           horizPad,
-          compactVerticalPad ? 4 : (isTablet ? 0 : 8),
+          compactVerticalPad ? 0 : (isTablet ? 0 : 8),
           horizPad,
-          compactVerticalPad ? 10 : (isTablet ? 16 : 14),
+          compactVerticalPad ? 0 : (isTablet ? 16 : 14),
         ),
         child: MobileSegmentedControl<MovieSection>(
           values: _MovieMobileShell.hostedSections,

@@ -65,47 +65,26 @@ Future<T?> showWorkstationMobileSheet<T>({
                 heightFactor: 1.0,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: tabletModal ? 560 : 520,
+                    maxWidth: tabletModal ? 540 : 520,
                     maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.85,
                   ),
-                  child: ClipRRect(
-                    borderRadius: mobileSheetBorderRadius(sheetContext),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: context.env.sheetSolid,
-                        borderRadius: mobileSheetBorderRadius(sheetContext),
-                        border:
-                            isMobileTabletModal(sheetContext)
-                                ? Border.all(color: context.env.line13)
-                                : Border(
-                                  top: BorderSide(color: context.env.line13),
-                                ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: context.env.sheetGlow,
-                            blurRadius: 50,
-                            offset: const Offset(0, -20),
-                          ),
-                        ],
-                      ),
-                      child: SafeArea(
-                        top: false,
-                        bottom: !tabletModal,
-                        child: WorkstationSheetAmbient(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const WorkstationSheetHandle(),
-                              Flexible(
-                                child: Builder(
-                                  builder:
-                                      (contentContext) =>
-                                          builder(contentContext),
-                                ),
+                  child: MobileModalGlassShell(
+                    child: SafeArea(
+                      top: false,
+                      bottom: !tabletModal,
+                      child: WorkstationSheetAmbient(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const WorkstationSheetHandle(),
+                            Flexible(
+                              child: Builder(
+                                builder:
+                                    (contentContext) => builder(contentContext),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

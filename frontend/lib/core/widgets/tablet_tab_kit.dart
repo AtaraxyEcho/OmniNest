@@ -20,10 +20,9 @@ class TabletTabItem {
   final bool danger;
 }
 
-/// 平板统一分段导航栏（对标桌面 `DesktopSeg`，支持 Glass / Solid × 亮暗 × 壁纸 / 卡片内 / 沉浸暗舞台五态材质）。
-///
-/// 几何对齐平板触控比例（外槽 r=13、内衬 3.5px、滑块 r=9.5、高 38/34px），
-/// 彻底告别刺眼纯黑白反色药丸，并提供平滑弹簧滑块、悬停提亮、按压微缩与横向溢出发光羽化。
+/// 平板统一分段导航栏：
+/// - `compact == false`（一级导航，如任务 / 历史 / 管理）：无外框极简编辑式底线滑条（对齐全站一级 Tab 栏）；
+/// - `compact == true`（二级工具切换，如音乐「歌曲/专辑/艺人」、影视排序）：柔和全圆轻胶囊，与一级拉开主次层级。
 class TabletSegmentedTabs extends StatefulWidget {
   const TabletSegmentedTabs({
     required this.items,
@@ -99,11 +98,12 @@ class _TabletSegmentedTabsState extends State<TabletSegmentedTabs> {
   ({List<double> lefts, List<double> widths, double totalWidth}) _layoutMetrics(
     BuildContext context,
   ) {
+    final isUnderline = !widget.compact;
     final fontSize =
-        widget.compact ? AppTypography.labelSmall : AppTypography.bodySmall;
-    final horizontalPad = widget.compact ? 24.0 : 30.0;
-    final minWidth = widget.compact ? 54.0 : 64.0;
-    const gap = 2.0;
+        widget.compact ? AppTypography.labelSmall : AppTypography.bodyMedium;
+    final horizontalPad = isUnderline ? 14.0 : 26.0;
+    final minWidth = isUnderline ? 48.0 : 58.0;
+    final gap = isUnderline ? 18.0 : 2.0;
 
     final widths = <double>[];
     for (final item in widget.items) {
@@ -167,10 +167,11 @@ class _TabletSegmentedTabsState extends State<TabletSegmentedTabs> {
       context,
       onCardSurfaceOverride: widget.onCardSurfaceOverride,
       onDarkStage: widget.onDarkStage,
+      primary: !widget.compact,
     );
-    final outerRadius = BorderRadius.circular(widget.compact ? 11.0 : 13.0);
-    final innerRadius = BorderRadius.circular(widget.compact ? 8.0 : 9.5);
-    final trackPad = widget.compact ? 3.0 : 3.5;
+    final outerRadius = BorderRadius.circular(999);
+    final innerRadius = BorderRadius.circular(999);
+    final trackPad = widget.compact ? 3.0 : 4.0;
     final innerHeight = widget.compact ? 32.0 : 38.0;
     final labelSize =
         widget.compact ? AppTypography.labelSmall : AppTypography.bodySmall;
@@ -185,6 +186,137 @@ class _TabletSegmentedTabsState extends State<TabletSegmentedTabs> {
       widget.compact ? MotionToken.pageSwitch : MotionToken.tabletRailGlider,
     );
     final slideCurve = MotionToken.tabletRailCurve;
+
+    if (!widget.compact) {
+      final onCard =
+          widget.onCardSurfaceOverride ??
+          TabletSurfaceContext.isOnCardSurface(context);
+      final isDarkVisual =
+          widget.onDarkStage || (onCard ? !tb.isLight : tb.usesLightCanvasInk);
+      final activeInk =
+          widget.onDarkStage
+              ? TabletV2Tokens.photoWindowInk
+              : (onCard ? tb.panelInk : tb.canvasInk);
+      final idleInk =
+          widget.onDarkStage
+              ? TabletV2Tokens.photoWindowInk.withValues(alpha: 0.62)
+              : (onCard ? tb.panelMuted : tb.canvasMuted);
+      final indicatorColor =
+          useDanger
+              ? env.statusDanger
+              : (isDarkVisual ? tb.btnAccent : tb.progAccent);
+      final hoverFill =
+          isDarkVisual
+              ? TabletV2Tokens.photoWindowInk.withValues(alpha: 0.08)
+              : TabletV2Tokens.solidDarkPageBg.withValues(alpha: 0.06);
+      final underlineSurface = TabletControlSurface(
+        useBlur: false,
+        trackFill: Colors.transparent,
+        trackBorder: Colors.transparent,
+        indicatorFill: indicatorColor,
+        indicatorTopHighlight: null,
+        indicatorShadows: const <BoxShadow>[],
+        activeInk: activeInk,
+        idleInk: idleInk,
+        hoverFill: hoverFill,
+        textShadows: onCard || widget.onDarkStage ? null : tb.canvasShadows,
+        chipActiveFill: surface.chipActiveFill,
+        chipActiveBorder: surface.chipActiveBorder,
+        chipActiveInk: surface.chipActiveInk,
+        chipIdleFill: surface.chipIdleFill,
+        chipIdleBorder: surface.chipIdleBorder,
+        chipIdleInk: surface.chipIdleInk,
+        badgeActiveFill: indicatorColor.withValues(alpha: 0.22),
+        badgeIdleFill:
+            isDarkVisual
+                ? TabletV2Tokens.photoWindowInk.withValues(alpha: 0.12)
+                : TabletV2Tokens.solidDarkPageBg.withValues(alpha: 0.08),
+        badgeIdleInk: idleInk,
+      );
+      const underlineHeight = 42.0;
+      const barH = 2.5;
+      final barWidth = math.max(24.0, metrics.widths[safeIdx] - 8.0);
+      final barLeft =
+          metrics.lefts[safeIdx] + (metrics.widths[safeIdx] - barWidth) / 2.0;
+
+      final underlineBody = SizedBox(
+        width: metrics.totalWidth,
+        height: underlineHeight,
+        child: Stack(
+          children: [
+            AnimatedPositioned(
+              duration: slideDuration,
+              curve: slideCurve,
+              left: barLeft,
+              top: underlineHeight - barH,
+              width: barWidth,
+              height: barH,
+              child: IgnorePointer(
+                child: AnimatedContainer(
+                  duration: slideDuration,
+                  curve: slideCurve,
+                  decoration: BoxDecoration(
+                    color: indicatorColor,
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow:
+                        isDarkVisual
+                            ? <BoxShadow>[
+                              BoxShadow(
+                                color: indicatorColor.withValues(alpha: 0.42),
+                                blurRadius: 8,
+                                offset: const Offset(0, 1),
+                              ),
+                            ]
+                            : const <BoxShadow>[],
+                  ),
+                ),
+              ),
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < widget.items.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 18),
+                  _TabletSegButton(
+                    item: widget.items[i],
+                    width: metrics.widths[i],
+                    height: underlineHeight,
+                    radius: BorderRadius.circular(8),
+                    labelSize: AppTypography.bodyMedium,
+                    active: i == safeIdx,
+                    surface: underlineSurface,
+                    dangerColor: env.statusDanger,
+                    duration: slideDuration,
+                    curve: slideCurve,
+                    onTap: () {
+                      if (i == safeIdx) return;
+                      OmniHaptic.select();
+                      widget.onSelected(i);
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      );
+
+      return Semantics(
+        container: true,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: _HorizontalOverflowFade(
+            controller: _scrollController,
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: underlineBody,
+            ),
+          ),
+        ),
+      );
+    }
 
     final trackBody = Container(
       padding: EdgeInsets.all(trackPad),
@@ -368,7 +500,7 @@ class _TabletSegButtonState extends State<_TabletSegButton> {
                 children: [
                   AnimatedDefaultTextStyle(
                     duration: widget.duration,
-                    curve: widget.curve,
+                    curve: MotionToken.curve,
                     style: TextStyle(
                       color: fg,
                       fontSize: widget.labelSize,
@@ -382,7 +514,7 @@ class _TabletSegButtonState extends State<_TabletSegButton> {
                     const SizedBox(width: 6),
                     AnimatedContainer(
                       duration: widget.duration,
-                      curve: widget.curve,
+                      curve: MotionToken.curve,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 6,
                         vertical: 1.5,
@@ -402,7 +534,7 @@ class _TabletSegButtonState extends State<_TabletSegButton> {
                       ),
                       child: AnimatedDefaultTextStyle(
                         duration: widget.duration,
-                        curve: widget.curve,
+                        curve: MotionToken.curve,
                         style: TextStyle(
                           color:
                               widget.active
@@ -547,16 +679,16 @@ class _TabletFilterChipState extends State<TabletFilterChip> {
     final chipBody = AnimatedContainer(
       duration: duration,
       curve: MotionToken.curve,
-      height: 34,
-      padding: const EdgeInsets.symmetric(horizontal: 13),
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: radius,
         border: Border.all(color: border),
       ),
-      alignment: Alignment.center,
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (widget.icon != null) ...[
             IconTheme(

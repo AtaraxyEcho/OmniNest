@@ -18081,4 +18081,48 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get desktopSetupDoneBanner =>
       'Setup complete. Sign in with your new administrator account.';
+
+  @override
+  String get desktopBookFromStart => 'Read from start';
+
+  @override
+  String desktopComicPagePosition(int current, int total) {
+    return 'Page $current of $total';
+  }
+
+  @override
+  String get desktopBookActivityLast7 => '7 days';
+
+  @override
+  String get desktopBookActivityLast14 => '14 days';
+
+  @override
+  String desktopBookActivityActiveDays(int active, int total) {
+    return '$active/$total active days';
+  }
+
+  @override
+  String desktopBookActivityDailyAvg(String duration) {
+    return 'Avg $duration/active day';
+  }
+
+  @override
+  String desktopBookActivityLongestStreak(int days) {
+    return 'Longest ${days}d';
+  }
+
+  @override
+  String get desktopBookActivityThisTitle => 'This title';
+
+  @override
+  String get desktopBookActivityCurrentPosition => 'Current position';
+
+  @override
+  String get desktopBookActivityReadingMode => 'Reading mode';
+
+  @override
+  String get desktopBookActivityNotStarted => 'Not started yet';
+
+  @override
+  String get desktopBookActivityAlsoReading => 'Also reading';
 }

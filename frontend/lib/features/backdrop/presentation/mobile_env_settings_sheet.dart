@@ -12,6 +12,7 @@ import 'package:omninest/app/theme/mobile_density_metrics.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_controller.dart';
 import 'package:omninest/features/backdrop/domain/app_backdrop.dart';
 import 'package:omninest/features/backdrop/presentation/app_backdrop_image.dart';
@@ -30,17 +31,24 @@ import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 /// 判据现取（外观设置解析出的亮度与强调色），再由 [_MobileEnvPaletteScope]
 /// 注册回抽屉子树。modal 背景同时改透明：表面色由抽屉自身画，取值不再冻在打开那一刻。
 Future<void> showMobileEnvSettingsSheet(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  final useSideDrawer =
+      ResponsiveBreakpoints.isTabletViewport(size) && size.width >= 820;
   return showMobileModalSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    presentation: MobileSheetPresentation.sideDrawer,
     isDismissible: true,
     enableDrag: true,
     backgroundColor: Colors.transparent,
-    constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(context).height * 0.85,
-      minHeight: MediaQuery.sizeOf(context).height * 0.6,
-    ),
+    constraints:
+        useSideDrawer
+            ? null
+            : BoxConstraints(
+              maxHeight: size.height * 0.85,
+              minHeight: size.height * 0.6,
+            ),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
@@ -120,16 +128,8 @@ class _MobileEnvSettingsSheetState
     final density = MobileDensityMetrics.watch(ref);
 
     final tabletModal = isMobileTabletModal(context);
-    return DecoratedBox(
+    return MobileModalGlassShell(
       key: const ValueKey<String>('omninest.envSheet.surface'),
-      decoration: BoxDecoration(
-        color: context.env.sheetSolid,
-        borderRadius: mobileSheetBorderRadius(context),
-        border:
-            tabletModal
-                ? Border.all(color: context.env.line12)
-                : Border(top: BorderSide(color: context.env.line12)),
-      ),
       child: SafeArea(
         top: false,
         bottom: !tabletModal,

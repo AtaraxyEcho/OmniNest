@@ -48,9 +48,6 @@ import 'package:omninest/platform/file_pick.dart';
 part 'series_detail_header_widgets.dart';
 part 'series_detail_overview_cast.dart';
 part 'series_detail_episodes.dart';
-part 'series_detail_episode_rows.dart';
-part 'series_detail_season_picker.dart';
-part 'series_detail_up_next.dart';
 part 'series_detail_files_subtitles.dart';
 
 /// 剧集/动漫详情页（Living Glass 全极性适配）。

@@ -11,6 +11,9 @@ class PhotoInfoPanelVisibleNotifier extends Notifier<bool> {
   void toggle() => state = !state;
 
   void close() {
+    if (!ref.mounted) {
+      return;
+    }
     if (state) {
       state = false;
     }

@@ -429,9 +429,10 @@ Future<void> _showPlayerPanel({
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      useSafeArea: true,
+      presentation: MobileSheetPresentation.sideDrawer,
+      useSafeArea: false,
       backgroundColor: Colors.transparent,
-      barrierColor: darkEnv.modalScrim,
+      barrierColor: darkEnv.modalScrim.withValues(alpha: 0.34),
       builder:
           (panelContext) => Theme(
             data: darkSheetTheme,
@@ -621,120 +622,123 @@ class _PlayerPanelFrame extends StatelessWidget {
         mediaQuery.size.height -
         mediaQuery.padding.vertical -
         mediaQuery.viewInsets.vertical;
-    final isTablet = mediaQuery.size.shortestSide >= 600;
+    final isTablet = isMobileTabletModal(context);
+    final sideDrawer = isMobileSideDrawer(context);
     final maxHeight = math.min(
       bottomSheet ? 640.0 : 440.0,
       availableHeight * (bottomSheet ? 0.82 : 0.65),
     );
     final colors = context.videoColors;
-    final frame = Material(
-      color: colors.playerPanelSurface.withValues(
-        alpha: bottomSheet ? 1.0 : 0.94,
+    final panelBody = SafeArea(
+      top: false,
+      bottom: bottomSheet && !isTablet,
+      child: Column(
+        mainAxisSize: sideDrawer ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          if (bottomSheet)
+            const MobileSheetDragHandle(topMargin: 8, bottomMargin: 0),
+          SizedBox(
+            height: bottomSheet ? 56 : 46,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.playerControlForeground,
+                        fontSize:
+                            bottomSheet
+                                ? AppTypography.titleMedium
+                                : AppTypography.bodyLarge,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (headerAction != null) headerAction!,
+                  Tooltip(
+                    message: AppLocalizations.of(context).videoClose,
+                    child: InkWell(
+                      onTap: () => Navigator.pop(context),
+                      borderRadius: BorderRadius.circular(8),
+                      child: SizedBox.square(
+                        dimension: bottomSheet ? 38 : 30,
+                        child: Icon(
+                          Icons.close_rounded,
+                          size: bottomSheet ? 20 : 16,
+                          color: colors.playerControlMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Divider(
+            height: 1,
+            color: colors.playerControlMuted.withValues(alpha: 0.12),
+          ),
+          Flexible(
+            child:
+                emptyMessage != null
+                    ? Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        emptyMessage!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: colors.playerControlMuted,
+                          fontSize: AppTypography.bodyMedium,
+                        ),
+                      ),
+                    )
+                    : ListView.builder(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      itemCount: items.length,
+                      itemBuilder: (context, index) => items[index],
+                    ),
+          ),
+          if (footer != null) footer!,
+        ],
       ),
-      elevation: bottomSheet ? 0 : 16,
+    );
+    if (bottomSheet) {
+      if (sideDrawer) {
+        return MobileModalGlassShell(forceDark: true, child: panelBody);
+      }
+      return Center(
+        heightFactor: 1.0,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 540, maxHeight: maxHeight),
+          child: MobileModalGlassShell(forceDark: true, child: panelBody),
+        ),
+      );
+    }
+    return Material(
+      color: colors.playerPanelSurface.withValues(alpha: 0.94),
+      elevation: 16,
       shadowColor: Colors.black.withValues(alpha: 0.65),
       shape: RoundedRectangleBorder(
-        borderRadius:
-            bottomSheet
-                ? mobileSheetBorderRadius(context)
-                : BorderRadius.circular(12),
-        side:
-            bottomSheet && !isTablet
-                ? BorderSide.none
-                : BorderSide(
-                  color: colors.playerControlForeground.withValues(
-                    alpha: bottomSheet ? 0.14 : 0.12,
-                  ),
-                ),
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: colors.playerControlForeground.withValues(alpha: 0.12),
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          minWidth: bottomSheet ? 0 : 260,
-          maxWidth: bottomSheet ? 560 : 310,
+          minWidth: 260,
+          maxWidth: 310,
           maxHeight: maxHeight,
         ),
-        child: SafeArea(
-          top: false,
-          bottom: bottomSheet && !isTablet,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (bottomSheet)
-                const MobileSheetDragHandle(topMargin: 8, bottomMargin: 0),
-              SizedBox(
-                height: bottomSheet ? 56 : 46,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: colors.playerControlForeground,
-                            fontSize:
-                                bottomSheet
-                                    ? AppTypography.titleMedium
-                                    : AppTypography.bodyLarge,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      if (headerAction != null) headerAction!,
-                      Tooltip(
-                        message: AppLocalizations.of(context).videoClose,
-                        child: InkWell(
-                          onTap: () => Navigator.pop(context),
-                          borderRadius: BorderRadius.circular(8),
-                          child: SizedBox.square(
-                            dimension: bottomSheet ? 38 : 30,
-                            child: Icon(
-                              Icons.close_rounded,
-                              size: bottomSheet ? 20 : 16,
-                              color: colors.playerControlMuted,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Divider(
-                height: 1,
-                color: colors.playerControlMuted.withValues(alpha: 0.12),
-              ),
-              Flexible(
-                child:
-                    emptyMessage != null
-                        ? Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Text(
-                            emptyMessage!,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: colors.playerControlMuted,
-                              fontSize: AppTypography.bodyMedium,
-                            ),
-                          ),
-                        )
-                        : ListView.builder(
-                          shrinkWrap: true,
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          itemCount: items.length,
-                          itemBuilder: (context, index) => items[index],
-                        ),
-              ),
-              if (footer != null) footer!,
-            ],
-          ),
-        ),
+        child: panelBody,
       ),
     );
-    return bottomSheet ? Center(heightFactor: 1.0, child: frame) : frame;
   }
 }
 

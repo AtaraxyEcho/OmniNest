@@ -23,15 +23,30 @@ class DesktopBookRelatedRail extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final tone = DesktopCanvasTextTone.of(context);
     final dashboard = ref.watch(readerDashboardProvider);
-    final items =
-        dashboard.asData?.value.recentItems
-            .where(
-              (entry) =>
-                  entry.id != item.id && entry.contentKind == item.contentKind,
-            )
-            .take(5)
-            .toList() ??
+    final centerItems =
+        ref.watch(readerCenterControllerProvider).asData?.value.items ??
         const <ReaderItem>[];
+    final pool = <String, ReaderItem>{
+      for (final entry in [
+        ...centerItems,
+        ...?dashboard.asData?.value.recentItems,
+      ])
+        if (entry.id != item.id) entry.id: entry,
+    };
+    final author = item.authorName?.trim().toLowerCase() ?? '';
+    final sameAuthor = <ReaderItem>[
+      for (final entry in pool.values)
+        if (author.isNotEmpty &&
+            (entry.authorName?.trim().toLowerCase() ?? '') == author)
+          entry,
+    ];
+    final sameKind = <ReaderItem>[
+      for (final entry in pool.values)
+        if (!sameAuthor.contains(entry) &&
+            entry.contentKind == item.contentKind)
+          entry,
+    ];
+    final items = <ReaderItem>[...sameAuthor, ...sameKind].take(6).toList();
     if (items.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -44,12 +59,17 @@ class DesktopBookRelatedRail extends ConsumerWidget {
             tone.text,
           ).copyWith(shadows: tone.textShadows),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 6),
         DesktopHorizontalDragScope(
           child: SizedBox(
-            height: 230,
+            height:
+                200 +
+                (52 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5))
+                    .ceilToDouble(),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
               itemCount: items.length,
               separatorBuilder: (_, _) => const SizedBox(width: 16),
               itemBuilder:

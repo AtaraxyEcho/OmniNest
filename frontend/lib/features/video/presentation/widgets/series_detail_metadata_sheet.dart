@@ -57,22 +57,14 @@ Future<void> showSeriesDetailActionsSheet(
   return showMobileModalSheet<void>(
     context: context,
     useRootNavigator: true,
+    presentation: MobileSheetPresentation.bottomSheet,
     backgroundColor: Colors.transparent,
     barrierColor: context.env.modalScrim,
     builder: (sheetContext) {
       final l10n = AppLocalizations.of(context);
-      final env = context.env;
       return ambience.wrap(
         MobileSheetSemantics(
-          child: Container(
-            decoration: BoxDecoration(
-              color: env.sheetSolid,
-              borderRadius: mobileSheetBorderRadius(sheetContext),
-              border:
-                  isMobileTabletModal(sheetContext)
-                      ? Border.all(color: env.line13)
-                      : Border(top: BorderSide(color: env.line13)),
-            ),
+          child: MobileModalGlassShell(
             child: SafeArea(
               top: false,
               bottom: !isMobileTabletModal(sheetContext),

@@ -163,17 +163,10 @@ class _FolderPickerDialogState extends ConsumerState<_FolderPickerDialog> {
     if (widget.mobileSheet) {
       final env = context.env;
       final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: env.sheetSolid,
-          borderRadius: mobileSheetBorderRadius(context),
-          border:
-              isMobileTabletModal(context)
-                  ? Border.all(color: env.line13)
-                  : Border(top: BorderSide(color: env.line13)),
-        ),
+      return MobileModalGlassShell(
         child: SafeArea(
           top: false,
+          bottom: !isMobileTabletModal(context),
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxHeight),
             child: Padding(

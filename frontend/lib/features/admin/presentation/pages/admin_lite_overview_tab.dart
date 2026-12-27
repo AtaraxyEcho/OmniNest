@@ -507,10 +507,7 @@ class _AdminActivityChartCardState
                             ),
                             border:
                                 activeIdx == i
-                                    ? Border.all(
-                                      color: tb.panelInk,
-                                      width: 1.5,
-                                    )
+                                    ? Border.all(color: tb.panelInk, width: 1.5)
                                     : null,
                           ),
                         ),

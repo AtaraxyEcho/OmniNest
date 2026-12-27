@@ -5,21 +5,22 @@ import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 
 /// 桌面详情页 Tab 切换过渡容器。
 ///
-/// 组合 `AnimatedSize`（平滑高度，消除下方相关推荐瞬跳）与方向感知的
-/// `AnimatedSwitcher`（基于 [tabIndex] 的固定像素微位移 ±18px / ∓12px + 淡入淡出）。
-/// 严格遵循 Windows `ui::AXTree` 语义安全规范：
-/// - `layoutBuilder` 使用 `excludeExitingSemanticsStack`；
-/// - `FadeTransition` 显式开启 `alwaysIncludeSemantics: true`；
-/// - 退场子树包裹 `IgnorePointer`，防止动画中途误触。
+/// 采用主流无跳动方案：
+/// - 去掉会逐帧改写滚动容器 `maxScrollExtent` 的 `AnimatedSize`，避免高页签切矮页签时
+///   滚动条被连续钳制回弹导致顶幕和 Tab 栏乱跳；
+/// - 支持通过 [minHeight] 给页签内容舞台设保底高度，切换页签时视口位置稳如磐石；
+/// - 保留克制的方向感微位移（±10px）与交叉淡变，严格遵循 Windows `ui::AXTree` 语义规范。
 class DesktopTabTransition extends StatefulWidget {
   const DesktopTabTransition({
     required this.tabIndex,
     required this.child,
+    this.minHeight = 0,
     super.key,
   });
 
   final int tabIndex;
   final Widget child;
+  final double minHeight;
 
   @override
   State<DesktopTabTransition> createState() => _DesktopTabTransitionState();
@@ -46,25 +47,21 @@ class _DesktopTabTransitionState extends State<DesktopTabTransition> {
 
   @override
   Widget build(BuildContext context) {
-    final sizeDuration = DesktopMotion.of(
-      context,
-      const Duration(milliseconds: 260),
-    );
     final inDuration = DesktopMotion.of(
       context,
-      const Duration(milliseconds: 300),
+      const Duration(milliseconds: 220),
     );
     final outDuration = DesktopMotion.of(
       context,
-      const Duration(milliseconds: 180),
+      const Duration(milliseconds: 120),
     );
     final reduced = inDuration == Duration.zero;
 
-    return AnimatedSize(
-      duration: sizeDuration,
-      curve: DesktopMotion.ease,
-      alignment: Alignment.topCenter,
-      clipBehavior: Clip.none,
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: double.infinity,
+        minHeight: widget.minHeight,
+      ),
       child: AnimatedSwitcher(
         duration: inDuration,
         reverseDuration: outDuration,
@@ -78,28 +75,30 @@ class _DesktopTabTransitionState extends State<DesktopTabTransition> {
             ),
         transitionBuilder: (child, animation) {
           final isEntering = child.key == widget.child.key;
-          final faded = FadeTransition(
-            opacity: animation,
-            alwaysIncludeSemantics: true,
-            child:
-                reduced
-                    ? child
-                    : AnimatedBuilder(
-                      animation: animation,
-                      builder: (context, inner) {
-                        final t = animation.value;
-                        final dx =
-                            isEntering
-                                ? (1 - t) * 18.0 * _direction
-                                : (1 - t) * -12.0 * _direction;
-                        final dy = isEntering ? (1 - t) * 8.0 : 0.0;
-                        return Transform.translate(
-                          offset: Offset(dx, dy),
-                          child: inner,
-                        );
-                      },
-                      child: child,
-                    ),
+          final faded = SizedBox(
+            width: double.infinity,
+            child: FadeTransition(
+              opacity: animation,
+              alwaysIncludeSemantics: true,
+              child:
+                  reduced
+                      ? child
+                      : AnimatedBuilder(
+                        animation: animation,
+                        builder: (context, inner) {
+                          final t = animation.value;
+                          final dx =
+                              isEntering
+                                  ? (1 - t) * 10.0 * _direction
+                                  : (1 - t) * -8.0 * _direction;
+                          return Transform.translate(
+                            offset: Offset(dx, 0),
+                            child: inner,
+                          );
+                        },
+                        child: child,
+                      ),
+            ),
           );
           if (isEntering) {
             return faded;

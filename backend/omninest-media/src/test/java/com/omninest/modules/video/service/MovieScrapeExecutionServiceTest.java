@@ -36,6 +36,7 @@ import com.omninest.modules.notification.service.NotificationService;
 import com.omninest.modules.task.service.TaskHeartbeatRunner;
 import com.omninest.modules.task.service.TaskRecordService;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -403,6 +404,69 @@ class MovieScrapeExecutionServiceTest {
         executionService.execute(event("葬送的芙莉莲", 2023));
 
         assertThat(item.getSeasonId()).isEqualTo(concurrentSeason.getId());
+    }
+
+    @Test
+    void persistsSeriesStudiosCountriesAndStatusOnEpisodeScrape() {
+        when(configService.metadataProvidersEnabled()).thenReturn(true);
+        MediaVideoItem item = pendingEpisodeItem();
+        when(videoItemRepository.findByFileNodeId(FILE_ID)).thenReturn(Optional.of(item));
+        when(provider.providerName()).thenReturn("TMDB");
+        ScrapeCandidateDto candidate = new ScrapeCandidateDto(
+                "TMDB",
+                "209867",
+                "葬送的芙莉莲",
+                "葬送のフリーレン",
+                null,
+                2023,
+                "勇者一行打倒魔王之后的旅途。",
+                null,
+                null,
+                null,
+                8.8,
+                null,
+                List.of("动画", "剧情"),
+                List.of(),
+                List.of(),
+                1040,
+                "TV-14",
+                null,
+                null,
+                "ja",
+                List.of(Map.of("id", 3464, "name", "Madhouse", "origin_country", "JP")),
+                List.of(Map.of("iso_3166_1", "JP", "name", "Japan")),
+                List.of(),
+                "Returning Series"
+        );
+        when(provider.search(new FileNameGuess("葬送的芙莉莲", 2023, null, null))).thenReturn(List.of(candidate));
+        when(tvSeriesRepository.findFirstByTmdbIdAndOwnerUserIdOrderByCreatedAtAsc(209867, OWNER_ID))
+                .thenReturn(Optional.empty());
+        when(tvSeriesRepository.save(any(MediaTvSeries.class))).thenAnswer(invocation -> {
+            MediaTvSeries s = invocation.getArgument(0);
+            if (s.getId() == null) {
+                s.setId(SERIES_ID);
+            }
+            return s;
+        });
+        when(contentAssetService.syncPrimarySeriesAssets(any(), any(), eq(candidate)))
+                .thenReturn(new ContentAssetService.SeriesAssetResult(null, null));
+        when(tvSeasonRepository.save(any(MediaTvSeason.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(episodeRepository.save(any(MediaTvEpisode.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        executionService.execute(event("葬送的芙莉莲", 2023));
+
+        ArgumentCaptor<MediaTvSeries> seriesCaptor = ArgumentCaptor.forClass(MediaTvSeries.class);
+        verify(tvSeriesRepository, atLeast(2)).save(seriesCaptor.capture());
+        MediaTvSeries saved = seriesCaptor.getValue();
+        assertThat(saved.getStudios()).singleElement().satisfies(studio ->
+                assertThat(studio).containsEntry("name", "Madhouse"));
+        assertThat(saved.getCountries()).singleElement().satisfies(country ->
+                assertThat(country).containsEntry("iso_3166_1", "JP"));
+        assertThat(saved.getMetadata())
+                .containsEntry("studio", "Madhouse")
+                .containsEntry("studios", List.of("Madhouse"))
+                .containsEntry("countries", List.of("JP"))
+                .containsEntry("status", "Returning Series");
     }
 
     private MediaScrapeRequestedEvent event(String title, Integer year) {

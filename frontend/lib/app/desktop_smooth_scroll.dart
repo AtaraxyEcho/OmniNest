@@ -53,6 +53,7 @@ class _DesktopSmoothWheelScopeState extends State<DesktopSmoothWheelScope>
   bool _pendingMouseWheel = false;
   bool _applyingTick = false;
   bool _wheelActiveRegistered = false;
+  bool _scrollActiveRegistered = false;
 
   @override
   void initState() {
@@ -63,6 +64,7 @@ class _DesktopSmoothWheelScopeState extends State<DesktopSmoothWheelScope>
   @override
   void dispose() {
     _setWheelActive(false);
+    _setScrollActive(false);
     _ticker.dispose();
     super.dispose();
   }
@@ -72,6 +74,18 @@ class _DesktopSmoothWheelScopeState extends State<DesktopSmoothWheelScope>
       return;
     }
     _wheelActiveRegistered = active;
+    if (active) {
+      DesktopScrollMotion._enter();
+    } else {
+      DesktopScrollMotion._exit();
+    }
+  }
+
+  void _setScrollActive(bool active) {
+    if (_scrollActiveRegistered == active) {
+      return;
+    }
+    _scrollActiveRegistered = active;
     if (active) {
       DesktopScrollMotion._enter();
     } else {
@@ -116,13 +130,22 @@ class _DesktopSmoothWheelScopeState extends State<DesktopSmoothWheelScope>
   }
 
   bool _onScrollNotification(ScrollNotification notification) {
-    if (notification.depth != 0 || _applyingTick) {
+    if (notification.depth != 0) {
       return false;
     }
     if (notification is ScrollStartNotification) {
-      if (notification.dragDetails != null) {
+      // 无论滚轮、触控板还是拖拽滚动条，活跃滚动期间统一抑制卡片悬停风暴。
+      _setScrollActive(true);
+      if (!_applyingTick && notification.dragDetails != null) {
         _cancelSmooth();
       }
+      return false;
+    }
+    if (notification is ScrollEndNotification) {
+      _setScrollActive(false);
+      return false;
+    }
+    if (_applyingTick) {
       return false;
     }
     if (notification is! ScrollUpdateNotification) {

@@ -30,6 +30,7 @@ class PhotoDetailGestureStage extends StatefulWidget {
     required this.onZoomChanged,
     this.zoomEnabled = true,
     this.quarterTurns = 0,
+    this.doubleTapScaleResolver,
     this.backdrop,
     this.onLongPressStart,
     this.onLongPressEnd,
@@ -44,6 +45,9 @@ class PhotoDetailGestureStage extends StatefulWidget {
   final ValueChanged<bool> onZoomChanged;
   final bool zoomEnabled;
   final int quarterTurns;
+
+  /// 按当前舞台与照片比例动态解析双击倍率（如长图/全景图双击铺满短边，标准图 2.4×）。
+  final double Function(Size stageSize)? doubleTapScaleResolver;
 
   /// 可选氛围虚化背景层：下拉关闭与路由转场时同步淡出，消除松手黑闪。
   final Widget? backdrop;
@@ -185,15 +189,18 @@ class PhotoDetailGestureStageState extends State<PhotoDetailGestureStage>
     final box = context.findRenderObject() as RenderBox?;
     final stageSize =
         box?.hasSize == true ? box!.size : MediaQuery.sizeOf(context);
-    final minTx = -stageSize.width * (_doubleTapScale - 1);
-    final minTy = -stageSize.height * (_doubleTapScale - 1);
+    final doubleTapScale = (widget.doubleTapScaleResolver?.call(stageSize) ??
+            _doubleTapScale)
+        .clamp(1.25, 4.5);
+    final minTx = -stageSize.width * (doubleTapScale - 1);
+    final minTy = -stageSize.height * (doubleTapScale - 1);
     // 夹紧双击放大后的平移边界，防止双击画面边缘时照片偏出舞台。
-    final tx = (-focal.dx * (_doubleTapScale - 1)).clamp(minTx, 0.0);
-    final ty = (-focal.dy * (_doubleTapScale - 1)).clamp(minTy, 0.0);
+    final tx = (-focal.dx * (doubleTapScale - 1)).clamp(minTx, 0.0);
+    final ty = (-focal.dy * (doubleTapScale - 1)).clamp(minTy, 0.0);
     final target =
         Matrix4.identity()
           ..translateByDouble(tx, ty, 0.0, 1.0)
-          ..scaleByDouble(_doubleTapScale, _doubleTapScale, 1.0, 1.0);
+          ..scaleByDouble(doubleTapScale, doubleTapScale, 1.0, 1.0);
     _animateTransformTo(target);
   }
 

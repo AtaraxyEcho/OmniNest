@@ -28,6 +28,7 @@ class _FilmMoreButton extends ConsumerWidget {
     await showMobileModalSheet<void>(
       context: hostContext,
       useRootNavigator: true,
+      presentation: MobileSheetPresentation.bottomSheet,
       backgroundColor: Colors.transparent,
       barrierColor: hostContext.env.modalScrim,
       builder:
@@ -306,15 +307,7 @@ class _FilmQuickLookSheetState extends ConsumerState<_FilmQuickLookSheet> {
     final subtitle = _movieCardSubtitle(item);
 
     final tabletModal = isMobileTabletModal(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: env.sheetSolid,
-        borderRadius: mobileSheetBorderRadius(context),
-        border:
-            tabletModal
-                ? Border.all(color: env.line13)
-                : Border(top: BorderSide(color: env.line13)),
-      ),
+    return MobileModalGlassShell(
       child: SafeArea(
         top: false,
         bottom: !tabletModal,

@@ -2,11 +2,6 @@ import 'dart:convert';
 
 import 'package:omninest/features/music/domain/music_cover_paths.dart';
 
-part 'music_models_lyric_parser.dart';
-part 'music_models_lyrics.dart';
-part 'music_models_playback.dart';
-part 'music_models_platform.dart';
-
 class MusicTrack {
   const MusicTrack({
     required this.id,
@@ -632,3 +627,1286 @@ class MusicPagedResult<T> {
 }
 
 /// 在线平台歌词：原文、独立译文与逐字载荷。
+
+/// 解析歌词原文。
+///
+/// 支持：
+/// - 标准 LRC（含同时间戳 `<=20ms` 双行 LRC 自动合并为原文+译文）
+/// - 增强 LRC（`ELRC` 行内 `<mm:ss.xx>word` 逐字时间戳）
+/// - 网易云 `yrc`（`[startMs,durMs](wordStartMs,wordDurMs,0)text`）与行级 JSON
+/// - 酷狗 `krc`（`[startMs,durMs]<offsetMs,durMs,0>word`）
+///
+/// [translation] 为独立译文（LRC 或纯文本），按时间戳就近对齐；[wordLyrics]
+/// 为逐字载荷（`yrc` / `elrc` / `krc`），逐行匹配后挂到对应行的 [MusicLyricLine.words] 上。
+List<MusicLyricLine> parseMusicLyrics(
+  String? raw, {
+  String? translation,
+  String? wordLyrics,
+}) {
+  final normalizedRaw = _normalizeMusicLyricText(raw);
+  if (normalizedRaw == null || normalizedRaw.trim().isEmpty) {
+    return const [];
+  }
+  final lines = <MusicLyricLine>[];
+  final timestampPattern = RegExp(r'\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]');
+  final elrcWordPattern = RegExp(r'<(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?>');
+  final yrcOrKrcHeaderPattern = RegExp(r'^\[(\d+),(\d+)\]');
+
+  final translationByPosition = _parseTranslationTimestamps(
+    _normalizeMusicLyricText(translation),
+  );
+  final wordsByPosition = parseMusicLyricWords(
+    _normalizeMusicLyricText(wordLyrics),
+  );
+
+  String? nearestText(Map<Duration, String> table, Duration position) {
+    if (table.isEmpty) {
+      return null;
+    }
+    final exact = table[position];
+    if (exact != null) {
+      return exact;
+    }
+    const tolerance = Duration(milliseconds: 500);
+    String? best;
+    Duration? bestDistance;
+    for (final entry in table.entries) {
+      final distance = (entry.key - position).abs();
+      if (distance <= tolerance &&
+          (bestDistance == null || distance < bestDistance)) {
+        bestDistance = distance;
+        best = entry.value;
+      }
+    }
+    return best;
+  }
+
+  for (final rawLine in normalizedRaw.split(RegExp(r'\r?\n'))) {
+    final trimmed = rawLine.trim();
+    if (trimmed.isEmpty) continue;
+
+    final structured = _parseNeteaseLyricJsonLine(trimmed);
+    if (structured != null) {
+      lines.add(
+        MusicLyricLine(
+          position: structured.position,
+          text: structured.text,
+          translation: nearestText(translationByPosition, structured.position),
+          words: _nearestWords(wordsByPosition, structured.position),
+        ),
+      );
+      continue;
+    }
+
+    final matches = timestampPattern.allMatches(rawLine).toList();
+    if (matches.isEmpty) {
+      final header = yrcOrKrcHeaderPattern.firstMatch(trimmed);
+      if (header != null) {
+        final startMs = int.tryParse(header.group(1) ?? '');
+        if (startMs != null) {
+          final body = trimmed.substring(header.end);
+          final parsedWords = _parseYrcOrKrcBodyWords(body, startMs);
+          final text =
+              parsedWords.isNotEmpty
+                  ? parsedWords.map((w) => w.text).join().trim()
+                  : _yrcLineText(body);
+          if (text.isNotEmpty) {
+            final position = Duration(milliseconds: startMs);
+            final matchedWords = _nearestWords(wordsByPosition, position);
+            lines.add(
+              MusicLyricLine(
+                position: position,
+                text: text,
+                translation: nearestText(translationByPosition, position),
+                words:
+                    matchedWords.isNotEmpty
+                        ? matchedWords
+                        : List<MusicLyricWord>.unmodifiable(parsedWords),
+              ),
+            );
+          }
+        }
+      }
+      continue;
+    }
+
+    final bodyAfterTimestamps = rawLine.replaceAll(timestampPattern, '');
+    final hasInlineElrc = elrcWordPattern.hasMatch(bodyAfterTimestamps);
+    final cleanText =
+        hasInlineElrc
+            ? bodyAfterTimestamps.replaceAll(elrcWordPattern, '').trim()
+            : bodyAfterTimestamps.trim();
+    if (cleanText.isEmpty) {
+      continue;
+    }
+
+    for (final match in matches) {
+      final position = _durationFromLrcMatch(match);
+      final externalWords = _nearestWords(wordsByPosition, position);
+      final inlineWords =
+          externalWords.isEmpty && hasInlineElrc
+              ? _parseElrcInlineWords(bodyAfterTimestamps, position)
+              : const <MusicLyricWord>[];
+      lines.add(
+        MusicLyricLine(
+          position: position,
+          text: cleanText,
+          translation: nearestText(translationByPosition, position),
+          words: externalWords.isNotEmpty ? externalWords : inlineWords,
+        ),
+      );
+    }
+  }
+
+  lines.sort((left, right) => left.position.compareTo(right.position));
+
+  // 同时间戳（<=20ms）双行 LRC 自动合并为双语对照（原文在上、译文在下）。
+  if (lines.length < 2) {
+    return lines;
+  }
+  const mergeThreshold = Duration(milliseconds: 20);
+  final merged = <MusicLyricLine>[];
+  var index = 0;
+  while (index < lines.length) {
+    final current = lines[index];
+    if (index + 1 < lines.length) {
+      final next = lines[index + 1];
+      final diff = (next.position - current.position).abs();
+      if (diff <= mergeThreshold &&
+          !current.hasTranslation &&
+          next.text.trim().isNotEmpty &&
+          next.text.trim() != current.text.trim()) {
+        merged.add(
+          current.copyWith(
+            translation: next.text.trim(),
+            words: current.words.isNotEmpty ? current.words : next.words,
+          ),
+        );
+        index += 2;
+        continue;
+      }
+    }
+    merged.add(current);
+    index += 1;
+  }
+  return merged;
+}
+
+Duration _durationFromLrcMatch(RegExpMatch match) {
+  final minutes = int.tryParse(match.group(1) ?? '') ?? 0;
+  final seconds = int.tryParse(match.group(2) ?? '') ?? 0;
+  final fraction = match.group(3) ?? '0';
+  final millis = _lyricFractionToMilliseconds(fraction);
+  return Duration(minutes: minutes, seconds: seconds, milliseconds: millis);
+}
+
+/// 解析增强 LRC 行内 `<mm:ss.xx>word` 逐字时间戳。
+List<MusicLyricWord> _parseElrcInlineWords(String body, Duration linePosition) {
+  final elrcTag = RegExp(r'<(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?>');
+  final matches = elrcTag.allMatches(body).toList(growable: false);
+  if (matches.isEmpty) return const <MusicLyricWord>[];
+
+  final words = <MusicLyricWord>[];
+  final lineStartMs = linePosition.inMilliseconds;
+
+  // 若首个 `<mm:ss.xx>` 前有文本，视作从行首到首个标签的词元。
+  final leading = body.substring(0, matches.first.start);
+  if (leading.isNotEmpty) {
+    final firstStartMs = _durationFromLrcMatch(matches.first).inMilliseconds;
+    final durMs = (firstStartMs - lineStartMs).clamp(0, 60000);
+    final leadingSpan = Duration(milliseconds: durMs > 0 ? durMs : 300);
+    words.add(
+      MusicLyricWord(
+        offset: Duration.zero,
+        duration: leadingSpan,
+        text: leading,
+      ),
+    );
+  }
+
+  for (var i = 0; i < matches.length; i++) {
+    final currentMatch = matches[i];
+    final wordStartMs = _durationFromLrcMatch(currentMatch).inMilliseconds;
+    final textEnd = i + 1 < matches.length ? matches[i + 1].start : body.length;
+    final wordText = body.substring(currentMatch.end, textEnd);
+    if (wordText.isEmpty) continue;
+    final nextStartMs =
+        i + 1 < matches.length
+            ? _durationFromLrcMatch(matches[i + 1]).inMilliseconds
+            : wordStartMs + 600;
+    final offsetMs = wordStartMs - lineStartMs;
+    final durMs = nextStartMs - wordStartMs;
+    final wordSpan = Duration(milliseconds: durMs > 0 ? durMs : 300);
+    words.add(
+      MusicLyricWord(
+        offset: Duration(milliseconds: offsetMs < 0 ? 0 : offsetMs),
+        duration: wordSpan,
+        text: wordText,
+      ),
+    );
+  }
+  return List<MusicLyricWord>.unmodifiable(words);
+}
+
+/// 解析单行 YRC `(absStartMs,durMs,0)text` 或 KRC `<offsetMs,durMs,0>text` 词元列表。
+List<MusicLyricWord> _parseYrcOrKrcBodyWords(String body, int lineStartMs) {
+  final yrcWord = RegExp(r'\((\d+),(\d+),\d+\)([^()]*)');
+  final krcWord = RegExp(r'<(\d+),(\d+),\d+>([^<>]*)');
+
+  final words = <MusicLyricWord>[];
+  final yrcMatches = yrcWord.allMatches(body).toList(growable: false);
+  if (yrcMatches.isNotEmpty) {
+    for (final match in yrcMatches) {
+      _addWord(
+        words,
+        match.group(3),
+        match.group(1),
+        match.group(2),
+        lineStartMs,
+      );
+    }
+    return words;
+  }
+
+  final krcMatches = krcWord.allMatches(body).toList(growable: false);
+  if (krcMatches.isNotEmpty) {
+    for (final match in krcMatches) {
+      final offset = int.tryParse(match.group(1) ?? '');
+      final duration = int.tryParse(match.group(2) ?? '') ?? 0;
+      final text = match.group(3);
+      if (offset == null || text == null) continue;
+      final span = Duration(milliseconds: duration < 0 ? 0 : duration);
+      words.add(
+        MusicLyricWord(
+          offset: Duration(milliseconds: offset < 0 ? 0 : offset),
+          duration: span,
+          text: text,
+        ),
+      );
+    }
+  }
+  return words;
+}
+
+/// 网易云逐字歌词的行级 JSON 载荷。
+_StructuredMusicLyricLine? _parseNeteaseLyricJsonLine(String line) {
+  if (!line.startsWith('{') && !line.startsWith('[')) {
+    return null;
+  }
+  try {
+    final decoded = jsonDecode(line);
+    if (decoded is Map) {
+      return _structuredLineFromJson(decoded);
+    }
+    if (decoded is List && decoded.length == 1 && decoded.first is Map) {
+      return _structuredLineFromJson(decoded.first as Map);
+    }
+  } on FormatException {
+    // 不是 JSON 的歌词行继续按 LRC/YRC/KRC 解析。
+  }
+  return null;
+}
+
+_StructuredMusicLyricLine? _structuredLineFromJson(Map value) {
+  final startMs = _lyricMilliseconds(value['t']);
+  final content = value['c'];
+  if (startMs == null || content is! List) {
+    return null;
+  }
+  final text =
+      content
+          .map((part) => part is Map ? part['tx']?.toString() ?? '' : '')
+          .join();
+  if (text.trim().isEmpty) {
+    return null;
+  }
+  return _StructuredMusicLyricLine(
+    position: Duration(milliseconds: startMs),
+    text: text.trim(),
+  );
+}
+
+int? _lyricMilliseconds(Object? value) {
+  if (value is num) {
+    return value.round();
+  }
+  return int.tryParse(value?.toString() ?? '');
+}
+
+String _yrcLineText(String body) {
+  final wordPattern = RegExp(r'\((\d+),(\d+),\d+\)([^()]*)');
+  final yrc =
+      wordPattern
+          .allMatches(body)
+          .map((match) => match.group(3) ?? '')
+          .join()
+          .trim();
+  if (yrc.isNotEmpty) return yrc;
+  final krcPattern = RegExp(r'<(\d+),(\d+),\d+>([^<>]*)');
+  return krcPattern
+      .allMatches(body)
+      .map((match) => match.group(3) ?? '')
+      .join()
+      .trim();
+}
+
+class _StructuredMusicLyricLine {
+  const _StructuredMusicLyricLine({required this.position, required this.text});
+
+  final Duration position;
+  final String text;
+}
+
+/// 解析逐字歌词载荷（支持网易云 `yrc`、酷狗 `krc` 与增强 LRC `elrc`），
+/// 返回「行起始时间 → 词列表」。
+Map<Duration, List<MusicLyricWord>> parseMusicLyricWords(String? raw) {
+  final result = <Duration, List<MusicLyricWord>>{};
+  final normalizedRaw = _normalizeMusicLyricText(raw);
+  if (normalizedRaw == null || normalizedRaw.trim().isEmpty) {
+    return result;
+  }
+  final yrcOrKrcHeader = RegExp(r'^\[(\d+),(\d+)\]');
+  final lrcTimestamp = RegExp(r'\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]');
+  final elrcTag = RegExp(r'<(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?>');
+
+  for (final rawLine in normalizedRaw.split(RegExp(r'\r?\n'))) {
+    final line = rawLine.trim();
+    if (line.isEmpty) continue;
+
+    final header = yrcOrKrcHeader.firstMatch(line);
+    if (header != null) {
+      final startMs = int.tryParse(header.group(1) ?? '');
+      if (startMs == null) continue;
+      final body = line.substring(header.end);
+      final words = _parseYrcOrKrcBodyWords(body, startMs);
+      if (words.isEmpty) continue;
+      final position = Duration(milliseconds: startMs);
+      result.putIfAbsent(
+        position,
+        () => List<MusicLyricWord>.unmodifiable(words),
+      );
+      continue;
+    }
+
+    // 增强 LRC（ELRC）：`[mm:ss.xx]<mm:ss.xx>word...`
+    final lrcMatches = lrcTimestamp.allMatches(line).toList(growable: false);
+    if (lrcMatches.isNotEmpty) {
+      final body = line.replaceAll(lrcTimestamp, '');
+      if (!elrcTag.hasMatch(body)) continue;
+      for (final match in lrcMatches) {
+        final position = _durationFromLrcMatch(match);
+        final words = _parseElrcInlineWords(body, position);
+        if (words.isNotEmpty) {
+          result.putIfAbsent(position, () => words);
+        }
+      }
+    }
+  }
+  return result;
+}
+
+/// 兼容部分第三方代理把歌词先按 Latin-1 转了一次或把 Unicode 转义保留为文本。
+String? _normalizeMusicLyricText(String? value) {
+  if (value == null || value.isEmpty) {
+    return value;
+  }
+  var text = value.replaceAllMapped(
+    RegExp(r'\\u([0-9a-fA-F]{4})'),
+    (match) => String.fromCharCode(int.parse(match.group(1)!, radix: 16)),
+  );
+  text = text
+      .replaceAll(r'\r\n', '\n')
+      .replaceAll(r'\n', '\n')
+      .replaceAll(r'\r', '\r');
+  if (!_looksLikeMojibake(text)) {
+    return text;
+  }
+  try {
+    final bytes = _mojibakeBytes(text);
+    if (bytes == null) {
+      return text;
+    }
+    final repaired = utf8.decode(bytes, allowMalformed: false);
+    if (_mojibakeMarkerCount(repaired) < _mojibakeMarkerCount(text)) {
+      text = repaired;
+    }
+  } on FormatException {
+    // 非 UTF-8 的合法拉丁歌词保持原文。
+  }
+  return text;
+}
+
+bool _looksLikeMojibake(String value) => _mojibakeMarkerCount(value) >= 2;
+
+int _mojibakeMarkerCount(String value) {
+  const markers = <String>{
+    'Ã',
+    'Â',
+    'â',
+    'ä',
+    'æ',
+    'ç',
+    'å',
+    'è',
+    'é',
+    'ï',
+    '',
+  };
+  var count = 0;
+  for (final rune in value.runes) {
+    if (markers.contains(String.fromCharCode(rune))) {
+      count++;
+    }
+  }
+  return count;
+}
+
+List<int>? _mojibakeBytes(String value) {
+  const cp1252 = <int, int>{
+    0x20ac: 0x80,
+    0x201a: 0x82,
+    0x192: 0x83,
+    0x201e: 0x84,
+    0x2026: 0x85,
+    0x2020: 0x86,
+    0x2021: 0x87,
+    0x2c6: 0x88,
+    0x2030: 0x89,
+    0x160: 0x8a,
+    0x2039: 0x8b,
+    0x152: 0x8c,
+    0x17d: 0x8e,
+    0x2018: 0x91,
+    0x2019: 0x92,
+    0x201c: 0x93,
+    0x201d: 0x94,
+    0x2022: 0x95,
+    0x2013: 0x96,
+    0x2014: 0x97,
+    0x2dc: 0x98,
+    0x2122: 0x99,
+    0x161: 0x9a,
+    0x203a: 0x9b,
+    0x153: 0x9c,
+    0x17e: 0x9e,
+    0x178: 0x9f,
+  };
+  final bytes = <int>[];
+  for (final rune in value.runes) {
+    if (rune <= 0xff) {
+      bytes.add(rune);
+    } else {
+      final mapped = cp1252[rune];
+      if (mapped == null) {
+        return null;
+      }
+      bytes.add(mapped);
+    }
+  }
+  return bytes;
+}
+
+void _addWord(
+  List<MusicLyricWord> words,
+  String? text,
+  String? startMs,
+  String? durationMs,
+  int lineStartMs,
+) {
+  final start = int.tryParse(startMs ?? '');
+  if (start == null || text == null) {
+    return;
+  }
+  final duration = int.tryParse(durationMs ?? '') ?? 0;
+  final offset = start - lineStartMs;
+  final span = Duration(milliseconds: duration < 0 ? 0 : duration);
+  words.add(
+    MusicLyricWord(
+      offset: Duration(milliseconds: offset < 0 ? 0 : offset),
+      duration: span,
+      text: text,
+    ),
+  );
+}
+
+List<MusicLyricWord> _nearestWords(
+  Map<Duration, List<MusicLyricWord>> table,
+  Duration position,
+) {
+  if (table.isEmpty) {
+    return const <MusicLyricWord>[];
+  }
+  final exact = table[position];
+  if (exact != null) {
+    return exact;
+  }
+  const tolerance = Duration(milliseconds: 500);
+  List<MusicLyricWord>? best;
+  Duration? bestStart;
+  Duration? bestDistance;
+  for (final entry in table.entries) {
+    final distance = (entry.key - position).abs();
+    if (distance <= tolerance &&
+        (bestDistance == null || distance < bestDistance)) {
+      bestDistance = distance;
+      bestStart = entry.key;
+      best = entry.value;
+    }
+  }
+  if (best == null || bestStart == null) {
+    return const <MusicLyricWord>[];
+  }
+  final shift = bestStart - position;
+  if (shift == Duration.zero) {
+    return best;
+  }
+  return List<MusicLyricWord>.unmodifiable([
+    for (final word in best)
+      MusicLyricWord(
+        offset: word.offset + shift,
+        duration: word.duration,
+        text: word.text,
+      ),
+  ]);
+}
+
+Map<Duration, String> _parseTranslationTimestamps(String? translation) {
+  final result = <Duration, String>{};
+  if (translation == null || translation.trim().isEmpty) {
+    return result;
+  }
+  final timestampPattern = RegExp(r'\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]');
+  for (final rawLine in translation.split(RegExp(r'\r?\n'))) {
+    final matches = timestampPattern.allMatches(rawLine).toList();
+    if (matches.isEmpty) {
+      continue;
+    }
+    final text = rawLine.replaceAll(timestampPattern, '').trim();
+    if (text.isEmpty) {
+      continue;
+    }
+    final position = _durationFromLrcMatch(matches.first);
+    result.putIfAbsent(position, () => text);
+  }
+  return result;
+}
+
+int _lyricFractionToMilliseconds(String fraction) {
+  if (fraction.isEmpty) {
+    return 0;
+  }
+  final digits = fraction.length >= 3 ? fraction.substring(0, 3) : fraction;
+  final value = int.tryParse(digits) ?? 0;
+  if (digits.length == 1) {
+    return value * 100;
+  }
+  if (digits.length == 2) {
+    return value * 10;
+  }
+  return value;
+}
+
+class MusicLyricWord {
+  const MusicLyricWord({
+    required this.offset,
+    required this.duration,
+    required this.text,
+  });
+
+  /// 相对所在行起始位置的偏移；行首早于锚点时可为负值（见 `_nearestWords`）。
+  final Duration offset;
+  final Duration duration;
+  final String text;
+
+  Duration get end => offset + duration;
+
+  /// 是否为空白词元：`yrc` 常用一个长时长的空白词元承载句后的静默与间奏，
+  /// 它不是演唱时长。
+  bool get isBlank => text.trim().isEmpty;
+}
+
+class MusicLyricLine {
+  const MusicLyricLine({
+    required this.position,
+    required this.text,
+    this.translation,
+    this.words = const <MusicLyricWord>[],
+  });
+
+  final Duration position;
+  final String text;
+
+  /// 译文行（按时间戳就近对齐或同时间戳双行 LRC 自动合并）。
+  final String? translation;
+
+  /// 词级时间轴：为空表示只有行级时间戳（本地 LRC 或平台未返回逐字数据）。
+  ///
+  /// 词级数据缺失时渲染层按 [estimatedVocalSpan] 平滑降级填充，唱完即停满格。
+  final List<MusicLyricWord> words;
+
+  bool get hasTranslation =>
+      translation != null && translation!.trim().isNotEmpty;
+
+  bool get hasWords => words.isNotEmpty;
+
+  /// 词级数据的结束时间（相对行首）；无词级数据时为 null。
+  Duration? get wordsEnd => words.isEmpty ? null : words.last.end;
+
+  /// 最后一个非空白词元的结束时间（相对行首）：歌手唱完本句的时刻。
+  /// 全是空白词元（句后静默）时为 null。
+  Duration? get vocalEnd {
+    Duration? end;
+    for (final word in words) {
+      if (word.isBlank) {
+        continue;
+      }
+      final wordEnd = word.end;
+      if (end == null || wordEnd > end) {
+        end = wordEnd;
+      }
+    }
+    return end;
+  }
+
+  /// 行内时间 [withinLine] 对应的逐字填充比例（0..1）＝已完成词时长 / 总演唱时长。
+  ///
+  /// 无词级数据或总演唱时长为 0 时返回 null；渲染层在 null 时按 [span] 封顶的
+  /// 估算演唱时长填充（见 [estimatedVocalSpan]），唱完即停在满格。
+  double? fillProgressAt(Duration withinLine) =>
+      fillStateAt(withinLine)?.fraction;
+
+  /// 统一进度计算：有逐字数据时按词元真实 `offset/duration` 精确推进，
+  /// 无逐字数据时自动复用 [estimatedVocalSpan] 平滑降级。
+  double progressAt(Duration withinLine, {required Duration lineSpan}) {
+    if (withinLine <= Duration.zero) {
+      return 0.0;
+    }
+    final wordProgress = fillProgressAt(withinLine);
+    if (wordProgress != null) {
+      return wordProgress;
+    }
+    final vocalSpan = estimatedVocalSpan(lineSpan);
+    if (vocalSpan <= Duration.zero) {
+      return 1.0;
+    }
+    return (withinLine.inMilliseconds / vocalSpan.inMilliseconds)
+        .clamp(0.0, 1.0)
+        .toDouble();
+  }
+
+  /// 行内时间 [withinLine] 处的填充进度，以及补间可以安全推进到的下一个目标。
+  ({double fraction, double nextFraction, Duration toNextFraction})?
+  fillStateAt(Duration withinLine) {
+    if (words.isEmpty) {
+      return null;
+    }
+    var totalMs = 0;
+    for (final word in words) {
+      if (word.isBlank) {
+        continue;
+      }
+      totalMs += word.duration.inMilliseconds;
+    }
+    if (totalMs <= 0) {
+      return null;
+    }
+    double ratio(int completedMs) =>
+        (completedMs / totalMs).clamp(0.0, 1.0).toDouble();
+    var completedMs = 0;
+    for (final word in words) {
+      if (word.isBlank) {
+        continue;
+      }
+      final end = word.offset + word.duration;
+      if (withinLine < word.offset) {
+        final current = ratio(completedMs);
+        return (
+          fraction: current,
+          nextFraction: current,
+          toNextFraction: word.offset - withinLine,
+        );
+      }
+      final beforeMs = completedMs;
+      if (withinLine < end) {
+        completedMs += (withinLine - word.offset).inMilliseconds;
+        return (
+          fraction: ratio(completedMs),
+          nextFraction: ratio(beforeMs + word.duration.inMilliseconds),
+          toNextFraction: end - withinLine,
+        );
+      }
+      completedMs = beforeMs + word.duration.inMilliseconds;
+    }
+    return (fraction: 1.0, nextFraction: 1.0, toNextFraction: Duration.zero);
+  }
+
+  /// 无词级时间轴时的演唱时长估算：字符数 × 平均语速（300ms），最低 1200ms，
+  /// 并以 [span]（本行与下一行的间隙）封顶。唱完即停在满格，不拖慢间奏。
+  Duration estimatedVocalSpan(Duration span) {
+    const msPerCharacter = 300;
+    const minMs = 1200;
+    final spanMs = span.inMilliseconds;
+    if (spanMs <= 0) {
+      return Duration.zero;
+    }
+    var ms = text.runes.length * msPerCharacter;
+    if (ms < minMs) {
+      ms = minMs;
+    }
+    if (ms > spanMs) {
+      ms = spanMs;
+    }
+    return Duration(milliseconds: ms);
+  }
+
+  MusicLyricLine copyWith({
+    Duration? position,
+    String? text,
+    String? translation,
+    List<MusicLyricWord>? words,
+  }) {
+    return MusicLyricLine(
+      position: position ?? this.position,
+      text: text ?? this.text,
+      translation: translation ?? this.translation,
+      words: words ?? this.words,
+    );
+  }
+}
+
+class MusicPlatformLyrics {
+  const MusicPlatformLyrics({
+    required this.lyrics,
+    this.translation,
+    this.words,
+  });
+
+  final String lyrics;
+  final String? translation;
+
+  /// 逐字歌词原始载荷（网易云 `yrc` / `elrc` / `krc`），平台不提供时为 null。
+  final String? words;
+}
+
+/// Lrclib 歌词搜索候选结果。
+class MusicLyricsResult {
+  const MusicLyricsResult({
+    this.plainLyrics,
+    this.syncedLyrics,
+    this.trackName,
+    this.artistName,
+    this.albumName,
+  });
+
+  final String? plainLyrics;
+  final String? syncedLyrics;
+  final String? trackName;
+  final String? artistName;
+  final String? albumName;
+
+  factory MusicLyricsResult.fromJson(Map<String, dynamic> json) {
+    return MusicLyricsResult(
+      plainLyrics: json['plainLyrics']?.toString(),
+      syncedLyrics: json['syncedLyrics']?.toString(),
+      trackName: json['trackName']?.toString(),
+      artistName: json['artistName']?.toString(),
+      albumName: json['albumName']?.toString(),
+    );
+  }
+
+  /// 优先返回带时间轴的歌词，其次纯文本。
+  String? get bestLyrics {
+    final synced = syncedLyrics?.trim();
+    if (synced != null && synced.isNotEmpty) {
+      return synced;
+    }
+    final plain = plainLyrics?.trim();
+    if (plain != null && plain.isNotEmpty) {
+      return plain;
+    }
+    return null;
+  }
+}
+
+class MusicPlaybackPlan {
+  const MusicPlaybackPlan({
+    required this.trackId,
+    required this.url,
+    this.expiresAt,
+    this.durationSeconds,
+    this.format,
+    this.quality,
+  });
+
+  factory MusicPlaybackPlan.fromJson(Map<String, dynamic> json) {
+    return MusicPlaybackPlan(
+      trackId: json['trackId']?.toString() ?? '',
+      url: json['url']?.toString() ?? '',
+      expiresAt: _parseDateTime(json['expiresAt']),
+      durationSeconds: _nullableInt(json['durationSeconds']),
+      format: json['format']?.toString(),
+      quality: json['quality']?.toString(),
+    );
+  }
+
+  final String trackId;
+  final String url;
+  final DateTime? expiresAt;
+  final int? durationSeconds;
+  final String? format;
+
+  /// 在线曲目由平台实际签发的音质档位（如 lossless / exhigh）；
+  /// 本地曲目为 null（真实采样率/码率在曲目元数据上）。
+  final String? quality;
+
+  MusicPlaybackPlan copyWith({
+    String? trackId,
+    String? url,
+    DateTime? expiresAt,
+    int? durationSeconds,
+    String? format,
+    String? quality,
+  }) {
+    return MusicPlaybackPlan(
+      trackId: trackId ?? this.trackId,
+      url: url ?? this.url,
+      expiresAt: expiresAt ?? this.expiresAt,
+      durationSeconds: durationSeconds ?? this.durationSeconds,
+      format: format ?? this.format,
+      quality: quality ?? this.quality,
+    );
+  }
+}
+
+class MusicPlaybackPosition {
+  const MusicPlaybackPosition({
+    required this.trackId,
+    required this.positionSeconds,
+  });
+
+  factory MusicPlaybackPosition.fromJson(Map<String, dynamic> json) {
+    return MusicPlaybackPosition(
+      trackId: json['trackId']?.toString() ?? '',
+      positionSeconds: _asInt(json['positionSeconds']),
+    );
+  }
+
+  final String trackId;
+  final int positionSeconds;
+}
+
+/// 本地与服务端共享的音乐播放进度快照。
+class MusicPlaybackProgress {
+  const MusicPlaybackProgress({
+    required this.playableKey,
+    required this.positionSeconds,
+    required this.durationSeconds,
+    required this.completed,
+    required this.updatedAt,
+    this.version = 0,
+  });
+
+  factory MusicPlaybackProgress.fromJson(Map<String, dynamic> json) {
+    return MusicPlaybackProgress(
+      playableKey: json['playableKey']?.toString() ?? '',
+      positionSeconds: _asInt(json['positionSeconds']),
+      durationSeconds: _asInt(json['durationSeconds']),
+      completed: _asBool(json['completed']),
+      updatedAt:
+          _parseDateTime(json['updatedAt'] ?? json['clientUpdatedAt']) ??
+          DateTime.now(),
+      version: _asInt(json['version']),
+    );
+  }
+
+  final String playableKey;
+  final int positionSeconds;
+  final int durationSeconds;
+  final bool completed;
+  final DateTime updatedAt;
+  final int version;
+
+  double get progressPercent {
+    if (durationSeconds <= 0) {
+      return 0;
+    }
+    return (positionSeconds * 100 / durationSeconds)
+        .clamp(0.0, 100.0)
+        .toDouble();
+  }
+
+  Map<String, dynamic> toSaveJson() {
+    return {
+      'playableKey': playableKey,
+      'positionSeconds': positionSeconds,
+      'durationSeconds': durationSeconds,
+      'completed': completed,
+      'clientUpdatedAt': updatedAt.toUtc().toIso8601String(),
+    };
+  }
+}
+
+class MusicRecentEntry {
+  const MusicRecentEntry({
+    required this.playableKey,
+    required this.playedAt,
+    this.localTrack,
+    this.onlineTrack,
+  });
+
+  final String playableKey;
+  final MusicTrack? localTrack;
+  final OnlineTrack? onlineTrack;
+  final DateTime playedAt;
+
+  factory MusicRecentEntry.fromJson(Map<String, dynamic> json) {
+    final localTrack = json['localTrack'];
+    final onlineTrack = json['onlineTrack'];
+    return MusicRecentEntry(
+      playableKey: json['playableKey']?.toString() ?? '',
+      localTrack:
+          localTrack is Map
+              ? MusicTrack.fromJson(Map<String, dynamic>.from(localTrack))
+              : null,
+      onlineTrack:
+          onlineTrack is Map
+              ? OnlineTrack.fromJson(Map<String, dynamic>.from(onlineTrack))
+              : null,
+      playedAt: _parseDateTime(json['playedAt']) ?? DateTime.now(),
+    );
+  }
+}
+
+/// 播放历史条目，覆盖本地与在线播放来源。
+class MusicPlayHistoryEntry {
+  const MusicPlayHistoryEntry({
+    required this.playableKey,
+    required this.title,
+    required this.artistName,
+    required this.playedAt,
+    this.albumTitle,
+    this.coverUrl,
+    this.durationSeconds,
+    this.platform,
+  });
+
+  final String playableKey;
+  final String title;
+  final String artistName;
+  final String? albumTitle;
+  final String? coverUrl;
+
+  /// 历史列表行用的展示地址：本地封面走派生缩略图，外部地址原样返回。
+  String? get listCoverUrl => musicCoverThumbnailPath(coverUrl);
+  final int? durationSeconds;
+  final String? platform;
+  final DateTime playedAt;
+
+  factory MusicPlayHistoryEntry.fromJson(Map<String, dynamic> json) {
+    return MusicPlayHistoryEntry(
+      playableKey: json['playableKey']?.toString() ?? '',
+      title: json['title']?.toString() ?? '',
+      artistName: json['artistName']?.toString() ?? '',
+      albumTitle: json['albumTitle']?.toString(),
+      coverUrl: json['coverUrl']?.toString(),
+      durationSeconds:
+          json['durationSeconds'] is num
+              ? (json['durationSeconds'] as num).toInt()
+              : null,
+      platform: json['platform']?.toString(),
+      playedAt: _parseDateTime(json['playedAt']) ?? DateTime.now(),
+    );
+  }
+}
+
+/// 在线平台能力
+
+/// 在线搜索曲目（来自网易云）
+class OnlineTrack {
+  const OnlineTrack({
+    required this.platform,
+    required this.songId,
+    required this.title,
+    required this.artistName,
+    this.albumTitle = '',
+    this.coverUrl = '',
+    this.thumbUrl = '',
+    this.durationSeconds,
+    this.quality,
+
+    this.extra = const {},
+  });
+
+  final String platform;
+  final String songId;
+  final String title;
+  final String artistName;
+  final String albumTitle;
+  final String coverUrl;
+
+  /// 图片来源平台提供的缩略位地址，缺失时展示层回退 `coverUrl`。
+  final String thumbUrl;
+  final int? durationSeconds;
+  final String? quality;
+
+  final Map<String, dynamic> extra;
+
+  /// 列表与封面格子用的展示地址：优先平台缩放图，缺省回退原图。
+  String get listCoverUrl {
+    final thumb = thumbUrl.trim();
+    return thumb.isEmpty ? coverUrl : thumb;
+  }
+
+  String get durationText {
+    if (durationSeconds == null || durationSeconds! <= 0) return '';
+    final m = durationSeconds! ~/ 60;
+    final s = durationSeconds! % 60;
+    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+
+  factory OnlineTrack.fromJson(Map<String, dynamic> json) {
+    final extra =
+        json['extra'] is Map
+            ? Map<String, dynamic>.from(json['extra'] as Map)
+            : const <String, dynamic>{};
+    return OnlineTrack(
+      platform: json['platform']?.toString() ?? '',
+      songId: json['songId']?.toString() ?? '',
+      title: json['title']?.toString() ?? '',
+      artistName: json['artistName']?.toString() ?? '',
+      albumTitle: json['albumTitle']?.toString() ?? '',
+      coverUrl: json['coverUrl']?.toString() ?? '',
+      thumbUrl: json['thumbUrl']?.toString() ?? '',
+      durationSeconds: _nullableInt(json['durationSeconds']),
+      quality: json['quality']?.toString(),
+
+      extra: extra,
+    );
+  }
+}
+
+/// 外部平台每日推荐歌曲。
+class DailyRecommendedTracks {
+  const DailyRecommendedTracks({
+    required this.platform,
+    required this.recommendationDate,
+    required this.tracks,
+  });
+
+  final String platform;
+  final DateTime recommendationDate;
+  final List<OnlineTrack> tracks;
+
+  String get coverUrl => tracks
+      .map((track) => track.coverUrl.trim())
+      .firstWhere((url) => url.isNotEmpty, orElse: () => '');
+
+  /// 格子用的展示地址：取首曲目的缩放封面，缺省回退原图。
+  String get listCoverUrl => tracks
+      .map((track) => track.listCoverUrl.trim())
+      .firstWhere((url) => url.isNotEmpty, orElse: () => '');
+
+  factory DailyRecommendedTracks.fromJson(Map<String, dynamic> json) {
+    return DailyRecommendedTracks(
+      platform: json['platform']?.toString() ?? '',
+      recommendationDate:
+          DateTime.tryParse(json['recommendationDate']?.toString() ?? '') ??
+          DateTime.now(),
+      tracks: _asMapList(
+        json['tracks'],
+      ).map(OnlineTrack.fromJson).toList(growable: false),
+    );
+  }
+}
+
+/// 在线平台歌单
+class OnlinePlaylist {
+  const OnlinePlaylist({
+    required this.platform,
+    required this.playlistId,
+    required this.name,
+    this.description = '',
+    this.coverUrl = '',
+    this.thumbUrl = '',
+    this.trackCount,
+    this.ownerName = '',
+    this.subscribed = false,
+    this.extra = const {},
+  });
+
+  final String platform;
+  final String playlistId;
+  final String name;
+  final String description;
+  final String coverUrl;
+
+  /// 图片来源平台提供的缩略位地址，缺失时展示层回退 `coverUrl`。
+  final String thumbUrl;
+  final int? trackCount;
+  final String ownerName;
+  final bool subscribed;
+  final Map<String, dynamic> extra;
+
+  factory OnlinePlaylist.fromJson(Map<String, dynamic> json) => OnlinePlaylist(
+    platform: json['platform']?.toString() ?? '',
+    playlistId: json['playlistId']?.toString() ?? '',
+    name: json['name']?.toString() ?? '',
+    description: json['description']?.toString() ?? '',
+    coverUrl: json['coverUrl']?.toString() ?? '',
+    thumbUrl: json['thumbUrl']?.toString() ?? '',
+    trackCount: _nullableInt(json['trackCount']),
+    ownerName: json['ownerName']?.toString() ?? '',
+    subscribed: _asBool(json['subscribed']),
+    extra: _asMap(json['extra']),
+  );
+}
+
+/// 本地和在线音乐统一最近播放记录。
+
+class MusicPlatformCapabilities {
+  const MusicPlatformCapabilities({
+    this.search = false,
+    this.playlists = false,
+    this.likedTracks = false,
+    this.lyrics = false,
+    this.dailyRecommendations = false,
+    this.qualityLevels = const [],
+  });
+
+  final bool search;
+  final bool playlists;
+  final bool likedTracks;
+  final bool lyrics;
+  final bool dailyRecommendations;
+  final List<String> qualityLevels;
+
+  factory MusicPlatformCapabilities.fromJson(Map<String, dynamic> json) =>
+      MusicPlatformCapabilities(
+        search: _asBool(json['search']),
+        playlists: _asBool(json['playlists']),
+        likedTracks: _asBool(json['likedTracks']),
+        lyrics: _asBool(json['lyrics']),
+        dailyRecommendations: _asBool(json['dailyRecommendations']),
+        qualityLevels:
+            json['qualityLevels'] is List
+                ? (json['qualityLevels'] as List)
+                    .map((item) => item.toString())
+                    .toList()
+                : const [],
+      );
+}
+
+/// QR 登录会话
+class QrLoginSession {
+  const QrLoginSession({
+    required this.loginKey,
+    this.qrUrl,
+    this.qrImageBase64,
+  });
+
+  final String loginKey;
+  final String? qrUrl;
+  final String? qrImageBase64;
+
+  factory QrLoginSession.fromJson(Map<String, dynamic> json) => QrLoginSession(
+    loginKey: json['loginKey']?.toString() ?? '',
+    qrUrl: json['qrUrl']?.toString(),
+    qrImageBase64: json['qrImageBase64']?.toString(),
+  );
+}
+
+/// QR 登录状态
+class QrLoginStatus {
+  const QrLoginStatus({required this.status, this.userInfo});
+
+  final String status;
+  final PlatformUserInfo? userInfo;
+
+  factory QrLoginStatus.fromJson(Map<String, dynamic> json) {
+    final raw = json['userInfo'];
+    return QrLoginStatus(
+      status: json['status']?.toString() ?? '',
+      userInfo:
+          raw is Map
+              ? PlatformUserInfo.fromJson(Map<String, dynamic>.from(raw))
+              : null,
+    );
+  }
+}
+
+/// 平台用户信息
+class PlatformUserInfo {
+  const PlatformUserInfo({
+    required this.platform,
+    this.userId = '',
+    this.nickname = '',
+    this.avatarUrl = '',
+    this.vip = false,
+  });
+
+  final String platform;
+  final String userId;
+  final String nickname;
+  final String avatarUrl;
+  final bool vip;
+
+  factory PlatformUserInfo.fromJson(Map<String, dynamic> json) =>
+      PlatformUserInfo(
+        platform: json['platform']?.toString() ?? '',
+        userId: json['userId']?.toString() ?? '',
+        nickname: json['nickname']?.toString() ?? '',
+        avatarUrl: json['avatarUrl']?.toString() ?? '',
+        vip: json['vip'] == true,
+      );
+}
+
+/// 在线平台连接状态
+class MusicPlatformStatus {
+  const MusicPlatformStatus({
+    required this.platform,
+    required this.displayName,
+    required this.enabled,
+    required this.connected,
+    required this.capabilities,
+    this.userInfo,
+    this.lastVerifiedAt,
+    this.recoverableErrors = const [],
+  });
+
+  final String platform;
+  final String displayName;
+  final bool enabled;
+  final bool connected;
+  final PlatformUserInfo? userInfo;
+  final MusicPlatformCapabilities capabilities;
+  final DateTime? lastVerifiedAt;
+  final List<String> recoverableErrors;
+
+  factory MusicPlatformStatus.fromJson(Map<String, dynamic> json) {
+    final rawUserInfo = json['userInfo'];
+    return MusicPlatformStatus(
+      platform: json['platform']?.toString() ?? '',
+      displayName: json['displayName']?.toString() ?? '',
+      enabled: _asBool(json['enabled']),
+      connected: _asBool(json['connected']),
+      userInfo:
+          rawUserInfo is Map
+              ? PlatformUserInfo.fromJson(
+                Map<String, dynamic>.from(rawUserInfo),
+              )
+              : null,
+      capabilities: MusicPlatformCapabilities.fromJson(
+        _asMap(json['capabilities']),
+      ),
+      lastVerifiedAt: _parseDateTime(json['lastVerifiedAt']),
+      recoverableErrors:
+          json['recoverableErrors'] is List
+              ? (json['recoverableErrors'] as List)
+                  .map((item) => item.toString())
+                  .toList()
+              : const [],
+    );
+  }
+}
+
+/// 音乐曲库分页结果，与后端 PageResponse 对齐。

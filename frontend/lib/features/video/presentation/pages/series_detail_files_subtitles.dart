@@ -348,6 +348,7 @@ class _SeriesSubtitlesTabState extends ConsumerState<_SeriesSubtitlesTab> {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
+      presentation: MobileSheetPresentation.bottomSheet,
       backgroundColor: Colors.transparent,
       barrierColor: context.env.modalScrim,
       builder: (sheetContext) {
@@ -363,14 +364,7 @@ class _SeriesSubtitlesTabState extends ConsumerState<_SeriesSubtitlesTab> {
                   maxWidth: 560,
                   maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.72,
                 ),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: env.sheetSolid,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(28),
-                    ),
-                    border: Border(top: BorderSide(color: env.line13)),
-                  ),
+                child: MobileModalGlassShell(
                   child: SafeArea(
                     top: false,
                     child: ListView.separated(

@@ -29,11 +29,8 @@ import 'package:omninest/features/admin/presentation/widgets/admin_redesign_comp
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 
-part 'admin_user_dialogs.dart';
 part 'admin_user_form_dialogs.dart';
 part 'admin_users_desktop.dart';
-part 'admin_users_drawer.dart';
-part 'admin_users_batch_actions.dart';
 
 /// 角色编码到本地化名称的映射，未知编码原样返回。
 String adminRoleDisplayName(AppLocalizations l10n, String role) {
@@ -130,8 +127,8 @@ class AdminUsersPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    // 顶栏全局搜索接入：转发给控制器（内部 300ms 防抖后回第一页）。
-    ref.listenManual(adminSearchProvider, (previous, next) {
+    // 顶栏全局搜索接入：使用 ref.listen 随 Widget 生命周期自动清理，避免 build 期 listenManual 泄漏。
+    ref.listen<String>(adminSearchProvider, (previous, next) {
       ref.read(adminUserControllerProvider.notifier).setSearchTerm(next);
     });
     if (DesktopShellScope.isHosted(context)) {
@@ -890,5 +887,861 @@ class _BatchActionBar extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// 批量启用/禁用：确认后走后端逐项端点，失败项不中断其余用户；
+/// 完成反馈复用任务批量口径（成功/失败计数），有逐项原因时再展开明细。
+Future<void> _batchUpdateUserStatus(
+  BuildContext context,
+  WidgetRef ref,
+  List<AdminUser> targets, {
+  required bool disabling,
+}) async {
+  if (targets.isEmpty) {
+    return;
+  }
+  final l10n = AppLocalizations.of(context);
+  final confirmed = await showWorkstationConfirmDialog(
+    context,
+    title: disabling ? l10n.adminBatchDisableUsers : l10n.adminBatchEnableUsers,
+    message:
+        disabling
+            ? l10n.adminBatchDisableConfirmMessage('${targets.length}')
+            : l10n.adminBatchEnableConfirmMessage('${targets.length}'),
+    confirmLabel: disabling ? l10n.adminDisable : l10n.adminEnabled,
+    destructive: disabling,
+  );
+  if (!confirmed || !context.mounted) {
+    return;
+  }
+  try {
+    final result = await ref
+        .read(adminUserControllerProvider.notifier)
+        .batchUpdateUserStatus(
+          targets.map((user) => user.id).toList(),
+          disabling ? AdminUserStatus.disabled : AdminUserStatus.active,
+        );
+    if (!context.mounted) {
+      return;
+    }
+    showOmniFeedback(
+      context,
+      l10n.adminBatchCompleted(result.successCount, result.failedIds.length),
+      severity:
+          result.failedIds.isEmpty
+              ? OmniFeedbackSeverity.success
+              : OmniFeedbackSeverity.warning,
+    );
+    if (result.failureReasons.isNotEmpty) {
+      await _showBatchFailureReasons(context, targets, result.failureReasons);
+    }
+  } catch (error) {
+    if (context.mounted) {
+      showOmniFeedback(
+        context,
+        userFacingErrorText(error, l10n: l10n),
+        severity: OmniFeedbackSeverity.error,
+      );
+    }
+  }
+}
+
+/// 展示后端返回的逐项失败原因，避免管理端只看到失败数量。
+Future<void> _showBatchFailureReasons(
+  BuildContext context,
+  List<AdminUser> targets,
+  Map<String, String> reasons,
+) async {
+  final l10n = AppLocalizations.of(context);
+  final rows = <Widget>[
+    for (final target in targets)
+      if (reasons.containsKey(target.id))
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text('${target.title}: ${reasons[target.id]}'),
+        ),
+  ];
+  if (rows.isEmpty) {
+    return;
+  }
+  await showWorkstationDialog<void>(
+    context: context,
+    builder:
+        (dialogContext) => AlertDialog(
+          title: Text(l10n.adminTaskErrorSummary),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: rows,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(l10n.coreClose),
+            ),
+          ],
+        ),
+  );
+}
+
+/// 用户编辑抽屉（样例 `AdminIdentity` 的 `Drawer`）：资料、角色、配额与状态同屏，
+/// 保存时只提交真正变化的字段。
+class _EditUserDrawer extends ConsumerStatefulWidget {
+  const _EditUserDrawer({required this.user});
+
+  final AdminUser user;
+
+  @override
+  ConsumerState<_EditUserDrawer> createState() => _EditUserDrawerState();
+}
+
+class _EditUserDrawerState extends ConsumerState<_EditUserDrawer> {
+  late final Set<String> _roles = {...widget.user.roles};
+  late final TextEditingController _displayName = TextEditingController(
+    text: widget.user.displayName ?? widget.user.username,
+  );
+  late final TextEditingController _account = TextEditingController(
+    text: widget.user.username,
+  );
+  late final TextEditingController _email = TextEditingController(
+    text: widget.user.email ?? '',
+  );
+  late final TextEditingController _quota = TextEditingController(
+    text:
+        widget.user.isQuotaUnlimited
+            ? ''
+            : _gib(widget.user.quotaBytes).toStringAsFixed(1),
+  );
+  late bool _enabled = widget.user.status == AdminUserStatus.active;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _displayName.dispose();
+    _account.dispose();
+    _email.dispose();
+    _quota.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final rolesAsync = ref.watch(adminRolesProvider);
+    final currentUserId = ref.watch(adminCurrentUserIdProvider);
+    final labels = <String, String>{
+      for (final role in rolesAsync.asData?.value.roles ?? const [])
+        role.code: role.name,
+    };
+    final selectable =
+        <String>{
+            for (final role in AdminRoles.allRoles)
+              if (role != AdminRoles.superAdmin) role,
+            ...labels.keys.where((role) => role != AdminRoles.superAdmin),
+            ...widget.user.roles.where((role) => role != AdminRoles.superAdmin),
+          }.toList()
+          ..sort();
+    final locked = widget.user.isSuperAdmin;
+    final canDelete =
+        !locked && (currentUserId == null || currentUserId != widget.user.id);
+    return DesktopDrawerFrame(
+      eyebrow: l10n.adminEditUser,
+      title: widget.user.title,
+      subtitle: '@${widget.user.username}',
+      footer: Row(
+        children: [
+          if (canDelete)
+            DesktopButton(
+              label: l10n.adminDeleteUser,
+              icon: DesktopIcons.trash,
+              variant: DesktopButtonVariant.danger,
+              onPressed:
+                  _saving
+                      ? null
+                      : () async {
+                        // 先在抽屉存活上下文内完成二次确认，确认后再关闭编辑抽屉，
+                        // 防止先关抽屉导致 context.mounted 变 false 而静默中止删除。
+                        final deleted = await _confirmDeleteUser(
+                          context,
+                          ref,
+                          widget.user,
+                        );
+                        if (deleted && context.mounted) {
+                          closeDesktopModal(context);
+                        }
+                      },
+            ),
+          const Spacer(),
+          DesktopButton(
+            label: l10n.adminCancel,
+            variant: DesktopButtonVariant.ghost,
+            onPressed: _saving ? null : () => closeDesktopModal(context),
+          ),
+          const SizedBox(width: 8),
+          DesktopButton(
+            label: l10n.adminSave,
+            variant: DesktopButtonVariant.primary,
+            busy: _saving,
+            onPressed: _saving ? null : _save,
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DesktopTextField(
+            controller: _displayName,
+            label: l10n.adminDisplayName,
+            required: true,
+            maxLength: 120,
+            keyName: 'admin-edit-display-name',
+          ),
+          const SizedBox(height: 14),
+          DesktopTextField(
+            controller: _account,
+            label: l10n.adminAccount,
+            enabled: false,
+            keyName: 'admin-edit-account',
+          ),
+          const SizedBox(height: 14),
+          DesktopTextField(
+            controller: _email,
+            label: l10n.adminEmail,
+            keyboardType: TextInputType.emailAddress,
+            maxLength: 255,
+            keyName: 'admin-edit-email',
+          ),
+          const SizedBox(height: 22),
+          Text(l10n.adminRole, style: DesktopType.bodyStrong(skin.text)),
+          const SizedBox(height: 4),
+          Text(l10n.adminEditRolesHint, style: DesktopType.caption(skin.text3)),
+          const SizedBox(height: 12),
+          if (locked)
+            DesktopChip(l10n.adminRoleSuperAdminLocked)
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final role in selectable)
+                  DesktopChipButton(
+                    label: labels[role] ?? adminRoleDisplayName(l10n, role),
+                    selected: _roles.contains(role),
+                    onTap:
+                        () => setState(() {
+                          if (_roles.contains(role)) {
+                            _roles.remove(role);
+                          } else {
+                            _roles.add(role);
+                          }
+                        }),
+                  ),
+              ],
+            ),
+          const SizedBox(height: 26),
+          Text(
+            l10n.adminEditQuota(widget.user.title),
+            style: DesktopType.bodyStrong(skin.text),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l10n.adminCurrentUsage(
+              '${_gib(widget.user.usedBytes).toStringAsFixed(2)} GiB',
+              widget.user.isQuotaUnlimited
+                  ? l10n.adminUnlimited
+                  : '${_gib(widget.user.quotaBytes).toStringAsFixed(1)} GiB',
+            ),
+            style: DesktopType.caption(skin.text3),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: DesktopTextField(
+              controller: _quota,
+              height: 38,
+              hint: l10n.adminQuotaHint,
+              keyName: 'adminUserQuota',
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(l10n.adminQuotaUnlimited, style: DesktopType.nano(skin.text3)),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: skin.line)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.adminAccountEnabled,
+                        style: DesktopType.rowTitle(skin.text),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        l10n.adminDisabledAccountsCannotSignIn,
+                        style: DesktopType.caption(skin.text3),
+                      ),
+                    ],
+                  ),
+                ),
+                Opacity(
+                  opacity: locked ? 0.5 : 1.0,
+                  alwaysIncludeSemantics: true,
+                  child: IgnorePointer(
+                    ignoring: locked,
+                    child: DesktopToggle(
+                      value: _enabled,
+                      label: l10n.adminAccountEnabled,
+                      onChanged: (value) => setState(() => _enabled = value),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (currentUserId != null && currentUserId != widget.user.id) ...[
+            const SizedBox(height: 22),
+            Text(
+              l10n.adminResetPassword,
+              style: DesktopType.bodyStrong(skin.text),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              l10n.adminResetPasswordConfirmMessage(widget.user.title),
+              style: DesktopType.caption(skin.text3),
+            ),
+            const SizedBox(height: 10),
+            DesktopButton(
+              key: const Key('adminResetPasswordAction'),
+              label: l10n.adminResetPassword,
+              icon: DesktopIcons.key,
+              variant: DesktopButtonVariant.soft,
+              onPressed:
+                  _saving
+                      ? null
+                      : () => showResponsiveDialog<void>(
+                        context: context,
+                        builder:
+                            (_) => _ResetUserPasswordDialog(user: widget.user),
+                      ),
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 14),
+            Text(_error!, style: DesktopType.caption(skin.bad)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    final l10n = AppLocalizations.of(context);
+    if (_roles.isEmpty) {
+      setState(() => _error = l10n.adminSelectAtLeastOneRole);
+      return;
+    }
+    if (_displayName.text.trim().isEmpty) {
+      setState(() => _error = l10n.adminEnterDisplayName);
+      return;
+    }
+    final quotaText = _quota.text.trim();
+    final quotaGiB = quotaText.isEmpty ? null : double.tryParse(quotaText);
+    if (quotaText.isNotEmpty &&
+        (quotaGiB == null || quotaGiB < 1 || quotaGiB > 10000)) {
+      setState(() => _error = l10n.adminQuotaRangeError);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final controller = ref.read(adminUserControllerProvider.notifier);
+    try {
+      final nextDisplayName = _displayName.text.trim();
+      final nextEmail = _email.text.trim();
+      if (nextDisplayName !=
+              (widget.user.displayName ?? widget.user.username) ||
+          nextEmail != (widget.user.email ?? '')) {
+        await controller.updateUserProfile(
+          userId: widget.user.id,
+          displayName: nextDisplayName,
+          email: nextEmail.isEmpty ? null : nextEmail,
+        );
+      }
+      if (!widget.user.isSuperAdmin && !_setEquals(_roles, widget.user.roles)) {
+        await controller.updateUserRoles(widget.user.id, _roles);
+      }
+      final targetBytes =
+          quotaGiB == null ? null : (quotaGiB * 1024 * 1024 * 1024).round();
+      if (targetBytes != null && targetBytes != widget.user.quotaBytes) {
+        await controller.updateUserQuota(widget.user.id, targetBytes);
+      }
+      final nextStatus =
+          _enabled ? AdminUserStatus.active : AdminUserStatus.disabled;
+      if (!widget.user.isSuperAdmin && nextStatus != widget.user.status) {
+        await controller.updateUserStatus(widget.user.id, nextStatus);
+      }
+      if (mounted) {
+        closeDesktopModal(context, true);
+        showOmniFeedback(
+          context,
+          l10n.adminUserSaved,
+          severity: OmniFeedbackSeverity.success,
+        );
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = userFacingErrorText(error, l10n: l10n);
+        });
+      }
+    }
+  }
+
+  bool _setEquals(Set<String> a, Set<String> b) =>
+      a.length == b.length && a.every(b.contains);
+
+  double _gib(int bytes) => bytes / (1024 * 1024 * 1024);
+}
+
+Widget _adminQuotaInput(
+  BuildContext context, {
+  required TextEditingController controller,
+  required String label,
+  required String hint,
+  bool autofocus = false,
+}) {
+  const keyboardType = TextInputType.numberWithOptions(decimal: true);
+  if (Theme.of(context).extension<DesktopSkin>() != null) {
+    return DesktopTextField(
+      controller: controller,
+      label: label,
+      hint: hint,
+      autofocus: autofocus,
+      keyboardType: keyboardType,
+      trailing: Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: Text(
+          'GiB',
+          style: DesktopType.caption(DesktopSkin.of(context).text3),
+        ),
+      ),
+    );
+  }
+  return TextField(
+    controller: controller,
+    autofocus: autofocus,
+    keyboardType: keyboardType,
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: hint,
+      suffixText: 'GiB',
+    ),
+  );
+}
+
+class _CreateUserDrawer extends ConsumerStatefulWidget {
+  const _CreateUserDrawer();
+
+  @override
+  ConsumerState<_CreateUserDrawer> createState() => _CreateUserDrawerState();
+}
+
+class _CreateUserDrawerState extends ConsumerState<_CreateUserDrawer> {
+  final _usernameController = TextEditingController();
+  final _displayNameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _quotaController = TextEditingController();
+  final _passwordController = TextEditingController();
+  String _role = AdminRoles.member;
+  bool _enabled = true;
+  bool _requirePasswordChange = true;
+  bool _showPassword = false;
+  bool _submitting = false;
+  bool _quotaInitialized = false;
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _displayNameController.dispose();
+    _emailController.dispose();
+    _quotaController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final configState = ref.watch(adminConfigsProvider);
+    if (!_quotaInitialized && configState.asData != null) {
+      final defaultValue =
+          configState.asData!.value.items
+              .where((entry) => entry.key == 'storage.quota.default')
+              .firstOrNull
+              ?.value;
+      final defaultGiB = int.tryParse(defaultValue ?? '10');
+      if (defaultGiB != null && defaultGiB >= 1 && defaultGiB <= 10000) {
+        _quotaController.text = '$defaultGiB';
+      }
+      _quotaInitialized = true;
+    }
+    final rolesAsync = ref.watch(adminRolesProvider);
+    final availableRoles =
+        rolesAsync.asData?.value.roles
+            .where((role) => role.enabled && role.code != AdminRoles.superAdmin)
+            .toList() ??
+        const <AdminRoleDetail>[];
+    final roleCodes =
+        availableRoles.isEmpty
+            ? AdminRoles.manageableRoles
+            : availableRoles.map((role) => role.code).toList();
+    if (!roleCodes.contains(_role) && roleCodes.isNotEmpty) {
+      _role = roleCodes.first;
+    }
+    final selectedRole =
+        availableRoles.where((role) => role.code == _role).firstOrNull;
+    final accountText = _usernameController.text.trim();
+    final accountValid = RegExp(
+      r'^[a-z][a-z0-9._-]{2,23}$',
+    ).hasMatch(accountText.toLowerCase());
+    return DesktopDrawerFrame(
+      eyebrow: l10n.adminCreateAccountEyebrow,
+      title: l10n.adminCreateUser,
+      footer: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DesktopButton(
+            label: l10n.coreCancel,
+            variant: DesktopButtonVariant.ghost,
+            onPressed: _submitting ? null : () => closeDesktopModal(context),
+          ),
+          const SizedBox(width: 8),
+          DesktopButton(
+            label: l10n.adminCreateUser,
+            icon: DesktopIcons.plus,
+            variant: DesktopButtonVariant.primary,
+            busy: _submitting,
+            onPressed: _submitting ? null : _submit,
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DesktopTextField(
+            controller: _displayNameController,
+            label: l10n.adminDisplayName,
+            required: true,
+            maxLength: 120,
+            keyName: 'admin-create-display-name',
+            error:
+                _displayNameController.text.trim().isEmpty &&
+                        _errorMessage == l10n.adminEnterDisplayName
+                    ? l10n.adminEnterDisplayName
+                    : null,
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 14),
+          DesktopTextField(
+            controller: _usernameController,
+            label: l10n.adminAccount,
+            required: true,
+            maxLength: 24,
+            keyName: 'admin-create-username',
+            error:
+                _errorMessage == l10n.adminEnterUsername
+                    ? l10n.adminEnterUsername
+                    : accountText.isNotEmpty && !accountValid
+                    ? l10n.adminAccountFormatError
+                    : null,
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 14),
+          DesktopTextField(
+            controller: _emailController,
+            label: l10n.adminEmail,
+            keyboardType: TextInputType.emailAddress,
+            maxLength: 255,
+            keyName: 'admin-create-email',
+          ),
+          const SizedBox(height: 14),
+          Text(l10n.adminRoleLabel, style: DesktopType.bodyStrong(skin.text)),
+          const SizedBox(height: 9),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              for (final role in roleCodes)
+                DesktopChipButton(
+                  label:
+                      availableRoles
+                          .where((item) => item.code == role)
+                          .firstOrNull
+                          ?.name ??
+                      adminRoleDisplayName(l10n, role),
+                  selected: _role == role,
+                  onTap: () => setState(() => _role = role),
+                ),
+            ],
+          ),
+          if (selectedRole != null && selectedRole.description.isNotEmpty) ...[
+            const SizedBox(height: 7),
+            Text(
+              selectedRole.description,
+              style: DesktopType.caption(skin.text3),
+            ),
+          ],
+          const SizedBox(height: 20),
+          DesktopTextField(
+            controller: _quotaController,
+            label: l10n.adminQuotaGib,
+            hint: l10n.adminQuotaHint,
+            helper: l10n.adminQuotaDefaultHint,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            keyName: 'admin-create-quota',
+            error:
+                _errorMessage == l10n.adminQuotaRangeError
+                    ? _errorMessage
+                    : null,
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            l10n.adminInitialPassword,
+            style: DesktopType.caption(skin.text),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: DesktopTextField(
+                  controller: _passwordController,
+                  obscure: !_showPassword,
+                  maxLength: 64,
+                  keyName: 'admin-create-password',
+                  error:
+                      _errorMessage == l10n.adminEnterInitialPassword ||
+                              _errorMessage == l10n.adminPasswordMinChars ||
+                              _errorMessage == l10n.adminPasswordMaxChars
+                          ? _errorMessage
+                          : null,
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 7),
+              DesktopButton(
+                label:
+                    _showPassword
+                        ? l10n.adminHidePassword
+                        : l10n.adminShowPassword,
+                variant: DesktopButtonVariant.soft,
+                onPressed: () => setState(() => _showPassword = !_showPassword),
+              ),
+              const SizedBox(width: 6),
+              DesktopButton(
+                label: l10n.adminGeneratePassword,
+                icon: DesktopIcons.retry,
+                variant: DesktopButtonVariant.soft,
+                onPressed: _generatePassword,
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Text(
+            l10n.adminPasswordShareHint,
+            style: DesktopType.caption(skin.text3),
+          ),
+          const SizedBox(height: 22),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: skin.line)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.adminRequirePasswordChangeLabel,
+                        style: DesktopType.rowTitle(skin.text),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        l10n.adminRequirePasswordChangeHint,
+                        style: DesktopType.caption(skin.text3),
+                      ),
+                    ],
+                  ),
+                ),
+                DesktopToggle(
+                  value: _requirePasswordChange,
+                  label: l10n.adminRequirePasswordChangeLabel,
+                  onChanged:
+                      (value) => setState(() => _requirePasswordChange = value),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: skin.line)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.adminAccountEnabled,
+                        style: DesktopType.rowTitle(skin.text),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        l10n.adminDisabledAccountsCannotSignIn,
+                        style: DesktopType.caption(skin.text3),
+                      ),
+                    ],
+                  ),
+                ),
+                DesktopToggle(
+                  value: _enabled,
+                  label: l10n.adminAccountEnabled,
+                  onChanged: (value) => setState(() => _enabled = value),
+                ),
+              ],
+            ),
+          ),
+          if (_errorMessage != null &&
+              _errorMessage != l10n.adminEnterUsername &&
+              _errorMessage != l10n.adminEnterDisplayName &&
+              _errorMessage != l10n.adminAccountFormatError &&
+              _errorMessage != l10n.adminQuotaRangeError &&
+              _errorMessage != l10n.adminEnterInitialPassword &&
+              _errorMessage != l10n.adminPasswordMinChars &&
+              _errorMessage != l10n.adminPasswordMaxChars) ...[
+            const SizedBox(height: 14),
+            Text(_errorMessage!, style: DesktopType.caption(skin.bad)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _submit() async {
+    final l10n = AppLocalizations.of(context);
+    final password = _passwordController.text;
+    final displayName = _displayNameController.text.trim();
+    final account = _usernameController.text.trim().toLowerCase();
+    final quotaText = _quotaController.text.trim();
+    final quotaGiB = quotaText.isEmpty ? null : double.tryParse(quotaText);
+    if (displayName.isEmpty) {
+      setState(() => _errorMessage = l10n.adminEnterDisplayName);
+      return;
+    }
+    if (_usernameController.text.trim().isEmpty) {
+      setState(() => _errorMessage = l10n.adminEnterUsername);
+      return;
+    }
+    if (!RegExp(r'^[a-z][a-z0-9._-]{2,23}$').hasMatch(account)) {
+      setState(() => _errorMessage = l10n.adminAccountFormatError);
+      return;
+    }
+    if (quotaText.isNotEmpty &&
+        (quotaGiB == null || quotaGiB < 1 || quotaGiB > 10000)) {
+      setState(() => _errorMessage = l10n.adminQuotaRangeError);
+      return;
+    }
+    if (password.isEmpty) {
+      setState(() => _errorMessage = l10n.adminEnterInitialPassword);
+      return;
+    }
+    if (password.length < 8) {
+      setState(() => _errorMessage = l10n.adminPasswordMinChars);
+      return;
+    }
+    if (password.length > 64) {
+      setState(() => _errorMessage = l10n.adminPasswordMaxChars);
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _errorMessage = null;
+    });
+    try {
+      await ref
+          .read(adminUserControllerProvider.notifier)
+          .createUser(
+            AdminCreateUserInput(
+              username: account,
+              displayName: displayName,
+              email: _blankToNull(_emailController.text),
+              password: _passwordController.text,
+              roles: {_role},
+              quotaBytes:
+                  quotaGiB == null
+                      ? null
+                      : (quotaGiB * 1024 * 1024 * 1024).round(),
+              status:
+                  _enabled ? AdminUserStatus.active : AdminUserStatus.disabled,
+              requirePasswordChange: _requirePasswordChange,
+            ),
+          );
+      if (mounted) {
+        closeDesktopModal(context, true);
+        showOmniFeedback(
+          context,
+          l10n.adminUserCreated,
+          severity: OmniFeedbackSeverity.success,
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _errorMessage = userFacingErrorText(error, l10n: l10n));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
+    }
+  }
+
+  void _generatePassword() {
+    const alphabet =
+        'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#%';
+    final random = Random.secure();
+    setState(() {
+      _passwordController.text =
+          List.generate(
+            16,
+            (_) => alphabet[random.nextInt(alphabet.length)],
+          ).join();
+      _showPassword = true;
+      _errorMessage = null;
+    });
+  }
+
+  String? _blankToNull(String value) {
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
   }
 }

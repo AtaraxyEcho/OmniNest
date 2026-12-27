@@ -39,15 +39,23 @@ class PortalMediaThumbnail extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final url = imageUrl?.trim();
     final hasUrl = url != null && url.isNotEmpty;
-    // 本地音乐封面是稳定鉴权 API 路径：相对地址要经 baseUrl 拼接且带 Bearer；
-    // 其他模块的签名直链返回 null，走默认缓存路径与历史行为一致。
+    // 仅当地址命中本地音乐鉴权 API 路径时才订阅专域缓存管理器 family provider；
+    // 照片/影视等海量签名直链直接跳过 ref.watch，避免每张照片永久泄漏独立 family 实例。
     final manager =
-        hasUrl ? ref.watch(musicCoverCacheManagerProvider(url)) : null;
+        hasUrl && isMusicCoverApiPath(url)
+            ? ref.watch(musicCoverCacheManagerProvider(url))
+            : null;
     Widget buildWithDecodeWidth(int? resolvedCacheWidth) {
       Widget child;
       if (url == null || url.isEmpty) {
         child = fallback;
       } else {
+        // 已按显示像素做精确量化解码（memCacheWidth）时使用双线性采样，
+        // 避免高速滚动照片墙时为每张新入屏缩略图现算 GPU mipmap 造成掉帧。
+        final quality =
+            resolvedCacheWidth != null
+                ? FilterQuality.low
+                : FilterQuality.medium;
         child = CachedNetworkImage(
           imageUrl: url,
           cacheKey: cacheKey,
@@ -59,7 +67,7 @@ class PortalMediaThumbnail extends ConsumerWidget {
           height: height,
           memCacheWidth: resolvedCacheWidth,
           memCacheHeight: cacheHeight,
-          filterQuality: FilterQuality.medium,
+          filterQuality: quality,
           // 签名地址刷新或卡片尺寸变化时沿用上一帧，直到新提供器就绪；
           // 原型的 `<img>` 也不会先退回一张深色占位卡。
           imageBuilder:
@@ -69,7 +77,7 @@ class PortalMediaThumbnail extends ConsumerWidget {
                 width: width,
                 height: height,
                 gaplessPlayback: true,
-                filterQuality: FilterQuality.medium,
+                filterQuality: quality,
               ),
           // 原型直接使用 `<img>`，图片可见后没有额外的淡入遮罩；
           // 占位仍由调用方决定，但不会再叠一段旧版淡入动画。

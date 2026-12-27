@@ -180,17 +180,10 @@ class _TwoFactorBackupCodesDialogState
             : l10n.profileTwoFactorManageAction;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: env.sheetSolid,
-          borderRadius: mobileSheetBorderRadius(context),
-          border:
-              isMobileTabletModal(context)
-                  ? Border.all(color: env.line09)
-                  : Border(top: BorderSide(color: env.line09)),
-        ),
+      child: MobileModalGlassShell(
         child: SafeArea(
           top: false,
+          bottom: !isMobileTabletModal(context),
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
             child: Column(

@@ -23,6 +23,7 @@ Future<void> showMusicAddToPlaylistSheet(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    presentation: MobileSheetPresentation.bottomSheet,
     backgroundColor: Colors.transparent,
     builder:
         (sheetContext) => MobileSheetSemantics(
@@ -64,166 +65,154 @@ class _MusicDeckAddToPlaylistSheetState
     final playlists =
         ref.watch(musicCenterControllerProvider).asData?.value.playlists ??
         const <MusicPlaylist>[];
-    final sheetRadius = mobileSheetBorderRadius(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: env.sheetSolid,
-        borderRadius: sheetRadius,
-        border: isTablet ? Border.all(color: env.line13) : null,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        color: Colors.transparent,
-        child: SafeArea(
-          top: false,
-          bottom: !isTablet,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: size.height * 0.72),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!isTablet)
-                  const MobileSheetDragHandle(topMargin: 10, bottomMargin: 4),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(20, isTablet ? 20 : 10, 16, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              widget.item.track.title.toUpperCase(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: env.accentInk,
-                                fontSize: AppTypography.labelMicro,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.4,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              l10n.musicAddToPlaylist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: env.ink,
-                                fontFamily: AppTypography.serifFamily,
-                                fontFamilyFallback:
-                                    AppTypography.serifFamilyFallback,
-                                // ignore: font_size_whitelist
-                                fontSize: isTablet ? 26 : 21,
-                                height: 1.1,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      MobileGlassIconButton(
-                        tooltip: l10n.musicClose,
-                        vector: OmniIcons.close,
-                        onPressed: widget.onDismissed,
-                      ),
-                    ],
-                  ),
-                ),
-                Divider(height: 1, color: env.line09),
-                Flexible(
-                  // 歌单数量随用户数据增长，必须惰性构建，避免弹窗一次性实例化全部条目。
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    itemCount: playlists.length + 1,
-                    separatorBuilder:
-                        (_, _) => Divider(
-                          height: 1,
-                          indent: 20,
-                          endIndent: 20,
-                          color: env.line07,
-                        ),
-                    itemBuilder: (context, index) {
-                      if (index == playlists.length) {
-                        return ListTile(
-                          enabled: !_submitting,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 4,
-                          ),
-                          leading: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: env.surfaceTint,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            alignment: Alignment.center,
-                            child: OmniIcon(
-                              icon: OmniIcons.plus,
-                              size: 18,
-                              color: env.accentInk,
-                            ),
-                          ),
-                          title: Text(
-                            l10n.musicCreatePlaylist,
+    return MobileModalGlassShell(
+      child: SafeArea(
+        top: false,
+        bottom: !isTablet,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: size.height * 0.72),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!isTablet)
+                const MobileSheetDragHandle(topMargin: 10, bottomMargin: 4),
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, isTablet ? 20 : 10, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            widget.item.track.title.toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: env.accentInk,
-                              fontSize: AppTypography.bodyMedium,
-                              fontWeight: FontWeight.w600,
+                              fontSize: AppTypography.labelMicro,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.4,
                             ),
                           ),
-                          onTap:
-                              _submitting
-                                  ? null
-                                  : () => _createAndAdd(playlists),
-                        );
-                      }
-                      final playlist = playlists[index];
+                          const SizedBox(height: 3),
+                          Text(
+                            l10n.musicAddToPlaylist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: env.ink,
+                              fontFamily: AppTypography.serifFamily,
+                              fontFamilyFallback:
+                                  AppTypography.serifFamilyFallback,
+                              // ignore: font_size_whitelist
+                              fontSize: isTablet ? 26 : 21,
+                              height: 1.1,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    MobileGlassIconButton(
+                      tooltip: l10n.musicClose,
+                      vector: OmniIcons.close,
+                      onPressed: widget.onDismissed,
+                    ),
+                  ],
+                ),
+              ),
+              Divider(height: 1, color: env.line09),
+              Flexible(
+                // 歌单数量随用户数据增长，必须惰性构建，避免弹窗一次性实例化全部条目。
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  itemCount: playlists.length + 1,
+                  separatorBuilder:
+                      (_, _) => Divider(
+                        height: 1,
+                        indent: 20,
+                        endIndent: 20,
+                        color: env.line07,
+                      ),
+                  itemBuilder: (context, index) {
+                    if (index == playlists.length) {
                       return ListTile(
                         enabled: !_submitting,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 20,
                           vertical: 4,
                         ),
-                        leading: SizedBox.square(
-                          dimension: 40,
-                          child: MusicDeckArtwork(
-                            title: playlist.name,
-                            imageUrl: playlist.listCoverUrl,
-                            borderRadius: 10,
+                        leading: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: env.surfaceTint,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          alignment: Alignment.center,
+                          child: OmniIcon(
+                            icon: OmniIcons.plus,
+                            size: 18,
+                            color: env.accentInk,
                           ),
                         ),
                         title: Text(
-                          playlist.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          l10n.musicCreatePlaylist,
                           style: TextStyle(
-                            color: env.ink,
+                            color: env.accentInk,
                             fontSize: AppTypography.bodyMedium,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        subtitle: Text(
-                          l10n.musicDeckTrackCount(playlist.trackCount),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: env.inkMuted,
-                            fontSize: AppTypography.labelSmall,
-                          ),
-                        ),
                         onTap:
-                            _submitting ? null : () => _addToExisting(playlist),
+                            _submitting ? null : () => _createAndAdd(playlists),
                       );
-                    },
-                  ),
+                    }
+                    final playlist = playlists[index];
+                    return ListTile(
+                      enabled: !_submitting,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 4,
+                      ),
+                      leading: SizedBox.square(
+                        dimension: 40,
+                        child: MusicDeckArtwork(
+                          title: playlist.name,
+                          imageUrl: playlist.listCoverUrl,
+                          borderRadius: 10,
+                        ),
+                      ),
+                      title: Text(
+                        playlist.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: env.ink,
+                          fontSize: AppTypography.bodyMedium,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        l10n.musicDeckTrackCount(playlist.trackCount),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: env.inkMuted,
+                          fontSize: AppTypography.labelSmall,
+                        ),
+                      ),
+                      onTap:
+                          _submitting ? null : () => _addToExisting(playlist),
+                    );
+                  },
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

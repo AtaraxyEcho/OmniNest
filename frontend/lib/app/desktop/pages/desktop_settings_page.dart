@@ -64,13 +64,10 @@ import 'package:omninest/platform/browser_file_drop_target.dart';
 import 'package:omninest/platform/file_pick.dart';
 
 part 'desktop_settings_backdrop.dart';
-part 'desktop_settings_backdrop_library.dart';
 part 'desktop_settings_more.dart';
 part 'desktop_settings_notifications.dart';
 part 'desktop_settings_weather.dart';
 part 'desktop_settings_storage.dart';
-part 'desktop_settings_controls.dart';
-part 'desktop_settings_sections.dart';
 
 /// 桌面设置页（样例 `Settings.tsx`）。
 ///
@@ -88,9 +85,14 @@ enum DesktopSettingsSection {
 }
 
 class DesktopSettingsPage extends ConsumerStatefulWidget {
-  const DesktopSettingsPage({this.initialSection, super.key});
+  const DesktopSettingsPage({
+    this.initialSection,
+    this.initialFocus,
+    super.key,
+  });
 
   final String? initialSection;
+  final String? initialFocus;
 
   @override
   ConsumerState<DesktopSettingsPage> createState() =>
@@ -98,6 +100,9 @@ class DesktopSettingsPage extends ConsumerStatefulWidget {
 }
 
 class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
+  final GlobalKey _weatherCardKey = GlobalKey();
+  bool _pendingWeatherScroll = false;
+
   static DesktopSettingsSection _parseSection(String? raw) => switch (raw) {
     'storage' || 'storageStats' => DesktopSettingsSection.storage,
     'profile' || 'account' => DesktopSettingsSection.profile,
@@ -111,6 +116,36 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
   };
 
   late DesktopSettingsSection _section = _parseSection(widget.initialSection);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialFocus == 'weather' &&
+        _section == DesktopSettingsSection.appearance) {
+      _scheduleScrollToWeather();
+    }
+  }
+
+  void _scheduleScrollToWeather() {
+    _pendingWeatherScroll = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_pendingWeatherScroll) return;
+      _pendingWeatherScroll = false;
+      final target = _weatherCardKey.currentContext;
+      if (target == null) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          target,
+          duration: DesktopMotion.of(
+            context,
+            const Duration(milliseconds: 520),
+          ),
+          curve: Curves.easeInOutCubic,
+          alignment: 0.2,
+        ),
+      );
+    });
+  }
 
   void _selectSection(DesktopSettingsSection next) {
     if (_section != next) {
@@ -130,6 +165,12 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
       if (next != _section) {
         setState(() => _section = next);
       }
+    }
+    if (widget.initialFocus == 'weather' &&
+        (oldWidget.initialFocus != 'weather' ||
+            oldWidget.initialSection != widget.initialSection) &&
+        _section == DesktopSettingsSection.appearance) {
+      _scheduleScrollToWeather();
     }
   }
 
@@ -180,7 +221,9 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
       key: ValueKey<DesktopSettingsSection>(_section),
       child: DesktopRise(
         child: switch (_section) {
-          DesktopSettingsSection.appearance => const _AppearanceSection(),
+          DesktopSettingsSection.appearance => _AppearanceSection(
+            weatherCardKey: _weatherCardKey,
+          ),
           DesktopSettingsSection.backdrop => const _BackdropSection(),
           DesktopSettingsSection.profile => _ProfileSection(
             name: name,
@@ -207,18 +250,44 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
       }),
     );
 
-    final pageMaxWidth =
-        DesktopPageWidthScope.isSidebarSlim(context)
-            ? DesktopMetrics.pageMaxWidthSlim
-            : DesktopMetrics.pageMaxWidth;
-    // 在页面根兜底吸收页边距与导航栏下方空白点击，避免独立挂载时穿透到 ModalBarrier。
-    // 对齐原型 `.page`（1570/1706）+ 左侧齐边 `.set-layout`（max-width 1120），与首页/管理台共用左基准线。
+    final bottomClearance = DesktopMetrics.playerBarClearanceFor(width);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final navRadius = BorderRadius.circular(DesktopMetrics.radiusCard);
+    Widget wrapNavSurface(
+      Widget navChild, {
+      EdgeInsetsGeometry padding = const EdgeInsets.all(8),
+    }) {
+      final box = Container(
+        padding: padding,
+        decoration: skin.cardDecorationFor(
+          solid: solidSurface,
+          backdropActive: backdropActive,
+          borderRadius: navRadius,
+        ),
+        child: DesktopSurfaceContext(onCardSurface: true, child: navChild),
+      );
+      if (backdropActive && !solidSurface) {
+        return DesktopGlassSurface(
+          borderRadius: navRadius,
+          blur: 22,
+          saturation: skin.isDark ? 1.3 : 1.36,
+          child: box,
+        );
+      }
+      return box;
+    }
+
+    // 居中自适应限宽容器（1120 / 2K 1280 / 4K 1360），放大窗口或超宽屏下
+    // 两侧对称留白、左右栏顶边齐平且内容列不再硬锁 720 留出巨幅右空。
     return MetaData(
       behavior: HitTestBehavior.opaque,
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: pageMaxWidth),
+          constraints: BoxConstraints(
+            maxWidth: DesktopMetrics.settingsMaxWidthFor(width),
+          ),
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               horizontal,
@@ -226,109 +295,92 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
               horizontal,
               0,
             ),
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: DesktopMetrics.settingsMaxWidthFor(width),
-                ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final narrow = constraints.maxWidth < 900;
-                    if (narrow) {
-                      return SingleChildScrollView(
-                        padding: const EdgeInsets.only(
-                          bottom: DesktopMetrics.playerBarClearance,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            header,
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                for (final section
-                                    in DesktopSettingsSection.values)
-                                  _NavRow(
-                                    label: labels[section] ?? '',
-                                    icon: icons[section]!,
-                                    active: _section == section,
-                                    compactPill: true,
-                                    liveDot:
-                                        section ==
-                                            DesktopSettingsSection.backdrop &&
-                                        backdropLive,
-                                    onTap: () => _selectSection(section),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            sectionContent,
-                          ],
-                        ),
-                      );
-                    }
-                    return Column(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final narrow = constraints.maxWidth < 900;
+                if (narrow) {
+                  return SingleChildScrollView(
+                    padding: EdgeInsets.only(bottom: bottomClearance),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         header,
-                        Expanded(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                        wrapNavSurface(
+                          Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
                             children: [
-                              SizedBox(
-                                width: 220,
-                                child: SingleChildScrollView(
-                                  padding: const EdgeInsets.only(
-                                    bottom: DesktopMetrics.playerBarClearance,
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      for (final section
-                                          in DesktopSettingsSection.values)
-                                        _NavRow(
-                                          label: labels[section] ?? '',
-                                          icon: icons[section]!,
-                                          active: _section == section,
-                                          liveDot:
-                                              section ==
-                                                  DesktopSettingsSection
-                                                      .backdrop &&
-                                              backdropLive,
-                                          onTap: () => _selectSection(section),
-                                        ),
-                                    ],
-                                  ),
+                              for (final section
+                                  in DesktopSettingsSection.values)
+                                _NavRow(
+                                  label: labels[section] ?? '',
+                                  icon: icons[section]!,
+                                  active: _section == section,
+                                  compactPill: true,
+                                  liveDot:
+                                      section ==
+                                          DesktopSettingsSection.backdrop &&
+                                      backdropLive,
+                                  onTap: () => _selectSection(section),
                                 ),
-                              ),
-                              const SizedBox(width: 40),
-                              Expanded(
-                                child: SingleChildScrollView(
-                                  padding: const EdgeInsets.only(
-                                    bottom: DesktopMetrics.playerBarClearance,
-                                  ),
-                                  child: Align(
-                                    alignment: Alignment.topLeft,
-                                    child: ConstrainedBox(
-                                      constraints: const BoxConstraints(
-                                        maxWidth: 720,
-                                      ),
-                                      child: sectionContent,
-                                    ),
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
+                          padding: const EdgeInsets.all(6),
                         ),
+                        const SizedBox(height: 16),
+                        sectionContent,
                       ],
-                    );
-                  },
-                ),
-              ),
+                    ),
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    header,
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 224,
+                            child: SingleChildScrollView(
+                              padding: EdgeInsets.only(bottom: bottomClearance),
+                              child: wrapNavSurface(
+                                Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (final section
+                                        in DesktopSettingsSection.values)
+                                      _NavRow(
+                                        label: labels[section] ?? '',
+                                        icon: icons[section]!,
+                                        active: _section == section,
+                                        liveDot:
+                                            section ==
+                                                DesktopSettingsSection
+                                                    .backdrop &&
+                                            backdropLive,
+                                        onTap: () => _selectSection(section),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 24),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              padding: EdgeInsets.only(bottom: bottomClearance),
+                              child: sectionContent,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -338,7 +390,9 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
 }
 
 class _AppearanceSection extends ConsumerWidget {
-  const _AppearanceSection();
+  const _AppearanceSection({this.weatherCardKey});
+
+  final GlobalKey? weatherCardKey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -403,6 +457,7 @@ class _AppearanceSection extends ConsumerWidget {
           child: Column(
             children: [
               _SettingsPreferenceRow(
+                first: true,
                 title: l10n.desktopLanguage,
                 hint: l10n.desktopLanguageHint,
                 child: DesktopSeg<String>(
@@ -515,7 +570,7 @@ class _AppearanceSection extends ConsumerWidget {
             ],
           ),
         ),
-        const _WeatherSettingsCard(),
+        _WeatherSettingsCard(key: weatherCardKey),
       ],
     );
   }
@@ -834,4 +889,730 @@ class _SystemThemeSplitPainter extends CustomPainter {
   bool shouldRepaint(_SystemThemeSplitPainter oldDelegate) =>
       oldDelegate.darkColor != darkColor ||
       oldDelegate.lightColor != lightColor;
+}
+
+class _NavRow extends StatelessWidget {
+  const _NavRow({
+    required this.label,
+    required this.icon,
+    required this.active,
+    required this.onTap,
+    this.liveDot = false,
+    this.compactPill = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool active;
+  final VoidCallback onTap;
+  final bool liveDot;
+  final bool compactPill;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final activeBg = skin.accentWash(skin.isDark ? 0.16 : 0.12);
+    final activeBorder = skin.accentWash(skin.isDark ? 0.30 : 0.24);
+    final fg = active ? skin.text : skin.text2;
+    final iconColor = active ? skin.accent : skin.text2;
+    final labelText = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: DesktopType.dense(
+        fg,
+      ).copyWith(fontWeight: active ? FontWeight.w600 : FontWeight.w500),
+    );
+    return Padding(
+      padding: EdgeInsets.only(bottom: compactPill ? 0 : 2),
+      child: DesktopFocusOutline(
+        radius: DesktopMetrics.radiusButton,
+        onActivate: onTap,
+        child: DesktopHover(
+          builder:
+              (context, hovered) => GestureDetector(
+                onTap: onTap,
+                behavior: HitTestBehavior.opaque,
+                child: AnimatedContainer(
+                  duration: DesktopMotion.of(context, DesktopMotion.fast),
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 11),
+                  decoration: BoxDecoration(
+                    color:
+                        active
+                            ? activeBg
+                            : hovered
+                            ? skin.raise
+                            : Colors.transparent,
+                    border: Border.all(
+                      color: active ? activeBorder : Colors.transparent,
+                    ),
+                    borderRadius: BorderRadius.circular(
+                      DesktopMetrics.radiusButton,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize:
+                        compactPill ? MainAxisSize.min : MainAxisSize.max,
+                    children: [
+                      Icon(icon, size: 16, color: iconColor),
+                      const SizedBox(width: 10),
+                      if (compactPill)
+                        Flexible(child: labelText)
+                      else
+                        Expanded(child: labelText),
+                      if (liveDot) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: skin.ok,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AccentSwatch extends StatelessWidget {
+  const _AccentSwatch({
+    required this.accent,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final DesktopAccent accent;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: DesktopFocusOutline(
+        radius: 14,
+        onActivate: onTap,
+        child: DesktopHover(
+          builder:
+              (context, hovered) => GestureDetector(
+                onTap: onTap,
+                behavior: HitTestBehavior.opaque,
+                child: AnimatedContainer(
+                  duration: DesktopMotion.of(context, DesktopMotion.fast),
+                  curve: DesktopMotion.ease,
+                  transform: Matrix4.translationValues(0, hovered ? -2 : 0, 0),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color:
+                        selected
+                            ? skin.raise2
+                            : hovered
+                            ? skin.raise
+                            : skin.raise.withValues(alpha: 0),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color:
+                          selected
+                              ? skin.line2
+                              : hovered
+                              ? skin.line
+                              : skin.line.withValues(alpha: 0),
+                      width: DesktopMetrics.hairlineStrong,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedScale(
+                        scale: selected ? 1.12 : 1.0,
+                        duration: DesktopMotion.of(context, DesktopMotion.fast),
+                        curve: DesktopMotion.ease,
+                        child: AnimatedContainer(
+                          duration: DesktopMotion.of(
+                            context,
+                            DesktopMotion.fast,
+                          ),
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: DesktopSkin.resolveAccent(
+                              accent,
+                              isDark: skin.isDark,
+                            ),
+                            shape: BoxShape.circle,
+                            boxShadow:
+                                selected
+                                    ? [
+                                      BoxShadow(
+                                        color: skin.bg,
+                                        blurRadius: 0,
+                                        spreadRadius: 3,
+                                      ),
+                                      BoxShadow(
+                                        color: skin.text2,
+                                        blurRadius: 0,
+                                        spreadRadius: 5,
+                                      ),
+                                    ]
+                                    : null,
+                          ),
+                          alignment: Alignment.center,
+                          child:
+                              selected
+                                  ? Icon(
+                                    DesktopIcons.check,
+                                    size: 13,
+                                    color: skin.accentInk,
+                                  )
+                                  : null,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        label,
+                        style: DesktopType.caption(
+                          selected ? skin.text : skin.text2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileSection extends ConsumerStatefulWidget {
+  const _ProfileSection({
+    required this.name,
+    required this.email,
+    required this.role,
+    required this.avatarUrl,
+    required this.skin,
+  });
+
+  final String name;
+  final String email;
+  final String role;
+  final String? avatarUrl;
+  final DesktopSkin skin;
+
+  @override
+  ConsumerState<_ProfileSection> createState() => _ProfileSectionState();
+}
+
+class _ProfileSectionState extends ConsumerState<_ProfileSection> {
+  late final TextEditingController _name = TextEditingController(
+    text: widget.name,
+  );
+  late final TextEditingController _email = TextEditingController(
+    text: widget.email,
+  );
+  final TextEditingController _server = TextEditingController();
+  late String _savedName = widget.name;
+  late String _savedEmail = widget.email;
+  bool _dirty = false;
+  bool _saving = false;
+  bool _avatarBusy = false;
+
+  @override
+  void didUpdateWidget(_ProfileSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_dirty &&
+        (oldWidget.name != widget.name || oldWidget.email != widget.email)) {
+      _savedName = widget.name;
+      _savedEmail = widget.email;
+      _name.text = widget.name;
+      _email.text = widget.email;
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _server.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = widget.skin;
+    final apiBaseUrl = ref.watch(appEnvironmentProvider)?.apiBaseUrl ?? '';
+    final serverText = apiBaseUrl.trim().isEmpty ? '—' : apiBaseUrl.trim();
+    if (_server.text != serverText) {
+      _server.text = serverText;
+    }
+    final name = _name.text.trim();
+    final email = _email.text.trim();
+    final invalidName = name.isEmpty || name.length > 40;
+    // 未填邮箱时不视为错误，避免初始空邮箱直接标红报错。
+    final invalidEmail =
+        email.isNotEmpty &&
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email);
+    final roleLabel = switch (widget.role.toUpperCase()) {
+      'SUPER_ADMIN' => l10n.profileRoleSuperAdmin,
+      'ADMIN' => l10n.profileRoleAdmin,
+      'MEMBER' => l10n.profileRoleMember,
+      'GUEST' => l10n.adminRoleGuest,
+      _ => widget.role,
+    };
+    final subtitleParts = <String>[
+      if (email.isNotEmpty) email,
+      if (roleLabel.isNotEmpty) roleLabel,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Card(
+          child: Wrap(
+            spacing: 18,
+            runSpacing: 14,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          skin.accent,
+                          Color.lerp(skin.accent, skin.bg, 0.35)!,
+                        ],
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child:
+                        widget.avatarUrl == null || widget.avatarUrl!.isEmpty
+                            ? Text(
+                              name.isEmpty
+                                  ? '·'
+                                  : name.characters.first.toUpperCase(),
+                              style: DesktopType.displaySm(skin.accentInk),
+                            )
+                            : Image.network(
+                              widget.avatarUrl!,
+                              fit: BoxFit.cover,
+                              width: 64,
+                              height: 64,
+                              cacheWidth: 160,
+                              errorBuilder:
+                                  (context, error, stack) => Text(
+                                    name.isEmpty
+                                        ? '·'
+                                        : name.characters.first.toUpperCase(),
+                                    style: DesktopType.displaySm(
+                                      skin.accentInk,
+                                    ),
+                                  ),
+                            ),
+                  ),
+                  const SizedBox(width: 18),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name.isEmpty ? l10n.desktopAccount : name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.displaySm(skin.text),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          subtitleParts.isEmpty
+                              ? '—'
+                              : subtitleParts.join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DesktopType.body(skin.text2),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  DesktopButton(
+                    label: l10n.profileChangeAvatar,
+                    variant: DesktopButtonVariant.soft,
+                    busy: _avatarBusy,
+                    onPressed: _avatarBusy ? null : _pickAvatar,
+                  ),
+                  if (widget.avatarUrl?.isNotEmpty == true)
+                    DesktopButton(
+                      label: l10n.profileRemoveAvatar,
+                      variant: DesktopButtonVariant.ghost,
+                      busy: _avatarBusy,
+                      onPressed: _avatarBusy ? null : _removeAvatar,
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        _Card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DesktopTextField(
+                keyName: 'desktop-profile-display-name',
+                controller: _name,
+                label: l10n.profileDisplayNameField,
+                maxLength: 40,
+                error:
+                    invalidName ? l10n.desktopProfileDisplayNameInvalid : null,
+                onChanged: (_) => setState(() => _dirty = true),
+              ),
+              const SizedBox(height: 16),
+              DesktopTextField(
+                keyName: 'desktop-profile-email',
+                controller: _email,
+                label: l10n.profileEmailField,
+                error: invalidEmail ? l10n.profileEmailInvalid : null,
+                onChanged: (_) => setState(() => _dirty = true),
+              ),
+              const SizedBox(height: 16),
+              DesktopTextField(
+                keyName: 'desktop-profile-server',
+                controller: _server,
+                label: l10n.desktopServer,
+                enabled: false,
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  DesktopButton(
+                    label: l10n.profileResetChanges,
+                    variant: DesktopButtonVariant.ghost,
+                    onPressed: _dirty ? _reset : null,
+                  ),
+                  const SizedBox(width: 8),
+                  DesktopButton(
+                    label: l10n.profileSaveChanges,
+                    variant: DesktopButtonVariant.primary,
+                    busy: _saving,
+                    onPressed:
+                        !_dirty || _saving || invalidName || invalidEmail
+                            ? null
+                            : _save,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _reset() {
+    setState(() {
+      _name.text = _savedName;
+      _email.text = _savedEmail;
+      _dirty = false;
+    });
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final l10n = AppLocalizations.of(context);
+    try {
+      await ref
+          .read(profileCommandServiceProvider)
+          .updateProfile(
+            displayName: _name.text.trim(),
+            email: _email.text.trim(),
+          );
+      if (!mounted) return;
+      await ref.read(authSessionProvider.notifier).reloadProfile();
+      if (!mounted) return;
+      setState(() {
+        _savedName = _name.text.trim();
+        _savedEmail = _email.text.trim();
+        _dirty = false;
+      });
+      showDesktopToast(
+        context,
+        l10n.profileUpdateSuccess,
+        icon: DesktopIcons.check,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(l10n, l10n.profileSaveChanges, error),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _pickAvatar() async {
+    final l10n = AppLocalizations.of(context);
+    try {
+      final selected = await FilePick.pickImages(
+        dialogTitle: l10n.profileChangeAvatar,
+      );
+      if (!mounted || selected.isEmpty) return;
+      final file = selected.first;
+      final length = await file.length();
+      if (!mounted) return;
+      if (length != null &&
+          length > FileSizeThresholds.desktopAvatarUploadMaxBytes) {
+        showDesktopToast(
+          context,
+          l10n.desktopProfileAvatarSizeError,
+          kind: DesktopToastKind.error,
+        );
+        return;
+      }
+      final extension = file.extension;
+      if (extension == null ||
+          !['jpg', 'jpeg', 'png', 'webp'].contains(extension)) {
+        showDesktopToast(
+          context,
+          l10n.profileAvatarFormatError,
+          kind: DesktopToastKind.error,
+        );
+        return;
+      }
+      setState(() => _avatarBusy = true);
+      final bytes = await file.readBytes();
+      if (!mounted) return;
+      if (bytes.isEmpty ||
+          bytes.length > FileSizeThresholds.desktopAvatarUploadMaxBytes) {
+        showDesktopToast(
+          context,
+          l10n.desktopProfileAvatarSizeError,
+          kind: DesktopToastKind.error,
+        );
+        return;
+      }
+      await ref
+          .read(profileCommandServiceProvider)
+          .uploadAvatar(bytes, file.name);
+      if (!mounted) return;
+      await ref.read(authSessionProvider.notifier).reloadProfile();
+      if (!mounted) return;
+      showDesktopToast(
+        context,
+        l10n.profileAvatarSuccess,
+        icon: DesktopIcons.check,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(l10n, l10n.profileAvatarFailed, error),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _avatarBusy = false);
+    }
+  }
+
+  Future<void> _removeAvatar() async {
+    if (_avatarBusy) return;
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showDesktopDialog<bool>(
+      context,
+      builder:
+          (dialogContext) => DesktopDialog(
+            width: 420,
+            eyebrow: l10n.desktopAccount,
+            title: l10n.profileRemoveAvatar,
+            lead: Icon(
+              DesktopIcons.trash,
+              size: 20,
+              color: DesktopSkin.of(context).bad,
+            ),
+            content: Text(
+              l10n.profileRemoveAvatarConfirmMessage,
+              style: DesktopType.dense(DesktopSkin.of(context).text2),
+            ),
+            actions: [
+              DesktopButton(
+                label: l10n.filesCancel,
+                onPressed: () => closeDesktopModal(dialogContext, false),
+              ),
+              DesktopButton(
+                label: l10n.profileRemoveAvatar,
+                icon: DesktopIcons.trash,
+                variant: DesktopButtonVariant.danger,
+                onPressed: () => closeDesktopModal(dialogContext, true),
+              ),
+            ],
+          ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _avatarBusy = true);
+    try {
+      await ref.read(profileCommandServiceProvider).removeAvatar();
+      if (!mounted) return;
+      await ref.read(authSessionProvider.notifier).reloadProfile();
+      if (!mounted) return;
+      showDesktopToast(
+        context,
+        l10n.profileAvatarRemoved,
+        icon: DesktopIcons.trash,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(l10n, l10n.profileRemoveAvatar, error),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _avatarBusy = false);
+    }
+  }
+}
+
+class _KvRow extends StatelessWidget {
+  const _KvRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 160,
+            child: Text(label, style: DesktopType.dense(skin.text3)),
+          ),
+          Expanded(
+            child: Text(value, style: DesktopType.denseStrong(skin.text)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Card extends ConsumerWidget {
+  const _Card({required this.child, this.title, this.subtitle});
+
+  final String? title;
+  final String? subtitle;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final skin = DesktopSkin.of(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final compact = ref.watch(
+      desktopAppearanceProvider.select((appearance) => appearance.compact),
+    );
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final radius = BorderRadius.circular(DesktopMetrics.radiusCard);
+    // 仅对密度内边距做 AnimatedPadding；容器底色直接随 AnimatedTheme 同步插值，避免滞后发灰。
+    final box = DesktopSurfaceContext(
+      onCardSurface: true,
+      child: Container(
+        decoration: skin.cardDecorationFor(
+          solid: solidSurface,
+          backdropActive: backdropActive,
+          borderRadius: radius,
+        ),
+        child: AnimatedPadding(
+          duration: DesktopMotion.of(context, DesktopMotion.soft),
+          curve: DesktopMotion.ease,
+          padding:
+              compact
+                  ? const EdgeInsets.fromLTRB(20, 16, 20, 16)
+                  : const EdgeInsets.fromLTRB(24, 22, 24, 22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (title != null && title!.isNotEmpty) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title!,
+                            style: DesktopType.panelTitle(skin.text),
+                          ),
+                          if (subtitle != null) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              subtitle!,
+                              style: DesktopType.caption(skin.text3),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+              child,
+            ],
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child:
+          backdropActive
+              ? DesktopGlassSurface(
+                borderRadius: radius,
+                blur: 24,
+                saturation: 1.3,
+                child: box,
+              )
+              : box,
+    );
+  }
 }

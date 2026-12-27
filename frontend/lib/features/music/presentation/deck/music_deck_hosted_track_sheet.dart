@@ -338,71 +338,64 @@ Future<void> showMusicTrackInfoSheet(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: env.sheetSolid,
+    presentation: MobileSheetPresentation.sideDrawer,
+    backgroundColor: Colors.transparent,
     builder: (sheetContext) {
       return MobileSheetSemantics(
         child: ambience.wrap(
-          SafeArea(
-            top: false,
-            bottom: !isMobileTabletModal(sheetContext),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const MobileSheetDragHandle(),
-                  MobileSheetTitleBar(
-                    eyebrow: isZh ? '音频参数' : 'TRACK INFO',
-                    title: track.title,
-                    padding: const EdgeInsets.fromLTRB(0, 2, 0, 14),
-                  ),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: env.surfaceTint,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: env.line07),
+          MobileModalGlassShell(
+            child: SafeArea(
+              top: false,
+              bottom: !isMobileTabletModal(sheetContext),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const MobileSheetDragHandle(),
+                    MobileSheetTitleBar(
+                      eyebrow: isZh ? '音频参数' : 'TRACK INFO',
+                      title: track.title,
+                      padding: const EdgeInsets.fromLTRB(0, 2, 0, 14),
                     ),
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < rows.length; i++) ...[
-                          if (i > 0) Divider(height: 1, color: env.line07),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 88,
-                                  child: Text(
-                                    rows[i].$1,
-                                    style: TextStyle(
-                                      color: env.inkMuted,
-                                      fontSize: AppTypography.labelSmall,
-                                    ),
-                                  ),
+                    Divider(height: 1, color: env.line09),
+                    for (var i = 0; i < rows.length; i++) ...[
+                      if (i > 0) Divider(height: 1, color: env.line07),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 88,
+                              child: Text(
+                                rows[i].$1,
+                                style: TextStyle(
+                                  color: env.inkMuted,
+                                  fontSize: AppTypography.labelSmall,
                                 ),
-                                Expanded(
-                                  child: Text(
-                                    rows[i].$2,
-                                    textAlign: TextAlign.end,
-                                    style: TextStyle(
-                                      color: env.ink,
-                                      fontSize: AppTypography.bodySmall,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
+                            Expanded(
+                              child: Text(
+                                rows[i].$2,
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                  color: env.ink,
+                                  fontSize: AppTypography.bodySmall,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),

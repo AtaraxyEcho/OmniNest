@@ -27,6 +27,7 @@ Future<ReaderAnnotationDraft?> showReaderAnnotationEditor({
   bool requireNote = false,
 }) {
   if (MobileShellScope.isHosted(context)) {
+    final ambience = MobileSheetAmbience.capture(context);
     return showMobileModalSheet<ReaderAnnotationDraft>(
       context: context,
       isScrollControlled: true,
@@ -34,13 +35,15 @@ Future<ReaderAnnotationDraft?> showReaderAnnotationEditor({
       backgroundColor: Colors.transparent,
       barrierColor: context.env.modalScrim,
       builder:
-          (sheetContext) => MobileSheetSemantics(
-            child: _AnnotationMobileSheet(
-              title: title,
-              initialColor: initialColor,
-              initialNote: initialNote,
-              quote: quote,
-              requireNote: requireNote,
+          (sheetContext) => ambience.wrap(
+            MobileSheetSemantics(
+              child: _AnnotationMobileSheet(
+                title: title,
+                initialColor: initialColor,
+                initialNote: initialNote,
+                quote: quote,
+                requireNote: requireNote,
+              ),
             ),
           ),
     );
@@ -139,11 +142,7 @@ class _AnnotationMobileSheetState extends State<_AnnotationMobileSheet> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.env.sheetSolid,
-        borderRadius: mobileSheetBorderRadius(context),
-      ),
+    return MobileModalGlassShell(
       child: SafeArea(
         top: false,
         bottom: !isMobileTabletModal(context),

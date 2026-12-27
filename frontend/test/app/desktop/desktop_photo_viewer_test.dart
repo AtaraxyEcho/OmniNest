@@ -98,4 +98,20 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('桌面照片舞台不叠实心盒底阴影，避免无宽高元数据时在照片两侧画出黑边', (tester) async {
+    await pumpViewer(tester);
+
+    final stageShadowBox = find.byWidgetPredicate((widget) {
+      if (widget is! DecoratedBox) return false;
+      final decoration = widget.decoration;
+      if (decoration is! BoxDecoration) return false;
+      final shadows = decoration.boxShadow;
+      if (shadows == null || shadows.isEmpty) return false;
+      return shadows.any(
+        (shadow) => shadow.blurRadius == 36 && shadow.spreadRadius == -14,
+      );
+    });
+    expect(stageShadowBox, findsNothing);
+  });
 }

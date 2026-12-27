@@ -32,7 +32,7 @@ class DesktopSectionBar<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
+    final tone = DesktopCanvasTextTone.of(context, topZone: true);
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 18, 24, 16),
       child: Wrap(
@@ -47,7 +47,12 @@ class DesktopSectionBar<T> extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (eyebrow != null) DesktopEyebrow(eyebrow!),
-                Text(title!, style: DesktopType.display(skin.text)),
+                Text(
+                  title!,
+                  style: DesktopType.display(
+                    tone.text,
+                  ).copyWith(shadows: tone.textShadows),
+                ),
               ],
             ),
           SingleChildScrollView(

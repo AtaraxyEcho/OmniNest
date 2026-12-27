@@ -41,6 +41,7 @@ import 'package:omninest/features/admin/presentation/widgets/admin_redesign_comp
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_option_cards.dart';
@@ -69,39 +70,24 @@ import 'package:omninest/features/admin/application/admin_log_csv.dart';
 import 'package:omninest/features/admin/application/admin_csv_saver.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 part 'admin_operations_logs_tasks.dart';
-part 'admin_operations_task_list_tab.dart';
-part 'admin_operations_task_dialogs.dart';
 part 'admin_operations_logs_center.dart';
-part 'admin_operations_log_dialogs.dart';
 part 'admin_operations_roles.dart';
-part 'admin_operations_roles_config.dart';
 part 'admin_operations_roles_desktop.dart';
-part 'admin_operations_roles_drawer.dart';
 part 'admin_operations_sessions_desktop.dart';
 part 'admin_operations_tasks_desktop.dart';
 part 'admin_operations_logs_desktop.dart';
-part 'admin_operations_desktop_shared.dart';
 part 'admin_operations_config_dialogs.dart';
 part 'admin_operations_config_desktop.dart';
-part 'admin_operations_config_desktop_panels.dart';
-part 'admin_operations_config_labels.dart';
 part 'admin_operations_storage.dart';
-part 'admin_operations_storage_mounts.dart';
 part 'admin_operations_storage_desktop.dart';
-part 'admin_operations_storage_desktop_mounts.dart';
 part 'admin_operations_external_storage.dart';
 part 'admin_operations_library.dart';
 part 'admin_operations_library_desktop.dart';
 part 'admin_operations_sessions.dart';
-part 'admin_operations_session_detail.dart';
-part 'admin_operations_dlq.dart';
 part 'admin_maintenance_page.dart';
 part 'admin_maintenance_desktop.dart';
-part 'admin_maintenance_desktop_tables.dart';
-part 'admin_maintenance_desktop_dialogs.dart';
 part 'admin_shared_space_matrix.dart';
 part 'admin_operations_library_cards.dart';
-part 'admin_operations_other_libraries.dart';
 
 /// 样例 Admin 第六分区 Media library（`LibraryManager.tsx`）：
 /// 库源发现、最近一次扫描摘要与媒体库整理入口。
@@ -739,6 +725,111 @@ class _CleanupConfirmDialog extends ConsumerWidget {
           child: Text(l10n.adminCleanup),
         ),
       ],
+    );
+  }
+}
+
+/// 管理台运维族桌面排版共用的小件（胶囊、字母头像、短时间、进度条）。
+
+/// 行内状态/平台胶囊：文字可截断。`DesktopChip` 的 Row 不接受超宽标签，
+/// 会话状态里有「Force-signed out」这类长文案，必须自带省略号。
+class _DesktopPill extends StatelessWidget {
+  const _DesktopPill({required this.label, required this.tone});
+
+  final String label;
+  final Color tone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        decoration: BoxDecoration(
+          color: tone.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(DesktopMetrics.radiusPill),
+          border: Border.all(color: tone.withValues(alpha: 0.3)),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: DesktopType.chip(tone),
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopLetterAvatar extends StatelessWidget {
+  const _DesktopLetterAvatar({required this.text, this.dim = false});
+
+  final String text;
+  final bool dim;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final initial =
+        text.trim().isEmpty ? '?' : text.trim().characters.first.toUpperCase();
+    return Container(
+      width: 30,
+      height: 30,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: dim ? skin.raise3 : skin.accentWash(0.18),
+        shape: BoxShape.circle,
+      ),
+      child: Text(
+        initial,
+        style: DesktopType.caption(
+          dim ? skin.text3 : skin.accent,
+        ).copyWith(fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+String _shortDateTime(String? value) {
+  if (value == null || value.isEmpty) {
+    return '—';
+  }
+  final parsed = DateTime.tryParse(value)?.toLocal();
+  if (parsed == null) {
+    return value;
+  }
+  String two(int part) => part.toString().padLeft(2, '0');
+  return '${parsed.year}-${two(parsed.month)}-${two(parsed.day)} '
+      '${two(parsed.hour)}:${two(parsed.minute)}';
+}
+
+class _DesktopProgress extends StatelessWidget {
+  const _DesktopProgress({required this.value});
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: SizedBox(
+        height: 4,
+        child: Stack(
+          children: [
+            Positioned.fill(child: ColoredBox(color: skin.raise3)),
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: value.clamp(0.0, 1.0),
+                  child: ColoredBox(color: skin.accent),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

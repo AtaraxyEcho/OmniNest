@@ -33,9 +33,6 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
-part 'initial_setup_page_widgets.dart';
-part 'initial_setup_page_two_factor.dart';
-part 'initial_setup_page_mobile.dart';
 
 class InitialSetupPage extends ConsumerStatefulWidget {
   const InitialSetupPage({super.key});
@@ -738,6 +735,908 @@ class _SetupFormError extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 顶部工具行：右上角界面语言切换器，安装期间无需登录即可切换语言。
+class _SetupTopBar extends ConsumerWidget {
+  const _SetupTopBar();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
+      child: Align(alignment: Alignment.centerRight, child: _LanguageSwitch()),
+    );
+  }
+}
+
+/// 紧凑语言切换：文字按钮 + 菜单，体量小于表单字段，避免喧宾夺主。
+///
+/// 这是**界面语言**（安装期间无需登录即可切换），与表单里的实例默认语言
+/// 分段器是两件事；原型 `OwnerSetupScreen` 的 `.segmented` 指的是后者。
+class _LanguageSwitch extends ConsumerStatefulWidget {
+  const _LanguageSwitch();
+
+  @override
+  ConsumerState<_LanguageSwitch> createState() => _LanguageSwitchState();
+}
+
+class _LanguageSwitchState extends ConsumerState<_LanguageSwitch> {
+  final MenuController _menu = MenuController();
+
+  static const _languageCodes = <String>['zh', 'en'];
+
+  String _languageLabel(AppLocalizations l10n, String code) {
+    return code == 'zh'
+        ? l10n.settingsLanguageChinese
+        : l10n.settingsLanguageEnglish;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context);
+    final language = ref.watch(localeControllerProvider);
+    final currentLabel = _languageLabel(l10n, language);
+    return MenuAnchor(
+      controller: _menu,
+      useRootOverlay: true,
+      alignmentOffset: const Offset(0, 6),
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHigh),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: colors.outlineVariant),
+          ),
+        ),
+        elevation: const WidgetStatePropertyAll(8),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(vertical: 6),
+        ),
+        minimumSize: const WidgetStatePropertyAll(Size(120, 0)),
+      ),
+      menuChildren: [
+        for (final code in _languageCodes)
+          MenuItemButton(
+            onPressed: () {
+              _menu.close();
+              if (code != language) {
+                unawaited(
+                  ref.read(localeControllerProvider.notifier).setLanguage(code),
+                );
+              }
+            },
+            style: ButtonStyle(
+              padding: const WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 12),
+              ),
+              minimumSize: WidgetStatePropertyAll(
+                Size.fromHeight(AppControlTokens.menuItemHeight),
+              ),
+              shape: WidgetStatePropertyAll(
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              backgroundColor: WidgetStateProperty.resolveWith(
+                (states) =>
+                    states.contains(WidgetState.hovered)
+                        ? colors.onSurface.withValues(alpha: 0.06)
+                        : Colors.transparent,
+              ),
+              foregroundColor: WidgetStatePropertyAll(colors.onSurface),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _languageLabel(l10n, code),
+                  style: TextStyle(
+                    color: code == language ? colors.primary : colors.onSurface,
+                    fontWeight:
+                        code == language ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+                if (code == language)
+                  Icon(Icons.check_rounded, size: 16, color: colors.primary),
+              ],
+            ),
+          ),
+      ],
+      builder: (context, controller, child) {
+        return TextButton(
+          onPressed:
+              () => controller.isOpen ? controller.close() : controller.open(),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            minimumSize: Size(0, AppControlTokens.buttonHeight),
+            foregroundColor: colors.onSurface,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.language_rounded,
+                size: 18,
+                color: colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                currentLabel,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              AnimatedRotation(
+                turns: controller.isOpen ? 0.5 : 0,
+                duration: MotionToken.reduced(
+                  context,
+                  const Duration(milliseconds: 150),
+                ),
+                child: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 18,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 概览面板：品牌标识 + 定位描述 + 能力特性摘要。
+class _SetupSummary extends StatelessWidget {
+  const _SetupSummary();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final features = <(IconData, String)>[
+      (Icons.folder_outlined, l10n.setupFeatureFiles),
+      (Icons.movie_outlined, l10n.setupFeatureMedia),
+      (Icons.auto_stories_outlined, l10n.setupFeatureReader),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const BrandLogo(size: 72, radius: 20),
+          const SizedBox(height: 24),
+          Text(
+            'OmniNest',
+            style: Theme.of(context).textTheme.displayLarge?.copyWith(
+              fontSize: AppTypography.displayLarge,
+            ),
+          ),
+          const SizedBox(height: 16),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Text(
+              l10n.setupSubtitle,
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.55,
+              ),
+            ),
+          ),
+          const SizedBox(height: 28),
+          for (final (icon, label) in features)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(icon, size: 18, color: scheme.primary),
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SetupUnavailable extends StatelessWidget {
+  const _SetupUnavailable({required this.mode, required this.onRetry});
+
+  final AuthViewportMode mode;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return _SetupCenteredMessage(
+      mode: mode,
+      icon: Icons.key_off_outlined,
+      title: l10n.setupUnavailableTitle,
+      message: l10n.setupUnavailableMessage,
+      actionLabel: l10n.setupRetryStatus,
+      onAction: onRetry,
+    );
+  }
+}
+
+class _SetupStatusError extends StatelessWidget {
+  const _SetupStatusError({required this.mode, required this.onRetry});
+
+  final AuthViewportMode mode;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return _SetupCenteredMessage(
+      mode: mode,
+      icon: Icons.cloud_off_outlined,
+      title: l10n.setupStatusFailed,
+      message: l10n.loginConnectionError,
+      actionLabel: l10n.setupRetryStatus,
+      onAction: onRetry,
+    );
+  }
+}
+
+class _SetupCenteredMessage extends StatelessWidget {
+  const _SetupCenteredMessage({
+    required this.mode,
+    required this.icon,
+    required this.title,
+    required this.message,
+    required this.actionLabel,
+    required this.onAction,
+  });
+
+  final AuthViewportMode mode;
+  final IconData icon;
+  final String title;
+  final String message;
+  final String actionLabel;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final env = context.env;
+    final mobile = mode.isMobileForm;
+    final card = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Icon(icon, size: 40, color: mobile ? env.inkMuted : null),
+        const SizedBox(height: 18),
+        if (mobile)
+          AuthCardTitle(label: title, mode: mode)
+        else
+          Text(
+            title,
+            style: Theme.of(context).textTheme.headlineMedium,
+            textAlign: TextAlign.center,
+          ),
+        const SizedBox(height: 10),
+        if (mobile)
+          AuthCardDescription(label: message, mode: mode)
+        else
+          Text(message, textAlign: TextAlign.center),
+        const SizedBox(height: 22),
+        if (mobile)
+          AuthPrimaryButton(
+            label: actionLabel,
+            onPressed: onAction,
+            mode: mode,
+            icon: OmniIcons.check,
+          )
+        else
+          FilledButton.tonal(onPressed: onAction, child: Text(actionLabel)),
+      ],
+    );
+    if (mode.isTabletLandscape) {
+      return AuthSplitLayout(
+        form: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+          child: AuthCardSurface(mode: mode, child: card),
+        ),
+      );
+    }
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child:
+              mobile
+                  ? AuthCardSurface(mode: mode, child: card)
+                  : WorkbenchPanel(
+                    padding: const EdgeInsets.all(28),
+                    child: card,
+                  ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 安装向导的两步验证分区：生成秘钥（QR/手输）、确认码与一次性备份码面板。
+///
+/// 这些构件只读 `_totpSetup`/`_totpLoading` 等瞬时状态并回写表单控制器，
+/// 与账户表单本身的校验流程互不依赖，因此从页面主体拆出。
+extension _InitialSetupPageTwoFactor on _InitialSetupPageState {
+  List<Widget> _twoFactorSection(
+    AppLocalizations l10n, {
+    required bool desktop,
+    AuthViewportMode mode = AuthViewportMode.phone,
+  }) {
+    final setup = _totpSetup;
+    final metrics = AuthFieldMetrics.of(mode);
+    final env = context.env;
+    return [
+      const SizedBox(height: 6),
+      if (desktop)
+        _sectionHeader(
+          context,
+          l10n.setupTwoFactorSection,
+          Icons.phonelink_lock_outlined,
+        )
+      else
+        AuthGroupLabel(l10n.setupTwoFactorSection),
+      const SizedBox(height: 12),
+      if (desktop)
+        Text(
+          l10n.setupTwoFactorHint,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        )
+      else
+        Text(
+          l10n.setupTwoFactorHint,
+          style: TextStyle(
+            color: env.inkMuted,
+            fontFamily: AppTypography.mobileFontFamily,
+            fontSize: AppTypography.bodySmall,
+            height: 1.5,
+          ),
+        ),
+      const SizedBox(height: 14),
+      if (setup == null)
+        if (desktop)
+          FilledButton.tonalIcon(
+            key: const Key('setupTwoFactorGenerateButton'),
+            onPressed: _totpLoading ? null : _fetchTotpSecret,
+            icon:
+                _totpLoading
+                    ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                    : const Icon(Icons.qr_code_rounded),
+            label: Text(l10n.setupTwoFactorGenerate),
+          )
+        else
+          AuthGhostButton(
+            buttonKey: const Key('setupTwoFactorGenerateButton'),
+            label: l10n.setupTwoFactorGenerate,
+            icon: OmniIcons.key,
+            busy: _totpLoading,
+            onPressed: _fetchTotpSecret,
+          )
+      else ...[
+        Center(
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              // 二维码必须落在纯白底上，扫码器才认得；这是功能性底色，不随极性翻。
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: QrImageView(
+              key: const Key('setupTwoFactorQr'),
+              data: setup.otpauthUri,
+              size: 168,
+              backgroundColor: Colors.white,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          l10n.twoFactorEnrollScanHint,
+          textAlign: TextAlign.center,
+          style:
+              desktop
+                  ? Theme.of(context).textTheme.bodySmall
+                  : TextStyle(
+                    color: env.inkMuted,
+                    fontFamily: AppTypography.mobileFontFamily,
+                    fontSize: AppTypography.bodySmall,
+                    height: 1.5,
+                  ),
+        ),
+        const SizedBox(height: 10),
+        if (desktop)
+          OutlinedButton.icon(
+            onPressed: () async {
+              final copied = await copyTextToClipboard(setup.secret);
+              if (!mounted) return;
+              showOmniFeedback(
+                context,
+                copied ? l10n.twoFactorCopied : l10n.clipboardCopyFailed,
+                severity:
+                    copied
+                        ? OmniFeedbackSeverity.success
+                        : OmniFeedbackSeverity.error,
+              );
+            },
+            icon: const Icon(Icons.copy_rounded, size: 18),
+            label: Text(l10n.twoFactorEnrollSecretLabel),
+          )
+        else
+          AuthGhostButton(
+            label: l10n.twoFactorEnrollSecretLabel,
+            icon: OmniIcons.check,
+            onPressed: () async {
+              final copied = await copyTextToClipboard(setup.secret);
+              if (!mounted) return;
+              showOmniFeedback(
+                context,
+                copied ? l10n.twoFactorCopied : l10n.clipboardCopyFailed,
+                severity:
+                    copied
+                        ? OmniFeedbackSeverity.success
+                        : OmniFeedbackSeverity.error,
+              );
+            },
+          ),
+        const SizedBox(height: 8),
+        if (desktop)
+          TextButton.icon(
+            onPressed: _totpLoading ? null : _fetchTotpSecret,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: Text(l10n.setupTwoFactorRegenerate),
+          )
+        else
+          AuthTextLinkButton(
+            label: l10n.setupTwoFactorRegenerate,
+            icon: OmniIcons.refresh,
+            onPressed: _totpLoading ? null : _fetchTotpSecret,
+          ),
+        const SizedBox(height: 10),
+        if (desktop)
+          TextFormField(
+            key: const Key('setupTwoFactorCodeField'),
+            controller: _totpCodeController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(
+              labelText: l10n.loginTwoFactorCodeLabel,
+              hintText: l10n.loginTwoFactorCodeHint,
+              prefixIcon: const Icon(Icons.pin_outlined),
+            ),
+            validator: (value) {
+              if (value == null || value.trim().length != 6) {
+                return l10n.loginTwoFactorCodeHint;
+              }
+              return null;
+            },
+          )
+        else
+          AuthMobileField(
+            fieldKey: const Key('setupTwoFactorCodeField'),
+            controller: _totpCodeController,
+            metrics: metrics,
+            hintText: l10n.loginTwoFactorCodeHint,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            validator: (value) {
+              if (value == null || value.trim().length != 6) {
+                return l10n.loginTwoFactorCodeHint;
+              }
+              return null;
+            },
+          ),
+      ],
+    ];
+  }
+
+  /// 备份码确认面板：安装启用两步验证后的一次性备份码展示与保存确认。
+  Widget _backupCodesPanel(
+    BuildContext context,
+    List<String> codes, {
+    required AuthViewportMode mode,
+  }) {
+    final l10n = AppLocalizations.of(context);
+    final env = context.env;
+    final mobile = mode.isMobileForm;
+    final card = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (mobile)
+          AuthCardTitle(label: l10n.twoFactorEnrollBackupTitle, mode: mode)
+        else
+          Text(
+            l10n.twoFactorEnrollBackupTitle,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+        const SizedBox(height: 8),
+        if (mobile)
+          AuthCardDescription(label: l10n.twoFactorEnrollBackupHint, mode: mode)
+        else
+          Text(
+            l10n.twoFactorEnrollBackupHint,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final code in codes)
+              SelectableText(
+                code,
+                style: TextStyle(
+                  color: mobile ? env.ink : null,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (mobile)
+          AuthGhostButton(
+            label: l10n.twoFactorCopyCodes,
+            icon: OmniIcons.check,
+            onPressed: () async {
+              final copied = await copyTextToClipboard(codes.join('\n'));
+              if (!context.mounted) {
+                return;
+              }
+              showOmniFeedback(
+                context,
+                copied ? l10n.twoFactorCopied : l10n.clipboardCopyFailed,
+                severity:
+                    copied
+                        ? OmniFeedbackSeverity.success
+                        : OmniFeedbackSeverity.error,
+              );
+            },
+          )
+        else
+          OutlinedButton.icon(
+            onPressed: () async {
+              final copied = await copyTextToClipboard(codes.join('\n'));
+              if (!context.mounted) {
+                return;
+              }
+              showOmniFeedback(
+                context,
+                copied ? l10n.twoFactorCopied : l10n.clipboardCopyFailed,
+                severity:
+                    copied
+                        ? OmniFeedbackSeverity.success
+                        : OmniFeedbackSeverity.error,
+              );
+            },
+            icon: const Icon(Icons.copy_all_rounded, size: 18),
+            label: Text(l10n.twoFactorCopyCodes),
+          ),
+        const SizedBox(height: 10),
+        if (mobile)
+          AuthCheckRow(
+            rowKey: const Key('setupBackupCodesSavedCheck'),
+            value: _codesSaved,
+            label: l10n.twoFactorEnrollBackupSavedCheck,
+            onChanged: (value) => _updateState(() => _codesSaved = value),
+          )
+        else
+          CheckboxListTile(
+            key: const Key('setupBackupCodesSavedCheck'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _codesSaved,
+            onChanged:
+                (value) => _updateState(() => _codesSaved = value ?? false),
+            title: Text(l10n.twoFactorEnrollBackupSavedCheck),
+          ),
+        const SizedBox(height: 12),
+        if (mobile)
+          AuthPrimaryButton(
+            buttonKey: const Key('setupBackupCodesDoneButton'),
+            label: l10n.setupTwoFactorGoLogin,
+            onPressed: _codesSaved ? _finishBackupCodes : null,
+            mode: mode,
+            busy: _submitting,
+            icon: OmniIcons.check,
+          )
+        else
+          FilledButton.icon(
+            key: const Key('setupBackupCodesDoneButton'),
+            onPressed: _codesSaved ? _finishBackupCodes : null,
+            icon: const Icon(Icons.login_rounded),
+            label: Text(l10n.setupTwoFactorGoLogin),
+          ),
+      ],
+    );
+    if (mode.isTabletLandscape) {
+      return AuthSplitLayout(
+        form: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+          child: AuthCardSurface(mode: mode, child: card),
+        ),
+      );
+    }
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child:
+              mobile
+                  ? AuthCardSurface(mode: mode, child: card)
+                  : _SetupFormSurface(compact: false, child: card),
+        ),
+      ),
+    );
+  }
+}
+
+/// 移动形态的初始化表单承载（对齐原型 `OwnerSetupScreen`, `App.tsx:877-899`）。
+///
+/// 平板横屏使用 `AuthSplitLayout`（左 `AuthArtPane` + 右 `AuthCardSurface`），
+/// 卡片内全部字段改用 `AuthMobileField` / `AuthSegmented` / `AuthGroupLabel` /
+/// `AuthPrimaryButton` 体系，消除桌面 Material 控件残留。
+extension _InitialSetupMobileForm on _InitialSetupPageState {
+  Widget _buildMobileForm(
+    BuildContext context,
+    AppLocalizations l10n,
+    AuthViewportMode mode,
+  ) {
+    final metrics = AuthFieldMetrics.of(mode);
+    final env = context.env;
+    final card = AuthCardSurface(
+      mode: mode,
+      child: AutofillGroup(
+        child: Form(
+          key: _formKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!mode.isTabletLandscape) ...[
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: MobileLoginBrandMark(),
+                ),
+                const SizedBox(height: 14),
+              ],
+              AuthCardTitle(label: l10n.setupTitle, mode: mode),
+              const SizedBox(height: 6),
+              AuthCardDescription(label: l10n.setupSubtitle, mode: mode),
+              const SizedBox(height: 8),
+              AuthGroupLabel(l10n.setupSectionInstance),
+              SizedBox(height: metrics.gap),
+              AuthMobileField(
+                controller: _setupTokenController,
+                metrics: metrics,
+                hintText: l10n.setupToken,
+                obscureText: true,
+                textInputAction: TextInputAction.next,
+                onChanged: (_) => _invalidateTotpSetup(),
+                validator:
+                    (value) =>
+                        value == null || value.trim().isEmpty
+                            ? l10n.setupTokenRequired
+                            : null,
+              ),
+              SizedBox(height: metrics.gap),
+              AuthMobileField(
+                controller: _instanceNameController,
+                metrics: metrics,
+                hintText: l10n.setupInstanceName,
+                maxLength: 48,
+                textInputAction: TextInputAction.next,
+                validator:
+                    (value) =>
+                        value == null || value.trim().isEmpty
+                            ? l10n.setupInstanceNameRequired
+                            : null,
+              ),
+              AuthGroupLabel(l10n.setupDefaultLocale),
+              AuthSegmented(
+                // 对齐原型 App.tsx:883-886：移动首启语言分段顺序为 [简体中文, English]。
+                labels: [
+                  l10n.settingsLanguageChinese,
+                  l10n.settingsLanguageEnglish,
+                ],
+                selectedIndex: _defaultLocale == 'zh-CN' ? 0 : 1,
+                onChanged: (index) {
+                  // ignore: invalid_use_of_protected_member
+                  setState(() {
+                    _defaultLocale = index == 0 ? 'zh-CN' : 'en-US';
+                  });
+                },
+              ),
+              AuthGroupLabel(l10n.setupDefaultTimezone),
+              const SizedBox(height: 4),
+              AppDropdown<String>(
+                value: _defaultTimezone,
+                items: [
+                  for (final timezone in kCommonSetupTimezones)
+                    AppDropdownItem(value: timezone, label: timezone),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    // ignore: invalid_use_of_protected_member
+                    setState(() => _defaultTimezone = value);
+                  }
+                },
+                label: l10n.setupDefaultTimezone,
+              ),
+              AuthGroupLabel(l10n.setupSectionAdmin),
+              SizedBox(height: metrics.gap),
+              AuthMobileField(
+                controller: _usernameController,
+                metrics: metrics,
+                hintText: l10n.loginUsername,
+                maxLength: 32,
+                autofillHints: const [AutofillHints.newUsername],
+                textInputAction: TextInputAction.next,
+                onChanged: (_) => _invalidateTotpSetup(),
+                validator:
+                    (value) =>
+                        value == null ||
+                                !RegExp(
+                                  r'^[a-z][a-z0-9_.-]{2,31}$',
+                                ).hasMatch(value.trim())
+                            ? l10n.setupUsernameInvalid
+                            : null,
+              ),
+              SizedBox(height: metrics.gap),
+              AuthMobileField(
+                controller: _displayNameController,
+                metrics: metrics,
+                hintText: l10n.setupDisplayName,
+                maxLength: 48,
+                textInputAction: TextInputAction.next,
+                validator:
+                    (value) =>
+                        value == null || value.trim().isEmpty
+                            ? l10n.setupDisplayNameRequired
+                            : null,
+              ),
+              SizedBox(height: metrics.gap),
+              AuthMobileField(
+                controller: _emailController,
+                metrics: metrics,
+                hintText: l10n.setupEmail,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                textInputAction: TextInputAction.next,
+                validator: (value) {
+                  final email = value?.trim() ?? '';
+                  return email.isNotEmpty &&
+                          !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)
+                      ? l10n.setupEmailInvalid
+                      : null;
+                },
+              ),
+              SizedBox(height: metrics.gap),
+              AuthMobileField(
+                controller: _passwordController,
+                metrics: metrics,
+                hintText: l10n.loginPassword,
+                maxLength: 64,
+                obscureText: _obscurePassword,
+                autofillHints: const [AutofillHints.newPassword],
+                textInputAction: TextInputAction.next,
+                suffix: IconButton(
+                  tooltip:
+                      _obscurePassword
+                          ? l10n.loginShowPassword
+                          : l10n.loginHidePassword,
+                  onPressed: () {
+                    // ignore: invalid_use_of_protected_member
+                    setState(() => _obscurePassword = !_obscurePassword);
+                  },
+                  icon:
+                      _obscurePassword
+                          ? OmniIcon(
+                            icon: OmniIcons.eye,
+                            size: 18,
+                            color: env.inkMuted,
+                          )
+                          : Icon(
+                            Icons.visibility_off_outlined,
+                            size: 18,
+                            color: env.inkMuted,
+                          ),
+                ),
+                validator: (value) {
+                  if (value == null ||
+                      value.length < 8 ||
+                      value.length > 64 ||
+                      utf8.encode(value).length > 72) {
+                    return l10n.setupPasswordLength;
+                  }
+                  return null;
+                },
+              ),
+              SizedBox(height: metrics.gap),
+              AuthMobileField(
+                controller: _confirmPasswordController,
+                metrics: metrics,
+                hintText: l10n.setupConfirmPassword,
+                obscureText: _obscurePassword,
+                autofillHints: const [AutofillHints.newPassword],
+                textInputAction: TextInputAction.done,
+                validator:
+                    (value) =>
+                        value != _passwordController.text
+                            ? l10n.setupPasswordMismatch
+                            : null,
+                onSubmitted: (_) => _submitting ? null : _submit(),
+              ),
+              if (_twoFactorRequired)
+                ..._twoFactorSection(l10n, desktop: false, mode: mode),
+              if (_errorMessage != null) ...[
+                const SizedBox(height: 12),
+                _SetupFormError(message: _errorMessage!, mobile: true),
+              ],
+              const SizedBox(height: 16),
+              AuthPrimaryButton(
+                label: l10n.setupCreateAdmin,
+                mode: mode,
+                busy: _submitting,
+                onPressed: _submitting ? null : _submit,
+              ),
+              const SizedBox(height: 12),
+              AuthCardFootnote(label: l10n.setupSecureNotice, mode: mode),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mode.isTabletLandscape) {
+      // AuthSplitLayout 内部已提供纵向滚动与卡片水平留白，不再额外叠加 horizontal: 20 挤窄表单。
+      return AuthSplitLayout(form: card);
+    }
+    return Align(
+      alignment: Alignment.topCenter,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.symmetric(
+          horizontal: mode.isTablet ? 28 : 16,
+          vertical: mode.isShortLandscape ? 8 : 20,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: card,
         ),
       ),
     );

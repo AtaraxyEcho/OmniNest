@@ -11,32 +11,28 @@ import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/desktop/pages/desktop_movie_detail_actions.dart';
+import 'package:omninest/app/desktop/widgets/desktop_cinema_detail_kit.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
-import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
-import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
+import 'package:omninest/app/desktop/widgets/desktop_detail_kit.dart';
+import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/desktop/widgets/desktop_subtitle_panel.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_tab_transition.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
+import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/errors/error_message.dart';
-import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/utils/route_exit.dart';
-import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_source_badge.dart';
 import 'package:omninest/features/video/presentation/widgets/subtitle_file_decoder.dart';
 import 'package:omninest/features/video/video_dashboard.dart';
 import 'package:omninest/platform/file_pick.dart';
-
-part 'desktop_movie_detail_hero.dart';
-part 'desktop_movie_detail_sections.dart';
-part 'desktop_movie_detail_subtitles.dart';
 
 /// 桌面影视详情（样例 `FilmDetail`）。
 ///
@@ -67,6 +63,7 @@ class _DesktopMovieDetailPageState
     super.didUpdateWidget(oldWidget);
     if (oldWidget.videoItemId != widget.videoItemId) {
       _lastSyncedAmbientCover = null;
+      _tab = _MovieDetailTab.overview;
     }
   }
 
@@ -87,24 +84,28 @@ class _DesktopMovieDetailPageState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
     final detail = ref.watch(movieDetailProvider(widget.videoItemId));
     final item = detail.asData?.value;
     if (item == null) {
       if (detail.hasError) {
-        return Center(
-          child: Text(
-            failureToast(l10n, l10n.videoRedesignDetail, detail.error!),
-            style: DesktopType.body(skin.text3),
-          ),
+        return DesktopErrorView(
+          message: failureToast(l10n, l10n.videoRedesignDetail, detail.error!),
+          onBack:
+              () =>
+                  exitDetailRoute(context, fallbackRoute: DesktopRoutes.movies),
+          onRetry:
+              () => ref.invalidate(movieDetailProvider(widget.videoItemId)),
         );
       }
-      final heroHeight = (MediaQuery.sizeOf(context).height * 0.48).clamp(
-        360.0,
-        500.0,
+      final heroHeight = (MediaQuery.sizeOf(context).height * 0.50).clamp(
+        380.0,
+        520.0,
       );
       return SingleChildScrollView(
         child: DesktopPage(
+          maxWidth: DesktopMetrics.filmDetailMaxWidthFor(
+            MediaQuery.sizeOf(context).width,
+          ),
           topPadding: DesktopMetrics.pageTopPaddingCompact,
           staggerChildren: false,
           children: [
@@ -114,14 +115,12 @@ class _DesktopMovieDetailPageState
               radius: DesktopMetrics.radiusHero,
               index: 0,
             ),
-            const SizedBox(height: 22),
-            const DesktopSkeletonBox(height: 82, radius: 16, index: 1),
-            const SizedBox(height: 22),
+            const SizedBox(height: 18),
             const DesktopSkeletonBox(
               width: 260,
               height: 38,
               radius: 10,
-              index: 2,
+              index: 1,
             ),
             const SizedBox(height: 20),
             const DesktopSkeletonRows(count: 4, avatar: false),
@@ -191,9 +190,7 @@ class _DesktopMovieDetailPageState
             onToggleWatched: () => _toggleWatched(item, history),
             onToggleWatchlist: () => _toggleWatchlist(item),
           ),
-          const SizedBox(height: 22),
-          _MetaStrip(item: item),
-          const SizedBox(height: 22),
+          const SizedBox(height: 16),
           Align(
             alignment: Alignment.centerLeft,
             child: DesktopSeg<_MovieDetailTab>(
@@ -211,10 +208,19 @@ class _DesktopMovieDetailPageState
           const SizedBox(height: 20),
           DesktopTabTransition(
             tabIndex: _tab.index,
+            minHeight: 380,
             child: KeyedSubtree(
               key: ValueKey(_tab),
               child: switch (_tab) {
-                _MovieDetailTab.overview => _Overview(item: item),
+                _MovieDetailTab.overview => _Overview(
+                  item: item,
+                  history: history,
+                  watched: watched,
+                  onOpenFiles:
+                      () => setState(() => _tab = _MovieDetailTab.files),
+                  onOpenSubtitles:
+                      () => setState(() => _tab = _MovieDetailTab.subtitles),
+                ),
                 _MovieDetailTab.files => _MovieFilesTab(
                   item: item,
                   transcoding: _transcoding,
@@ -444,85 +450,379 @@ MovieVideoItem _resumeAsItem(MovieContinueWatching entry) => MovieVideoItem(
   posterUrl: entry.posterUrl,
 );
 
-/// 五格统计条（样例 `.fd-strip`）：评分 / 年份 / 时长 / 题材 / 音轨。
-/// 数值按样例用 24px 衬线，缺值统一显示破折号，不摆空壳。
-class _MetaStrip extends StatelessWidget {
-  const _MetaStrip({required this.item});
+/// 影院级沉浸剧照顶幕：剧照舒展羽化融入画布，单行刊头聚合核心元数据，
+/// 彻底去除重复的五格统计条与右下角歪斜海报。
+class _Hero extends StatelessWidget {
+  const _Hero({
+    required this.item,
+    required this.history,
+    required this.favorite,
+    required this.watched,
+    required this.watchlisted,
+    required this.saving,
+    required this.engaging,
+    required this.onBack,
+    required this.onPlay,
+    required this.onFromStart,
+    required this.onToggleFavorite,
+    required this.onToggleWatched,
+    required this.onToggleWatchlist,
+  });
 
   final MovieVideoItem item;
+  final MovieWatchHistory? history;
+  final bool favorite;
+  final bool watched;
+  final bool watchlisted;
+  final bool saving;
+  final bool engaging;
+  final VoidCallback onBack;
+  final VoidCallback onPlay;
+  final VoidCallback onFromStart;
+  final VoidCallback onToggleFavorite;
+  final VoidCallback onToggleWatched;
+  final VoidCallback onToggleWatchlist;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final year = item.releaseDate?.year.toString() ?? '—';
-    final cells = <(String, String, String)>[
-      (
-        l10n.videoRating,
-        item.rating != null ? '★ ${item.rating!.toStringAsFixed(1)}' : '—',
-        'TMDB',
+    final progress = watched ? 0.0 : _progress(history);
+    final inProgress = progress > 0.02 && progress < 0.98;
+    final resumeLabel = inProgress ? l10n.videoHeroResume : l10n.videoPlay;
+
+    final badges = <Widget>[
+      if (item.resolutionHeight != null && item.resolutionHeight! > 0)
+        DesktopChip(_qualityLabel(item, l10n), solid: true),
+      DesktopChip(_kindLabel(item, l10n), tone: Colors.white),
+      if (watched)
+        DesktopChip(
+          l10n.videoWatched,
+          icon: DesktopIcons.check,
+          tone: Colors.white,
+        ),
+      if (_notScraped(item))
+        DesktopChip(l10n.desktopMoviesNotScraped, tone: DesktopPalette.warn),
+    ];
+
+    final runtime = _formatRuntime(item.runtimeSeconds);
+    final facts = <DesktopCinemaFact>[
+      if (item.rating != null)
+        DesktopCinemaFact(
+          '★ ${item.rating!.toStringAsFixed(1)}',
+          highlight: true,
+        ),
+      if (item.releaseDate != null)
+        DesktopCinemaFact('${item.releaseDate!.year}'),
+      if (runtime != '—') DesktopCinemaFact(runtime),
+      if ((item.contentRating ?? '').trim().isNotEmpty)
+        DesktopCinemaFact(item.contentRating!.trim()),
+    ];
+
+    final actions = <Widget>[
+      DesktopButton(
+        label: resumeLabel,
+        icon: DesktopIcons.play,
+        variant: DesktopButtonVariant.primary,
+        large: true,
+        onPressed: onPlay,
       ),
-      (l10n.videoYear, year, _kindLabel(item, l10n)),
-      (
-        l10n.videoDuration,
-        _formatRuntime(item.runtimeSeconds),
-        l10n.desktopMoviesDetailDirectPlay,
+      if (inProgress)
+        DesktopButton(
+          label: l10n.desktopMoviesFromStart,
+          variant: DesktopButtonVariant.glass,
+          large: true,
+          onPressed: onFromStart,
+        ),
+      DesktopButton.iconOnly(
+        icon: favorite ? DesktopIcons.heartFilled : DesktopIcons.heart,
+        variant: DesktopButtonVariant.glass,
+        large: true,
+        foregroundOverride:
+            favorite ? DesktopPalette.likedImmersive : skin.onStage,
+        tooltip: l10n.videoFavorite,
+        onPressed: saving ? null : onToggleFavorite,
       ),
-      (
-        l10n.videoGenre,
-        item.genres.isEmpty ? '—' : item.genres.take(2).join(' · '),
-        (item.contentRating ?? '').trim(),
+      DesktopButton.iconOnly(
+        icon: DesktopIcons.check,
+        variant: DesktopButtonVariant.glass,
+        large: true,
+        active: watched,
+        tooltip:
+            watched
+                ? l10n.desktopMoviesMarkUnwatched
+                : l10n.desktopMoviesMarkWatched,
+        onPressed: engaging ? null : onToggleWatched,
       ),
-      (
-        l10n.desktopMoviesQuality,
-        (item.resolutionHeight ?? 0) >= 2160
-            ? '4K HDR'
-            : (item.resolutionHeight ?? 0) >= 1080
-            ? '1080p'
-            : '—',
-        (item.audioCodec ?? '').trim().toUpperCase(),
+      DesktopButton.iconOnly(
+        icon: watchlisted ? DesktopIcons.bookmarkFilled : DesktopIcons.bookmark,
+        variant: DesktopButtonVariant.glass,
+        large: true,
+        active: watchlisted,
+        tooltip:
+            watchlisted
+                ? l10n.desktopMoviesRemoveWatchlist
+                : l10n.desktopMoviesAddWatchlist,
+        onPressed: engaging ? null : onToggleWatchlist,
       ),
     ];
-    final radius = BorderRadius.circular(16);
-    final narrow = MediaQuery.sizeOf(context).width <= 1180;
-    Widget buildCell(
-      int i, {
-      required bool leftBorder,
-      required bool topBorder,
-    }) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        decoration: BoxDecoration(
-          border: Border(
-            left: leftBorder ? BorderSide(color: skin.line) : BorderSide.none,
-            top: topBorder ? BorderSide(color: skin.line) : BorderSide.none,
-          ),
+
+    return DesktopCinemaHero(
+      title: item.title,
+      backLabel: l10n.desktopNavMovies,
+      onBack: onBack,
+      backdropUrl: item.backdropImageUrl,
+      posterUrl: item.posterImageUrl,
+      badges: badges,
+      tagline: item.tagline,
+      facts: facts,
+      progress: inProgress ? progress : null,
+      progressLabel:
+          inProgress
+              ? '${(progress * 100).round()}% · ${l10n.videoHeroMinutesLeft(_remainingMinutes(item, progress))}'
+              : null,
+      actions: actions,
+    );
+  }
+}
+
+String _qualityLabel(MovieVideoItem item, AppLocalizations l10n) {
+  final height = item.resolutionHeight;
+  if (height == null || height <= 0) return l10n.desktopMoviesQuality;
+  final resolution =
+      height >= 2160
+          ? '4K'
+          : height >= 1080
+          ? '1080p'
+          : '${height}p';
+  final hdr = item.metadata['hdr']?.toString().toUpperCase() ?? '';
+  if (hdr.contains('HDR10')) return '$resolution · HDR10';
+  if (hdr.contains('HDR')) return '$resolution · HDR';
+  return resolution;
+}
+
+String _kindLabel(MovieVideoItem item, AppLocalizations l10n) {
+  return switch (item.mediaType.toUpperCase()) {
+    'MOVIE' => l10n.videoLibraryTypeMovie,
+    'ANIME' => l10n.videoLibraryTypeAnime,
+    'SERIES' => l10n.videoLibraryTypeTvSeries,
+    _ => l10n.videoSectionMovies,
+  };
+}
+
+int _remainingMinutes(MovieVideoItem item, double progress) {
+  final seconds = item.runtimeSeconds ?? 0;
+  return ((1 - progress) * seconds / 60).round();
+}
+
+double _progress(MovieWatchHistory? history) {
+  if (history == null || history.durationSeconds <= 0) {
+    return 0;
+  }
+  return (history.positionSeconds / history.durationSeconds).clamp(0.0, 1.0);
+}
+
+String _formatRuntime(int? seconds) {
+  if (seconds == null || seconds <= 0) {
+    return '—';
+  }
+  final duration = Duration(seconds: seconds);
+  final hours = duration.inHours;
+  final minutes = duration.inMinutes.remainder(60);
+  return hours > 0 ? '${hours}h ${minutes}m' : '${minutes}m';
+}
+
+/// 样例 `scraped=false` 的徽章口径：只有已匹配或手动维护过的条目算已完成刮削。
+bool _notScraped(MovieVideoItem item) {
+  final status = item.metadataStatus.toUpperCase();
+  return status.isEmpty || status == 'PENDING' || status == 'FAILED';
+}
+
+enum _MovieDetailTab { overview, files, subtitles }
+
+class _Overview extends StatefulWidget {
+  const _Overview({
+    required this.item,
+    required this.history,
+    required this.watched,
+    required this.onOpenFiles,
+    required this.onOpenSubtitles,
+  });
+
+  final MovieVideoItem item;
+  final MovieWatchHistory? history;
+  final bool watched;
+  final VoidCallback onOpenFiles;
+  final VoidCallback onOpenSubtitles;
+
+  @override
+  State<_Overview> createState() => _OverviewState();
+}
+
+class _OverviewState extends State<_Overview> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final preferZh = Localizations.localeOf(
+      context,
+    ).languageCode.toLowerCase().startsWith('zh');
+    final genres = normalizeVideoGenres(item.genres, preferZh: preferZh);
+    final editorial = extractVideoEditorialMeta(
+      item.metadata,
+      preferZh: preferZh,
+    );
+    final originalTitle = (item.originalTitle ?? '').trim();
+    final showOriginalTitle =
+        originalTitle.isNotEmpty &&
+        originalTitle.toLowerCase() != item.title.trim().toLowerCase();
+    final scraped = !_notScraped(item);
+    final synopsis =
+        item.overview?.trim().isNotEmpty == true
+            ? item.overview!.trim()
+            : (scraped
+                ? l10n.desktopMoviesNoOverview
+                : l10n.desktopMoviesNoMetadataHint);
+    final tagline = (item.tagline ?? '').trim();
+    final progress = widget.watched ? 1.0 : _progress(widget.history);
+    final hasWatchProgress = widget.watched || progress > 0.02;
+
+    final castPeople = _buildMovieCastPeople(item, l10n);
+    final mergedCastCount =
+        DesktopCinemaCastRail.mergeDuplicates(castPeople).length;
+    final coreCrew = extractCoreVideoCrew(
+      item.crewMembers.map(
+        (member) => (
+          name: member.name,
+          job: member.job,
+          department: member.department,
         ),
+      ),
+      preferZh: preferZh,
+    );
+
+    Widget buildOverview(double maxTextWidth) {
+      final style = DesktopType.detailProse(skin.text2);
+      final painter = TextPainter(
+        text: TextSpan(text: synopsis, style: style),
+        maxLines: 3,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: math.max(120.0, maxTextWidth));
+      final canExpand = scraped && painter.didExceedMaxLines;
+      return DesktopDetailPanel(
+        padding: const EdgeInsets.all(22),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              cells[i].$1.toUpperCase(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: DesktopType.eyebrow(skin.text3),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  l10n.videoOverviewLabel.toUpperCase(),
+                  style: DesktopType.eyebrow(skin.text3),
+                ),
+                for (final genre in genres) DesktopChip(genre),
+              ],
             ),
-            const SizedBox(height: 2),
+            if (showOriginalTitle || editorial.hasEditorialLine) ...[
+              const SizedBox(height: 10),
+              DesktopCinemaEditorialMetaLine(
+                editorial: editorial,
+                originalTitle: showOriginalTitle ? originalTitle : null,
+              ),
+            ],
+            if (tagline.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.only(left: 12),
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(color: skin.accent, width: 2.5),
+                  ),
+                ),
+                child: Text(tagline, style: DesktopType.quote(skin.text)),
+              ),
+            ],
+            const SizedBox(height: 12),
             Text(
-              cells[i].$2,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: DesktopType.sectionTitle(
-                skin.text,
-              ).copyWith(letterSpacing: -24 * 0.01),
+              synopsis,
+              maxLines: _expanded ? null : 3,
+              overflow:
+                  _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+              style: style,
             ),
-            if (cells[i].$3.isNotEmpty) ...[
-              const SizedBox(height: 2),
+            if (canExpand) ...[
+              const SizedBox(height: 4),
+              DesktopLink(
+                label:
+                    _expanded
+                        ? l10n.desktopMoviesShowLess
+                        : l10n.desktopMoviesReadMore,
+                trailing: false,
+                onPressed: () => setState(() => _expanded = !_expanded),
+              ),
+            ],
+            if (hasWatchProgress) ...[
+              const SizedBox(height: 16),
+              DesktopCinemaWatchBanner(
+                label:
+                    widget.watched
+                        ? l10n.videoWatched
+                        : '${(progress * 100).round()}%',
+                sublabel:
+                    widget.watched
+                        ? null
+                        : l10n.videoHeroMinutesLeft(
+                          _remainingMinutes(item, progress),
+                        ),
+                fraction: progress,
+              ),
+            ],
+            if (mergedCastCount > 0) ...[
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Text(
+                    l10n.videoCast.toUpperCase(),
+                    style: DesktopType.eyebrow(skin.text3),
+                  ),
+                  const SizedBox(width: 8),
+                  DesktopChip('$mergedCastCount'),
+                ],
+              ),
+              const SizedBox(height: 14),
+              DesktopCinemaCastRail(people: castPeople),
+            ],
+            if (coreCrew.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Text(
+                    l10n.videoCrew.toUpperCase(),
+                    style: DesktopType.eyebrow(skin.text3),
+                  ),
+                  const SizedBox(width: 8),
+                  DesktopChip('${coreCrew.length}'),
+                ],
+              ),
+              const SizedBox(height: 12),
+              DesktopCinemaCrewGrid(credits: coreCrew),
+            ],
+            if (mergedCastCount == 0 && coreCrew.isEmpty) ...[
+              const SizedBox(height: 20),
               Text(
-                cells[i].$3,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                l10n.desktopMoviesCastCrew.toUpperCase(),
+                style: DesktopType.eyebrow(skin.text3),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                l10n.desktopMoviesNoCastCrew,
                 style: DesktopType.caption(skin.text3),
               ),
             ],
@@ -531,55 +831,789 @@ class _MetaStrip extends StatelessWidget {
       );
     }
 
-    final solidSurface = LowPerfScope.isSolidSurface(context);
-    final backdropActive = DesktopShellScope.isBackdropActive(context);
-    final stripCard = DesktopSurfaceContext(
-      onCardSurface: true,
-      child: Container(
-        decoration: skin.cardDecorationFor(
-          solid: solidSurface,
-          backdropActive: backdropActive,
-          borderRadius: radius,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child:
-            narrow
-                // 对齐原型 more.css:136：<=1180px 视口折为 3 列并保留第二行顶边分割线。
-                ? LayoutBuilder(
+    final sidebar = _SpecCard(
+      item: item,
+      showActions: item.writable,
+      onOpenFiles: widget.onOpenFiles,
+      onOpenSubtitles: widget.onOpenSubtitles,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 820) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              buildOverview(constraints.maxWidth - 44),
+              const SizedBox(height: 16),
+              sidebar,
+            ],
+          );
+        }
+        final specWidth = math.max(300.0, (constraints.maxWidth - 20) * 0.34);
+        final overviewTextWidth = constraints.maxWidth - 20 - specWidth - 44;
+        // 左右两栏独立自适应高度：左侧展开长简介时绝不把右侧详情卡强行拉长出大段空白。
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: buildOverview(overviewTextWidth)),
+            const SizedBox(width: 20),
+            SizedBox(width: specWidth, child: sidebar),
+          ],
+        );
+      },
+    );
+  }
+}
+
+List<DesktopCinemaPerson> _buildMovieCastPeople(
+  MovieVideoItem item,
+  AppLocalizations l10n,
+) {
+  return <DesktopCinemaPerson>[
+    for (var index = 0; index < item.castMembers.length && index < 16; index++)
+      DesktopCinemaPerson(
+        name: item.castMembers[index].name,
+        role:
+            item.castMembers[index].character?.trim().isNotEmpty == true
+                ? item.castMembers[index].character!.trim()
+                : (index == 0
+                    ? l10n.desktopMoviesLead
+                    : l10n.desktopMoviesCastMember),
+        imageUrl: item.castMembers[index].profilePath,
+      ),
+  ];
+}
+
+class _MovieFilesTab extends ConsumerWidget {
+  const _MovieFilesTab({
+    required this.item,
+    required this.transcoding,
+    required this.promoting,
+    required this.onTranscode,
+    required this.onPromote,
+  });
+
+  final MovieVideoItem item;
+  final bool transcoding;
+  final bool promoting;
+  final VoidCallback onTranscode;
+  final VoidCallback onPromote;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final permissions =
+        ref.watch(authSessionProvider).value?.user?.permissions ??
+        const <String>{};
+    final files = ref.watch(movieItemFilesProvider(item.id));
+    return files.when(
+      loading: () => const DesktopSkeletonRows(count: 3, avatar: false),
+      error:
+          (error, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                failureToast(l10n, l10n.desktopMoviesFileUnavailable, error),
+                style: DesktopType.caption(skin.bad),
+              ),
+              const SizedBox(height: 10),
+              DesktopButton(
+                label: l10n.commonRetry,
+                icon: DesktopIcons.retry,
+                variant: DesktopButtonVariant.soft,
+                onPressed:
+                    () => ref.invalidate(movieItemFilesProvider(item.id)),
+              ),
+            ],
+          ),
+      data: (result) {
+        if (result.files.isEmpty) {
+          return DesktopDetailPanel(
+            padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 24),
+            child: DesktopEmpty(
+              icon: DesktopIcons.folder,
+              message: l10n.desktopSeriesFilesEmpty,
+              actionLabel: null,
+            ),
+          );
+        }
+        final totalBytes = result.files.fold<int>(
+          0,
+          (sum, file) => sum + file.sizeBytes,
+        );
+        return DesktopDetailPanel(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        l10n.videoDetailTabFiles.toUpperCase(),
+                        style: DesktopType.eyebrow(skin.text3),
+                      ),
+                      const SizedBox(width: 10),
+                      DesktopChip('${result.files.length}'),
+                      if (totalBytes > 0) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          formatFileSize(totalBytes),
+                          style: DesktopType.numeric(skin.text2),
+                        ),
+                      ],
+                    ],
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        l10n.videoInfoStorageSource,
+                        style: DesktopType.caption(skin.text3),
+                      ),
+                      const SizedBox(width: 8),
+                      MovieSourceBadge(
+                        storageSourceKind: item.storageSourceKind,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              for (var index = 0; index < result.files.length; index++)
+                Padding(
+                  padding: EdgeInsets.only(
+                    bottom: index == result.files.length - 1 ? 0 : 10,
+                  ),
+                  child: _MovieFileRow(
+                    file: result.files[index],
+                    first: index == 0,
+                  ),
+                ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: skin.raise,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: skin.line),
+                ),
+                child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final cellWidth = constraints.maxWidth / 3;
-                    return Wrap(
-                      children: [
-                        for (var i = 0; i < cells.length; i++)
-                          SizedBox(
-                            width: cellWidth,
-                            child: buildCell(
-                              i,
-                              leftBorder: i % 3 != 0,
-                              topBorder: i >= 3,
-                            ),
+                    final actionTitle =
+                        item.isExternalSource
+                            ? l10n.videoInfoStorageSource
+                            : l10n.desktopMoviesTranscoding;
+                    final switchControl =
+                        item.isExternalSource
+                            ? DesktopButton(
+                              label: externalPromoteActionLabel(
+                                l10n,
+                                item,
+                                permissions,
+                              ),
+                              icon: DesktopIcons.cloud,
+                              variant: DesktopButtonVariant.soft,
+                              busy: promoting,
+                              onPressed: promoting ? null : onPromote,
+                            )
+                            : result.transcodingEnabled
+                            ? DesktopButton(
+                              label: l10n.videoTranscode,
+                              icon: DesktopIcons.film,
+                              variant: DesktopButtonVariant.soft,
+                              busy: transcoding,
+                              onPressed: transcoding ? null : onTranscode,
+                            )
+                            : DesktopChip(
+                              l10n.desktopMoviesTranscodeAdminManaged,
+                            );
+                    final description = Text(
+                      item.isExternalSource
+                          ? l10n.videoExternalTranscodeHint
+                          : result.transcodingEnabled
+                          ? l10n.desktopMoviesTranscodingEnabledDescription
+                          : l10n.desktopMoviesTranscodingDisabledDescription,
+                      style: DesktopType.caption(skin.text3),
+                    );
+                    final leadingIcon = Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: skin.raise2,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        item.isExternalSource
+                            ? DesktopIcons.cloud
+                            : DesktopIcons.film,
+                        size: 18,
+                        color: skin.text2,
+                      ),
+                    );
+                    if (constraints.maxWidth < 560) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              leadingIcon,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  actionTitle,
+                                  style: DesktopType.rowTitle(skin.text),
+                                ),
+                              ),
+                            ],
                           ),
+                          const SizedBox(height: 8),
+                          description,
+                          const SizedBox(height: 12),
+                          switchControl,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        leadingIcon,
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                actionTitle,
+                                style: DesktopType.rowTitle(skin.text),
+                              ),
+                              const SizedBox(height: 4),
+                              description,
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 20),
+                        switchControl,
                       ],
                     );
                   },
-                )
-                : Row(
-                  children: [
-                    for (var i = 0; i < cells.length; i++)
-                      Expanded(
-                        child: buildCell(
-                          i,
-                          leftBorder: i > 0,
-                          topBorder: false,
-                        ),
-                      ),
-                  ],
                 ),
-      ),
+              ),
+            ],
+          ),
+        );
+      },
     );
-    if (backdropActive && !solidSurface) {
-      return DesktopGlassSurface(borderRadius: radius, child: stripCard);
-    }
-    return stripCard;
   }
 }
+
+class _MovieFileRow extends StatelessWidget {
+  const _MovieFileRow({required this.file, required this.first});
+
+  final MovieVideoFile file;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final resolution =
+        file.resolutionWidth != null && file.resolutionHeight != null
+            ? '${file.resolutionWidth}×${file.resolutionHeight}'
+            : null;
+    final containerBadge =
+        (file.containerFormat ?? '').trim().isNotEmpty
+            ? file.containerFormat!.trim().toUpperCase()
+            : 'VID';
+    final badges = <Widget>[
+      DesktopChip(
+        file.primary
+            ? l10n.desktopMoviesPrimaryFile
+            : l10n.desktopMoviesAlternateFile,
+        tone: file.primary ? skin.accent : null,
+      ),
+      if (resolution != null) DesktopChip(resolution),
+      if ((file.videoCodec ?? '').trim().isNotEmpty)
+        DesktopChip(file.videoCodec!.trim().toUpperCase()),
+      if ((file.audioCodec ?? '').trim().isNotEmpty)
+        DesktopChip(file.audioCodec!.trim().toUpperCase()),
+      if ((file.versionLabel ?? '').trim().isNotEmpty)
+        DesktopChip(file.versionLabel!.trim()),
+    ];
+    return DesktopHover(
+      cursor: SystemMouseCursors.basic,
+      builder:
+          (context, hovered) => AnimatedContainer(
+            duration: DesktopMotion.of(context, DesktopMotion.fast),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            decoration: BoxDecoration(
+              color: hovered ? skin.raise2 : skin.raise,
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(
+                color:
+                    file.primary
+                        ? skin.accent.withValues(alpha: hovered ? 0.42 : 0.24)
+                        : (hovered ? skin.line2 : skin.line),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: file.primary ? skin.accentWash(0.14) : skin.raise2,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    containerBadge.length > 4
+                        ? containerBadge.substring(0, 4)
+                        : containerBadge,
+                    style: DesktopType.mono(
+                      file.primary ? skin.accent : skin.text2,
+                    ).copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        file.fileName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: DesktopType.rowTitle(skin.text),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 6, runSpacing: 6, children: badges),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Text(
+                  formatFileSize(file.sizeBytes),
+                  style: DesktopType.numeric(skin.text),
+                ),
+              ],
+            ),
+          ),
+    );
+  }
+}
+
+class _RelatedRail extends StatelessWidget {
+  const _RelatedRail({required this.items});
+
+  final List<MovieVideoItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    // 样例 `.poster-grid`：auto-fill minmax(clamp(190px,15vw,250px),1fr)、gap 22。
+    const gap = 22.0;
+    final minimum = (viewportWidth * 0.15).clamp(190.0, 250.0);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns =
+            math
+                .max(
+                  1,
+                  ((constraints.maxWidth + gap) / (minimum + gap)).floor(),
+                )
+                .toInt();
+        final cardWidth =
+            (constraints.maxWidth - gap * (columns - 1)) / columns;
+        final tone = DesktopCanvasTextTone.of(context);
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final item in items)
+              SizedBox(
+                width: cardWidth,
+                child: DesktopHoverLift(
+                  onTap: () => desktopPush(context, movieDetailRoute(item)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AspectRatio(
+                        aspectRatio: 2 / 3,
+                        child: DesktopImage(
+                          url: item.posterImageUrl,
+                          cacheWidth: 480,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DesktopType.bodyStrong(tone.text).copyWith(
+                          fontSize: DesktopType.sizeBodyPlus,
+                          shadows: tone.textShadows,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          if (item.releaseDate != null)
+                            '${item.releaseDate!.year}',
+                          ...() {
+                            final normalized = normalizeVideoGenres(
+                              item.genres,
+                              preferZh: Localizations.localeOf(
+                                context,
+                              ).languageCode.toLowerCase().startsWith('zh'),
+                            );
+                            return normalized.isNotEmpty
+                                ? normalized.take(2)
+                                : [_kindLabel(item, l10n)];
+                          }(),
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DesktopType.caption(
+                          tone.text3,
+                        ).copyWith(shadows: tone.textShadows),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SpecCard extends ConsumerWidget {
+  const _SpecCard({
+    required this.item,
+    required this.onOpenFiles,
+    required this.onOpenSubtitles,
+    this.showActions = false,
+  });
+
+  final MovieVideoItem item;
+  final VoidCallback onOpenFiles;
+  final VoidCallback onOpenSubtitles;
+  final bool showActions;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final preferZh = Localizations.localeOf(
+      context,
+    ).languageCode.toLowerCase().startsWith('zh');
+    final editorial = extractVideoEditorialMeta(
+      item.metadata,
+      preferZh: preferZh,
+    );
+    final resolution =
+        item.resolutionWidth != null && item.resolutionHeight != null
+            ? '${item.resolutionWidth}×${item.resolutionHeight}'
+            : null;
+    final video = [
+      if ((item.videoCodec ?? '').trim().isNotEmpty)
+        item.videoCodec!.trim().toUpperCase(),
+      if (resolution != null) resolution,
+      if ((item.containerFormat ?? '').trim().isNotEmpty)
+        item.containerFormat!.trim().toUpperCase(),
+    ].join(' · ');
+    final audio = (item.audioCodec ?? '').trim().toUpperCase();
+    final libraryName = (item.librarySourceName ?? '').trim();
+    final visibilityLabel = switch (item.libraryVisibility) {
+      'PUBLIC' || 'MEMBERS' => l10n.videoLibraryVisibilityMembers,
+      'SELECTED' => l10n.videoLibraryVisibilitySelected,
+      _ => l10n.videoLibraryVisibilityPrivate,
+    };
+    final subtitles = ref.watch(movieSubtitlesProvider(item.id)).asData?.value;
+    final filesResult =
+        ref.watch(movieItemFilesProvider(item.id)).asData?.value;
+    final primaryFile =
+        filesResult?.files.where((file) => file.primary).firstOrNull ??
+        filesResult?.files.firstOrNull;
+    final scrapeLabel = switch (item.metadataStatus.trim().toUpperCase()) {
+      'MATCHED' => l10n.videoRedesignStatusMatched,
+      'MANUAL' => l10n.videoMetadataStatusManual,
+      'FAILED' => l10n.videoMetadataStatusFailed,
+      _ => l10n.videoRedesignStatusPending,
+    };
+    final nfoLabel = switch (item.nfoStatus.trim().toUpperCase()) {
+      'PRESENT' || 'EXPORTED' => l10n.videoExported,
+      _ => null,
+    };
+
+    final topBadges = <Widget>[
+      if (item.resolutionHeight != null && item.resolutionHeight! > 0)
+        DesktopChip(_qualityLabel(item, l10n), tone: skin.accent),
+      if ((item.videoCodec ?? '').trim().isNotEmpty)
+        DesktopChip(item.videoCodec!.trim().toUpperCase()),
+      if (audio.isNotEmpty) DesktopChip(audio),
+      if ((item.containerFormat ?? '').trim().isNotEmpty)
+        DesktopChip(item.containerFormat!.trim().toUpperCase()),
+      MovieSourceBadge(storageSourceKind: item.storageSourceKind),
+      DesktopChip(scrapeLabel),
+    ];
+
+    final rows = <(String, String, VoidCallback?)>[
+      if (video.isNotEmpty) (l10n.videoVideo, video, null),
+      if (audio.isNotEmpty) (l10n.videoAudio, audio, null),
+      if (primaryFile != null)
+        (
+          l10n.photosFileSize,
+          formatFileSize(primaryFile.sizeBytes),
+          onOpenFiles,
+        ),
+      if (filesResult != null && filesResult.files.length > 1)
+        (l10n.videoDetailTabFiles, '${filesResult.files.length}', onOpenFiles),
+      (
+        l10n.videoSubtitles,
+        subtitles == null ? '—' : '${subtitles.length}',
+        onOpenSubtitles,
+      ),
+      (
+        l10n.desktopMoviesDetailLibrary,
+        libraryName.isEmpty ? l10n.filesLocalLibrary : libraryName,
+        null,
+      ),
+      (l10n.desktopMoviesDetailVisibility, visibilityLabel, null),
+      if (editorial.externalSourceLabel != null)
+        (l10n.videoScrapeStatus, editorial.externalSourceLabel!, null),
+      if (nfoLabel != null) (l10n.videoNfo, nfoLabel, null),
+      if (item.updatedAt != null)
+        (l10n.readerDetailAdded, _formatDate(item.updatedAt!), null),
+    ];
+
+    return DesktopDetailPanel(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.desktopBookDetails.toUpperCase(),
+            style: DesktopType.eyebrow(skin.text3),
+          ),
+          const SizedBox(height: 12),
+          Wrap(spacing: 6, runSpacing: 6, children: topBadges),
+          const SizedBox(height: 12),
+          for (final row in rows)
+            _MovieSpecRow(label: row.$1, value: row.$2, onTap: row.$3),
+          if (showActions) ...[
+            const SizedBox(height: 12),
+            Divider(height: 1, color: skin.line),
+            const SizedBox(height: 14),
+            Text(
+              l10n.desktopFilesManage.toUpperCase(),
+              style: DesktopType.eyebrow(skin.text3),
+            ),
+            const SizedBox(height: 10),
+            DesktopMovieDetailActions(item: item),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MovieSpecRow extends StatelessWidget {
+  const _MovieSpecRow({required this.label, required this.value, this.onTap});
+
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final valueText = Text(
+      value,
+      textAlign: TextAlign.right,
+      style: DesktopType.dense(onTap != null ? skin.accent : skin.text),
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: skin.line)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 84,
+            child: Text(label, style: DesktopType.caption(skin.text3)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child:
+                onTap != null
+                    ? Align(
+                      alignment: Alignment.centerRight,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: onTap,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              valueText,
+                              const SizedBox(width: 2),
+                              Icon(
+                                DesktopIcons.chevron,
+                                size: 14,
+                                color: skin.accent,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                    : valueText,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _formatDate(DateTime value) {
+  final local = value.toLocal();
+  String two(int part) => part.toString().padLeft(2, '0');
+  return '${local.year}-${two(local.month)}-${two(local.day)}';
+}
+
+class _Subtitles extends ConsumerStatefulWidget {
+  const _Subtitles({required this.videoItemId});
+
+  final String videoItemId;
+
+  @override
+  ConsumerState<_Subtitles> createState() => _SubtitlesState();
+}
+
+class _SubtitlesState extends ConsumerState<_Subtitles> {
+  bool _uploading = false;
+  String? _deletingId;
+
+  Future<void> _pickAndUpload() async {
+    final l10n = AppLocalizations.of(context);
+    final picked = await FilePick.pickFiles(
+      allowedExtensions: const ['srt', 'vtt'],
+    );
+    final file = picked.singleOrNull;
+    if (file == null || !mounted) return;
+    final length = await file.length();
+    if (!mounted) return;
+    if (length != null && length > maxLocalSubtitleBytes) {
+      showDesktopToast(
+        context,
+        l10n.videoSubtitleFileTooLarge,
+        kind: DesktopToastKind.error,
+        icon: DesktopIcons.info,
+      );
+      return;
+    }
+    final bytes = await file.readBytes();
+    if (!mounted || bytes.isEmpty) return;
+    setState(() => _uploading = true);
+    try {
+      await ref
+          .read(movieCenterControllerProvider.notifier)
+          .uploadSubtitle(
+            videoItemId: widget.videoItemId,
+            fileName: file.name,
+            bytes: bytes,
+            mimeType: _subtitleMime(file.extension),
+            language: 'und',
+          );
+      if (!mounted) return;
+      ref.invalidate(movieSubtitlesProvider(widget.videoItemId));
+      showDesktopToast(
+        context,
+        l10n.videoSubtitleUploaded,
+        kind: DesktopToastKind.success,
+        icon: DesktopIcons.check,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(l10n, l10n.videoUploadSubtitle, error),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  Future<void> _delete(SubtitleTrack track) async {
+    final l10n = AppLocalizations.of(context);
+    setState(() => _deletingId = track.id);
+    try {
+      await ref
+          .read(movieCenterControllerProvider.notifier)
+          .deleteSubtitle(
+            videoItemId: widget.videoItemId,
+            subtitleId: track.id,
+          );
+      if (!mounted) return;
+      ref.invalidate(movieSubtitlesProvider(widget.videoItemId));
+      showDesktopToast(
+        context,
+        l10n.videoSubtitleDeleted,
+        kind: DesktopToastKind.success,
+        icon: DesktopIcons.check,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(l10n, l10n.videoDeleteSubtitleTooltip, error),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _deletingId = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitles = ref.watch(movieSubtitlesProvider(widget.videoItemId));
+    final tracks = subtitles.asData?.value ?? const <SubtitleTrack>[];
+    if (subtitles.isLoading && tracks.isEmpty) {
+      return const DesktopSkeletonRows(count: 2, avatar: false);
+    }
+    return DesktopSubtitlePanel(
+      tracks: tracks,
+      uploading: _uploading,
+      deletingTrackId: _deletingId,
+      onUpload: () => unawaited(_pickAndUpload()),
+      onDelete: _delete,
+    );
+  }
+}
+
+String _subtitleMime(String? extension) => switch (extension?.toLowerCase()) {
+  'vtt' => 'text/vtt',
+  'srt' => 'application/x-subrip',
+  _ => 'text/plain',
+};

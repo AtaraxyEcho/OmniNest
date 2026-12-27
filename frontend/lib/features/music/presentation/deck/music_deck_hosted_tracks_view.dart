@@ -266,8 +266,8 @@ class _MusicHostedLibraryTracksViewState
     );
   }
 
-  /// 平板端轻量化画布工具行（对标桌面端，彻底取消“r=20 玻璃大卡内套两排圆角滑块槽”的套娃）：
-  /// 左侧紧凑分段（歌曲/专辑/艺人）+ 柔和强调色轻筛选 Chips，右侧紧凑过滤输入框 + 排序 Chip + 播放全部。
+  /// 主流平板曲库轻盈单行工具栏：
+  /// 移除与顶栏「搜索音乐」重复的第二搜索框，采用全圆胶囊视图切换（歌曲/专辑/艺人）+ 胶囊来源筛选 + 排序 + 播放全部主胶囊。
   Widget _buildTabletCommandHeader(
     BuildContext context, {
     required TabletV2Tokens tb,
@@ -280,7 +280,6 @@ class _MusicHostedLibraryTracksViewState
     required int onlineCount,
     required List<MusicPlayableItem> visible,
   }) {
-    final surface = tb.controlSurface(context);
     const tabletViews = <MusicDeckLibraryView>[
       MusicDeckLibraryView.tracks,
       MusicDeckLibraryView.albums,
@@ -312,81 +311,10 @@ class _MusicHostedLibraryTracksViewState
       ],
     );
 
-    const fieldRadius = BorderRadius.all(Radius.circular(11));
-    final searchFieldInner = Container(
-      height: 36,
-      padding: const EdgeInsets.symmetric(horizontal: 11),
-      decoration: BoxDecoration(
-        color: surface.trackFill,
-        borderRadius: fieldRadius,
-        border: Border.all(color: surface.trackBorder),
-      ),
-      child: Row(
-        children: [
-          OmniIcon(icon: OmniIcons.search, size: 14, color: surface.idleInk),
-          const SizedBox(width: 7),
-          Expanded(
-            child: TextField(
-              controller: _queryController,
-              onChanged: (v) => setState(() => _query = v),
-              textAlignVertical: TextAlignVertical.center,
-              style: TextStyle(
-                color: surface.activeInk,
-                fontSize: AppTypography.bodySmall,
-              ),
-              decoration: InputDecoration(
-                isCollapsed: true,
-                isDense: true,
-                constraints: const BoxConstraints(),
-                filled: false,
-                fillColor: Colors.transparent,
-                contentPadding: EdgeInsets.zero,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                disabledBorder: InputBorder.none,
-                hintText: isZh ? '筛选曲目或艺人' : 'Filter tracks…',
-                hintStyle: TextStyle(
-                  color: surface.idleInk,
-                  fontSize: AppTypography.labelSmall,
-                ),
-              ),
-            ),
-          ),
-          if (_query.isNotEmpty)
-            GestureDetector(
-              onTap: () {
-                _queryController.clear();
-                setState(() => _query = '');
-              },
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: OmniIcon(
-                  icon: OmniIcons.close,
-                  size: 12,
-                  color: surface.idleInk,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-    final searchPill = ClipRRect(
-      borderRadius: fieldRadius,
-      child:
-          surface.useBlur
-              ? MobileEnvBlur(
-                sigma: tb.blurSigma,
-                saturation: tb.blurSaturation,
-                child: searchFieldInner,
-              )
-              : searchFieldInner,
-    );
-
     final sortPill = TabletFilterChip(
       label: _sortLabel(isZh),
       selected: _sort != _TrackSortOrder.defaultOrder,
-      icon: const OmniIcon(icon: OmniIcons.list, size: 13),
+      icon: const OmniIcon(icon: OmniIcons.list, size: 14),
       onTap: () {
         OmniHaptic.tap();
         unawaited(_openSortSheet(context, isZh));
@@ -420,10 +348,10 @@ class _MusicHostedLibraryTracksViewState
         alwaysIncludeSemantics: true,
         child: Container(
           height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 15),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(
             color: tb.btnAccent,
-            borderRadius: fieldRadius,
+            borderRadius: BorderRadius.circular(999),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -450,10 +378,10 @@ class _MusicHostedLibraryTracksViewState
     );
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 16),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final singleLine = constraints.maxWidth >= 1060;
+          final singleLine = constraints.maxWidth >= 860;
           if (singleLine) {
             return Row(
               children: [
@@ -468,8 +396,6 @@ class _MusicHostedLibraryTracksViewState
                 ],
                 Expanded(child: filterBar),
                 const SizedBox(width: 12),
-                SizedBox(width: 200, child: searchPill),
-                const SizedBox(width: 8),
                 sortPill,
                 const SizedBox(width: 8),
                 playAllPill,
@@ -485,19 +411,14 @@ class _MusicHostedLibraryTracksViewState
                     viewSwitcher,
                     const SizedBox(width: 12),
                   ],
-                  Expanded(child: filterBar),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(child: searchPill),
-                  const SizedBox(width: 8),
+                  const Spacer(),
                   sortPill,
                   const SizedBox(width: 8),
                   playAllPill,
                 ],
               ),
+              const SizedBox(height: 10),
+              filterBar,
             ],
           );
         },

@@ -160,99 +160,120 @@ class _DesktopTasksPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showTabs)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: DesktopSeg<int>(
-              options: const [0, 1],
-              value: tabIndex,
-              small: true,
-              labelOf:
-                  (value) => value == 0 ? l10n.adminTaskList : l10n.adminDlq,
-              onChanged: onTab,
-            ),
-          ),
-        if (tabIndex == 0) ...[
-          if (showTabs) const SizedBox(height: 12),
-          // 样例 Admin.tsx `.toolbar`：左搜索+状态芯片+类型下拉，右导出与刷新。
+        if (showTabs || embedded)
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: 260,
-                      child: DesktopTextField(
-                        controller: searchController,
-                        hint: l10n.adminTaskSearchHint,
-                        prefixIcon: DesktopIcons.search,
-                        height: 34,
-                        onChanged: onSearch,
-                      ),
-                    ),
-                    for (final value in const [
-                      'ALL',
-                      'ACTIVE',
-                      'SUCCEEDED',
-                      'FAILED',
-                      'CANCELLED',
-                    ])
-                      DesktopChipButton(
-                        label: switch (value) {
-                          'ALL' => l10n.adminAll,
-                          'ACTIVE' => l10n.adminActive,
-                          'SUCCEEDED' => l10n.adminTaskFilterSucceeded,
-                          'FAILED' => l10n.adminFailedTasks,
-                          _ => l10n.filesStatusCancelled,
-                        },
-                        selected: status == value,
-                        onTap: () => onFilters(value, taskType),
-                      ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          l10n.adminFilterTaskType,
-                          style: DesktopType.caption(skin.text3),
-                        ),
-                        const SizedBox(width: 8),
-                        DesktopSelect<String>(
-                          value: taskType,
-                          variant: DesktopSelectVariant.small,
-                          height: 34,
-                          options: [
-                            for (final value in taskTypes)
-                              DesktopSelectOption(
-                                value: value,
-                                label: value == 'ALL' ? l10n.adminAll : value,
-                              ),
-                          ],
-                          onChanged: (value) => onFilters(status, value),
-                        ),
-                      ],
-                    ),
-                  ],
+              if (showTabs)
+                DesktopSeg<int>(
+                  options: const [0, 1],
+                  value: tabIndex,
+                  subtle: true,
+                  labelOf:
+                      (value) =>
+                          value == 0 ? l10n.adminTaskList : l10n.adminDlq,
+                  onChanged: onTab,
                 ),
-              ),
-              if (embedded) ...[
-                const SizedBox(width: 12),
+              const Spacer(),
+              if (embedded && tabIndex == 0) ...[
                 DesktopButton(
                   label: l10n.adminListExportCsv,
                   icon: DesktopIcons.download,
-                  variant: DesktopButtonVariant.ghost,
+                  variant: DesktopButtonVariant.soft,
+                  subtle: true,
                   onPressed: onExport,
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 6),
                 DesktopIconButton(
                   icon: DesktopIcons.restore,
+                  size: 36,
+                  tooltip: l10n.adminRefresh,
+                  onPressed: busy ? null : onRefresh,
+                ),
+              ] else if (embedded && tabIndex == 1) ...[
+                if (allDlqItems.isNotEmpty) ...[
+                  DesktopButton(
+                    label: l10n.adminDlqDiscardAll,
+                    icon: DesktopIcons.trash,
+                    variant: DesktopButtonVariant.dangerGhost,
+                    onPressed: onDiscardAllDlq,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                DesktopIconButton(
+                  icon: DesktopIcons.restore,
+                  size: 36,
                   tooltip: l10n.adminRefresh,
                   onPressed: busy ? null : onRefresh,
                 ),
               ],
+            ],
+          ),
+        if (tabIndex == 0) ...[
+          if (showTabs || embedded) const SizedBox(height: 12),
+          // 统一工具栏 36px 基准：搜索框 + 状态胶囊 + 类型下拉。
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 260,
+                child: DesktopTextField(
+                  controller: searchController,
+                  hint: l10n.adminTaskSearchHint,
+                  prefixIcon: DesktopIcons.search,
+                  height: DesktopMetrics.searchBoxHeight,
+                  clearable: true,
+                  onChanged: onSearch,
+                ),
+              ),
+              for (final value in const [
+                'ALL',
+                'ACTIVE',
+                'SUCCEEDED',
+                'FAILED',
+                'CANCELLED',
+              ])
+                DesktopChipButton(
+                  label: switch (value) {
+                    'ALL' => l10n.adminAll,
+                    'ACTIVE' => l10n.adminActive,
+                    'SUCCEEDED' => l10n.adminTaskFilterSucceeded,
+                    'FAILED' => l10n.adminFailedTasks,
+                    _ => l10n.filesStatusCancelled,
+                  },
+                  selected:
+                      status == value ||
+                      (value == 'ACTIVE' &&
+                          (status == 'RUNNING' ||
+                              status == 'QUEUED' ||
+                              status == 'RETRY_WAIT')),
+                  onTap: () => onFilters(value, taskType),
+                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    l10n.adminFilterTaskType,
+                    style: DesktopType.caption(skin.text3),
+                  ),
+                  const SizedBox(width: 8),
+                  DesktopSelect<String>(
+                    value: taskType,
+                    variant: DesktopSelectVariant.small,
+                    height: DesktopMetrics.searchBoxHeight,
+                    options: [
+                      for (final value in taskTypes)
+                        DesktopSelectOption(
+                          value: value,
+                          label: value == 'ALL' ? l10n.adminAll : value,
+                        ),
+                    ],
+                    onChanged: (value) => onFilters(status, value),
+                  ),
+                ],
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -289,8 +310,32 @@ class _DesktopTasksPanel extends StatelessWidget {
             onPageChanged: onPage,
           ),
         ] else ...[
-          if (showTabs) const SizedBox(height: 12),
-          if (allDlqItems.isEmpty)
+          if (showTabs || embedded) const SizedBox(height: 12),
+          if (dlq.isLoading && !dlq.hasValue)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: DesktopSkeletonRows(count: 4, avatar: false),
+            )
+          else if (dlq.hasError && !dlq.hasValue)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    describeUserFacingError(
+                      dlq.error!,
+                      l10n: l10n,
+                    ).displayMessage,
+                    style: DesktopType.caption(skin.bad),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  DesktopLink(label: l10n.coreRetry, onPressed: onRefresh),
+                ],
+              ),
+            )
+          else if (allDlqItems.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 40),
               child: Column(
@@ -306,36 +351,19 @@ class _DesktopTasksPanel extends StatelessWidget {
               ),
             )
           else ...[
-            // 样例 Admin.tsx `Dead`：左搜索框，右全部丢弃与刷新按钮。
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                SizedBox(
-                  width: 280,
-                  child: DesktopTextField(
-                    controller: searchController,
-                    hint: l10n.adminDlqSearchHint,
-                    prefixIcon: DesktopIcons.search,
-                    height: 34,
-                    onChanged: onSearch,
-                  ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SizedBox(
+                width: 280,
+                child: DesktopTextField(
+                  controller: searchController,
+                  hint: l10n.adminDlqSearchHint,
+                  prefixIcon: DesktopIcons.search,
+                  height: DesktopMetrics.searchBoxHeight,
+                  clearable: true,
+                  onChanged: onSearch,
                 ),
-                const Spacer(),
-                if (embedded) ...[
-                  DesktopButton(
-                    label: l10n.adminDlqDiscardAll,
-                    icon: DesktopIcons.trash,
-                    variant: DesktopButtonVariant.ghost,
-                    onPressed: onDiscardAllDlq,
-                  ),
-                  const SizedBox(width: 4),
-                  DesktopIconButton(
-                    icon: DesktopIcons.restore,
-                    tooltip: l10n.adminRefresh,
-                    onPressed: busy ? null : onRefresh,
-                  ),
-                ],
-              ],
+              ),
             ),
             const SizedBox(height: 12),
             if (dlqItems.isEmpty)

@@ -14,34 +14,36 @@ class DesktopNotificationsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return DesktopPage(
-      maxWidth: 980,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: DesktopLink(
-              label: l10n.desktopNavHome,
-              icon: DesktopIcons.left,
-              trailing: false,
-              onPressed:
-                  () => exitDetailRoute(
-                    context,
-                    fallbackRoute: DesktopRoutes.home,
-                  ),
+    return SingleChildScrollView(
+      child: DesktopPage(
+        maxWidth: 980,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: DesktopLink(
+                label: l10n.desktopNavHome,
+                icon: DesktopIcons.left,
+                trailing: false,
+                onPressed:
+                    () => exitDetailRoute(
+                      context,
+                      fallbackRoute: DesktopRoutes.home,
+                    ),
+              ),
             ),
           ),
-        ),
-        DesktopPageHead(
-          eyebrow: l10n.desktopActivity,
-          title: l10n.desktopNotifications,
-        ),
-        const DesktopCard(
-          padding: EdgeInsets.all(8),
-          child: SizedBox(height: 580, child: NotificationsPanel()),
-        ),
-      ],
+          DesktopPageHead(
+            eyebrow: l10n.desktopActivity,
+            title: l10n.desktopNotifications,
+          ),
+          const DesktopCard(
+            padding: EdgeInsets.all(8),
+            child: SizedBox(height: 580, child: NotificationsPanel()),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -53,34 +55,36 @@ class DesktopTasksPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return DesktopPage(
-      maxWidth: 980,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: DesktopLink(
-              label: l10n.desktopNavHome,
-              icon: DesktopIcons.left,
-              trailing: false,
-              onPressed:
-                  () => exitDetailRoute(
-                    context,
-                    fallbackRoute: DesktopRoutes.home,
-                  ),
+    return SingleChildScrollView(
+      child: DesktopPage(
+        maxWidth: 980,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: DesktopLink(
+                label: l10n.desktopNavHome,
+                icon: DesktopIcons.left,
+                trailing: false,
+                onPressed:
+                    () => exitDetailRoute(
+                      context,
+                      fallbackRoute: DesktopRoutes.home,
+                    ),
+              ),
             ),
           ),
-        ),
-        DesktopPageHead(
-          eyebrow: l10n.desktopActivity,
-          title: l10n.adminTasksTitle,
-        ),
-        const DesktopCard(
-          padding: EdgeInsets.all(8),
-          child: SizedBox(height: 580, child: TasksPanel()),
-        ),
-      ],
+          DesktopPageHead(
+            eyebrow: l10n.desktopActivity,
+            title: l10n.adminTasksTitle,
+          ),
+          const DesktopCard(
+            padding: EdgeInsets.all(8),
+            child: SizedBox(height: 580, child: TasksPanel()),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -6,9 +6,13 @@ import 'package:go_router/go_router.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/pages/desktop_reader_page.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
+import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_theme.dart';
+import 'package:omninest/features/reader/application/reader_bookshelf_controller.dart';
+import 'package:omninest/features/reader/application/reader_controller.dart'
+    show ReaderCenterController, ReaderCenterState;
 import 'package:omninest/features/reader/reader_dashboard.dart';
 
 import 'desktop_test_harness.dart';
@@ -37,7 +41,7 @@ void main() {
   testWidgets('总览显示继续阅读卡与洞察计数', (tester) async {
     await pumpReader(tester);
 
-    expect(find.textContaining('42 TITLES'), findsOneWidget);
+    expect(find.textContaining('42'), findsWidgets);
     expect(find.text('The Quiet Arrival'), findsWidgets);
     expect(find.text('Ines Aoki'), findsWidgets);
     expect(find.textContaining('KYOTO'), findsWidgets);
@@ -58,10 +62,15 @@ void main() {
     expect(find.text('IMPORT TO'), findsOneWidget);
   });
 
-  testWidgets('书库视图按书名搜索并可切列表', (tester) async {
+  testWidgets('书库视图按书名搜索并可切列表且提供返回总览入口', (tester) async {
     await pumpReader(tester);
 
-    await tester.tap(find.text('Library').first);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(DesktopPageHead),
+        matching: find.text('Library'),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));
 
@@ -69,6 +78,7 @@ void main() {
       find.byKey(const ValueKey<String>('desktop-reader-search')),
       findsOneWidget,
     );
+    expect(find.byTooltip('Overview'), findsOneWidget);
     expect(find.text('The Quiet Arrival'), findsWidgets);
 
     await tester.tap(find.byTooltip('List view'));
@@ -89,11 +99,21 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Nothing on the shelf yet.'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Overview'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.byTooltip('Overview'), findsNothing);
   });
 
   testWidgets('筛到已读完时落到空态', (tester) async {
     await pumpReader(tester);
-    await tester.tap(find.text('Library').first);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(DesktopPageHead),
+        matching: find.text('Library'),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));
     await tester.tap(find.text('Finished').last);
@@ -105,7 +125,12 @@ void main() {
 
   testWidgets('在读筛选保留当前书', (tester) async {
     await pumpReader(tester);
-    await tester.tap(find.text('Library').first);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(DesktopPageHead),
+        matching: find.text('Library'),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));
     await tester.tap(find.text('In progress').last);
@@ -216,4 +241,259 @@ void main() {
     await tester.pump(const Duration(milliseconds: 320));
     expect(find.text('book-detail-route'), findsOneWidget);
   });
+
+  testWidgets('总览书架与书库不再截断为 10 条且横向滚动触底自动续载', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final bookshelfController = _PagedBookshelfController();
+    final centerController = _PagedReaderCenterController();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: desktopSeedOverrides(),
+        child: ProviderScope(
+          overrides: [
+            readerBookshelfControllerProvider.overrideWith(
+              () => bookshelfController,
+            ),
+            readerCenterControllerProvider.overrideWith(() => centerController),
+          ],
+          child: wrapDesktop(const DesktopReaderPage()),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 320));
+
+    final bookshelfRail = find.byKey(
+      const ValueKey<String>('desktop-reader-bookshelf-rail'),
+    );
+    final libraryRail = find.byKey(
+      const ValueKey<String>('desktop-reader-library-rail'),
+    );
+    expect(bookshelfRail, findsOneWidget);
+    expect(libraryRail, findsOneWidget);
+
+    await tester.ensureVisible(bookshelfRail);
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey<String>('desktop-reader-book-card-shelf-12')),
+      420,
+      scrollable: find.descendant(
+        of: bookshelfRail,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Shelf Book 12'), findsWidgets);
+    expect(bookshelfController.loadMoreCalls, greaterThanOrEqualTo(1));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey<String>('desktop-reader-book-card-shelf-13')),
+      420,
+      scrollable: find.descendant(
+        of: bookshelfRail,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Shelf Book 13'), findsWidgets);
+
+    await tester.ensureVisible(libraryRail);
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey<String>('desktop-reader-book-card-lib-12')),
+      420,
+      scrollable: find.descendant(
+        of: libraryRail,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Library Book 12'), findsWidgets);
+    expect(centerController.loadMoreCalls, greaterThanOrEqualTo(1));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey<String>('desktop-reader-book-card-lib-13')),
+      420,
+      scrollable: find.descendant(
+        of: libraryRail,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Library Book 13'), findsWidgets);
+  });
+
+  testWidgets('总览书库达到 30 条软上限后停止续载并展示轨尾查看全部卡片', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final centerController = _CappedLibraryReaderCenterController();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: desktopSeedOverrides(),
+        child: ProviderScope(
+          overrides: [
+            readerCenterControllerProvider.overrideWith(() => centerController),
+          ],
+          child: wrapDesktop(const DesktopReaderPage()),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 320));
+
+    final libraryRail = find.byKey(
+      const ValueKey<String>('desktop-reader-library-rail'),
+    );
+    expect(libraryRail, findsOneWidget);
+    await tester.ensureVisible(libraryRail);
+    await tester.pump();
+
+    final seeAllCard = find.byKey(
+      const ValueKey<String>('desktop-reader-library-see-all-card'),
+    );
+    await tester.scrollUntilVisible(
+      seeAllCard,
+      600,
+      scrollable: find.descendant(
+        of: libraryRail,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pump();
+
+    expect(seeAllCard, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('desktop-reader-book-card-cap-31')),
+      findsNothing,
+    );
+    expect(centerController.loadMoreCalls, 0);
+
+    await tester.tap(seeAllCard);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(
+      find.byKey(const ValueKey<String>('desktop-reader-search')),
+      findsOneWidget,
+    );
+  });
+}
+
+ReaderItem _makeReaderBook(String id, String title, {bool onShelf = false}) {
+  return ReaderItem(
+    id: id,
+    itemType: 'EPUB',
+    title: title,
+    authorName: 'Author $id',
+    addedToBookshelf: onShelf,
+    updatedAt: DateTime(2026, 11, 14),
+  );
+}
+
+class _PagedBookshelfController extends ReaderBookshelfController {
+  int loadMoreCalls = 0;
+
+  @override
+  Future<ReaderBookshelfState> build() async {
+    final initial = [
+      for (var i = 1; i <= 12; i++)
+        _makeReaderBook('shelf-$i', 'Shelf Book $i', onShelf: true),
+    ];
+    return ReaderBookshelfState(
+      items: initial,
+      page: 0,
+      totalElements: 14,
+      hasMore: true,
+    );
+  }
+
+  @override
+  Future<void> loadMore() async {
+    final current = state.asData?.value;
+    if (current == null || !current.hasMore || current.loadingMore) return;
+    loadMoreCalls++;
+    state = AsyncData(
+      current.copyWith(
+        items: [
+          ...current.items,
+          _makeReaderBook('shelf-13', 'Shelf Book 13', onShelf: true),
+          _makeReaderBook('shelf-14', 'Shelf Book 14', onShelf: true),
+        ],
+        page: 1,
+        hasMore: false,
+        loadingMore: false,
+      ),
+    );
+  }
+}
+
+class _PagedReaderCenterController extends ReaderCenterController {
+  int loadMoreCalls = 0;
+
+  @override
+  Future<ReaderCenterState> build() async {
+    final initial = [
+      for (var i = 1; i <= 12; i++)
+        _makeReaderBook('lib-$i', 'Library Book $i'),
+    ];
+    return ReaderCenterState(
+      dashboard: seededReaderDashboard,
+      items: initial,
+      itemsPage: 0,
+      itemsHasMore: true,
+      searchQuery: '',
+    );
+  }
+
+  @override
+  Future<void> loadMoreItems() async {
+    final current = state.asData?.value;
+    if (current == null || !current.itemsHasMore || current.itemsLoadingMore) {
+      return;
+    }
+    loadMoreCalls++;
+    state = AsyncData(
+      current.copyWith(
+        items: [
+          ...current.items,
+          _makeReaderBook('lib-13', 'Library Book 13'),
+          _makeReaderBook('lib-14', 'Library Book 14'),
+        ],
+        itemsPage: 1,
+        itemsHasMore: false,
+        itemsLoadingMore: false,
+      ),
+    );
+  }
+}
+
+class _CappedLibraryReaderCenterController extends ReaderCenterController {
+  int loadMoreCalls = 0;
+
+  @override
+  Future<ReaderCenterState> build() async {
+    final initial = [
+      for (var i = 1; i <= 32; i++) _makeReaderBook('cap-$i', 'Capped Book $i'),
+    ];
+    return ReaderCenterState(
+      dashboard: seededReaderDashboard,
+      items: initial,
+      itemsPage: 0,
+      itemsHasMore: true,
+      searchQuery: '',
+    );
+  }
+
+  @override
+  Future<void> loadMoreItems() async {
+    loadMoreCalls++;
+  }
 }

@@ -541,17 +541,17 @@ class PhotoViewerHostedHeader extends StatelessWidget {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              MobileEnvPalette.dark.stage.withValues(alpha: 0.62),
+              MobileEnvPalette.dark.stage.withValues(alpha: 0.54),
               Colors.transparent,
             ],
           ),
         ),
         child: Padding(
           padding: EdgeInsets.fromLTRB(
-            28,
-            topSafe > 0 ? topSafe + 12 : 22,
-            28,
-            12,
+            20,
+            topSafe > 0 ? topSafe + 10 : 18,
+            20,
+            10,
           ),
           child: Row(
             children: [
@@ -559,27 +559,28 @@ class PhotoViewerHostedHeader extends StatelessWidget {
                 vector: OmniIcons.close,
                 tooltip: l10n.coreClose,
                 compact: true,
+                elevatedGlass: true,
                 onTap: onBack,
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
               Expanded(
                 child: Center(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(99),
                     child: MobileEnvBlur(
-                      sigma: solid ? 0 : 18,
+                      sigma: solid ? 0 : 20,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 18,
-                          vertical: 8,
+                          vertical: 7,
                         ),
                         decoration: BoxDecoration(
                           color: MobileEnvPalette.dark.stageSolid.withValues(
-                            alpha: solid ? 0.92 : 0.56,
+                            alpha: solid ? 0.92 : 0.72,
                           ),
                           borderRadius: BorderRadius.circular(99),
                           border: Border.all(
-                            color: MobileEnvPalette.dark.line12,
+                            color: MobileEnvPalette.dark.line15,
                           ),
                         ),
                         child: Column(
@@ -616,11 +617,12 @@ class PhotoViewerHostedHeader extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
               _HostedViewerActionButton(
                 vector: OmniIcons.play,
                 tooltip: l10n.photosSlideshow,
                 compact: true,
+                elevatedGlass: true,
                 onTap: onSlideshow,
               ),
             ],
@@ -771,10 +773,10 @@ class PhotoViewerHostedActions extends StatelessWidget {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: MobileEnvPalette.dark.stageSolid.withValues(
-                        alpha: solid ? 0.96 : 0.55,
+                        alpha: solid ? 0.96 : 0.72,
                       ),
                       borderRadius: BorderRadius.circular(30),
-                      border: Border.all(color: MobileEnvPalette.dark.line10),
+                      border: Border.all(color: MobileEnvPalette.dark.line15),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -847,6 +849,7 @@ class _HostedViewerActionButton extends StatelessWidget {
     this.isDanger = false,
     this.borderless = false,
     this.compact = false,
+    this.elevatedGlass = false,
   });
 
   final OmniIconsData vector;
@@ -858,6 +861,7 @@ class _HostedViewerActionButton extends StatelessWidget {
   final bool isDanger;
   final bool borderless;
   final bool compact;
+  final bool elevatedGlass;
 
   @override
   Widget build(BuildContext context) {
@@ -867,11 +871,23 @@ class _HostedViewerActionButton extends StatelessWidget {
             ? PhotosChromeColors.dangerCoral
             : active
             ? resolvedActive
-            : context.env.ink;
+            : MobileEnvPalette.dark.ink;
     final isTablet = ResponsiveBreakpoints.isTabletViewport(
       MediaQuery.sizeOf(context),
     );
-    final buttonSize = compact ? 44.0 : (isTablet ? 52.0 : 48.0);
+    final buttonSize = compact ? 42.0 : (isTablet ? 50.0 : 48.0);
+    final bgColor =
+        borderless
+            ? Colors.transparent
+            : (elevatedGlass
+                ? MobileEnvPalette.dark.stageSolid.withValues(alpha: 0.72)
+                : MobileEnvPalette.dark.iconButtonGlass);
+    final borderColor =
+        active
+            ? resolvedActive.withValues(alpha: 0.45)
+            : (elevatedGlass
+                ? MobileEnvPalette.dark.line15
+                : MobileEnvPalette.dark.line10);
     return SizedBox.square(
       dimension: buttonSize,
       child: Tooltip(
@@ -882,25 +898,14 @@ class _HostedViewerActionButton extends StatelessWidget {
           isSelected: active,
           icon: OmniIcon(
             icon: vector,
-            size: 21,
+            size: elevatedGlass ? 19 : 21,
             color: foreground,
             filled: filled,
           ),
           style: IconButton.styleFrom(
-            backgroundColor:
-                borderless
-                    ? Colors.transparent
-                    : MobileEnvPalette.dark.iconButtonGlass,
+            backgroundColor: bgColor,
             foregroundColor: foreground,
-            side:
-                borderless
-                    ? BorderSide.none
-                    : BorderSide(
-                      color:
-                          active
-                              ? resolvedActive.withValues(alpha: 0.45)
-                              : MobileEnvPalette.dark.line10,
-                    ),
+            side: borderless ? BorderSide.none : BorderSide(color: borderColor),
             minimumSize: Size.square(buttonSize),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),

@@ -6,21 +6,23 @@ import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/app/theme/tablet_v2_tokens.dart';
+import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
 import 'package:omninest/core/widgets/mobile_action_sheet.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/tablet_topbar.dart';
 import 'package:omninest/features/reader/application/reader_bookshelf_view_controller.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_detail_header.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_mobile_catalog_tiles.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_parse_feedback.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_series_group.dart';
-
-part 'reader_mobile_catalog_controls.dart';
 
 enum _CatalogTypeTab { all, books, comics }
 
@@ -53,6 +55,7 @@ class ReaderMobileCatalogView extends ConsumerStatefulWidget {
     required this.onMarkSelectedRead,
     required this.onBulkShelfAction,
     this.onBrowseLibrary,
+    this.onOpenBookshelf,
     this.hasMore = false,
     this.loadingMore = false,
     this.onLoadMore,
@@ -83,6 +86,7 @@ class ReaderMobileCatalogView extends ConsumerStatefulWidget {
   final Future<void> Function(Set<String> itemIds) onMarkSelectedRead;
   final Future<void> Function(Set<String> itemIds) onBulkShelfAction;
   final VoidCallback? onBrowseLibrary;
+  final VoidCallback? onOpenBookshelf;
   final bool hasMore;
   final bool loadingMore;
   final VoidCallback? onLoadMore;
@@ -317,12 +321,12 @@ class _ReaderMobileCatalogViewState
     final isTablet = size.shortestSide >= 700;
     final isTabletLandscape = isTablet && size.width > size.height;
     final isPhoneLandscape = !isTablet && size.width > size.height;
-    // 对齐原型 useLayout.ts:11 书架网格列数：手机竖3/横5，平板竖4-5/横6-8。
+    // 平板横屏使用 6–7 列让书籍封面舒展铺满画布；竖屏 4–5 列，手机 3/5 列。
     final gridColumns =
         isTabletLandscape
-            ? (size.width >= 1180 ? 8 : 6)
+            ? (size.width >= 1440 ? 7 : 6)
             : (isTablet
-                ? (size.width >= 800 ? 5 : 4)
+                ? (size.width >= 820 ? 5 : 4)
                 : (isPhoneLandscape ? 5 : 3));
     final layout = widget.view.layout ?? ReaderShelfLayout.grid;
     final filtered = widget.filteredItems;
@@ -345,6 +349,21 @@ class _ReaderMobileCatalogViewState
                 ReaderSeriesGroup(item: item, volumes: <ReaderItem>[item]),
             ];
 
+    if (isTablet) {
+      return _buildTabletCatalogScaffold(
+        context: context,
+        l10n: l10n,
+        media: media,
+        allItems: all,
+        filtered: filtered,
+        displayGroups: displayGroups,
+        chosen: chosen,
+        allSelected: allSelected,
+        layout: layout,
+        gridColumns: gridColumns,
+      );
+    }
+
     final topPadding = media.padding.top + 56 + 6;
     final bottomPadding = media.padding.bottom + (_selecting ? 132 : 28);
 
@@ -353,7 +372,7 @@ class _ReaderMobileCatalogViewState
       l10n: l10n,
       allItems: all,
       filteredCount: filtered.length,
-      wrapPills: isTabletLandscape,
+      wrapPills: false,
     );
 
     final resultsSlivers = _buildResultSlivers(
@@ -365,6 +384,7 @@ class _ReaderMobileCatalogViewState
       layout: layout,
       columns: gridColumns,
       bottomPadding: bottomPadding,
+      includeToolbar: true,
     );
 
     return PopScope<Object?>(
@@ -745,6 +765,7 @@ class _ReaderMobileCatalogViewState
     required ReaderShelfLayout layout,
     required int columns,
     required double bottomPadding,
+    bool includeToolbar = true,
   }) {
     final env = context.env;
     final slivers = <Widget>[
@@ -763,81 +784,84 @@ class _ReaderMobileCatalogViewState
           ),
         ),
       // 工具行（原型 .rl-tools）：左排序胶囊，右选择胶囊 + 网格/列表切换。
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.only(top: 2, bottom: 16),
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _ToolsPillButton(
-                onTap: () => widget.onSort(_nextSort(widget.view.sort)),
-                child: Row(
+      if (includeToolbar)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 16),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _ToolsPillButton(
+                  onTap: () => widget.onSort(_nextSort(widget.view.sort)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      OmniIcon(icon: OmniIcons.list, size: 14, color: env.ink),
+                      const SizedBox(width: 6),
+                      Text(
+                        l10n.desktopReaderSortLabel,
+                        style: TextStyle(
+                          color: env.inkMuted,
+                          fontSize: AppTypography.bodySmall,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        _sortLabel(l10n, widget.view.sort),
+                        style: TextStyle(
+                          color: env.ink,
+                          fontSize: AppTypography.bodySmall,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    OmniIcon(icon: OmniIcons.list, size: 14, color: env.ink),
-                    const SizedBox(width: 6),
-                    Text(
-                      l10n.desktopReaderSortLabel,
-                      style: TextStyle(
-                        color: env.inkMuted,
-                        fontSize: AppTypography.bodySmall,
+                    _ToolsPillButton(
+                      active: _selecting,
+                      onTap: _toggleSelectionMode,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          OmniIcon(
+                            icon: OmniIcons.check,
+                            size: 14,
+                            color: _selecting ? env.accentInk : env.ink,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            _selecting
+                                ? l10n.readerDone
+                                : l10n.searchFooterSelect,
+                            style: TextStyle(
+                              color: _selecting ? env.accentInk : env.ink,
+                              fontSize: AppTypography.bodySmall,
+                              fontWeight:
+                                  _selecting
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      _sortLabel(l10n, widget.view.sort),
-                      style: TextStyle(
-                        color: env.ink,
-                        fontSize: AppTypography.bodySmall,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    const SizedBox(width: 8),
+                    _ViewModeToggle(
+                      layout: layout,
+                      onSelect: widget.onSelectLayout,
                     ),
                   ],
                 ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _ToolsPillButton(
-                    active: _selecting,
-                    onTap: _toggleSelectionMode,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        OmniIcon(
-                          icon: OmniIcons.check,
-                          size: 14,
-                          color: _selecting ? env.accentInk : env.ink,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          _selecting
-                              ? l10n.readerDone
-                              : l10n.searchFooterSelect,
-                          style: TextStyle(
-                            color: _selecting ? env.accentInk : env.ink,
-                            fontSize: AppTypography.bodySmall,
-                            fontWeight:
-                                _selecting ? FontWeight.w600 : FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  _ViewModeToggle(
-                    layout: layout,
-                    onSelect: widget.onSelectLayout,
-                  ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
     ];
 
     if (filtered.isEmpty) {
@@ -954,5 +978,798 @@ class _ReaderMobileCatalogViewState
 
     slivers.add(SliverToBoxAdapter(child: SizedBox(height: bottomPadding)));
     return slivers;
+  }
+}
+
+class _StatusFilterChip extends StatelessWidget {
+  const _StatusFilterChip({
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).shortestSide >= 700) {
+      return TabletFilterChip(
+        label: label,
+        count: count,
+        selected: selected,
+        onTap: onTap,
+      );
+    }
+    final env = context.env;
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    final idleBg =
+        isLight ? env.surfaceTint : Colors.white.withValues(alpha: 0.06);
+    // 对齐原型 surface.css:350-355：激活状态胶囊采用中性高对比反转（深态白底黑字 / 浅态深墨底白字），不再使用酸绿填底。
+    final activeBg = env.ink;
+    final activeFg = env.stageSolid;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: MotionToken.reduced(context, MotionToken.fast),
+        constraints: const BoxConstraints(minHeight: 32),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? activeBg : idleBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: selected ? activeBg : env.line07),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? activeFg : env.inkMuted,
+                fontSize: AppTypography.bodySmall,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '$count',
+              style: TextStyle(
+                color: (selected ? activeFg : env.inkMuted).withValues(
+                  alpha: 0.72,
+                ),
+                fontSize: AppTypography.labelSmall,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TagFilterChip extends StatelessWidget {
+  const _TagFilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).shortestSide >= 700) {
+      return TabletFilterChip(label: label, selected: selected, onTap: onTap);
+    }
+    final env = context.env;
+    final activeBg = env.ink;
+    final activeFg = env.stageSolid;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: MotionToken.reduced(context, MotionToken.fast),
+        constraints: const BoxConstraints(minHeight: 28),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+        decoration: BoxDecoration(
+          color: selected ? activeBg : Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: selected ? activeBg : env.line09),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? activeFg : env.inkMuted,
+            fontSize: AppTypography.labelSmall,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ToolsPillButton extends StatelessWidget {
+  const _ToolsPillButton({
+    required this.onTap,
+    required this.child,
+    this.active = false,
+  });
+
+  final VoidCallback onTap;
+  final Widget child;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
+    if (isTablet) {
+      final tb = TabletV2Tokens.of(context);
+      final surface = tb.controlSurface(context);
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: MotionToken.reduced(context, MotionToken.fast),
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: active ? surface.chipActiveFill : surface.chipIdleFill,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: active ? surface.chipActiveBorder : surface.chipIdleBorder,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [child],
+          ),
+        ),
+      );
+    }
+    final env = context.env;
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    final idleBg =
+        isLight ? env.surfaceTint : Colors.white.withValues(alpha: 0.065);
+    final activeBg = isLight ? env.surfaceRaised : env.line15;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: MotionToken.reduced(context, MotionToken.fast),
+        constraints: const BoxConstraints(minHeight: 34),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+        decoration: BoxDecoration(
+          color: active ? activeBg : idleBg,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: active ? env.line15 : env.line09),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [child],
+        ),
+      ),
+    );
+  }
+}
+
+class _ViewModeToggle extends StatelessWidget {
+  const _ViewModeToggle({required this.layout, required this.onSelect});
+
+  final ReaderShelfLayout layout;
+  final ValueChanged<ReaderShelfLayout> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 700;
+    final l10n = AppLocalizations.of(context);
+    if (isTablet) {
+      final tb = TabletV2Tokens.of(context);
+      final surface = tb.controlSurface(context, primary: false);
+      return Container(
+        height: 36,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: surface.chipIdleFill,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: surface.chipIdleBorder),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _tabletToggleBtn(
+              context,
+              tooltip: l10n.filesViewGrid,
+              icon: OmniIcons.grid,
+              active: layout == ReaderShelfLayout.grid,
+              activeFill: surface.indicatorFill,
+              activeInk: surface.activeInk,
+              idleInk: surface.idleInk,
+              onTap: () {
+                OmniHaptic.select();
+                onSelect(ReaderShelfLayout.grid);
+              },
+            ),
+            _tabletToggleBtn(
+              context,
+              tooltip: l10n.filesViewList,
+              icon: OmniIcons.list,
+              active: layout == ReaderShelfLayout.list,
+              activeFill: surface.indicatorFill,
+              activeInk: surface.activeInk,
+              idleInk: surface.idleInk,
+              onTap: () {
+                OmniHaptic.select();
+                onSelect(ReaderShelfLayout.list);
+              },
+            ),
+          ],
+        ),
+      );
+    }
+    final env = context.env;
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color:
+            isLight ? env.surfaceTint : Colors.white.withValues(alpha: 0.065),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _toggleBtn(
+            context,
+            tooltip: l10n.filesViewGrid,
+            icon: OmniIcons.grid,
+            active: layout == ReaderShelfLayout.grid,
+            onTap: () => onSelect(ReaderShelfLayout.grid),
+          ),
+          _toggleBtn(
+            context,
+            tooltip: l10n.filesViewList,
+            icon: OmniIcons.list,
+            active: layout == ReaderShelfLayout.list,
+            onTap: () => onSelect(ReaderShelfLayout.list),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabletToggleBtn(
+    BuildContext context, {
+    required String tooltip,
+    required OmniIconsData icon,
+    required bool active,
+    required Color activeFill,
+    required Color activeInk,
+    required Color idleInk,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: MotionToken.reduced(context, MotionToken.fast),
+          width: 34,
+          height: 28,
+          decoration: BoxDecoration(
+            color: active ? activeFill : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          alignment: Alignment.center,
+          child: OmniIcon(
+            icon: icon,
+            size: 15,
+            color: active ? activeInk : idleInk,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _toggleBtn(
+    BuildContext context, {
+    required String tooltip,
+    required OmniIconsData icon,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    final env = context.env;
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: MotionToken.reduced(context, MotionToken.fast),
+          width: 34,
+          height: 28,
+          decoration: BoxDecoration(
+            color: active ? env.line15 : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          alignment: Alignment.center,
+          child: OmniIcon(
+            icon: icon,
+            size: 15,
+            color: active ? env.ink : env.inkMuted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 分段类型控件：直接复用全局 [MobileSegmentedControl]，与 Photos / Movies / Music 等模块完全同源。
+class _CatalogSegmentedTabs extends StatelessWidget {
+  const _CatalogSegmentedTabs({
+    required this.selected,
+    required this.labels,
+    required this.onSelected,
+    this.expand = false,
+  });
+
+  final _CatalogTypeTab selected;
+  final List<String> labels;
+  final ValueChanged<_CatalogTypeTab> onSelected;
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) {
+    return MobileSegmentedControl<_CatalogTypeTab>(
+      values: _CatalogTypeTab.values,
+      selected: selected,
+      expand: expand,
+      labelBuilder: (tab) => labels[_CatalogTypeTab.values.indexOf(tab)],
+      onSelected: onSelected,
+    );
+  }
+}
+
+extension _ReaderMobileCatalogTabletX on _ReaderMobileCatalogViewState {
+  /// 平板端原生书架 / 书库视图：
+  /// 统一采用 `TabletFloatingTopbarViewport` + `TabletTopbar`（内联搜索 + 42px 动作钮 + 播放胶囊）、
+  /// 无外框编辑式类型 Tab（全部/图书/漫画）与右侧选择/视图切换、以及单行轻盈筛选与排序工具条，
+  /// 彻底告别 5 层纵向控件堆叠与全宽拉伸胶囊。
+  Widget _buildTabletCatalogScaffold({
+    required BuildContext context,
+    required AppLocalizations l10n,
+    required MediaQueryData media,
+    required List<ReaderItem> allItems,
+    required List<ReaderItem> filtered,
+    required List<ReaderSeriesGroup> displayGroups,
+    required Set<String> chosen,
+    required bool allSelected,
+    required ReaderShelfLayout layout,
+    required int gridColumns,
+  }) {
+    final tb = TabletV2Tokens.of(context);
+    final surface = tb.controlSurface(context);
+    final gutter = TabletV2Tokens.gutterFor(media.size.width);
+    final bottomPadding = media.padding.bottom + (_selecting ? 116.0 : 32.0);
+    final booksCount = allItems.where((b) => !b.isDisplayedAsComic).length;
+    final comicsCount = allItems.where((b) => b.isDisplayedAsComic).length;
+    final summary =
+        '${l10n.desktopReaderTitleCount(filtered.length)} · '
+        '$booksCount ${l10n.readerSegmentBooks} · '
+        '$comicsCount ${l10n.readerSegmentComics}';
+
+    final typeTab = _currentTypeTab();
+    final typedItems = allItems
+        .where((b) {
+          return switch (typeTab) {
+            _CatalogTypeTab.all => true,
+            _CatalogTypeTab.books => !b.isDisplayedAsComic,
+            _CatalogTypeTab.comics => b.isDisplayedAsComic,
+          };
+        })
+        .toList(growable: false);
+
+    final inProgressCount =
+        typedItems.where((b) {
+          final p = normalizeReaderProgressPercent(b.progressPercent);
+          return p > 0 && p < 90;
+        }).length;
+    final finishedCount =
+        typedItems.where((b) {
+          final p = normalizeReaderProgressPercent(b.progressPercent);
+          return p >= 90;
+        }).length;
+    final unreadCount =
+        typedItems.where((b) {
+          final p = normalizeReaderProgressPercent(b.progressPercent);
+          return p <= 0;
+        }).length;
+
+    final tags =
+        {
+            for (final item in typedItems)
+              for (final g in item.genres ?? const <String>[])
+                if (g.trim().isNotEmpty) g.trim(),
+          }.toList()
+          ..sort();
+
+    final hasActiveFilters =
+        widget.view.search.trim().isNotEmpty ||
+        widget.view.status != ReaderShelfStatus.all ||
+        widget.view.type != null ||
+        widget.view.genre != null;
+
+    final topbarHeight = TabletTopbar.estimatedHeight(
+      context,
+      hasSubtitle: summary.isNotEmpty,
+    );
+    const subheaderHeight = 48.0;
+
+    final statusStatuses = const <ReaderShelfStatus>[
+      ReaderShelfStatus.all,
+      ReaderShelfStatus.inProgress,
+      ReaderShelfStatus.completed,
+      ReaderShelfStatus.unread,
+    ];
+    final selectedStatusIdx = statusStatuses.indexOf(widget.view.status);
+
+    Future<void> openSortSheet() async {
+      await showMobileActionSheet(
+        context,
+        eyebrow: l10n.desktopReaderSortLabel,
+        title: l10n.desktopReaderSortLabel,
+        actions: [
+          for (final sortOption in ReaderShelfSort.values)
+            MobileActionItem(
+              label: _sortLabel(l10n, sortOption),
+              active: widget.view.sort == sortOption,
+              onTap: () => widget.onSort(sortOption),
+            ),
+        ],
+      );
+    }
+
+    final filterBar = Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: [
+                  TabletFilterChipRow(
+                    selectedIndex:
+                        selectedStatusIdx < 0 ? 0 : selectedStatusIdx,
+                    onSelected: (i) => widget.onStatus(statusStatuses[i]),
+                    items: [
+                      TabletTabItem(
+                        label: l10n.readerSegmentAll,
+                        count: typedItems.length,
+                      ),
+                      TabletTabItem(
+                        label: l10n.readerStatsInProgress,
+                        count: inProgressCount,
+                      ),
+                      TabletTabItem(
+                        label: l10n.readerStatsCompleted,
+                        count: finishedCount,
+                      ),
+                      TabletTabItem(
+                        label: l10n.notificationFilterUnreadLabel,
+                        count: unreadCount,
+                      ),
+                    ],
+                  ),
+                  if (tags.isNotEmpty) ...[
+                    Container(
+                      width: 1,
+                      height: 18,
+                      margin: const EdgeInsets.symmetric(horizontal: 12),
+                      color: tb.canvasLine,
+                    ),
+                    for (var i = 0; i < tags.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      TabletFilterChip(
+                        label: tags[i],
+                        selected:
+                            widget.view.genre?.toLowerCase() ==
+                            tags[i].toLowerCase(),
+                        onTap: () {
+                          OmniHaptic.select();
+                          widget.onGenre(
+                            widget.view.genre?.toLowerCase() ==
+                                    tags[i].toLowerCase()
+                                ? null
+                                : tags[i],
+                          );
+                        },
+                      ),
+                    ],
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (hasActiveFilters) ...[
+            const SizedBox(width: 10),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                OmniHaptic.tap();
+                widget.onClearFilters();
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: Text(
+                  l10n.desktopReaderClearFilters,
+                  style: TextStyle(
+                    color: tb.canvasAccent,
+                    fontSize: AppTypography.labelSmall,
+                    fontWeight: FontWeight.w600,
+                    shadows: tb.canvasShadows,
+                  ),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(width: 10),
+          TabletFilterChip(
+            label: _sortLabel(l10n, widget.view.sort),
+            selected: widget.view.sort != ReaderShelfSort.recent,
+            icon: const OmniIcon(icon: OmniIcons.list, size: 14),
+            onTap: () {
+              OmniHaptic.tap();
+              unawaited(openSortSheet());
+            },
+          ),
+        ],
+      ),
+    );
+
+    final resultsSlivers = _buildResultSlivers(
+      context: context,
+      l10n: l10n,
+      allItems: allItems,
+      filtered: filtered,
+      displayGroups: displayGroups,
+      layout: layout,
+      columns: gridColumns,
+      bottomPadding: bottomPadding,
+      includeToolbar: false,
+    );
+
+    final parentScope =
+        context.dependOnInheritedWidgetOfExactType<MobileShellScope>();
+    final canSwitchSpace =
+        (widget.isShelfPage && widget.onBrowseLibrary != null) ||
+        (!widget.isShelfPage && widget.onOpenBookshelf != null);
+
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_selecting) {
+          _toggleSelectionMode();
+          return;
+        }
+        widget.onBack();
+      },
+      child: MobileShellScope(
+        hosted: true,
+        tabletEmbedded: true,
+        overlayInsets: parentScope?.overlayInsets ?? EdgeInsets.zero,
+        tabletNowCapsuleBuilder: parentScope?.tabletNowCapsuleBuilder,
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: MobilePageSurface(
+            exposeBackdrop: true,
+            child: ReaderParseFeedback(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  TabletFloatingTopbarViewport(
+                    horizontalPadding: gutter,
+                    hasSubtitle: summary.isNotEmpty,
+                    pinnedSubheaderHeight: subheaderHeight,
+                    pinnedSubheader: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.bottomLeft,
+                            child:
+                                canSwitchSpace
+                                    ? TabletSegmentedTabs(
+                                      selectedIndex: widget.isShelfPage ? 0 : 1,
+                                      onSelected: (idx) {
+                                        if (idx == 0 && !widget.isShelfPage) {
+                                          widget.onOpenBookshelf?.call();
+                                        } else if (idx == 1 &&
+                                            widget.isShelfPage) {
+                                          widget.onBrowseLibrary?.call();
+                                        }
+                                      },
+                                      items: [
+                                        TabletTabItem(
+                                          label: l10n.readerNavBookshelf,
+                                        ),
+                                        TabletTabItem(
+                                          label: l10n.readerNavLibrary,
+                                        ),
+                                      ],
+                                    )
+                                    : _CatalogSegmentedTabs(
+                                      selected: typeTab,
+                                      expand: false,
+                                      labels: [
+                                        l10n.readerSegmentAll,
+                                        l10n.readerSegmentBooks,
+                                        l10n.readerSegmentComics,
+                                      ],
+                                      onSelected: _selectTypeTab,
+                                    ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (canSwitchSpace) ...[
+                                TabletSegmentedTabs(
+                                  compact: true,
+                                  selectedIndex: _CatalogTypeTab.values.indexOf(
+                                    typeTab,
+                                  ),
+                                  onSelected:
+                                      (i) => _selectTypeTab(
+                                        _CatalogTypeTab.values[i],
+                                      ),
+                                  items: [
+                                    TabletTabItem(label: l10n.readerSegmentAll),
+                                    TabletTabItem(
+                                      label: l10n.readerSegmentBooks,
+                                    ),
+                                    TabletTabItem(
+                                      label: l10n.readerSegmentComics,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(width: 10),
+                              ],
+                              _ToolsPillButton(
+                                active: _selecting,
+                                onTap: () {
+                                  OmniHaptic.tap();
+                                  _toggleSelectionMode();
+                                },
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    OmniIcon(
+                                      icon: OmniIcons.check,
+                                      size: 14,
+                                      color:
+                                          _selecting
+                                              ? surface.chipActiveInk
+                                              : surface.chipIdleInk,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      _selecting
+                                          ? l10n.readerDone
+                                          : l10n.searchFooterSelect,
+                                      style: TextStyle(
+                                        color:
+                                            _selecting
+                                                ? surface.chipActiveInk
+                                                : surface.chipIdleInk,
+                                        fontSize: AppTypography.labelSmall,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              _ViewModeToggle(
+                                layout: layout,
+                                onSelect: widget.onSelectLayout,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    topbar: TabletTopbar(
+                      title: widget.title,
+                      subtitle: summary,
+                      onBack: widget.onBack,
+                      searchPlaceholder:
+                          widget.isShelfPage
+                              ? l10n.readerSearchHint
+                              : l10n.desktopReaderSearchHint,
+                      searchValue: widget.view.search,
+                      onSearchChanged: widget.onSearch,
+                      actions: [widget.headerAction],
+                    ),
+                    child: InfiniteScrollTrigger(
+                      enabled: widget.hasMore && !widget.loadingMore,
+                      onLoadMore: widget.onLoadMore ?? () {},
+                      child: RefreshIndicator(
+                        color: tb.progAccent,
+                        onRefresh: widget.onRefresh,
+                        edgeOffset: topbarHeight + subheaderHeight,
+                        child: CustomScrollView(
+                          controller: _scrollController,
+                          scrollCacheExtent: const ScrollCacheExtent.pixels(
+                            700,
+                          ),
+                          physics: const AlwaysScrollableScrollPhysics(
+                            parent: BouncingScrollPhysics(),
+                          ),
+                          slivers: [
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(
+                                gutter,
+                                topbarHeight + subheaderHeight + 16.0,
+                                gutter,
+                                0,
+                              ),
+                              sliver: SliverToBoxAdapter(child: filterBar),
+                            ),
+                            SliverPadding(
+                              padding: EdgeInsets.symmetric(horizontal: gutter),
+                              sliver: SliverMainAxisGroup(
+                                slivers: resultsSlivers,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_selecting)
+                    Positioned(
+                      left: gutter,
+                      right: gutter,
+                      bottom: media.padding.bottom + 16,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 480),
+                          child: ReaderMobileBulkBar(
+                            selectedCount: chosen.length,
+                            allSelected: allSelected,
+                            isShelfPage: widget.isShelfPage,
+                            busy: _batchBusy,
+                            onToggleSelectAll: () => _toggleSelectAll(filtered),
+                            onMarkFinished:
+                                () => unawaited(_runBulkMarkRead(chosen)),
+                            onBulkShelfAction:
+                                () => unawaited(_runBulkShelf(chosen)),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

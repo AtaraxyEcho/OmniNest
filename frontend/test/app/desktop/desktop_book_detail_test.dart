@@ -423,4 +423,229 @@ void main() {
     );
     expect(removeButton.variant, DesktopButtonVariant.dangerGhost);
   });
+
+  testWidgets('漫画详情改走漫画清单，完整展示目录章节、画页预览、来源与从头阅读按钮', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final comicDetail = ReaderItemDetail(
+      item: ReaderItem(
+        id: 'comic-1',
+        itemType: 'EPUB',
+        contentKind: 'COMIC',
+        readerType: 'MANGA',
+        title: 'Chainsaw Man (Serialized)',
+        authorName: 'Tatsuki Fujimoto',
+        progressPercent: 15,
+        createdAt: DateTime(2026, 11, 27),
+        updatedAt: DateTime(2026, 11, 27),
+      ),
+      progress: ReaderProgress(
+        readerItemId: 'comic-1',
+        charOffset: 0,
+        pageId: 'pg-2',
+        pageIndex: 1,
+        progressPercent: 15,
+        readingMode: 'page',
+        updatedAt: DateTime(2026, 11, 27),
+      ),
+      chapters: const [],
+    );
+
+    const comicManifest = ComicManifest(
+      itemId: 'comic-1',
+      importStatus: 'READY',
+      readingDirection: 'RTL',
+      sources: [
+        ComicSource(
+          id: 'src-1',
+          fileFormat: 'EPUB',
+          sourceName: 'chainsaw-man-001-005.epub',
+          pageCount: 2,
+          status: 'READY',
+        ),
+      ],
+      catalog: [
+        ComicCatalogNode(
+          id: 'cat-root',
+          nodeType: 'ROOT',
+          title: 'Root',
+          sortOrder: 0,
+          pageCount: 2,
+        ),
+        ComicCatalogNode(
+          id: 'cat-ch1',
+          parentId: 'cat-root',
+          sourceId: 'src-1',
+          nodeType: 'CHAPTER',
+          title: 'Ch. 1: Dog & Chainsaw',
+          sortOrder: 1,
+          pageCount: 2,
+          pageStartIndex: 0,
+          pageEndIndex: 1,
+        ),
+      ],
+      pages: [
+        ComicPage(
+          id: 'pg-1',
+          sourceId: 'src-1',
+          catalogNodeId: 'cat-ch1',
+          pageIndex: 0,
+          sourcePageIndex: 0,
+          sourcePath: 'images/001.jpg',
+        ),
+        ComicPage(
+          id: 'pg-2',
+          sourceId: 'src-1',
+          catalogNodeId: 'cat-ch1',
+          pageIndex: 1,
+          sourcePageIndex: 1,
+          sourcePath: 'images/002.jpg',
+        ),
+      ],
+    );
+
+    var parsedBookCalled = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...desktopSeedOverrides(),
+          readerItemDetailProvider.overrideWith((ref, id) async => comicDetail),
+          parsedBookProvider.overrideWith((ref, id) async {
+            parsedBookCalled = true;
+            return const ParsedBook(chapters: []);
+          }),
+          comicManifestMonitorProvider.overrideWith(
+            (ref, id) => Stream<ComicManifestMonitorState>.value(
+              const ComicManifestMonitorState(manifest: comicManifest),
+            ),
+          ),
+          readerStatsOverviewProvider.overrideWith(
+            (ref) async => const ReaderStatsOverview(
+              dailyMinutes: [],
+              completedCount: 0,
+              inProgressCount: 1,
+              totalItems: 1,
+              inProgressItems: [],
+            ),
+          ),
+        ],
+        child: wrapDesktop(
+          const DesktopShellScope(
+            hosted: true,
+            child: DesktopBookDetailPage(itemId: 'comic-1'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    // 漫画严禁再误调纯文本 parsedBookProvider。
+    expect(parsedBookCalled, isFalse);
+    expect(find.text('Chainsaw Man (Serialized)'), findsWidgets);
+    expect(find.text('Read from start'), findsOneWidget);
+    expect(find.text('RTL'), findsOneWidget);
+    // 首屏直接呈现画页预览横带与真实页码。
+    expect(find.text('Page 1'), findsOneWidget);
+    expect(find.text('Page 2'), findsOneWidget);
+
+    // 切到 Chapters 标签：展示漫画目录树节点而不是「尚未解析出章节」。
+    await tester.tap(find.text('Chapters'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.text('Ch. 1: Dog & Chainsaw'), findsOneWidget);
+
+    // 切到 Sources 标签：展示来源文件。
+    await tester.tap(find.text('Sources'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.text('chainsaw-man-001-005.epub'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('活动页签展示阅读统计概览、7/14 天趋势切换、本作记录与同时在读', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final daily = [
+      for (var i = 0; i < 14; i++)
+        ReaderDailyMinutes(
+          date: DateTime(2026, 12, 14 + i),
+          minutes: i == 13 ? 35 : (i % 3 == 0 ? 20 : 0),
+        ),
+    ];
+    final otherBook = ReaderItem(
+      id: 'b-other',
+      title: 'The Left Hand of Darkness',
+      authorName: 'Ursula K. Le Guin',
+      itemType: 'EPUB',
+      progressPercent: 0.42,
+      updatedAt: DateTime(2026, 12, 26),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...desktopSeedOverrides(),
+          readerItemDetailProvider.overrideWith((ref, id) async => _detail),
+          parsedBookProvider.overrideWith((ref, id) async => _parsedBook),
+          readerItemAnnotationsProvider.overrideWith(
+            (ref, id) async => const <ReaderAnnotation>[],
+          ),
+          readerItemBookmarksProvider.overrideWith(
+            (ref, id) async => const <ReaderBookmark>[],
+          ),
+          readerStatsProvider.overrideWith(
+            (ref) async => const ReaderReadingStats(
+              totalMinutesToday: 35,
+              totalMinutesThisWeek: 115,
+              currentStreak: 4,
+              longestStreak: 9,
+              totalBooksRead: 3,
+            ),
+          ),
+          readerStatsOverviewProvider.overrideWith(
+            (ref) async => ReaderStatsOverview(
+              dailyMinutes: daily,
+              completedCount: 3,
+              inProgressCount: 2,
+              totalItems: 8,
+              inProgressItems: [_detail.item, otherBook],
+            ),
+          ),
+        ],
+        child: wrapDesktop(
+          const DesktopShellScope(
+            hosted: true,
+            child: DesktopBookDetailPage(itemId: 'b-1'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    await tester.tap(find.text('Activity'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    expect(find.text('35m'), findsWidgets);
+    expect(find.text('1h 55m'), findsOneWidget);
+    expect(find.text('4d'), findsOneWidget);
+    expect(find.text('3 / 8'), findsOneWidget);
+    expect(find.text('This title'), findsOneWidget);
+    expect(find.text('Kyoto, Winter'), findsOneWidget);
+    expect(find.text('Also reading'), findsOneWidget);
+    expect(find.text('The Left Hand of Darkness'), findsOneWidget);
+
+    await tester.tap(find.text('7 days'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(tester.takeException(), isNull);
+  });
 }

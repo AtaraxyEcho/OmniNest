@@ -25,7 +25,7 @@ omninest-common          纯领域契约、端口接口、通用异常与工具�
 #    只带 -pl 时会复用本地仓库里被依赖模块的 SNAPSHOT；刚改过被依赖模块时追加 -am
 mvn test -pl <module-name> -Dtest=<TestClassName>
 
-# 2. 运行全部后端架构棘轮与边界测试（修改依赖、行数、事务、SQL、出网、配置后必跑）
+# 2. 运行全部后端架构棘轮与边界测试（修改依赖、事务、SQL、出网、配置后必跑）
 mvn test -pl omninest-app -am -Dtest="*Architecture*Test,*Boundary*Test,*Registry*Test,*Wiring*Test,*Consistency*Test,FlywayMigrationLayoutTest" -Dsurefire.failIfNoSpecifiedTests=false
 
 # 3. 运行指定模块的完整单元测试套件
@@ -43,7 +43,7 @@ mvn test -pl omninest-app -am -Dtest="*MigrationTest,SharedSpaceLedgerIT,AuditQu
 
 | 触发域 | 强制约束（DO / DO NOT） | 守卫测试文件 |
 | :--- | :--- | :--- |
-| **类行数与职责上限** | 普通生产 Java 类以 **800 行**作为软提醒阈值（超 800 行须评估职责内聚性，确需保留则在 `ALLOWED_SOFT_OVERSIZED_SOURCES` 登记；**不设 1,200 行硬性上限**，按实际职责边界决定是否拆分）；`omninest-worker` 下 `*Consumer.java` 硬上限 **150 行**，只做消息编排与幂等分发，复杂逻辑必须下沉至 Service。 | `ModuleDependencyBoundaryTest.java` |
+| **类职责边界与 Worker 精简** | 普通生产 Java 类**不设固定行数上限**，仅在存在明确领域边界、单一职责演进、独立复用或分层隔离需求时按软件设计原则拆分，严禁为了压行数机械拆分内聚类；`omninest-worker` 下 `*Consumer.java` 保持精简（硬上限 **150 行**），只做消息编排与幂等分发，复杂逻辑必须下沉至 Service。 | `ModuleDependencyBoundaryTest.java` |
 | **跨模块与基础设施隔离** | `controller` 仅可调用本模块 Service；严禁跨模块直接调用 `repository`（既有 JPQL JOIN `FileNode` 除外）；业务模块（`system`/`file`/`media`/`worker`）**严禁直接 import 基础设施实现类**（`SsrfSafeUrlValidator`、`TrustedProxyClientIpResolver`、`AesGcmCredentialCipher`、`RedisUtil`、`RedisTokenBucketRateLimiter`、`RedisRuntimeConfigCache`、`RcloneRcClient`、`AiSidecarClient`、`*Properties`），必须仅依赖 `omninest-common` 端口接口；严禁使用 Jackson 2 运行时（`com.fasterxml.jackson.core/databind`），统一使用 `tools.jackson` 与 `JsonSupport`。 | `ModuleDependencyBoundaryTest.java` |
 | **事务与远程 IO 边界** | **`@Transactional` 只允许标在 Service 方法或类上，严禁标在 Controller 或 Worker `*Consumer.java` 上**；**严禁在任何 `@Transactional` 方法内调用 `ObjectStorageClient`（S3）或 `RcloneGateway` 远程 IO**，避免网络阻塞占满 HikariCP 连接池；事务内触发缓存驱逐、MQ 广播或 `REQUIRES_NEW` 子事务通知（如配额预警）必须注册到 `TransactionSynchronization.afterCommit()` / `afterCompletion(STATUS_COMMITTED)`。 | `ArchitectureInvariantsTest.java`、`ModuleDependencyBoundaryTest.java` |
 | **SQL 与 `pg_trgm` 索引保护** | Repository JPQL 模糊查询**严禁写 `lower(coalesce(col, '')) like ...`**（会导致 `gin_trgm_ops` 索引失效退化为全表扫描），必须写 `lower(col) like lower(concat('%', :escapedQuery, '%')) escape '\\'` 并使用 `LikePatterns.escapeSpecials`；严禁字符串拼接 SQL/JPQL；动态排序字段必须经白名单校验；批量更新/删除必须使用批量语句（如 `StorageQuotaService.batchUpdateQuota` 严禁退化为逐行查询更新）。 | `ArchitectureInvariantsTest.java` |

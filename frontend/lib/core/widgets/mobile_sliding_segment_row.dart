@@ -41,6 +41,8 @@ class MobileSlidingSegmentRow extends StatelessWidget {
     this.hoverColor,
     this.textShadows,
     this.splashless = false,
+    this.underlineIndicator = false,
+    this.underlineHeight = 2.5,
     super.key,
   });
 
@@ -92,6 +94,12 @@ class MobileSlidingSegmentRow extends StatelessWidget {
 
   /// 平板端关闭生硬的 Material 圆形水波纹，改用柔和悬停与按压缩放。
   final bool splashless;
+
+  /// 无外框编辑式底线滑条模式（平板一级 Tab 栏：滑块退为底缘圆头主题细线，精准贴合文字宽度）。
+  final bool underlineIndicator;
+
+  /// 底线滑条高度（默认 2.5px）。
+  final double underlineHeight;
 
   /// 计算指定选中段中心在行内的横向偏移，供外层横向滚动容器自动居中（对齐原型 `kit.tsx:useInk`）。
   static double segmentCenterOffset({
@@ -160,16 +168,16 @@ class MobileSlidingSegmentRow extends StatelessWidget {
     }
     final textScaler = MediaQuery.textScalerOf(context);
     final forced = equalSegmentWidth;
+    final labelWidths = <double>[
+      for (final label in labels)
+        _labelExtent(context, label, textScaler, labelSize).ceilToDouble(),
+    ];
     final widths = <double>[
       if (forced != null)
         for (final _ in labels) forced
       else
-        for (final label in labels)
-          math.max(
-            minimumSegmentWidth,
-            _labelExtent(context, label, textScaler, labelSize).ceilToDouble() +
-                labelPadding * 2,
-          ),
+        for (var i = 0; i < labels.length; i++)
+          math.max(minimumSegmentWidth, labelWidths[i] + labelPadding * 2),
     ];
 
     final lefts = <double>[];
@@ -181,6 +189,10 @@ class MobileSlidingSegmentRow extends StatelessWidget {
 
     final last = math.max(0, labels.length - 1);
     final target = selectedIndex.clamp(0, last);
+    Rect rectFor(int index) =>
+        underlineIndicator
+            ? _underlineRect(index, lefts, widths, labelWidths)
+            : _segmentRect(index, lefts, widths);
     final Rect pillRect;
     final continuous = page;
     if (continuous != null) {
@@ -188,14 +200,10 @@ class MobileSlidingSegmentRow extends StatelessWidget {
       final from = offset.floor().clamp(0, last);
       final to = math.min(from + 1, last);
       pillRect =
-          Rect.lerp(
-            _segmentRect(from, lefts, widths),
-            _segmentRect(to, lefts, widths),
-            offset - from,
-          ) ??
-          _segmentRect(target, lefts, widths);
+          Rect.lerp(rectFor(from), rectFor(to), offset - from) ??
+          rectFor(target);
     } else {
-      pillRect = _segmentRect(target, lefts, widths);
+      pillRect = rectFor(target);
     }
 
     final effectiveSlideDuration = MotionToken.reduced(
@@ -290,6 +298,20 @@ class MobileSlidingSegmentRow extends StatelessWidget {
       widths[index],
       segmentHeight,
     );
+  }
+
+  Rect _underlineRect(
+    int index,
+    List<double> lefts,
+    List<double> widths,
+    List<double> labelWidths,
+  ) {
+    final barWidth = math
+        .max(22.0, labelWidths[index] + 6.0)
+        .clamp(0.0, widths[index]);
+    final barLeft = lefts[index] + (widths[index] - barWidth) / 2.0;
+    final barTop = containerPadding + segmentHeight - underlineHeight;
+    return Rect.fromLTWH(barLeft, barTop, barWidth, underlineHeight);
   }
 
   Widget _buildPill() {
@@ -406,7 +428,7 @@ class _MobileSegmentState extends State<_MobileSegment> {
               child: Center(
                 child: AnimatedDefaultTextStyle(
                   duration: widget.colorDuration,
-                  curve: widget.colorCurve,
+                  curve: MotionToken.curve,
                   style: TextStyle(
                     color: fg,
                     fontSize: widget.labelSize,

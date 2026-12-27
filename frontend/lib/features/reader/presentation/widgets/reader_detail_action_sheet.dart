@@ -43,13 +43,7 @@ class ReaderDetailActionSheet extends StatelessWidget {
       heightFactor: 1.0,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: isTablet ? 560 : 520),
-        child: Container(
-          decoration: BoxDecoration(
-            color: context.env.sheetSolid,
-            borderRadius: mobileSheetBorderRadius(context),
-            border: isTablet ? Border.all(color: context.env.line13) : null,
-          ),
-          clipBehavior: Clip.antiAlias,
+        child: MobileModalGlassShell(
           child: SafeArea(
             top: false,
             bottom: !isTablet,
@@ -67,18 +61,18 @@ class ReaderDetailActionSheet extends StatelessWidget {
                   if (!isTablet)
                     const MobileSheetDragHandle(topMargin: 0, bottomMargin: 12),
                   _SheetHead(eyebrow: eyebrow, title: title),
-                    for (var index = 0; index < rows.length; index++)
-                      _ActionRowView(
-                        row: rows[index],
-                        last: index == rows.length - 1,
-                      ),
-                  ],
-                ),
+                  for (var index = 0; index < rows.length; index++)
+                    _ActionRowView(
+                      row: rows[index],
+                      last: index == rows.length - 1,
+                    ),
+                ],
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
   }
 }
 

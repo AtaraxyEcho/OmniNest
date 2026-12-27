@@ -254,38 +254,52 @@ class TabletV2Tokens {
   static const Color albumHeroScrimRight = Color(0x750A0E0D);
 
   /// 滚动曲目表等大面积 Sliver 面板深色玻璃底（不依赖高开销全表模糊也能保证文字高对比）。
-  static const Color darkGlassTableSurface = Color(0x9C0B100F);
+  static const Color darkGlassTableSurface = Color(0xBA0B100F);
 
-  /// 吸顶条滚动浮现底色（对齐桌面 `DesktopStickySliver`：深态 52% 烟熏 / 浅态 78% 日光柔雾）。
-  static const Color stickyBarDarkGlass = Color(0x850A0F0E);
-  static const Color stickyBarLightGlass = Color(0xC7F4F6F3);
+  /// 平板内页柔和氛围护眼暗幕（Dark Glass 内页用轻度纵向梯度压住高光视频/插画壁纸，保障全屏文字清晰）。
+  static const Color tabletInnerVeilDarkTop = Color(0x52080D0C);
+  static const Color tabletInnerVeilDarkMid = Color(0x70080D0C);
+  static const Color tabletInnerVeilDarkBottom = Color(0x8A080D0C);
 
-  /// 五态分段控件与筛选芯片常量（收敛于 app/theme，严禁展示层散落 Color 字面量）。
-  static const Color _segDarkGlassTrack = Color(0xAD080C0C);
-  static const Color _segDarkGlassBorder = Color(0x30FFFFFF);
-  static const Color _segDarkGlassIndicator = Color(0x29FFFFFF);
-  static const Color _segDarkGlassTopRim = Color(0x29FFFFFF);
-  static const Color _segDarkGlassIdleInk = Color(0xBFF6F6F2);
+  /// 平板内页柔和氛围护眼轻纱（Light Glass 在极亮壁纸上维持柔和层次）。
+  static const Color tabletInnerVeilLightTop = Color(0x1F0A100F);
+  static const Color tabletInnerVeilLightBottom = Color(0x380A100F);
 
-  static const Color _segLightOnDarkTrack = Color(0x26FFFFFF);
-  static const Color _segLightOnDarkBorder = Color(0x42FFFFFF);
-  static const Color _segLightOnDarkIndicator = Color(0x47FFFFFF);
-  static const Color _segLightOnDarkIdleInk = Color(0xE0FFFFFF);
+  /// 吸顶条滚动浮现底色（深态烟熏 / 浅态日光柔雾）。
+  static const Color stickyBarDarkGlass = Color(0x990A0F0E);
+  static const Color stickyBarLightGlass = Color(0xD4F4F6F3);
 
-  static const Color _segLightOnBrightTrack = Color(0xC2FAFCF8);
-  static const Color _segLightOnBrightBorder = Color(0x8FFFFFFF);
-  static const Color _segLightOnBrightInk = Color(0xFF151C19);
-  static const Color _segLightOnBrightIdleInk = Color(0xFF2F3C35);
+  /// 主流平板全圆胶囊分段控件与筛选芯片常量（收敛于 app/theme，严禁展示层散落 Color 字面量）。
+  static const Color _segDarkGlassTrack = Color(0x940B100F);
+  static const Color _segDarkGlassBorder = Color(0x2BFFFFFF);
+  static const Color _segDarkGlassPrimaryIndicator = Color(0xFFF4F6F2);
+  static const Color _segDarkGlassPrimaryInk = Color(0xFF0E1513);
+  static const Color _segDarkGlassSecondaryIndicator = Color(0x30FFFFFF);
+  static const Color _segDarkGlassTopRim = Color(0x33FFFFFF);
+  static const Color _segDarkGlassIdleInk = Color(0xDCF6F6F2);
+  static const Color _chipDarkGlassIdle = Color(0x820B100F);
 
-  static const Color _segSolidDarkTrack = Color(0xFF171719);
-  static const Color _segSolidDarkOnCardTrack = Color(0x12FFFFFF);
-  static const Color _segSolidDarkIndicator = Color(0xFF2E2E32);
-  static const Color _segGlassDarkOnCardIndicator = Color(0x24FFFFFF);
-  static const Color _segSolidLightTrack = Color(0xFFE6E6EC);
-  static const Color _segSolidLightOnCardTrack = Color(0x1118241E);
+  static const Color _segLightOnDarkTrack = Color(0x38FFFFFF);
+  static const Color _segLightOnDarkBorder = Color(0x52FFFFFF);
+  static const Color _segLightOnDarkSecondaryIndicator = Color(0x47FFFFFF);
+  static const Color _segLightOnDarkIdleInk = Color(0xEBFFFFFF);
+
+  static const Color _segLightOnBrightTrack = Color(0xCCFAFCF8);
+  static const Color _segLightOnBrightBorder = Color(0xA8FFFFFF);
+  static const Color _segLightOnBrightInk = Color(0xFF141A17);
+  static const Color _segLightOnBrightIdleInk = Color(0xFF2D3832);
+
+  static const Color _segSolidDarkTrack = Color(0xFF1A1A1E);
+  static const Color _segSolidDarkOnCardTrack = Color(0x14FFFFFF);
+  static const Color _segSolidDarkPrimaryIndicator = Color(0xFFF2F2F5);
+  static const Color _segSolidDarkPrimaryInk = Color(0xFF111113);
+  static const Color _segSolidDarkSecondaryIndicator = Color(0xFF323238);
+  static const Color _segGlassDarkOnCardIndicator = Color(0x2BFFFFFF);
+  static const Color _segSolidLightTrack = Color(0xFFE5E5EA);
+  static const Color _segSolidLightOnCardTrack = Color(0x1218241E);
   static const Color _segSolidLightOverBdTrack = Color(0xF5FFFFFF);
-  static const Color _segSolidLightIndicatorShadow = Color(0x1F111113);
-  static const Color _segDarkIndicatorShadow = Color(0x3D000000);
+  static const Color _segSolidLightIndicatorShadow = Color(0x24111113);
+  static const Color _segDarkIndicatorShadow = Color(0x47000000);
   static const Color _segWallpaperTextShadow = Color(0x85000000);
 
   /// Files 侧栏类型彩色圆点（对齐原型 `Files.tsx` `tb-fdot`）。
@@ -356,11 +370,15 @@ class TabletV2Tokens {
   /// 当前主题下平板独立药丸分页选中态前景色。
   Color get tabActiveInk => isLight ? tabActiveLightInk : tabActiveDarkInk;
 
-  /// 解析当前上下文（Glass / Solid × 亮暗 × 开放壁纸 / 卡片内 / 沉浸暗舞台）的统一控件表面。
+  /// 解析当前上下文（Glass / Solid × 亮暗 × 开放壁纸 / 卡片内 / 沉浸暗舞台）的主流平板控件表面。
+  ///
+  /// - `primary == true`：一级主导航分段器，采用明快高对比立体胶囊滑块（iPadOS 悬浮胶囊语义）；
+  /// - `primary == false`：二级视图切换，采用克制轻透滑块，与一级导航拉开主次层次。
   TabletControlSurface controlSurface(
     BuildContext context, {
     bool? onCardSurfaceOverride,
     bool onDarkStage = false,
+    bool primary = true,
   }) {
     final bv = BackdropVisualScope.of(context);
     final noBlur = isSolid || LowPerfScope.disablesBlur(context);
@@ -372,34 +390,36 @@ class TabletV2Tokens {
     if (onDarkStage) {
       return TabletControlSurface(
         useBlur: !noBlur,
-        trackFill: isSolid ? stageSolidGlassFill : const Color(0x1FFFFFFF),
+        trackFill: isSolid ? stageSolidGlassFill : const Color(0x29FFFFFF),
         trackBorder: isSolid ? stageSolidGlassBorder : stageGlassBtnBorder,
         indicatorFill:
-            isSolid ? const Color(0x2EFFFFFF) : const Color(0x38FFFFFF),
-        indicatorTopHighlight: isSolid ? null : _segDarkGlassTopRim,
-        indicatorShadows:
-            isSolid
-                ? const <BoxShadow>[]
-                : const <BoxShadow>[
-                  BoxShadow(
-                    color: _segDarkIndicatorShadow,
-                    blurRadius: 8,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-        activeInk: photoWindowInk,
-        idleInk: const Color(0xCCF6F6F2),
-        hoverFill: const Color(0x16FFFFFF),
+            primary
+                ? _segDarkGlassPrimaryIndicator
+                : (isSolid ? const Color(0x33FFFFFF) : const Color(0x3BFFFFFF)),
+        indicatorTopHighlight: primary ? null : _segDarkGlassTopRim,
+        indicatorShadows: const <BoxShadow>[
+          BoxShadow(
+            color: _segDarkIndicatorShadow,
+            blurRadius: 10,
+            offset: Offset(0, 2),
+          ),
+        ],
+        activeInk: primary ? _segDarkGlassPrimaryInk : photoWindowInk,
+        idleInk: const Color(0xD9F6F6F2),
+        hoverFill: const Color(0x18FFFFFF),
         textShadows: null,
-        chipActiveFill: btnAccent.withValues(alpha: 0.22),
-        chipActiveBorder: btnAccent.withValues(alpha: 0.56),
-        chipActiveInk: photoWindowInk,
-        chipIdleFill: isSolid ? stageSolidGlassFill : const Color(0x17FFFFFF),
+        chipActiveFill: btnAccent,
+        chipActiveBorder: Colors.transparent,
+        chipActiveInk: btnAccentInk,
+        chipIdleFill: isSolid ? stageSolidGlassFill : const Color(0x24FFFFFF),
         chipIdleBorder: isSolid ? stageSolidGlassBorder : stageChipBorder,
-        chipIdleInk: const Color(0xD6F6F6F2),
-        badgeActiveFill: btnAccent.withValues(alpha: 0.28),
-        badgeIdleFill: const Color(0x1CFFFFFF),
-        badgeIdleInk: const Color(0xB8F6F6F2),
+        chipIdleInk: const Color(0xE0F6F6F2),
+        badgeActiveFill:
+            primary
+                ? const Color(0x1C0E1513)
+                : btnAccent.withValues(alpha: 0.28),
+        badgeIdleFill: const Color(0x21FFFFFF),
+        badgeIdleInk: const Color(0xCCF6F6F2),
       );
     }
 
@@ -409,64 +429,72 @@ class TabletV2Tokens {
         useBlur: !noBlur,
         trackFill: _segDarkGlassTrack,
         trackBorder: _segDarkGlassBorder,
-        indicatorFill: _segDarkGlassIndicator,
-        indicatorTopHighlight: _segDarkGlassTopRim,
+        indicatorFill:
+            primary
+                ? _segDarkGlassPrimaryIndicator
+                : _segDarkGlassSecondaryIndicator,
+        indicatorTopHighlight: primary ? null : _segDarkGlassTopRim,
         indicatorShadows: const <BoxShadow>[
           BoxShadow(
             color: _segDarkIndicatorShadow,
-            blurRadius: 8,
+            blurRadius: 10,
             offset: Offset(0, 2),
           ),
         ],
-        activeInk: panelInk,
+        activeInk: primary ? _segDarkGlassPrimaryInk : panelInk,
         idleInk: _segDarkGlassIdleInk,
-        hoverFill: const Color(0x14FFFFFF),
+        hoverFill: const Color(0x18FFFFFF),
         textShadows: null,
-        chipActiveFill: btnAccent.withValues(alpha: 0.20),
-        chipActiveBorder: btnAccent.withValues(alpha: 0.52),
-        chipActiveInk: panelInk,
-        chipIdleFill: _segDarkGlassTrack,
+        chipActiveFill: btnAccent,
+        chipActiveBorder: Colors.transparent,
+        chipActiveInk: btnAccentInk,
+        chipIdleFill: _chipDarkGlassIdle,
         chipIdleBorder: _segDarkGlassBorder,
         chipIdleInk: _segDarkGlassIdleInk,
-        badgeActiveFill: btnAccent.withValues(alpha: 0.28),
-        badgeIdleFill: const Color(0x18FFFFFF),
-        badgeIdleInk: panelMuted,
+        badgeActiveFill:
+            primary
+                ? const Color(0x1C0E1513)
+                : btnAccent.withValues(alpha: 0.28),
+        badgeIdleFill: const Color(0x1FFFFFFF),
+        badgeIdleInk: _segDarkGlassIdleInk,
       );
     }
 
-    // 2. Light Glass · 浮于暗/中暗壁纸（透亮白霜，参考桌面 overDarkBd）
+    // 2. Light Glass · 浮于暗/中暗壁纸（透亮日光胶囊槽 + 纯净雪白立体滑块）
     if (!isSolid && isLight && hasOpenBackdrop && usesLightCanvasInk) {
       return TabletControlSurface(
         useBlur: !noBlur,
         trackFill: _segLightOnDarkTrack,
         trackBorder: _segLightOnDarkBorder,
-        indicatorFill: _segLightOnDarkIndicator,
-        indicatorTopHighlight: _segLightOnDarkBorder,
+        indicatorFill:
+            primary ? photoWindowInk : _segLightOnDarkSecondaryIndicator,
+        indicatorTopHighlight: primary ? null : _segLightOnDarkBorder,
         indicatorShadows: const <BoxShadow>[
           BoxShadow(
             color: _segDarkIndicatorShadow,
-            blurRadius: 8,
-            offset: Offset(0, 1),
+            blurRadius: 10,
+            offset: Offset(0, 2),
           ),
         ],
-        activeInk: photoWindowInk,
+        activeInk: primary ? _segLightOnBrightInk : photoWindowInk,
         idleInk: _segLightOnDarkIdleInk,
-        hoverFill: const Color(0x1FFFFFFF),
+        hoverFill: const Color(0x21FFFFFF),
         textShadows: const <Shadow>[
           Shadow(
             color: _segWallpaperTextShadow,
-            blurRadius: 8,
+            blurRadius: 6,
             offset: Offset(0, 1),
           ),
         ],
-        chipActiveFill: btnAccent.withValues(alpha: 0.28),
-        chipActiveBorder: btnAccent.withValues(alpha: 0.72),
-        chipActiveInk: photoWindowInk,
+        chipActiveFill: photoWindowInk,
+        chipActiveBorder: Colors.transparent,
+        chipActiveInk: _segLightOnBrightInk,
         chipIdleFill: _segLightOnDarkTrack,
         chipIdleBorder: _segLightOnDarkBorder,
         chipIdleInk: _segLightOnDarkIdleInk,
-        badgeActiveFill: const Color(0x33FFFFFF),
-        badgeIdleFill: const Color(0x21FFFFFF),
+        badgeActiveFill:
+            primary ? const Color(0x17111113) : const Color(0x33FFFFFF),
+        badgeIdleFill: const Color(0x24FFFFFF),
         badgeIdleInk: _segLightOnDarkIdleInk,
       );
     }
@@ -482,7 +510,7 @@ class TabletV2Tokens {
         indicatorShadows: const <BoxShadow>[
           BoxShadow(
             color: _segSolidLightIndicatorShadow,
-            blurRadius: 8,
+            blurRadius: 10,
             offset: Offset(0, 2),
           ),
         ],
@@ -490,15 +518,15 @@ class TabletV2Tokens {
         idleInk: _segLightOnBrightIdleInk,
         hoverFill: const Color(0x12111113),
         textShadows: null,
-        chipActiveFill: progAccent.withValues(alpha: 0.16),
-        chipActiveBorder: progAccent.withValues(alpha: 0.48),
-        chipActiveInk: accText,
+        chipActiveFill: progAccent,
+        chipActiveBorder: Colors.transparent,
+        chipActiveInk: photoWindowInk,
         chipIdleFill: _segLightOnBrightTrack,
         chipIdleBorder: _segLightOnBrightBorder,
         chipIdleInk: _segLightOnBrightIdleInk,
-        badgeActiveFill: progAccent.withValues(alpha: 0.16),
-        badgeIdleFill: const Color(0x12111113),
-        badgeIdleInk: panelMuted,
+        badgeActiveFill: const Color(0x17111113),
+        badgeIdleFill: const Color(0x14111113),
+        badgeIdleInk: _segLightOnBrightIdleInk,
       );
     }
 
@@ -515,37 +543,44 @@ class TabletV2Tokens {
                     : _segSolidDarkTrack),
         trackBorder: line2,
         indicatorFill:
-            isSolid ? _segSolidDarkIndicator : _segGlassDarkOnCardIndicator,
-        indicatorTopHighlight: _segDarkGlassTopRim,
+            primary
+                ? _segSolidDarkPrimaryIndicator
+                : (isSolid
+                    ? _segSolidDarkSecondaryIndicator
+                    : _segGlassDarkOnCardIndicator),
+        indicatorTopHighlight: primary ? null : _segDarkGlassTopRim,
         indicatorShadows: const <BoxShadow>[
           BoxShadow(
             color: _segDarkIndicatorShadow,
-            blurRadius: 6,
-            offset: Offset(0, 1),
+            blurRadius: 8,
+            offset: Offset(0, 2),
           ),
         ],
-        activeInk: panelInk,
-        idleInk: panelMuted,
-        hoverFill: const Color(0x12FFFFFF),
+        activeInk: primary ? _segSolidDarkPrimaryInk : panelInk,
+        idleInk: panelInk2,
+        hoverFill: const Color(0x14FFFFFF),
         textShadows: null,
-        chipActiveFill: btnAccent.withValues(alpha: 0.18),
-        chipActiveBorder: btnAccent.withValues(alpha: 0.48),
-        chipActiveInk: accText,
+        chipActiveFill: btnAccent,
+        chipActiveBorder: Colors.transparent,
+        chipActiveInk: btnAccentInk,
         chipIdleFill:
             onCard
-                ? Colors.transparent
+                ? _segSolidDarkOnCardTrack
                 : (solidOverWallpaper
                     ? (panelColor ?? _segSolidDarkTrack)
-                    : _segSolidDarkOnCardTrack),
+                    : _segSolidDarkTrack),
         chipIdleBorder: line2,
         chipIdleInk: panelInk2,
-        badgeActiveFill: btnAccent.withValues(alpha: 0.22),
+        badgeActiveFill:
+            primary
+                ? const Color(0x1C111113)
+                : btnAccent.withValues(alpha: 0.22),
         badgeIdleFill: line,
         badgeIdleInk: panelMuted,
       );
     }
 
-    // 5. Light Solid 或 浅色卡片/吸顶条内部（经典浅石凹槽 + 纯白浮起滑块）
+    // 5. Light Solid 或 浅色卡片/吸顶条内部（经典 iPadOS 浅石凹槽 + 纯白浮起胶囊滑块）
     final solidOverWallpaper = isSolid && hasOpenBackdrop && !onCard;
     return TabletControlSurface(
       useBlur: false,
@@ -561,26 +596,26 @@ class TabletV2Tokens {
       indicatorShadows: const <BoxShadow>[
         BoxShadow(
           color: _segSolidLightIndicatorShadow,
-          blurRadius: 6,
-          offset: Offset(0, 1),
+          blurRadius: 8,
+          offset: Offset(0, 2),
         ),
       ],
       activeInk: panelInk,
       idleInk: panelMuted,
       hoverFill: const Color(0x0D111113),
       textShadows: null,
-      chipActiveFill: progAccent.withValues(alpha: 0.14),
-      chipActiveBorder: progAccent.withValues(alpha: 0.44),
-      chipActiveInk: accText,
+      chipActiveFill: progAccent,
+      chipActiveBorder: Colors.transparent,
+      chipActiveInk: photoWindowInk,
       chipIdleFill:
           onCard
-              ? Colors.transparent
+              ? _segSolidLightOnCardTrack
               : (solidOverWallpaper
                   ? _segSolidLightOverBdTrack
-                  : const Color(0x0A111113)),
-      chipIdleBorder: line2,
+                  : const Color(0x12111113)),
+      chipIdleBorder: line,
       chipIdleInk: panelInk2,
-      badgeActiveFill: progAccent.withValues(alpha: 0.14),
+      badgeActiveFill: const Color(0x17111113),
       badgeIdleFill: line,
       badgeIdleInk: panelMuted,
     );

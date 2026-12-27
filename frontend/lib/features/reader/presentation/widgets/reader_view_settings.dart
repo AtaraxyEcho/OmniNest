@@ -11,9 +11,6 @@ import 'package:omninest/features/reader/presentation/widgets/reader_book_styles
 import 'package:omninest/features/reader/presentation/widgets/reader_content_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 import 'package:omninest/platform/platform_capabilities.dart';
-part 'reader_view_settings_sections.dart';
-part 'reader_view_settings_typography.dart';
-part 'reader_view_settings_panel.dart';
 
 class ReaderViewSettings {
   ReaderViewSettings({
@@ -585,3 +582,1507 @@ class ReaderViewSettings {
     return followBookTypesetting ? bookAlign : null;
   }
 }
+
+class _SettingSection extends StatelessWidget {
+  const _SettingSection({
+    required this.settings,
+    required this.child,
+    this.label,
+    this.value,
+    this.hint,
+    this.first = false,
+    this.compact = false,
+  });
+
+  final ReaderViewSettings settings;
+  final Widget child;
+  final String? label;
+  final String? value;
+
+  /// 段名之下的一行作用域说明：只给"名字比实际作用域宽"的项用。
+  final String? hint;
+
+  /// 稿子 `.setting-section:first-of-type { border-top: 0 }`。
+  final bool first;
+
+  /// 紧凑内距模式：减少设置抽屉纵向留白，保持单屏高信息密度。
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
+    return Container(
+      decoration:
+          first
+              ? null
+              : BoxDecoration(
+                border: Border(top: BorderSide(color: colors.line)),
+              ),
+      padding:
+          compact
+              ? EdgeInsets.fromLTRB(0, first ? 4 : 10, 0, 12)
+              : const EdgeInsets.fromLTRB(0, 14, 0, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (label != null)
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: hint == null ? (compact ? 8 : 11) : 3,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label!,
+                      style: TextStyle(
+                        color: colors.onSurface,
+                        fontSize:
+                            colors.isDarkGlass
+                                ? 13.5
+                                : AppTypography.labelSmall,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (value != null)
+                    Text(
+                      value!,
+                      style: TextStyle(
+                        color: colors.accent,
+                        fontSize:
+                            colors.isDarkGlass
+                                ? 12.5
+                                : AppTypography.labelMicro,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          if (hint != null)
+            Padding(
+              padding: EdgeInsets.only(bottom: compact ? 8 : 11),
+              child: Text(
+                hint!,
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
+                  fontSize: colors.isDarkGlass ? 12 : AppTypography.labelMicro,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+/// 稿子 `.segmented`：3 内边距、3 间隙、r13 槽底（墨色 6%）；
+/// 选项 38 高、r10、10px，选中面换成纸面并加 0 3 10 投影。
+/// `.setting-grid .segmented button` 再收一档：padding 0 5、9px。
+class _SampleSegmented extends StatelessWidget {
+  const _SampleSegmented({
+    required this.settings,
+    required this.labels,
+    required this.selectedIndex,
+    required this.onChanged,
+  });
+
+  final ReaderViewSettings settings;
+  final List<String> labels;
+  final int selectedIndex;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: colors.controlFill,
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < labels.length; i++) ...[
+            if (i > 0) const SizedBox(width: 3),
+            Expanded(
+              child: _SegmentOption(
+                label: labels[i],
+                selected: i == selectedIndex,
+                settings: settings,
+                onTap: () => onChanged(i),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SegmentOption extends StatelessWidget {
+  const _SegmentOption({
+    required this.label,
+    required this.selected,
+    required this.settings,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final ReaderViewSettings settings;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
+    return Semantics(
+      label: label,
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: AnimatedContainer(
+          duration: MotionToken.reduced(
+            context,
+            const Duration(milliseconds: 180),
+          ),
+          constraints: BoxConstraints(minHeight: colors.isDarkGlass ? 32 : 36),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: selected ? colors.controlActiveFill : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: selected ? Border.all(color: colors.line) : null,
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: selected ? colors.onSurface : colors.onSurfaceVariant,
+              fontSize: colors.isDarkGlass ? 12.5 : AppTypography.labelMicro,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 稿子 `.range-control`：`32px 1fr 32px` 三列，两端是 13px 与 21px 衬线的大 A，
+/// 中间滑杆取强调色；字号档位 16..26，默认 19。
+class _FontSizeRange extends StatelessWidget {
+  const _FontSizeRange({
+    required this.settings,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final ReaderViewSettings settings;
+  final double value;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
+    // 原型字号范围 13..24px（历史存档允许更宽，拖动即落入标准范围）。
+    final clamped = value.clamp(13.0, 24.0);
+    return Row(
+      children: [
+        SizedBox(
+          width: 32,
+          child: Text(
+            'A',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              // 稿子 `.range-control > span` 两端都是衬线，只是 13 与 21 两档。
+              fontFamily: AppTypography.serifFamily,
+              fontFamilyFallback: AppTypography.serifFamilyFallback,
+              color: colors.onSurfaceVariant,
+              fontSize: AppTypography.bodyMedium,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: SliderTheme(
+            data: SliderThemeData(
+              trackHeight: 4,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+              activeTrackColor: colors.accent,
+              inactiveTrackColor: colors.onSurface.withValues(alpha: 0.14),
+              thumbColor: colors.accent,
+              overlayColor: colors.accent.withValues(alpha: 0.18),
+              activeTickMarkColor: Colors.transparent,
+              inactiveTickMarkColor: Colors.transparent,
+            ),
+            child: AppSlider(
+              key: const Key('readerFontSizeSlider'),
+              value: clamped,
+              min: 13,
+              max: 24,
+              divisions: 11,
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 32,
+          child: Text(
+            'A',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: AppTypography.serifFamily,
+              fontFamilyFallback: AppTypography.serifFamilyFallback,
+              color: colors.onSurface,
+              // 稿子 `.range-control strong` 就是 21px 衬线大 A。
+              fontSize: 21, // ignore: font_size_whitelist
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 字号 + 行距紧凑双行滑杆块（对齐原型 `.mr-slide` 紧凑密度）。
+class _TypographySlidersBlock extends StatelessWidget {
+  const _TypographySlidersBlock({
+    required this.settings,
+    required this.onSettingsChanged,
+  });
+
+  final ReaderViewSettings settings;
+  final ValueChanged<ReaderViewSettings> onSettingsChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
+    final lineHeight = settings.lineHeight.clamp(1.3, 2.1);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.readerFontSize,
+                style: TextStyle(
+                  color: colors.onSurface,
+                  fontSize: AppTypography.labelSmall,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Text(
+              '${settings.fontSize.round()}px',
+              style: TextStyle(
+                color: colors.accent,
+                fontSize: AppTypography.labelMicro,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        _FontSizeRange(
+          settings: settings,
+          value: settings.fontSize,
+          onChanged: (v) => onSettingsChanged(settings.copyWith(fontSize: v)),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.readerLineHeight,
+                style: TextStyle(
+                  color: colors.onSurface,
+                  fontSize: AppTypography.labelSmall,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Text(
+              lineHeight.toStringAsFixed(2),
+              style: TextStyle(
+                color: colors.accent,
+                fontSize: AppTypography.labelMicro,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            SizedBox(
+              width: 28,
+              child: Icon(
+                Icons.format_line_spacing_rounded,
+                size: 16,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: SliderTheme(
+                data: SliderThemeData(
+                  trackHeight: 4,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 8,
+                  ),
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 15,
+                  ),
+                  activeTrackColor: colors.accent,
+                  inactiveTrackColor: colors.onSurface.withValues(alpha: 0.14),
+                  thumbColor: colors.accent,
+                  overlayColor: colors.accent.withValues(alpha: 0.18),
+                  activeTickMarkColor: Colors.transparent,
+                  inactiveTickMarkColor: Colors.transparent,
+                ),
+                child: AppSlider(
+                  value: lineHeight,
+                  min: 1.3,
+                  max: 2.1,
+                  divisions: 16,
+                  onChanged:
+                      (v) => onSettingsChanged(
+                        settings.copyWith(
+                          lineHeight: double.parse(v.toStringAsFixed(2)),
+                        ),
+                      ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 28,
+              child: Icon(
+                Icons.format_line_spacing_rounded,
+                size: 20,
+                color: colors.onSurface,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 稿子 `.theme-dot`：色板占满等分格、48 高、r13、1px --line；选中换成 2px
+/// 强调色描边并外加 3px 强调软底光环，格内一枚 16 的勾，标签 9px。
+class _ThemeOption extends StatelessWidget {
+  const _ThemeOption({
+    required this.theme,
+    required this.localizedName,
+    required this.selected,
+    required this.labelColor,
+    required this.onTap,
+  });
+
+  final ReaderReadingPalette theme;
+  final String localizedName;
+  final bool selected;
+  final Color labelColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: localizedName,
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AnimatedContainer(
+              duration: MotionToken.reduced(
+                context,
+                const Duration(milliseconds: 180),
+              ),
+              height: 44,
+              decoration: BoxDecoration(
+                color: theme.surface,
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(
+                  // 稿子 `.theme-dot > span` 未选中用该档自己的 --line 描边，
+                  // 色板是预览另一档纸面，不能借当前档的线色。
+                  color: selected ? theme.accent : theme.line,
+                  width: selected ? 2 : 1,
+                ),
+                boxShadow:
+                    selected
+                        ? [BoxShadow(color: theme.accentSoft, spreadRadius: 3)]
+                        : null,
+              ),
+              child: Center(
+                child: Text(
+                  'Aa',
+                  style: TextStyle(
+                    fontFamily: AppTypography.serifFamily,
+                    fontFamilyFallback: AppTypography.serifFamilyFallback,
+                    fontSize: AppTypography.titleSmall,
+                    fontWeight: FontWeight.w600,
+                    color: selected ? theme.accent : theme.onSurface,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              localizedName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: labelColor,
+                fontSize: AppTypography.labelSmall,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopSettingRow extends StatelessWidget {
+  const _DesktopSettingRow({
+    required this.colors,
+    required this.label,
+    required this.control,
+  });
+
+  final ReaderPanelColors colors;
+  final String label;
+  final Widget control;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.line)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: colors.onSurface,
+                fontSize: 13.5, // ignore: font_size_whitelist
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          control,
+        ],
+      ),
+    );
+  }
+}
+
+class _DesktopSliderControl extends StatelessWidget {
+  const _DesktopSliderControl({
+    required this.colors,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.divisions,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final ReaderPanelColors colors;
+  final double value;
+  final double min;
+  final double max;
+  final int divisions;
+  final String label;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 205,
+      child: Row(
+        children: [
+          Expanded(
+            child: SliderTheme(
+              data: SliderThemeData(
+                trackHeight: 4,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                activeTrackColor: colors.accent,
+                inactiveTrackColor: colors.onSurface.withValues(alpha: 0.16),
+                thumbColor: colors.accent,
+                overlayColor: colors.accent.withValues(alpha: 0.20),
+                activeTickMarkColor: Colors.transparent,
+                inactiveTickMarkColor: Colors.transparent,
+              ),
+              child: AppSlider(
+                value: value.clamp(min, max),
+                min: min,
+                max: max,
+                divisions: divisions,
+                onChanged: onChanged,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 38,
+            child: Text(
+              label,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                color: colors.onSurface,
+                fontSize: 12.5, // ignore: font_size_whitelist
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 顶部实时排版预览卡片：固定高度防跳动，直接反映当前纸面色、字族、字号、行距与对齐。
+class _TypographyPreviewCard extends StatelessWidget {
+  const _TypographyPreviewCard({
+    required this.settings,
+    required this.fontLabel,
+    required this.canReset,
+    required this.onReset,
+    this.previewText,
+  });
+
+  final ReaderViewSettings settings;
+  final String fontLabel;
+  final bool canReset;
+  final VoidCallback onReset;
+  final String? previewText;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
+    final sample =
+        (previewText != null && previewText!.trim().isNotEmpty)
+            ? previewText!.trim()
+            : l10n.readerTypographyPreviewSample;
+    final horizontalPad = switch (settings.marginPreset) {
+      'narrow' => 12.0,
+      'wide' => 24.0,
+      _ => 18.0,
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              l10n.readerTypographyPreview,
+              style: TextStyle(
+                color: colors.onSurface,
+                fontSize: AppTypography.labelSmall,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '$fontLabel · ${settings.fontSize.round()}px · ${settings.lineHeight.toStringAsFixed(2)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
+                  fontSize: AppTypography.labelMicro,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            if (canReset)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onReset,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.refresh_rounded,
+                        size: 13,
+                        color: colors.accent,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        l10n.readerTypographyReset,
+                        style: TextStyle(
+                          color: colors.accent,
+                          fontSize: AppTypography.labelMicro,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        AnimatedContainer(
+          duration: MotionToken.reduced(context, MotionToken.fast),
+          curve: MotionToken.curve,
+          height: 88,
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPad,
+            vertical: 10,
+          ),
+          decoration: BoxDecoration(
+            color: settings.surfaceColor,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: settings.lineColor),
+          ),
+          child: ClipRect(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Text(
+                sample,
+                maxLines: 3,
+                overflow: TextOverflow.fade,
+                textAlign:
+                    settings.justify ? TextAlign.justify : TextAlign.start,
+                style: settings.bodyStyle,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 参照原型 `.mr-fonts.five` 的 5 档矩形样字卡片网格：宋体 / 黑体 / 书刊 / 楷体 / 等宽。
+class _FontCardPicker extends StatelessWidget {
+  const _FontCardPicker({required this.settings, required this.onSelected});
+
+  final ReaderViewSettings settings;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final items = <(String, String, String)>[
+      ('serif', isZh ? '永' : 'Aa', l10n.readerFontSerif),
+      ('sans', isZh ? '永' : 'Aa', l10n.readerFontSans),
+      ('book', isZh ? '书' : 'Aa', l10n.readerFontBook),
+      ('kai', isZh ? '永' : 'Aa', l10n.readerFontKai),
+      ('mono', 'Aa', l10n.readerFontMono),
+    ];
+    final activeKey =
+        items.any((e) => e.$1 == settings.fontFamily)
+            ? settings.fontFamily
+            : 'sans';
+
+    return Row(
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: _FontCardOption(
+              fontKey: items[i].$1,
+              sample: items[i].$2,
+              label: items[i].$3,
+              selected: activeKey == items[i].$1,
+              colors: colors,
+              onTap: () => onSelected(items[i].$1),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _FontCardOption extends StatelessWidget {
+  const _FontCardOption({
+    required this.fontKey,
+    required this.sample,
+    required this.label,
+    required this.selected,
+    required this.colors,
+    required this.onTap,
+  });
+
+  final String fontKey;
+  final String sample;
+  final String label;
+  final bool selected;
+  final ReaderPanelColors colors;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: label,
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: MotionToken.reduced(
+            context,
+            const Duration(milliseconds: 180),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+          decoration: BoxDecoration(
+            color: selected ? colors.controlActiveFill : colors.cardSurface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? colors.accent : colors.line,
+              width: selected ? 1.8 : 1,
+            ),
+            boxShadow:
+                selected
+                    ? [BoxShadow(color: colors.accentSoft, spreadRadius: 2)]
+                    : null,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                sample,
+                maxLines: 1,
+                style: TextStyle(
+                  fontFamily: ReaderViewSettings.fontFamilyForKey(fontKey),
+                  fontFamilyFallback:
+                      ReaderViewSettings.fontFamilyFallbackForKey(fontKey),
+                  fontSize: 18, // ignore: font_size_whitelist
+                  fontWeight: FontWeight.w500,
+                  height: 1.15,
+                  color: selected ? colors.accent : colors.onSurface,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: selected ? colors.accent : colors.onSurfaceVariant,
+                  fontSize: AppTypography.labelNano,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 阅读设置面板与开关控件（从 ReaderViewSettings 模型文件拆出）。
+class ReaderViewSettingsPanel extends StatelessWidget {
+  const ReaderViewSettingsPanel({
+    required this.settings,
+    required this.onSettingsChanged,
+    this.pageModeEnabled,
+    this.mobile = false,
+    this.isFullscreen = false,
+    this.onToggleFullscreen,
+    this.previewText,
+    super.key,
+  });
+
+  final ReaderViewSettings settings;
+  final ValueChanged<ReaderViewSettings> onSettingsChanged;
+  final bool isFullscreen;
+  final VoidCallback? onToggleFullscreen;
+
+  /// 是否提供翻页模式；null 时跟随 [supportsPageMode]（Web 恒 false）。
+  final bool? pageModeEnabled;
+
+  /// 移动壳层：开关换成样例 .env-switch 胶囊，整行作为点按目标。
+  /// 工位皮肤保持直角开关，两种形态不共用一套几何。
+  final bool mobile;
+
+  /// 当前阅读页面的纯文本摘录，用于顶部实时排版预览卡片；为空时回落至多语言示例句。
+  final String? previewText;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
+    final showPageMode = pageModeEnabled ?? supportsPageMode;
+    final isWideViewport = MediaQuery.sizeOf(context).shortestSide >= 700;
+    final showPageTurn =
+        !colors.isDarkGlass &&
+        (!mobile || isWideViewport) &&
+        showPageMode &&
+        settings.readingMode == 'page';
+    final l10n = AppLocalizations.of(context);
+    if (colors.isDarkGlass) {
+      return _buildDesktopSettingsBody(context, l10n, colors, showPageMode);
+    }
+    final defaultFontSize = mobile ? 19.0 : 18.0;
+    final defaultLineHeight = mobile ? 1.85 : 1.8;
+    final isTypographyModified =
+        settings.fontFamily != 'serif' ||
+        (settings.fontSize - defaultFontSize).abs() > 0.1 ||
+        (settings.lineHeight - defaultLineHeight).abs() > 0.02 ||
+        settings.marginPreset != 'standard' ||
+        !settings.justify;
+
+    // 紧致分区顺序：实时排版预览 → 纸面主题（3 档）→ 字体（5 张矩形样字卡）→
+    // 字号与行距 → 阅读模式与页边距 → 排版开关（两端对齐 / 音量键翻页），
+    // 控制总高紧致不空洞，避免调字号或行距时抽屉跳动。
+    final sections = <Widget>[
+      _SettingSection(
+        settings: settings,
+        first: true,
+        compact: true,
+        child: _TypographyPreviewCard(
+          settings: settings,
+          previewText: previewText,
+          fontLabel: _fontLabel(l10n, settings.fontFamily),
+          canReset: isTypographyModified,
+          onReset:
+              () => onSettingsChanged(
+                settings.copyWith(
+                  fontFamily: 'serif',
+                  fontSize: defaultFontSize,
+                  lineHeight: defaultLineHeight,
+                  marginPreset: 'standard',
+                  justify: true,
+                ),
+              ),
+        ),
+      ),
+      _buildThemeSection(context, l10n),
+      _SettingSection(
+        settings: settings,
+        compact: true,
+        label: l10n.readerFontFamily,
+        value: _fontLabel(l10n, settings.fontFamily),
+        child: _FontCardPicker(
+          settings: settings,
+          onSelected:
+              (fontKey) =>
+                  onSettingsChanged(settings.copyWith(fontFamily: fontKey)),
+        ),
+      ),
+      _SettingSection(
+        settings: settings,
+        compact: true,
+        child: _TypographySlidersBlock(
+          settings: settings,
+          onSettingsChanged: onSettingsChanged,
+        ),
+      ),
+      if (showPageMode)
+        _SettingSection(
+          settings: settings,
+          compact: true,
+          label: l10n.readerReadingMode,
+          value:
+              settings.readingMode == 'scroll'
+                  ? l10n.readerModeScroll
+                  : l10n.readerModePage,
+          child: _SampleSegmented(
+            settings: settings,
+            labels: [l10n.readerModePage, l10n.readerModeScroll],
+            selectedIndex: settings.readingMode == 'scroll' ? 1 : 0,
+            onChanged:
+                (index) => onSettingsChanged(
+                  settings.copyWith(
+                    readingMode: index == 1 ? 'scroll' : 'page',
+                  ),
+                ),
+          ),
+        ),
+      if (showPageTurn)
+        _SettingSection(
+          settings: settings,
+          compact: true,
+          label: l10n.readerPageTransition,
+          child: _SampleSegmented(
+            settings: settings,
+            labels: [
+              l10n.readerTransitionSlide,
+              l10n.readerTransitionCover,
+              l10n.readerTransitionFade,
+            ],
+            selectedIndex: const [
+              'slide',
+              'cover',
+              'fade',
+            ].indexOf(settings.pageTurnMode).clamp(0, 2),
+            onChanged:
+                (index) => onSettingsChanged(
+                  settings.copyWith(
+                    pageTurnMode: const ['slide', 'cover', 'fade'][index],
+                  ),
+                ),
+          ),
+        ),
+      _SettingSection(
+        settings: settings,
+        compact: true,
+        label: l10n.readerMarginLabel,
+        child: _SampleSegmented(
+          settings: settings,
+          labels: [
+            l10n.readerMarginNarrow,
+            l10n.readerMarginStandard,
+            l10n.readerMarginWide,
+          ],
+          selectedIndex: const [
+            'narrow',
+            'standard',
+            'wide',
+          ].indexOf(settings.marginPreset).clamp(0, 2),
+          onChanged:
+              (index) => onSettingsChanged(
+                settings.copyWith(
+                  marginPreset: const ['narrow', 'standard', 'wide'][index],
+                ),
+              ),
+        ),
+      ),
+      if (!mobile) ...[
+        _SettingSection(
+          settings: settings,
+          compact: true,
+          label: l10n.readerBrightness,
+          value: '${settings.brightness}%',
+          child: AppSlider(
+            value: settings.brightness.toDouble(),
+            min: 30,
+            max: 100,
+            divisions: 70,
+            onChanged:
+                (v) =>
+                    onSettingsChanged(settings.copyWith(brightness: v.round())),
+          ),
+        ),
+        _SettingSection(
+          settings: settings,
+          compact: true,
+          label: l10n.readerWarmth,
+          value: '${settings.warmth}%',
+          child: AppSlider(
+            value: settings.warmth.toDouble(),
+            min: 0,
+            max: 60,
+            divisions: 60,
+            onChanged:
+                (v) => onSettingsChanged(settings.copyWith(warmth: v.round())),
+          ),
+        ),
+        _SettingSection(
+          settings: settings,
+          compact: true,
+          label: l10n.readerAutoNight,
+          child: SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(
+              l10n.readerAutoNightHint,
+              style: TextStyle(
+                color: settings.onSurfaceVariantColor,
+                fontSize: AppTypography.labelSmall,
+              ),
+            ),
+            value: settings.autoNight,
+            onChanged:
+                (v) => onSettingsChanged(settings.copyWith(autoNight: v)),
+          ),
+        ),
+      ],
+      _SettingSection(
+        settings: settings,
+        compact: true,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildToggleRow(
+              context,
+              icon: Icons.format_align_justify_rounded,
+              label: l10n.readerJustifyLabel,
+              value: settings.justify,
+              onChanged:
+                  (v) => onSettingsChanged(settings.copyWith(justify: v)),
+            ),
+            if (PlatformCapabilities.current().supportsVolumeKeyPageTurn) ...[
+              Divider(height: 1, color: colors.line),
+              _buildVolumeKeyPagingRow(context, l10n),
+            ],
+          ],
+        ),
+      ),
+      if (!mobile)
+        _SettingSection(
+          settings: settings,
+          compact: true,
+          label: l10n.readerFollowBookTypesetting,
+          hint: l10n.readerFollowBookTypesettingHint,
+          child: _buildFollowBookTypesettingRow(context, l10n),
+        ),
+    ];
+    // 抽屉外壳由 ReaderAdaptivePanelFrame 画，这里只交滚动本体。
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        14 + MediaQuery.paddingOf(context).bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: sections,
+      ),
+    );
+  }
+
+  /// 桌面端紧凑水平行 `.bt-row`（对齐样例 ReaderView.tsx:346-364）。
+  Widget _buildDesktopSettingsBody(
+    BuildContext context,
+    AppLocalizations l10n,
+    ReaderPanelColors colors,
+    bool showPageMode,
+  ) {
+    final currentModeIndex =
+        settings.readingMode == 'scroll'
+            ? 2
+            : settings.pageTurnMode == 'slide'
+            ? 1
+            : 0;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SettingSection(
+            settings: settings,
+            first: true,
+            label: l10n.readerTheme,
+            child: Row(
+              children: List.generate(ReaderReadingPalette.values.length, (i) {
+                final theme = ReaderReadingPalette.values[i];
+                final selected = settings.themeIndex == i;
+                final isLast = i == ReaderReadingPalette.values.length - 1;
+                return Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: isLast ? 0 : 10),
+                    child: _ThemeOption(
+                      theme: theme,
+                      localizedName: _themeName(l10n, i),
+                      selected: selected,
+                      labelColor:
+                          selected ? colors.accent : colors.onSurfaceVariant,
+                      onTap:
+                          () => onSettingsChanged(
+                            settings.copyWith(themeIndex: i),
+                          ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+          if (showPageMode)
+            _DesktopSettingRow(
+              colors: colors,
+              label: l10n.readerReadingMode,
+              control: SizedBox(
+                width: 210,
+                child: _SampleSegmented(
+                  settings: settings,
+                  labels: [
+                    l10n.readerModeBook,
+                    l10n.readerModeSwipe,
+                    l10n.readerModeScroll,
+                  ],
+                  selectedIndex: currentModeIndex,
+                  onChanged: (i) {
+                    if (i == 2) {
+                      onSettingsChanged(
+                        settings.copyWith(readingMode: 'scroll'),
+                      );
+                    } else {
+                      onSettingsChanged(
+                        settings.copyWith(
+                          readingMode: 'page',
+                          pageTurnMode: i == 0 ? 'cover' : 'slide',
+                        ),
+                      );
+                    }
+                  },
+                ),
+              ),
+            ),
+          _DesktopSettingRow(
+            colors: colors,
+            label: l10n.readerBrightness,
+            control: _DesktopSliderControl(
+              colors: colors,
+              value: settings.brightness.toDouble(),
+              min: 30,
+              max: 100,
+              divisions: 70,
+              label: '${settings.brightness}%',
+              onChanged:
+                  (v) => onSettingsChanged(
+                    settings.copyWith(brightness: v.round()),
+                  ),
+            ),
+          ),
+          _DesktopSettingRow(
+            colors: colors,
+            label: l10n.readerWarmth,
+            control: _DesktopSliderControl(
+              colors: colors,
+              value: settings.warmth.toDouble(),
+              min: 0,
+              max: 60,
+              divisions: 60,
+              label: '${settings.warmth}%',
+              onChanged:
+                  (v) =>
+                      onSettingsChanged(settings.copyWith(warmth: v.round())),
+            ),
+          ),
+          _DesktopSettingRow(
+            colors: colors,
+            label: l10n.readerAutoNight,
+            control: Switch.adaptive(
+              value: settings.autoNight,
+              activeTrackColor: colors.accent,
+              onChanged:
+                  (v) => onSettingsChanged(settings.copyWith(autoNight: v)),
+            ),
+          ),
+          _SettingSection(
+            settings: settings,
+            compact: true,
+            label: l10n.readerFontFamily,
+            value: _fontLabel(l10n, settings.fontFamily),
+            child: _FontCardPicker(
+              settings: settings,
+              onSelected:
+                  (fontKey) =>
+                      onSettingsChanged(settings.copyWith(fontFamily: fontKey)),
+            ),
+          ),
+          _DesktopSettingRow(
+            colors: colors,
+            label: l10n.readerFontSize,
+            control: _DesktopSliderControl(
+              colors: colors,
+              value: settings.fontSize.clamp(14.0, 28.0),
+              min: 14,
+              max: 28,
+              divisions: 14,
+              label: '${settings.fontSize.round()}',
+              onChanged:
+                  (v) => onSettingsChanged(settings.copyWith(fontSize: v)),
+            ),
+          ),
+          _DesktopSettingRow(
+            colors: colors,
+            label: l10n.readerLineHeight,
+            control: _DesktopSliderControl(
+              colors: colors,
+              value: settings.lineHeight.clamp(1.3, 2.2),
+              min: 1.3,
+              max: 2.2,
+              divisions: 9,
+              label: settings.lineHeight.toStringAsFixed(1),
+              onChanged:
+                  (v) => onSettingsChanged(
+                    settings.copyWith(
+                      lineHeight: double.parse(v.toStringAsFixed(1)),
+                    ),
+                  ),
+            ),
+          ),
+          _DesktopSettingRow(
+            colors: colors,
+            label: l10n.readerJustifyLabel,
+            control: Switch.adaptive(
+              value: settings.justify,
+              activeTrackColor: colors.accent,
+              onChanged:
+                  (v) => onSettingsChanged(settings.copyWith(justify: v)),
+            ),
+          ),
+          _DesktopSettingRow(
+            colors: colors,
+            label: l10n.readerMarginLabel,
+            control: SizedBox(
+              width: 190,
+              child: _SampleSegmented(
+                settings: settings,
+                labels: [
+                  l10n.readerMarginNarrow,
+                  l10n.readerMarginStandard,
+                  l10n.readerMarginWide,
+                ],
+                selectedIndex: const [
+                  'narrow',
+                  'standard',
+                  'wide',
+                ].indexOf(settings.marginPreset).clamp(0, 2),
+                onChanged:
+                    (i) => onSettingsChanged(
+                      settings.copyWith(
+                        marginPreset: const ['narrow', 'standard', 'wide'][i],
+                      ),
+                    ),
+              ),
+            ),
+          ),
+          _DesktopSettingRow(
+            colors: colors,
+            label: l10n.readerFollowBookTypesetting,
+            control: Switch.adaptive(
+              value: settings.followBookTypesetting,
+              activeTrackColor: colors.accent,
+              onChanged:
+                  (v) => onSettingsChanged(
+                    settings.copyWith(followBookTypesetting: v),
+                  ),
+            ),
+          ),
+          if (onToggleFullscreen != null)
+            _DesktopSettingRow(
+              colors: colors,
+              label: '${l10n.portalImmersiveModeEnter} (F11)',
+              control: Switch.adaptive(
+                value: isFullscreen,
+                activeTrackColor: colors.accent,
+                onChanged: (_) => onToggleFullscreen?.call(),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static String _themeName(AppLocalizations l10n, int index) {
+    // 严格对应 ReaderReadingPalette.values = [light, eyeCare, dark]。
+    return switch (index) {
+      0 => l10n.readerThemeLight,
+      1 => l10n.readerThemeEyeCare,
+      _ => l10n.readerThemeDark,
+    };
+  }
+
+  static String _fontLabel(AppLocalizations l10n, String key) {
+    return switch (key) {
+      'serif' => l10n.readerFontSerif,
+      'book' => l10n.readerFontBook,
+      'kai' => l10n.readerFontKai,
+      'mono' => l10n.readerFontMono,
+      _ => l10n.readerFontSans,
+    };
+  }
+
+  Widget _buildThemeSection(BuildContext context, AppLocalizations l10n) {
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
+    return _SettingSection(
+      settings: settings,
+      compact: true,
+      label: l10n.readerTheme,
+      child: Row(
+        children: List.generate(ReaderReadingPalette.values.length, (i) {
+          final theme = ReaderReadingPalette.values[i];
+          final isLast = i == ReaderReadingPalette.values.length - 1;
+          return Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(right: isLast ? 0 : 10),
+              child: _ThemeOption(
+                theme: theme,
+                localizedName: _themeName(l10n, i),
+                selected: settings.themeIndex == i,
+                labelColor:
+                    settings.themeIndex == i
+                        ? colors.accent
+                        : colors.onSurfaceVariant,
+                onTap:
+                    () => onSettingsChanged(settings.copyWith(themeIndex: i)),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  /// 跟随原书排版开关：书的样式表与内联 `style` 参与层叠。
+  Widget _buildFollowBookTypesettingRow(
+    BuildContext context,
+    AppLocalizations l10n,
+  ) {
+    return _buildToggleRow(
+      context,
+      icon: Icons.format_size_rounded,
+      label: l10n.readerFollowBookTypesetting,
+      value: settings.followBookTypesetting,
+      onChanged:
+          (v) => onSettingsChanged(settings.copyWith(followBookTypesetting: v)),
+    );
+  }
+
+  Widget _buildVolumeKeyPagingRow(BuildContext context, AppLocalizations l10n) {
+    return _buildToggleRow(
+      context,
+      icon: Icons.volume_up_rounded,
+      label: l10n.readerVolumeKeyPaging,
+      value: settings.volumeKeyPaging,
+      onChanged:
+          (v) => onSettingsChanged(settings.copyWith(volumeKeyPaging: v)),
+    );
+  }
+
+  /// 开关行：工位保持直角开关；移动壳层换成样例胶囊，并把整行做成点按目标
+  /// （胶囊本体 34×20，低于次级控件触控下限）。
+  Widget _buildToggleRow(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
+    final children = <Widget>[
+      Icon(icon, color: colors.onSurfaceVariant, size: 20),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(
+          label,
+          style: TextStyle(
+            color: colors.onSurfaceVariant,
+            fontSize: AppTypography.bodyMedium,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      _buildToggleSwitch(value, onChanged),
+    ];
+    if (!mobile) {
+      return Row(children: children);
+    }
+    // excludeSemantics：行内胶囊自带 button+toggled 节点，不屏蔽会念两遍。
+    return Semantics(
+      button: true,
+      toggled: value,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onChanged(!value),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Row(children: children),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildToggleSwitch(bool value, ValueChanged<bool> onChanged) {
+    return ReaderToggleSwitch(
+      settings: settings,
+      mobile: mobile,
+      value: value,
+      onChanged: onChanged,
+    );
+  }
+}
+
+/// 阅读设置里的开关：工位保持直角开关，移动壳层换成样例 .env-switch 胶囊。
+///
+/// 颜色全部来自阅读调色板（面板底与正文色由用户选的调色板决定），
+/// 不跟全局极性表，否则浅色纸面 + 深色环境会配出看不见的旋钮。
+class ReaderToggleSwitch extends StatelessWidget {
+  const ReaderToggleSwitch({
+    required this.settings,
+    required this.mobile,
+    required this.value,
+    required this.onChanged,
+    super.key,
+  });
+
+  final ReaderViewSettings settings;
+  final bool mobile;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!mobile) {
+      return WorkstationSwitch(value: value, onChanged: onChanged);
+    }
+    final colors = ReaderPanelColors.resolve(context, settings.palette);
+    final lightPanel =
+        !colors.isDarkGlass && settings.surfaceColor.computeLuminance() > 0.35;
+    return MobilePillSwitch(
+      value: value,
+      onChanged: onChanged,
+      trackOn: colors.accent,
+      trackOff: colors.onSurface.withValues(alpha: 0.18),
+      knobOn: Colors.white,
+      knobOff: Colors.white,
+      knobShadow: lightPanel ? _lightPanelKnobShadow : null,
+    );
+  }
+}
+
+/// 样例浅态 `.env-switch::after` 的旋钮投影：`0 1px 3px rgba(26,29,27,.25)`。
+const List<BoxShadow> _lightPanelKnobShadow = [
+  BoxShadow(
+    color: ReaderSpaceColors.knobShadow,
+    offset: Offset(0, 1),
+    blurRadius: 3,
+  ),
+];
+
+/// 稿子 `.setting-section`：上下 14/16 内边距，段间一条 --line 发丝线，首段不画。
+/// 标签行 `.setting-label`：11/600 段名在左，强调色 10px 当前值在右，下沿 11 间隙。

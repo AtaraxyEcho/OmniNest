@@ -344,6 +344,7 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
             context,
             hasSubtitle: tabletSubtitle.isNotEmpty,
           );
+          const subheaderHeight = 48.0;
           final showGridInlineControls =
               data.frameView == FrameView.grid &&
               !data.isSelectionMode &&
@@ -356,6 +357,33 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
                 TabletFloatingTopbarViewport(
                   horizontalPadding: horizontalPad,
                   scrollResetKey: data.frameView,
+                  pinnedSubheaderHeight: subheaderHeight,
+                  pinnedSubheader: _PhotosViewTabBar(
+                    activeView: data.frameView,
+                    onSelectView: _selectView,
+                    compactVerticalPad: true,
+                    horizontalPaddingOverride: 0.0,
+                    trailing:
+                        showGridInlineControls
+                            ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _ToolbarPillButton(
+                                  icon: Icons.grid_view_rounded,
+                                  label: '$gridColumns',
+                                  onPressed:
+                                      () => _cycleGridDensity(screenWidth),
+                                ),
+                                const SizedBox(width: 8),
+                                _ToolbarPillButton(
+                                  label: l10n.photosSelectPhotos,
+                                  onPressed:
+                                      () => notifier.toggleSelectionMode(),
+                                ),
+                              ],
+                            )
+                            : null,
+                  ),
                   topbar: TabletTopbar(
                     title: l10n.modulePhotosTitle,
                     subtitle: tabletSubtitle,
@@ -401,38 +429,8 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
                     headerSliverBuilder:
                         (context, _) => [
                           SliverToBoxAdapter(
-                            child: SizedBox(height: topbarHeight),
-                          ),
-                          TabletFloatingTabBarSliver(
-                            height: 60,
-                            child: _PhotosViewTabBar(
-                              activeView: data.frameView,
-                              onSelectView: _selectView,
-                              compactVerticalPad: true,
-                              trailing:
-                                  showGridInlineControls
-                                      ? Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          _ToolbarPillButton(
-                                            icon: Icons.grid_view_rounded,
-                                            label: '$gridColumns',
-                                            onPressed:
-                                                () => _cycleGridDensity(
-                                                  screenWidth,
-                                                ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          _ToolbarPillButton(
-                                            label: l10n.photosSelectPhotos,
-                                            onPressed:
-                                                () =>
-                                                    notifier
-                                                        .toggleSelectionMode(),
-                                          ),
-                                        ],
-                                      )
-                                      : null,
+                            child: SizedBox(
+                              height: topbarHeight + subheaderHeight + 14.0,
                             ),
                           ),
                         ],
@@ -853,12 +851,14 @@ class _PhotosViewTabBar extends StatelessWidget {
     required this.onSelectView,
     this.trailing,
     this.compactVerticalPad = false,
+    this.horizontalPaddingOverride,
   });
 
   final FrameView activeView;
   final ValueChanged<FrameView> onSelectView;
   final Widget? trailing;
   final bool compactVerticalPad;
+  final double? horizontalPaddingOverride;
 
   /// 托管移动页签对齐原型五段：
   /// - 手机：`All / Albums / Places / Favorites / Trash`；
@@ -892,7 +892,8 @@ class _PhotosViewTabBar extends StatelessWidget {
     final views = viewsFor(context);
     final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
     final horizontalPad =
-        isTablet ? TabletV2Tokens.gutterFor(size.width) : 20.0;
+        horizontalPaddingOverride ??
+        (isTablet ? TabletV2Tokens.gutterFor(size.width) : 20.0);
     final tabs = MobileSegmentedControl<FrameView>(
       values: views,
       selected: views.contains(activeView) ? activeView : views.first,
@@ -905,22 +906,26 @@ class _PhotosViewTabBar extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         horizontalPad,
-        compactVerticalPad ? 4 : (isTablet ? 0 : 8),
+        compactVerticalPad ? 0 : (isTablet ? 0 : 8),
         horizontalPad,
-        compactVerticalPad ? 10 : (isTablet ? 16 : 14),
+        compactVerticalPad ? 0 : (isTablet ? 16 : 14),
       ),
       child:
           trailing != null
               ? Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
-                    child: Align(alignment: Alignment.centerLeft, child: tabs),
+                    child: Align(alignment: Alignment.bottomLeft, child: tabs),
                   ),
                   const SizedBox(width: 12),
-                  trailing!,
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: trailing!,
+                  ),
                 ],
               )
-              : Align(alignment: Alignment.centerLeft, child: tabs),
+              : Align(alignment: Alignment.bottomLeft, child: tabs),
     );
   }
 }
