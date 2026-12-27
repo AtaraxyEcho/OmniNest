@@ -1,17 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_annotation_handler.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 
-/// 批注卡片上的编辑/删除钮触控边长。稿子没有批注抽屉，取本项目次级控件下限 35。
-const double _actionTargetSize = 35;
+/// 批注卡片操作按钮边长，兼顾触控下限与桌面紧凑密度。
+const double _kActionTargetSize = 32;
 
-/// 阅读批注列表：由阅读器自适应面板承载，不再自带底部抽屉。
+/// 阅读批注与书签列表：由阅读器悬浮检视抽屉或自适应底部抽屉承载。
 ///
-/// 支持按关键词搜索批注，以及切换「本章」/「全书」范围。
+/// 支持在「批注 / 书签」间平滑切换、按关键词检索批注，以及在「本章 / 全书」间切换范围。
 class ReaderAnnotationPanel extends StatefulWidget {
   const ReaderAnnotationPanel({
     required this.annotations,
@@ -48,8 +49,7 @@ class ReaderAnnotationPanel extends StatefulWidget {
   final ValueChanged<ReaderBookmark>? onSelectBookmark;
   final ValueChanged<ReaderBookmark>? onDeleteBookmark;
 
-  /// 加入/取消当前页书签。原型页脚没有操作条，书签入口收进本书签页签，
-  /// 与既有「删除书签」同处一个语义面。
+  /// 加入/取消当前页书签。
   final VoidCallback? onAddBookmark;
   final bool isBookmarked;
 
@@ -58,18 +58,25 @@ class ReaderAnnotationPanel extends StatefulWidget {
 }
 
 class _ReaderAnnotationPanelState extends State<ReaderAnnotationPanel> {
+  final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   bool _showAllChapters = false;
   bool _showBookmarksTab = false;
 
-  /// 根据当前范围和搜索关键词过滤批注。
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   List<ReaderAnnotation> get _filteredAnnotations {
     final source =
         _showAllChapters ? widget.allAnnotations : widget.annotations;
-    if (_searchQuery.trim().isEmpty) {
+    final trimmed = _searchQuery.trim();
+    if (trimmed.isEmpty) {
       return source;
     }
-    final query = _searchQuery.toLowerCase();
+    final query = trimmed.toLowerCase();
     return source.where((a) {
       final highlight = a.highlightText?.toLowerCase() ?? '';
       final note = a.note?.toLowerCase() ?? '';
@@ -77,234 +84,92 @@ class _ReaderAnnotationPanelState extends State<ReaderAnnotationPanel> {
     }).toList();
   }
 
-  /// 根据 chapterId 查找章节标题。
   String _chapterTitle(String? chapterId) {
     if (chapterId == null) return '';
-    final match = widget.chapters.where((c) => c.id == chapterId);
-    return match.isNotEmpty ? match.first.title : '';
+    for (final chapter in widget.chapters) {
+      if (chapter.id == chapterId) {
+        return chapter.title;
+      }
+    }
+    return '';
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = ReaderPanelColors.resolve(context, widget.settings.palette);
-    final textColor = colors.onSurface;
+
     return Column(
       mainAxisSize: MainAxisSize.max,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: _PanelTabButton(
-                  label:
-                      '${l10n.readerAnnotations} (${widget.allAnnotations.length})',
-                  selected: !_showBookmarksTab,
-                  colors: colors,
-                  onTap: () => setState(() => _showBookmarksTab = false),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _PanelTabButton(
-                  label: l10n.readerBookmarksTab(widget.bookmarks.length),
-                  selected: _showBookmarksTab,
-                  colors: colors,
-                  onTap: () => setState(() => _showBookmarksTab = true),
-                ),
-              ),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: _SlidingPanelTabs(
+            selectedIndex: _showBookmarksTab ? 1 : 0,
+            colors: colors,
+            tabs: [
+              (l10n.readerAnnotations, widget.allAnnotations.length),
+              (l10n.readerDetailBookmarks, widget.bookmarks.length),
             ],
-          ),
-        ),
-        if (_showBookmarksTab)
-          Expanded(child: _buildBookmarksList(colors))
-        else ...[
-          _buildSummary(l10n, colors),
-          _buildSearchBar(l10n, colors),
-          _buildChapterToggle(l10n, colors),
-          Expanded(child: _buildBody(l10n, textColor, colors)),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildBookmarksList(ReaderPanelColors colors) {
-    final l10n = AppLocalizations.of(context);
-    final addRow =
-        widget.onAddBookmark == null
-            ? const SizedBox.shrink()
-            : Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-              child: Material(
-                color: colors.cardSurface,
-                borderRadius: BorderRadius.circular(11),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(11),
-                  onTap: widget.onAddBookmark,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 11,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          widget.isBookmarked
-                              ? Icons.bookmark_rounded
-                              : Icons.bookmark_border_rounded,
-                          size: 17,
-                          color: colors.accent,
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          widget.isBookmarked
-                              ? l10n.readerRemoveBookmark
-                              : l10n.readerAddBookmark,
-                          style: TextStyle(
-                            color: colors.onSurface,
-                            fontSize: AppTypography.bodyMedium,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-    if (widget.bookmarks.isEmpty) {
-      return Column(
-        children: [
-          addRow,
-          Expanded(
-            child: Center(
-              child: Text(
-                l10n.readerNoBookmarks,
-                style: TextStyle(
-                  color: colors.onSurfaceVariant,
-                  fontSize: AppTypography.bodyMedium,
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    return Column(
-      children: [
-        addRow,
-        Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-            itemCount: widget.bookmarks.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final bm = widget.bookmarks[index];
-              final title = _chapterTitle(bm.chapterId);
-              final pct = (bm.progressPercent * 100).round();
-              return Material(
-                color: colors.cardSurface,
-                borderRadius: BorderRadius.circular(11),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(11),
-                  onTap: () => widget.onSelectBookmark?.call(bm),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.bookmark_rounded,
-                          size: 16,
-                          color: colors.accent,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title.isNotEmpty
-                                    ? title
-                                    : l10n.readerBookmarkFallback(index + 1),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: colors.onSurface,
-                                  fontSize: AppTypography.bodyMedium,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              Text(
-                                '$pct%',
-                                style: TextStyle(
-                                  color: colors.onSurfaceVariant,
-                                  fontSize: AppTypography.bodySmall,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (widget.onDeleteBookmark != null)
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            icon: Icon(
-                              Icons.close_rounded,
-                              size: 16,
-                              color: colors.onSurfaceVariant,
-                            ),
-                            onPressed: () => widget.onDeleteBookmark?.call(bm),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
+            onChanged: (index) {
+              setState(() => _showBookmarksTab = index == 1);
             },
           ),
         ),
+        if (_showBookmarksTab)
+          Expanded(child: _buildBookmarksList(l10n, colors))
+        else ...[
+          _buildSearchBar(l10n, colors),
+          _buildScopeToolbar(l10n, colors),
+          Expanded(child: _buildBody(l10n, colors)),
+        ],
       ],
     );
   }
 
-  /// 批注计数行：撤下私有标题栏后保留「有多少条」这一信息。
-  Widget _buildSummary(AppLocalizations l10n, ReaderPanelColors colors) {
-    final filtered = _filteredAnnotations;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Text(
-        l10n.readerAnnotationCount(filtered.length),
-        style: TextStyle(
-          color: colors.onSurfaceVariant,
-          fontSize: AppTypography.labelMicro,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      ),
-    );
-  }
-
-  /// 搜索输入框。
   Widget _buildSearchBar(AppLocalizations l10n, ReaderPanelColors colors) {
-    final textColor = colors.onSurface;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: TextField(
+        controller: _searchController,
         onChanged: (v) => setState(() => _searchQuery = v),
-        style: TextStyle(color: textColor, fontSize: AppTypography.bodyLarge),
+        style: TextStyle(
+          color: colors.onSurface,
+          fontSize: AppTypography.bodyMedium,
+        ),
+        cursorColor: colors.accent,
         decoration: InputDecoration(
           hintText: l10n.readerSearchAnnotationsHint,
           hintStyle: TextStyle(
-            color: textColor.withValues(alpha: 0.40),
-            fontSize: AppTypography.bodyLarge,
+            color: colors.faint,
+            fontSize: AppTypography.bodyMedium,
           ),
           prefixIcon: Icon(
-            Icons.search,
-            size: 18,
-            color: textColor.withValues(alpha: 0.45),
+            Icons.search_rounded,
+            size: 17,
+            color: colors.onSurfaceVariant,
           ),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 36,
+            minHeight: 36,
+          ),
+          suffixIcon:
+              _searchQuery.isEmpty
+                  ? null
+                  : IconButton(
+                    visualDensity: VisualDensity.compact,
+                    splashRadius: 14,
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 15,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _searchQuery = '');
+                    },
+                  ),
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 12,
@@ -322,71 +187,80 @@ class _ReaderAnnotationPanelState extends State<ReaderAnnotationPanel> {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide(color: colors.accent.withValues(alpha: 0.6)),
+            borderSide: BorderSide(
+              color: colors.accent.withValues(alpha: 0.65),
+              width: 1.2,
+            ),
           ),
         ),
       ),
     );
   }
 
-  /// 「本章」/「全书」切换按钮。
-  Widget _buildChapterToggle(AppLocalizations l10n, ReaderPanelColors colors) {
-    final textColor = colors.onSurface;
+  /// 「本章 / 全书」轻量范围切换 + 非零计数显示（空态时避免与下方空态重复文案）。
+  Widget _buildScopeToolbar(AppLocalizations l10n, ReaderPanelColors colors) {
+    final filtered = _filteredAnnotations;
+    final showCount = filtered.isNotEmpty || _searchQuery.trim().isNotEmpty;
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: SegmentedButton<bool>(
-        segments: [
-          ButtonSegment<bool>(
-            value: false,
-            label: Text(l10n.readerThisChapter),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.spaceBetween,
+        children: [
+          _ScopeChipPill(
+            label: l10n.readerThisChapter,
+            count: widget.annotations.length,
+            selected: !_showAllChapters,
+            colors: colors,
+            onTap: () => setState(() => _showAllChapters = false),
           ),
-          ButtonSegment<bool>(value: true, label: Text(l10n.readerAllChapters)),
+          _ScopeChipPill(
+            label: l10n.readerAllChapters,
+            count: widget.allAnnotations.length,
+            selected: _showAllChapters,
+            colors: colors,
+            onTap: () => setState(() => _showAllChapters = true),
+          ),
+          if (showCount)
+            Text(
+              l10n.readerAnnotationCount(filtered.length),
+              style: TextStyle(
+                color: colors.faint,
+                fontSize: AppTypography.labelMicro,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
         ],
-        selected: {_showAllChapters},
-        onSelectionChanged: (Set<bool> selected) {
-          setState(() => _showAllChapters = selected.first);
-        },
-        style: ButtonStyle(
-          visualDensity: VisualDensity.compact,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          textStyle: const WidgetStatePropertyAll(
-            TextStyle(fontSize: AppTypography.bodyMedium),
-          ),
-          foregroundColor: WidgetStateProperty.resolveWith((states) {
-            return states.contains(WidgetState.selected)
-                ? ReaderReadingPalette.onAccentInk
-                : textColor;
-          }),
-          backgroundColor: WidgetStateProperty.resolveWith((states) {
-            return states.contains(WidgetState.selected)
-                ? colors.accent
-                : colors.controlFill;
-          }),
-          side: WidgetStatePropertyAll(BorderSide(color: colors.line)),
-        ),
       ),
     );
   }
 
-  Widget _buildBody(
-    AppLocalizations l10n,
-    Color textColor,
-    ReaderPanelColors colors,
-  ) {
+  Widget _buildBody(AppLocalizations l10n, ReaderPanelColors colors) {
     final filtered = _filteredAnnotations;
     if (filtered.isEmpty) {
-      return _buildEmptyState(l10n, textColor);
+      return _PanelEmptyState(
+        icon: Icons.edit_note_rounded,
+        title: l10n.readerNoAnnotations,
+        subtitle:
+            _searchQuery.trim().isEmpty
+                ? l10n.readerAnnotationsEmptyHint
+                : l10n.readerNoSearchResults,
+        colors: colors,
+      );
     }
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 20),
       itemCount: filtered.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final annotation = filtered[index];
         final chapterName =
             _showAllChapters ? _chapterTitle(annotation.chapterId) : '';
         return _AnnotationCard(
           annotation: annotation,
-          settings: widget.settings,
           colors: colors,
           chapterTitle: chapterName,
           onDelete: widget.onDelete,
@@ -397,24 +271,353 @@ class _ReaderAnnotationPanelState extends State<ReaderAnnotationPanel> {
     );
   }
 
-  Widget _buildEmptyState(AppLocalizations l10n, Color textColor) {
-    // 窄屏 + 大字号下空态高度可能超过剩余槽位，放进滚动容器避免 RenderFlex 溢出。
+  Widget _buildBookmarksList(AppLocalizations l10n, ReaderPanelColors colors) {
+    final addAction =
+        widget.onAddBookmark == null
+            ? const SizedBox.shrink()
+            : Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: _BookmarkToggleAction(
+                isBookmarked: widget.isBookmarked,
+                label:
+                    widget.isBookmarked
+                        ? l10n.readerRemoveBookmark
+                        : l10n.readerAddBookmark,
+                colors: colors,
+                onTap: widget.onAddBookmark!,
+              ),
+            );
+
+    if (widget.bookmarks.isEmpty) {
+      return Column(
+        children: [
+          addAction,
+          Expanded(
+            child: _PanelEmptyState(
+              icon: Icons.bookmark_border_rounded,
+              title: l10n.readerNoBookmarks,
+              subtitle: l10n.readerBookmarksEmptyHint,
+              colors: colors,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        addAction,
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+            itemCount: widget.bookmarks.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final bm = widget.bookmarks[index];
+              final title = _chapterTitle(bm.chapterId);
+              final pct = (bm.progressPercent * 100).round();
+              return _BookmarkRowCard(
+                title:
+                    title.isNotEmpty
+                        ? title
+                        : l10n.readerBookmarkFallback(index + 1),
+                percentLabel: '$pct%',
+                colors: colors,
+                onTap:
+                    widget.onSelectBookmark == null
+                        ? null
+                        : () => widget.onSelectBookmark!(bm),
+                onDelete:
+                    widget.onDeleteBookmark == null
+                        ? null
+                        : () => widget.onDeleteBookmark!(bm),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 顶部平滑滑块分段页签（批注 / 书签），带内联数字胶囊。
+class _SlidingPanelTabs extends StatelessWidget {
+  const _SlidingPanelTabs({
+    required this.selectedIndex,
+    required this.tabs,
+    required this.colors,
+    required this.onChanged,
+  });
+
+  final int selectedIndex;
+  final List<(String, int)> tabs;
+  final ReaderPanelColors colors;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final dur = MotionToken.reduced(context, MotionToken.pageSwitch);
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: colors.controlFill,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: colors.line),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final tabWidth = constraints.maxWidth / tabs.length;
+          return Stack(
+            children: [
+              AnimatedPositioned(
+                duration: dur,
+                curve: MotionToken.opticalGlideCurve,
+                left: selectedIndex * tabWidth,
+                top: 0,
+                bottom: 0,
+                width: tabWidth,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.controlActiveFill,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: colors.line),
+                    boxShadow:
+                        colors.isDark
+                            ? null
+                            : [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.05),
+                                blurRadius: 4,
+                                offset: const Offset(0, 1),
+                              ),
+                            ],
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  for (var i = 0; i < tabs.length; i++)
+                    Expanded(
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => onChanged(i),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Center(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      tabs[i].$1,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color:
+                                            i == selectedIndex
+                                                ? colors.onSurface
+                                                : colors.onSurfaceVariant,
+                                        fontSize: AppTypography.bodyMedium,
+                                        fontWeight:
+                                            i == selectedIndex
+                                                ? FontWeight.w600
+                                                : FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  AnimatedContainer(
+                                    duration: dur,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          i == selectedIndex
+                                              ? colors.accentSoft
+                                              : colors.onSurface.withValues(
+                                                alpha: 0.06,
+                                              ),
+                                      borderRadius: BorderRadius.circular(99),
+                                    ),
+                                    child: Text(
+                                      '${tabs[i].$2}',
+                                      style: TextStyle(
+                                        color:
+                                            i == selectedIndex
+                                                ? colors.accent
+                                                : colors.faint,
+                                        fontSize: AppTypography.labelMicro,
+                                        fontWeight: FontWeight.w600,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ScopeChipPill extends StatefulWidget {
+  const _ScopeChipPill({
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.colors,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool selected;
+  final ReaderPanelColors colors;
+  final VoidCallback onTap;
+
+  @override
+  State<_ScopeChipPill> createState() => _ScopeChipPillState();
+}
+
+class _ScopeChipPillState extends State<_ScopeChipPill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg =
+        widget.selected
+            ? widget.colors.accentSoft
+            : _hovered
+            ? widget.colors.hoverFill
+            : Colors.transparent;
+    final fg =
+        widget.selected ? widget.colors.accent : widget.colors.onSurfaceVariant;
+
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      label: widget.label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: MotionToken.reduced(context, MotionToken.fast),
+            curve: MotionToken.curve,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color:
+                    widget.selected
+                        ? widget.colors.accent.withValues(alpha: 0.28)
+                        : widget.colors.line,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  widget.label,
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: AppTypography.bodySmall,
+                    fontWeight:
+                        widget.selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+                if (widget.count > 0) ...[
+                  const SizedBox(width: 4),
+                  Text(
+                    '${widget.count}',
+                    style: TextStyle(
+                      color:
+                          widget.selected
+                              ? widget.colors.accent
+                              : widget.colors.faint,
+                      fontSize: AppTypography.labelMicro,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PanelEmptyState extends StatelessWidget {
+  const _PanelEmptyState({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.colors,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final ReaderPanelColors colors;
+
+  @override
+  Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(vertical: 40),
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 44),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.note_alt_outlined,
-            size: 44,
-            color: textColor.withValues(alpha: 0.22),
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: colors.cardSurface,
+              shape: BoxShape.circle,
+              border: Border.all(color: colors.line),
+            ),
+            child: Icon(icon, size: 22, color: colors.onSurfaceVariant),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Text(
-            l10n.readerNoAnnotations,
+            title,
+            textAlign: TextAlign.center,
             style: TextStyle(
-              color: textColor.withValues(alpha: 0.45),
+              color: colors.onSurface,
               fontSize: AppTypography.bodyLarge,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: colors.onSurfaceVariant,
+              fontSize: AppTypography.bodySmall,
+              height: 1.5,
             ),
           ),
         ],
@@ -423,11 +626,10 @@ class _ReaderAnnotationPanelState extends State<ReaderAnnotationPanel> {
   }
 }
 
-/// 单条批注卡片。
-class _AnnotationCard extends StatelessWidget {
+/// 单条批注卡片：柔和分区底 + 高亮色胶囊引文 + 笔记正文 + 紧凑操作按钮。
+class _AnnotationCard extends StatefulWidget {
   const _AnnotationCard({
     required this.annotation,
-    required this.settings,
     required this.colors,
     this.chapterTitle,
     this.onDelete,
@@ -436,73 +638,308 @@ class _AnnotationCard extends StatelessWidget {
   });
 
   final ReaderAnnotation annotation;
-  final ReaderViewSettings settings;
   final ReaderPanelColors colors;
-
-  /// 全书模式下显示的章节标题，为空则不展示。
   final String? chapterTitle;
-
   final ValueChanged<ReaderAnnotation>? onDelete;
   final ValueChanged<ReaderAnnotation>? onEdit;
-
-  /// 点按卡片跳转到批注位置；为 null 时卡片不可点。
   final ValueChanged<ReaderAnnotation>? onSelect;
 
-  bool get _hasNote => annotation.note?.trim().isNotEmpty == true;
+  @override
+  State<_AnnotationCard> createState() => _AnnotationCardState();
+}
+
+class _AnnotationCardState extends State<_AnnotationCard> {
+  bool _hovered = false;
+
+  bool get _hasNote => widget.annotation.note?.trim().isNotEmpty == true;
+  bool get _hasHighlight =>
+      widget.annotation.highlightText?.trim().isNotEmpty == true;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final colors = widget.colors;
     final highlightColor = ReaderAnnotationHandler.parseAnnotationColor(
-      annotation.color,
+      widget.annotation.color,
     );
-    final textColor = colors.onSurface;
+    final hasChapter =
+        widget.chapterTitle != null && widget.chapterTitle!.isNotEmpty;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+    return MouseRegion(
+      cursor:
+          widget.onSelect == null
+              ? SystemMouseCursors.basic
+              : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          // 整卡点按跳批注位置；卡内的编辑/删除钮仍各自独立命中。
-          onTap: onSelect == null ? null : () => onSelect!.call(annotation),
+          onTap:
+              widget.onSelect == null
+                  ? null
+                  : () => widget.onSelect!(widget.annotation),
           borderRadius: BorderRadius.circular(12),
-          child: Container(
-            padding: const EdgeInsets.all(14),
+          child: AnimatedContainer(
+            duration: MotionToken.reduced(context, MotionToken.fast),
+            curve: MotionToken.curve,
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
             decoration: BoxDecoration(
               color: colors.cardSurface,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: colors.line),
+              border: Border.all(
+                color:
+                    _hovered
+                        ? colors.accent.withValues(alpha: 0.35)
+                        : colors.line,
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (chapterTitle != null && chapterTitle!.isNotEmpty) ...[
-                  Text(
-                    chapterTitle!,
+                Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: highlightColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child:
+                          hasChapter
+                              ? Text(
+                                widget.chapterTitle!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                  fontSize: AppTypography.bodySmall,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              )
+                              : const SizedBox.shrink(),
+                    ),
+                    if (widget.onEdit != null)
+                      _CardActionButton(
+                        icon: Icons.edit_outlined,
+                        tooltip: l10n.readerEditAnnotation,
+                        colors: colors,
+                        emphasized: _hovered,
+                        onTap: () => widget.onEdit!(widget.annotation),
+                      ),
+                    if (widget.onDelete != null)
+                      _CardActionButton(
+                        icon: Icons.delete_outline_rounded,
+                        tooltip: l10n.readerDeleteAnnotation,
+                        colors: colors,
+                        emphasized: _hovered,
+                        onTap: () => widget.onDelete!(widget.annotation),
+                      ),
+                  ],
+                ),
+                if (_hasHighlight) ...[
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: highlightColor.withValues(
+                          alpha: colors.isDark ? 0.14 : 0.18,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              width: 2.5,
+                              decoration: BoxDecoration(
+                                color: highlightColor.withValues(alpha: 0.85),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                widget.annotation.highlightText!,
+                                maxLines: 4,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: colors.onSurface,
+                                  fontSize: AppTypography.bodyMedium,
+                                  height: 1.55,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (_hasNote) ...[
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text(
+                      widget.annotation.note!,
+                      style: TextStyle(
+                        color: colors.onSurface,
+                        fontSize: AppTypography.bodyLarge,
+                        height: 1.55,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CardActionButton extends StatefulWidget {
+  const _CardActionButton({
+    required this.icon,
+    required this.tooltip,
+    required this.colors,
+    required this.emphasized,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final ReaderPanelColors colors;
+  final bool emphasized;
+  final VoidCallback onTap;
+
+  @override
+  State<_CardActionButton> createState() => _CardActionButtonState();
+}
+
+class _CardActionButtonState extends State<_CardActionButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(7),
+          child: AnimatedContainer(
+            duration: MotionToken.reduced(context, MotionToken.fast),
+            width: _kActionTargetSize,
+            height: _kActionTargetSize,
+            decoration: BoxDecoration(
+              color: _hovered ? widget.colors.hoverFill : Colors.transparent,
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Icon(
+              widget.icon,
+              size: 16,
+              color:
+                  _hovered
+                      ? widget.colors.onSurface
+                      : widget.emphasized
+                      ? widget.colors.onSurfaceVariant
+                      : widget.colors.faint,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BookmarkToggleAction extends StatefulWidget {
+  const _BookmarkToggleAction({
+    required this.isBookmarked,
+    required this.label,
+    required this.colors,
+    required this.onTap,
+  });
+
+  final bool isBookmarked;
+  final String label;
+  final ReaderPanelColors colors;
+  final VoidCallback onTap;
+
+  @override
+  State<_BookmarkToggleAction> createState() => _BookmarkToggleActionState();
+}
+
+class _BookmarkToggleActionState extends State<_BookmarkToggleAction> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = widget.colors;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(11),
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: MotionToken.reduced(context, MotionToken.fast),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: BoxDecoration(
+              color:
+                  widget.isBookmarked
+                      ? colors.accentSoft
+                      : _hovered
+                      ? colors.hoverFill
+                      : colors.cardSurface,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(
+                color:
+                    widget.isBookmarked
+                        ? colors.accent.withValues(alpha: 0.35)
+                        : colors.line,
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  widget.isBookmarked
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_add_outlined,
+                  size: 17,
+                  color: colors.accent,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    widget.label,
                     style: TextStyle(
-                      color: textColor.withValues(alpha: 0.50),
-                      fontSize: AppTypography.bodySmall,
+                      color:
+                          widget.isBookmarked
+                              ? colors.accent
+                              : colors.onSurface,
+                      fontSize: AppTypography.bodyMedium,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                ],
-                if (_hasNote) ...[
-                  Text(
-                    annotation.note!,
-                    style: TextStyle(
-                      color: textColor,
-                      fontSize: AppTypography.bodyLarge,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                _buildHighlightedText(highlightColor, textColor),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: _buildActions(l10n, textColor),
                 ),
               ],
             ),
@@ -511,123 +948,112 @@ class _AnnotationCard extends StatelessWidget {
       ),
     );
   }
-
-  Widget _buildHighlightedText(Color highlightColor, Color textColor) {
-    final bgColor = highlightColor.withValues(alpha: 0.20);
-    final borderColor = highlightColor.withValues(alpha: 0.7);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(6),
-        border: Border(left: BorderSide(color: borderColor, width: 3)),
-      ),
-      child: Text(
-        annotation.highlightText ?? '',
-        maxLines: 4,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: textColor,
-          fontSize: AppTypography.bodyMedium,
-          height: 1.5,
-          fontStyle: FontStyle.italic,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActions(AppLocalizations l10n, Color textColor) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (onEdit != null)
-          _SmallIconButton(
-            icon: Icons.edit_outlined,
-            tooltip: l10n.readerEditAnnotation,
-            textColor: textColor,
-            onTap: () => onEdit?.call(annotation),
-          ),
-        if (onDelete != null)
-          _SmallIconButton(
-            icon: Icons.delete_outline_rounded,
-            tooltip: l10n.readerDeleteAnnotation,
-            textColor: textColor,
-            onTap: () => onDelete?.call(annotation),
-          ),
-      ],
-    );
-  }
 }
 
-/// 小型图标按钮，用于批注卡片操作。
-class _SmallIconButton extends StatelessWidget {
-  const _SmallIconButton({
-    required this.icon,
-    required this.textColor,
-    required this.onTap,
-    this.tooltip,
-  });
-
-  final IconData icon;
-  final Color textColor;
-  final VoidCallback onTap;
-  final String? tooltip;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip ?? '',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(6),
-        child: SizedBox(
-          width: _actionTargetSize,
-          height: _actionTargetSize,
-          child: Center(
-            child: Icon(
-              icon,
-              size: 18,
-              color: textColor.withValues(alpha: 0.55),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PanelTabButton extends StatelessWidget {
-  const _PanelTabButton({
-    required this.label,
-    required this.selected,
+class _BookmarkRowCard extends StatefulWidget {
+  const _BookmarkRowCard({
+    required this.title,
+    required this.percentLabel,
     required this.colors,
-    required this.onTap,
+    this.onTap,
+    this.onDelete,
   });
 
-  final String label;
-  final bool selected;
+  final String title;
+  final String percentLabel;
   final ReaderPanelColors colors;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final VoidCallback? onDelete;
+
+  @override
+  State<_BookmarkRowCard> createState() => _BookmarkRowCardState();
+}
+
+class _BookmarkRowCardState extends State<_BookmarkRowCard> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? colors.controlActiveFill : colors.controlFill,
-      borderRadius: BorderRadius.circular(9),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(9),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: selected ? colors.onSurface : colors.onSurfaceVariant,
-              fontSize: AppTypography.bodyMedium,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+    final colors = widget.colors;
+    return MouseRegion(
+      cursor:
+          widget.onTap == null
+              ? SystemMouseCursors.basic
+              : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(11),
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: MotionToken.reduced(context, MotionToken.fast),
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+            decoration: BoxDecoration(
+              color: colors.cardSurface,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(
+                color:
+                    _hovered
+                        ? colors.accent.withValues(alpha: 0.35)
+                        : colors.line,
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: colors.accentSoft,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    Icons.bookmark_rounded,
+                    size: 15,
+                    color: colors.accent,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.onSurface,
+                          fontSize: AppTypography.bodyMedium,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.percentLabel,
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: AppTypography.labelMicro,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.onDelete != null)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    splashRadius: 15,
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: _hovered ? colors.onSurfaceVariant : colors.faint,
+                    ),
+                    onPressed: widget.onDelete,
+                  ),
+              ],
             ),
           ),
         ),

@@ -101,6 +101,8 @@ class PdfDesktopPanelOverlay extends StatelessWidget {
     return DesktopReaderPopover(
       width: width,
       eyebrow: eyebrow,
+      palette: settings.palette,
+      showScrim: active != ReaderPanelType.settings,
       onDismissOutside: onClose,
       child: child,
     );

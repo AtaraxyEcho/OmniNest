@@ -98,8 +98,20 @@ void main() {
           ).length;
       // 逻辑行数：合并前每行一条；渲染与分页都按折行后的视觉行计高。
       final logicalCount = block is ParagraphBlock ? block.lines.length : 0;
+      final paragraph = block is ParagraphBlock ? block : null;
+      final trailing =
+          paragraph == null
+              ? 0.0
+              : settings.fontSize *
+                  settings.paragraphSpacingScaleFor(
+                    bookStyle: paragraph.style,
+                    hasTrailingSpacing: paragraph.hasTrailingSpacing,
+                  );
       expect(visualCount, greaterThan(logicalCount));
-      expect(measuredHeight(block), closeTo(visualLinesHeight(block), 0.01));
+      expect(
+        measuredHeight(block),
+        closeTo(visualLinesHeight(block) + trailing, 0.01),
+      );
     });
   });
 }

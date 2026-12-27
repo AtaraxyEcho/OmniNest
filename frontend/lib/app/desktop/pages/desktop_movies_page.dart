@@ -17,6 +17,7 @@ import 'package:omninest/app/desktop/pages/desktop_series_detail_page.dart';
 import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
+import 'package:omninest/app/desktop/widgets/desktop_detail_kit.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
@@ -26,7 +27,6 @@ import 'package:omninest/app/desktop/widgets/desktop_media_import_dialog.dart'
         DesktopMediaImportKind,
         DesktopMediaImportSelection,
         showDesktopMediaImportDialog;
-import 'package:omninest/app/desktop/widgets/desktop_select.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/desktop/widgets/desktop_tilt.dart';
@@ -52,6 +52,7 @@ import 'package:omninest/features/video/video_dashboard.dart';
 // 单文件 800 行的源码闸门，按职责拆成 part 而不是压行数。
 part 'desktop_movies_cinema.dart';
 part 'desktop_movies_cards.dart';
+part 'desktop_movies_channel.dart';
 
 /// 桌面影视页（样例 `Movies.tsx` 的 `Browse`）。
 enum DesktopMoviesTab {
@@ -114,13 +115,21 @@ DesktopMoviesTab desktopMoviesTabFromSection(String? section) {
 class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
   late DesktopMoviesTab _tab = widget.initialTab;
   _MoviesSort _sort = _MoviesSort.recent;
+  _MoviesQuickStatus _status = _MoviesQuickStatus.all;
+  _MoviesViewMode _viewMode = _MoviesViewMode.posters;
+  bool _filtersExpanded = true;
   final TextEditingController _search = TextEditingController();
   String? _genre;
+  String? _country;
+  String? _yearKey;
   bool _restoredStorage = false;
   final ScrollController _scroll = ScrollController();
 
   static const String _tabStorageKey = 'desktop-movies-tab';
   static const String _sortStorageKey = 'desktop-movies-sort';
+  static const String _viewModeStorageKey = 'desktop-movies-view-mode';
+  static const String _filtersExpandedStorageKey =
+      'desktop-movies-filters-open';
 
   @override
   void didChangeDependencies() {
@@ -135,6 +144,16 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
     }
     final savedSort = bucket.readState(context, identifier: _sortStorageKey);
     if (savedSort is _MoviesSort) _sort = savedSort;
+    final savedViewMode = bucket.readState(
+      context,
+      identifier: _viewModeStorageKey,
+    );
+    if (savedViewMode is _MoviesViewMode) _viewMode = savedViewMode;
+    final savedExpanded = bucket.readState(
+      context,
+      identifier: _filtersExpandedStorageKey,
+    );
+    if (savedExpanded is bool) _filtersExpanded = savedExpanded;
   }
 
   final GlobalKey<MediaImportButtonState> _mediaImportKey =
@@ -166,6 +185,9 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
     if (oldWidget.initialTab != widget.initialTab) {
       _tab = widget.initialTab;
       _genre = null;
+      _country = null;
+      _yearKey = null;
+      _status = _MoviesQuickStatus.all;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _ensureDesktopMoviesTabData(ref, _tab);
@@ -182,6 +204,9 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
       setState(() {
         _tab = tab;
         _genre = null;
+        _country = null;
+        _yearKey = null;
+        _status = _MoviesQuickStatus.all;
       });
       PageStorage.maybeOf(
         context,
@@ -219,10 +244,39 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
   List<MovieVideoItem> _filterMovies(
     List<MovieVideoItem> items, {
     required bool preferZh,
+    required Set<String> watchedMovieIds,
+    required _YearFilterOption? activeYearOption,
   }) {
     final needle = _search.text.trim().toLowerCase();
     return items
         .where((item) {
+          switch (_status) {
+            case _MoviesQuickStatus.unwatched:
+              if (watchedMovieIds.contains(item.id)) return false;
+            case _MoviesQuickStatus.watched:
+              if (!watchedMovieIds.contains(item.id)) return false;
+            case _MoviesQuickStatus.topRated:
+              if ((item.rating ?? 0) < 8.0) return false;
+            case _MoviesQuickStatus.uhd4k:
+              if (!_isMovie4k(item)) return false;
+            case _MoviesQuickStatus.all:
+            case _MoviesQuickStatus.watching:
+            case _MoviesQuickStatus.ongoing:
+            case _MoviesQuickStatus.ended:
+              break;
+          }
+          if (activeYearOption != null &&
+              !activeYearOption.matches(item.releaseDate?.year)) {
+            return false;
+          }
+          if (_country != null) {
+            final itemCountries =
+                extractVideoEditorialMeta(
+                  item.metadata,
+                  preferZh: preferZh,
+                ).countries;
+            if (!itemCountries.contains(_country)) return false;
+          }
           final normalizedGenres = normalizeVideoGenres(
             item.genres,
             preferZh: preferZh,
@@ -244,10 +298,39 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
   List<MovieSeries> _filterSeries(
     List<MovieSeries> items, {
     required bool preferZh,
+    required Set<String> watchingSeriesIds,
+    required _YearFilterOption? activeYearOption,
   }) {
     final needle = _search.text.trim().toLowerCase();
     return items
         .where((item) {
+          switch (_status) {
+            case _MoviesQuickStatus.watching:
+              if (!watchingSeriesIds.contains(item.id)) return false;
+            case _MoviesQuickStatus.ongoing:
+              if (!_isSeriesOngoing(item)) return false;
+            case _MoviesQuickStatus.ended:
+              if (!_isSeriesEnded(item)) return false;
+            case _MoviesQuickStatus.topRated:
+              if ((item.rating ?? 0) < 8.0) return false;
+            case _MoviesQuickStatus.all:
+            case _MoviesQuickStatus.unwatched:
+            case _MoviesQuickStatus.watched:
+            case _MoviesQuickStatus.uhd4k:
+              break;
+          }
+          if (activeYearOption != null &&
+              !activeYearOption.matches(item.firstAirDate?.year)) {
+            return false;
+          }
+          if (_country != null) {
+            final itemCountries =
+                extractVideoEditorialMeta(
+                  item.metadata,
+                  preferZh: preferZh,
+                ).countries;
+            if (!itemCountries.contains(_country)) return false;
+          }
           final normalizedGenres = normalizeVideoGenres(
             item.genres,
             preferZh: preferZh,
@@ -278,6 +361,10 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
           (a, b) =>
               (b.releaseDate?.year ?? 0).compareTo(a.releaseDate?.year ?? 0),
         );
+      case _MoviesSort.title:
+        copy.sort(
+          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+        );
     }
     return copy;
   }
@@ -296,6 +383,10 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
         copy.sort(
           (a, b) =>
               (b.firstAirDate?.year ?? 0).compareTo(a.firstAirDate?.year ?? 0),
+        );
+      case _MoviesSort.title:
+        copy.sort(
+          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
         );
     }
     return copy;
@@ -626,17 +717,92 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
       ),
       _ => const <String>[],
     };
+    final availableCountries = switch (_tab) {
+      DesktopMoviesTab.movies => _collectCountries(
+        movies.map((m) => m.metadata),
+        preferZh: preferZh,
+      ),
+      DesktopMoviesTab.series => _collectCountries(
+        series.map((s) => s.metadata),
+        preferZh: preferZh,
+      ),
+      DesktopMoviesTab.anime => _collectCountries(
+        anime.map((s) => s.metadata),
+        preferZh: preferZh,
+      ),
+      _ => const <String>[],
+    };
+    final availableYearOptions = switch (_tab) {
+      DesktopMoviesTab.movies => _buildSmartYearOptions(
+        movies.map((m) => m.releaseDate?.year),
+        l10n,
+      ),
+      DesktopMoviesTab.series => _buildSmartYearOptions(
+        series.map((s) => s.firstAirDate?.year),
+        l10n,
+      ),
+      DesktopMoviesTab.anime => _buildSmartYearOptions(
+        anime.map((s) => s.firstAirDate?.year),
+        l10n,
+      ),
+      _ => const <_YearFilterOption>[],
+    };
+    final activeYearOption =
+        _yearKey == null
+            ? null
+            : availableYearOptions
+                .where((option) => option.key == _yearKey)
+                .firstOrNull;
+    final watchedMovieIds = <String>{
+      for (final entry in history)
+        if (entry.completed &&
+            (entry.seriesId == null || entry.seriesId!.isEmpty))
+          entry.videoItemId,
+    };
+    final movieProgressById = <String, double>{
+      for (final entry in continueWatching)
+        if (entry.seriesId == null || entry.seriesId!.isEmpty)
+          entry.id: (entry.progressPercent / 100.0).clamp(0.0, 1.0),
+    };
+    final seriesProgressById = <String, double>{
+      for (final entry in continueWatching)
+        if ((entry.seriesId ?? '').isNotEmpty)
+          entry.seriesId!: (entry.progressPercent / 100.0).clamp(0.0, 1.0),
+    };
+    final watchingSeriesIds = seriesProgressById.keys.toSet();
+
     final visibleMovies =
         _tab == DesktopMoviesTab.movies
-            ? _sorted(_filterMovies(movies, preferZh: preferZh))
+            ? _sorted(
+              _filterMovies(
+                movies,
+                preferZh: preferZh,
+                watchedMovieIds: watchedMovieIds,
+                activeYearOption: activeYearOption,
+              ),
+            )
             : movies;
     final visibleSeries =
         _tab == DesktopMoviesTab.series
-            ? _sortedSeries(_filterSeries(series, preferZh: preferZh))
+            ? _sortedSeries(
+              _filterSeries(
+                series,
+                preferZh: preferZh,
+                watchingSeriesIds: watchingSeriesIds,
+                activeYearOption: activeYearOption,
+              ),
+            )
             : series;
     final visibleAnime =
         _tab == DesktopMoviesTab.anime
-            ? _sortedSeries(_filterSeries(anime, preferZh: preferZh))
+            ? _sortedSeries(
+              _filterSeries(
+                anime,
+                preferZh: preferZh,
+                watchingSeriesIds: watchingSeriesIds,
+                activeYearOption: activeYearOption,
+              ),
+            )
             : anime;
     final statsTotal =
         dashboard != null
@@ -652,7 +818,18 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
       DesktopMoviesTab.anime => '${visibleAnime.length}',
       _ => activeTabCount > 0 ? '$activeTabCount' : null,
     };
-    final hasActiveFilters = _search.text.trim().isNotEmpty || _genre != null;
+    final activeFilterCount =
+        (_status != _MoviesQuickStatus.all ? 1 : 0) +
+        (_genre != null ? 1 : 0) +
+        (_country != null ? 1 : 0) +
+        (activeYearOption != null ? 1 : 0);
+    final visibleLibraryCount = switch (_tab) {
+      DesktopMoviesTab.movies => visibleMovies.length,
+      DesktopMoviesTab.series => visibleSeries.length,
+      DesktopMoviesTab.anime => visibleAnime.length,
+      _ => 0,
+    };
+
     final headWidget = _Head(
       tab: _tab,
       title: isPersonalTab ? activeTabTitle : l10n.moduleMoviesTitle,
@@ -668,38 +845,7 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
       scrollStorageKey: const PageStorageKey<String>('desktop-movies-scroll'),
       topPadding: DesktopMetrics.pageTopPaddingCompact,
       slivers: [
-        // 始终保持固定 Column 结构承载页头与筛选条，避免「为你推荐 ↔ 电影/剧集/动漫」
-        // 切换时卸载重建 _Head / DesktopSeg 导致分段滑块跳变或状态丢失。
-        DesktopStickySliver(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              headWidget,
-              if (isLibraryTab)
-                _MoviesFilterBar(
-                  search: _search,
-                  sort: _sort,
-                  genre: _genre,
-                  genres: availableGenres,
-                  hasActiveFilters: hasActiveFilters,
-                  onSearchChanged: () => setState(() {}),
-                  onSortChanged: (v) {
-                    setState(() => _sort = v);
-                    PageStorage.maybeOf(
-                      context,
-                    )?.writeState(context, v, identifier: _sortStorageKey);
-                  },
-                  onGenreChanged: (v) => setState(() => _genre = v),
-                  onClearFilters:
-                      () => setState(() {
-                        _search.clear();
-                        _genre = null;
-                      }),
-                ),
-            ],
-          ),
-        ),
+        DesktopStickySliver(child: headWidget),
         if (_tab == DesktopMoviesTab.forYou)
           SliverToBoxAdapter(
             child: Padding(
@@ -713,6 +859,59 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                       : initialLoading
                       ? const _CinemaSkeleton()
                       : const _CinemaPlaceholder(),
+            ),
+          ),
+        if (isLibraryTab && !initialLoading && !tabLoading)
+          SliverToBoxAdapter(
+            child: _MoviesLibraryIndexPanel(
+              tab: _tab,
+              totalVisibleCount: visibleLibraryCount,
+              search: _search,
+              sort: _sort,
+              status: _status,
+              genre: _genre,
+              country: _country,
+              yearKey: activeYearOption?.key,
+              viewMode: _viewMode,
+              filtersExpanded: _filtersExpanded,
+              genres: availableGenres,
+              countries: availableCountries,
+              yearOptions: availableYearOptions,
+              activeFilterCount: activeFilterCount,
+              onSearchChanged: () => setState(() {}),
+              onSortChanged: (v) {
+                setState(() => _sort = v);
+                PageStorage.maybeOf(
+                  context,
+                )?.writeState(context, v, identifier: _sortStorageKey);
+              },
+              onStatusChanged: (v) => setState(() => _status = v),
+              onGenreChanged: (v) => setState(() => _genre = v),
+              onCountryChanged: (v) => setState(() => _country = v),
+              onYearChanged: (v) => setState(() => _yearKey = v),
+              onViewModeChanged: (v) {
+                setState(() => _viewMode = v);
+                PageStorage.maybeOf(
+                  context,
+                )?.writeState(context, v, identifier: _viewModeStorageKey);
+              },
+              onToggleFilters: () {
+                final next = !_filtersExpanded;
+                setState(() => _filtersExpanded = next);
+                PageStorage.maybeOf(context)?.writeState(
+                  context,
+                  next,
+                  identifier: _filtersExpandedStorageKey,
+                );
+              },
+              onClearFilters:
+                  () => setState(() {
+                    _search.clear();
+                    _genre = null;
+                    _country = null;
+                    _yearKey = null;
+                    _status = _MoviesQuickStatus.all;
+                  }),
             ),
           ),
         SliverToBoxAdapter(
@@ -820,7 +1019,15 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
         if (!initialLoading &&
             _tab == DesktopMoviesTab.movies &&
             visibleMovies.isNotEmpty)
-          _PosterSliverGrid(items: visibleMovies),
+          _viewMode == _MoviesViewMode.showcase
+              ? _ShowcaseMovieSliverGrid(
+                items: visibleMovies,
+                progressById: movieProgressById,
+              )
+              : _LibraryMovieSliverGrid(
+                items: visibleMovies,
+                progressById: movieProgressById,
+              ),
         if (!initialLoading &&
             _tab == DesktopMoviesTab.favorites &&
             favorites.isNotEmpty) ...[
@@ -864,11 +1071,27 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
         if (!initialLoading &&
             _tab == DesktopMoviesTab.series &&
             visibleSeries.isNotEmpty)
-          _SeriesSliverGrid(items: visibleSeries),
+          _viewMode == _MoviesViewMode.showcase
+              ? _ShowcaseSeriesSliverGrid(
+                items: visibleSeries,
+                progressBySeriesId: seriesProgressById,
+              )
+              : _LibrarySeriesSliverGrid(
+                items: visibleSeries,
+                progressBySeriesId: seriesProgressById,
+              ),
         if (!initialLoading &&
             _tab == DesktopMoviesTab.anime &&
             visibleAnime.isNotEmpty)
-          _SeriesSliverGrid(items: visibleAnime),
+          _viewMode == _MoviesViewMode.showcase
+              ? _ShowcaseSeriesSliverGrid(
+                items: visibleAnime,
+                progressBySeriesId: seriesProgressById,
+              )
+              : _LibrarySeriesSliverGrid(
+                items: visibleAnime,
+                progressBySeriesId: seriesProgressById,
+              ),
         if (!initialLoading &&
             _tab == DesktopMoviesTab.history &&
             history.isNotEmpty)
@@ -1180,7 +1403,7 @@ class _MoviesEmpty extends StatelessWidget {
   }
 }
 
-enum _MoviesSort { recent, rating, year }
+enum _MoviesSort { recent, rating, year, title }
 
 class _Head extends StatelessWidget {
   const _Head({

@@ -23,7 +23,6 @@ import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/file_purge_confirmation.dart';
 import 'package:omninest/core/widgets/mobile_segment_pager.dart';
-import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
@@ -46,6 +45,7 @@ import 'package:omninest/features/photos/presentation/widgets/frame_masonry_grid
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_tags_view.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_dialogs.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_album_picker_sheet.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_trash_view.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_hosted_chrome.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_common_widgets.dart';

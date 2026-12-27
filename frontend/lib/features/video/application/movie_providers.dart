@@ -281,8 +281,40 @@ final movieSeasonDetailProvider = FutureProvider.autoDispose
     });
 
 final movieItemAssetsProvider = FutureProvider.autoDispose
-    .family<List<MovieContentAsset>, String>((ref, itemId) {
-      return ref.watch(movieApiProvider).itemAssets(itemId);
+    .family<List<MovieContentAsset>, String>((ref, itemId) async {
+      try {
+        return await ref.watch(movieApiProvider).itemAssets(itemId);
+      } on Exception {
+        return const <MovieContentAsset>[];
+      }
+    });
+
+/// 影片场景预览帧（用于详情页剧照画廊降级补齐，失败静默返回空）。
+final movieItemPreviewFramesProvider = FutureProvider.autoDispose
+    .family<VideoPreviewFrames?, String>((ref, itemId) {
+      return _keepAliveOnSuccess(ref, () async {
+        try {
+          return await ref
+              .watch(movieApiProvider)
+              .itemPreviewFrames(itemId, count: 8);
+        } on Exception {
+          return null;
+        }
+      });
+    });
+
+/// 剧集代表性场景预览帧（用于剧集详情页剧照画廊降级补齐，失败静默返回空）。
+final movieSeriesPreviewFramesProvider = FutureProvider.autoDispose
+    .family<VideoPreviewFrames?, String>((ref, seriesId) {
+      return _keepAliveOnSuccess(ref, () async {
+        try {
+          return await ref
+              .watch(movieApiProvider)
+              .seriesPreviewFrames(seriesId, count: 8);
+        } on Exception {
+          return null;
+        }
+      });
     });
 
 final movieItemFilesProvider = FutureProvider.autoDispose

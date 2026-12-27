@@ -581,6 +581,13 @@ void main() {
         (sum, block) => sum + BlockClipper.blockCharCount(block),
       );
 
+      final charOffsets = <int>[];
+      var offsetCursor = 0;
+      for (final block in blocks) {
+        charOffsets.add(offsetCursor);
+        offsetCursor += BlockClipper.blockCharCount(block);
+      }
+
       var offset = 0;
       var pageCount = 0;
       while (pageCount < 60) {
@@ -604,16 +611,18 @@ void main() {
                   slice.startIndex,
                   slice.endIndex,
                 );
-        final used = visible.fold<double>(
-          0.0,
-          (sum, block) =>
-              sum +
-              ReaderPaginationEngine.measureBlockHeight(
-                block,
-                pageWidth,
-                settings,
-              ),
-        );
+        final firstIsContinuation =
+            slice.startIndex < charOffsets.length &&
+            slice.startCharOffset > charOffsets[slice.startIndex];
+        var used = 0.0;
+        for (var i = 0; i < visible.length; i++) {
+          used += ReaderPaginationEngine.measureBlockHeight(
+            visible[i],
+            pageWidth,
+            settings,
+            isContinuation: i == 0 && firstIsContinuation,
+          );
+        }
         expect(
           used,
           lessThanOrEqualTo(pageHeight + 2.0),

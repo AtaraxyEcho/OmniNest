@@ -2158,6 +2158,8 @@ class ComicReaderPanelOverlay extends StatelessWidget {
       return DesktopReaderPopover(
         width: width,
         eyebrow: title,
+        palette: activePalette,
+        showScrim: active != ReaderPanelType.settings,
         onDismissOutside: onClose,
         child: child,
       );

@@ -8,13 +8,17 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_dialogs.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_hosted_chrome.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_info_inspector_sections.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_info_row.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_panel_host.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_viewer_stage_layout.dart';
 import 'package:omninest/app/theme/severity_colors.dart';
 import 'package:omninest/app/theme/feature/photos_chrome_colors.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
@@ -55,6 +59,16 @@ class PhotoInfoPanel extends ConsumerWidget {
     // 收藏/标签等字段以详情 provider 的最新数据为准，切换后立即回显。
     final fresh =
         ref.watch(photoDetailProvider(photo.id)).asData?.value ?? photo;
+    final hosted = photosHostedForm(context);
+    if (hosted) {
+      return _buildHostedInspector(
+        context,
+        ref,
+        fresh: fresh,
+        l10n: l10n,
+        preferZh: preferZh,
+      );
+    }
     final rows = buildPhotoInfoEntries(fresh, l10n, preferZh: preferZh);
     return Container(
       width: double.infinity,
@@ -63,65 +77,28 @@ class PhotoInfoPanel extends ConsumerWidget {
         top: false,
         child: SingleChildScrollView(
           padding:
-              photosHostedForm(context)
-                  ? const EdgeInsets.fromLTRB(24, 24, 24, 24)
-                  : MediaQuery.sizeOf(context).width <
-                      photoPanelCompactBreakpoint
+              MediaQuery.sizeOf(context).width < photoPanelCompactBreakpoint
                   ? const EdgeInsets.fromLTRB(24, 20, 24, 24)
                   : const EdgeInsets.fromLTRB(24, 64, 24, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: EdgeInsets.only(
-                  right: photosHostedForm(context) ? 44 : 0,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      photosHostedForm(context)
-                          ? l10n.photosPhotoInfo.toUpperCase()
-                          : l10n.photosPhotoInfo,
-                      style:
-                          photosHostedForm(context)
-                              ? TextStyle(
-                                color: context.env.accent,
-                                fontSize: AppTypography.labelFloor,
-                                letterSpacing: 1.4,
-                                fontWeight: FontWeight.w700,
-                              )
-                              : _eyebrowStyle,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l10n.photosPhotoInfo, style: _eyebrowStyle),
+                  const SizedBox(height: 4),
+                  Text(
+                    fresh.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: AppTypography.titleLarge,
+                      fontWeight: FontWeight.w300,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      fresh.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontFamily:
-                            photosHostedForm(context)
-                                ? AppTypography.serifFamily
-                                : null,
-                        fontFamilyFallback:
-                            photosHostedForm(context)
-                                ? AppTypography.serifFamilyFallback
-                                : null,
-                        fontSize:
-                            photosHostedForm(context)
-                                ? (MediaQuery.sizeOf(context).width >= 700
-                                    ? AppTypography.headlineMedium
-                                    : AppTypography.headlineSmall)
-                                : AppTypography.titleLarge,
-                        fontWeight:
-                            photosHostedForm(context)
-                                ? FontWeight.w400
-                                : FontWeight.w300,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
               const SizedBox(height: 24),
               if (rows.isEmpty)
@@ -131,64 +108,6 @@ class PhotoInfoPanel extends ConsumerWidget {
                     color: Colors.white.withValues(alpha: 0.35),
                     fontSize: AppTypography.bodySmall,
                   ),
-                )
-              else if (photosHostedForm(context))
-                // 对齐原型 photos.css:164-171 `.mph-exif`：2 列 r14 圆角表面卡网格。
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    const gap = 8.0;
-                    final cardWidth = ((constraints.maxWidth - gap) / 2).clamp(
-                      110.0,
-                      double.infinity,
-                    );
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
-                      children: [
-                        for (final row in rows)
-                          SizedBox(
-                            width: cardWidth,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: context.env.surfaceTint,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: context.env.line07),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    row.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: context.env.inkMuted,
-                                      fontSize: AppTypography.labelMicro,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    row.value,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: context.env.ink,
-                                      fontSize: AppTypography.bodySmall,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
                 )
               else
                 for (final row in rows)
@@ -217,42 +136,304 @@ class PhotoInfoPanel extends ConsumerWidget {
                   ),
                 ),
               ],
-              if (!photosHostedForm(context)) ...[
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: PhotoPanelActionButton(
-                        icon:
-                            fresh.favorite
-                                ? Icons.favorite_rounded
-                                : Icons.favorite_border_rounded,
-                        iconColor:
-                            fresh.favorite
-                                ? SeverityColors.dangerSoft
-                                : Colors.white.withValues(alpha: 0.80),
-                        label:
-                            fresh.favorite
-                                ? AppLocalizations.of(context).photosUnfavorite
-                                : AppLocalizations.of(context).photosFavorite,
-                        onTap: () => _toggleFavorite(context, ref, fresh),
-                      ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: PhotoPanelActionButton(
+                      icon:
+                          fresh.favorite
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                      iconColor:
+                          fresh.favorite
+                              ? SeverityColors.dangerSoft
+                              : Colors.white.withValues(alpha: 0.80),
+                      label:
+                          fresh.favorite
+                              ? AppLocalizations.of(context).photosUnfavorite
+                              : AppLocalizations.of(context).photosFavorite,
+                      onTap: () => _toggleFavorite(context, ref, fresh),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: PhotoPanelActionButton(
-                        icon: Icons.share_rounded,
-                        label: l10n.photosSharePhoto,
-                        onTap: onShare,
-                      ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: PhotoPanelActionButton(
+                      icon: Icons.share_rounded,
+                      label: l10n.photosSharePhoto,
+                      onTap: onShare,
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  /// 托管平板 / 移动端检查器面板：固定头部 + 语义分组元数据 + 底部快捷动作栏，
+  /// 既保证长 EXIF 滚动时顶栏与关闭钮不重叠，又让字段稀疏的照片保持饱满平衡。
+  Widget _buildHostedInspector(
+    BuildContext context,
+    WidgetRef ref, {
+    required PhotoItem fresh,
+    required AppLocalizations l10n,
+    required bool preferZh,
+  }) {
+    final size = MediaQuery.sizeOf(context);
+    final isTablet = ResponsiveBreakpoints.isTabletViewport(size);
+    final tabletSideDrawer = isTablet && isPhotoTabletSideDrawerLayout(size);
+    final subtitle = buildPhotoInspectorSubtitle(fresh, preferZh: preferZh);
+    final header = Padding(
+      padding: EdgeInsets.fromLTRB(20, tabletSideDrawer ? 18 : 22, 58, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            l10n.photosPhotoInfo.toUpperCase(),
+            style: TextStyle(
+              color: context.env.accent,
+              fontSize: AppTypography.labelNano,
+              letterSpacing: 1.4,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            fresh.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontFamily: AppTypography.serifFamily,
+              fontFamilyFallback: AppTypography.serifFamilyFallback,
+              fontSize: AppTypography.titleLarge,
+              height: 1.18,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+          if (subtitle.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: PhotosChromeColors.white59,
+                fontSize: AppTypography.labelMicro,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    final scrollBody = SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PhotoInspectorMetadataSections(photo: fresh),
+          ..._buildAiSection(context, fresh),
+          ..._buildDescriptionSection(context, fresh),
+          _buildHostedTagSection(context, ref, fresh, preferZh: preferZh),
+          if (fresh.edited) ...[
+            const SizedBox(height: 16),
+            _InspectorFooterButton(
+              icon: OmniIcons.undo,
+              label: l10n.photosRevertOriginal,
+              onTap:
+                  () => unawaited(_confirmRevertOriginal(context, ref, fresh)),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    final footer =
+        tabletSideDrawer
+            ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Divider(
+                  height: 1,
+                  color: PhotosChromeColors.tabletDrawerDivider,
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _InspectorFooterButton(
+                          icon: OmniIcons.heart,
+                          filledIcon: fresh.favorite,
+                          iconColor:
+                              fresh.favorite
+                                  ? PhotosChromeColors.likedCoral
+                                  : PhotosChromeColors.whiteE6,
+                          label:
+                              fresh.favorite
+                                  ? l10n.photosUnfavorite
+                                  : l10n.photosFavorite,
+                          highlighted: fresh.favorite,
+                          onTap: () => _toggleFavorite(context, ref, fresh),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _InspectorFooterButton(
+                          icon: OmniIcons.share,
+                          label: l10n.photosSharePhoto,
+                          onTap: onShare,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            )
+            : null;
+
+    return Container(
+      width: double.infinity,
+      decoration: photoPanelContainerDecoration(context),
+      child: SafeArea(
+        top: false,
+        bottom: !tabletSideDrawer,
+        child: Column(
+          mainAxisSize: tabletSideDrawer ? MainAxisSize.max : MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            const Divider(
+              height: 1,
+              color: PhotosChromeColors.tabletDrawerDivider,
+            ),
+            if (tabletSideDrawer)
+              Expanded(child: scrollBody)
+            else
+              Flexible(child: scrollBody),
+            if (footer != null) footer,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHostedTagSection(
+    BuildContext context,
+    WidgetRef ref,
+    PhotoItem fresh, {
+    required bool preferZh,
+  }) {
+    final l10n = AppLocalizations.of(context);
+    final accent = context.env.accent;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.photosTag,
+                style: const TextStyle(
+                  color: PhotosChromeColors.white59,
+                  fontSize: AppTypography.labelMicro,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ),
+            Material(
+              color: accent.withValues(alpha: 0.14),
+              shape: StadiumBorder(
+                side: BorderSide(color: accent.withValues(alpha: 0.32)),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => _showAddTagDialog(context, ref, fresh.id),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.add_rounded, size: 14, color: accent),
+                      const SizedBox(width: 3),
+                      Text(
+                        l10n.photosAddTag,
+                        style: TextStyle(
+                          color: accent,
+                          fontSize: AppTypography.labelMicro,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (fresh.tags.isEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: PhotosChromeColors.tabletDrawerCardFill,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: PhotosChromeColors.tabletDrawerCardBorder,
+              ),
+            ),
+            child: Text(
+              preferZh
+                  ? '暂无标签，点击右上角添加便于检索'
+                  : 'No tags yet. Add one for quick search.',
+              style: const TextStyle(
+                color: PhotosChromeColors.white59,
+                fontSize: AppTypography.labelSmall,
+              ),
+            ),
+          )
+        else
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              for (final tag in fresh.tags)
+                _InfoPill(
+                  text: _localizedPhotoAiCategory(context, tag),
+                  background: PhotosChromeColors.white12,
+                  foreground: PhotosChromeColors.whiteEB,
+                  onRemoved: () async {
+                    try {
+                      await ref
+                          .read(photoCenterControllerProvider.notifier)
+                          .removeTag(fresh.id, tag);
+                      if (!context.mounted) return;
+                      ref.invalidate(photoDetailProvider(fresh.id));
+                    } on Exception catch (error) {
+                      if (!context.mounted) return;
+                      showOmniFeedback(
+                        context,
+                        failureToast(l10n, l10n.photosDeleteTagFailed, error),
+                        severity: OmniFeedbackSeverity.error,
+                      );
+                    }
+                  },
+                ),
+            ],
+          ),
+      ],
     );
   }
 
@@ -548,6 +729,71 @@ class PhotoInfoPanel extends ConsumerWidget {
         );
       }
     }
+  }
+}
+
+/// 平板检查器底部操作胶囊钮（收藏 / 分享 / 恢复原图共用）。
+class _InspectorFooterButton extends StatelessWidget {
+  const _InspectorFooterButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.filledIcon = false,
+    this.iconColor,
+    this.highlighted = false,
+  });
+
+  final OmniIconsData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool filledIcon;
+  final Color? iconColor;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = iconColor ?? PhotosChromeColors.whiteE6;
+    return Material(
+      color:
+          highlighted
+              ? PhotosChromeColors.likedCoral.withValues(alpha: 0.14)
+              : PhotosChromeColors.tabletDrawerCardFill,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color:
+              highlighted
+                  ? PhotosChromeColors.likedCoral.withValues(alpha: 0.34)
+                  : PhotosChromeColors.tabletDrawerCardBorder,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: SizedBox(
+          height: 40,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              OmniIcon(icon: icon, size: 16, filled: filledIcon, color: fg),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: PhotosChromeColors.whiteEB,
+                    fontSize: AppTypography.labelSmall,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

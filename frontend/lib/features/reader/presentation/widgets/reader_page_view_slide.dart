@@ -8,10 +8,12 @@ extension _ReaderPageViewSlide on _ReaderPageViewState {
 
   Widget _buildSlideMode() {
     final state = widget.state;
-    final effectiveCount =
+    final logicalCount =
         _localPageCount > 0
-            ? (state.hasMore ? _localPageCount + 1 : _localPageCount)
+            ? (state.hasMore ? _localPageCount + pageStep : _localPageCount)
             : 1;
+    final effectiveCount =
+        widget.spread ? (logicalCount + 1) ~/ 2 : logicalCount;
 
     final edgeColor =
         ThemeData.estimateBrightnessForColor(widget.surfaceColor) ==
@@ -58,7 +60,9 @@ extension _ReaderPageViewSlide on _ReaderPageViewState {
                         ? const NeverScrollableScrollPhysics()
                         : const PageScrollPhysics(),
                 onPageChanged: _onSlidePageChanged,
-                itemBuilder: (context, index) => _buildPageOrEmpty(index),
+                itemBuilder:
+                    (context, slotIndex) =>
+                        _buildPageOrEmpty(slotIndex * pageStep),
               ),
             ),
           ),
@@ -136,7 +140,8 @@ extension _ReaderPageViewSlide on _ReaderPageViewState {
     return false;
   }
 
-  void _onSlidePageChanged(int index) {
+  void _onSlidePageChanged(int slotIndex) {
+    final index = slotIndex * pageStep;
     _transitionInFlight = true;
 
     if (index >= _localPageCount && widget.state.hasMore) {
@@ -366,8 +371,12 @@ extension _ReaderPageViewSlide on _ReaderPageViewState {
     final hasContent = probeContent != null;
 
     if (hasContent && mounted) {
+      final nextCount =
+          widget.spread && widget.pageBuilder(probeIndex + 1) != null
+              ? probeIndex + 2
+              : probeIndex + 1;
       _updateState(() {
-        _localPageCount = probeIndex + 1;
+        _localPageCount = math.max(_localPageCount, nextCount);
         _probingNext = false;
       });
       widget.callbacks.onPageChanged(probeIndex);
@@ -379,16 +388,18 @@ extension _ReaderPageViewSlide on _ReaderPageViewState {
       // 避免扩窗后物理位置与状态页索引脱节，后续翻页 animateToPage
       // 空转造成边界处点击无响应（failure cleanup，方案 §33/§41）。
       final ctrl = _pageController;
-      final lastConfirmed = _localPageCount - 1;
+      final lastConfirmedSlot =
+          _localPageCount > 0 ? (_localPageCount - 1) ~/ pageStep : -1;
+      final probeSlot = probeIndex ~/ pageStep;
       if (ctrl != null &&
           ctrl.hasClients &&
-          lastConfirmed >= 0 &&
-          (ctrl.page ?? probeIndex).round() == probeIndex) {
+          lastConfirmedSlot >= 0 &&
+          (ctrl.page ?? probeSlot).round() == probeSlot) {
         _debugPageTurn(
           'probePageSnapBack',
-          detail: 'from=$probeIndex to=$lastConfirmed',
+          detail: 'from=$probeSlot to=$lastConfirmedSlot',
         );
-        ctrl.jumpToPage(lastConfirmed);
+        ctrl.jumpToPage(lastConfirmedSlot);
       }
       _dispatchBoundaryRequest(
         widget.callbacks.onNextChapter,

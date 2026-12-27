@@ -13,7 +13,7 @@ import 'package:omninest/features/notifications/domain/notification_models.dart'
 import 'package:omninest/features/notifications/domain/notification_preferences.dart';
 import 'package:omninest/features/notifications/presentation/utils/notification_type_l10n.dart';
 
-/// 根部挂载的前台通知提示：实时通知到达时经全局反馈门面展示顶部居中
+/// 根部挂载的前台通知提示：实时通知到达时经全局反馈门面展示底部居中
 /// 提示条，点击「查看」跳转通知中心。
 ///
 /// 呈现完全不经 ScaffoldMessenger/SnackBar：桌面端各分支页与被推入的

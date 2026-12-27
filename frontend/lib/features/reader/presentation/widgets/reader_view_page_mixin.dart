@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/appearance/application/font_scale_scope.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/features/reader/application/reader_chapter_load_coordinator.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
@@ -23,7 +24,6 @@ import 'package:omninest/features/reader/presentation/widgets/reader_view_settin
 import 'package:omninest/features/reader/presentation/pages/reader_view_page.dart';
 import 'package:omninest/features/reader/presentation/widgets/scroll_restore.dart';
 import 'package:omninest/features/reader/reader_debug_log.dart';
-
 
 /// reader_view_page.dart 的业务逻辑 mixin。
 ///
@@ -252,7 +252,7 @@ mixin ReaderViewPageMixin on ConsumerState<ReaderViewPage> {
   void prefetchNextChapterAtBoundary(int pageIndex) {
     final loader = contentLoader;
     if (!isPageMode || loader == null || !mounted) return;
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final textScale = FontScaleScope.systemScalerOf(context).scale(1.0);
     final pageWidth = computePageWidth();
     final pageHeight = computePageHeight();
     final data = loader.get(currentChapterId, settings);
@@ -429,7 +429,7 @@ mixin ReaderViewPageMixin on ConsumerState<ReaderViewPage> {
   ) async {
     if (charOffset <= 0 || chapterData.blocks.isEmpty) return 0;
 
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final textScale = FontScaleScope.systemScalerOf(context).scale(1.0);
     final navigator = chapterData.getOrCreatePageNavigator(
       computePageWidth(),
       computePageHeight(),
@@ -467,7 +467,7 @@ mixin ReaderViewPageMixin on ConsumerState<ReaderViewPage> {
             scrollController.offset + viewportAnchorY,
             pageWidth: computePageWidth(),
             settings: settings,
-            textScale: MediaQuery.textScalerOf(context).scale(1.0),
+            textScale: FontScaleScope.systemScalerOf(context).scale(1.0),
           ) ??
           positionTracker.charOffset;
     } else {
@@ -840,7 +840,7 @@ extension ReaderViewPageMixinLoad on ReaderViewPageMixin {
     final layoutRequestGeneration = chapterLoadCoordinator.begin(
       requestedChapterId,
     );
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final textScale = FontScaleScope.systemScalerOf(context).scale(1.0);
 
     try {
       if (kDebugMode) {
@@ -996,7 +996,7 @@ extension ReaderViewPageMixinLoad on ReaderViewPageMixin {
       if (!mounted) return;
       final content = await getChapterContent(ref, itemId, book, chapterId);
       if (!mounted || contentLoader == null || content == null) return;
-      final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+      final textScale = FontScaleScope.systemScalerOf(context).scale(1.0);
       await contentLoader!.loadChapter(
         chapterId: chapterId,
         content: content,

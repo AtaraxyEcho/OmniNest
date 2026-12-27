@@ -72,12 +72,22 @@ class ReaderDesktopTopBar extends StatelessWidget {
             : settings.onSurfaceVariantColor;
     final compactModeLabels = MediaQuery.sizeOf(context).width < 960;
 
+    final panelOpen = activePanel != null;
+    final topBarBorderColor =
+        bookMode ? Colors.white.withValues(alpha: 0.08) : settings.lineColor;
+
     return SafeArea(
       bottom: false,
-      child: DecoratedBox(
+      child: AnimatedContainer(
+        duration: MotionToken.reduced(context, MotionToken.fast),
+        curve: MotionToken.curve,
         decoration: BoxDecoration(
+          color:
+              panelOpen
+                  ? (bookMode ? settings.bookDeskColor : settings.surfaceColor)
+                  : null,
           gradient:
-              bookMode
+              panelOpen || bookMode
                   ? null
                   : LinearGradient(
                     begin: Alignment.topCenter,
@@ -88,6 +98,11 @@ class ReaderDesktopTopBar extends StatelessWidget {
                     ],
                     stops: const [0.7, 1],
                   ),
+          border: Border(
+            bottom: BorderSide(
+              color: panelOpen ? topBarBorderColor : Colors.transparent,
+            ),
+          ),
         ),
         child: SizedBox(
           height: 64,

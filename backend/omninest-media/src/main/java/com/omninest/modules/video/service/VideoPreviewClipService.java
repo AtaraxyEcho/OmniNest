@@ -1,6 +1,9 @@
 package com.omninest.modules.video.service;
 
 import com.omninest.common.processing.TempStagingPort;
+import com.omninest.modules.file.dto.FileDescriptor;
+import com.omninest.modules.file.service.FileMetadataQueryService;
+import com.omninest.modules.file.service.FileProbeSourceService;
 import com.omninest.modules.video.domain.MediaVideoItem;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -52,6 +55,8 @@ public class VideoPreviewClipService {
     private final TempStagingPort tempStagingPort;
     private final Executor asyncExecutor;
     private final long maxCacheBytes;
+    private final FileMetadataQueryService fileMetadataQueryService;
+    private final FileProbeSourceService fileProbeSourceService;
 
     private final Semaphore encodeSlots = new Semaphore(MAX_CONCURRENT_ENCODES);
     private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
@@ -64,7 +69,9 @@ public class VideoPreviewClipService {
             VideoProcessExecutor processExecutor,
             TempStagingPort tempStagingPort,
             @Qualifier("mediaAsyncExecutor") Executor asyncExecutor,
-            @Value("${omninest.video.preview-clip-cache-max-bytes:536870912}") long maxCacheBytes
+            @Value("${omninest.video.preview-clip-cache-max-bytes:536870912}") long maxCacheBytes,
+            FileMetadataQueryService fileMetadataQueryService,
+            FileProbeSourceService fileProbeSourceService
     ) {
         this.sourceInputResolver = sourceInputResolver;
         this.ffmpegRuntime = ffmpegRuntime;
@@ -72,6 +79,29 @@ public class VideoPreviewClipService {
         this.tempStagingPort = tempStagingPort;
         this.asyncExecutor = asyncExecutor;
         this.maxCacheBytes = maxCacheBytes > 0 ? maxCacheBytes : DEFAULT_MAX_CACHE_BYTES;
+        this.fileMetadataQueryService = fileMetadataQueryService;
+        this.fileProbeSourceService = fileProbeSourceService;
+    }
+
+    /** 兼容既有单测的 6 参构造器。 */
+    public VideoPreviewClipService(
+            VideoSourceInputResolver sourceInputResolver,
+            VideoFfmpegRuntime ffmpegRuntime,
+            VideoProcessExecutor processExecutor,
+            TempStagingPort tempStagingPort,
+            Executor asyncExecutor,
+            long maxCacheBytes
+    ) {
+        this(
+                sourceInputResolver,
+                ffmpegRuntime,
+                processExecutor,
+                tempStagingPort,
+                asyncExecutor,
+                maxCacheBytes,
+                null,
+                null
+        );
     }
 
     /**
@@ -271,11 +301,45 @@ public class VideoPreviewClipService {
     }
 
     private String resolveSafeDemuxer(MediaVideoItem item) {
+        String containerFormat = item.getContainerFormat();
+        if (containerFormat != null && !containerFormat.isBlank()) {
+            try {
+                return VideoLiveInputFormats.requireDemuxer(containerFormat);
+            } catch (RuntimeException ex) {
+                log.debug("跳过不安全容器的视频预览动图生成: videoItemId={}, container={}",
+                        item.getId(), containerFormat);
+                return null;
+            }
+        }
+        if (fileMetadataQueryService == null
+                || fileProbeSourceService == null
+                || item.getOwnerUserId() == null
+                || item.getFileNodeId() == null) {
+            log.debug("跳过未探测容器的视频预览动图生成: videoItemId={}, container=null", item.getId());
+            return null;
+        }
         try {
-            return VideoLiveInputFormats.requireDemuxer(item.getContainerFormat());
+            FileDescriptor descriptor = fileMetadataQueryService
+                    .findOwnedActive(item.getOwnerUserId(), item.getFileNodeId())
+                    .orElse(null);
+            if (descriptor == null) {
+                return null;
+            }
+            String demuxer = VideoLiveInputFormats.requireDemuxerFromFileHint(
+                    descriptor.name(), descriptor.mimeType());
+            Optional<byte[]> header = fileProbeSourceService.readOwnedHeaderBytes(
+                    item.getOwnerUserId(),
+                    item.getFileNodeId(),
+                    VideoLiveInputFormats.HEADER_SNIFF_BYTES
+            );
+            if (header.isEmpty()) {
+                return null;
+            }
+            VideoLiveInputFormats.rejectPlaylistHeader(header.get(), header.get().length);
+            return demuxer;
         } catch (RuntimeException ex) {
-            log.debug("跳过不安全或未探测容器的视频预览动图生成: videoItemId={}, container={}",
-                    item.getId(), item.getContainerFormat());
+            log.debug("未探测容器视频未通过安全解封装校验，跳过预览动图生成: videoItemId={}, message={}",
+                    item.getId(), ex.getMessage());
             return null;
         }
     }

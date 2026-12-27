@@ -390,11 +390,15 @@ class DesktopSeriesOverviewActions extends ConsumerStatefulWidget {
   const DesktopSeriesOverviewActions({
     required this.series,
     required this.onEdit,
+    this.horizontal = false,
     super.key,
   });
 
   final MovieSeries series;
   final VoidCallback onEdit;
+
+  /// 方案 A 全宽底部规格栏启用横向单行排布；窄容器自动折行。
+  final bool horizontal;
 
   @override
   ConsumerState<DesktopSeriesOverviewActions> createState() =>
@@ -432,43 +436,62 @@ class _DesktopSeriesOverviewActionsState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      children: [
-        DesktopButton(
-          label: l10n.desktopMoviesEditDetails,
-          icon: DesktopIcons.edit,
-          variant: DesktopButtonVariant.soft,
-          onPressed: widget.onEdit,
-        ),
-        DesktopButton(
-          label:
-              _scraped
-                  ? l10n.desktopMoviesRematchMetadata
-                  : l10n.desktopMoviesMatchMetadata,
-          icon: DesktopIcons.sparkle,
-          variant: DesktopButtonVariant.soft,
-          onPressed:
-              () => unawaited(
-                showDesktopSeriesMatchDialog(context, widget.series),
-              ),
-        ),
-        DesktopButton(
-          label: l10n.desktopMoviesReprobe,
-          icon: DesktopIcons.retry,
-          variant: DesktopButtonVariant.soft,
-          busy: _probing,
-          onPressed: _probing ? null : () => unawaited(_probe()),
-        ),
-        DesktopButton(
-          label: l10n.desktopMoviesExportNfo,
-          icon: DesktopIcons.download,
-          variant: DesktopButtonVariant.soft,
-          busy: _exporting,
-          onPressed: _exporting ? null : () => unawaited(_exportNfo()),
-        ),
-      ],
+    final expand = !widget.horizontal;
+    final buttons = <Widget>[
+      DesktopButton(
+        label: l10n.desktopMoviesEditDetails,
+        icon: DesktopIcons.edit,
+        variant: DesktopButtonVariant.soft,
+        fullWidth: expand,
+        onPressed: widget.onEdit,
+      ),
+      DesktopButton(
+        label:
+            _scraped
+                ? l10n.desktopMoviesRematchMetadata
+                : l10n.desktopMoviesMatchMetadata,
+        icon: DesktopIcons.sparkle,
+        variant: DesktopButtonVariant.soft,
+        fullWidth: expand,
+        onPressed:
+            () =>
+                unawaited(showDesktopSeriesMatchDialog(context, widget.series)),
+      ),
+      DesktopButton(
+        label: l10n.desktopMoviesReprobe,
+        icon: DesktopIcons.retry,
+        variant: DesktopButtonVariant.soft,
+        fullWidth: expand,
+        busy: _probing,
+        onPressed: _probing ? null : () => unawaited(_probe()),
+      ),
+      DesktopButton(
+        label: l10n.desktopMoviesExportNfo,
+        icon: DesktopIcons.download,
+        variant: DesktopButtonVariant.soft,
+        fullWidth: expand,
+        busy: _exporting,
+        onPressed: _exporting ? null : () => unawaited(_exportNfo()),
+      ),
+    ];
+    if (widget.horizontal) {
+      return Wrap(spacing: 8, runSpacing: 8, children: buttons);
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 8.0;
+        final twoCol = constraints.maxWidth >= 220;
+        final itemWidth =
+            twoCol ? (constraints.maxWidth - gap) / 2 : constraints.maxWidth;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final button in buttons)
+              SizedBox(width: itemWidth, child: button),
+          ],
+        );
+      },
     );
   }
 }

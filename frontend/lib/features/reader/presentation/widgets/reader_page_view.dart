@@ -455,6 +455,7 @@ class _ReaderPageViewState extends State<ReaderPageView>
   int get pageStep => widget.spread ? 2 : 1;
 
   /// 取指定页码的呈现单元：跨页模式把左页与右页并排成一个单元，兼容 RTL 日漫右先左后。
+  /// 3D 图书模式使用硬壳书本跨页；滑动/淡入双栏使用极简平面双栏（无书桌边框）。
   /// 越界（章节页数为奇数）时留一张空白纸，不借用下一章的内容。
   Widget? pageAt(int index) {
     if (!widget.spread) {
@@ -467,6 +468,9 @@ class _ReaderPageViewState extends State<ReaderPageView>
     final second = widget.pageBuilder(index + 1);
     final left = widget.reverse ? (second ?? const SizedBox.expand()) : first;
     final right = widget.reverse ? first : second;
+    if (widget.turnMode != PageTurnMode.cover) {
+      return _buildFlatSpread(left: left, right: right);
+    }
     final last = widget.state.pageCount <= 1 ? 1 : widget.state.pageCount - 1;
     final rawProgress = (index / last).clamp(0.0, 1.0);
     return ReaderPageSpread(
@@ -479,6 +483,46 @@ class _ReaderPageViewState extends State<ReaderPageView>
       seamlessSpine: widget.seamlessSpine,
       bookmarkOnLeft: widget.bookmarkOnLeft,
       progress: widget.reverse ? (1.0 - rawProgress) : rawProgress,
+    );
+  }
+
+  /// 平面双栏并排（滑动/淡入模式）：纸面通铺 + 柔和发丝中线，保留大屏双栏清爽感。
+  Widget _buildFlatSpread({required Widget left, required Widget? right}) {
+    final isDark =
+        ThemeData.estimateBrightnessForColor(widget.surfaceColor) ==
+        Brightness.dark;
+    final dividerColor = (isDark ? Colors.white : Colors.black).withValues(
+      alpha: 0.08,
+    );
+    return ColoredBox(
+      color: widget.surfaceColor,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: left),
+              Expanded(
+                child:
+                    right ??
+                    SizedBox.expand(
+                      child: ColoredBox(color: widget.surfaceColor),
+                    ),
+              ),
+            ],
+          ),
+          Center(
+            child: IgnorePointer(
+              child: Container(
+                width: 1,
+                margin: const EdgeInsets.symmetric(vertical: 48),
+                color: dividerColor,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -566,7 +610,9 @@ extension _ReaderPageViewTurn on _ReaderPageViewState {
     resetTurnState();
     _localPageCount = widget.state.pageCount;
     if (widget.turnMode == PageTurnMode.slide) {
-      _pageController = PageController(initialPage: widget.state.pageIndex);
+      _pageController = PageController(
+        initialPage: widget.state.pageIndex ~/ pageStep,
+      );
     } else {
       _animController = AnimationController(
         vsync: this,
@@ -587,8 +633,8 @@ extension _ReaderPageViewTurn on _ReaderPageViewState {
   void _syncPageView() {
     final ctrl = _pageController;
     if (ctrl == null || !ctrl.hasClients) return;
-    final target = widget.state.pageIndex;
-    if ((ctrl.page ?? target).round() == target) {
+    final targetSlot = widget.state.pageIndex ~/ pageStep;
+    if ((ctrl.page ?? targetSlot).round() == targetSlot) {
       return;
     }
     // LayoutBuilder 重建期间 didUpdateWidget 可能发生在 layout 回调内；
@@ -598,8 +644,8 @@ extension _ReaderPageViewTurn on _ReaderPageViewState {
       if (!mounted) return;
       final controller = _pageController;
       if (controller == null || !controller.hasClients) return;
-      if ((controller.page ?? target).round() != target) {
-        controller.jumpToPage(target);
+      if ((controller.page ?? targetSlot).round() != targetSlot) {
+        controller.jumpToPage(targetSlot);
       }
     });
   }
@@ -695,7 +741,8 @@ extension _ReaderPageViewTurn on _ReaderPageViewState {
     final ctrl = _pageController;
     final basePage =
         ctrl != null && ctrl.hasClients
-            ? (ctrl.page?.round() ?? widget.state.pageIndex)
+            ? ((ctrl.page?.round() ?? (widget.state.pageIndex ~/ pageStep)) *
+                pageStep)
             : widget.state.pageIndex;
     final nextIndex = basePage + pageStep;
     final atBoundary = nextIndex >= _localPageCount && !widget.state.hasMore;
@@ -722,7 +769,7 @@ extension _ReaderPageViewTurn on _ReaderPageViewState {
       if (ctrl != null && ctrl.hasClients) {
         _debugPageTurn('nextStart', detail: 'target=$nextIndex base=$basePage');
         _transitionInFlight = true;
-        unawaited(_animateSlideTo(ctrl, nextIndex));
+        unawaited(_animateSlideTo(ctrl, nextIndex ~/ pageStep));
       } else {
         // 控制器尚未挂载：保留意图按帧重试（上限 4 帧），避免点击右侧/底栏无响应。
         _debugPageTurn('nextRetryScheduled', detail: 'controller not attached');
@@ -829,7 +876,8 @@ extension _ReaderPageViewTurn on _ReaderPageViewState {
     final ctrl = _pageController;
     final basePage =
         ctrl != null && ctrl.hasClients
-            ? (ctrl.page?.round() ?? widget.state.pageIndex)
+            ? ((ctrl.page?.round() ?? (widget.state.pageIndex ~/ pageStep)) *
+                pageStep)
             : widget.state.pageIndex;
     final atBoundary = basePage <= 0;
     final canCurlCrossChapter =
@@ -852,7 +900,7 @@ extension _ReaderPageViewTurn on _ReaderPageViewState {
       if (ctrl != null && ctrl.hasClients) {
         _debugPageTurn('previousStart', detail: 'target=$prevIndex');
         _transitionInFlight = true;
-        unawaited(_animateSlideTo(ctrl, prevIndex));
+        unawaited(_animateSlideTo(ctrl, prevIndex ~/ pageStep));
       } else {
         _debugPageTurn(
           'previousRetryScheduled',

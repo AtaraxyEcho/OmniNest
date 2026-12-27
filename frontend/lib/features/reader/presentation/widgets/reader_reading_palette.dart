@@ -235,8 +235,167 @@ class ReaderReadingPalette {
   }
 }
 
-/// 面板语义色板：自动适配桌面暗色毛玻璃浮层与移动端纸面抽屉，
-/// 彻底消除浅色/护眼/绿色主题下深色墨字绘制在暗色玻璃上的可读性异常。
+/// 桌面端悬浮检视抽屉的完整主题表面色板，严格跟随浅色 / 护眼 / 深色纸面主题。
+@immutable
+class DesktopReaderSurfaceColors {
+  const DesktopReaderSurfaceColors({
+    required this.panelSurface,
+    required this.panelSurfaceTranslucent,
+    required this.cardSurface,
+    required this.controlFill,
+    required this.controlActiveFill,
+    required this.hoverFill,
+    required this.panelBorder,
+    required this.line,
+    required this.onSurface,
+    required this.onSurfaceVariant,
+    required this.faint,
+    required this.accent,
+    required this.accentSoft,
+    required this.onAccent,
+    required this.scrimColor,
+    required this.shadowAmbient,
+    required this.shadowKey,
+    required this.isDark,
+  });
+
+  final Color panelSurface;
+  final Color panelSurfaceTranslucent;
+  final Color cardSurface;
+  final Color controlFill;
+  final Color controlActiveFill;
+  final Color hoverFill;
+  final Color panelBorder;
+  final Color line;
+  final Color onSurface;
+  final Color onSurfaceVariant;
+  final Color faint;
+  final Color accent;
+  final Color accentSoft;
+  final Color onAccent;
+  final Color scrimColor;
+  final Color shadowAmbient;
+  final Color shadowKey;
+  final bool isDark;
+
+  static const light = DesktopReaderSurfaceColors(
+    panelSurface: Color(0xFFFBF9F4),
+    panelSurfaceTranslucent: Color(0xF5FBF9F4),
+    cardSurface: Color(0xFFF3EEE3),
+    controlFill: Color(0xFFEBE4D7),
+    controlActiveFill: Color(0xFFFFFFFF),
+    hoverFill: Color(0x0D2B2620),
+    panelBorder: Color(0x212B2620),
+    line: Color(0x142B2620),
+    onSurface: Color(0xFF26211B),
+    onSurfaceVariant: Color(0xFF635B50),
+    faint: Color(0xFF8E8679),
+    accent: Color(0xFF21685D),
+    accentSoft: Color(0x1A21685D),
+    onAccent: Color(0xFFFFFFFF),
+    scrimColor: Color(0x172B2620),
+    shadowAmbient: Color(0x1F1E1912),
+    shadowKey: Color(0x0F1E1912),
+    isDark: false,
+  );
+
+  static const eyeCare = DesktopReaderSurfaceColors(
+    panelSurface: Color(0xFFF4E9D2),
+    panelSurfaceTranslucent: Color(0xF5F4E9D2),
+    cardSurface: Color(0xFFEADBBF),
+    controlFill: Color(0xFFE1CFAF),
+    controlActiveFill: Color(0xFFFAF3E3),
+    hoverFill: Color(0x0E3D2F1B),
+    panelBorder: Color(0x243D2F1B),
+    line: Color(0x173D2F1B),
+    onSurface: Color(0xFF352815),
+    onSurfaceVariant: Color(0xFF624E34),
+    faint: Color(0xFF8B7558),
+    accent: Color(0xFF236459),
+    accentSoft: Color(0x1D236459),
+    onAccent: Color(0xFFFAF5EB),
+    scrimColor: Color(0x1C2E2314),
+    shadowAmbient: Color(0x242D2111),
+    shadowKey: Color(0x122D2111),
+    isDark: false,
+  );
+
+  static const dark = DesktopReaderSurfaceColors(
+    panelSurface: Color(0xFF23262C),
+    panelSurfaceTranslucent: Color(0xF223262C),
+    cardSurface: Color(0xFF2A2E35),
+    controlFill: Color(0xFF1A1D22),
+    controlActiveFill: Color(0xFF373C45),
+    hoverFill: Color(0x12FFFFFF),
+    panelBorder: Color(0x1CFFFFFF),
+    line: Color(0x12FFFFFF),
+    onSurface: Color(0xFFEAECEF),
+    onSurfaceVariant: Color(0xFF9EA6B2),
+    faint: Color(0xFF6E7785),
+    accent: Color(0xFF8CC5B2),
+    accentSoft: Color(0x208CC5B2),
+    onAccent: Color(0xFF101815),
+    scrimColor: Color(0x42000000),
+    shadowAmbient: Color(0x52000000),
+    shadowKey: Color(0x2E000000),
+    isDark: true,
+  );
+
+  static const green = DesktopReaderSurfaceColors(
+    panelSurface: Color(0xFFF2F6EF),
+    panelSurfaceTranslucent: Color(0xF5F2F6EF),
+    cardSurface: Color(0xFFE6EDE2),
+    controlFill: Color(0xFFDCE4D7),
+    controlActiveFill: Color(0xFFFAFDF8),
+    hoverFill: Color(0x0D29322C),
+    panelBorder: Color(0x202A3A30),
+    line: Color(0x142A3A30),
+    onSurface: Color(0xFF232C26),
+    onSurfaceVariant: Color(0xFF5D6860),
+    faint: Color(0xFF8C968E),
+    accent: Color(0xFF326D56),
+    accentSoft: Color(0x1A326D56),
+    onAccent: Color(0xFFFFFFFF),
+    scrimColor: Color(0x17213026),
+    shadowAmbient: Color(0x1E1E2E24),
+    shadowKey: Color(0x0F1E2E24),
+    isDark: false,
+  );
+
+  static const comicLight = DesktopReaderSurfaceColors(
+    panelSurface: Color(0xFFFAF9F6),
+    panelSurfaceTranslucent: Color(0xF5FAF9F6),
+    cardSurface: Color(0xFFEFECE6),
+    controlFill: Color(0xFFE6E3DC),
+    controlActiveFill: Color(0xFFFFFFFF),
+    hoverFill: Color(0x0C1D1F1D),
+    panelBorder: Color(0x1F1D1F1D),
+    line: Color(0x121D1F1D),
+    onSurface: Color(0xFF1D1F1D),
+    onSurfaceVariant: Color(0xFF5E615C),
+    faint: Color(0xFF8D908B),
+    accent: Color(0xFF236459),
+    accentSoft: Color(0x1A236459),
+    onAccent: Color(0xFFFFFFFF),
+    scrimColor: Color(0x161D1F1D),
+    shadowAmbient: Color(0x1C181C19),
+    shadowKey: Color(0x0E181C19),
+    isDark: false,
+  );
+
+  static DesktopReaderSurfaceColors fromPalette(ReaderReadingPalette palette) {
+    return switch (palette.id) {
+      'light' => light,
+      'eyeCare' => eyeCare,
+      'green' => green,
+      'comicLight' => comicLight,
+      _ => dark,
+    };
+  }
+}
+
+/// 面板语义色板：自动适配桌面主题悬浮检视抽屉与移动端纸面抽屉，
+/// 彻底消除浅色/护眼/绿色主题下的割裂感与可读性异常。
 @immutable
 class ReaderPanelColors {
   const ReaderPanelColors({
@@ -250,6 +409,12 @@ class ReaderPanelColors {
     required this.accent,
     required this.accentSoft,
     required this.isDarkGlass,
+    this.isDesktopPanel = false,
+    this.isDark = true,
+    this.hoverFill = const Color(0x10FFFFFF),
+    this.onAccent = const Color(0xFF0E1412),
+    this.panelBorder = const Color(0x1AFFFFFF),
+    this.panelSurface = const Color(0xFF23262C),
   });
 
   final Color onSurface;
@@ -262,6 +427,34 @@ class ReaderPanelColors {
   final Color accent;
   final Color accentSoft;
   final bool isDarkGlass;
+  final bool isDesktopPanel;
+  final bool isDark;
+  final Color hoverFill;
+  final Color onAccent;
+  final Color panelBorder;
+  final Color panelSurface;
+
+  factory ReaderPanelColors.desktopInspector(ReaderReadingPalette palette) {
+    final surface = DesktopReaderSurfaceColors.fromPalette(palette);
+    return ReaderPanelColors(
+      onSurface: surface.onSurface,
+      onSurfaceVariant: surface.onSurfaceVariant,
+      faint: surface.faint,
+      line: surface.line,
+      controlFill: surface.controlFill,
+      controlActiveFill: surface.controlActiveFill,
+      cardSurface: surface.cardSurface,
+      accent: surface.accent,
+      accentSoft: surface.accentSoft,
+      isDarkGlass: surface.isDark,
+      isDesktopPanel: true,
+      isDark: surface.isDark,
+      hoverFill: surface.hoverFill,
+      onAccent: surface.onAccent,
+      panelBorder: surface.panelBorder,
+      panelSurface: surface.panelSurface,
+    );
+  }
 
   factory ReaderPanelColors.darkGlass({required Color accentColor}) {
     final accent =
@@ -279,6 +472,12 @@ class ReaderPanelColors {
       accent: accent,
       accentSoft: accent.withValues(alpha: 0.20),
       isDarkGlass: true,
+      isDesktopPanel: false,
+      isDark: true,
+      hoverFill: Colors.white.withValues(alpha: 0.08),
+      onAccent: ReaderReadingPalette.onAccentInk,
+      panelBorder: Colors.white.withValues(alpha: 0.12),
+      panelSurface: ReaderReadingPalette.desktopPopoverGlass,
     );
   }
 
@@ -301,6 +500,15 @@ class ReaderPanelColors {
       accent: palette.accent,
       accentSoft: palette.accentSoft,
       isDarkGlass: false,
+      isDesktopPanel: false,
+      isDark: isDark,
+      hoverFill:
+          isDark
+              ? Colors.white.withValues(alpha: 0.07)
+              : palette.onSurface.withValues(alpha: 0.05),
+      onAccent: isDark ? ReaderReadingPalette.onAccentInk : Colors.white,
+      panelBorder: palette.line,
+      panelSurface: palette.glassSolid,
     );
   }
 
@@ -320,6 +528,12 @@ class ReaderPanelColors {
       accent: env.accentInk,
       accentSoft: env.accent.withValues(alpha: 0.16),
       isDarkGlass: false,
+      isDesktopPanel: false,
+      isDark: !isLight,
+      hoverFill: env.surfaceTint,
+      onAccent: isLight ? Colors.white : ReaderReadingPalette.onAccentInk,
+      panelBorder: env.line09,
+      panelSurface: env.sheetSolid,
     );
   }
 
@@ -329,6 +543,9 @@ class ReaderPanelColors {
   ) {
     final scope =
         context.dependOnInheritedWidgetOfExactType<ReaderPanelSurfaceScope>();
+    if (scope?.desktopPanel ?? false) {
+      return ReaderPanelColors.desktopInspector(scope!.palette ?? palette);
+    }
     if (scope?.darkGlass ?? false) {
       return ReaderPanelColors.darkGlass(accentColor: palette.accent);
     }
@@ -343,18 +560,29 @@ class ReaderPanelSurfaceScope extends InheritedWidget {
   const ReaderPanelSurfaceScope({
     required this.darkGlass,
     this.appSheetTheme = false,
+    this.desktopPanel = false,
+    this.palette,
     required super.child,
     super.key,
   });
 
   final bool darkGlass;
   final bool appSheetTheme;
+  final bool desktopPanel;
+  final ReaderReadingPalette? palette;
 
-  /// 是否处于桌面暗色毛玻璃浮层内，供只做取色分支的浮层组件直接判定。
+  /// 是否处于暗色浮层内，供只做取色分支的浮层组件直接判定。
   static bool isDarkGlass(BuildContext context) {
     final scope =
         context.dependOnInheritedWidgetOfExactType<ReaderPanelSurfaceScope>();
     return scope?.darkGlass ?? false;
+  }
+
+  /// 是否处于桌面悬浮检视抽屉内。
+  static bool isDesktopPanel(BuildContext context) {
+    final scope =
+        context.dependOnInheritedWidgetOfExactType<ReaderPanelSurfaceScope>();
+    return scope?.desktopPanel ?? false;
   }
 
   /// 是否处于移动应用主题（m-sheet）底部面板内。
@@ -367,5 +595,7 @@ class ReaderPanelSurfaceScope extends InheritedWidget {
   @override
   bool updateShouldNotify(ReaderPanelSurfaceScope oldWidget) =>
       oldWidget.darkGlass != darkGlass ||
-      oldWidget.appSheetTheme != appSheetTheme;
+      oldWidget.appSheetTheme != appSheetTheme ||
+      oldWidget.desktopPanel != desktopPanel ||
+      oldWidget.palette != palette;
 }

@@ -172,9 +172,15 @@ List<PhotoInfoEntry> buildPhotoInfoEntries(
   if (photo.focalLength != null) {
     add(l10n.photosFocalLength, '${photo.focalLength}mm');
   }
-  add(l10n.photosFlash, photo.flash);
-  add(l10n.photosWhiteBalance, photo.whiteBalance);
-  add(l10n.photosMeteringMode, photo.meteringMode);
+  add(l10n.photosFlash, formatPhotoFlash(photo.flash, preferZh: preferZh));
+  add(
+    l10n.photosWhiteBalance,
+    formatPhotoWhiteBalance(photo.whiteBalance, preferZh: preferZh),
+  );
+  add(
+    l10n.photosMeteringMode,
+    formatPhotoMeteringMode(photo.meteringMode, preferZh: preferZh),
+  );
   add(l10n.photosPlace, photo.locationDisplay(preferZh: preferZh));
   if (photo.gpsLatitude != null && photo.gpsLongitude != null) {
     add(
@@ -183,4 +189,72 @@ List<PhotoInfoEntry> buildPhotoInfoEntries(
     );
   }
   return entries;
+}
+
+/// 合并机身品牌与型号，自动去除诸如 `NIKON CORPORATION` + `NIKON D3100` 的前缀重复。
+String? formatPhotoCameraName(PhotoItem photo) {
+  final make = photo.cameraMake?.trim() ?? '';
+  final model = photo.cameraModel?.trim() ?? '';
+  if (make.isEmpty && model.isEmpty) return null;
+  if (model.isEmpty) return make;
+  if (make.isEmpty) return model;
+  final firstMakeWord = make.split(RegExp(r'\s+')).first.toLowerCase();
+  if (firstMakeWord.isNotEmpty && model.toLowerCase().contains(firstMakeWord)) {
+    return model;
+  }
+  return '$make $model';
+}
+
+/// 计算并格式化百万像素标签（如 `7.3 MP`），分辨率缺失时返回 null。
+String? formatPhotoMegapixels(PhotoItem photo) {
+  final w = photo.width;
+  final h = photo.height;
+  if (w == null || h == null || w <= 0 || h <= 0) return null;
+  final mp = (w * h) / 1000000.0;
+  if (mp < 0.1) return null;
+  return '${mp >= 10 ? mp.toStringAsFixed(0) : mp.toStringAsFixed(1)} MP';
+}
+
+/// 将 EXIF 标准数值型闪光灯码（如 `0`、`16`、`1`）转换为可读文案；非纯数字文本原样保留。
+String? formatPhotoFlash(String? raw, {required bool preferZh}) {
+  final trimmed = raw?.trim();
+  if (trimmed == null || trimmed.isEmpty) return null;
+  final code = int.tryParse(trimmed);
+  if (code == null) return trimmed;
+  final fired = (code & 0x01) != 0;
+  if (!fired) {
+    return preferZh ? '未闪光' : 'Did not fire';
+  }
+  final auto = (code & 0x18) == 0x18;
+  if (auto) {
+    return preferZh ? '自动闪光' : 'Auto, fired';
+  }
+  return preferZh ? '已闪光' : 'Fired';
+}
+
+/// 将 EXIF 标准白平衡码（`0`=自动，`1`=手动）转换为可读文案。
+String? formatPhotoWhiteBalance(String? raw, {required bool preferZh}) {
+  final trimmed = raw?.trim();
+  if (trimmed == null || trimmed.isEmpty) return null;
+  return switch (trimmed) {
+    '0' => preferZh ? '自动' : 'Auto',
+    '1' => preferZh ? '手动' : 'Manual',
+    _ => trimmed,
+  };
+}
+
+/// 将 EXIF 标准测光模式码（`1`–`6`）转换为可读文案。
+String? formatPhotoMeteringMode(String? raw, {required bool preferZh}) {
+  final trimmed = raw?.trim();
+  if (trimmed == null || trimmed.isEmpty) return null;
+  return switch (trimmed) {
+    '0' => preferZh ? '未知' : 'Unknown',
+    '1' => preferZh ? '平均测光' : 'Average',
+    '2' => preferZh ? '中央重点测光' : 'Center-weighted',
+    '3' => preferZh ? '点测光' : 'Spot',
+    '4' => preferZh ? '多点测光' : 'Multi-spot',
+    '5' => preferZh ? '评价测光' : 'Pattern',
+    '6' => preferZh ? '局部测光' : 'Partial',
+    _ => trimmed,
+  };
 }

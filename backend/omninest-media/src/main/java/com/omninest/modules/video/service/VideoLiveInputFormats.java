@@ -52,6 +52,61 @@ final class VideoLiveInputFormats {
             "hls", "applehttp", "dash", "concat", "image2", "image2pipe", "ffconcat"
     );
 
+    /** 未探测视频按文件名扩展名反推安全解封装器的受控白名单（配合头部魔数校验共同防 SSRF/LFI）。 */
+    private static final Map<String, String> EXTENSION_DEMUXERS = Map.ofEntries(
+            Map.entry("mp4", "mov"),
+            Map.entry("m4v", "mov"),
+            Map.entry("mov", "mov"),
+            Map.entry("3gp", "mov"),
+            Map.entry("3g2", "mov"),
+            Map.entry("mj2", "mov"),
+            Map.entry("mkv", "matroska"),
+            Map.entry("webm", "matroska"),
+            Map.entry("ts", "mpegts"),
+            Map.entry("m2ts", "mpegts"),
+            Map.entry("mts", "mpegts"),
+            Map.entry("m2t", "mpegts"),
+            Map.entry("avi", "avi"),
+            Map.entry("flv", "flv"),
+            Map.entry("f4v", "flv"),
+            Map.entry("mpg", "mpeg"),
+            Map.entry("mpeg", "mpeg"),
+            Map.entry("m2v", "mpeg"),
+            Map.entry("vob", "mpeg"),
+            Map.entry("ogg", "ogg"),
+            Map.entry("ogv", "ogg"),
+            Map.entry("wmv", "asf"),
+            Map.entry("asf", "asf"),
+            Map.entry("rm", "rm"),
+            Map.entry("rmvb", "rm"),
+            Map.entry("mxf", "mxf"),
+            Map.entry("dv", "dv"),
+            Map.entry("nut", "nut")
+    );
+
+    private static final Map<String, String> MIME_DEMUXERS = Map.ofEntries(
+            Map.entry("video/mp4", "mov"),
+            Map.entry("video/quicktime", "mov"),
+            Map.entry("video/x-m4v", "mov"),
+            Map.entry("video/3gpp", "mov"),
+            Map.entry("video/3gpp2", "mov"),
+            Map.entry("video/x-matroska", "matroska"),
+            Map.entry("video/matroska", "matroska"),
+            Map.entry("video/webm", "matroska"),
+            Map.entry("video/mp2t", "mpegts"),
+            Map.entry("video/x-msvideo", "avi"),
+            Map.entry("video/avi", "avi"),
+            Map.entry("video/x-flv", "flv"),
+            Map.entry("video/mpeg", "mpeg"),
+            Map.entry("video/ogg", "ogg"),
+            Map.entry("video/x-ms-wmv", "asf"),
+            Map.entry("video/x-ms-asf", "asf")
+    );
+
+    private static final Set<String> FORBIDDEN_EXTENSIONS = Set.of(
+            "m3u", "m3u8", "mpd", "txt", "xml", "ffconcat", "concat", "pls", "xspf", "asx", "smil", "html", "htm", "json"
+    );
+
     static final int HEADER_SNIFF_BYTES = 512;
 
     /**
@@ -129,6 +184,73 @@ final class VideoLiveInputFormats {
             }
         }
         throw unsupported();
+    }
+
+    /**
+     * 仅用于尚未执行 ffprobe（{@code containerFormat == null}）的历史视频条目：
+     * 按文件名扩展名与 MIME 白名单反推强制 demuxer；调用方仍必须先通过
+     * {@link #rejectPlaylistHeader(byte[], int)} 校验文件真实头部字节。
+     *
+     * @param fileName 原始文件名
+     * @param mimeType 文件节点记录的 MIME 类型
+     * @return 可显式传给 ffmpeg {@code -f} 的安全 demuxer
+     */
+    static String requireDemuxerFromFileHint(String fileName, String mimeType) {
+        String normalizedMime = normalizeMimeType(mimeType);
+        if (isForbiddenMime(normalizedMime)) {
+            throw unsupported();
+        }
+        String ext = extractExtension(fileName);
+        if (ext != null) {
+            if (FORBIDDEN_EXTENSIONS.contains(ext)) {
+                throw unsupported();
+            }
+            String byExt = EXTENSION_DEMUXERS.get(ext);
+            if (byExt != null) {
+                return byExt;
+            }
+        }
+        if (normalizedMime != null) {
+            String byMime = MIME_DEMUXERS.get(normalizedMime);
+            if (byMime != null) {
+                return byMime;
+            }
+        }
+        throw unsupported();
+    }
+
+    private static String extractExtension(String fileName) {
+        if (fileName == null || fileName.isBlank()) {
+            return null;
+        }
+        String trimmed = fileName.trim();
+        int slash = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+        String base = slash >= 0 ? trimmed.substring(slash + 1) : trimmed;
+        int dot = base.lastIndexOf('.');
+        if (dot <= 0 || dot >= base.length() - 1) {
+            return null;
+        }
+        return base.substring(dot + 1).toLowerCase(Locale.ROOT);
+    }
+
+    private static String normalizeMimeType(String mimeType) {
+        if (mimeType == null || mimeType.isBlank()) {
+            return null;
+        }
+        String normalized = mimeType.trim().toLowerCase(Locale.ROOT);
+        int semicolon = normalized.indexOf(';');
+        return semicolon > 0 ? normalized.substring(0, semicolon).trim() : normalized;
+    }
+
+    private static boolean isForbiddenMime(String normalizedMime) {
+        if (normalizedMime == null) {
+            return false;
+        }
+        return normalizedMime.startsWith("text/")
+                || normalizedMime.contains("mpegurl")
+                || normalizedMime.contains("dash")
+                || normalizedMime.contains("playlist")
+                || normalizedMime.contains("xml");
     }
 
     private static BusinessException unsupported() {

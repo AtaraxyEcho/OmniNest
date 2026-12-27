@@ -222,7 +222,7 @@ class _DesktopSeriesDetailPageState
                 (candidate.genres.any(series.genres.contains) ||
                     candidate.seriesType == series.seriesType))
               candidate,
-        ].take(5).toList(growable: false);
+        ].take(8).toList(growable: false);
         final tabs = <(_SeriesTab, String)>[
           (_SeriesTab.overview, l10n.videoDetailTabOverview),
           (_SeriesTab.episodes, l10n.desktopSeriesEpisodes),
@@ -308,6 +308,8 @@ class _DesktopSeriesDetailPageState
                     _SeriesTab.files => _FilesTab(
                       seriesId: series.id,
                       seasons: detail.seasons,
+                      writable: detail.writable,
+                      onPlay: (episode) => _playEpisode(episode.id),
                     ),
                     _SeriesTab.subtitles => _SubtitlesTab(seriesId: series.id),
                   },
@@ -562,14 +564,16 @@ class _SeriesFactsCard extends StatelessWidget {
     required this.seasons,
     required this.episodes,
     this.onOpenFiles,
-    this.manageSection,
+    this.manageLabel,
+    this.manageActions,
   });
 
   final MovieSeries series;
   final List<MovieSeason> seasons;
   final List<MovieVideoItem> episodes;
   final VoidCallback? onOpenFiles;
-  final Widget? manageSection;
+  final String? manageLabel;
+  final Widget? manageActions;
 
   @override
   Widget build(BuildContext context) {
@@ -627,104 +631,44 @@ class _SeriesFactsCard extends StatelessWidget {
       _ => null,
     };
 
-    final rows = <(String, String, VoidCallback?)>[
-      if (videoSummary.isNotEmpty) (l10n.videoVideo, videoSummary, null),
-      if (specs.audioCodec != null) (l10n.videoAudio, specs.audioCodec!, null),
+    final cells = <DesktopCinemaSpecCell>[
+      if (videoSummary.isNotEmpty)
+        DesktopCinemaSpecCell(label: l10n.videoVideo, value: videoSummary),
+      if (specs.audioCodec != null)
+        DesktopCinemaSpecCell(label: l10n.videoAudio, value: specs.audioCodec!),
       if (filesDisplay != null)
-        (l10n.desktopSeriesFiles, filesDisplay, onOpenFiles),
+        DesktopCinemaSpecCell(
+          label: l10n.desktopSeriesFiles,
+          value: filesDisplay,
+          onTap: onOpenFiles,
+        ),
       if (specs.librarySourceName != null)
-        (l10n.desktopMoviesDetailLibrary, specs.librarySourceName!, null),
+        DesktopCinemaSpecCell(
+          label: l10n.desktopMoviesDetailLibrary,
+          value: specs.librarySourceName!,
+        ),
       if (visibilityLabel != null)
-        (l10n.desktopMoviesDetailVisibility, visibilityLabel, null),
-      if (editorial.externalSourceLabel != null)
-        (l10n.videoScrapeStatus, editorial.externalSourceLabel!, null)
-      else
-        (l10n.videoScrapeStatus, statusLabel, null),
+        DesktopCinemaSpecCell(
+          label: l10n.desktopMoviesDetailVisibility,
+          value: visibilityLabel,
+        ),
+      DesktopCinemaSpecCell(
+        label: l10n.videoScrapeStatus,
+        value: editorial.externalSourceLabel ?? statusLabel,
+      ),
       if (series.updatedAt != null)
-        (l10n.readerDetailAdded, _formatSeriesDate(series.updatedAt!), null),
+        DesktopCinemaSpecCell(
+          label: l10n.readerDetailAdded,
+          value: _formatSeriesDate(series.updatedAt!),
+        ),
     ];
 
-    return DesktopDetailPanel(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l10n.desktopBookDetails.toUpperCase(),
-            style: DesktopType.eyebrow(skin.text3),
-          ),
-          const SizedBox(height: 12),
-          Wrap(spacing: 6, runSpacing: 6, children: topBadges),
-          const SizedBox(height: 12),
-          for (final row in rows)
-            _SeriesSpecRow(label: row.$1, value: row.$2, onTap: row.$3),
-          if (manageSection != null) ...[
-            const SizedBox(height: 14),
-            manageSection!,
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _SeriesSpecRow extends StatelessWidget {
-  const _SeriesSpecRow({required this.label, required this.value, this.onTap});
-
-  final String label;
-  final String value;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    final valueWidget = Text(
-      value,
-      textAlign: TextAlign.right,
-      style: DesktopType.dense(onTap != null ? skin.accent : skin.text),
-    );
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: skin.line)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 84,
-            child: Text(label, style: DesktopType.caption(skin.text3)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child:
-                onTap != null
-                    ? Align(
-                      alignment: Alignment.centerRight,
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: onTap,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              valueWidget,
-                              const SizedBox(width: 2),
-                              Icon(
-                                DesktopIcons.chevron,
-                                size: 14,
-                                color: skin.accent,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    )
-                    : valueWidget,
-          ),
-        ],
-      ),
+    return DesktopCinemaSpecsGrid(
+      title: l10n.desktopMoviesSpecsArchive,
+      badges: topBadges,
+      cells: cells,
+      manageLabel: manageLabel,
+      manageActions: manageActions,
     );
   }
 }
@@ -903,7 +847,7 @@ class _OverviewTab extends ConsumerWidget {
     ];
     final mergedCastCount =
         DesktopCinemaCastRail.mergeDuplicates(castPeople).length;
-    final coreCrew = extractCoreVideoCrew(
+    final coreCrewGroups = groupVideoCrewByRole(
       detail.crew.map(
         (member) => (
           name: member.name,
@@ -949,129 +893,95 @@ class _OverviewTab extends ConsumerWidget {
             ? (watchedEpisodes / totalEpisodes).clamp(0.0, 1.0)
             : 0.0;
 
-    Widget buildOverviewCard(double maxTextWidth) {
-      return DesktopDetailPanel(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  l10n.videoOverview.toUpperCase(),
-                  style: DesktopType.eyebrow(skin.text3),
-                ),
-                for (final genre in genres) DesktopChip(genre),
-              ],
+    final previewFrames =
+        ref.watch(movieSeriesPreviewFramesProvider(series.id)).asData?.value;
+    final galleryItems = _buildSeriesGalleryItems(
+      series: series,
+      previewFrames: previewFrames,
+    );
+
+    Widget buildStorySection(double maxTextWidth) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                l10n.videoOverview.toUpperCase(),
+                style: DesktopType.eyebrow(skin.text3),
+              ),
+              for (final genre in genres) DesktopChip(genre),
+            ],
+          ),
+          if (showOriginalTitle || editorial.hasEditorialLine) ...[
+            const SizedBox(height: 10),
+            DesktopCinemaEditorialMetaLine(
+              editorial: editorial,
+              originalTitle: showOriginalTitle ? originalTitle : null,
             ),
-            if (showOriginalTitle || editorial.hasEditorialLine) ...[
-              const SizedBox(height: 10),
-              DesktopCinemaEditorialMetaLine(
-                editorial: editorial,
-                originalTitle: showOriginalTitle ? originalTitle : null,
-              ),
-            ],
-            const SizedBox(height: 12),
-            _SeriesSynopsis(text: synopsis, maxWidth: maxTextWidth),
-            if (showWatchBanner) ...[
-              const SizedBox(height: 16),
-              DesktopCinemaWatchBanner(
-                label:
-                    totalEpisodes > 0
-                        ? l10n.seriesEpisodesWatchedProgress(
-                          watchedEpisodes,
-                          totalEpisodes,
-                        )
-                        : l10n.desktopSeriesContinue,
-                sublabel:
-                    totalEpisodes > 0
-                        ? '${(watchFraction * 100).round()}%'
-                        : null,
-                fraction: watchFraction,
-                actionLabel:
-                    resumeEpisode != null
-                        ? '${l10n.videoHeroResume} ${l10n.videoEpisodeShortLabel(resumeEpisode.seasonNumber ?? 0, resumeEpisode.episodeNumber ?? 0)}'
-                        : null,
-                onAction:
-                    resumeEpisode != null
-                        ? () => onPlayEpisode(resumeEpisode)
-                        : null,
-              ),
-            ],
-            if (mergedCastCount > 0) ...[
-              const SizedBox(height: 22),
-              Row(
-                children: [
-                  Text(
-                    l10n.videoCast.toUpperCase(),
-                    style: DesktopType.eyebrow(skin.text3),
-                  ),
-                  const SizedBox(width: 8),
-                  DesktopChip('$mergedCastCount'),
-                ],
-              ),
-              const SizedBox(height: 14),
-              DesktopCinemaCastRail(people: castPeople),
-            ],
-            if (coreCrew.isNotEmpty) ...[
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Text(
-                    l10n.videoCrew.toUpperCase(),
-                    style: DesktopType.eyebrow(skin.text3),
-                  ),
-                  const SizedBox(width: 8),
-                  DesktopChip('${coreCrew.length}'),
-                ],
-              ),
-              const SizedBox(height: 12),
-              DesktopCinemaCrewGrid(credits: coreCrew),
-            ],
           ],
-        ),
+          const SizedBox(height: 12),
+          _SeriesSynopsis(text: synopsis, maxWidth: maxTextWidth),
+          if (showWatchBanner) ...[
+            const SizedBox(height: 16),
+            DesktopCinemaWatchBanner(
+              label:
+                  totalEpisodes > 0
+                      ? l10n.seriesEpisodesWatchedProgress(
+                        watchedEpisodes,
+                        totalEpisodes,
+                      )
+                      : l10n.desktopSeriesContinue,
+              sublabel:
+                  totalEpisodes > 0
+                      ? '${(watchFraction * 100).round()}%'
+                      : null,
+              fraction: watchFraction,
+              actionLabel:
+                  resumeEpisode != null
+                      ? '${l10n.videoHeroResume} ${l10n.videoEpisodeShortLabel(resumeEpisode.seasonNumber ?? 0, resumeEpisode.episodeNumber ?? 0)}'
+                      : null,
+              onAction:
+                  resumeEpisode != null
+                      ? () => onPlayEpisode(resumeEpisode)
+                      : null,
+            ),
+          ],
+        ],
       );
     }
 
-    final right = _SeriesFactsCard(
+    final specsCard = _SeriesFactsCard(
       series: series,
       seasons: detail.seasons,
       episodes: episodes,
       onOpenFiles: onOpenFiles,
-      manageSection:
+      manageLabel: detail.writable ? l10n.desktopFilesManage : null,
+      manageActions:
           detail.writable
-              ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Divider(height: 1, color: skin.line),
-                  const SizedBox(height: 14),
-                  Text(
-                    l10n.desktopFilesManage.toUpperCase(),
-                    style: DesktopType.eyebrow(skin.text3),
-                  ),
-                  const SizedBox(height: 10),
-                  DesktopSeriesOverviewActions(
-                    series: series,
-                    onEdit:
-                        () => unawaited(
-                          showDesktopDrawer<void>(
-                            context,
-                            width: 520,
-                            builder:
-                                (_) => _SeriesEditDialog(
-                                  series: series,
-                                  cast: detail.cast,
-                                ),
-                          ),
-                        ),
-                  ),
-                ],
+              ? DesktopSeriesOverviewActions(
+                series: series,
+                horizontal: true,
+                onEdit:
+                    () => unawaited(
+                      showDesktopDrawer<void>(
+                        context,
+                        width: 520,
+                        builder:
+                            (_) => _SeriesEditDialog(
+                              series: series,
+                              cast: detail.cast,
+                            ),
+                      ),
+                    ),
               )
               : null,
     );
+
+    // 方案 A：全宽纵深编辑流——分集速览、简介+核心主创自洽平齐、剧照画廊、全宽演员表、底部横向规格档案。
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1086,37 +996,139 @@ class _OverviewTab extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
         ],
-        LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth < 820) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  buildOverviewCard(constraints.maxWidth - 44),
-                  const SizedBox(height: 16),
-                  right,
-                ],
+        DesktopDetailPanel(
+          padding: const EdgeInsets.all(24),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final showSideCrew =
+                  coreCrewGroups.isNotEmpty && constraints.maxWidth >= 740;
+              if (!showSideCrew) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    buildStorySection(constraints.maxWidth),
+                    if (coreCrewGroups.isNotEmpty) ...[
+                      const SizedBox(height: 18),
+                      Divider(height: 1, color: skin.line),
+                      const SizedBox(height: 14),
+                      DesktopCinemaCrewGrid(groups: coreCrewGroups),
+                    ],
+                  ],
+                );
+              }
+              const crewWidth = 272.0;
+              const dividerSpace = 41.0;
+              final storyWidth = math.max(
+                240.0,
+                constraints.maxWidth - crewWidth - dividerSpace,
               );
-            }
-            final rightWidth = math.max(
-              300.0,
-              (constraints.maxWidth - 20) * 0.34,
-            );
-            final textWidth = constraints.maxWidth - 20 - rightWidth - 44;
-            // 左右两栏独立自适应高度：展开长简介时右侧详情卡不再被强行撑出空白。
-            return Row(
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: buildStorySection(storyWidth)),
+                    Container(
+                      width: 1,
+                      margin: const EdgeInsets.symmetric(horizontal: 20),
+                      color: skin.line,
+                    ),
+                    SizedBox(
+                      width: crewWidth,
+                      child: DesktopCinemaCrewSidebar(
+                        title: l10n.videoCrew,
+                        groups: coreCrewGroups,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        if (galleryItems.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          DesktopDetailPanel(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 22),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: buildOverviewCard(textWidth)),
-                const SizedBox(width: 20),
-                SizedBox(width: rightWidth, child: right),
+                Row(
+                  children: [
+                    Text(
+                      l10n.desktopMoviesGallery.toUpperCase(),
+                      style: DesktopType.eyebrow(skin.text3),
+                    ),
+                    const SizedBox(width: 8),
+                    DesktopChip('${galleryItems.length}'),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                DesktopCinemaGalleryRail(items: galleryItems),
               ],
-            );
-          },
-        ),
+            ),
+          ),
+        ],
+        if (mergedCastCount > 0) ...[
+          const SizedBox(height: 16),
+          DesktopDetailPanel(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      l10n.videoCast.toUpperCase(),
+                      style: DesktopType.eyebrow(skin.text3),
+                    ),
+                    const SizedBox(width: 8),
+                    DesktopChip('$mergedCastCount'),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                DesktopCinemaCastRail(people: castPeople),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        specsCard,
       ],
     );
   }
+}
+
+List<DesktopCinemaGalleryItem> _buildSeriesGalleryItems({
+  required MovieSeries series,
+  required VideoPreviewFrames? previewFrames,
+}) {
+  final result = <DesktopCinemaGalleryItem>[];
+  final seen = <String>{};
+  final heroBackdrop = (series.backdropImageUrl ?? '').trim();
+
+  for (final asset in series.assets.values) {
+    final url = (asset.url ?? '').trim();
+    if (url.isEmpty) continue;
+    final type = asset.assetType.trim().toUpperCase();
+    if (type != 'SCREENSHOT' && type != 'BACKDROP') continue;
+    if (type == 'BACKDROP' && url == heroBackdrop) continue;
+    if (seen.add(url)) {
+      result.add(DesktopCinemaGalleryItem(url: url));
+    }
+  }
+  if (result.isEmpty && previewFrames != null) {
+    for (final frame in previewFrames.frames) {
+      final url = frame.url.trim();
+      if (url.isEmpty || !seen.add(url)) continue;
+      result.add(
+        DesktopCinemaGalleryItem(
+          url: url,
+          timestampLabel: formatPreviewTimestamp(frame.positionSeconds),
+        ),
+      );
+    }
+  }
+  return result.take(12).toList(growable: false);
 }
 
 /// 剧集概览首屏追更分集速览条：
@@ -1218,8 +1230,11 @@ class _SeriesOverviewEpisodesStripState
           ),
           if (previewEpisodes.isNotEmpty) ...[
             const SizedBox(height: 16),
+            // 剧集缩略图高 148px，翻页钮定位于 148/2 - 34/2 = 57px，精准居中剧照区域不遮标题。
             DesktopDraggableHorizontalScroll(
               scrollStep: 560,
+              arrowTopOffset: 57,
+              arrowSize: 34,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1386,6 +1401,11 @@ class _QuickEpisodeCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: hovered ? skin.raise2 : skin.raise,
                 borderRadius: BorderRadius.circular(14),
+              ),
+              // 边框必须置于 foregroundDecoration：顶部 16:9 剧照铺满卡片边缘，
+              // 放在 decoration 里会被图片像素完全遮挡，导致选中态高亮边框只剩下半截。
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color:
                       isResumeTarget
@@ -1393,7 +1413,7 @@ class _QuickEpisodeCard extends StatelessWidget {
                           : hovered
                           ? skin.line2
                           : skin.line,
-                  width: isResumeTarget ? 1.4 : 1,
+                  width: isResumeTarget ? 1.5 : 1,
                 ),
               ),
               clipBehavior: Clip.antiAlias,
@@ -1638,7 +1658,7 @@ class _SeriesSynopsisState extends State<_SeriesSynopsis> {
     final style = DesktopType.detailProse(skin.text2);
     final painter = TextPainter(
       text: TextSpan(text: widget.text, style: style),
-      maxLines: 3,
+      maxLines: 7,
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout(maxWidth: math.max(120.0, widget.maxWidth));
@@ -1646,11 +1666,16 @@ class _SeriesSynopsisState extends State<_SeriesSynopsis> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          widget.text,
-          maxLines: _expanded ? null : 3,
-          overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
-          style: style,
+        AnimatedSize(
+          duration: DesktopMotion.of(context, DesktopMotion.fast),
+          curve: DesktopMotion.ease,
+          alignment: Alignment.topLeft,
+          child: Text(
+            widget.text,
+            maxLines: _expanded ? null : 7,
+            overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+            style: style,
+          ),
         ),
         if (painter.didExceedMaxLines) ...[
           const SizedBox(height: 4),
@@ -2035,20 +2060,23 @@ class _RelatedSeriesRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final viewportWidth = MediaQuery.sizeOf(context).width;
-    // 样例 `.poster-grid`：auto-fill minmax(clamp(190px,15vw,250px),1fr)、gap 22。
-    const gap = 22.0;
-    final minimum = (viewportWidth * 0.15).clamp(190.0, 250.0);
+    // 次级推荐书架：限定海报宽 138~164px、间距 16px，避免在大屏上被撑成巨幅看板。
+    const gap = 16.0;
+    const maxCardWidth = 164.0;
+    final minimum = (viewportWidth * 0.105).clamp(138.0, 158.0);
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns =
             math
                 .max(
-                  1,
+                  2,
                   ((constraints.maxWidth + gap) / (minimum + gap)).floor(),
                 )
                 .toInt();
-        final cardWidth =
-            (constraints.maxWidth - gap * (columns - 1)) / columns;
+        final cardWidth = math.min(
+          maxCardWidth,
+          (constraints.maxWidth - gap * (columns - 1)) / columns,
+        );
         final tone = DesktopCanvasTextTone.of(context);
         return Wrap(
           spacing: gap,
@@ -2069,18 +2097,18 @@ class _RelatedSeriesRail extends StatelessWidget {
                           url: series.posterImageUrl,
                           fallbackIcon: DesktopIcons.film,
                           cacheKey: 'desktop-related-series:${series.id}',
-                          borderRadius: BorderRadius.circular(14),
+                          cacheWidth: 360,
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       Text(
                         series.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: DesktopType.bodyStrong(tone.text).copyWith(
-                          fontSize: DesktopType.sizeBodyPlus,
-                          shadows: tone.textShadows,
-                        ),
+                        style: DesktopType.dense(
+                          tone.text,
+                        ).copyWith(shadows: tone.textShadows),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -2096,7 +2124,7 @@ class _RelatedSeriesRail extends StatelessWidget {
                         ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: DesktopType.caption(
+                        style: DesktopType.nano(
                           tone.text3,
                         ).copyWith(shadows: tone.textShadows),
                       ),

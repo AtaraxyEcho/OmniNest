@@ -60,26 +60,20 @@ class PageSlice {
   int get length => endIndex - startIndex;
 }
 
-/// 翻页模式的显示页数 = 正文页数 + 章末收页。
-///
-/// 收页只在整章分页完成后挂上：正文页数是懒算的，未完成时把收页算进去，边界判定会
-/// 以为已经到了章末，翻页手势提前把读者送进下一章。
+/// 翻页模式的显示页数：严格等于正文有效页数，不再追加空白章末收页。
 int readerDisplayPageCount({
   required int contentPages,
   required bool fullyPaginated,
-}) => fullyPaginated && contentPages > 0 ? contentPages + 1 : contentPages;
+}) => contentPages;
 
-/// 第 [pageIndex] 页是不是章末收页（本章正文之外的最后一页）。
+/// 章末独立收页已完全移除，恒返回 false（保留签名以维持外部调用兼容）。
 bool isReaderChapterEndPage({
   required int pageIndex,
   required int contentPages,
   required bool fullyPaginated,
-}) => fullyPaginated && contentPages > 0 && pageIndex == contentPages;
+}) => false;
 
-/// 某一页在章节字符域里的位置：正文页取页首偏移，章末收页取本章末尾，越界页取 0。
-///
-/// 收页没有正文切片。若与"越界"一样记 0，读者在章末合上书就会被送回章首——
-/// 进度与恢复两条通路都经由这里取值，两侧不会各写一份判据。
+/// 某一页在章节字符域里的位置：正文页取页首偏移，越界页取 0。
 int readerPageCharOffset({
   required PageSlice? slice,
   required int pageIndex,
@@ -88,13 +82,7 @@ int readerPageCharOffset({
   required int totalChars,
 }) {
   if (slice != null) return slice.startCharOffset;
-  return isReaderChapterEndPage(
-        pageIndex: pageIndex,
-        contentPages: contentPages,
-        fullyPaginated: fullyPaginated,
-      )
-      ? totalChars
-      : 0;
+  return 0;
 }
 
 /// 公开视觉行信息（供 ReaderContentLoader 使用）。

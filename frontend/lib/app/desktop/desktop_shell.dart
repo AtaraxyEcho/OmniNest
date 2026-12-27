@@ -758,7 +758,7 @@ class _DesktopThemeScopeState extends ConsumerState<DesktopThemeScope> {
                             ),
                           ),
                         ),
-                        const DesktopToasts(),
+                        const DesktopToasts(bottomOffset: 24),
                       ],
                     ),
                   ),

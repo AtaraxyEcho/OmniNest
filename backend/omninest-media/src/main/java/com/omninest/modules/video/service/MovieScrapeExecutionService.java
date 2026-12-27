@@ -224,6 +224,16 @@ public class MovieScrapeExecutionService {
         });
         MediaVideoItem finalItem = completedItem != null ? completedItem : item;
 
+        // 事务提交后再异步下载 TMDB 剧照，避免占用刮削事务或阻塞刮削任务收尾。
+        if (!isEpisode && candidate.screenshotUrls() != null && !candidate.screenshotUrls().isEmpty()) {
+            contentAssetService.syncVideoScreenshots(
+                    finalItem,
+                    candidate.screenshotUrls(),
+                    candidate.provider(),
+                    candidate.externalId()
+            );
+        }
+
         log.info("刮削完成: taskId={}, itemId={}, mediaType={}, provider={}",
                 event.taskId(), finalItem.getId(), finalItem.getMediaType(), candidate.provider());
         // 发送刮削完成通知

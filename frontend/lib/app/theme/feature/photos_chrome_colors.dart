@@ -47,6 +47,15 @@ abstract final class PhotosChromeColors {
   /// 分享面板深底。
   static const Color sharePanelBg = Color(0xFF1C1C1C);
 
+  /// 平板查看器右侧悬浮检查器抽屉（信息 / 分享）专用通透烟熏玻璃与实底配色。
+  static const Color tabletDrawerGlassFill = Color(0xB80D1211);
+  static const Color tabletDrawerSolidFill = Color(0xFF151817);
+  static const Color tabletDrawerRim = Color(0x26FFFFFF);
+  static const Color tabletDrawerSheen = Color(0x0DFFFFFF);
+  static const Color tabletDrawerCardFill = Color(0x0DFFFFFF);
+  static const Color tabletDrawerCardBorder = Color(0x14FFFFFF);
+  static const Color tabletDrawerDivider = Color(0x16FFFFFF);
+
   /// 移动端与平板 v2 照片网格/查看器原型色值（鲜红心形 #FF3B52、危险红、地球仪底色）。
   static const Color likedCoral = Color(0xFFFF3B52);
   static const Color favTileHeart = Color(0xFFFF3B52);

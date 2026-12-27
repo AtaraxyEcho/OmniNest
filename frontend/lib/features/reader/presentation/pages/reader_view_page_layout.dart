@@ -50,8 +50,14 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
     ReaderChapterContent content,
   ) {
     final viewport = MediaQuery.sizeOf(context);
-    final useBookDesk = _settings.usesBookDeskFor(viewport);
-    final canvasColor = _settings.readerCanvasColorFor(viewport);
+    final safePadding = MediaQuery.viewPaddingOf(context);
+    final metrics = resolveViewportMetrics(
+      viewportOverride: viewport,
+      safePaddingOverride: safePadding,
+    );
+    final useBookDesk = metrics.usesBookSpreadShell;
+    final canvasColor =
+        useBookDesk ? _settings.bookDeskColor : _settings.surfaceColor;
     // 样例 ReaderFocus 皮肤只在移动壳层形态启用（Android/手机浏览器/
     // 桌面窄窗）；桌面宽窗维持工位实底 chrome。
     final sampleChrome = shouldUseResponsiveMobileShell(
@@ -455,6 +461,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
     bool sampleChrome = false,
   }) {
     final chapters = _chaptersFor(detail);
+    final metrics = resolveViewportMetrics();
     final dur =
         MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
@@ -486,6 +493,10 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
                             settings: _settings,
                             progress: bookProgress ?? 0,
                             isPageMode: _isPageMode,
+                            isSpread: metrics.isSpread,
+                            remainingMinutes: _estimateRemainingMinutes(
+                              bookProgress,
+                            ),
                             currentPage: _isPageMode ? pageModePage : null,
                             totalPages: _isPageMode ? pageCount : null,
                             bookTitle: detail.item.title,
@@ -536,6 +547,31 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
       manifest: parsedBook == null ? null : _cachedChaptersFor(parsedBook),
       fromDetail: detail.chapters,
     );
+  }
+
+  /// 估算剩余阅读时长（分钟）：基于当前章与全书清单真实字符数（中文约 480 字/分），
+  /// 替代旧版用"剩余页数 × 0.8"导致大字号/长章估算严重失真的问题。
+  int? _estimateRemainingMinutes(double? bookProgress) {
+    final parsedBook = ref.read(parsedBookProvider(widget.itemId)).value;
+    if (parsedBook != null && parsedBook.chapters.isNotEmpty) {
+      var totalBookChars = 0;
+      for (final ch in parsedBook.chapters) {
+        totalBookChars += math.max(0, ch.charCount);
+      }
+      if (totalBookChars > 0 && bookProgress != null) {
+        final remainingChars =
+            (totalBookChars * (1.0 - bookProgress.clamp(0.0, 1.0))).round();
+        if (remainingChars <= 0) return 1;
+        return math.max(1, (remainingChars / 480.0).ceil());
+      }
+    }
+    final data = _contentLoader?.get(_currentChapterId, _settings);
+    if (data != null && data.totalChars > 0) {
+      final offset = _positionTracker.charOffset.clamp(0, data.totalChars);
+      final remainingChars = data.totalChars - offset;
+      return math.max(1, (remainingChars / 480.0).ceil());
+    }
+    return null;
   }
 
   /// 当前章在目录里的 1-based 序号；章节尚未装载或不在册时返回 null。

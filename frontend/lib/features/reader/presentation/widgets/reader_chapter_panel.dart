@@ -8,8 +8,7 @@ import 'package:omninest/features/reader/presentation/reader_l10n_helpers.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 
-// 稿子 `.chapter-*` 的签名密度：12/9/10 三档靠色阶分层，不随字号设置放大，
-// 也不为了"更好读"整体上抬（见 living-glass 红线 4）。
+// 移动端稿子 `.chapter-*` 的签名密度，保持不变。
 const double _rowMinHeight = 65;
 const double _rowVerticalPadding = 8;
 const double _rowHorizontalPadding = 4;
@@ -19,19 +18,16 @@ const double _numberWidth = 27;
 const double _titleFontSize = AppTypography.bodySmall;
 const double _subLabelFontSize = AppTypography.labelNano;
 const double _subLabelTopGap = 4;
-const double _pillFontSize = 8;
 const double _pillMinHeight = 24;
 const double _summaryFontSize = AppTypography.labelMicro;
 const double _summaryTextGap = 14;
 const double _summaryListGap = 8;
 
-/// 卷/节层级的缩进。稿子是平铺列表，层级是本书 TOC 带进来的数据结构。
+/// 卷/节层级的缩进。
 const double _levelIndent = 24;
 
-/// 章节列表：稿子 `.chapter-summary` + `.chapter-list`。
-///
-/// 抽屉外壳（手柄、眉标、面板名、关闭钮、遮罩）由 `ReaderAdaptivePanelFrame`
-/// 统一绘制，本组件只交列表本体。
+/// 章节列表：桌面悬浮检视态采用柔和圆角导航条目与顶部进度摘要；
+/// 移动端继续保持 `.chapter-summary` + `.chapter-list` 签名密度。
 class ChapterPanel extends StatefulWidget {
   const ChapterPanel({
     required this.chapters,
@@ -53,6 +49,7 @@ class ChapterPanel extends StatefulWidget {
 class ChapterPanelState extends State<ChapterPanel> {
   final Set<String> _collapsed = {};
   final ScrollController _scrollController = ScrollController();
+  final TextEditingController _filterController = TextEditingController();
   String _filterQuery = '';
 
   @override
@@ -64,7 +61,7 @@ class ChapterPanelState extends State<ChapterPanel> {
         (c) => c.id == widget.currentChapterId,
       );
       if (idx > 2) {
-        final offset = (idx * 54.0).clamp(
+        final offset = (idx * 48.0).clamp(
           0.0,
           _scrollController.position.maxScrollExtent,
         );
@@ -75,6 +72,7 @@ class ChapterPanelState extends State<ChapterPanel> {
 
   @override
   void dispose() {
+    _filterController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -111,50 +109,243 @@ class ChapterPanelState extends State<ChapterPanel> {
       (chapter) => chapter.id == widget.currentChapterId,
     );
 
+    if (colors.isDesktopPanel) {
+      return _buildDesktopBody(context, visible, currentIndex, colors);
+    }
+
     return Column(
       children: [
         if (widget.chapters.length > 12)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-            child: TextField(
-              style: TextStyle(
-                color: colors.onSurface,
-                fontSize: AppTypography.bodyMedium,
-              ),
-              decoration: InputDecoration(
-                hintText: AppLocalizations.of(context).readerFilterChaptersHint,
-                hintStyle: TextStyle(
-                  color: colors.onSurfaceVariant,
-                  fontSize: AppTypography.bodyMedium,
-                ),
-                prefixIcon: Icon(
-                  Icons.filter_list_rounded,
-                  size: 18,
-                  color: colors.onSurfaceVariant,
-                ),
-                isDense: true,
-                filled: true,
-                fillColor: colors.controlFill,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 9,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(9),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-              onChanged: (v) => setState(() => _filterQuery = v),
-            ),
+            child: _buildFilterField(context, colors),
           ),
-        _buildSummary(context, currentIndex, colors),
-        Expanded(child: _buildChapterList(visible, colors)),
+        _buildMobileSummary(context, currentIndex, colors),
+        Expanded(child: _buildMobileChapterList(visible, colors)),
       ],
     );
   }
 
-  /// `.chapter-summary`：左右两段 10px 弱化信息，底下压一条发丝线。
-  Widget _buildSummary(
+  Widget _buildDesktopBody(
+    BuildContext context,
+    List<ReaderChapter> visible,
+    int currentIndex,
+    ReaderPanelColors colors,
+  ) {
+    final l10n = AppLocalizations.of(context);
+    final total = widget.chapters.length;
+    final progress =
+        total > 0 && currentIndex >= 0
+            ? ((currentIndex + 1) / total).clamp(0.0, 1.0)
+            : 0.0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 摘要区与顶栏分隔线保持充裕呼吸间距，并附带阅读位置进度条。
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.readerTotalChapters('$total'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: AppTypography.bodySmall,
+                        fontWeight: FontWeight.w500,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  if (currentIndex >= 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.cardSurface,
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: colors.line),
+                      ),
+                      child: Text(
+                        l10n.readerChapterPosition(currentIndex + 1, total),
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: AppTypography.labelMicro,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: Container(
+                  height: 3,
+                  color: colors.controlFill,
+                  alignment: Alignment.centerLeft,
+                  child: AnimatedFractionallySizedBox(
+                    duration: MotionToken.reduced(context, MotionToken.fast),
+                    curve: MotionToken.curve,
+                    widthFactor: progress,
+                    child: ColoredBox(
+                      color: colors.accent,
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+              if (widget.chapters.length > 12) ...[
+                const SizedBox(height: 12),
+                _buildFilterField(context, colors),
+              ],
+            ],
+          ),
+        ),
+        Divider(height: 1, thickness: 1, color: colors.line),
+        Expanded(
+          child:
+              visible.isEmpty
+                  ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        l10n.desktopBookChaptersNoMatches,
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: AppTypography.bodyMedium,
+                        ),
+                      ),
+                    ),
+                  )
+                  : ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 16),
+                    itemCount: visible.length,
+                    itemBuilder: (_, index) {
+                      final chapter = visible[index];
+                      final isCurrent = chapter.id == widget.currentChapterId;
+                      final isParent = _hasChildren(chapter);
+                      final isExpanded = !_collapsed.contains(chapter.id);
+                      final topOrdinal = _topLevelOrdinal(visible, index);
+
+                      return _DesktopChapterRow(
+                        chapter: chapter,
+                        ordinalLabel:
+                            chapter.level == 0
+                                ? '$topOrdinal'.padLeft(2, '0')
+                                : null,
+                        subLabel:
+                            chapter.level > 0
+                                ? readerChapterLabelText(
+                                  l10n,
+                                  chapter.chapterNumber,
+                                )
+                                : null,
+                        isCurrent: isCurrent,
+                        isParent: isParent,
+                        isExpanded: isExpanded,
+                        colors: colors,
+                        nowReadingLabel: l10n.readerNowReading,
+                        toggleTooltip:
+                            isExpanded
+                                ? l10n.readerCollapse
+                                : l10n.readerExpand,
+                        onTap: () => widget.onChapterTap(chapter.id),
+                        onToggleExpand: () => _toggle(chapter.id),
+                      );
+                    },
+                  ),
+        ),
+      ],
+    );
+  }
+
+  /// 仅对顶级章节连续编号，避免子章节打乱 01 / 02 / 03 序号。
+  int _topLevelOrdinal(List<ReaderChapter> visible, int index) {
+    var count = 0;
+    for (var i = 0; i <= index; i++) {
+      if (visible[i].level == 0) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  Widget _buildFilterField(BuildContext context, ReaderPanelColors colors) {
+    return TextField(
+      controller: _filterController,
+      style: TextStyle(
+        color: colors.onSurface,
+        fontSize: AppTypography.bodyMedium,
+      ),
+      cursorColor: colors.accent,
+      decoration: InputDecoration(
+        hintText: AppLocalizations.of(context).readerFilterChaptersHint,
+        hintStyle: TextStyle(
+          color: colors.faint,
+          fontSize: AppTypography.bodyMedium,
+        ),
+        prefixIcon: Icon(
+          Icons.search_rounded,
+          size: 17,
+          color: colors.onSurfaceVariant,
+        ),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 36,
+          minHeight: 36,
+        ),
+        suffixIcon:
+            _filterQuery.isEmpty
+                ? null
+                : IconButton(
+                  visualDensity: VisualDensity.compact,
+                  splashRadius: 14,
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 15,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  onPressed: () {
+                    _filterController.clear();
+                    setState(() => _filterQuery = '');
+                  },
+                ),
+        isDense: true,
+        filled: true,
+        fillColor: colors.controlFill,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: colors.line),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: colors.line),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(
+            color: colors.accent.withValues(alpha: 0.65),
+            width: 1.2,
+          ),
+        ),
+      ),
+      onChanged: (v) => setState(() => _filterQuery = v),
+    );
+  }
+
+  /// 移动端 `.chapter-summary`：左右两段弱化信息，底下压一条发丝线。
+  Widget _buildMobileSummary(
     BuildContext context,
     int currentIndex,
     ReaderPanelColors colors,
@@ -162,7 +353,7 @@ class ChapterPanelState extends State<ChapterPanel> {
     final l10n = AppLocalizations.of(context);
     final summaryStyle = TextStyle(
       color: colors.onSurfaceVariant,
-      fontSize: colors.isDarkGlass ? 12 : _summaryFontSize,
+      fontSize: _summaryFontSize,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     return Padding(
@@ -199,7 +390,7 @@ class ChapterPanelState extends State<ChapterPanel> {
     );
   }
 
-  Widget _buildChapterList(
+  Widget _buildMobileChapterList(
     List<ReaderChapter> visible,
     ReaderPanelColors colors,
   ) {
@@ -219,23 +410,16 @@ class ChapterPanelState extends State<ChapterPanel> {
         final isParent = _hasChildren(chapter);
         final isExpanded = !_collapsed.contains(chapter.id);
         final indent = chapter.level * _levelIndent;
-        // 当前行转强调色是整行的事（稿子 `.chapter-list button.current`），
-        // 副标题另有显式 --muted，不跟着变。
         final rowColor = isCurrent ? colors.accent : colors.onSurface;
 
         return Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: () {
-              // 父章节也可直接跳转（部标题可能自带正文）；展开交给尾部 chevron。
-              widget.onChapterTap(chapter.id);
-            },
+            onTap: () => widget.onChapterTap(chapter.id),
             child: Padding(
               padding: EdgeInsets.only(left: indent),
               child: Container(
-                constraints: BoxConstraints(
-                  minHeight: colors.isDarkGlass ? 52 : _rowMinHeight,
-                ),
+                constraints: const BoxConstraints(minHeight: _rowMinHeight),
                 padding: const EdgeInsets.symmetric(
                   horizontal: _rowHorizontalPadding,
                   vertical: _rowVerticalPadding,
@@ -251,7 +435,6 @@ class ChapterPanelState extends State<ChapterPanel> {
                           chapter.level > 0
                               ? Icon(Icons.circle, color: colors.faint, size: 5)
                               : Text(
-                                // 稿子 String(index + 1).padStart(2, '0')
                                 '${index + 1}'.padLeft(2, '0'),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
@@ -276,8 +459,7 @@ class ChapterPanelState extends State<ChapterPanel> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: rowColor,
-                              fontSize:
-                                  colors.isDarkGlass ? 14 : _titleFontSize,
+                              fontSize: _titleFontSize,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -293,10 +475,7 @@ class ChapterPanelState extends State<ChapterPanel> {
                                 ),
                                 style: TextStyle(
                                   color: colors.onSurfaceVariant,
-                                  fontSize:
-                                      colors.isDarkGlass
-                                          ? 12
-                                          : _subLabelFontSize,
+                                  fontSize: _subLabelFontSize,
                                 ),
                               ),
                             ),
@@ -305,7 +484,7 @@ class ChapterPanelState extends State<ChapterPanel> {
                     ),
                     if (isCurrent) ...[
                       const SizedBox(width: _rowGap),
-                      _buildReadingPill(context, colors),
+                      _buildMobileReadingPill(context, colors),
                     ],
                     if (isParent)
                       IconButton(
@@ -319,7 +498,7 @@ class ChapterPanelState extends State<ChapterPanel> {
                           turns: isExpanded ? 0.25 : 0,
                           duration: MotionToken.reduced(
                             context,
-                            const Duration(milliseconds: 200),
+                            MotionToken.pageSwitch,
                           ),
                           child: Icon(
                             Icons.chevron_right_rounded,
@@ -338,8 +517,10 @@ class ChapterPanelState extends State<ChapterPanel> {
     );
   }
 
-  /// `.reading-pill`：min-height 24、padding 0 8、r8、--accent-soft 底、8px 字。
-  Widget _buildReadingPill(BuildContext context, ReaderPanelColors colors) {
+  Widget _buildMobileReadingPill(
+    BuildContext context,
+    ReaderPanelColors colors,
+  ) {
     return Container(
       constraints: const BoxConstraints(minHeight: _pillMinHeight),
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -352,8 +533,214 @@ class ChapterPanelState extends State<ChapterPanel> {
         AppLocalizations.of(context).readerNowReading,
         style: TextStyle(
           color: colors.accent,
-          fontSize: colors.isDarkGlass ? 11 : _pillFontSize,
+          fontSize: AppTypography.labelFloor,
           fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopChapterRow extends StatefulWidget {
+  const _DesktopChapterRow({
+    required this.chapter,
+    required this.ordinalLabel,
+    required this.subLabel,
+    required this.isCurrent,
+    required this.isParent,
+    required this.isExpanded,
+    required this.colors,
+    required this.nowReadingLabel,
+    required this.toggleTooltip,
+    required this.onTap,
+    required this.onToggleExpand,
+  });
+
+  final ReaderChapter chapter;
+  final String? ordinalLabel;
+  final String? subLabel;
+  final bool isCurrent;
+  final bool isParent;
+  final bool isExpanded;
+  final ReaderPanelColors colors;
+  final String nowReadingLabel;
+  final String toggleTooltip;
+  final VoidCallback onTap;
+  final VoidCallback onToggleExpand;
+
+  @override
+  State<_DesktopChapterRow> createState() => _DesktopChapterRowState();
+}
+
+class _DesktopChapterRowState extends State<_DesktopChapterRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = widget.colors;
+    final isSubChapter = widget.chapter.level > 0;
+    final bg =
+        widget.isCurrent
+            ? colors.accentSoft
+            : _hovered
+            ? colors.hoverFill
+            : Colors.transparent;
+    final titleColor = widget.isCurrent ? colors.accent : colors.onSurface;
+    final leftIndent =
+        isSubChapter ? (widget.chapter.level - 1) * 14.0 + 18.0 : 0.0;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1.5),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: MotionToken.reduced(context, MotionToken.fast),
+            curve: MotionToken.curve,
+            constraints: BoxConstraints(minHeight: isSubChapter ? 40 : 44),
+            padding: EdgeInsets.fromLTRB(
+              10 + leftIndent,
+              isSubChapter ? 7 : 9,
+              widget.isParent ? 6 : 12,
+              isSubChapter ? 7 : 9,
+            ),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                if (isSubChapter) ...[
+                  Container(
+                    width: 2,
+                    height: widget.subLabel != null ? 24 : 14,
+                    decoration: BoxDecoration(
+                      color:
+                          widget.isCurrent
+                              ? colors.accent
+                              : colors.onSurface.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ] else if (widget.ordinalLabel != null) ...[
+                  SizedBox(
+                    width: 24,
+                    child: Text(
+                      widget.ordinalLabel!,
+                      style: TextStyle(
+                        color: widget.isCurrent ? colors.accent : colors.faint,
+                        fontSize: AppTypography.bodySmall,
+                        fontWeight:
+                            widget.isCurrent
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.chapter.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: titleColor,
+                          fontSize:
+                              isSubChapter
+                                  ? AppTypography.bodyMedium
+                                  : AppTypography.bodyLarge,
+                          fontWeight:
+                              widget.isCurrent
+                                  ? FontWeight.w600
+                                  : isSubChapter
+                                  ? FontWeight.w400
+                                  : FontWeight.w500,
+                          height: 1.3,
+                        ),
+                      ),
+                      if (widget.subLabel != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.subLabel!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: colors.faint,
+                            fontSize: AppTypography.labelMicro,
+                            height: 1.2,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (widget.isCurrent) ...[
+                  const SizedBox(width: 8),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: colors.accent,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        widget.nowReadingLabel,
+                        style: TextStyle(
+                          color: colors.accent,
+                          fontSize: AppTypography.labelMicro,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (widget.isParent) ...[
+                  const SizedBox(width: 4),
+                  Tooltip(
+                    message: widget.toggleTooltip,
+                    child: InkWell(
+                      onTap: widget.onToggleExpand,
+                      borderRadius: BorderRadius.circular(7),
+                      child: SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: Center(
+                          child: AnimatedRotation(
+                            turns: widget.isExpanded ? 0.25 : 0,
+                            duration: MotionToken.reduced(
+                              context,
+                              MotionToken.fast,
+                            ),
+                            child: Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -18,8 +18,6 @@ import 'package:omninest/features/reader/presentation/pages/reader_view_page.dar
 import 'package:omninest/features/reader/presentation/widgets/block_clipper.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_content_loader.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_chapter_navigation.dart';
-import 'package:omninest/features/reader/presentation/widgets/reader_chapter_end_card.dart';
-import 'package:omninest/features/reader/presentation/widgets/reader_control_layout.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_cover_page.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_html_parser.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_view.dart';
@@ -189,9 +187,10 @@ mixin ReaderViewPageBuilders on ConsumerState<ReaderViewPage> {
   }
 
   int computePageCharOffset(int pageIndex) {
-    final pageWidth = computePageWidth();
-    final pageHeight = computePageHeight();
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final metrics = resolveViewportMetrics();
+    final pageWidth = metrics.pageWidth;
+    final pageHeight = metrics.pageHeight;
+    final textScale = metrics.textScale;
     final slice = contentLoader?.computePage(
       chapterId: currentChapterId,
       settings: settings,
@@ -201,8 +200,6 @@ mixin ReaderViewPageBuilders on ConsumerState<ReaderViewPage> {
       textScale: textScale,
     );
     if (slice != null) return slice.startCharOffset;
-    // 章末收页没有正文切片，它的位置就是本章末尾。退回 0 会让读者在章末合上书、
-    // 再开时从章首读起——判据收在 readerPageCharOffset，进度与恢复共用同一条。
     final data = contentLoader?.get(currentChapterId, settings);
     if (data == null) return 0;
     final navigator = data.getOrCreatePageNavigator(
@@ -370,12 +367,12 @@ extension ReaderViewPageBuildersSchedule on ReaderViewPageBuilders {
         pageCountNotifier.value = 0;
       }
       navigator.ensurePage(pageIndex);
-      if (settings.usesBookDesk) {
+      if (resolveViewportMetrics().isSpread) {
         navigator.ensurePage(pageIndex + 1);
       }
       final initialDisplay = readerDisplayPageCount(
         contentPages: navigator.displayTotalPages,
-        fullyPaginated: true,
+        fullyPaginated: navigator.isFullyPaginated,
       );
       if (pageCountNotifier.value != initialDisplay) {
         pageCountNotifier.value = initialDisplay;
@@ -466,16 +463,7 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
             viewportChanged) {
           _scheduleViewportUpdate(viewportSize);
         }
-        final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-        final pageLayout = ReaderControlLayout.resolve(
-          viewport: viewportSize,
-          fontSize: settings.fontSize,
-          textScale: textScale,
-        );
-        final chromeLayout = ReaderChromeLayout.resolve(
-          immersiveMode: settings.immersiveMode,
-          isPageMode: true,
-        );
+        final textScale = FontScaleScope.systemScalerOf(context).scale(1.0);
         // 单一几何事实源：测量、分页、恢复与渲染全部从此处取值，根除缓存乒乓。
         final metrics = resolveViewportMetrics(
           viewportOverride: viewportSize,
@@ -499,9 +487,6 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
         );
         final contentPages = navigator?.readablePageCount ?? 0;
         final hasMore = !(navigator?.isFullyPaginated ?? false);
-        // 章末收页挂在正文之后。稿子的 `.chapter-end` 在滚动模式里跟着最后一句走，
-        // 而翻页模式一屏就是一页：末页剩余空间实测有约两成不足一张卡片（168px），
-        // 钉在页底就会挤掉正文最后几行——翻页内容层不可滚，被挤掉的是看不见的字。
         final pageCount = readerDisplayPageCount(
           contentPages: contentPages,
           fullyPaginated: !hasMore,
@@ -531,9 +516,11 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
             settings.themeIndex,
             settings.fontSize,
             settings.lineHeight,
+            settings.paragraphSpacing,
             settings.fontFamily,
             settings.justify,
             settings.marginPreset,
+            settings.columnMode,
             settings.followBookTypesetting,
             annotationHandler?.chapterAnnotations.length ?? 0,
             activeSearchQuery,
@@ -590,10 +577,7 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
               textScale: textScale,
             );
             if (slice == null) {
-              final confirmed = navigator?.confirmedTotalPages ?? contentPages;
-              return index == confirmed
-                  ? _buildChapterEndPage(detail, pageLayout, chromeLayout)
-                  : null;
+              return null;
             }
             final pageData = contentLoader?.get(currentChapterId, settings);
             if (pageData == null) return null;
@@ -621,6 +605,7 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
                 scrollPhysics: const NeverScrollableScrollPhysics(),
                 pageInsets: pageInsets,
                 pageContentWidth: pageWidth,
+                pageContentHeight: pageHeight,
                 selectionDisabled: true,
               ),
             );
@@ -638,17 +623,7 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
               textScale: textScale,
             );
             if (slice == null) {
-              final totalContentPages =
-                  navigator?.confirmedTotalPages ??
-                  navigator?.readablePageCount ??
-                  contentPages;
-              return isReaderChapterEndPage(
-                    pageIndex: index,
-                    contentPages: totalContentPages,
-                    fullyPaginated: navigator?.isFullyPaginated ?? !hasMore,
-                  )
-                  ? _buildChapterEndPage(detail, pageLayout, chromeLayout)
-                  : null;
+              return null;
             }
             final pageData = contentLoader?.get(currentChapterId, settings);
             if (pageData == null) return null;
@@ -675,11 +650,9 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
                 pageData,
                 slice,
                 scrollPhysics: const NeverScrollableScrollPhysics(),
-                // 原型 PageFace 只在章节第一页显示章头；把章节标题传给每个
-                // 切片会让 Swipe/Book 每翻一页重复一遍章头，并额外吃掉页高。
-                chapterTitle: index == 0 ? chapterTitle : null,
                 pageInsets: pageInsets,
                 pageContentWidth: pageWidth,
+                pageContentHeight: pageHeight,
               ),
             );
           },
@@ -746,7 +719,7 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
           onPointerDown: (_) => lastPointerDownTime = DateTime.now(),
           onPointerSignal: _handlePageModeDeskPointerSignal,
           child:
-              spread
+              metrics.usesBookSpreadShell
                   ? Center(child: _SpreadFrame(size: frame, child: pageView))
                   : pageView,
         );
@@ -765,9 +738,9 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
     ChapterData data,
     PageSlice slice, {
     ScrollPhysics? scrollPhysics,
-    String? chapterTitle,
     EdgeInsets? pageInsets,
     double? pageContentWidth,
+    double? pageContentHeight,
     bool selectionDisabled = false,
   }) {
     final blocks = _sliceVisibleBlocks(data, slice);
@@ -802,6 +775,7 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
       isFirstBlockContinuation: isFirstBlockContinuation,
       pageInsets: pageInsets,
       pageContentWidth: pageContentWidth,
+      pageContentHeight: pageContentHeight,
       selectionDisabled: selectionDisabled,
       onHighlight: (text, start, end) {
         if (!mounted) return;
@@ -864,86 +838,6 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
 
   // ── 滚动模式 ──
 
-  /// 稿子的章末两块：发丝线行写真实的章节位次与全书进度（原型那行
-  /// "还剩约 7 分钟"是假数据），末章只留分隔行，不摆点了没反应的卡。
-  Widget _buildChapterEndCard(
-    ReaderItemDetail detail, {
-    bool withNextChapter = true,
-  }) {
-    final l10n = AppLocalizations.of(context);
-    final chapters = _chapterList(detail);
-    final index = chapters.indexWhere(
-      (chapter) => chapter.id == currentChapterId,
-    );
-    // 仿真 Book 只保留发丝线行：章末页摆一张"下一章"卡会露出交互控件，
-    // 破坏整本书连续纸面的仿真感（卡片的跳转能力在书末翻页手势里已有）。
-    final next = withNextChapter ? _nextChapterOf(detail) : null;
-    final percent = ((lastKnownBookProgress ?? 0) * 100).round();
-    return ReaderChapterEndCard(
-      settings: settings,
-      chapterLabel:
-          index >= 0
-              ? l10n.readerBookChapterPosition(
-                index + 1,
-                chapters.length,
-                percent,
-              )
-              : '',
-      nextChapterTitle: next?.title,
-      onNextChapter: next == null ? null : () => tryNavigateChapter(1),
-    );
-  }
-
-  /// 章末收页：整页只有稿子那两块，贴在页底。
-  ///
-  /// 收页不进正文块列表，因此不参与字符域：它没有自己的字符区间，位置记账归到本章
-  /// 末尾（见 `computePageCharOffset`），进度与恢复都不会把读者退回章首。
-  Widget _buildChapterEndPage(
-    ReaderItemDetail detail,
-    ReaderControlLayout pageLayout,
-    ReaderChromeLayout chromeLayout,
-  ) {
-    return Container(
-      color: settings.surfaceColor,
-      width: double.infinity,
-      // 左右与正文列同一份内缩，否则卡片与上一句的首字对不齐。
-      padding: chromeLayout.contentPadding.copyWith(
-        left: pageLayout.horizontalPadding,
-        right: pageLayout.horizontalPadding,
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          _buildChapterEndCard(
-            detail,
-            withNextChapter: readerChapterEndShowsNextChapter(
-              settings.pageTurnMode,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  ReaderChapter? _nextChapterOf(ReaderItemDetail detail) {
-    final chapters = _chapterList(detail);
-    final index = chapters.indexWhere(
-      (chapter) => chapter.id == currentChapterId,
-    );
-    if (index < 0 || index + 1 >= chapters.length) {
-      return null;
-    }
-    return chapters[index + 1];
-  }
-
-  List<ReaderChapter> _chapterList(ReaderItemDetail detail) {
-    final loaded = contentLoader?.allChapters;
-    if (loaded != null && loaded.isNotEmpty) {
-      return loaded;
-    }
-    return detail.chapters;
-  }
-
   Widget buildScrollModeContent(
     ReaderChapterContent content,
     ReaderItemDetail detail,
@@ -1003,14 +897,6 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
           scrollHorizontalPadding:
               resolveViewportMetrics().scrollHorizontalPadding,
           onBackwardChapterRequest: handleBackwardChapterOverscroll,
-          footer: _buildChapterEndCard(detail),
-          // 章末两块的高度随文字缩放同步放大：卡内文本吃缩放，高度不跟就会在紧约束下
-          // 溢出。取卡片实际所在内容层的缩放（已剔除应用字体档位），页面环境值在档位
-          // 低于标准时比渲染矮整整一行。
-          footerExtent: ReaderChapterEndCard.heightFor(
-            hasNextChapter: _nextChapterOf(detail) != null,
-            scaler: FontScaleScope.systemScalerOf(context),
-          ),
           onHighlight: (text, start, end) {
             if (!mounted) return;
             annotationHandler?.highlight(text, start, end, context);
@@ -1367,9 +1253,10 @@ extension ReaderViewPageBuildersRestore on ReaderViewPageBuilders {
     );
     scrollProgress = progress;
     final capturedCharOffset = restoreCharOffset;
-    final capturedPageWidth = computePageWidth();
+    final capturedMetrics = resolveViewportMetrics();
+    final capturedPageWidth = capturedMetrics.pageWidth;
     final capturedSettings = settings;
-    final capturedTextScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final capturedTextScale = capturedMetrics.textScale;
     final capturedAnchorY = viewportAnchorY;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1567,8 +1454,9 @@ extension ReaderViewPageBuildersRestore on ReaderViewPageBuilders {
     pendingChapterProgress = null;
     scrollProgress = progressRatio;
     final capturedRatio = progressRatio;
-    final capturedPageWidth = computePageWidth();
-    final capturedTextScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final capturedMetrics = resolveViewportMetrics();
+    final capturedPageWidth = capturedMetrics.pageWidth;
+    final capturedTextScale = capturedMetrics.textScale;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;

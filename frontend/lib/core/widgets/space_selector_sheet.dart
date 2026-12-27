@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/mobile_env_palette.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
-import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
-import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 
 /// 空间选择结果。
 enum SpaceSelection { personal, shared }
@@ -29,8 +32,10 @@ Future<SpaceSelection?> showSpaceSelectorSheet(
     final ambience = MobileSheetAmbience.capture(context);
     return showMobileModalSheet<SpaceSelection>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
-      presentation: MobileSheetPresentation.bottomSheet,
+      sheetSize: MobileSheetSize.compact,
+      presentation: MobileSheetPresentation.dialog,
       backgroundColor: Colors.transparent,
       builder:
           (_) => ambience.wrap(
@@ -65,58 +70,89 @@ class _SpaceSelectorContentState extends State<_SpaceSelectorContent> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final env = context.env;
+    final isTabletModal = isMobileTabletModal(context);
 
     return SafeArea(
+      top: false,
+      bottom: !isTabletModal,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          isTabletModal ? 18 : 10,
+          20,
+          isTabletModal ? 20 : 18,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              l10n.importSpaceSelectorTitle,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+            if (!isTabletModal)
+              const MobileSheetDragHandle(topMargin: 0, bottomMargin: 10),
+            MobileSheetTitleBar(
+              title: l10n.importSpaceSelectorTitle,
+              subtitle: l10n.importSpaceSelectorDesc,
+              padding: const EdgeInsets.only(bottom: 16),
+              onClose: () => Navigator.pop(context),
             ),
-            const SizedBox(height: 6),
-            Text(
-              l10n.importSpaceSelectorDesc,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 16),
             _SpaceOption(
               title: l10n.importToPersonalSpace,
               subtitle: l10n.importPersonalSpaceDesc,
-              icon: Icons.person_outline,
+              icon: Icons.person_outline_rounded,
               selected: _selection == SpaceSelection.personal,
               onTap: () => setState(() => _selection = SpaceSelection.personal),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             _SpaceOption(
               title: l10n.importToSharedSpace,
               subtitle: l10n.importSharedSpaceDesc,
-              icon: Icons.people_outline,
+              icon: Icons.people_outline_rounded,
               selected: _selection == SpaceSelection.shared,
               onTap: () => setState(() => _selection = SpaceSelection.shared),
             ),
             const SizedBox(height: 20),
             Row(
-              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(
-                    MaterialLocalizations.of(context).cancelButtonLabel,
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: env.inkMuted,
+                      side: BorderSide(color: env.line13),
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    child: Text(
+                      MaterialLocalizations.of(context).cancelButtonLabel,
+                      style: const TextStyle(
+                        fontSize: AppTypography.bodySmall,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                FilledButton(
-                  onPressed: () => Navigator.pop(context, _selection),
-                  child: Text(MaterialLocalizations.of(context).okButtonLabel),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => Navigator.pop(context, _selection),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: env.accent,
+                      foregroundColor: env.onAccent,
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    child: Text(
+                      MaterialLocalizations.of(context).okButtonLabel,
+                      style: const TextStyle(
+                        fontSize: AppTypography.bodySmall,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -144,51 +180,77 @@ class _SpaceOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final env = context.env;
+    final solid = LowPerfScope.isSolidSurface(context);
+    final fill =
+        selected
+            ? env.accent.withValues(alpha: 0.14)
+            : (solid ? env.surfaceRaised : env.surfaceTint);
+    final border = selected ? env.accent.withValues(alpha: 0.55) : env.line10;
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? colorScheme.primary : colorScheme.outlineVariant,
-            width: selected ? 2 : 1,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: border, width: selected ? 1.5 : 1),
+            color: fill,
           ),
-          color:
-              selected
-                  ? colorScheme.primaryContainer.withValues(alpha: 0.3)
-                  : null,
-        ),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: colorScheme.onSurfaceVariant),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color:
+                      selected
+                          ? env.accent.withValues(alpha: 0.18)
+                          : env.surfaceTint,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: selected ? env.accentInk : env.inkMuted,
+                ),
               ),
-            ),
-            if (selected)
-              Icon(Icons.check_circle, size: 20, color: colorScheme.primary),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: env.ink,
+                        fontSize: AppTypography.bodyMedium,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: env.inkMuted,
+                        fontSize: AppTypography.labelSmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (selected)
+                Icon(
+                  Icons.check_circle_rounded,
+                  size: 20,
+                  color: env.accentInk,
+                ),
+            ],
+          ),
         ),
       ),
     );

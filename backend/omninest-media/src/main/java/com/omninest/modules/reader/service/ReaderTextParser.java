@@ -108,7 +108,7 @@ public class ReaderTextParser {
             if (metadata == null || metadata.spine().isEmpty()) {
                 throw new BusinessException(ErrorCode.PARAM_ERROR, "EPUB 未包含可阅读章节");
             }
-            Map<String, TocMetadata> tocByPath = flattenToc(metadata.toc());
+            Map<String, List<TocMetadata>> tocByPath = collectTocByPath(metadata.toc());
             List<TextChapterDraft> chapters = new ArrayList<>();
             for (EpubSpineItem spineItem : metadata.spine()) {
                 if (!spineItem.linear()) {
@@ -119,12 +119,12 @@ public class ReaderTextParser {
                     continue;
                 }
                 String contentPath = stripFragment(manifestItem.href());
-                TocMetadata toc = tocByPath.get(contentPath);
+                String xhtml = archive.readSmallText(contentPath);
+                int charCount = xhtml == null ? 0 : countXhtmlCharacters(xhtml, contentPath);
+                TocMetadata toc = selectPrimaryTocEntry(tocByPath.get(contentPath), charCount);
                 String title = toc == null || toc.title().isBlank()
                         ? "第 " + (chapters.size() + 1) + " 章"
                         : clampTitle(toc.title());
-                String xhtml = archive.readSmallText(contentPath);
-                int charCount = xhtml == null ? 0 : countXhtmlCharacters(xhtml, contentPath);
                 chapters.add(new TextChapterDraft(
                         chapters.size(),
                         "chapter_" + chapters.size(),
@@ -444,19 +444,71 @@ public class ReaderTextParser {
         return fileNode;
     }
 
-    private Map<String, TocMetadata> flattenToc(List<EpubTocEntry> roots) {
-        Map<String, TocMetadata> result = new LinkedHashMap<>();
+    private static final int MULTI_ANCHOR_BODY_CHAR_THRESHOLD = 400;
+
+    private Map<String, List<TocMetadata>> collectTocByPath(List<EpubTocEntry> roots) {
+        Map<String, List<TocMetadata>> result = new LinkedHashMap<>();
         appendToc(roots, 0, result);
         return result;
     }
 
-    private void appendToc(List<EpubTocEntry> entries, int level, Map<String, TocMetadata> result) {
+    private void appendToc(List<EpubTocEntry> entries, int level, Map<String, List<TocMetadata>> result) {
         for (EpubTocEntry entry : entries) {
             if (entry.href() != null && !entry.href().isBlank()) {
-                result.putIfAbsent(stripFragment(entry.href()), new TocMetadata(entry.title(), level));
+                String basePath = stripFragment(entry.href());
+                result.computeIfAbsent(basePath, ignored -> new ArrayList<>())
+                        .add(new TocMetadata(entry.title(), level));
             }
             appendToc(entry.children(), level + 1, result);
         }
+    }
+
+    /**
+     * 为单个 spine XHTML 文件挑选最具代表性的目录项。
+     *
+     * <p>部分中文出版物将封面、版权页与首章/多章正文合并在同一个 XHTML 内，目录通过
+     * {@code #anchor} 区分；旧实现用 {@code putIfAbsent} 只留第一条，导致上百页正文在顶栏
+     * 一直显示“封面”。当同一文件挂有多个目录项且正文字符数达到正文阈值时，跳过纯封面/版权
+     * 占位项，优先选用首个正文目录标题。
+     */
+    TocMetadata selectPrimaryTocEntry(List<TocMetadata> candidates, int charCount) {
+        if (candidates == null || candidates.isEmpty()) {
+            return null;
+        }
+        TocMetadata firstNonBlank = null;
+        for (TocMetadata candidate : candidates) {
+            if (candidate.title() != null && !candidate.title().isBlank()) {
+                firstNonBlank = candidate;
+                break;
+            }
+        }
+        if (firstNonBlank == null || candidates.size() == 1 || charCount < MULTI_ANCHOR_BODY_CHAR_THRESHOLD) {
+            return firstNonBlank;
+        }
+        if (isFrontMatterPlaceholderTitle(firstNonBlank.title())) {
+            for (TocMetadata candidate : candidates) {
+                if (candidate.title() != null
+                        && !candidate.title().isBlank()
+                        && !isFrontMatterPlaceholderTitle(candidate.title())) {
+                    return candidate;
+                }
+            }
+        }
+        return firstNonBlank;
+    }
+
+    private static boolean isFrontMatterPlaceholderTitle(String title) {
+        String normalized = title.strip().toLowerCase(Locale.ROOT);
+        return normalized.equals("封面")
+                || normalized.equals("封底")
+                || normalized.equals("版权")
+                || normalized.equals("版权页")
+                || normalized.equals("版权信息")
+                || normalized.equals("书名页")
+                || normalized.equals("扉页")
+                || normalized.equals("cover")
+                || normalized.equals("title page")
+                || normalized.equals("copyright");
     }
 
     private boolean isTextContent(EpubManifestItem item) {
@@ -779,6 +831,6 @@ public class ReaderTextParser {
     ) {
     }
 
-    private record TocMetadata(String title, int level) {
+    record TocMetadata(String title, int level) {
     }
 }

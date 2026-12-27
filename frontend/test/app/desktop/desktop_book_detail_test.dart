@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/app/desktop/pages/desktop_book_detail_chapters.dart';
+import 'package:omninest/app/desktop/pages/desktop_book_detail_comic.dart';
 import 'package:omninest/app/desktop/pages/desktop_book_detail_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_book_metadata_dialog.dart';
 import 'package:omninest/app/desktop/pages/desktop_book_related_rail.dart';
@@ -552,11 +554,12 @@ void main() {
     expect(find.text('Page 1'), findsOneWidget);
     expect(find.text('Page 2'), findsOneWidget);
 
-    // 切到 Chapters 标签：展示漫画目录树节点而不是「尚未解析出章节」。
+    // 切到 Chapters 标签：展示漫画目录树节点，且页面预览横带不再常驻重复。
     await tester.tap(find.text('Chapters'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));
     expect(find.text('Ch. 1: Dog & Chainsaw'), findsOneWidget);
+    expect(find.byType(DesktopComicPageStrip), findsNothing);
 
     // 切到 Sources 标签：展示来源文件。
     await tester.tap(find.text('Sources'));
@@ -646,6 +649,431 @@ void main() {
     await tester.tap(find.text('7 days'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 220));
+    expect(tester.takeException(), isNull);
+  });
+
+  test('书籍章节树支持多级父子结构、保层级倒序与跨折叠搜索', () {
+    const chapters = <ReaderChapter>[
+      ReaderChapter(id: 'v1', title: '第一卷 启程', chapterNumber: 1, level: 0),
+      ReaderChapter(id: 'c1', title: '第一章 晨雾', chapterNumber: 2, level: 1),
+      ReaderChapter(id: 's1', title: '第一节 驿站', chapterNumber: 3, level: 2),
+      ReaderChapter(id: 'c2', title: '第二章 渡口', chapterNumber: 4, level: 1),
+      ReaderChapter(id: 'v2', title: '第二卷 远行', chapterNumber: 5, level: 0),
+      ReaderChapter(id: 'c3', title: '第三章 山径', chapterNumber: 6, level: 1),
+    ];
+    final tree = DesktopBookChapterTree.build(chapters);
+    expect(tree.hasHierarchy, isTrue);
+    expect(tree.roots.length, 2);
+    expect(tree.roots.first.descendantCount, 3);
+
+    // 折叠第一卷后，其下所有子孙章节不可见。
+    final collapsed = tree.flatten(
+      collapsedIds: const {'v1'},
+      descending: false,
+      query: '',
+    );
+    expect(collapsed.map((r) => r.node.chapter.id).toList(), [
+      'v1',
+      'v2',
+      'c3',
+    ]);
+
+    // 倒序必须在每一层同级内反转，父节点仍统领其子章节。
+    final desc = tree.flatten(
+      collapsedIds: const <String>{},
+      descending: true,
+      query: '',
+    );
+    expect(desc.map((r) => r.node.chapter.id).toList(), [
+      'v2',
+      'c3',
+      'v1',
+      'c2',
+      'c1',
+      's1',
+    ]);
+
+    // 跨折叠搜索「驿站」时自动展开并保留祖先链（v1 -> c1 -> s1）。
+    final searched = tree.flatten(
+      collapsedIds: const {'v1', 'c1'},
+      descending: false,
+      query: '驿站',
+    );
+    expect(searched.map((r) => r.node.chapter.id).toList(), ['v1', 'c1', 's1']);
+  });
+
+  testWidgets('书籍嵌套父子章节支持折叠、折叠态当前阅读提示与排序切换', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    ReaderChapter? opened;
+    const nestedChapters = <ReaderChapter>[
+      ReaderChapter(
+        id: 'v1',
+        title: 'Part I: Dawn',
+        chapterNumber: 1,
+        level: 0,
+      ),
+      ReaderChapter(
+        id: 'c1',
+        title: 'Chapter 1: Mist',
+        chapterNumber: 2,
+        level: 1,
+      ),
+      ReaderChapter(
+        id: 'c2',
+        title: 'Chapter 2: Harbor',
+        chapterNumber: 3,
+        level: 1,
+      ),
+      ReaderChapter(
+        id: 'v2',
+        title: 'Part II: Dusk',
+        chapterNumber: 4,
+        level: 0,
+      ),
+      ReaderChapter(
+        id: 'c3',
+        title: 'Chapter 3: Ridge',
+        chapterNumber: 5,
+        level: 1,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      wrapDesktop(
+        SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: DesktopBookChaptersSection(
+            chapters: nestedChapters,
+            currentChapterId: 'c2',
+            progressPercent: 50,
+            onOpenChapter: (ch) => opened = ch,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Part I: Dawn'), findsOneWidget);
+    expect(find.text('Chapter 1: Mist'), findsOneWidget);
+    expect(find.text('Chapter 2: Harbor'), findsOneWidget);
+    expect(find.text('Part II: Dusk'), findsOneWidget);
+    expect(find.text('Reading'), findsOneWidget);
+
+    // 点击父级卷头收起 Part I：其下子章隐藏，但卷头保留「Reading」提示。
+    await tester.tap(find.text('Part I: Dawn'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chapter 1: Mist'), findsNothing);
+    expect(find.text('Chapter 2: Harbor'), findsNothing);
+    expect(find.text('Reading'), findsOneWidget);
+
+    // 点击「Expand all」恢复展开，再点击子章触发打开回调。
+    await tester.tap(find.text('Expand all'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chapter 2: Harbor'), findsOneWidget);
+
+    await tester.tap(find.text('Chapter 3: Ridge'));
+    await tester.pump();
+    expect(opened?.id, 'c3');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('漫画嵌套目录支持分卷折叠、树/卡片双视图切换与倒序排序', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    ComicCatalogNode? openedNode;
+    const nestedManifest = ComicManifest(
+      itemId: 'comic-tree-1',
+      importStatus: 'READY',
+      readingDirection: 'RTL',
+      sources: [
+        ComicSource(
+          id: 'src-1',
+          fileFormat: 'CBZ',
+          sourceName: 'frieren-vol1-2.cbz',
+          pageCount: 4,
+          status: 'READY',
+        ),
+      ],
+      catalog: [
+        ComicCatalogNode(
+          id: 'root',
+          nodeType: 'ROOT',
+          title: 'Root',
+          sortOrder: 0,
+        ),
+        ComicCatalogNode(
+          id: 'vol-1',
+          parentId: 'root',
+          sourceId: 'src-1',
+          nodeType: 'VOLUME',
+          title: 'Volume 1',
+          sortOrder: 1,
+        ),
+        ComicCatalogNode(
+          id: 'ch-1',
+          parentId: 'vol-1',
+          sourceId: 'src-1',
+          nodeType: 'CHAPTER',
+          title: 'Episode 1: Journey End',
+          sortOrder: 1,
+          pageCount: 2,
+          pageStartIndex: 0,
+          pageEndIndex: 1,
+        ),
+        ComicCatalogNode(
+          id: 'ex-1',
+          parentId: 'vol-1',
+          sourceId: 'src-1',
+          nodeType: 'EXTRA',
+          title: 'Omake: Campfire',
+          sortOrder: 2,
+          pageCount: 1,
+          pageStartIndex: 2,
+          pageEndIndex: 2,
+        ),
+        ComicCatalogNode(
+          id: 'vol-2',
+          parentId: 'root',
+          sourceId: 'src-1',
+          nodeType: 'VOLUME',
+          title: 'Volume 2',
+          sortOrder: 2,
+        ),
+        ComicCatalogNode(
+          id: 'ch-2',
+          parentId: 'vol-2',
+          sourceId: 'src-1',
+          nodeType: 'CHAPTER',
+          title: 'Episode 2: Northern Plateau',
+          sortOrder: 1,
+          pageCount: 1,
+          pageStartIndex: 3,
+          pageEndIndex: 3,
+        ),
+      ],
+      pages: [
+        ComicPage(
+          id: 'p1',
+          sourceId: 'src-1',
+          catalogNodeId: 'ch-1',
+          pageIndex: 0,
+          sourcePageIndex: 0,
+          sourcePath: '001.jpg',
+        ),
+        ComicPage(
+          id: 'p2',
+          sourceId: 'src-1',
+          catalogNodeId: 'ch-1',
+          pageIndex: 1,
+          sourcePageIndex: 1,
+          sourcePath: '002.jpg',
+        ),
+        ComicPage(
+          id: 'p3',
+          sourceId: 'src-1',
+          catalogNodeId: 'ex-1',
+          pageIndex: 2,
+          sourcePageIndex: 2,
+          sourcePath: '003.jpg',
+        ),
+        ComicPage(
+          id: 'p4',
+          sourceId: 'src-1',
+          catalogNodeId: 'ch-2',
+          pageIndex: 3,
+          sourcePageIndex: 3,
+          sourcePath: '004.jpg',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: desktopSeedOverrides(),
+        child: wrapDesktop(
+          SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: DesktopComicCatalogSection(
+              manifest: nestedManifest,
+              currentPageId: 'p2',
+              onOpenCatalogNode: (node) => openedNode = node,
+              onOpenPage: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+
+    expect(find.text('Volume 1'), findsOneWidget);
+    expect(find.text('Episode 1: Journey End'), findsOneWidget);
+    expect(find.text('Omake: Campfire'), findsOneWidget);
+    expect(find.text('Volume 2'), findsOneWidget);
+    expect(find.text('Episode 2: Northern Plateau'), findsOneWidget);
+
+    // 折叠 Volume 1，其下两话收起。
+    await tester.tap(find.text('Volume 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Episode 1: Journey End'), findsNothing);
+    expect(find.text('Omake: Campfire'), findsNothing);
+
+    // 切换到「Cards」按卷分组卡片视图并展开。
+    await tester.tap(find.text('Cards'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Expand all'));
+    await tester.pumpAndSettle();
+    expect(find.text('Episode 1: Journey End'), findsOneWidget);
+    expect(find.text('Episode 2: Northern Plateau'), findsOneWidget);
+
+    // 点击卡片触发章节打开回调。
+    await tester.tap(find.text('Episode 2: Northern Plateau'));
+    await tester.pump();
+    expect(openedNode?.id, 'ch-2');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('简介短文本不冗余展示阅读更多、详情与活动枚举全部本地化，且笔记支持筛选', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final marks = [
+      ReaderAnnotation(
+        id: 'ann-1',
+        readerItemId: 'b-1',
+        chapterId: 'c-1',
+        startOffset: 10,
+        endOffset: 24,
+        highlightText: 'Stillness is a discipline.',
+        note: 'Key passage',
+        color: '#8fb89d',
+        createdAt: DateTime(2026, 12, 1),
+      ),
+    ];
+    final bookmarks = [
+      ReaderBookmark(
+        id: 'bm-1',
+        readerItemId: 'b-1',
+        chapterId: 'c-2',
+        chapterTitle: 'Kyoto, Winter',
+        charOffset: 120,
+        progressPercent: 45,
+        note: 'Bookmark note',
+        createdAt: DateTime(2026, 12, 2),
+      ),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...desktopSeedOverrides(),
+          readerItemDetailProvider.overrideWith((ref, id) async => _detail),
+          parsedBookProvider.overrideWith((ref, id) async => _parsedBook),
+          readerItemAnnotationsProvider.overrideWith((ref, id) async => marks),
+          readerItemBookmarksProvider.overrideWith(
+            (ref, id) async => bookmarks,
+          ),
+          readerStatsOverviewProvider.overrideWith(
+            (ref) async => const ReaderStatsOverview(
+              dailyMinutes: [],
+              completedCount: 0,
+              inProgressCount: 1,
+              totalItems: 1,
+              inProgressItems: [],
+            ),
+          ),
+        ],
+        child: wrapDesktop(
+          const DesktopShellScope(
+            hosted: true,
+            child: DesktopBookDetailPage(itemId: 'b-1'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    // 短简介不应强行显示 Read more；详情区不再裸露 TEXT 原文。
+    expect(find.text('Read more'), findsNothing);
+    expect(find.text('TEXT'), findsNothing);
+    expect(find.text('Book'), findsWidgets);
+
+    // 切到 Notes 标签验证筛选切换（批注 / 书签）。
+    await tester.tap(find.text('Notes'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(find.text('Stillness is a discipline.'), findsOneWidget);
+    expect(find.text('Bookmark note'), findsOneWidget);
+
+    await tester.tap(find.text('Bookmarks 1'));
+    await tester.pump();
+    expect(find.text('Stillness is a discipline.'), findsNothing);
+    expect(find.text('Bookmark note'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('漫画图版网格支持 48 页分段加载，避免长篇一次性全量渲染', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final pages = [
+      for (var i = 0; i < 60; i++)
+        ComicPage(
+          id: 'pg-$i',
+          sourceId: 'src-1',
+          pageIndex: i,
+          sourcePageIndex: i,
+          sourcePath: 'p$i.jpg',
+        ),
+    ];
+    final manifest = ComicManifest(
+      itemId: 'comic-big',
+      importStatus: 'READY',
+      sources: const [
+        ComicSource(
+          id: 'src-1',
+          fileFormat: 'CBZ',
+          sourceName: 'big.cbz',
+          pageCount: 60,
+          status: 'READY',
+        ),
+      ],
+      catalog: const [],
+      pages: pages,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: desktopSeedOverrides(),
+        child: wrapDesktop(
+          SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: DesktopComicPagesGridPanel(
+              manifest: manifest,
+              currentPageId: 'pg-0',
+              onOpenPage: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+
+    // 首屏展示 48 页，剩余 12 页通过「Show more (12 left)」按需加载。
+    expect(find.text('Show more (12 left)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

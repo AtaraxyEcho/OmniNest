@@ -56,9 +56,13 @@ bool isMobileSideDrawer(BuildContext context) {
       MobileSheetPresentation.sideDrawer;
 }
 
-/// 移动端抽屉/弹窗外框圆角：平板弹窗与右侧浮岛抽屉统一 `24dp`，底部抽屉顶部圆角 `28dp`。
+/// 移动端抽屉/弹窗外框圆角：平板弹窗、右侧浮岛抽屉与平板悬浮底卡统一 `24dp`，
+/// 手机贴底抽屉保持顶部圆角 `28dp`。
 BorderRadius mobileSheetBorderRadius(BuildContext context) {
-  return isMobileTabletModal(context)
+  final isTabletViewport = ResponsiveBreakpoints.isTabletViewport(
+    MediaQuery.sizeOf(context),
+  );
+  return (isMobileTabletModal(context) || isTabletViewport)
       ? BorderRadius.circular(24)
       : const BorderRadius.vertical(top: Radius.circular(28));
 }
@@ -82,6 +86,10 @@ class MobileModalGlassShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tabletModal = isMobileTabletModal(context);
+    final isTabletViewport = ResponsiveBreakpoints.isTabletViewport(
+      MediaQuery.sizeOf(context),
+    );
+    final floatingSurface = tabletModal || isTabletViewport;
     final radius = borderRadius ?? mobileSheetBorderRadius(context);
     final solidSurface = LowPerfScope.isSolidSurface(context);
     final env =
@@ -92,12 +100,12 @@ class MobileModalGlassShell extends StatelessWidget {
             : context.env;
     final tokens = TabletV2Tokens.of(context);
     final isDarkSurface = forceDark || env.brightness == Brightness.dark;
-    final sigma =
-        solidSurface
-            ? 0.0
-            : (isDarkSurface ? tokens.blurSigma : tokens.blurSigma);
+    final sigma = solidSurface ? 0.0 : tokens.blurSigma;
     final saturation =
-        solidSurface ? 1.0 : (isDarkSurface ? 1.38 : tokens.blurSaturation);
+        solidSurface ? 1.0 : (isDarkSurface ? 1.32 : tokens.blurSaturation);
+    // 强制暗态（如照片查看器模态层）在全局浅色主题下仍必须使用深色细边与阴影，
+    // 避免读取浅色 tokens.panelBorder 导致描边丢失或发脏。
+    final darkRimBorder = env.line15;
     final Color? fillColor;
     final Gradient? fillGradient;
     final Color borderColor;
@@ -106,20 +114,29 @@ class MobileModalGlassShell extends StatelessWidget {
       fillColor = env.sheetSolid;
       fillGradient = null;
       borderColor = env.line13;
-      shadows = tabletModal ? tokens.panelShadows : null;
+      shadows = floatingSurface ? tokens.panelShadows : null;
     } else if (!isDarkSurface) {
       fillColor = null;
       fillGradient = tokens.panelDenseGradient;
       borderColor = tokens.panelBorder;
-      shadows = tabletModal ? tokens.panelShadows : null;
+      shadows = floatingSurface ? tokens.panelShadows : null;
     } else {
-      fillColor = env.sheetSolid.withValues(alpha: 0.84);
-      fillGradient = null;
-      borderColor = tokens.panelBorder;
-      shadows = tabletModal ? tokens.panelShadows : null;
+      // 深色玻璃模态提高至 94% 不透明并叠加轻度顶部高光，确保查看器胶片条/底栏图标
+      // 不会穿透抽屉正文造成重叠脏乱，同时保留深墨玻璃质感。
+      fillColor = null;
+      fillGradient = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          env.surfaceRaised.withValues(alpha: 0.96),
+          env.sheetSolid.withValues(alpha: 0.94),
+        ],
+      );
+      borderColor = forceDark ? darkRimBorder : tokens.panelBorder;
+      shadows = floatingSurface ? tokens.panelShadows : null;
     }
     final border =
-        tabletModal
+        floatingSurface
             ? Border.all(color: borderColor)
             : Border(top: BorderSide(color: borderColor));
     return DecoratedBox(

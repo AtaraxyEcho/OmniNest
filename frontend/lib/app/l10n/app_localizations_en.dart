@@ -7082,6 +7082,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readerMarginWide => 'Wide';
 
   @override
+  String get readerParagraphSpacing => 'Paragraph spacing';
+
+  @override
+  String get readerColumnLayout => 'Columns';
+
+  @override
+  String get readerColumnSingle => 'Single';
+
+  @override
+  String get readerColumnDouble => 'Two-column';
+
+  @override
   String readerPageRange(int start, int end, int total) {
     return 'Pages $start–$end / $total';
   }
@@ -15463,16 +15475,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopMoviesEditDetails => 'Edit details';
 
   @override
-  String get desktopMoviesMatchMetadata => 'Match metadata';
+  String get desktopMoviesMatchMetadata => 'Match info';
 
   @override
-  String get desktopMoviesRematchMetadata => 'Re-match metadata';
+  String get desktopMoviesRematchMetadata => 'Re-match';
 
   @override
   String get desktopMoviesReprobe => 'Re-probe';
 
   @override
   String get desktopMoviesExportNfo => 'Export NFO';
+
+  @override
+  String get desktopMoviesGallery => 'Stills & Previews';
+
+  @override
+  String get desktopMoviesSpecsArchive => 'Media & Specs';
+
+  @override
+  String get desktopMoviesSetDefaultVersion => 'Set default';
+
+  @override
+  String get desktopMoviesDefaultVersionUpdated =>
+      'Default playback version updated';
+
+  @override
+  String get desktopMoviesPlayVersion => 'Play version';
 
   @override
   String get desktopMoviesMatchTitle => 'Choose the right match';
@@ -18125,4 +18153,189 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get desktopBookActivityAlsoReading => 'Also reading';
+
+  @override
+  String get desktopMoviesChannelSpotlight => 'Spotlight';
+
+  @override
+  String get desktopMoviesSurpriseMe => 'Surprise me';
+
+  @override
+  String get desktopMoviesFilterUnwatched => 'Unwatched';
+
+  @override
+  String get desktopMoviesFilterTopRated => '8+ Rated';
+
+  @override
+  String get desktopMoviesFilter4k => '4K UHD';
+
+  @override
+  String get desktopMoviesFilterWatching => 'Watching';
+
+  @override
+  String get desktopMoviesFilterOngoing => 'Ongoing';
+
+  @override
+  String get desktopMoviesFilterEnded => 'Ended';
+
+  @override
+  String get desktopMoviesDecadeAll => 'All years';
+
+  @override
+  String get desktopMoviesDecade2020s => '2020s';
+
+  @override
+  String get desktopMoviesDecade2010s => '2010s';
+
+  @override
+  String get desktopMoviesDecadeClassic => 'Classic';
+
+  @override
+  String get desktopMoviesViewPoster => 'Posters';
+
+  @override
+  String get desktopMoviesViewShowcase => 'Showcase';
+
+  @override
+  String get desktopMoviesSortTitle => 'Title';
+
+  @override
+  String get desktopMoviesContinueFilms => 'Resume films';
+
+  @override
+  String get desktopMoviesContinueSeries => 'Following';
+
+  @override
+  String get desktopMoviesContinueAnime => 'Watching anime';
+
+  @override
+  String desktopMoviesStatFilms(int count) {
+    return '$count films';
+  }
+
+  @override
+  String desktopMoviesStatSeries(int count) {
+    return '$count series';
+  }
+
+  @override
+  String desktopMoviesStatAnime(int count) {
+    return '$count anime';
+  }
+
+  @override
+  String desktopMoviesStat4k(int count) {
+    return '$count in 4K';
+  }
+
+  @override
+  String desktopMoviesStatUnwatched(int count) {
+    return '$count unwatched';
+  }
+
+  @override
+  String desktopMoviesStatOngoing(int count) {
+    return '$count ongoing';
+  }
+
+  @override
+  String desktopMoviesStatWatching(int count) {
+    return '$count watching';
+  }
+
+  @override
+  String desktopMoviesStatAvgRating(String rating) {
+    return 'Avg ★ $rating';
+  }
+
+  @override
+  String desktopMoviesAllLibraryCount(int count) {
+    return 'All titles · $count';
+  }
+
+  @override
+  String get desktopMoviesFacetStatus => 'Status';
+
+  @override
+  String get desktopMoviesFacetGenre => 'Genre';
+
+  @override
+  String get desktopMoviesFacetRegion => 'Region';
+
+  @override
+  String get desktopMoviesFacetYear => 'Year';
+
+  @override
+  String get desktopMoviesDecade2000s => '2000s';
+
+  @override
+  String get desktopMoviesToggleFilters => 'Filters';
+
+  @override
+  String get desktopBookChaptersSortAsc => 'Oldest first';
+
+  @override
+  String get desktopBookChaptersSortDesc => 'Newest first';
+
+  @override
+  String get desktopBookChaptersJumpCurrent => 'Current';
+
+  @override
+  String desktopBookChaptersReadSummary(int read, int total) {
+    return '$read/$total read';
+  }
+
+  @override
+  String desktopBookChaptersSubCount(int count) {
+    return '$count items';
+  }
+
+  @override
+  String desktopBookChaptersShowMore(int remaining) {
+    return 'Show more ($remaining left)';
+  }
+
+  @override
+  String get desktopBookChaptersNoMatches => 'No matching chapters';
+
+  @override
+  String get desktopBookChaptersStartHere => 'Read from here';
+
+  @override
+  String get desktopComicCatalogViewTree => 'Tree';
+
+  @override
+  String get desktopComicCatalogViewCards => 'Cards';
+
+  @override
+  String get desktopComicNodeSeason => 'Season';
+
+  @override
+  String get desktopComicNodeVolume => 'Vol.';
+
+  @override
+  String get desktopComicNodeChapter => 'Ch.';
+
+  @override
+  String get desktopComicNodeCollection => 'Collection';
+
+  @override
+  String get desktopComicNodeExtra => 'Extra';
+
+  @override
+  String get readerAnnotationsEmptyHint =>
+      'Select text while reading to highlight or add a note';
+
+  @override
+  String get readerBookmarksEmptyHint =>
+      'Click the bookmark button above to save your reading spot';
+
+  @override
+  String get readerSettingsGroupAppearance => 'Appearance & Comfort';
+
+  @override
+  String get readerSettingsGroupTypography => 'Typography & Layout';
+
+  @override
+  String get readerSettingsGroupExperience => 'Reading Experience';
 }

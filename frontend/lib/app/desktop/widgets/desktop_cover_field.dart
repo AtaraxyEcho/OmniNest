@@ -245,6 +245,9 @@ class _DesktopCoverFieldState extends State<DesktopCoverField> {
               decoration: BoxDecoration(
                 color: skin.raise2,
                 borderRadius: radius,
+              ),
+              foregroundDecoration: BoxDecoration(
+                borderRadius: radius,
                 border: Border.all(
                   color: hovered ? skin.accent : skin.line2,
                   width: hovered ? 1.5 : 1,

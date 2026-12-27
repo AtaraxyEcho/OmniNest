@@ -41,6 +41,7 @@ class ReaderViewContent extends StatefulWidget {
     this.blockExtents,
     this.pageInsets,
     this.pageContentWidth,
+    this.pageContentHeight,
     this.scrollColumnMaxWidth,
     this.scrollHorizontalPadding,
     this.onBackwardChapterRequest,
@@ -108,6 +109,9 @@ class ReaderViewContent extends StatefulWidget {
   /// 与 [pageInsets] 配套的文字列宽，等于分页器 `computePage` 的 `pageWidth`。
   /// 两者必须同源，否则折行位置与切片边界会错开。
   final double? pageContentWidth;
+
+  /// 与 [pageInsets] 配套的真实可用页高，透传给图片块以突破 SingleChildScrollView 无界高度。
+  final double? pageContentHeight;
 
   /// 滚动模式正文列最大宽度（来自 ReaderViewportMetrics，与测量同源）。
   final double? scrollColumnMaxWidth;
@@ -522,6 +526,7 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
       // 条目高度已由高度表定死时，槽位不能再被可用高度反向钳制；
       // 页框等真有界的上下文仍然钳制，避免整块溢出。
       clampImageSlotToConstraints: widget.blockExtents == null,
+      maxImageAvailableHeight: widget.pageContentHeight,
       onLinkTap: _launchUrl,
       onImageTap: _handleImageTap,
     );
@@ -793,7 +798,8 @@ extension _ReaderViewContentSelection on _ReaderViewContentState {
       return ReaderSelectionColorToolbar(
         anchors: selectableRegionState.contextMenuAnchors,
         selectedColor: null,
-        highlightEnabled: true,
+        // 选区未能映射到章节字符区间时禁用高亮色点，避免用户点按后无响应。
+        highlightEnabled: false,
         onSelectColor: (_) {},
         addAnnotationLabel: l10n.readerAddAnnotation,
         copyLabel:

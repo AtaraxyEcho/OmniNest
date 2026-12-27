@@ -50,13 +50,13 @@ void main() {
       final reader = ReaderViewSettings(fontSize: 20, lineHeight: 1.8);
       final follow = reader.copyWith(followBookTypesetting: true);
       expect(
-        ReaderContentBlockItem.blockLeadingChrome(blocks.first, follow),
+        ReaderContentBlockItem.blockTrailingChrome(blocks.first, follow),
         closeTo(20 * 1.8, 0.001),
       );
       expect(
         ReaderContentBlockItem.blockChromeHeight(blocks.first, reader),
-        0.0,
-        reason: '关掉开关的读者不因为一本书用不用空行分段而多出留白',
+        closeTo(20 * reader.paragraphSpacing, 0.001),
+        reason: '关掉开关的读者仅用用户段距，不因为书用空行分段而多出一整行白',
       );
     });
 

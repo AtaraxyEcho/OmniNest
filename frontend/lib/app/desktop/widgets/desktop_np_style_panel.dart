@@ -1460,6 +1460,9 @@ class _WallPicker extends ConsumerWidget {
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(9),
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(9),
                   border: Border.all(
                     color: selected ? Colors.white : Colors.transparent,
                     width: 2,

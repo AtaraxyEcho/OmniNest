@@ -384,4 +384,40 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('电影频道无横幅，展示多维筛选矩阵、行内排序与双视图切换，并支持折叠筛选', (tester) async {
+    await pumpMovies(tester, tab: DesktopMoviesTab.movies);
+
+    // 确认无冗余横幅，展示结构化筛选矩阵（状态 / 类型 / 年份）与行内排序。
+    expect(find.text('Spotlight · Feature films'), findsNothing);
+    expect(find.text('Status'), findsOneWidget);
+    expect(find.text('Genre'), findsOneWidget);
+    expect(find.text('Year'), findsOneWidget);
+    expect(find.text('Unwatched'), findsOneWidget);
+    expect(find.text('Watched'), findsOneWidget);
+    expect(find.text('8+ Rated'), findsOneWidget);
+    expect(find.text('4K UHD'), findsOneWidget);
+    expect(find.text('Recent'), findsOneWidget);
+    expect(find.text('Rating'), findsOneWidget);
+
+    // 切换到剧照宽卡视图，无布局异常。
+    await tester.tap(find.byTooltip('Showcase'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+    expect(find.text('Aperture'), findsWidgets);
+
+    // 激活「8+ Rated」筛选：计数角标出现，一键清除可复位。
+    await tester.tap(find.text('8+ Rated'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+    expect(find.text('Filters · 1'), findsOneWidget);
+    expect(find.text('Aperture'), findsWidgets);
+
+    // 折叠筛选矩阵：状态行收起，再点击重新展开。
+    await tester.tap(find.text('Filters · 1'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(find.text('Status'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

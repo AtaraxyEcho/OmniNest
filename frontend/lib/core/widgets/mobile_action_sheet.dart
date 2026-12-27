@@ -93,7 +93,8 @@ Future<int?> showMobileActionSheet(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    presentation: MobileSheetPresentation.bottomSheet,
+    sheetSize: MobileSheetSize.compact,
+    presentation: MobileSheetPresentation.dialog,
     backgroundColor: Colors.transparent,
     builder: (sheetContext) {
       final isTablet = isMobileTabletModal(sheetContext);

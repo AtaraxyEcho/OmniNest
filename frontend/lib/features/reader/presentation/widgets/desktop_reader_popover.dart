@@ -8,13 +8,220 @@ import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 
-/// 桌面端右侧毛玻璃悬浮抽屉（v5：让出顶栏 64px 热区支持一步无缝切换 + 常驻外壳平滑过渡）。
+const double _kTopBarHeight = 64.0;
+const double _kFloatingTopGap = 8.0;
+const double _kFloatingEdgeInset = 12.0;
+const double _kFloatingRadius = 16.0;
+
+/// 桌面端悬浮检视抽屉宿主：独立驱动遮罩淡入淡出与抽屉水平阻尼滑入滑出。
+///
+/// 相比用全屏 `AnimatedSwitcher` 整体缩放/斜移遮罩与抽屉，本宿主保证：
+/// 1. 遮罩严格锚定在顶栏（64px）以下，绝不位移或缩放，仅平滑过渡透明度；
+/// 2. 抽屉卡片独立沿水平轴柔和滑入/滑出，退场瞬间释放指针命中，不阻塞正文阅读；
+/// 3. 面板间切换（目录/批注/设置/搜索）时外壳常驻，宽度、遮罩浓度与内容平滑过渡；
+/// 4. 表面色板实时跟随当前浅色 / 护眼 / 深色纸面主题。
+class DesktopReaderPopoverHost extends StatefulWidget {
+  const DesktopReaderPopoverHost({
+    required this.isOpen,
+    required this.width,
+    required this.eyebrow,
+    required this.palette,
+    required this.onDismissOutside,
+    required this.child,
+    this.showScrim = true,
+    this.alignLeft = false,
+    super.key,
+  });
+
+  final bool isOpen;
+  final double width;
+  final String eyebrow;
+  final ReaderReadingPalette palette;
+  final VoidCallback onDismissOutside;
+  final Widget? child;
+  final bool showScrim;
+  final bool alignLeft;
+
+  @override
+  State<DesktopReaderPopoverHost> createState() =>
+      _DesktopReaderPopoverHostState();
+}
+
+class _DesktopReaderPopoverHostState extends State<DesktopReaderPopoverHost>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: MotionToken.resolveForPlatform(MotionToken.spaceSwitch),
+    reverseDuration: MotionToken.resolveForPlatform(MotionToken.press),
+    value: widget.isOpen ? 1.0 : 0.0,
+  );
+
+  late final CurvedAnimation _scrimAnimation = CurvedAnimation(
+    parent: _controller,
+    curve: MotionToken.curve,
+    reverseCurve: MotionToken.curveIn,
+  );
+
+  late final CurvedAnimation _cardSlideCurve = CurvedAnimation(
+    parent: _controller,
+    curve: MotionToken.pageCurve,
+    reverseCurve: MotionToken.curveIn,
+  );
+
+  late final CurvedAnimation _cardOpacity = CurvedAnimation(
+    parent: _controller,
+    curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
+    reverseCurve: const Interval(0.18, 1.0, curve: Curves.easeIn),
+  );
+
+  Widget? _cachedChild;
+  double _cachedWidth = 360.0;
+  String _cachedEyebrow = '';
+  bool _cachedShowScrim = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncCacheFromWidget();
+    _controller.addStatusListener(_handleStatusChanged);
+  }
+
+  void _syncCacheFromWidget() {
+    if (widget.isOpen && widget.child != null) {
+      _cachedChild = widget.child;
+      _cachedWidth = widget.width;
+      _cachedEyebrow = widget.eyebrow;
+      _cachedShowScrim = widget.showScrim;
+    }
+  }
+
+  void _handleStatusChanged(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && !widget.isOpen && mounted) {
+      setState(() {
+        _cachedChild = null;
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant DesktopReaderPopoverHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncCacheFromWidget();
+
+    final reduced = MotionToken.prefersReduced(context);
+    _controller.duration = reduced ? Duration.zero : MotionToken.spaceSwitch;
+    _controller.reverseDuration = reduced ? Duration.zero : MotionToken.press;
+
+    if (widget.isOpen != oldWidget.isOpen) {
+      if (reduced) {
+        _controller.value = widget.isOpen ? 1.0 : 0.0;
+        if (!widget.isOpen) {
+          _cachedChild = null;
+        }
+      } else if (widget.isOpen) {
+        _controller.forward();
+      } else {
+        _controller.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeStatusListener(_handleStatusChanged);
+    _scrimAnimation.dispose();
+    _cardSlideCurve.dispose();
+    _cardOpacity.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeChild = widget.isOpen ? widget.child : _cachedChild;
+    if (activeChild == null ||
+        (!widget.isOpen && _controller.status == AnimationStatus.dismissed)) {
+      return const SizedBox.shrink();
+    }
+
+    final surfaceColors = DesktopReaderSurfaceColors.fromPalette(
+      widget.palette,
+    );
+    final effectiveWidth = widget.isOpen ? widget.width : _cachedWidth;
+    final effectiveEyebrow = widget.isOpen ? widget.eyebrow : _cachedEyebrow;
+    final effectiveShowScrim =
+        widget.isOpen ? widget.showScrim : _cachedShowScrim;
+    final scrimTargetColor =
+        effectiveShowScrim ? surfaceColors.scrimColor : Colors.transparent;
+    final slideTween = Tween<Offset>(
+      begin: Offset(widget.alignLeft ? -0.09 : 0.09, 0),
+      end: Offset.zero,
+    );
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // 遮罩仅覆盖顶栏以下正文区，绝不与顶栏视觉冲突；固定不位移不缩放，仅淡入淡出。
+        Positioned(
+          top: _kTopBarHeight,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: IgnorePointer(
+            ignoring: !widget.isOpen,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: widget.onDismissOutside,
+              child: FadeTransition(
+                opacity: _scrimAnimation,
+                alwaysIncludeSemantics: true,
+                child: AnimatedContainer(
+                  duration: MotionToken.reduced(context, MotionToken.fast),
+                  curve: MotionToken.curve,
+                  color: scrimTargetColor,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: _kTopBarHeight + _kFloatingTopGap,
+          bottom: _kFloatingEdgeInset,
+          left: widget.alignLeft ? _kFloatingEdgeInset : null,
+          right: widget.alignLeft ? null : _kFloatingEdgeInset,
+          child: IgnorePointer(
+            ignoring: !widget.isOpen,
+            child: FadeTransition(
+              opacity: _cardOpacity,
+              alwaysIncludeSemantics: true,
+              child: SlideTransition(
+                position: slideTween.animate(_cardSlideCurve),
+                child: _FloatingInspectorCard(
+                  width: effectiveWidth,
+                  eyebrow: effectiveEyebrow,
+                  palette: widget.palette,
+                  surfaceColors: surfaceColors,
+                  onDismissOutside: widget.onDismissOutside,
+                  child: activeChild,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 桌面端右侧悬浮检视抽屉（独立渲染态，供 PDF / 漫画等直接挂载场景复用）。
 class DesktopReaderPopover extends StatelessWidget {
   const DesktopReaderPopover({
     required this.width,
     required this.eyebrow,
     required this.onDismissOutside,
     required this.child,
+    this.palette = ReaderReadingPalette.dark,
+    this.showScrim = true,
     this.alignLeft = false,
     super.key,
   });
@@ -22,6 +229,63 @@ class DesktopReaderPopover extends StatelessWidget {
   final bool alignLeft;
   final double width;
   final String eyebrow;
+  final ReaderReadingPalette palette;
+  final bool showScrim;
+  final VoidCallback onDismissOutside;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaceColors = DesktopReaderSurfaceColors.fromPalette(palette);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned(
+          top: _kTopBarHeight,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onDismissOutside,
+            child: ColoredBox(
+              color: showScrim ? surfaceColors.scrimColor : Colors.transparent,
+            ),
+          ),
+        ),
+        Positioned(
+          top: _kTopBarHeight + _kFloatingTopGap,
+          bottom: _kFloatingEdgeInset,
+          left: alignLeft ? _kFloatingEdgeInset : null,
+          right: alignLeft ? null : _kFloatingEdgeInset,
+          child: _FloatingInspectorCard(
+            width: width,
+            eyebrow: eyebrow,
+            palette: palette,
+            surfaceColors: surfaceColors,
+            onDismissOutside: onDismissOutside,
+            child: child,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FloatingInspectorCard extends StatelessWidget {
+  const _FloatingInspectorCard({
+    required this.width,
+    required this.eyebrow,
+    required this.palette,
+    required this.surfaceColors,
+    required this.onDismissOutside,
+    required this.child,
+  });
+
+  final double width;
+  final String eyebrow;
+  final ReaderReadingPalette palette;
+  final DesktopReaderSurfaceColors surfaceColors;
   final VoidCallback onDismissOutside;
   final Widget child;
 
@@ -29,186 +293,197 @@ class DesktopReaderPopover extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewport = MediaQuery.sizeOf(context);
     final effectiveWidth = math.min(
-      math.max(width, 360.0),
-      viewport.width * 0.92,
+      math.max(width, 340.0),
+      viewport.width - _kFloatingEdgeInset * 2,
     );
-    final widthDur = MotionToken.reduced(
-      context,
-      const Duration(milliseconds: 200),
-    );
-    final sheetRadius =
-        alignLeft
-            ? const BorderRadius.only(topRight: Radius.circular(18))
-            : const BorderRadius.only(topLeft: Radius.circular(18));
+    final morphDur = MotionToken.reduced(context, MotionToken.pageSwitch);
+    final fastDur = MotionToken.reduced(context, MotionToken.fast);
+    final radius = BorderRadius.circular(_kFloatingRadius);
+    final disablesBlur =
+        LowPerfScope.disablesBlur(context) ||
+        LowPerfScope.isSolidSurface(context);
+    final cardBg =
+        disablesBlur
+            ? surfaceColors.panelSurface
+            : surfaceColors.panelSurfaceTranslucent;
+    final brightness =
+        surfaceColors.isDark ? Brightness.dark : Brightness.light;
 
-    final scrimColor = Colors.black.withValues(alpha: 0.34);
-
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // 顶部 64px 同步铺设非拦截暗纱，消除顶栏下方出现未遮盖亮条的视觉断层，
-        // 同时保持顶栏按钮可一步点击切换抽屉。
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 64,
-          child: IgnorePointer(child: ColoredBox(color: scrimColor)),
-        ),
-        // 外部点击关闭遮罩从 top: 64 开始，让出顶部 64px 顶栏热区，同时与顶部暗纱无缝衔接。
-        Positioned(
-          top: 64,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onDismissOutside,
-            child: ColoredBox(color: scrimColor),
-          ),
-        ),
-        Positioned(
-          top: 64,
-          bottom: 0,
-          left: alignLeft ? 0 : null,
-          right: alignLeft ? null : 0,
-          child: AnimatedContainer(
-            duration: widthDur,
-            curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-            width: effectiveWidth,
-            decoration: BoxDecoration(
-              borderRadius: sheetRadius,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.52),
-                  blurRadius: 44,
-                  offset: Offset(alignLeft ? 10 : -10, 0),
+    final panelBody = AnimatedContainer(
+      duration: fastDur,
+      curve: MotionToken.curve,
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: radius,
+        border: Border.all(color: surfaceColors.panelBorder),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: ReaderPanelSurfaceScope(
+          darkGlass: surfaceColors.isDark,
+          desktopPanel: true,
+          palette: palette,
+          child: Theme(
+            data: Theme.of(context).copyWith(
+              brightness: brightness,
+              colorScheme: Theme.of(context).colorScheme.copyWith(
+                brightness: brightness,
+                surface: surfaceColors.panelSurface,
+                onSurface: surfaceColors.onSurface,
+                primary: surfaceColors.accent,
+                onPrimary: surfaceColors.onAccent,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.max,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 52,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: AnimatedSwitcher(
+                            duration: fastDur,
+                            layoutBuilder:
+                                (current, previous) =>
+                                    excludeExitingSemanticsStack(
+                                      current,
+                                      previous,
+                                      alignment: Alignment.centerLeft,
+                                    ),
+                            transitionBuilder: semanticsSafeFadeTransition,
+                            child: Text(
+                              eyebrow,
+                              key: ValueKey(eyebrow),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: surfaceColors.onSurface,
+                                fontSize: AppTypography.titleMedium,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.1,
+                              ),
+                            ),
+                          ),
+                        ),
+                        _InspectorCloseButton(
+                          surfaceColors: surfaceColors,
+                          onTap: onDismissOutside,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Divider(height: 1, thickness: 1, color: surfaceColors.line),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: fastDur,
+                    switchInCurve: MotionToken.curve,
+                    switchOutCurve: MotionToken.curveIn,
+                    layoutBuilder:
+                        (current, previous) => excludeExitingSemanticsStack(
+                          current,
+                          previous,
+                          fit: StackFit.expand,
+                        ),
+                    transitionBuilder: semanticsSafeFadeTransition,
+                    child: child,
+                  ),
                 ),
               ],
             ),
-            child: ClipRRect(
-              borderRadius: sheetRadius,
-              child: Builder(
-                builder: (context) {
-                  final disablesBlur = LowPerfScope.disablesBlur(context);
-                  final surface = Material(
-                    color:
-                        disablesBlur
-                            ? ReaderReadingPalette.desktopPopoverGlass
-                            : ReaderReadingPalette.desktopPopoverGlass
-                                .withValues(alpha: 0.96),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: sheetRadius,
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.12),
-                      ),
-                    ),
-                    child: ReaderPanelSurfaceScope(
-                      darkGlass: true,
-                      child: Theme(
-                        data: Theme.of(context).copyWith(
-                          brightness: Brightness.dark,
-                          colorScheme: Theme.of(context).colorScheme.copyWith(
-                            brightness: Brightness.dark,
-                            onSurface:
-                                ReaderReadingPalette.desktopPopoverOnSurface,
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                20,
-                                14,
-                                10,
-                                10,
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: AnimatedSwitcher(
-                                      duration: MotionToken.reduced(
-                                        context,
-                                        const Duration(milliseconds: 140),
-                                      ),
-                                      layoutBuilder:
-                                          (current, previous) =>
-                                              excludeExitingSemanticsStack(
-                                                current,
-                                                previous,
-                                                alignment: Alignment.centerLeft,
-                                              ),
-                                      transitionBuilder:
-                                          semanticsSafeFadeTransition,
-                                      child: Text(
-                                        eyebrow,
-                                        key: ValueKey(eyebrow),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.78,
-                                          ),
-                                          fontSize: AppTypography.bodyLarge,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: 0.6,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  IconButton(
-                                    onPressed: onDismissOutside,
-                                    visualDensity: VisualDensity.compact,
-                                    splashRadius: 16,
-                                    icon: Icon(
-                                      Icons.close_rounded,
-                                      size: 18,
-                                      color: Colors.white.withValues(
-                                        alpha: 0.68,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Divider(
-                              height: 1,
-                              thickness: 1,
-                              color: Colors.white.withValues(alpha: 0.09),
-                            ),
-                            Flexible(
-                              child: AnimatedSwitcher(
-                                duration: MotionToken.reduced(
-                                  context,
-                                  const Duration(milliseconds: 150),
-                                ),
-                                switchInCurve: Curves.easeOutCubic,
-                                switchOutCurve: Curves.easeInCubic,
-                                layoutBuilder: excludeExitingSemanticsStack,
-                                transitionBuilder: semanticsSafeFadeTransition,
-                                child: child,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                  if (disablesBlur) {
-                    return surface;
-                  }
-                  return BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                    child: surface,
-                  );
-                },
-              ),
+          ),
+        ),
+      ),
+    );
+
+    return AnimatedContainer(
+      duration: morphDur,
+      curve: MotionToken.opticalGlideCurve,
+      width: effectiveWidth,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: surfaceColors.shadowAmbient,
+            blurRadius: 32,
+            spreadRadius: -4,
+            offset: const Offset(0, 14),
+          ),
+          BoxShadow(
+            color: surfaceColors.shadowKey,
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child:
+            disablesBlur
+                ? panelBody
+                : BackdropFilter(
+                  filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                  child: panelBody,
+                ),
+      ),
+    );
+  }
+}
+
+class _InspectorCloseButton extends StatefulWidget {
+  const _InspectorCloseButton({
+    required this.surfaceColors,
+    required this.onTap,
+  });
+
+  final DesktopReaderSurfaceColors surfaceColors;
+  final VoidCallback onTap;
+
+  @override
+  State<_InspectorCloseButton> createState() => _InspectorCloseButtonState();
+}
+
+class _InspectorCloseButtonState extends State<_InspectorCloseButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: MaterialLocalizations.of(context).closeButtonTooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: MotionToken.reduced(context, MotionToken.fast),
+            curve: MotionToken.curve,
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color:
+                  _hovered
+                      ? widget.surfaceColors.hoverFill
+                      : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              Icons.close_rounded,
+              size: 17,
+              color:
+                  _hovered
+                      ? widget.surfaceColors.onSurface
+                      : widget.surfaceColors.onSurfaceVariant,
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }

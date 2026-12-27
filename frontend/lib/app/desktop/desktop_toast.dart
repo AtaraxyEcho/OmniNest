@@ -153,9 +153,13 @@ void showDesktopToast(
       );
 }
 
-/// 提示栈本体（样例 `.toasts`）：播放条上方居中，宽 min(420, 100%-32)。
+/// 提示栈本体（样例 `.toasts`）：底部居中，默认浮于播放条上方，宽 min(420, 100%-32)。
 class DesktopToasts extends ConsumerWidget {
-  const DesktopToasts({super.key});
+  const DesktopToasts({this.bottomOffset, super.key});
+
+  /// 可选底边距覆写：无播放条的独立页（登录/初始化等）可显式传 24dp，
+  /// 默认自动避让桌面工作区常驻播放条。
+  final double? bottomOffset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -167,7 +171,9 @@ class DesktopToasts extends ConsumerWidget {
     return Positioned(
       left: 0,
       right: 0,
-      bottom: DesktopMetrics.playerBarClearanceFor(viewportWidth) - 6,
+      bottom:
+          bottomOffset ??
+          (DesktopMetrics.playerBarClearanceFor(viewportWidth) - 6),
       child: Semantics(
         liveRegion: true,
         child: Center(

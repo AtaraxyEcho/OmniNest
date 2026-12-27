@@ -15,19 +15,27 @@ const double readerScriptSpanScale = 0.75;
 
 /// 根据 [ReaderInlineSpan] 的样式属性构建 [TextStyle]。
 ///
-/// 供分页引擎与渲染侧复用，确保测量与渲染的样式完全一致。凡是**影响字宽**
-/// 的属性（字号、字族）都必须只在这里表达一次：渲染侧另抄一份时，同一块
-/// 文本会按一种宽度测量、按另一种宽度折行，行差直接变成页区间与字符偏移
-/// 漂移。`ReaderViewContent.spanStyle` 是这里的稳定转发入口。
+/// 供分页引擎与渲染侧复用，确保测量与渲染的样式完全一致。
+/// 不在行内 span 上硬编码 `height`：由父级 `TextSpan`（`bodyStyleWith` / `blockquoteStyle`）
+/// 统一携带行高倍率与 `leadingDistribution: even`，避免子 span 把原书 `lineHeightScale` 覆写回默认行距。
 TextStyle readerSpanStyle(ReaderInlineSpan span, ReaderViewSettings settings) {
+  final bookScale =
+      settings.followBookTypesetting ? (span.bookFontSizeScale ?? 1.0) : 1.0;
+  final baseSize = settings.fontSize * bookScale;
   final fontSize =
       span.isCode
-          ? settings.fontSize * readerCodeFontScale
+          ? baseSize * readerCodeFontScale
           : span.isHeading
-          ? settings.fontSize * readerHeadingSpanScale
+          ? baseSize * readerHeadingSpanScale
           : span.isSuperscript || span.isSubscript
-          ? settings.fontSize * readerScriptSpanScale
-          : settings.fontSize;
+          ? baseSize * readerScriptSpanScale
+          : baseSize;
+  final effectiveBold =
+      span.isBold ||
+      (settings.followBookTypesetting && (span.bookBold ?? false));
+  final effectiveItalic =
+      span.isItalic ||
+      (settings.followBookTypesetting && (span.bookItalic ?? false));
   return TextStyle(
     fontFamily:
         span.isCode ? AppTypography.monoFamily : settings.resolvedFontFamily,
@@ -36,17 +44,15 @@ TextStyle readerSpanStyle(ReaderInlineSpan span, ReaderViewSettings settings) {
             ? AppTypography.monoFamilyFallback
             : settings.resolvedFontFamilyFallback,
     fontSize: fontSize,
-    height: settings.lineHeight,
-    // 与 ReaderViewSettings.bodyStyle 同源：稿子 `.article-column > p` 的 .025em。
     letterSpacing: fontSize * ReaderViewSettings.bodyLetterSpacingScale,
-    fontWeight: span.isBold ? FontWeight.w700 : FontWeight.w400,
-    fontStyle: span.isItalic ? FontStyle.italic : FontStyle.normal,
-    color: settings.onSurfaceColor.withValues(alpha: 0.90),
+    fontWeight: effectiveBold ? FontWeight.w700 : FontWeight.w400,
+    fontStyle: effectiveItalic ? FontStyle.italic : FontStyle.normal,
+    color: settings.onSurfaceColor.withValues(alpha: 0.92),
     decoration: TextDecoration.combine([
       if (span.isDeleted) TextDecoration.lineThrough,
       if (span.isUnderlined) TextDecoration.underline,
     ]),
-    decorationColor: settings.onSurfaceColor.withValues(alpha: 0.90),
+    decorationColor: settings.onSurfaceColor.withValues(alpha: 0.92),
     backgroundColor:
         span.isMarked
             ? ReaderGeneratedCoverColors.highlightTint.withValues(alpha: 0.30)

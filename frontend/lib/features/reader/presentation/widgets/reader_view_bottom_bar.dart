@@ -32,6 +32,8 @@ class ReaderViewBottomBar extends StatelessWidget {
     this.chapterTitle,
     this.currentPage,
     this.totalPages,
+    this.isSpread,
+    this.remainingMinutes,
     this.bookTitle,
     this.sampleChrome = false,
     this.desktopPrototypeChrome = false,
@@ -63,6 +65,12 @@ class ReaderViewBottomBar extends StatelessWidget {
   final String? chapterTitle;
   final int? currentPage;
   final int? totalPages;
+
+  /// 是否处于双页/双栏渲染（由 ReaderViewportMetrics 统一给出，含 3D 图书与平面双栏）。
+  final bool? isSpread;
+
+  /// 基于真实剩余字符数估算的剩余阅读时长（分钟）。
+  final int? remainingMinutes;
 
   /// 书名：移动端页脚在进度行上方居中展示，避免顶栏与刘海区争抢空间。
   final String? bookTitle;
@@ -290,9 +298,10 @@ class _ReaderDesktopBottomBarState extends State<_ReaderDesktopBottomBar> {
     final pageCount = bar.totalPages;
     final page = bar.currentPage;
     final isSpread =
-        bar.isPageMode &&
-        bar.settings.usesBookDesk &&
-        MediaQuery.sizeOf(context).width >= 960;
+        bar.isSpread ??
+        (bar.isPageMode &&
+            bar.settings.usesBookDesk &&
+            MediaQuery.sizeOf(context).width >= 960);
     final positionLabel =
         bar.isPageMode && page != null && pageCount != null && pageCount > 0
             ? (isSpread && page + 1 < pageCount
@@ -306,9 +315,10 @@ class _ReaderDesktopBottomBarState extends State<_ReaderDesktopBottomBar> {
             ? l10n.readerChapterPosition(bar.chapterIndex!, bar.chapterCount!)
             : l10n.readerReadingProgress(progress);
     final minsLeft =
-        bar.isPageMode && page != null && pageCount != null && pageCount > 0
+        bar.remainingMinutes ??
+        (bar.isPageMode && page != null && pageCount != null && pageCount > 0
             ? math.max(1, ((pageCount - page - 1) * 0.8).round())
-            : null;
+            : null);
     final textColor =
         bar.settings.usesBookDesk
             ? bar.settings.bookDeskTextColor.withValues(alpha: 0.62)

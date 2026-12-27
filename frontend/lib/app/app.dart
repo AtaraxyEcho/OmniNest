@@ -186,9 +186,11 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp>
         );
       },
     );
-    // 全局瞬时反馈宿主：独立于 ScaffoldMessenger 的顶部居中 Overlay，
-    // 配置（对齐、限宽、堆叠上限）统一由 core 反馈门面提供。
-    return ToastificationWrapper(config: omniFeedbackToastConfig, child: app);
+    // 全局瞬时反馈宿主：独立于 ScaffoldMessenger 的底部居中 Overlay，
+    // 外层挂载避让订阅桥，使底栏/迷你播放器/查看器操作坞显隐时实时调整底边距。
+    return OmniFeedbackClearanceHost(
+      child: ToastificationWrapper(config: omniFeedbackToastConfig, child: app),
+    );
   }
 
   /// 根 builder 的正常内容（路由子树外的缩放、通知与桌面宽度护栏）。

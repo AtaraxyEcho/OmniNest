@@ -8,16 +8,16 @@ import 'package:omninest/features/reader/presentation/widgets/reader_pagination_
 /// 收页是翻页模式里"本章最后一页"：它没有正文切片，因此不进字符域，
 /// 但必须被页数算进去、并把位置记在本章末尾——否则读者在章末合上书再开会回到章首。
 void main() {
-  group('收页何时挂上', () {
-    test('分页完成后正文页数 +1', () {
-      expect(readerDisplayPageCount(contentPages: 5, fullyPaginated: true), 6);
+  group('章末卡片已彻底移除', () {
+    test('分页完成后不再追加独立章末收页', () {
+      expect(readerDisplayPageCount(contentPages: 5, fullyPaginated: true), 5);
       expect(
         isReaderChapterEndPage(
           pageIndex: 5,
           contentPages: 5,
           fullyPaginated: true,
         ),
-        isTrue,
+        isFalse,
       );
       expect(
         isReaderChapterEndPage(
@@ -30,8 +30,6 @@ void main() {
     });
 
     test('正文还没分页完时不挂收页', () {
-      // 懒分页的页数是"已确认"的，此时算进收页会让边界判定以为到了章末，
-      // 翻页手势会把读者提前送进下一章。
       expect(readerDisplayPageCount(contentPages: 2, fullyPaginated: false), 2);
       expect(
         isReaderChapterEndPage(
@@ -43,7 +41,7 @@ void main() {
       );
     });
 
-    test('空章不挂只有卡片的死页', () {
+    test('空章页数恒为 0', () {
       expect(readerDisplayPageCount(contentPages: 0, fullyPaginated: true), 0);
       expect(
         isReaderChapterEndPage(
@@ -56,15 +54,7 @@ void main() {
     });
   });
 
-  group('章末页的提示卡', () {
-    test('仿真 Book 不摆下一章提示卡，Swipe/Fade 保留', () {
-      expect(readerChapterEndShowsNextChapter('cover'), isFalse);
-      expect(readerChapterEndShowsNextChapter('slide'), isTrue);
-      expect(readerChapterEndShowsNextChapter('fade'), isTrue);
-    });
-  });
-
-  group('收页的位置记账', () {
+  group('章末页的位置记账', () {
     PageSlice slice(int start, int end) => PageSlice(
       startIndex: 0,
       endIndex: 1,
@@ -85,7 +75,7 @@ void main() {
       );
     });
 
-    test('收页记本章末尾，不是 0', () {
+    test('无切片的越界索引安全返回 0', () {
       expect(
         readerPageCharOffset(
           slice: null,
@@ -94,11 +84,8 @@ void main() {
           fullyPaginated: true,
           totalChars: 900,
         ),
-        900,
+        0,
       );
-    });
-
-    test('分页未完成时的空洞页不冒充章末', () {
       expect(
         readerPageCharOffset(
           slice: null,
@@ -109,9 +96,6 @@ void main() {
         ),
         0,
       );
-    });
-
-    test('越界页仍是 0', () {
       expect(
         readerPageCharOffset(
           slice: null,

@@ -51,16 +51,43 @@ class ParagraphBlock extends ContentBlock {
   ParagraphBlock({
     required this.lines,
     this.hasTrailingSpacing = false,
+    this.hasBottomSpacing = true,
     this.style,
   });
 
   final List<LineData> lines;
   final bool hasTrailingSpacing;
 
+  /// 是否在块尾渲染段间距（跨页裁剪的中间切片为 false，仅末片为 true）。
+  final bool hasBottomSpacing;
+
   /// 书对这个段落表达过的排版意图；null 表示没说，交给阅读器默认档。
   ///
-  /// 块级字段（段距、对齐）由合并规则保证块内一致，缩进按行取 `lines[i].style`。
+  /// 块级字段（段距、对齐、水平缩进、字重/斜体/字号倍率）由合并规则保证块内一致，
+  /// 缩进按行取 `lines[i].style`。
   final ParagraphStyleSpec? style;
+}
+
+/// 将合并段落块按自然段边界（`isNewParagraph && !softWrap`）切分为段落组。
+///
+/// 供测量侧（`_ReaderPaginationTextLayout`）与渲染侧（`ReaderContentBlockItem`）
+/// 共享，在开启段间距时于每个自然段之间插入一致的段间留白。
+List<List<LineData>> splitParagraphLineGroups(List<LineData> lines) {
+  if (lines.isEmpty) return const [];
+  final groups = <List<LineData>>[];
+  var current = <LineData>[];
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i];
+    if (i > 0 && line.isNewParagraph && !line.softWrap && current.isNotEmpty) {
+      groups.add(current);
+      current = <LineData>[];
+    }
+    current.add(line);
+  }
+  if (current.isNotEmpty) {
+    groups.add(current);
+  }
+  return groups;
 }
 
 /// 段落中的逻辑行。
@@ -356,6 +383,9 @@ class ReaderInlineSpan {
     this.isMarked = false,
     this.isDeleted = false,
     this.isUnderlined = false,
+    this.bookBold,
+    this.bookItalic,
+    this.bookFontSizeScale,
   });
 
   final String text;
@@ -371,4 +401,9 @@ class ReaderInlineSpan {
   final bool isMarked;
   final bool isDeleted;
   final bool isUnderlined;
+
+  /// 原书 CSS 声明的行内加粗/斜体/相对字号倍率（仅在开启「跟随原书排版」时生效）。
+  final bool? bookBold;
+  final bool? bookItalic;
+  final double? bookFontSizeScale;
 }

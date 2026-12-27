@@ -17,10 +17,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_accent.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
-import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
-import 'package:omninest/core/widgets/mobile_ui.dart';
-import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_palette.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_info_panel.dart';
@@ -30,6 +27,7 @@ import 'package:omninest/features/photos/presentation/widgets/photo_video_player
 import 'package:omninest/features/photos/presentation/widgets/photo_share_panel.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_viewer_chrome.dart';
 import 'package:omninest/features/photos/presentation/widgets/frame_dialogs.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_album_picker_sheet.dart';
 import 'package:omninest/app/theme/feature/photos_colors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -234,6 +232,7 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
 
   /// 防重入关闭锁：退出定位异步滚动期间屏蔽重复关闭。
   bool _closing = false;
+  bool _launchingSlideshow = false;
 
   /// 各页手势舞台状态键，用于退出时读取当前下拉或缩放变换。
   final Map<String, GlobalKey<PhotoDetailGestureStageState>> _stageKeys = {};
@@ -703,196 +702,203 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
       );
     }
 
-    return PopScope<Object?>(
-      canPop: !_showInfo && !_showSharePanel,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) {
-          return;
-        }
-        if (_showSharePanel) {
-          setState(() => _showSharePanel = false);
-          return;
-        }
-        if (_showInfo) {
-          _infoPanelNotifier.close();
-        }
-      },
-      child: Stack(
-        children: [
-          // 照片舞台：PageView 支持左右滑动切换（信息侧栏以覆盖层滑入，不挤压舞台）。
-          // 放大态（scale > 1.01）或转场飞行期间锁定外层滚动，避免与手势冲突。
-          Positioned.fill(
-            child: PageView.builder(
-              controller: _pageController,
-              physics:
-                  (_isZoomed || isInFlight)
-                      ? const NeverScrollableScrollPhysics()
-                      : null,
-              itemCount: _pages.length,
-              onPageChanged: (index) {
-                final nextId = _pages[index].id;
-                PhotoTransitionRegistry.setCurrentViewerPhotoId(nextId);
-                setState(() {
-                  _currentPage = index;
-                  _currentPhotoId = nextId;
-                  _lastPageAnchorId = nextId;
-                  _motionHoldPlaying = false;
-                  _motionPinnedPlaying = false;
-                  _isZoomed = false;
-                  _quarterTurns = 0;
-                });
-                _backfillLocationIfNeeded(_pages[index]);
-                _precacheNeighbors(index);
-              },
-              itemBuilder: (context, index) {
-                final base = _pages[index];
-                return Consumer(
-                  builder: (context, pageRef, _) {
-                    // 首页条带等列表项缺签名原图 URL：用相邻页详情预取写入的
-                    // 内存缓存作种子，原图可立即走磁盘缓存，不必等详情往返。
-                    final seed =
-                        pageRef
-                            .watch(photoDetailMemoryCacheProvider)
-                            .get(base.id) ??
-                        base;
-                    final item =
-                        pageRef
-                            .watch(photoDetailProvider(base.id))
-                            .asData
-                            ?.value ??
-                        seed;
-                    return _buildPhotoStage(
-                      context,
-                      item,
-                      index,
-                      _pages.length,
-                      stagePadding: stagePadding,
-                      badgeBottom: badgeBottom,
-                      imageRadius: stageImageRadius,
-                      showStageShadow: showStageShadow,
-                      hosted: hosted,
-                      compact: compact,
-                      onStageTap:
-                          tabletSideDrawer && anyPanelOpen
-                              ? () {
-                                if (_showSharePanel) {
-                                  setState(() => _showSharePanel = false);
+    return OmniFeedbackBottomClearance(
+      active: hosted && _chromeVisible && actionsVisible,
+      bottom: stagePadding.bottom + 8.0,
+      child: PopScope<Object?>(
+        canPop: !_showInfo && !_showSharePanel,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) {
+            return;
+          }
+          if (_showSharePanel) {
+            setState(() => _showSharePanel = false);
+            return;
+          }
+          if (_showInfo) {
+            _infoPanelNotifier.close();
+          }
+        },
+        child: Stack(
+          children: [
+            // 照片舞台：PageView 支持左右滑动切换（信息侧栏以覆盖层滑入，不挤压舞台）。
+            // 放大态（scale > 1.01）或转场飞行期间锁定外层滚动，避免与手势冲突。
+            Positioned.fill(
+              child: PageView.builder(
+                controller: _pageController,
+                physics:
+                    (_isZoomed || isInFlight)
+                        ? const NeverScrollableScrollPhysics()
+                        : null,
+                itemCount: _pages.length,
+                onPageChanged: (index) {
+                  final nextId = _pages[index].id;
+                  PhotoTransitionRegistry.setCurrentViewerPhotoId(nextId);
+                  setState(() {
+                    _currentPage = index;
+                    _currentPhotoId = nextId;
+                    _lastPageAnchorId = nextId;
+                    _motionHoldPlaying = false;
+                    _motionPinnedPlaying = false;
+                    _isZoomed = false;
+                    _quarterTurns = 0;
+                  });
+                  _backfillLocationIfNeeded(_pages[index]);
+                  _precacheNeighbors(index);
+                },
+                itemBuilder: (context, index) {
+                  final base = _pages[index];
+                  return Consumer(
+                    builder: (context, pageRef, _) {
+                      // 首页条带等列表项缺签名原图 URL：用相邻页详情预取写入的
+                      // 内存缓存作种子，原图可立即走磁盘缓存，不必等详情往返。
+                      final seed =
+                          pageRef
+                              .watch(photoDetailMemoryCacheProvider)
+                              .get(base.id) ??
+                          base;
+                      final item =
+                          pageRef
+                              .watch(photoDetailProvider(base.id))
+                              .asData
+                              ?.value ??
+                          seed;
+                      return _buildPhotoStage(
+                        context,
+                        item,
+                        index,
+                        _pages.length,
+                        stagePadding: stagePadding,
+                        badgeBottom: badgeBottom,
+                        imageRadius: stageImageRadius,
+                        showStageShadow: showStageShadow,
+                        hosted: hosted,
+                        compact: compact,
+                        onStageTap:
+                            tabletSideDrawer && anyPanelOpen
+                                ? () {
+                                  if (_showSharePanel) {
+                                    setState(() => _showSharePanel = false);
+                                  }
+                                  if (_showInfo) {
+                                    _infoPanelNotifier.close();
+                                  }
                                 }
-                                if (_showInfo) {
-                                  _infoPanelNotifier.close();
-                                }
-                              }
-                              : _toggleChrome,
-                    );
-                  },
-                );
-              },
+                                : _toggleChrome,
+                      );
+                    },
+                  );
+                },
+              ),
             ),
-          ),
-          // 顶部横幅：平板横屏右侧抽屉展开时水平避让抽屉宽度，避免居中胶囊与右侧按钮被抽屉压住。
-          AnimatedPositioned(
-            duration: MotionToken.reduced(context, MotionToken.sheetEnter),
-            curve: MotionToken.curve,
-            top: 0,
-            left: 0,
-            right:
-                tabletSideDrawer && anyPanelOpen
-                    ? photoTabletSideDrawerWidth(viewportSize.width) + 14.0
-                    : 0,
-            child: wrapChromeTransition(
-              IgnorePointer(
-                ignoring: !_chromeVisible,
-                child: AnimatedOpacity(
-                  opacity: _chromeVisible ? 1 : 0,
-                  duration: MotionToken.reduced(context, MotionToken.fast),
-                  alwaysIncludeSemantics: true,
-                  child:
-                      hosted
-                          ? PhotoViewerHostedHeader(
-                            title: viewerTitle,
-                            subtitle: viewerSubtitle,
-                            onBack: () => unawaited(_closeViewer()),
-                            onSlideshow: _launchSlideshow,
-                          )
-                          : PhotoViewerTopBar(
-                            photo: currentFresh,
-                            onClose: () => unawaited(_closeViewer()),
-                            onToggleFavorite:
-                                () => unawaited(
-                                  _toggleViewerFavorite(currentFresh),
-                                ),
-                            onDelete: _confirmDelete,
-                            onToggleInfo:
-                                () =>
-                                    ref
-                                        .read(
-                                          photoInfoPanelVisibleProvider
-                                              .notifier,
-                                        )
-                                        .toggle(),
-                            onAddToAlbum:
-                                () => _showAddToAlbumDialog(context, ref),
-                            onEdit: () {
-                              context.push('/photos/${currentFresh.id}/edit');
-                            },
-                            onRotate: _rotateCurrentPhoto,
-                            onSlideshow: _launchSlideshow,
-                            onDownload: () => unawaited(_downloadPhoto()),
-                            onShare: _openSharePanel,
-                            showInfo: _showInfo,
-                            compact: compact,
-                            countText: '${_currentPage + 1} / ${_pages.length}',
-                          ),
+            // 顶部横幅：保持全宽渐变贯穿至右侧抽屉背后消除硬竖缝，仅内容区平滑让位抽屉宽度。
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: wrapChromeTransition(
+                IgnorePointer(
+                  ignoring: !_chromeVisible,
+                  child: AnimatedOpacity(
+                    opacity: _chromeVisible ? 1 : 0,
+                    duration: MotionToken.reduced(context, MotionToken.fast),
+                    alwaysIncludeSemantics: true,
+                    child:
+                        hosted
+                            ? PhotoViewerHostedHeader(
+                              title: viewerTitle,
+                              subtitle: viewerSubtitle,
+                              rightInset:
+                                  tabletSideDrawer && anyPanelOpen
+                                      ? photoTabletSideDrawerWidth(
+                                            viewportSize.width,
+                                          ) +
+                                          14.0
+                                      : 0.0,
+                              onBack: () => unawaited(_closeViewer()),
+                              onSlideshow: _launchSlideshow,
+                            )
+                            : PhotoViewerTopBar(
+                              photo: currentFresh,
+                              onClose: () => unawaited(_closeViewer()),
+                              onToggleFavorite:
+                                  () => unawaited(
+                                    _toggleViewerFavorite(currentFresh),
+                                  ),
+                              onDelete: _confirmDelete,
+                              onToggleInfo:
+                                  () =>
+                                      ref
+                                          .read(
+                                            photoInfoPanelVisibleProvider
+                                                .notifier,
+                                          )
+                                          .toggle(),
+                              onAddToAlbum:
+                                  () => _showAddToAlbumDialog(context, ref),
+                              onEdit: () {
+                                context.push('/photos/${currentFresh.id}/edit');
+                              },
+                              onRotate: _rotateCurrentPhoto,
+                              onSlideshow: _launchSlideshow,
+                              onDownload: () => unawaited(_downloadPhoto()),
+                              onShare: _openSharePanel,
+                              showInfo: _showInfo,
+                              compact: compact,
+                              countText:
+                                  '${_currentPage + 1} / ${_pages.length}',
+                            ),
+                  ),
                 ),
               ),
             ),
-          ),
-          // 底部胶片条与动作行：信息面板以底部 sheet 呈现时不渲染，避免两层叠底；
-          // 平板横屏右侧抽屉展开时底栏同样收拢到左侧舞台居中，不与抽屉重叠。
-          if (actionsVisible || (!anyPanelOpen && _pages.length > 1))
-            _buildViewerBottomChrome(
-              context,
-              photo: currentFresh,
-              hosted: hosted,
-              actionsVisible: actionsVisible,
-              safeBottom: safeBottom,
-              rightInset:
-                  tabletSideDrawer && anyPanelOpen
-                      ? photoTabletSideDrawerWidth(viewportSize.width) + 14.0
-                      : 0.0,
-              chromeAnim: chromeAnim,
-            ),
-          // 信息侧栏/抽屉：平板横屏右侧抽屉不加整屏黑幕拦截（照片保持清晰且支持点击照片关闭），
-          // 手机与非托管工位仍由底层透明幕布承接点击关闭。
-          if (_showInfo && !tabletSideDrawer)
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _infoPanelNotifier.close(),
+            // 底部胶片条与动作行：信息面板以底部 sheet 呈现时不渲染，避免两层叠底；
+            // 平板横屏右侧抽屉展开时底栏同样收拢到左侧舞台居中，不与抽屉重叠。
+            if (actionsVisible || (!anyPanelOpen && _pages.length > 1))
+              _buildViewerBottomChrome(
+                context,
+                photo: currentFresh,
+                hosted: hosted,
+                actionsVisible: actionsVisible,
+                safeBottom: safeBottom,
+                rightInset:
+                    tabletSideDrawer && anyPanelOpen
+                        ? photoTabletSideDrawerWidth(viewportSize.width) + 14.0
+                        : 0.0,
+                chromeAnim: chromeAnim,
+              ),
+            // 信息侧栏/抽屉：平板横屏右侧抽屉不加整屏黑幕拦截（照片保持清晰且支持点击照片关闭），
+            // 手机与非托管工位仍由底层透明幕布承接点击关闭。
+            if (_showInfo && !tabletSideDrawer)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _infoPanelNotifier.close(),
+                ),
+              ),
+            PhotoPanelHost(
+              visible: _showInfo,
+              onClose: () => _infoPanelNotifier.close(),
+              child: PhotoInfoPanel(
+                photo: currentFresh,
+                onShare: _openSharePanel,
               ),
             ),
-          PhotoPanelHost(
-            visible: _showInfo,
-            onClose: () => _infoPanelNotifier.close(),
-            child: PhotoInfoPanel(
-              photo: currentFresh,
-              onShare: _openSharePanel,
-            ),
-          ),
-          // 分享侧栏：与幻灯片共用组件，面板常驻由 visible 驱动动画。
-          if (_showSharePanel && !tabletSideDrawer)
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _showSharePanel = false),
+            // 分享侧栏：与幻灯片共用组件，面板常驻由 visible 驱动动画。
+            if (_showSharePanel && !tabletSideDrawer)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _showSharePanel = false),
+                ),
               ),
+            PhotoSharePanel(
+              visible: _showSharePanel,
+              photo: currentFresh,
+              onDone: () => setState(() => _showSharePanel = false),
             ),
-          PhotoSharePanel(
-            visible: _showSharePanel,
-            photo: currentFresh,
-            onDone: () => setState(() => _showSharePanel = false),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1356,26 +1362,32 @@ extension _PhotoDetailViewerActions on _PhotoDetailBodyState {
 
   /// 启动沉浸幻灯片页；关闭后按回传结果恢复查看器位置。
   Future<void> _launchSlideshow() async {
-    final scope = ref.read(photoBrowseScopeProvider);
-    final startIndex = _currentPage.clamp(
-      0,
-      _pages.isEmpty ? 0 : _pages.length - 1,
-    );
-    final startPhoto = _pages.isEmpty ? _current : _pages[startIndex];
-    final result = await context.push<Object>(
-      '/photos/slideshow',
-      extra: {
-        'photos': _pages,
-        'initialIndex': startIndex,
-        'initialPhotoId': startPhoto.id,
-        'source': scope.source,
-        'sourceKey': scope.sourceKey,
-      },
-    );
-    if (!mounted || result is! Map) return;
-    final restored = result['photoId'];
-    if (restored is String && restored.isNotEmpty) {
-      _updateState(() => _currentPhotoId = restored);
+    if (_launchingSlideshow || _closing || !mounted) return;
+    _launchingSlideshow = true;
+    try {
+      final scope = ref.read(photoBrowseScopeProvider);
+      final startIndex = _currentPage.clamp(
+        0,
+        _pages.isEmpty ? 0 : _pages.length - 1,
+      );
+      final startPhoto = _pages.isEmpty ? _current : _pages[startIndex];
+      final result = await context.push<Object>(
+        '/photos/slideshow',
+        extra: {
+          'photos': _pages,
+          'initialIndex': startIndex,
+          'initialPhotoId': startPhoto.id,
+          'source': scope.source,
+          'sourceKey': scope.sourceKey,
+        },
+      );
+      if (!mounted || result is! Map) return;
+      final restored = result['photoId'];
+      if (restored is String && restored.isNotEmpty) {
+        _updateState(() => _currentPhotoId = restored);
+      }
+    } finally {
+      _launchingSlideshow = false;
     }
   }
 
@@ -1481,213 +1493,14 @@ extension _PhotoDetailViewerActions on _PhotoDetailBodyState {
     final notifier = ref.read(photoCenterControllerProvider.notifier);
     final String? selected;
     if (MobileShellScope.isHosted(context)) {
-      final ambience = MobileSheetAmbience.capture(context);
-      final env = context.env;
-      final isZh = Localizations.localeOf(context).languageCode == 'zh';
-      selected = await showMobileModalSheet<String>(
-        context: context,
-        useRootNavigator: true,
-        isScrollControlled: true,
-        presentation: MobileSheetPresentation.bottomSheet,
-        useSafeArea: false,
-        backgroundColor: Colors.transparent,
-        barrierColor: env.modalScrim,
-        builder: (sheetContext) {
-          final maxH = MediaQuery.sizeOf(sheetContext).height * 0.72;
-          return MobileSheetSemantics(
-            child: ambience.wrap(
-              MobileModalGlassShell(
-                forceDark: true,
-                child: SafeArea(
-                  top: false,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: maxH),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const MobileSheetDragHandle(
-                            topMargin: 0,
-                            bottomMargin: 10,
-                          ),
-                          MobileSheetTitleBar(
-                            eyebrow: isZh ? '1 张照片' : '1 photo',
-                            title: l10n.photosSelectAlbum,
-                            padding: const EdgeInsets.only(bottom: 12),
-                          ),
-                          InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () async {
-                              final draft = await showFrameNewAlbumDialog(
-                                sheetContext,
-                              );
-                              if (draft == null ||
-                                  draft.$1.trim().isEmpty ||
-                                  !sheetContext.mounted) {
-                                return;
-                              }
-                              try {
-                                final created = await notifier.createAlbum(
-                                  name: draft.$1.trim(),
-                                  description:
-                                      draft.$2.trim().isEmpty
-                                          ? null
-                                          : draft.$2.trim(),
-                                );
-                                if (sheetContext.mounted) {
-                                  Navigator.of(sheetContext).pop(created.id);
-                                }
-                              } on Exception catch (error) {
-                                if (sheetContext.mounted) {
-                                  showOmniFeedback(
-                                    sheetContext,
-                                    failureToast(
-                                      l10n,
-                                      l10n.photosNewAlbum,
-                                      error,
-                                    ),
-                                    severity: OmniFeedbackSeverity.error,
-                                  );
-                                }
-                              }
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 46,
-                                    height: 46,
-                                    decoration: BoxDecoration(
-                                      color: env.accent.withValues(alpha: 0.16),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: OmniIcon(
-                                      icon: OmniIcons.plus,
-                                      size: 20,
-                                      color: env.accentInk,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      l10n.photosNewAlbum,
-                                      style: TextStyle(
-                                        color: env.ink,
-                                        fontSize: AppTypography.bodyMedium,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          if (albums.isNotEmpty) ...[
-                            Divider(height: 16, color: env.line09),
-                            Flexible(
-                              child: ListView.separated(
-                                shrinkWrap: true,
-                                itemCount: albums.length,
-                                separatorBuilder:
-                                    (_, _) =>
-                                        Divider(height: 1, color: env.line07),
-                                itemBuilder: (_, index) {
-                                  final album = albums[index];
-                                  return InkWell(
-                                    borderRadius: BorderRadius.circular(12),
-                                    onTap:
-                                        () => Navigator.of(
-                                          sheetContext,
-                                        ).pop(album.id),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 8,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          ClipRRect(
-                                            borderRadius: BorderRadius.circular(
-                                              12,
-                                            ),
-                                            child: SizedBox.square(
-                                              dimension: 46,
-                                              child:
-                                                  album.coverUrl != null &&
-                                                          album
-                                                              .coverUrl!
-                                                              .isNotEmpty
-                                                      ? PhotoThumbImage(
-                                                        imageUrl:
-                                                            album.coverUrl!,
-                                                      )
-                                                      : ColoredBox(
-                                                        color: env.surfaceTint,
-                                                        child: Center(
-                                                          child: OmniIcon(
-                                                            icon:
-                                                                OmniIcons.image,
-                                                            size: 18,
-                                                            color: env.inkMuted,
-                                                          ),
-                                                        ),
-                                                      ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  album.name,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    color: env.ink,
-                                                    fontSize:
-                                                        AppTypography
-                                                            .bodyMedium,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  l10n.photosAlbumPhotoCountLabel(
-                                                    album.photoCount,
-                                                  ),
-                                                  style: TextStyle(
-                                                    color: env.inkMuted,
-                                                    fontSize:
-                                                        AppTypography
-                                                            .labelSmall,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
+      selected = await showPhotoAlbumPickerSheet(
+        context,
+        albums: albums,
+        photoCount: 1,
+        forceDark: true,
+        onCreateAlbum:
+            ({required name, description}) =>
+                notifier.createAlbum(name: name, description: description),
       );
     } else {
       selected = await showFrameChoiceDialog<String>(
@@ -2095,58 +1908,61 @@ extension _PhotoDetailStage on _PhotoDetailBodyState {
                       ),
                     )
                     : const BoxDecoration(),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_pages.length > 1)
-                  Padding(
-                    padding: EdgeInsets.only(
-                      top: hosted ? 14 : 0,
-                      bottom: actionsVisible ? 4 : safeBottom + 8,
-                    ),
-                    child: PhotoDetailFilmstrip(
-                      photos: _pages,
-                      currentIndex: _currentPage,
-                      onSelect: (target) => _goToPage(target),
-                    ),
-                  ),
-                if (actionsVisible)
-                  hosted
-                      ? PhotoViewerHostedActions(
-                        photo: photo,
-                        onToggleFavorite: onToggleFavorite,
-                        onShare: _openSharePanel,
-                        onDownload: onDownload,
-                        onEdit: onEdit,
-                        onRotate: _rotateCurrentPhoto,
-                        onAddToAlbum: onAddToAlbum,
-                        onToggleInfo: onToggleInfo,
-                        onDelete: _confirmDelete,
-                        showInfo: _showInfo,
-                      )
-                      : PhotoViewerBottomActions(
-                        photo: photo,
-                        onToggleFavorite: onToggleFavorite,
-                        onShare: _openSharePanel,
-                        onDownload: onDownload,
-                        onEdit: onEdit,
-                        onRotate: _rotateCurrentPhoto,
-                        onAddToAlbum: onAddToAlbum,
-                        onToggleInfo: onToggleInfo,
-                        onDelete: _confirmDelete,
-                        showInfo: _showInfo,
+            child: AnimatedPadding(
+              duration: MotionToken.reduced(context, MotionToken.sheetEnter),
+              curve: MotionToken.curve,
+              padding: EdgeInsets.only(right: rightInset),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_pages.length > 1)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        top: hosted ? 14 : 0,
+                        bottom: actionsVisible ? 4 : safeBottom + 8,
                       ),
-              ],
+                      child: PhotoDetailFilmstrip(
+                        photos: _pages,
+                        currentIndex: _currentPage,
+                        onSelect: (target) => _goToPage(target),
+                      ),
+                    ),
+                  if (actionsVisible)
+                    hosted
+                        ? PhotoViewerHostedActions(
+                          photo: photo,
+                          onToggleFavorite: onToggleFavorite,
+                          onShare: _openSharePanel,
+                          onDownload: onDownload,
+                          onEdit: onEdit,
+                          onRotate: _rotateCurrentPhoto,
+                          onAddToAlbum: onAddToAlbum,
+                          onToggleInfo: onToggleInfo,
+                          onDelete: _confirmDelete,
+                          showInfo: _showInfo,
+                        )
+                        : PhotoViewerBottomActions(
+                          photo: photo,
+                          onToggleFavorite: onToggleFavorite,
+                          onShare: _openSharePanel,
+                          onDownload: onDownload,
+                          onEdit: onEdit,
+                          onRotate: _rotateCurrentPhoto,
+                          onAddToAlbum: onAddToAlbum,
+                          onToggleInfo: onToggleInfo,
+                          onDelete: _confirmDelete,
+                          showInfo: _showInfo,
+                        ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
-    return AnimatedPositioned(
-      duration: MotionToken.reduced(context, MotionToken.sheetEnter),
-      curve: MotionToken.curve,
+    return Positioned(
       left: 0,
-      right: rightInset,
+      right: 0,
       bottom: 0,
       child:
           chromeAnim == null

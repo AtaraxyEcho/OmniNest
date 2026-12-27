@@ -77,23 +77,43 @@ class PhotoPanelHost extends StatelessWidget {
                   child:
                       visible
                           ? MobileEnvBlur(
-                            sigma: solidSurface ? 0 : 24,
-                            saturation: 1.38,
+                            sigma: solidSurface ? 0 : 28,
+                            saturation: 1.45,
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
                                 child,
+                                if (!solidSurface)
+                                  const Positioned.fill(
+                                    child: IgnorePointer(
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                            stops: [0.0, 0.36, 1.0],
+                                            colors: [
+                                              PhotosChromeColors
+                                                  .tabletDrawerSheen,
+                                              Colors.transparent,
+                                              Colors.transparent,
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 Positioned(
-                                  top: 14,
-                                  right: 14,
+                                  top: 15,
+                                  right: 15,
                                   child: MobileGlassIconButton(
                                     tooltip:
                                         MaterialLocalizations.of(
                                           context,
                                         ).closeButtonTooltip,
                                     vector: OmniIcons.close,
-                                    size: 38,
-                                    iconSize: 17,
+                                    size: 34,
+                                    iconSize: 15,
                                     onPressed: onClose,
                                   ),
                                 ),
@@ -269,15 +289,18 @@ BoxDecoration photoPanelContainerDecoration(
           : darkSheet.sheetSolid.withValues(alpha: 0.84);
   if (tabletSideDrawer) {
     return BoxDecoration(
-      color: sheetColor,
+      color:
+          solidSurface
+              ? PhotosChromeColors.tabletDrawerSolidFill
+              : PhotosChromeColors.tabletDrawerGlassFill,
       borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: darkSheet.line15),
+      border: Border.all(color: PhotosChromeColors.tabletDrawerRim),
       boxShadow: const [
         BoxShadow(
           color: DesktopPalette.drawerShadow,
-          blurRadius: 48,
-          offset: Offset(-12, 12),
-          spreadRadius: -16,
+          blurRadius: 42,
+          offset: Offset(-8, 12),
+          spreadRadius: -14,
         ),
       ],
     );

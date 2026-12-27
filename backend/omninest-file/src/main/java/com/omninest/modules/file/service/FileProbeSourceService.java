@@ -61,6 +61,19 @@ public class FileProbeSourceService {
         return mediaProbeSourceStager.stage(findActiveNode(ownerUserId, fileId), tailBytes);
     }
 
+    /**
+     * 读取文件头部有界字节用于魔数安全嗅探，不下载整片也不落盘。
+     *
+     * @param ownerUserId 所有者用户 ID
+     * @param fileId 文件节点 ID
+     * @param maxBytes 最多读取字节数
+     * @return 头部字节数组；文件不存在或提供者无法读取时为空
+     */
+    public Optional<byte[]> readOwnedHeaderBytes(UUID ownerUserId, UUID fileId, int maxBytes) {
+        return fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(fileId, ownerUserId)
+                .flatMap(node -> mediaProbeSourceStager.readHeaderBytes(node, maxBytes));
+    }
+
     private FileNode findActiveNode(UUID ownerUserId, UUID fileId) {
         return fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(fileId, ownerUserId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在"));

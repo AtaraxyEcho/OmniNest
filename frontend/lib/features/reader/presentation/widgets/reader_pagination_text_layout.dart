@@ -117,10 +117,124 @@ abstract final class _ReaderPaginationTextLayout {
     final lines = _getBlockLines(block);
     if (lines == null || lines.isEmpty) return [];
 
+    // 列表块在渲染侧按项拆分为独立 Text.rich + 4px 项底距，测量侧逐项独立排版并把
+    // listItemBottomSpacing 归属到每项末视觉行，避免跨页列表按全表项数重复扣距或跨项重折行；
+    // 同时把项内前导/尾随空白收敛到该项自身的字符区间，杜绝切页把空白单独留成幽灵列表项。
+    if (block is ListBlock) {
+      final merged = <PaginationVisualLine>[];
+      var itemOffset = blockGlobalOffset;
+      for (final item in block.items) {
+        final itemChars = item.spans.fold<int>(
+          0,
+          (sum, span) => sum + span.text.length,
+        );
+        final nextItemOffset = itemOffset + itemChars;
+        final itemVisual = _measureGroupVisualLines(
+          block: block,
+          lines: <ListItemData>[item],
+          pageWidth: pageWidth,
+          settings: settings,
+          textScale: textScale,
+          groupGlobalOffset: itemOffset,
+          isContinuation: false,
+        );
+        if (itemVisual.isNotEmpty) {
+          final first = itemVisual.first;
+          if (first.globalStart > itemOffset) {
+            itemVisual[0] = PaginationVisualLine(
+              globalStart: itemOffset,
+              globalEnd: first.globalEnd,
+              height: first.height,
+            );
+          }
+          final last = itemVisual.removeLast();
+          itemVisual.add(
+            PaginationVisualLine(
+              globalStart: last.globalStart,
+              globalEnd:
+                  last.globalEnd < nextItemOffset
+                      ? nextItemOffset
+                      : last.globalEnd,
+              height:
+                  last.height + ReaderContentBlockItem.listItemBottomSpacing,
+            ),
+          );
+          merged.addAll(itemVisual);
+        }
+        itemOffset = nextItemOffset;
+      }
+      return merged;
+    }
+
+    // 合并段落块在开启段间距时按自然段边界拆组测量，与渲染侧 `_paragraphBlock` 逐组对齐，
+    // 并将每段后的段间距加在该段末视觉行高度上，保证分页与滚动确定高度 100% 同源。
+    if (block is ParagraphBlock) {
+      final intraGap = ReaderContentBlockItem.intraParagraphGapPx(
+        block,
+        settings,
+      );
+      if (intraGap > 0) {
+        final groups = splitParagraphLineGroups(block.lines);
+        if (groups.length > 1) {
+          final merged = <PaginationVisualLine>[];
+          var groupOffset = blockGlobalOffset;
+          for (var g = 0; g < groups.length; g++) {
+            final groupLines = groups[g];
+            final groupVisual = _measureGroupVisualLines(
+              block: block,
+              lines: groupLines,
+              pageWidth: pageWidth,
+              settings: settings,
+              textScale: textScale,
+              groupGlobalOffset: groupOffset,
+              isContinuation: g == 0 && isContinuation,
+            );
+            if (groupVisual.isNotEmpty) {
+              if (g < groups.length - 1) {
+                final last = groupVisual.removeLast();
+                groupVisual.add(
+                  PaginationVisualLine(
+                    globalStart: last.globalStart,
+                    globalEnd: last.globalEnd,
+                    height: last.height + intraGap,
+                  ),
+                );
+              }
+              merged.addAll(groupVisual);
+            }
+            for (final line in groupLines) {
+              groupOffset += line.sourceChars;
+            }
+          }
+          return merged;
+        }
+      }
+    }
+
+    return _measureGroupVisualLines(
+      block: block,
+      lines: lines,
+      pageWidth: pageWidth,
+      settings: settings,
+      textScale: textScale,
+      groupGlobalOffset: blockGlobalOffset,
+      isContinuation: isContinuation,
+    );
+  }
+
+  static List<PaginationVisualLine> _measureGroupVisualLines({
+    required ContentBlock block,
+    required List<dynamic> lines,
+    required double pageWidth,
+    required ReaderViewSettings settings,
+    required double textScale,
+    required int groupGlobalOffset,
+    required bool isContinuation,
+  }) {
     final allSpans = <InlineSpan>[];
     final placeholderDimensions = <PlaceholderDimensions>[];
     final contentSegments = <_PainterContentSegment>[];
-    var charAccum = blockGlobalOffset;
+    var charAccum = groupGlobalOffset;
     var painterOffset = 0;
 
     // 逻辑行合并为单个 TextPainter 文本，插入段落缩进和换行。
@@ -163,8 +277,6 @@ abstract final class _ReaderPaginationTextLayout {
       );
       allSpans.addAll(paragraphGapSpans(gap, indentWidth: indentWidth));
       if (gap.indentChars > 0 && indentWidth > 0) {
-        // TextPainter 不会替 WidgetSpan 量尺寸：必须把与绘制侧同一个宽度
-        // 显式喂给它，否则 layout 直接断言失败。
         placeholderDimensions.add(
           PlaceholderDimensions(
             size: Size(indentWidth, 0),
@@ -172,7 +284,6 @@ abstract final class _ReaderPaginationTextLayout {
           ),
         );
       }
-      // 缩进盒子在排版文本里只占一个 0xFFFC 码元，不占章节字符域的位置。
       painterOffset += gap.painterUnits;
 
       final renderedSpans =
@@ -183,9 +294,6 @@ abstract final class _ReaderPaginationTextLayout {
           ).toList();
       allSpans.addAll(renderedSpans);
 
-      // 折叠字符有行首与行尾两份：行首那份让本行可绘制文本整体后移（`lineStart`），
-      // 行尾那份不属于本行绘制，但占用源位置——不加进 charAccum，下一行的起点就会偏早，
-      // 于是同一字符会在两页各画一次（页链铺贴出现重复）。
       final collapsedChars = line is LineData ? line.collapsedChars : 0;
       final trailingChars = line is LineData ? line.trailingCollapsedChars : 0;
       final lineStart = charAccum + collapsedChars;
@@ -213,18 +321,30 @@ abstract final class _ReaderPaginationTextLayout {
     if (allSpans.isEmpty) return [];
 
     final isQuote = block is BlockquoteBlock;
-    // 行高倍率挂在块级样式上：绘制侧按同一份样式折行，两侧必须一起放大。
-    final lineHeightScale = settings.lineHeightScaleFor(switch (block) {
+    final blockStyle = switch (block) {
       ParagraphBlock(:final style) => style,
       BlockquoteBlock(:final style) => style,
       _ => null,
-    });
+    };
+    final lineHeightScale = settings.lineHeightScaleFor(blockStyle);
+    final fontSizeScale = settings.fontSizeScaleFor(blockStyle);
     final innerWidth = switch (block) {
-      // 稿子的强调条是叠在左内缩槽里的浮层，不占文字宽度：只扣 22 的左内缩。
-      // 以前按 `Border.left` 实现时要连条一起扣，改成叠层后仍扣就会多算一行。
-      BlockquoteBlock() =>
+      BlockquoteBlock() => math.max(
+        40.0,
         pageWidth - ReaderContentBlockItem.blockquoteInnerLeftPadding,
-      ListBlock() => pageWidth - ReaderContentBlockItem.listMarkerColumnWidth,
+      ),
+      ListBlock() => math.max(
+        40.0,
+        pageWidth - ReaderContentBlockItem.listMarkerColumnWidth,
+      ),
+      ParagraphBlock(:final style) => () {
+        final indent = ReaderContentBlockItem.paragraphHorizontalIndentPx(
+          style,
+          settings,
+          pageWidth,
+        );
+        return math.max(40.0, pageWidth - indent.start - indent.end);
+      }(),
       _ => pageWidth,
     };
 
@@ -232,7 +352,6 @@ abstract final class _ReaderPaginationTextLayout {
         TextPainter(
             text: TextSpan(
               children: allSpans,
-              // 引用块比正文大 1px、行高固定 1.75：绘制用这一份，测量也必须用这一份。
               style:
                   isQuote
                       ? settings.blockquoteStyle(
@@ -242,6 +361,7 @@ abstract final class _ReaderPaginationTextLayout {
                       : settings.measurementBaseStyle(
                         textScale: textScale,
                         lineHeightScale: lineHeightScale,
+                        fontSizeScale: fontSizeScale,
                       ),
             ),
             strutStyle:
@@ -253,6 +373,7 @@ abstract final class _ReaderPaginationTextLayout {
                     : settings.bodyStrutStyle(
                       textScale: textScale,
                       lineHeightScale: lineHeightScale,
+                      fontSizeScale: fontSizeScale,
                     ),
             textDirection: TextDirection.ltr,
             maxLines: null,
@@ -272,12 +393,8 @@ abstract final class _ReaderPaginationTextLayout {
       painter.height,
     );
 
-    // 将每条视觉行的像素边界转换回章节字符范围。
     final result = <PaginationVisualLine>[];
     var segmentCursor = 0;
-    // 空白视觉行（`<pre>` 里的 `\n\n`）没有字符可映射，但仍然占一个行高：
-    // 块高由各行高度累加得出，把它们整行丢掉会让测量比渲染少 N 行，
-    // 紧约束的列表条目直接报 RenderFlex overflow，翻页模式下页底还会裁字。
     var pendingEmptyHeight = 0.0;
     for (var lineIndex = 0; lineIndex < metrics.length; lineIndex++) {
       final top = lineTops[lineIndex];

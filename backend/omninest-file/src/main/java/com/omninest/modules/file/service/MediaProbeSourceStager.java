@@ -171,6 +171,56 @@ public class MediaProbeSourceStager {
     }
 
     /**
+     * 读取文件头部有界字节用于容器魔数安全校验；优先走区间读避免拉取整片，
+     * 提供者不支持区间读（如本地挂载）时仅读取前 {@code maxBytes} 字节后立即关闭流。
+     *
+     * @param node 已完成权限校验的文件节点
+     * @param maxBytes 最多读取字节数（钳制到 1..4096）
+     * @return 读取到的头部字节；不可读或空文件时为空
+     */
+    public Optional<byte[]> readHeaderBytes(FileNode node, int maxBytes) {
+        if (node == null || maxBytes <= 0) {
+            return Optional.empty();
+        }
+        int clamped = Math.clamp(maxBytes, 1, 4096);
+        try {
+            Optional<FileContentRange> ranged = fileContentAccessService.openRange(node, 0L, clamped);
+            if (ranged.isPresent()) {
+                try (FileContentRange range = ranged.get()) {
+                    byte[] bytes = readUpTo(range.inputStream(), clamped);
+                    return bytes.length == 0 ? Optional.empty() : Optional.of(bytes);
+                }
+            }
+            try (FileContentStream stream = fileContentAccessService.open(node)) {
+                byte[] bytes = readUpTo(stream.inputStream(), clamped);
+                return bytes.length == 0 ? Optional.empty() : Optional.of(bytes);
+            }
+        } catch (IOException | RuntimeException exception) {
+            log.debug("读取媒体头部魔数字节失败: fileId={}, errorType={}",
+                    node.getId(), exception.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+    private static byte[] readUpTo(InputStream input, int maxBytes) throws IOException {
+        byte[] buffer = new byte[maxBytes];
+        int offset = 0;
+        while (offset < maxBytes) {
+            int read = input.read(buffer, offset, maxBytes - offset);
+            if (read == -1) {
+                break;
+            }
+            offset += read;
+        }
+        if (offset == maxBytes) {
+            return buffer;
+        }
+        byte[] exact = new byte[offset];
+        System.arraycopy(buffer, 0, exact, 0, offset);
+        return exact;
+    }
+
+    /**
      * 本地只读来源不需要复制：直接把 File 模块暴露的本机路径交给 ffprobe。
      *
      * <p>LOCAL_FILESYSTEM 提供者不支持区间读，但它本来就与后端共享只读挂载，

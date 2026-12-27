@@ -452,6 +452,17 @@ public class VideoLibraryController {
         ));
     }
 
+    @Operation(summary = "设为默认播放版本", description = "将指定原始视频版本持久化设为该影片或单集的默认播放版本")
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
+    @PutMapping("/api/v1/video/items/{videoItemId}/default-version")
+    ApiResponse<MovieFilesDto> setDefaultVersion(@PathVariable UUID videoItemId) {
+        UUID userId = currentUserContext.requireCurrentUserId();
+        return ApiResponse.success(new MovieFilesDto(
+                movieVideoFileService.setDefaultVersion(userId, videoItemId),
+                movieTaskService.transcodeEnabled()
+        ));
+    }
+
     @Operation(summary = "删除视频", description = "删除指定的视频资源")
     @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
     @DeleteMapping("/api/v1/video/items/{videoItemId}")

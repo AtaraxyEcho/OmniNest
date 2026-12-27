@@ -218,6 +218,7 @@ class BlockClipper {
       case ParagraphBlock(
         :final lines,
         :final hasTrailingSpacing,
+        :final hasBottomSpacing,
         :final style,
       ):
         final trimmed = trimTextBlockByCharRange(lines, localStart, localEnd);
@@ -231,6 +232,7 @@ class BlockClipper {
               // 段尾间距只属于把最后一行放在本页的那一份：跨 N 页的长段落每页都
               // 保留这个信号时，同一处留白被计入 N 次，续接页底部凭空多出段距。
               hasTrailingSpacing: hasTrailingSpacing && localEnd >= blockChars,
+              hasBottomSpacing: hasBottomSpacing && localEnd >= blockChars,
               style: style,
             )
             : null;
@@ -517,6 +519,9 @@ class BlockClipper {
             isMarked: span.isMarked,
             isDeleted: span.isDeleted,
             isUnderlined: span.isUnderlined,
+            bookBold: span.bookBold,
+            bookItalic: span.bookItalic,
+            bookFontSizeScale: span.bookFontSizeScale,
           ),
         );
       }

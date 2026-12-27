@@ -26,6 +26,7 @@ import 'package:omninest/features/photos/presentation/widgets/photo_panel_host.d
 import 'package:omninest/features/photos/presentation/widgets/photo_share_panel.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_slideshow_chrome.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_slideshow_overlays.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_slideshow_stage_layout.dart';
 import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/feedback/omni_feedback.dart';
 
@@ -44,9 +45,6 @@ const _entryDuration = Duration(milliseconds: 220);
 /// 吸附与首图上屏并行；大图纹理上传很重，等吸附落定再升级，避免与
 /// 交换链重建抢光栅预算。超时兜底，不阻塞用户已看到的画面。
 const _previewUpgradeChromeSettle = Duration(milliseconds: 400);
-
-/// 判定为卡顿/停帧的单帧间隔；超过则重置自动播放计时。
-const _frameGapFreezeThreshold = Duration(milliseconds: 800);
 
 /// Fullscreen immersive slideshow (design: Photos Management UI Design).
 ///
@@ -107,8 +105,8 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
   /// 起播锚点照片 id（优先于下标）。
   String? _anchorPhotoId;
 
-  /// 上一帧时间戳：用于检测启动期停帧并重置自动播放计时。
-  DateTime? _lastFrameAt;
+  /// 单次幂等退出锁，防止连点「完成」或系统返回手势触发重复 pop / 反复进出。
+  bool _exiting = false;
 
   /// 入场自绘扩缩：原生窗口一步吸附，丝滑过渡由内容层轻微缩放承担。
   late final AnimationController _entryController;
@@ -152,6 +150,8 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
         (widget.photos.isEmpty ? null : widget.photos[_current].id);
     // 按 id 锚定起播张，防止传入下标与后续列表扩展错位。
     _resolveAnchorIndex();
+    // 立即建立首图 ±1 保活窗口，避免首图 obtain 完成时因窗口为空被提前释放位图。
+    _imageCache.updateWindow(_photos, _current);
     // 进度条经 ValueListenableBuilder 局部刷新，避免 30ms tick 触发整页重建。
     _progressController = AnimationController(
       vsync: this,
@@ -189,21 +189,23 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
   /// 不做压暗/黑场遮罩：任何全屏遮罩或 `await applied` 都会把启动
   /// 拉回秒级卡顿黑屏。吸附丢掉的若干帧远好于长时间黑场。
   Future<void> _bootstrapSlideshow() async {
-    // 进场即预热首图两档并尝试上屏：取图/解码与路由过渡并行。
-    unawaited(_prewarmInitialImage());
+    if (_photos.isEmpty || _exiting) {
+      return;
+    }
+    // 首图解码与路由过渡并行，不再双发 _prewarmInitialImage 制造竞争。
     unawaited(_loadInitialImage());
     if (!await _waitForRouteTransition()) {
       return;
     }
-    if (!mounted) {
+    if (!mounted || _exiting) {
       return;
     }
-    // 过渡完成即呈现：loading 有模糊封面，ready 有首图。
+    // 过渡完成即呈现：loading 有柔和色网，ready 有首图。
     if (!_presentationVisible.isCompleted) {
       _presentationVisible.complete();
     }
     _entryController.forward();
-    // 沉浸租约与内容展示并行，不阻塞首帧。
+    // 沉浸租约与内容展示并行，不阻塞首帧；WindowChromeController 内部区分原生桌面与移动端。
     _windowChromeLease = ref
         .read(windowChromeControllerProvider.notifier)
         .acquireImmersive(owner: 'photos.slideshow');
@@ -239,25 +241,31 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
     });
   }
 
-  Future<void> _prewarmInitialImage() async {
-    if (!mounted) {
+  /// 幂等退出幻灯片：立即停止所有定时器与动画，绕开 `PopScope(canPop: false)` 折返，
+  /// 并同步回传当前照片 ID 给查看器。
+  void _exitSlideshow() {
+    if (_exiting || !mounted) {
       return;
     }
-    final photo = _photos[_current];
-    if (!_hasImage(photo)) {
-      return;
+    _exiting = true;
+    _idleTimer?.cancel();
+    _progressController.stop();
+    _transitionController.stop();
+    final result =
+        _photos.isEmpty
+            ? null
+            : <String, String>{'photoId': _photos[_current].id};
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop(result);
     }
-    // 只预热缩略图（cover@400，毫秒级）。preview 档解码宽绑定显示器物理
-    // 像素、首绘纹理上传很重，必须等入场/吸附落定后再做（见
-    // _upgradeCurrentImage），否则启动阶段会卡死 UI 数秒。
-    await _imageCache.obtain(photo, ImageQuality.thumbnail, context);
   }
 
   void _onProgressStatus(AnimationStatus status) {
-    // 入场/吸附未完成时不自动切图：启动期帧停顿会让 ticker 按墙钟一次跳完，
-    // 用户刚看到画面就已经是下一张。展示开始后由 [_startProgressWhenPresented]
-    // 重新计时。
+    // 入场/吸附未完成或正在退出时不自动切图；仅单张照片时无需循环切图。
     if (status == AnimationStatus.completed &&
+        !_exiting &&
+        _photos.length > 1 &&
         _presentationVisible.isCompleted) {
       _goNext();
     }
@@ -363,8 +371,9 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
         photo,
         ImageQuality.thumbnail,
         context,
+        pinInWindow: true,
       );
-      if (!mounted) return;
+      if (!mounted || _exiting) return;
       // 以发起加载时的 photo 为准，避免 await 期间列表扩展/重锚导致写错帧。
       setState(() {
         if (image != null) {
@@ -444,13 +453,14 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
     }
     if (!mounted) return;
     final photo = _currentPhoto;
-    if (!_hasImage(photo)) return;
+    if (!_hasImage(photo) || _exiting) return;
     final image = await _imageCache.obtain(
       photo,
       ImageQuality.preview,
       context,
+      pinInWindow: true,
     );
-    if (!mounted || image == null) return;
+    if (!mounted || _exiting || image == null) return;
     final frame = _currentFrame;
     if (frame == null || frame.photo.id != photo.id) return;
     if (identical(frame.image, image)) return;
@@ -458,10 +468,10 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
       SlideshowImageCache.keyFor(photo.id, ImageQuality.preview),
       image,
     );
-    if (!mounted || _currentFrame?.photo.id != photo.id) return;
+    if (!mounted || _exiting || _currentFrame?.photo.id != photo.id) return;
     setState(() {
       if (_currentFrame?.photo.id == photo.id) {
-        _currentFrame = SlideFrame(photo, image);
+        _currentFrame = SlideFrame(photo, image, isPreviewQuality: true);
       }
     });
   }
@@ -513,30 +523,12 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
     _resolveAnchorIndex();
   }
 
-  /// 单帧间隔过大（原生吸附/大图解码停帧）时重置自动播放计时。
-  ///
-  /// AnimationController 按墙钟补算会把停帧算进播放时长；重置后用户
-  /// 至少能看到当前张完整的展示间隔，不会「一露脸就下一张」。
-  void _noteFrameGap() {
-    final now = DateTime.now();
-    final previous = _lastFrameAt;
-    _lastFrameAt = now;
-    if (previous == null || !_presentationVisible.isCompleted) {
-      return;
-    }
-    if (now.difference(previous) < _frameGapFreezeThreshold) {
-      return;
-    }
-    if (_isPlaying && _phase == SlideshowPhase.ready && !_transitioning) {
-      _progressController.forward(from: 0);
-    }
-  }
-
   bool _hasImage(PhotoItem item) =>
       (item.sourceUrl ?? item.coverUrl)?.isNotEmpty == true;
 
   /// 预加载优先级：下一张 > 上一张（窗口半径内的后台预热）。
   void _preloadNeighbors() {
+    if (_photos.length < 2 || _exiting) return;
     for (final offset in const [1, -1]) {
       final index =
           ((_current + offset) % _photos.length + _photos.length) %
@@ -562,17 +554,27 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
   }
 
   Future<void> _goTo(int index) async {
-    if (_transitioning ||
-        _awaitingTarget ||
-        _phase != SlideshowPhase.ready ||
-        _photos.isEmpty) {
+    if (_exiting || _phase != SlideshowPhase.ready || _photos.isEmpty) {
       return;
     }
     final target = ((index % _photos.length) + _photos.length) % _photos.length;
+    if (_transitioning || _awaitingTarget) {
+      // 过渡或解码期间连点/快滑：记录最终目标并在本轮完成后链式推进，不丢操作也不并发竞态。
+      _pendingTarget = target;
+      return;
+    }
     if (target == _current) return;
     // 切换等待期间冻结进度条：解码耗时超过剩余间隔时，
     // 进度完成回调不会再触发新一轮导航造成连续跳转。
     _progressController.stop();
+    // 提前把目标张与当前离场张共同纳入保活窗口，确保过渡期间两张位图都不被提前释放。
+    _imageCache.updateWindow(
+      _photos,
+      target,
+      extraKeepIds: <String>{
+        if (_currentFrame != null) _currentFrame!.photo.id,
+      },
+    );
     // 无图照片（元数据条目）：无需位图，直接切换到占位层。
     if (!_hasImage(_photos[target])) {
       setState(() {
@@ -588,18 +590,27 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
     setState(() => _awaitingTarget = true);
 
     try {
-      // 先取缩略图秒显，preview 高清档等当前帧升级链路处理；
-      // 切换路径若直接等 preview，大图解码会把切换拖成数秒卡顿。
+      // 先取封面档（1024px）秒显，preview 原图档等当前帧升级链路后台替换。
       final targetPhoto = _photos[target];
       var quality = ImageQuality.thumbnail;
-      var image = await _imageCache.obtain(targetPhoto, quality, context);
-      if (!mounted) return;
+      var image = await _imageCache.obtain(
+        targetPhoto,
+        quality,
+        context,
+        pinInWindow: true,
+      );
+      if (!mounted || _exiting) return;
       if (image == null && _hasImage(targetPhoto)) {
         quality = ImageQuality.preview;
-        image = await _imageCache.obtain(targetPhoto, quality, context);
+        image = await _imageCache.obtain(
+          targetPhoto,
+          quality,
+          context,
+          pinInWindow: true,
+        );
       }
 
-      if (!mounted) return;
+      if (!mounted || _exiting) return;
 
       if (image == null) {
         // 加载失败（网络错误等）：保持当前图，允许用户重试；
@@ -622,7 +633,11 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
       setState(() {
         // 保存旧帧用于离场动画；更新当前显示帧。
         _leavingFrame = _currentFrame;
-        _currentFrame = SlideFrame(_photos[target], image);
+        _currentFrame = SlideFrame(
+          _photos[target],
+          image,
+          isPreviewQuality: quality == ImageQuality.preview,
+        );
 
         _current = target;
         _awaitingTarget = false;
@@ -640,7 +655,7 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
       devLog('Slideshow transition failed: $error');
       devLogStack(stackTrace: stackTrace);
 
-      if (!mounted) return;
+      if (!mounted || _exiting) return;
 
       setState(() => _awaitingTarget = false);
       if (_isPlaying && _presentationVisible.isCompleted) {
@@ -684,8 +699,7 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
         return KeyEventResult.handled;
       }
       // 面板均未展开时 Esc 退出幻灯片，回传当前照片 ID 以便查看器同步位置。
-      final photo = _currentPhoto;
-      Navigator.of(context).maybePop(<String, String>{'photoId': photo.id});
+      _exitSlideshow();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -693,8 +707,18 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
 
   @override
   Widget build(BuildContext context) {
-    _noteFrameGap();
     _ensurePlaylist();
+    if (_photos.isEmpty) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: Center(
+          child: TextButton(
+            onPressed: _exitSlideshow,
+            child: Text(AppLocalizations.of(context).photosDone),
+          ),
+        ),
+      );
+    }
     final photo = _currentPhoto;
     final showControls = _controlsVisible;
     final appearance = ref.watch(desktopAppearanceProvider);
@@ -705,16 +729,11 @@ class _PhotoSlideshowPageState extends ConsumerState<PhotoSlideshowPage>
     );
     final darkTheme = OmniNestTheme.dark().withEnvPalette(darkEnv);
     return PopScope<Object?>(
-      // 拦截系统返回手势/按键，确保同步回传当前幻灯片 photoId 给查看器，避免退回起点照片。
-      canPop: false,
+      // 拦截系统返回手势/按键，经幂等 _exitSlideshow 同步回传当前 photoId 给查看器。
+      canPop: _exiting,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop || !mounted) {
-          return;
-        }
-        final current = _currentPhoto;
-        final navigator = Navigator.of(context);
-        if (navigator.canPop()) {
-          navigator.pop(<String, String>{'photoId': current.id});
+        if (!didPop) {
+          _exitSlideshow();
         }
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
@@ -997,6 +1016,8 @@ extension _PhotoSlideshowPageChrome on _PhotoSlideshowPageState {
                 enteringFrame: _currentFrame,
                 intervalSeconds: _intervalSeconds,
                 isPlaying: _isPlaying,
+                deviceForm: SlideshowDeviceForm.desktop,
+                hostedCaptionOverlay: false,
               ),
             ],
           ),
@@ -1009,10 +1030,7 @@ extension _PhotoSlideshowPageChrome on _PhotoSlideshowPageState {
           visible: showControls,
           showInfo: _showInfo,
           showShare: _showShare,
-          onClose:
-              () => Navigator.of(
-                context,
-              ).maybePop(<String, String>{'photoId': photo.id}),
+          onClose: _exitSlideshow,
           onToggleFavorite: () => _toggleFavorite(photo),
           onToggleShare:
               () => _updateState(() {
@@ -1121,220 +1139,240 @@ extension _PhotoSlideshowPageChrome on _PhotoSlideshowPageState {
             : '${date.year}-${date.month.toString().padLeft(2, '0')}-'
                 '${date.day.toString().padLeft(2, '0')}';
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        switch (_phase) {
-          SlideshowPhase.loading => SlideshowLoadingStage(photo: photo),
-          SlideshowPhase.failed => SlideshowErrorRetry(
-            onRetry: () => unawaited(_retryInitialLoad()),
-          ),
-          SlideshowPhase.ready => Stack(
-            fit: StackFit.expand,
-            children: [
-              SlideshowBackdropLayers(
-                transition: _transitionFade,
-                transitioning: _transitioning,
-                leavingFrame: _leavingFrame,
-                enteringFrame: _currentFrame,
-              ),
-              SlideshowSlideLayers(
-                transition: _transitionFade,
-                transitioning: _transitioning,
-                leavingFrame: _leavingFrame,
-                enteringFrame: _currentFrame,
-                intervalSeconds: _intervalSeconds,
-                isPlaying: _isPlaying,
-              ),
-            ],
-          ),
-        },
-        Positioned(
-          left: 24,
-          right: 24,
-          bottom:
-              (MediaQuery.sizeOf(context).height <= 480 ? 56 : 84) + safeBottom,
-          child: IgnorePointer(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+    return OmniFeedbackBottomClearance(
+      bottom: (size.height <= 480 ? 64.0 : 88.0) + safeBottom,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          switch (_phase) {
+            SlideshowPhase.loading => SlideshowLoadingStage(photo: photo),
+            SlideshowPhase.failed => SlideshowErrorRetry(
+              onRetry: () => unawaited(_retryInitialLoad()),
+            ),
+            SlideshowPhase.ready => Stack(
+              fit: StackFit.expand,
               children: [
-                Text(
-                  indexText,
-                  style: const TextStyle(
-                    fontSize: AppTypography.labelMicro,
-                    letterSpacing: 1.6,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white70,
-                  ),
+                SlideshowBackdropLayers(
+                  transition: _transitionFade,
+                  transitioning: _transitioning,
+                  leavingFrame: _leavingFrame,
+                  enteringFrame: _currentFrame,
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  captionTitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: AppTypography.serifFamily,
-                    fontFamilyFallback: AppTypography.serifFamilyFallback,
-                    // ignore: font_size_whitelist
-                    fontSize:
-                        MediaQuery.sizeOf(context).height <= 480 ? 26 : 34,
-                    height: 1.0,
-                    // polarity-stable
-                    color: Colors.white,
-                    shadows: [
-                      Shadow(
-                        color: Colors.black.withValues(alpha: 0.8),
-                        blurRadius: 16,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+                SlideshowSlideLayers(
+                  transition: _transitionFade,
+                  transitioning: _transitioning,
+                  leavingFrame: _leavingFrame,
+                  enteringFrame: _currentFrame,
+                  intervalSeconds: _intervalSeconds,
+                  isPlaying: _isPlaying,
+                  deviceForm: SlideshowFrameLayout.resolveDeviceForm(
+                    viewportSize: size,
+                    hosted: true,
                   ),
+                  hostedCaptionOverlay: true,
                 ),
-                if (dateText != null) ...[
+              ],
+            ),
+          },
+          Positioned(
+            left: 24,
+            right: 24,
+            bottom:
+                (MediaQuery.sizeOf(context).height <= 480 ? 56 : 84) +
+                safeBottom,
+            child: IgnorePointer(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    indexText,
+                    style: const TextStyle(
+                      fontSize: AppTypography.labelMicro,
+                      letterSpacing: 1.6,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white70,
+                    ),
+                  ),
                   const SizedBox(height: 6),
                   Text(
-                    dateText,
+                    captionTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: AppTypography.bodySmall,
-                      color: Colors.white.withValues(alpha: 0.74),
+                      fontFamily: AppTypography.serifFamily,
+                      fontFamilyFallback: AppTypography.serifFamilyFallback,
+                      // ignore: font_size_whitelist
+                      fontSize:
+                          MediaQuery.sizeOf(context).height <= 480 ? 26 : 34,
+                      height: 1.0,
+                      // polarity-stable
+                      color: Colors.white,
                       shadows: [
                         Shadow(
                           color: Colors.black.withValues(alpha: 0.8),
-                          blurRadius: 8,
-                          offset: const Offset(0, 1),
+                          blurRadius: 16,
+                          offset: const Offset(0, 2),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        Positioned(
-          top: safeTop + 20,
-          left: 0,
-          right: 0,
-          child: Center(
-            child: IgnorePointer(
-              child: _HostedSlideshowHintPill(
-                label:
-                    Localizations.localeOf(context).languageCode == 'zh'
-                        ? '幻灯片已开始 · 点按暂停'
-                        : 'Slideshow started · tap to pause',
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: Container(
-            padding: EdgeInsets.only(bottom: safeBottom),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.transparent, env.stage.withValues(alpha: 0.92)],
-                stops: const [0.0, 0.4],
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Center(
-                  child: Container(
-                    width:
-                        isTablet
-                            ? 520.0.clamp(0.0, width - 48)
-                            : double.infinity,
-                    height: 2,
-                    margin: const EdgeInsets.symmetric(horizontal: 20),
-                    decoration: BoxDecoration(
-                      color: env.line25,
-                      borderRadius: BorderRadius.circular(2),
+                  if (dateText != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      dateText,
+                      style: TextStyle(
+                        fontSize: AppTypography.bodySmall,
+                        color: Colors.white.withValues(alpha: 0.74),
+                        shadows: [
+                          Shadow(
+                            color: Colors.black.withValues(alpha: 0.8),
+                            blurRadius: 8,
+                            offset: const Offset(0, 1),
+                          ),
+                        ],
+                      ),
                     ),
-                    child: AnimatedBuilder(
-                      animation: _progressController,
-                      builder:
-                          (context, _) => Align(
-                            alignment: Alignment.centerLeft,
-                            child: FractionallySizedBox(
-                              widthFactor: _progressController.value.clamp(
-                                0.0,
-                                1.0,
-                              ),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: env.accent,
-                                  borderRadius: BorderRadius.circular(2),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            top: safeTop + 20,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: IgnorePointer(
+                child: _HostedSlideshowHintPill(
+                  label:
+                      Localizations.localeOf(context).languageCode == 'zh'
+                          ? '幻灯片已开始 · 点按暂停'
+                          : 'Slideshow started · tap to pause',
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {},
+              child: Container(
+                padding: EdgeInsets.only(bottom: safeBottom),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      env.stage.withValues(alpha: 0.92),
+                    ],
+                    stops: const [0.0, 0.4],
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Center(
+                      child: Container(
+                        width:
+                            isTablet
+                                ? 520.0.clamp(0.0, width - 48)
+                                : double.infinity,
+                        height: 2,
+                        margin: const EdgeInsets.symmetric(horizontal: 20),
+                        decoration: BoxDecoration(
+                          color: env.line25,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                        child: AnimatedBuilder(
+                          animation: _progressController,
+                          builder:
+                              (context, _) => Align(
+                                alignment: Alignment.centerLeft,
+                                child: FractionallySizedBox(
+                                  widthFactor: _progressController.value.clamp(
+                                    0.0,
+                                    1.0,
+                                  ),
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: env.accent,
+                                      borderRadius: BorderRadius.circular(2),
+                                    ),
+                                  ),
                                 ),
+                              ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 520),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _HostedDockBtn(
+                                icon: OmniIcons.clock,
+                                label: '${_intervalSeconds}s',
+                                onTap: () {
+                                  const intervals =
+                                      SlideshowBottomArea.intervals;
+                                  final nextIndex =
+                                      (intervals.indexOf(_intervalSeconds) +
+                                          1) %
+                                      intervals.length;
+                                  final nextSeconds = intervals[nextIndex];
+                                  _selectInterval(nextSeconds);
+                                  final isZh =
+                                      Localizations.localeOf(
+                                        context,
+                                      ).languageCode ==
+                                      'zh';
+                                  showOmniFeedback(
+                                    context,
+                                    isZh
+                                        ? '切换间隔：$nextSeconds 秒'
+                                        : 'Slide interval: ${nextSeconds}s',
+                                  );
+                                },
                               ),
                             ),
-                          ),
+                            Expanded(
+                              child: _HostedDockBtn(
+                                icon:
+                                    _isPlaying
+                                        ? OmniIcons.pause
+                                        : OmniIcons.play,
+                                label:
+                                    _isPlaying
+                                        ? l10n.photosPause
+                                        : l10n.photosPlay,
+                                onTap: _togglePlay,
+                              ),
+                            ),
+                            Expanded(
+                              child: _HostedDockBtn(
+                                icon: OmniIcons.close,
+                                label: l10n.photosDone,
+                                onTap: _exitSlideshow,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _HostedDockBtn(
-                            icon: OmniIcons.clock,
-                            label: '${_intervalSeconds}s',
-                            onTap: () {
-                              const intervals = SlideshowBottomArea.intervals;
-                              final nextIndex =
-                                  (intervals.indexOf(_intervalSeconds) + 1) %
-                                  intervals.length;
-                              final nextSeconds = intervals[nextIndex];
-                              _selectInterval(nextSeconds);
-                              final isZh =
-                                  Localizations.localeOf(
-                                    context,
-                                  ).languageCode ==
-                                  'zh';
-                              showOmniFeedback(
-                                context,
-                                isZh
-                                    ? '切换间隔：$nextSeconds 秒'
-                                    : 'Slide interval: ${nextSeconds}s',
-                              );
-                            },
-                          ),
-                        ),
-                        Expanded(
-                          child: _HostedDockBtn(
-                            icon: _isPlaying ? OmniIcons.pause : OmniIcons.play,
-                            label:
-                                _isPlaying ? l10n.photosPause : l10n.photosPlay,
-                            onTap: _togglePlay,
-                          ),
-                        ),
-                        Expanded(
-                          child: _HostedDockBtn(
-                            icon: OmniIcons.close,
-                            label: l10n.photosDone,
-                            onTap:
-                                () => Navigator.of(context).maybePop(
-                                  <String, String>{'photoId': photo.id},
-                                ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -1,5 +1,7 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
@@ -27,14 +29,222 @@ const double _kFeedbackItemWidth = 452;
 /// 同屏最多同时存留的反馈条数量，超出时移除最旧一条。
 const int _kFeedbackLimit = 3;
 
+/// 三端底部避让注册表：记录当前前台路由声明的底部常驻控件高度（如手机底栏/迷你播放器、
+/// 批量选择栏、照片查看器底部操作坞等），取当前活跃项最大值驱动根部 Overlay 边距。
+class _OmniFeedbackClearanceRegistry {
+  final Map<Object, double> _entries = <Object, double>{};
+  final ValueNotifier<double> notifier = ValueNotifier<double>(0.0);
+  bool _notifyScheduled = false;
+
+  double get currentBottom {
+    var maxBottom = 0.0;
+    for (final value in _entries.values) {
+      if (value > maxBottom) {
+        maxBottom = value;
+      }
+    }
+    return maxBottom;
+  }
+
+  void set(Object token, double bottom) {
+    final normalized = bottom.isFinite && bottom > 0 ? bottom : 0.0;
+    if (normalized <= 0) {
+      remove(token);
+      return;
+    }
+    if (_entries[token] == normalized) {
+      return;
+    }
+    _entries[token] = normalized;
+    _publish();
+  }
+
+  void remove(Object token) {
+    if (_entries.remove(token) == null) {
+      return;
+    }
+    _publish();
+  }
+
+  void resetForTest() {
+    _entries.clear();
+    _notifyScheduled = false;
+    notifier.value = 0.0;
+  }
+
+  void _publish() {
+    final next = currentBottom;
+    if (notifier.value == next) {
+      return;
+    }
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    // 构建/布局/绘制阶段延后到帧尾通知 InheritedNotifier，避免触发 build 期间 markNeedsBuild。
+    if (phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks) {
+      if (_notifyScheduled) {
+        return;
+      }
+      _notifyScheduled = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _notifyScheduled = false;
+        final latest = currentBottom;
+        if (notifier.value != latest) {
+          notifier.value = latest;
+        }
+      });
+      return;
+    }
+    notifier.value = next;
+  }
+}
+
+final _OmniFeedbackClearanceRegistry _clearanceRegistry =
+    _OmniFeedbackClearanceRegistry();
+
+/// 仅限测试使用：清空全局底部避让注册表，避免跨用例串扰。
+@visibleForTesting
+void resetOmniFeedbackClearanceForTest() {
+  _clearanceRegistry.resetForTest();
+}
+
+/// 根部订阅桥：包裹在 `ToastificationWrapper` 外层后，当前台页面底部避让高度
+/// 动态变化（如迷你播放器显隐、查看器收起底栏、底部抽屉展开）时，驱动已挂载的
+/// 反馈 Overlay 实时刷新底边距。
+class OmniFeedbackClearanceHost extends StatelessWidget {
+  const OmniFeedbackClearanceHost({required this.child, super.key});
+
+  final Widget child;
+
+  static double bottomOf(BuildContext context) {
+    // 订阅 InheritedNotifier，在避让高度变化时驱动 OverlayEntry 重建；
+    // 返回值始终直读实时注册表，避免同帧刚下降时读到尚未 post-frame 刷新的旧值。
+    context.dependOnInheritedWidgetOfExactType<_OmniFeedbackClearanceScope>();
+    return _clearanceRegistry.currentBottom;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _OmniFeedbackClearanceScope(
+      notifier: _clearanceRegistry.notifier,
+      child: child,
+    );
+  }
+}
+
+class _OmniFeedbackClearanceScope
+    extends InheritedNotifier<ValueNotifier<double>> {
+  const _OmniFeedbackClearanceScope({
+    required super.notifier,
+    required super.child,
+  });
+}
+
+/// 向全局底部反馈条声明当前可见页面的底部避让高度（距离屏幕底边的逻辑像素）。
+///
+/// 仅在所在路由处于前台（`ModalRoute.of(context)?.isCurrent ?? true`）且
+/// [active] 为真时生效：当全屏查看器、居中弹窗或底部抽屉盖在壳层之上时，
+/// 后台壳层自动让出避让权，不会把提示条顶到半空。
+class OmniFeedbackBottomClearance extends StatefulWidget {
+  const OmniFeedbackBottomClearance({
+    required this.bottom,
+    required this.child,
+    this.active = true,
+    super.key,
+  });
+
+  final double bottom;
+  final bool active;
+  final Widget child;
+
+  @override
+  State<OmniFeedbackBottomClearance> createState() =>
+      _OmniFeedbackBottomClearanceState();
+}
+
+class _OmniFeedbackBottomClearanceState
+    extends State<OmniFeedbackBottomClearance> {
+  final Object _token = Object();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncClearance();
+  }
+
+  @override
+  void didUpdateWidget(covariant OmniFeedbackBottomClearance oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.bottom != widget.bottom ||
+        oldWidget.active != widget.active) {
+      _syncClearance();
+    }
+  }
+
+  @override
+  void dispose() {
+    _clearanceRegistry.remove(_token);
+    super.dispose();
+  }
+
+  void _syncClearance() {
+    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+    if (!widget.active || !isCurrentRoute || widget.bottom <= 0) {
+      _clearanceRegistry.remove(_token);
+      return;
+    }
+    _clearanceRegistry.set(_token, widget.bottom);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// 计算 `toastification` 容器在 `viewPadding.bottom` 之上仍需追加的底边距。
+///
+/// `toastification` 内部会自动为 Overlay 叠加 `MediaQuery.viewPadding`，因此本函数
+/// 先算出目标距屏底高度，再扣减 `viewPaddingBottom`，确保：
+/// - 软键盘弹出时紧贴键盘上方 12dp，不把已遮住的底栏或系统手势区重复叠加；
+/// - 软键盘收起时严格避让当前活跃底栏/操作坞，且至少保留 `viewPaddingBottom + 基础呼吸距`。
+@visibleForTesting
+double resolveOmniFeedbackExtraBottomMargin({
+  required double viewPaddingBottom,
+  required double viewInsetsBottom,
+  required double activeClearance,
+  required bool isWideViewport,
+}) {
+  if (viewInsetsBottom > 0) {
+    return math.max(0.0, viewInsetsBottom + 12.0 - viewPaddingBottom);
+  }
+  final baseGap = isWideViewport ? 24.0 : 16.0;
+  final targetBottom = math.max(activeClearance, viewPaddingBottom + baseGap);
+  return math.max(0.0, targetBottom - viewPaddingBottom);
+}
+
+EdgeInsetsGeometry _omniFeedbackMarginBuilder(
+  BuildContext context,
+  AlignmentGeometry alignment,
+) {
+  final media = MediaQuery.of(context);
+  final activeClearance = OmniFeedbackClearanceHost.bottomOf(context);
+  final extraBottom = resolveOmniFeedbackExtraBottomMargin(
+    viewPaddingBottom: media.viewPadding.bottom,
+    viewInsetsBottom: media.viewInsets.bottom,
+    activeClearance: activeClearance,
+    isWideViewport: media.size.width >= ResponsiveBreakpoints.stageFrame,
+  );
+  return EdgeInsets.only(bottom: extraBottom);
+}
+
 final ToastificationConfig omniFeedbackToastConfig = ToastificationConfig(
-  alignment: AlignmentDirectional.topCenter,
+  alignment: AlignmentDirectional.bottomCenter,
   itemWidth: _kFeedbackItemWidth,
   maxToastLimit: _kFeedbackLimit,
   animationDuration: const Duration(milliseconds: 260),
+  marginBuilder: _omniFeedbackMarginBuilder,
   maxTitleLines: 3,
   maxDescriptionLines: 2,
-  // 顶部锚定，键盘弹出与底部弹窗均不会遮挡或顶走提示条。
+  // 软键盘高度已在 `_omniFeedbackMarginBuilder` 中按距屏底精确换算，关闭包内默认叠加，
+  // 避免同时叠加 viewInsets、viewPadding 与底栏避让高度导致提示条漂浮过高。
   applyMediaQueryViewInsets: false,
 );
 
@@ -93,12 +303,12 @@ void _pruneStaleFeedback() {
   );
 }
 
-/// 全局瞬时反馈入口：三端统一采用桌面端磨砂玻璃 Toast 视觉语言（语义圆标 +
+/// 全局瞬时反馈入口：三端统一采用底部居中磨砂玻璃 Toast 视觉语言（语义圆标 +
 /// 高对比文案 + 可选动作胶囊 + 关闭按钮 + 底部 2px 倒计时生命条）。
 ///
-/// - 桌面主壳内检测到 [DesktopToastScope] 时路由至 [showDesktopToast]；
-/// - 平板、手机及桌面未入壳页面（登录/引导等）统一悬停在顶部正中安全区下方，
-///   避免与底部弹窗、居中对话框、底栏或停靠播放条冲突重叠。
+/// - 桌面主壳内检测到 [DesktopToastScope] 时路由至 [showDesktopToast]（播放条上方居中）；
+/// - 平板、手机及桌面未入壳页面（登录/引导等）统一悬停在底部居中，自动避让底栏、
+///   迷你播放器、查看器底部操作坞与软键盘，并支持向下轻扫关闭。
 void showOmniFeedback(
   BuildContext context,
   String message, {
@@ -169,17 +379,11 @@ void showOmniFeedback(
   final callerTb = TabletV2Tokens.of(context);
   final callerSolid = LowPerfScope.isSolidSurface(context);
   final callerDisablesBlur = callerSolid || LowPerfScope.disablesBlur(context);
-  final isTablet = ResponsiveBreakpoints.isTabletViewport(
-    MediaQuery.sizeOf(context),
-  );
-  // toastification 内部已包含状态栏安全区偏移，仅保留轻量 4dp 呼吸间距，
-  // 使提示卡清晰悬浮于居中弹窗与顶栏上方，不骑跨弹窗上边缘。
-  final topOffset = isTablet ? 4.0 : 2.0;
 
   late ToastificationItem toastItem;
   toastItem = toastification.showCustom(
     context: context,
-    alignment: Alignment.topCenter,
+    alignment: Alignment.bottomCenter,
     autoCloseDuration: autoClose,
     animationDuration: popDuration,
     animationBuilder: (ctx, animation, alignment, child) {
@@ -191,10 +395,10 @@ void showOmniFeedback(
         opacity: curved,
         alwaysIncludeSemantics: true,
         child: ScaleTransition(
-          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+          scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
           child: SlideTransition(
             position: Tween<Offset>(
-              begin: const Offset(0, -0.28),
+              begin: const Offset(0, 0.24),
               end: Offset.zero,
             ).animate(curved),
             child: child,
@@ -206,25 +410,50 @@ void showOmniFeedback(
       return SizedBox(
         width: double.infinity,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(16, topOffset, 16, 0),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: Center(
-            child: _UnifiedOmniToastCard(
-              message: trimmed,
-              severity: severity,
-              life: autoClose,
-              env: callerEnv,
-              tb: callerTb,
-              solidSurface: callerSolid,
-              disablesBlur: callerDisablesBlur,
-              actionLabel: hasAction ? actionLabel : null,
-              onAction:
-                  hasAction
-                      ? () {
-                        toastification.dismiss(toastItem);
-                        onAction?.call();
-                      }
-                      : null,
-              onDismiss: () => toastification.dismiss(toastItem),
+            child: Dismissible(
+              key: ValueKey<String>('omni-feedback-${holder.id}'),
+              direction: DismissDirection.down,
+              onDismissed: (_) {
+                if (_activeFeedback[key]?.id == holder.id) {
+                  _activeFeedback.remove(key);
+                }
+                toastification.dismiss(toastItem, showRemoveAnimation: false);
+              },
+              child: _UnifiedOmniToastCard(
+                message: trimmed,
+                severity: severity,
+                life: autoClose,
+                env: callerEnv,
+                tb: callerTb,
+                solidSurface: callerSolid,
+                disablesBlur: callerDisablesBlur,
+                actionLabel: hasAction ? actionLabel : null,
+                onHoverChanged: (hovered) {
+                  if (hovered) {
+                    holder.pause();
+                  } else {
+                    holder.start();
+                  }
+                },
+                onAction:
+                    hasAction
+                        ? () {
+                          if (_activeFeedback[key]?.id == holder.id) {
+                            _activeFeedback.remove(key);
+                          }
+                          toastification.dismiss(toastItem);
+                          onAction?.call();
+                        }
+                        : null,
+                onDismiss: () {
+                  if (_activeFeedback[key]?.id == holder.id) {
+                    _activeFeedback.remove(key);
+                  }
+                  toastification.dismiss(toastItem);
+                },
+              ),
             ),
           ),
         ),
@@ -246,6 +475,7 @@ class _UnifiedOmniToastCard extends StatefulWidget {
     required this.solidSurface,
     required this.disablesBlur,
     required this.onDismiss,
+    this.onHoverChanged,
     this.actionLabel,
     this.onAction,
   });
@@ -257,6 +487,7 @@ class _UnifiedOmniToastCard extends StatefulWidget {
   final TabletV2Tokens tb;
   final bool solidSurface;
   final bool disablesBlur;
+  final ValueChanged<bool>? onHoverChanged;
   final String? actionLabel;
   final VoidCallback? onAction;
   final VoidCallback onDismiss;
@@ -282,6 +513,18 @@ class _UnifiedOmniToastCardState extends State<_UnifiedOmniToastCard>
       _lifeController.value = 1.0;
     } else {
       _lifeController.forward(from: 0);
+    }
+  }
+
+  void _setHovered(bool hovered) {
+    widget.onHoverChanged?.call(hovered);
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      return;
+    }
+    if (hovered) {
+      _lifeController.stop();
+    } else if (_lifeController.value < 1.0) {
+      _lifeController.forward();
     }
   }
 
@@ -471,32 +714,36 @@ class _UnifiedOmniToastCardState extends State<_UnifiedOmniToastCard>
       child: Material(color: Colors.transparent, child: content),
     );
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow:
-            solidSurface
-                ? null
-                : [
-                  BoxShadow(
-                    color: Colors.black.withValues(
-                      alpha: tb.isLight ? 0.12 : 0.34,
+    return MouseRegion(
+      onEnter: (_) => _setHovered(true),
+      onExit: (_) => _setHovered(false),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow:
+              solidSurface
+                  ? null
+                  : [
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: tb.isLight ? 0.12 : 0.34,
+                      ),
+                      blurRadius: 26,
+                      spreadRadius: -6,
+                      offset: const Offset(0, 10),
                     ),
-                    blurRadius: 26,
-                    spreadRadius: -6,
-                    offset: const Offset(0, 10),
+                  ],
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child:
+              disablesBlur
+                  ? surface
+                  : BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                    child: surface,
                   ),
-                ],
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child:
-            disablesBlur
-                ? surface
-                : BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                  child: surface,
-                ),
+        ),
       ),
     );
   }

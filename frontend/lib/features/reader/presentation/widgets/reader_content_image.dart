@@ -24,6 +24,7 @@ class ReaderContentImage extends StatelessWidget {
     this.itemId,
     this.onTap,
     this.clampSlotToConstraints = true,
+    this.maxAvailableHeight,
     super.key,
   });
 
@@ -35,6 +36,9 @@ class ReaderContentImage extends StatelessWidget {
   /// 定死时必须关掉，否则槽位被反向钳成 `extent-54`，图片比表里记的矮、
   /// 题注还会在紧约束里被裁。
   final bool clampSlotToConstraints;
+
+  /// 外层显式给出的真实可用高度（翻页模式突破 SingleChildScrollView 的无界高度）。
+  final double? maxAvailableHeight;
 
   final ImageBlock block;
   final ReaderViewSettings settings;
@@ -55,10 +59,16 @@ class ReaderContentImage extends StatelessWidget {
             outerConstraints.maxWidth.isFinite && outerConstraints.maxWidth > 0
                 ? outerConstraints.maxWidth
                 : MediaQuery.sizeOf(context).width;
+        final effectiveAvailableHeight =
+            maxAvailableHeight != null &&
+                    maxAvailableHeight!.isFinite &&
+                    maxAvailableHeight! > 0
+                ? maxAvailableHeight!
+                : outerConstraints.maxHeight;
         final slotHeight = ReaderPaginationEngine.clampImageSlot(
           slot: ReaderPaginationEngine.imageSlotHeight(width),
           availableHeight:
-              clampSlotToConstraints ? outerConstraints.maxHeight : 0.0,
+              clampSlotToConstraints ? effectiveAvailableHeight : 0.0,
           hasCaption: block.caption?.isNotEmpty == true,
         );
         // 正文插图不随窗口宽度重解码：量化到固定档位后同一视觉档位复用位图。

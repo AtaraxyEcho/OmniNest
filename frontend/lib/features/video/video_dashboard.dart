@@ -18,8 +18,11 @@ export 'package:omninest/features/video/application/movie_providers.dart'
         movieDashboardProvider,
         movieDetailProvider,
         movieApiProvider,
+        movieItemAssetsProvider,
         movieItemHistoryProvider,
         movieItemFilesProvider,
+        movieItemPreviewFramesProvider,
+        movieSeriesPreviewFramesProvider,
         activeMovieFileIdsProvider,
         movieSeasonDetailProvider,
         movieScrapeCandidatesProvider,
@@ -45,18 +48,25 @@ export 'package:omninest/features/video/domain/movie_models.dart'
         MovieVideoFile,
         MovieVideoItem;
 export 'package:omninest/features/video/domain/movie_library_models.dart'
-    show MovieSeason, MovieSeasonDetail, MovieSeries, MovieSeriesDetail;
+    show
+        MovieContentAsset,
+        MovieSeason,
+        MovieSeasonDetail,
+        MovieSeries,
+        MovieSeriesDetail;
 export 'package:omninest/features/video/application/movie_center_state.dart'
     show SeasonKey;
 export 'package:omninest/features/video/domain/movie_playback_models.dart'
-    show SubtitleTrack;
+    show SubtitleTrack, VideoPreviewFrame, VideoPreviewFrames;
 export 'package:omninest/features/video/domain/video_editorial_metadata.dart'
     show
         VideoCreditItem,
+        VideoCrewRoleGroup,
         VideoEditorialMeta,
         VideoStatusTone,
         extractCoreVideoCrew,
         extractVideoEditorialMeta,
+        groupVideoCrewByRole,
         localizeVideoCountry,
         sortCastWithPortraitsFirst;
 export 'package:omninest/features/video/domain/video_genre_normalizer.dart'

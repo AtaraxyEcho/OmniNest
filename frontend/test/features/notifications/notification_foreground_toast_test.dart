@@ -299,8 +299,11 @@ void main() {
     expect(find.byType(SnackBar), findsNothing);
 
     // 路由切换触发 Hero 遍历：门面提示不应产生任何 Hero 冲突异常。
+    // 提示卡片自带 6s 倒计时生命条动画，此处推进路由转场时长（500ms）而非 pumpAndSettle，
+    // 避免 pumpAndSettle 把 6s 倒计时一并跑完导致提示自然过期。
     await tester.tap(find.text('go-push'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(tester.takeException(), isNull);
     expect(find.text('notifications'), findsOneWidget);
     expect(find.text('音乐扫描完成'), findsOneWidget);

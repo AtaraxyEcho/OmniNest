@@ -60,6 +60,7 @@ class SlideshowImageCache {
   final Set<String> _window = {};
   final Map<String, ImageStream> _liveStreams = {};
   final Map<String, ImageStreamListener> _liveListeners = {};
+  final Map<String, Timer> _obtainTimers = {};
   bool _disposed = false;
 
   /// 统一解码缓存键：照片 id + 质量档位；读、写、窗口清理必须使用同一键形。
@@ -70,7 +71,12 @@ class SlideshowImageCache {
   ui.Image? peek(String id) => _decoded[id];
 
   /// 更新缓存窗口：窗口外移除引用并释放 live 监听，位图交还 ImageCache。
-  void updateWindow(List<PhotoItem> photos, int current) {
+  /// [extraKeepIds] 用于过渡期间保活离场帧或即将切换的目标帧，防止位图被提前释放。
+  void updateWindow(
+    List<PhotoItem> photos,
+    int current, {
+    Iterable<String> extraKeepIds = const <String>[],
+  }) {
     if (_disposed || photos.isEmpty) return;
     _window
       ..clear()
@@ -79,6 +85,7 @@ class SlideshowImageCache {
           photos[((current + offset) % photos.length + photos.length) %
                   photos.length]
               .id,
+        ...extraKeepIds,
       });
     // 缓存键带质量档位，清理按“窗口内 id + 全部档位”的组合键匹配，
     // 不能用裸照片 id 过滤，否则会误删全部带档位后缀的解码结果。
@@ -108,21 +115,31 @@ class SlideshowImageCache {
   /// 解码完成后：窗口内的图登记到窗口引用；窗口外（解码期间已切走并更新
   /// 窗口）不登记并立即释放监听。任何失败/超时都归一为 null，绝不抛出。
   ///
-  /// 档位：thumbnail=coverUrl@400（快速切换秒显）；
-  /// preview=sourceUrl 原图按屏宽降采样解码（真高清渐进替换）。
+  /// 档位：thumbnail=coverUrl@1024（直接复用封面缓存且足够锐利）；
+  /// preview=sourceUrl 原图按屏宽降采样解码（全屏真高清渐进替换）。
+  /// [pinInWindow] 为真时（首图/切换目标/原位升级）强制将照片纳入保活窗口，
+  /// 避免在调用方尚未 `retain` 前提前摘除 ImageStreamListener 导致 `ui.Image` 被释放。
   Future<ui.Image?> obtain(
     PhotoItem item,
     ImageQuality quality,
-    BuildContext context,
-  ) async {
+    BuildContext context, {
+    bool pinInWindow = false,
+  }) async {
     if (_disposed) return null;
     final id = item.id;
+    if (pinInWindow) {
+      _window.add(id);
+    }
     final key = keyFor(id, quality);
     final cached = _decoded[key];
-    if (cached != null) return cached;
+    if (cached != null && !cached.debugDisposed) return cached;
+    if (cached != null && cached.debugDisposed) {
+      _decoded.remove(key);
+      _removeLiveListener(key);
+    }
     final loading = _loading[key];
     if (loading != null) return loading;
-    // thumbnail 档用 cover（1024 WebP 秒开）；preview 档用原图（真高清）。
+    // thumbnail 档用 cover@400 秒开，随后原位渐进升级到 preview 真高清档。
     final url =
         quality == ImageQuality.thumbnail ? item.coverUrl : item.sourceUrl;
     if (url == null || url.isEmpty) return null;
@@ -143,25 +160,24 @@ class SlideshowImageCache {
       null,
       CachedNetworkImageProvider(url, cacheKey: cacheKey),
     );
-    final future = _decodeViaResolve(
-      provider,
-      context,
-      key,
-    ).timeout(_obtainTimeout);
+    final future = _decodeViaResolve(provider, context, key);
     _loading[key] = future;
     return future.then<ui.Image?>(
       (image) {
         if (identical(_loading[key], future)) {
           _loading.remove(key);
         }
-        // 窗口竞态防护：解码期间可能已切走并更新窗口，窗口外的图不登记；
-        // 切换调用方拿到位图后会显式 retain。
-        if (image != null && !_disposed && _window.contains(id)) {
+        // 窗口竞态防护：解码期间可能已切走并更新窗口，窗口外的图不登记并释放监听；
+        // pinInWindow 或仍在窗口内的图保留 live 监听，确保交给 RawImage 的位图始终有效。
+        if (image != null &&
+            !image.debugDisposed &&
+            !_disposed &&
+            (pinInWindow || _window.contains(id))) {
           _decoded[key] = image;
-        } else {
-          _removeLiveListener(key);
+          return image;
         }
-        return image;
+        _removeLiveListener(key);
+        return null;
       },
       onError: (Object error) {
         // 超时/解码异常归一为 null 并清理 single-flight 表，
@@ -183,16 +199,19 @@ class SlideshowImageCache {
     String key,
   ) {
     final completer = Completer<ui.Image?>();
-    // 同键重复 obtain 前先释放旧监听，避免同一键位叠加多个活跃监听。
+    // 同键重复 obtain 前先释放旧监听与旧超时定时器，避免叠加。
     _removeLiveListener(key);
+    _obtainTimers.remove(key)?.cancel();
     late final ImageStreamListener listener;
     final stream = provider.resolve(createLocalImageConfiguration(context));
     listener = ImageStreamListener(
       (ImageInfo info, bool synchronousCall) {
+        _obtainTimers.remove(key)?.cancel();
         // 活跃监听使位图保持 live、免于驱逐；释放时机见窗口清理与 dispose。
         if (!completer.isCompleted) completer.complete(info.image);
       },
       onError: (Object error, StackTrace? stackTrace) {
+        _obtainTimers.remove(key)?.cancel();
         _removeLiveListener(key);
         if (!completer.isCompleted) completer.complete(null);
       },
@@ -200,6 +219,16 @@ class SlideshowImageCache {
     _liveStreams[key] = stream;
     _liveListeners[key] = listener;
     stream.addListener(listener);
+    if (!completer.isCompleted) {
+      // 仅在异步解码未同步命中缓存时挂可取消超时定时器，页面 dispose 时立即清理。
+      _obtainTimers[key] = Timer(_obtainTimeout, () {
+        _obtainTimers.remove(key);
+        if (!completer.isCompleted) {
+          _removeLiveListener(key);
+          completer.complete(null);
+        }
+      });
+    }
     return completer.future;
   }
 
@@ -220,9 +249,13 @@ class SlideshowImageCache {
     _decoded[key] = image;
   }
 
-  /// 清空窗口引用并释放全部 live 监听，页面销毁后位图可被正常驱逐。
+  /// 清空窗口引用并释放全部 live 监听与超时定时器，页面销毁后位图可被正常驱逐。
   void dispose() {
     _disposed = true;
+    for (final timer in _obtainTimers.values) {
+      timer.cancel();
+    }
+    _obtainTimers.clear();
     for (final key in Set<String>.of(_liveListeners.keys)) {
       _removeLiveListener(key);
     }

@@ -128,6 +128,7 @@ void main() {
               block,
               pageWidth,
               settings,
+              isContinuation: startOffset > 0,
             ),
       );
       expect(renderedHeight, lessThanOrEqualTo(pageHeight));
@@ -169,10 +170,10 @@ void main() {
         settings,
         1,
       );
-      final renderedLineHeight = settings.fontSize * settings.lineHeight;
 
       expect(fittedHeight, lessThanOrEqualTo(usableHeight + 0.01));
-      expect(pageHeight - usableHeight, greaterThan(renderedLineHeight));
+      // 保留 6px 亚像素防裁切余量即可，不再扣除整行高度浪费纵向空间。
+      expect(pageHeight - usableHeight, closeTo(6.0, 0.01));
     }
   });
 
@@ -505,7 +506,7 @@ void main() {
       quoteStyle.fontSize,
       settings.bodyStyle.fontSize! + blockquoteFontDeltaPx,
     );
-    expect(quoteStyle.height, blockquoteLineHeight);
+    expect(quoteStyle.height, settings.effectiveBlockquoteLineHeight);
     expect(
       settings.blockquoteStrutStyle().fontSize,
       quoteStyle.fontSize,

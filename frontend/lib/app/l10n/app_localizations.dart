@@ -12949,6 +12949,30 @@ abstract class AppLocalizations {
   /// **'Wide'**
   String get readerMarginWide;
 
+  /// No description provided for @readerParagraphSpacing.
+  ///
+  /// In en, this message translates to:
+  /// **'Paragraph spacing'**
+  String get readerParagraphSpacing;
+
+  /// No description provided for @readerColumnLayout.
+  ///
+  /// In en, this message translates to:
+  /// **'Columns'**
+  String get readerColumnLayout;
+
+  /// No description provided for @readerColumnSingle.
+  ///
+  /// In en, this message translates to:
+  /// **'Single'**
+  String get readerColumnSingle;
+
+  /// No description provided for @readerColumnDouble.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-column'**
+  String get readerColumnDouble;
+
   /// No description provided for @readerPageRange.
   ///
   /// In en, this message translates to:
@@ -27999,13 +28023,13 @@ abstract class AppLocalizations {
   /// No description provided for @desktopMoviesMatchMetadata.
   ///
   /// In en, this message translates to:
-  /// **'Match metadata'**
+  /// **'Match info'**
   String get desktopMoviesMatchMetadata;
 
   /// No description provided for @desktopMoviesRematchMetadata.
   ///
   /// In en, this message translates to:
-  /// **'Re-match metadata'**
+  /// **'Re-match'**
   String get desktopMoviesRematchMetadata;
 
   /// No description provided for @desktopMoviesReprobe.
@@ -28019,6 +28043,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Export NFO'**
   String get desktopMoviesExportNfo;
+
+  /// No description provided for @desktopMoviesGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Stills & Previews'**
+  String get desktopMoviesGallery;
+
+  /// No description provided for @desktopMoviesSpecsArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Media & Specs'**
+  String get desktopMoviesSpecsArchive;
+
+  /// No description provided for @desktopMoviesSetDefaultVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Set default'**
+  String get desktopMoviesSetDefaultVersion;
+
+  /// No description provided for @desktopMoviesDefaultVersionUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Default playback version updated'**
+  String get desktopMoviesDefaultVersionUpdated;
+
+  /// No description provided for @desktopMoviesPlayVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Play version'**
+  String get desktopMoviesPlayVersion;
 
   /// No description provided for @desktopMoviesMatchTitle.
   ///
@@ -32711,6 +32765,324 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Also reading'**
   String get desktopBookActivityAlsoReading;
+
+  /// No description provided for @desktopMoviesChannelSpotlight.
+  ///
+  /// In en, this message translates to:
+  /// **'Spotlight'**
+  String get desktopMoviesChannelSpotlight;
+
+  /// No description provided for @desktopMoviesSurpriseMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Surprise me'**
+  String get desktopMoviesSurpriseMe;
+
+  /// No description provided for @desktopMoviesFilterUnwatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Unwatched'**
+  String get desktopMoviesFilterUnwatched;
+
+  /// No description provided for @desktopMoviesFilterTopRated.
+  ///
+  /// In en, this message translates to:
+  /// **'8+ Rated'**
+  String get desktopMoviesFilterTopRated;
+
+  /// No description provided for @desktopMoviesFilter4k.
+  ///
+  /// In en, this message translates to:
+  /// **'4K UHD'**
+  String get desktopMoviesFilter4k;
+
+  /// No description provided for @desktopMoviesFilterWatching.
+  ///
+  /// In en, this message translates to:
+  /// **'Watching'**
+  String get desktopMoviesFilterWatching;
+
+  /// No description provided for @desktopMoviesFilterOngoing.
+  ///
+  /// In en, this message translates to:
+  /// **'Ongoing'**
+  String get desktopMoviesFilterOngoing;
+
+  /// No description provided for @desktopMoviesFilterEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended'**
+  String get desktopMoviesFilterEnded;
+
+  /// No description provided for @desktopMoviesDecadeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All years'**
+  String get desktopMoviesDecadeAll;
+
+  /// No description provided for @desktopMoviesDecade2020s.
+  ///
+  /// In en, this message translates to:
+  /// **'2020s'**
+  String get desktopMoviesDecade2020s;
+
+  /// No description provided for @desktopMoviesDecade2010s.
+  ///
+  /// In en, this message translates to:
+  /// **'2010s'**
+  String get desktopMoviesDecade2010s;
+
+  /// No description provided for @desktopMoviesDecadeClassic.
+  ///
+  /// In en, this message translates to:
+  /// **'Classic'**
+  String get desktopMoviesDecadeClassic;
+
+  /// No description provided for @desktopMoviesViewPoster.
+  ///
+  /// In en, this message translates to:
+  /// **'Posters'**
+  String get desktopMoviesViewPoster;
+
+  /// No description provided for @desktopMoviesViewShowcase.
+  ///
+  /// In en, this message translates to:
+  /// **'Showcase'**
+  String get desktopMoviesViewShowcase;
+
+  /// No description provided for @desktopMoviesSortTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get desktopMoviesSortTitle;
+
+  /// No description provided for @desktopMoviesContinueFilms.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume films'**
+  String get desktopMoviesContinueFilms;
+
+  /// No description provided for @desktopMoviesContinueSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Following'**
+  String get desktopMoviesContinueSeries;
+
+  /// No description provided for @desktopMoviesContinueAnime.
+  ///
+  /// In en, this message translates to:
+  /// **'Watching anime'**
+  String get desktopMoviesContinueAnime;
+
+  /// No description provided for @desktopMoviesStatFilms.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} films'**
+  String desktopMoviesStatFilms(int count);
+
+  /// No description provided for @desktopMoviesStatSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} series'**
+  String desktopMoviesStatSeries(int count);
+
+  /// No description provided for @desktopMoviesStatAnime.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} anime'**
+  String desktopMoviesStatAnime(int count);
+
+  /// No description provided for @desktopMoviesStat4k.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} in 4K'**
+  String desktopMoviesStat4k(int count);
+
+  /// No description provided for @desktopMoviesStatUnwatched.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unwatched'**
+  String desktopMoviesStatUnwatched(int count);
+
+  /// No description provided for @desktopMoviesStatOngoing.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} ongoing'**
+  String desktopMoviesStatOngoing(int count);
+
+  /// No description provided for @desktopMoviesStatWatching.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} watching'**
+  String desktopMoviesStatWatching(int count);
+
+  /// No description provided for @desktopMoviesStatAvgRating.
+  ///
+  /// In en, this message translates to:
+  /// **'Avg ★ {rating}'**
+  String desktopMoviesStatAvgRating(String rating);
+
+  /// No description provided for @desktopMoviesAllLibraryCount.
+  ///
+  /// In en, this message translates to:
+  /// **'All titles · {count}'**
+  String desktopMoviesAllLibraryCount(int count);
+
+  /// No description provided for @desktopMoviesFacetStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get desktopMoviesFacetStatus;
+
+  /// No description provided for @desktopMoviesFacetGenre.
+  ///
+  /// In en, this message translates to:
+  /// **'Genre'**
+  String get desktopMoviesFacetGenre;
+
+  /// No description provided for @desktopMoviesFacetRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Region'**
+  String get desktopMoviesFacetRegion;
+
+  /// No description provided for @desktopMoviesFacetYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get desktopMoviesFacetYear;
+
+  /// No description provided for @desktopMoviesDecade2000s.
+  ///
+  /// In en, this message translates to:
+  /// **'2000s'**
+  String get desktopMoviesDecade2000s;
+
+  /// No description provided for @desktopMoviesToggleFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Filters'**
+  String get desktopMoviesToggleFilters;
+
+  /// No description provided for @desktopBookChaptersSortAsc.
+  ///
+  /// In en, this message translates to:
+  /// **'Oldest first'**
+  String get desktopBookChaptersSortAsc;
+
+  /// No description provided for @desktopBookChaptersSortDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Newest first'**
+  String get desktopBookChaptersSortDesc;
+
+  /// No description provided for @desktopBookChaptersJumpCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current'**
+  String get desktopBookChaptersJumpCurrent;
+
+  /// No description provided for @desktopBookChaptersReadSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{read}/{total} read'**
+  String desktopBookChaptersReadSummary(int read, int total);
+
+  /// No description provided for @desktopBookChaptersSubCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} items'**
+  String desktopBookChaptersSubCount(int count);
+
+  /// No description provided for @desktopBookChaptersShowMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more ({remaining} left)'**
+  String desktopBookChaptersShowMore(int remaining);
+
+  /// No description provided for @desktopBookChaptersNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching chapters'**
+  String get desktopBookChaptersNoMatches;
+
+  /// No description provided for @desktopBookChaptersStartHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Read from here'**
+  String get desktopBookChaptersStartHere;
+
+  /// No description provided for @desktopComicCatalogViewTree.
+  ///
+  /// In en, this message translates to:
+  /// **'Tree'**
+  String get desktopComicCatalogViewTree;
+
+  /// No description provided for @desktopComicCatalogViewCards.
+  ///
+  /// In en, this message translates to:
+  /// **'Cards'**
+  String get desktopComicCatalogViewCards;
+
+  /// No description provided for @desktopComicNodeSeason.
+  ///
+  /// In en, this message translates to:
+  /// **'Season'**
+  String get desktopComicNodeSeason;
+
+  /// No description provided for @desktopComicNodeVolume.
+  ///
+  /// In en, this message translates to:
+  /// **'Vol.'**
+  String get desktopComicNodeVolume;
+
+  /// No description provided for @desktopComicNodeChapter.
+  ///
+  /// In en, this message translates to:
+  /// **'Ch.'**
+  String get desktopComicNodeChapter;
+
+  /// No description provided for @desktopComicNodeCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection'**
+  String get desktopComicNodeCollection;
+
+  /// No description provided for @desktopComicNodeExtra.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra'**
+  String get desktopComicNodeExtra;
+
+  /// No description provided for @readerAnnotationsEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select text while reading to highlight or add a note'**
+  String get readerAnnotationsEmptyHint;
+
+  /// No description provided for @readerBookmarksEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Click the bookmark button above to save your reading spot'**
+  String get readerBookmarksEmptyHint;
+
+  /// No description provided for @readerSettingsGroupAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance & Comfort'**
+  String get readerSettingsGroupAppearance;
+
+  /// No description provided for @readerSettingsGroupTypography.
+  ///
+  /// In en, this message translates to:
+  /// **'Typography & Layout'**
+  String get readerSettingsGroupTypography;
+
+  /// No description provided for @readerSettingsGroupExperience.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading Experience'**
+  String get readerSettingsGroupExperience;
 }
 
 class _AppLocalizationsDelegate

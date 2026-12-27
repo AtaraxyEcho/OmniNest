@@ -154,6 +154,12 @@ List<ContentBlock> _foldParagraphTopMargins(List<ContentBlock> blocks) {
       paragraphSpacingScale: spacing,
       lineHeightScale: style.lineHeightScale,
       textAlign: style.textAlign,
+      horizontalIndentStartEm: style.horizontalIndentStartEm,
+      horizontalIndentEndEm: style.horizontalIndentEndEm,
+      fontWeightBold: style.fontWeightBold,
+      fontStyleItalic: style.fontStyleItalic,
+      fontSizeScale: style.fontSizeScale,
+      pageBreakBefore: style.pageBreakBefore,
     );
     result.add(
       ParagraphBlock(
@@ -175,10 +181,17 @@ List<ContentBlock> _foldParagraphTopMargins(List<ContentBlock> blocks) {
                 lineHeightScale:
                     style.lineHeightScale ?? line.style?.lineHeightScale,
                 textAlign: style.textAlign,
+                horizontalIndentStartEm: style.horizontalIndentStartEm,
+                horizontalIndentEndEm: style.horizontalIndentEndEm,
+                fontWeightBold: style.fontWeightBold,
+                fontStyleItalic: style.fontStyleItalic,
+                fontSizeScale: style.fontSizeScale,
+                pageBreakBefore: style.pageBreakBefore,
               ),
             ),
         ],
         hasTrailingSpacing: block.hasTrailingSpacing,
+        hasBottomSpacing: block.hasBottomSpacing,
         style: folded,
       ),
     );
@@ -226,6 +239,12 @@ ParagraphStyleSpec? _withSpacingInferredIndent(ParagraphStyleSpec? style) {
     topMarginScale: style.topMarginScale,
     lineHeightScale: style.lineHeightScale,
     textAlign: style.textAlign,
+    horizontalIndentStartEm: style.horizontalIndentStartEm,
+    horizontalIndentEndEm: style.horizontalIndentEndEm,
+    fontWeightBold: style.fontWeightBold,
+    fontStyleItalic: style.fontStyleItalic,
+    fontSizeScale: style.fontSizeScale,
+    pageBreakBefore: style.pageBreakBefore,
   );
 }
 
@@ -249,6 +268,12 @@ ParagraphStyleSpec? _withTrailingBlankGap(
     paragraphBlankGapLines: gap,
     lineHeightScale: style.lineHeightScale,
     textAlign: style.textAlign,
+    horizontalIndentStartEm: style.horizontalIndentStartEm,
+    horizontalIndentEndEm: style.horizontalIndentEndEm,
+    fontWeightBold: style.fontWeightBold,
+    fontStyleItalic: style.fontStyleItalic,
+    fontSizeScale: style.fontSizeScale,
+    pageBreakBefore: style.pageBreakBefore,
   );
 }
 
@@ -361,10 +386,11 @@ List<ContentBlock> _mergeConsecutiveParagraphs(List<ContentBlock> blocks) {
       // 段落的前间距与前一个的对齐都会被首段的值抹平。
       final differentBlockLayout =
           !ParagraphStyleSpec.sameBlockLayout(pendingStyle, line.style);
-      // 书真的用段距分段时，段落必须各自成块：块内的行距只是排版折行，不是书的
-      // 留白，合并会把整章的段距抹成块尾的一次。
+      // 书真的用段距分段或要求段前换页时，段落必须各自成块。
       final spacingKeepsParagraphsApart =
-          line.isNewParagraph && (pendingStyle?.paragraphSpacingScale ?? 0) > 0;
+          line.isNewParagraph &&
+          ((pendingStyle?.paragraphSpacingScale ?? 0) > 0 ||
+              (line.style?.pageBreakBefore ?? false));
       // 作者用空行分段：这一段之前的空白属于**前一段之后**的那一份留白，口径与
       // `margin-top` 的折算一致（额度只花一次）。块内的行距只是排版折行，表达不了
       // 它，所以在这里切块并把行数转记给前一块。
@@ -729,6 +755,9 @@ class _StyleContext {
     this.isMarked = false,
     this.isDeleted = false,
     this.isUnderlined = false,
+    this.bookBold,
+    this.bookItalic,
+    this.bookFontSizeScale,
   });
 
   final bool isBold;
@@ -741,6 +770,9 @@ class _StyleContext {
   final bool isMarked;
   final bool isDeleted;
   final bool isUnderlined;
+  final bool? bookBold;
+  final bool? bookItalic;
+  final double? bookFontSizeScale;
 
   _StyleContext copyWith({
     bool? isBold,
@@ -754,6 +786,9 @@ class _StyleContext {
     bool? isMarked,
     bool? isDeleted,
     bool? isUnderlined,
+    bool? bookBold,
+    bool? bookItalic,
+    double? bookFontSizeScale,
   }) {
     return _StyleContext(
       isBold: isBold ?? this.isBold,
@@ -766,6 +801,9 @@ class _StyleContext {
       isMarked: isMarked ?? this.isMarked,
       isDeleted: isDeleted ?? this.isDeleted,
       isUnderlined: isUnderlined ?? this.isUnderlined,
+      bookBold: bookBold ?? this.bookBold,
+      bookItalic: bookItalic ?? this.bookItalic,
+      bookFontSizeScale: bookFontSizeScale ?? this.bookFontSizeScale,
     );
   }
 }
@@ -880,10 +918,16 @@ void _processParagraph(
     prevWasBr = false;
   }
 
+  final paragraphStyle = style.copyWith(
+    bookBold: bookStyle?.fontWeightBold,
+    bookItalic: bookStyle?.fontStyleItalic,
+    bookFontSizeScale: bookStyle?.fontSizeScale,
+  );
+
   _walkInlineChildren(
     element,
     currentSpans,
-    style,
+    paragraphStyle,
     ctx,
     onBr: () {
       if (currentSpans.isNotEmpty) {
@@ -1435,6 +1479,9 @@ ReaderInlineSpan _respan(
   isMarked: source.isMarked,
   isDeleted: source.isDeleted,
   isUnderlined: source.isUnderlined,
+  bookBold: source.bookBold,
+  bookItalic: source.bookItalic,
+  bookFontSizeScale: source.bookFontSizeScale,
 );
 
 /// 把一段内联 spans 折成逻辑行。
@@ -1690,6 +1737,9 @@ void _collectInlineSpans(
           isMarked: style.isMarked,
           isDeleted: style.isDeleted,
           isUnderlined: style.isUnderlined,
+          bookBold: style.bookBold,
+          bookItalic: style.bookItalic,
+          bookFontSizeScale: style.bookFontSizeScale,
         ),
       );
       ctx.offset += text.length;
@@ -1706,6 +1756,9 @@ void _collectInlineSpans(
           href: style.href,
           isCode: style.isCode,
           startOffset: ctx.offset,
+          bookBold: style.bookBold,
+          bookItalic: style.bookItalic,
+          bookFontSizeScale: style.bookFontSizeScale,
         ),
       );
       ctx.offset += 1;
@@ -1716,6 +1769,15 @@ void _collectInlineSpans(
   if (node is! dom.Element) return;
   final tag = node.localName ?? '';
   if (_isNonContentTag(tag)) return;
+  final elemStyle = ctx.styles.styleFor(node);
+  final nextStyle =
+      elemStyle == null
+          ? style
+          : style.copyWith(
+            bookBold: elemStyle.fontWeightBold,
+            bookItalic: elemStyle.fontStyleItalic,
+            bookFontSizeScale: elemStyle.fontSizeScale,
+          );
   ctx.noteAnchor(node);
   if (depth > _maxHtmlParseDepth) {
     // 超深内联嵌套折叠为纯文本 span
@@ -1724,10 +1786,13 @@ void _collectInlineSpans(
       spans.add(
         ReaderInlineSpan(
           text: text,
-          isBold: style.isBold,
-          isItalic: style.isItalic,
-          href: style.href,
+          isBold: nextStyle.isBold,
+          isItalic: nextStyle.isItalic,
+          href: nextStyle.href,
           startOffset: ctx.offset,
+          bookBold: nextStyle.bookBold,
+          bookItalic: nextStyle.bookItalic,
+          bookFontSizeScale: nextStyle.bookFontSizeScale,
         ),
       );
       ctx.offset += text.length;
@@ -1756,7 +1821,7 @@ void _collectInlineSpans(
         _collectInlineSpans(
           child,
           spans,
-          style.copyWith(isBold: true),
+          nextStyle.copyWith(isBold: true),
           ctx,
           depth: depth + 1,
           onBr: onBr,
@@ -1770,7 +1835,7 @@ void _collectInlineSpans(
         _collectInlineSpans(
           child,
           spans,
-          style.copyWith(isItalic: true),
+          nextStyle.copyWith(isItalic: true),
           ctx,
           depth: depth + 1,
           onBr: onBr,
@@ -1784,7 +1849,7 @@ void _collectInlineSpans(
         _collectInlineSpans(
           child,
           spans,
-          style.copyWith(href: href),
+          nextStyle.copyWith(href: href),
           ctx,
           depth: depth + 1,
           onBr: onBr,
@@ -1797,7 +1862,7 @@ void _collectInlineSpans(
         _collectInlineSpans(
           child,
           spans,
-          style.copyWith(isCode: true),
+          nextStyle.copyWith(isCode: true),
           ctx,
           depth: depth + 1,
           onBr: onBr,
@@ -1810,7 +1875,7 @@ void _collectInlineSpans(
         _collectInlineSpans(
           child,
           spans,
-          style.copyWith(isSuperscript: true),
+          nextStyle.copyWith(isSuperscript: true),
           ctx,
           depth: depth + 1,
           onBr: onBr,
@@ -1823,7 +1888,7 @@ void _collectInlineSpans(
         _collectInlineSpans(
           child,
           spans,
-          style.copyWith(isSubscript: true),
+          nextStyle.copyWith(isSubscript: true),
           ctx,
           depth: depth + 1,
           onBr: onBr,
@@ -1836,7 +1901,7 @@ void _collectInlineSpans(
         _collectInlineSpans(
           child,
           spans,
-          style.copyWith(isMarked: true),
+          nextStyle.copyWith(isMarked: true),
           ctx,
           depth: depth + 1,
           onBr: onBr,
@@ -1850,7 +1915,7 @@ void _collectInlineSpans(
         _collectInlineSpans(
           child,
           spans,
-          style.copyWith(isDeleted: true),
+          nextStyle.copyWith(isDeleted: true),
           ctx,
           depth: depth + 1,
           onBr: onBr,
@@ -1863,7 +1928,7 @@ void _collectInlineSpans(
         _collectInlineSpans(
           child,
           spans,
-          style.copyWith(isUnderlined: true),
+          nextStyle.copyWith(isUnderlined: true),
           ctx,
           depth: depth + 1,
           onBr: onBr,
@@ -1877,7 +1942,7 @@ void _collectInlineSpans(
         _collectInlineSpans(
           child,
           spans,
-          style,
+          nextStyle,
           ctx,
           depth: depth + 1,
           onBr: onBr,

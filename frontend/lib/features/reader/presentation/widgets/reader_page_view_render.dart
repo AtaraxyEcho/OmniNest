@@ -3,7 +3,7 @@ part of 'reader_page_view.dart';
 /// 页面占位、静止态 RepaintBoundary 挂载与 0-Rebuild 卷页渲染（v7：支持 deskColor / seamlessSpine / bookmarkOnLeft 与单页书壳透明底）。
 extension _ReaderPageViewRender on _ReaderPageViewState {
   Widget _buildPageOrEmpty(int index) {
-    final page = widget.pageBuilder(index);
+    final page = pageAt(index);
     if (page == null) {
       return SizedBox.expand(child: ColoredBox(color: widget.surfaceColor));
     }
@@ -35,6 +35,9 @@ extension _ReaderPageViewRender on _ReaderPageViewState {
         left =
             leftOverride ?? widget.pageBuilder(idx) ?? const SizedBox.expand();
         right = rightOverride ?? widget.pageBuilder(idx + 1);
+      }
+      if (widget.turnMode != PageTurnMode.cover) {
+        return _buildFlatSpread(left: left, right: right);
       }
       final last = widget.state.pageCount <= 1 ? 1 : widget.state.pageCount - 1;
       final rawProgress = (idx / last).clamp(0.0, 1.0);

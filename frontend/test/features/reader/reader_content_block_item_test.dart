@@ -44,7 +44,7 @@ void main() {
   });
 
   testWidgets('已带全角缩进的续行不再重复注入缩进', (tester) async {
-    final settings = ReaderViewSettings();
+    final settings = ReaderViewSettings(paragraphSpacing: 0.0);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -124,21 +124,30 @@ void main() {
       expected.fontSize,
       closeTo(19 * ReaderContentBlockItem.headingLevel1Scale, 0.001),
     );
-    expect(
-      ReaderContentBlockItem.headingLevel1Scale,
-      closeTo(31 / 19, 0.01),
-      reason: '倍率必须由稿子的 31px/19px 折算而来',
-    );
+    expect(ReaderContentBlockItem.headingLevel1Scale, closeTo(1.48, 0.01));
     expect(expected.height, ReaderContentBlockItem.headingLevel1LineHeight);
     expect(expected.fontWeight, FontWeight.w600);
-    expect(expected.letterSpacing, closeTo(expected.fontSize! * -0.04, 0.001));
+    // 取消负字距避免大号汉字笔画相互挤压。
+    expect(expected.letterSpacing, closeTo(0.0, 0.001));
 
-    // 稿子只规定了 h1，更深的层级维持阅读器既有档位，不被这次对齐改动。
     final deeper = ReaderContentBlockItem.headingStyle(settings, 2);
-    expect(deeper.fontSize, closeTo(19 * 1.25, 0.001));
+    expect(
+      deeper.fontSize,
+      closeTo(19 * ReaderContentBlockItem.headingLevel2Scale, 0.001),
+    );
     expect(deeper.height, ReaderContentBlockItem.headingLineHeight);
     expect(deeper.fontWeight, FontWeight.w700);
     expect(deeper.letterSpacing, 0.0);
+
+    // 大字号（32px）下标题字号平滑封顶，避免压垮页面比例。
+    expect(
+      ReaderContentBlockItem.headingFontSize(level: 1, fontSize: 32),
+      40.0,
+    );
+    expect(
+      ReaderContentBlockItem.headingFontSize(level: 2, fontSize: 32),
+      32.0,
+    );
 
     // margin: 14px 0 32px —— 下侧由 8 + 24 合成，两侧都只能经由常量表达。
     expect(ReaderContentBlockItem.headingTopPadding, 14.0);

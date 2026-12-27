@@ -1031,10 +1031,17 @@ class _SeasonAccordionCardState extends ConsumerState<_SeasonAccordionCard>
 }
 
 class _FilesTab extends ConsumerStatefulWidget {
-  const _FilesTab({required this.seriesId, required this.seasons});
+  const _FilesTab({
+    required this.seriesId,
+    required this.seasons,
+    required this.writable,
+    required this.onPlay,
+  });
 
   final String seriesId;
   final List<MovieSeason> seasons;
+  final bool writable;
+  final ValueChanged<MovieVideoItem> onPlay;
 
   @override
   ConsumerState<_FilesTab> createState() => _FilesTabState();
@@ -1043,6 +1050,33 @@ class _FilesTab extends ConsumerStatefulWidget {
 class _FilesTabState extends ConsumerState<_FilesTab> {
   String? _busyEpisodeId;
   int? _seasonFilter;
+
+  Future<void> _setDefaultEpisodeVersion(MovieVideoItem episode) async {
+    final l10n = AppLocalizations.of(context);
+    setState(() => _busyEpisodeId = episode.id);
+    try {
+      await ref.read(movieApiProvider).setDefaultVersion(episode.id);
+      if (!mounted) return;
+      ref.invalidate(movieSeriesEpisodesProvider(widget.seriesId));
+      showDesktopToast(
+        context,
+        l10n.desktopMoviesDefaultVersionUpdated,
+        kind: DesktopToastKind.success,
+        icon: DesktopIcons.check,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(l10n, l10n.desktopMoviesSetDefaultVersion, error),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyEpisodeId = null);
+    }
+  }
 
   Future<void> _probeEpisode(MovieVideoItem episode) async {
     final l10n = AppLocalizations.of(context);
@@ -1181,6 +1215,11 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                     .toList(growable: false);
         final availableCount =
             visible.where((episode) => episode.available).length;
+        final countsByEpisodeKey = <String, int>{};
+        for (final ep in ordered) {
+          final key = '${ep.seasonNumber ?? -1}:${ep.episodeNumber ?? -1}';
+          countsByEpisodeKey[key] = (countsByEpisodeKey[key] ?? 0) + 1;
+        }
 
         return DesktopDetailPanel(
           padding: const EdgeInsets.all(22),
@@ -1246,8 +1285,17 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
                   child: _SeriesFileRow(
                     episode: visible[i],
                     permissions: permissions,
+                    hasMultipleVersions:
+                        (countsByEpisodeKey['${visible[i].seasonNumber ?? -1}:${visible[i].episodeNumber ?? -1}'] ??
+                            0) >
+                        1,
+                    canSetDefault:
+                        widget.writable && !visible[i].isDefaultVersion,
                     busy: _busyEpisodeId == visible[i].id,
                     anyBusy: _busyEpisodeId != null,
+                    onPlay: () => widget.onPlay(visible[i]),
+                    onSetDefault:
+                        () => unawaited(_setDefaultEpisodeVersion(visible[i])),
                     onProbe: () => unawaited(_probeEpisode(visible[i])),
                     onExportNfo: () => unawaited(_exportEpisodeNfo(visible[i])),
                     onPromote: () => unawaited(_promoteEpisode(visible[i])),
@@ -1440,8 +1488,12 @@ class _SeriesFileRow extends StatelessWidget {
   const _SeriesFileRow({
     required this.episode,
     required this.permissions,
+    required this.hasMultipleVersions,
+    required this.canSetDefault,
     required this.busy,
     required this.anyBusy,
+    required this.onPlay,
+    required this.onSetDefault,
     required this.onProbe,
     required this.onExportNfo,
     required this.onPromote,
@@ -1449,8 +1501,12 @@ class _SeriesFileRow extends StatelessWidget {
 
   final MovieVideoItem episode;
   final Set<String> permissions;
+  final bool hasMultipleVersions;
+  final bool canSetDefault;
   final bool busy;
   final bool anyBusy;
+  final VoidCallback onPlay;
+  final VoidCallback onSetDefault;
   final VoidCallback onProbe;
   final VoidCallback onExportNfo;
   final VoidCallback onPromote;
@@ -1473,6 +1529,8 @@ class _SeriesFileRow extends StatelessWidget {
             ? '${episode.resolutionWidth}×${episode.resolutionHeight}'
             : null;
     final specChips = <Widget>[
+      if (hasMultipleVersions && episode.isDefaultVersion)
+        DesktopChip(l10n.videoDefaultVersion, tone: skin.accent),
       if (episode.versionLabel?.isNotEmpty == true)
         DesktopChip(episode.versionLabel!),
       if (resolution != null) DesktopChip(resolution),
@@ -1567,6 +1625,18 @@ class _SeriesFileRow extends StatelessWidget {
                     ),
                   )
                 else ...[
+                  if (episode.available)
+                    DesktopIconButton(
+                      icon: DesktopIcons.play,
+                      tooltip: l10n.videoPlay,
+                      onPressed: onPlay,
+                    ),
+                  if (hasMultipleVersions && canSetDefault)
+                    DesktopIconButton(
+                      icon: DesktopIcons.check,
+                      tooltip: l10n.desktopMoviesSetDefaultVersion,
+                      onPressed: anyBusy ? null : onSetDefault,
+                    ),
                   if (episode.isExternalSource)
                     DesktopIconButton(
                       icon: DesktopIcons.cloud,

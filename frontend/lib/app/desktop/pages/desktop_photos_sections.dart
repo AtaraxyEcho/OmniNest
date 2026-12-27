@@ -932,6 +932,16 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
                 .toList(growable: false);
 
     final radius = BorderRadius.circular(DesktopMetrics.radiusHero);
+    final lightGlassShadows =
+        useGlassHero && !isDark
+            ? const <Shadow>[
+              Shadow(
+                offset: Offset(0, 1),
+                blurRadius: 10,
+                color: Color.fromRGBO(255, 255, 255, 0.42),
+              ),
+            ]
+            : null;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -950,7 +960,7 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
                 indexLabel,
                 style: DesktopType.eyebrow(
                   isDark ? DesktopPalette.onStage.withValues(alpha: 0.70) : fg3,
-                ),
+                ).copyWith(shadows: lightGlassShadows),
               ),
             ),
             const SizedBox(height: 8),
@@ -961,7 +971,10 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
                 city,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: DesktopType.placesHeroTitle(fg, constraints.maxWidth),
+                style: DesktopType.placesHeroTitle(
+                  fg,
+                  constraints.maxWidth,
+                ).copyWith(shadows: lightGlassShadows),
               ),
             ),
             const SizedBox(height: 10),
@@ -983,7 +996,12 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
                           shape: BoxShape.circle,
                         ),
                       ),
-                    Text(subItems[i], style: DesktopType.body(fg2)),
+                    Text(
+                      subItems[i],
+                      style: DesktopType.body(
+                        fg2,
+                      ).copyWith(shadows: lightGlassShadows),
+                    ),
                   ],
                 ],
               ),
@@ -1178,141 +1196,129 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
           ),
         );
 
+        Widget? coverBackdrop;
+        if (coverUrl != null && coverUrl.isNotEmpty) {
+          final coverImage = SizedBox.expand(
+            key: ValueKey('pl-bg-$coverUrl'),
+            child: Opacity(
+              opacity:
+                  useGlassHero
+                      ? (isDark ? 0.34 : 0.38)
+                      : (isDark ? 0.55 : 0.72),
+              alwaysIncludeSemantics: true,
+              child: Transform.scale(
+                scale: 1.12,
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(
+                    sigmaX: useGlassHero ? 5 : (isDark ? 14 : 6),
+                    sigmaY: useGlassHero ? 5 : (isDark ? 14 : 6),
+                    tileMode: TileMode.clamp,
+                  ),
+                  child: DesktopImage(
+                    url: coverUrl,
+                    fit: BoxFit.cover,
+                    cacheWidth: 256,
+                    fallbackIcon: DesktopIcons.image,
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          final switchedCover = ExcludeSemantics(
+            child: AnimatedSwitcher(
+              duration: DesktopMotion.of(context, DesktopMotion.slow),
+              layoutBuilder:
+                  (currentChild, previousChildren) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ...previousChildren,
+                      if (currentChild != null) currentChild,
+                    ],
+                  ),
+              child: coverImage,
+            ),
+          );
+
+          // 对齐原型 legible.css:176-201：Glass + 壁纸态以地球仪为中心做径向透明坍缩遮罩，
+          // 球体周围（0%~36%）形成通透的透明玻璃视窗，向外围与左侧文案区柔和过渡出地点封面。
+          coverBackdrop = Positioned.fill(
+            child: RepaintBoundary(
+              child:
+                  useGlassHero
+                      ? ShaderMask(
+                        blendMode: BlendMode.dstIn,
+                        shaderCallback: (rect) {
+                          final cx = rect.width * (wide ? 0.74 : 0.50);
+                          final cy = rect.height * (wide ? 0.50 : 0.28);
+                          final dx = math.max(cx, rect.width - cx);
+                          final dy = math.max(cy, rect.height - cy);
+                          final maxR = math.sqrt(dx * dx + dy * dy);
+                          final alignment = Alignment(
+                            (cx / rect.width) * 2 - 1,
+                            (cy / rect.height) * 2 - 1,
+                          );
+                          return RadialGradient(
+                            center: alignment,
+                            radius:
+                                rect.shortestSide > 0
+                                    ? maxR / rect.shortestSide
+                                    : 1.0,
+                            stops:
+                                isDark
+                                    ? const [0.0, 0.36, 0.66, 0.90]
+                                    : const [0.0, 0.36, 0.64, 0.88],
+                            colors: [
+                              Colors.transparent,
+                              Colors.black.withValues(alpha: 0.06),
+                              Colors.black.withValues(
+                                alpha: isDark ? 0.62 : 0.58,
+                              ),
+                              Colors.black,
+                            ],
+                          ).createShader(rect);
+                        },
+                        child: switchedCover,
+                      )
+                      : switchedCover,
+            ),
+          );
+        }
+
         final heroCard = Container(
           constraints: BoxConstraints(minHeight: wide ? 520 : 0),
-          // 沉浸 Hero 卡不把 border 放在外层 decoration（Flutter 会给 child 内缩 1px，
-          // 导致背景与暗纱遮罩露出一圈高亮细边）；Glass + 壁纸态改用半透明渐变底透出壁纸，
-          // 边框放在 foregroundDecoration 叠轻描边避免收缩内部画布。
+          // 对齐原型 legible.css:170-206：Glass + 壁纸态使用极轻透明底色（暗 10% / 亮 5%），
+          // 不在滚动容器内叠加 BackdropFilter，确保顶部 26px ShaderMaskLayer 羽化与地球中心
+          // 透明玻璃视窗和平共存、滚动零模糊跳变。
           decoration: BoxDecoration(
-            color: useGlassHero ? null : bg,
-            gradient:
+            color:
                 useGlassHero
-                    ? LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors:
-                          isDark
-                              ? [
-                                const Color(0xFF12181E).withValues(alpha: 0.48),
-                                bg.withValues(alpha: 0.34),
-                              ]
-                              : [
-                                Colors.white.withValues(alpha: 0.74),
-                                bg.withValues(alpha: 0.58),
-                              ],
-                    )
-                    : null,
+                    ? (isDark
+                        ? const Color.fromRGBO(8, 12, 16, 0.10)
+                        : const Color.fromRGBO(245, 247, 244, 0.05))
+                    : (isDark ? bg : const Color(0xFFEEF2EF)),
           ),
-          foregroundDecoration:
-              useGlassHero
-                  ? BoxDecoration(
-                    borderRadius: radius,
-                    border: Border.all(
-                      color: Colors.white.withValues(
-                        alpha: isDark ? 0.14 : 0.42,
-                      ),
-                    ),
-                  )
-                  : isDark
-                  ? null
-                  : BoxDecoration(
-                    borderRadius: radius,
-                    border: Border.all(
-                      color: skin.line.withValues(alpha: 0.65),
-                    ),
-                  ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(
+              color:
+                  useGlassHero
+                      ? Colors.white.withValues(alpha: isDark ? 0.14 : 0.34)
+                      : skin.line.withValues(alpha: isDark ? 0.55 : 0.65),
+            ),
+          ),
           child: DesktopSurfaceContext(
             onCardSurface: true,
             child: Stack(
               children: [
-                if (coverUrl != null && coverUrl.isNotEmpty)
-                  Positioned.fill(
-                    child: RepaintBoundary(
-                      child: ExcludeSemantics(
-                        child: AnimatedSwitcher(
-                          duration: DesktopMotion.of(
-                            context,
-                            DesktopMotion.slow,
-                          ),
-                          layoutBuilder:
-                              (currentChild, previousChildren) => Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  ...previousChildren,
-                                  if (currentChild != null) currentChild,
-                                ],
-                              ),
-                          child: SizedBox.expand(
-                            key: ValueKey('pl-bg-$coverUrl'),
-                            child: Opacity(
-                              opacity:
-                                  useGlassHero
-                                      ? (isDark ? 0.22 : 0.18)
-                                      : (isDark ? 0.55 : 0.45),
-                              alwaysIncludeSemantics: true,
-                              child: Transform.scale(
-                                scale: 1.12,
-                                child: ImageFiltered(
-                                  imageFilter: ImageFilter.blur(
-                                    sigmaX:
-                                        useGlassHero ? 8 : (isDark ? 24 : 16),
-                                    sigmaY:
-                                        useGlassHero ? 8 : (isDark ? 24 : 16),
-                                    tileMode: TileMode.clamp,
-                                  ),
-                                  child: DesktopImage(
-                                    url: coverUrl,
-                                    fit: BoxFit.cover,
-                                    cacheWidth: 256,
-                                    fallbackIcon: DesktopIcons.image,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                if (coverBackdrop != null) coverBackdrop,
                 Positioned.fill(
                   child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: const Alignment(0.56, 0.0),
-                          radius: 0.95,
-                          colors: [
-                            bg.withValues(alpha: 0.0),
-                            bg.withValues(alpha: useGlassHero ? 0.18 : 0.58),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.centerLeft,
-                          end: Alignment.centerRight,
-                          colors: [
-                            bg.withValues(
-                              alpha:
-                                  useGlassHero
-                                      ? (isDark ? 0.36 : 0.44)
-                                      : (isDark ? 0.62 : 0.90),
-                            ),
-                            bg.withValues(
-                              alpha:
-                                  useGlassHero
-                                      ? (isDark ? 0.0 : 0.06)
-                                      : (isDark ? 0.0 : 0.35),
-                            ),
-                          ],
-                          stops: const [0.0, 0.68],
-                        ),
+                    child: CustomPaint(
+                      painter: _PlacesHeroVeilPainter(
+                        isDark: isDark,
+                        useGlassHero: useGlassHero,
+                        wide: wide,
                       ),
                     ),
                   ),
@@ -1346,22 +1352,173 @@ class _PlacesEditorialHeroState extends State<_PlacesEditorialHero> {
           ),
         );
 
+        final heroShadows =
+            useGlassHero
+                ? (isDark
+                    ? const <BoxShadow>[
+                      BoxShadow(
+                        color: Color.fromRGBO(0, 0, 0, 0.50),
+                        blurRadius: 52,
+                        spreadRadius: -22,
+                        offset: Offset(0, 24),
+                      ),
+                    ]
+                    : const <BoxShadow>[
+                      BoxShadow(
+                        color: Color.fromRGBO(10, 18, 14, 0.28),
+                        blurRadius: 48,
+                        spreadRadius: -22,
+                        offset: Offset(0, 22),
+                      ),
+                    ])
+                : (isDark ? const <BoxShadow>[] : skin.shadow);
+
+        // 统一使用 ClipRRect 裁切：保留原型以地球为中心的透明玻璃径向渐变与顶部羽化，
+        // 避免 BackdropFilter 在滚动 ShaderMaskLayer 内触发的模糊跳变。
         return DesktopOutsetShadow(
           borderRadius: radius,
-          shadows: isDark ? const <BoxShadow>[] : skin.shadow,
-          child:
-              useGlassHero
-                  ? DesktopGlassSurface(
-                    borderRadius: radius,
-                    blur: 10,
-                    saturation: isDark ? 1.20 : 1.18,
-                    child: heroCard,
-                  )
-                  : ClipRRect(borderRadius: radius, child: heroCard),
+          shadows: heroShadows,
+          child: ClipRRect(borderRadius: radius, child: heroCard),
         );
       },
     );
   }
+}
+
+/// 地点 Hero 卡片的径向椭圆玻璃暗纱与左侧文案可读性渐变（对齐原型 `legible.css:182-206` 与 `278`）：
+/// Glass + 壁纸态以地球仪中心 `(74%, 50%)` 为圆心保持大面积通透，仅向边缘与左侧文字区柔和收拢薄纱，
+/// 并在顶边绘出 1px 玻璃内高光边线。
+class _PlacesHeroVeilPainter extends CustomPainter {
+  const _PlacesHeroVeilPainter({
+    required this.isDark,
+    required this.useGlassHero,
+    required this.wide,
+  });
+
+  final bool isDark;
+  final bool useGlassHero;
+  final bool wide;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) {
+      return;
+    }
+    final rect = Offset.zero & size;
+    final veilRgb =
+        useGlassHero
+            ? (isDark
+                ? const Color.fromRGBO(7, 10, 14, 1)
+                : const Color.fromRGBO(245, 247, 244, 1))
+            : (isDark
+                ? const Color.fromRGBO(5, 8, 10, 1)
+                : const Color.fromRGBO(238, 242, 239, 1));
+
+    // 1. 径向椭圆薄纱：以地球仪中心向外展开（wide: 74% 50%，窄屏: 50% 28%）
+    final cx =
+        size.width * (wide ? (useGlassHero || !isDark ? 0.74 : 0.78) : 0.50);
+    final cy = size.height * (wide ? 0.50 : 0.28);
+    final rx = size.width * (wide ? (useGlassHero ? 0.62 : 0.75) : 0.78);
+    final ry = size.height * (wide ? (useGlassHero ? 1.08 : 0.85) : 0.56);
+
+    final radialStops =
+        useGlassHero
+            ? const [0.0, 0.60, 1.0]
+            : (isDark ? const [0.0, 0.70] : const [0.0, 0.76]);
+    final radialColors =
+        useGlassHero
+            ? [
+              veilRgb.withValues(alpha: 0.0),
+              veilRgb.withValues(alpha: isDark ? 0.10 : 0.08),
+              veilRgb.withValues(alpha: 0.46),
+            ]
+            : [
+              veilRgb.withValues(alpha: 0.0),
+              veilRgb.withValues(alpha: isDark ? 0.55 : 0.54),
+            ];
+
+    canvas.save();
+    canvas.translate(cx, cy);
+    canvas.scale(rx, ry);
+    final invRect = Rect.fromLTRB(
+      -cx / rx,
+      -cy / ry,
+      (size.width - cx) / rx,
+      (size.height - cy) / ry,
+    );
+    canvas.drawRect(
+      invRect,
+      Paint()
+        ..shader = RadialGradient(
+          stops: radialStops,
+          colors: radialColors,
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: 1.0)),
+    );
+    canvas.restore();
+
+    // 2. 左侧文案区线性保护渐变
+    final List<double> linearStops;
+    final List<Color> linearColors;
+    if (useGlassHero) {
+      if (isDark) {
+        linearStops = const [0.0, 0.38, 0.64];
+        linearColors = [
+          veilRgb.withValues(alpha: 0.54),
+          veilRgb.withValues(alpha: 0.22),
+          veilRgb.withValues(alpha: 0.0),
+        ];
+      } else {
+        linearStops = const [0.0, 0.30, 0.56, 1.0];
+        linearColors = [
+          veilRgb.withValues(alpha: 0.68),
+          veilRgb.withValues(alpha: 0.42),
+          veilRgb.withValues(alpha: 0.06),
+          veilRgb.withValues(alpha: 0.0),
+        ];
+      }
+    } else if (isDark) {
+      linearStops = const [0.0, 0.70];
+      linearColors = [
+        veilRgb.withValues(alpha: 0.55),
+        veilRgb.withValues(alpha: 0.0),
+      ];
+    } else {
+      linearStops = const [0.0, 0.64, 1.0];
+      linearColors = [
+        veilRgb.withValues(alpha: 0.92),
+        veilRgb.withValues(alpha: 0.40),
+        veilRgb.withValues(alpha: 0.08),
+      ];
+    }
+
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          stops: linearStops,
+          colors: linearColors,
+        ).createShader(rect),
+    );
+
+    // 3. Glass 态顶边 1px 玻璃折射内高光（对齐 inset 0 1px 0 rgba(255,255,255,.14/.62)）
+    if (useGlassHero) {
+      canvas.drawLine(
+        const Offset(0, 0.5),
+        Offset(size.width, 0.5),
+        Paint()
+          ..color = Colors.white.withValues(alpha: isDark ? 0.14 : 0.62)
+          ..strokeWidth = 1.0,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PlacesHeroVeilPainter oldDelegate) =>
+      oldDelegate.isDark != isDark ||
+      oldDelegate.useGlassHero != useGlassHero ||
+      oldDelegate.wide != wide;
 }
 
 class _PlacesStepButton extends StatelessWidget {

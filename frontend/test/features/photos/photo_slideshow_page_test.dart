@@ -377,16 +377,24 @@ const _removedDipOverlayKey = ValueKey<String>('slideshow-dip-overlay');
 
 /// 幻灯片图层树中不允许出现 opacity=0 的 RawImage 祖先（黑屏回归断言）。
 void _expectNoTransparentLayer(WidgetTester tester) {
-  final opacities =
-      tester
-          .widgetList<Opacity>(
-            find.ancestor(
-              of: find.byType(RawImage),
-              matching: find.byType(Opacity),
-            ),
-          )
-          .map((widget) => widget.opacity)
-          .toList();
+  final opacities = <double>[
+    ...tester
+        .widgetList<Opacity>(
+          find.ancestor(
+            of: find.byType(RawImage),
+            matching: find.byType(Opacity),
+          ),
+        )
+        .map((widget) => widget.opacity),
+    ...tester
+        .widgetList<FadeTransition>(
+          find.ancestor(
+            of: find.byType(RawImage),
+            matching: find.byType(FadeTransition),
+          ),
+        )
+        .map((widget) => widget.opacity.value),
+  ];
   expect(opacities, isNotEmpty);
   expect(
     opacities.where((value) => value == 0),

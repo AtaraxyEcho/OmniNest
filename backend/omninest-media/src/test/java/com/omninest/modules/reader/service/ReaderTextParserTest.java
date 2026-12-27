@@ -86,6 +86,38 @@ class ReaderTextParserTest {
     }
 
     @Test
+    void multiAnchorBodySpineSkipsCoverPlaceholderTitle() {
+        List<ReaderTextParser.TocMetadata> sharedSpineToc = List.of(
+                new ReaderTextParser.TocMetadata("封面", 0),
+                new ReaderTextParser.TocMetadata("补天", 0),
+                new ReaderTextParser.TocMetadata("奔月", 0)
+        );
+
+        ReaderTextParser.TocMetadata bodySelected = parser.selectPrimaryTocEntry(sharedSpineToc, 12000);
+        assertThat(bodySelected).isNotNull();
+        assertThat(bodySelected.title()).isEqualTo("补天");
+
+        // 真正只有封面的短页仍保留“封面”标题。
+        ReaderTextParser.TocMetadata pureCover = parser.selectPrimaryTocEntry(
+                List.of(new ReaderTextParser.TocMetadata("封面", 0)),
+                20
+        );
+        assertThat(pureCover).isNotNull();
+        assertThat(pureCover.title()).isEqualTo("封面");
+
+        // 首条已是正文章题时保持第一条，不误跳到子节标题。
+        ReaderTextParser.TocMetadata normalChapter = parser.selectPrimaryTocEntry(
+                List.of(
+                        new ReaderTextParser.TocMetadata("补天", 0),
+                        new ReaderTextParser.TocMetadata("第一节", 1)
+                ),
+                8000
+        );
+        assertThat(normalChapter).isNotNull();
+        assertThat(normalChapter.title()).isEqualTo("补天");
+    }
+
+    @Test
     void countsTheLastChapterWhenWeighingTheMainSequence() {
         // 末章的区间要以文末收尾：把它记成 0 字时，正文段只按第一章计长度，
         // 文件头部的预览副本会赢下"哪一段是正文"的比较，目录整组指向副本区间。

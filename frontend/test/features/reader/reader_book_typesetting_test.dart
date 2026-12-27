@@ -65,8 +65,8 @@ void main() {
           bookStyle: spaced,
           hasTrailingSpacing: false,
         ),
-        0.0,
-        reason: '阅读器档只认 <br><br> 信号，书表达过的段距不能越过开关生效',
+        base.paragraphSpacing,
+        reason: '阅读器档不接管书表达过的段距，仅按用户自身段距档位生效',
       );
       expect(base.paragraphAlign(aligned), TextAlign.justify);
     });
@@ -99,7 +99,7 @@ void main() {
           bookStyle: null,
           hasTrailingSpacing: false,
         ),
-        0.0,
+        followBook.paragraphSpacing,
       );
     });
 
@@ -418,8 +418,8 @@ void main() {
           in parseBlocks(topMarginHtml).whereType<ParagraphBlock>()) {
         expect(
           ReaderContentBlockItem.blockChromeHeight(block, base),
-          0.0,
-          reason: '未跟随原书时读者看到的版面一寸没动',
+          closeTo(base.fontSize * base.paragraphSpacing, 0.001),
+          reason: '未跟随原书时仅按用户段距，不采纳书的 1em 上边距',
         );
       }
       final spaced = parseBlocks(
@@ -734,8 +734,8 @@ void main() {
       );
       expect(
         ReaderContentBlockItem.blockChromeHeight(paragraphs.first, base),
-        0.0,
-        reason: '关闭档不花书的留白这一份',
+        closeTo(base.fontSize * base.paragraphSpacing, 0.001),
+        reason: '关闭档仅花用户默认段距，不采纳书的 1em 留白',
       );
     });
 
@@ -814,13 +814,13 @@ void main() {
         reason: '最后一段之后没有下一段，留白不能凭空出现',
       );
       expect(
-        ReaderContentBlockItem.blockLeadingChrome(blocks.first, followBook),
+        ReaderContentBlockItem.blockTrailingChrome(blocks.first, followBook),
         closeTo(followBook.fontSize * followBook.lineHeight, 0.001),
       );
       expect(
         ReaderContentBlockItem.blockChromeHeight(blocks.first, base),
-        0.0,
-        reason: '关闭档不因为文件用不用空行分段而改变版面',
+        closeTo(base.fontSize * base.paragraphSpacing, 0.001),
+        reason: '关闭档不因为文件用不用空行分段而采纳空行段距',
       );
     });
 
@@ -833,7 +833,7 @@ void main() {
       expect(blocks, hasLength(2));
       expect(blocks.first.style?.paragraphBlankGapLines, 4);
       expect(
-        ReaderContentBlockItem.blockLeadingChrome(blocks.first, followBook),
+        ReaderContentBlockItem.blockTrailingChrome(blocks.first, followBook),
         closeTo(
           followBook.fontSize * followBook.lineHeight * maxBlankLineGapLines,
           0.001,

@@ -19,6 +19,7 @@ import 'package:omninest/app/providers.dart';
 import 'package:omninest/app/theme/mobile_app_theme.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
+import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
@@ -196,18 +197,38 @@ class _MobileAppShellState extends ConsumerState<MobileAppShell> {
               bottomOverlay =
                   math.max(bottomSafe, 5.0) + (miniVisible ? miniHeight : 12.0);
             }
-            return MobileShellScope(
-              hosted: true,
-              tabletEmbedded: isTabletShell,
-              tabletNowCapsuleBuilder:
-                  isTabletShell
-                      ? (_) => TabletNowCapsule(onOpen: _openNowPlaying)
-                      : null,
-              overlayInsets: EdgeInsets.only(
-                top: topInset,
-                bottom: bottomOverlay,
+            // 反馈条底部避让高度：仅在物理底栏/迷你播放器/多选操作栏占位时抬升，
+            // 平板常规态与全屏子页底部无常驻栏，交由反馈门面基础呼吸距兜底。
+            final double feedbackBottomClearance;
+            if (subpageActive) {
+              feedbackBottomClearance = 0.0;
+            } else if (selectionActive) {
+              feedbackBottomClearance =
+                  !useRail
+                      ? math.max(bottomOverlay, bottomSafe + 84.0)
+                      : bottomSafe + 84.0;
+            } else if (!useRail) {
+              feedbackBottomClearance = bottomOverlay;
+            } else if (isTabletShell) {
+              feedbackBottomClearance = 0.0;
+            } else {
+              feedbackBottomClearance = miniVisible ? bottomOverlay : 0.0;
+            }
+            return OmniFeedbackBottomClearance(
+              bottom: feedbackBottomClearance,
+              child: MobileShellScope(
+                hosted: true,
+                tabletEmbedded: isTabletShell,
+                tabletNowCapsuleBuilder:
+                    isTabletShell
+                        ? (_) => TabletNowCapsule(onOpen: _openNowPlaying)
+                        : null,
+                overlayInsets: EdgeInsets.only(
+                  top: topInset,
+                  bottom: bottomOverlay,
+                ),
+                child: child!,
               ),
-              child: child!,
             );
           },
           child: Scaffold(

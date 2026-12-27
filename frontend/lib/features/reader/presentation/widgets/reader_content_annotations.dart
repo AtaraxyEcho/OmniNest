@@ -27,6 +27,7 @@ abstract final class ReaderContentAnnotationProjector {
                 return ParagraphBlock(
                   lines: _applyToLines(block.lines, orderedAnnotations),
                   hasTrailingSpacing: block.hasTrailingSpacing,
+                  hasBottomSpacing: block.hasBottomSpacing,
                   style: block.style,
                 );
               }
@@ -86,6 +87,7 @@ abstract final class ReaderContentAnnotationProjector {
       return ParagraphBlock(
         lines: _applySearchToLines(block.lines, lowerNeedle, hitColor),
         hasTrailingSpacing: block.hasTrailingSpacing,
+        hasBottomSpacing: block.hasBottomSpacing,
         style: block.style,
       );
     }
@@ -266,6 +268,9 @@ abstract final class ReaderContentAnnotationProjector {
       isMarked: source.isMarked,
       isDeleted: source.isDeleted,
       isUnderlined: source.isUnderlined,
+      bookBold: source.bookBold,
+      bookItalic: source.bookItalic,
+      bookFontSizeScale: source.bookFontSizeScale,
     );
   }
 }

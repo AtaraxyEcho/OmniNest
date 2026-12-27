@@ -541,6 +541,16 @@ class _SeriesPosterState extends ConsumerState<_SeriesPoster> {
                   left: 12,
                   child: _DarkFrostedRatingChip(rating: series.rating!),
                 ),
+              if (_isSeriesOngoing(series))
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: _CardOverlayBadge(
+                    label: l10n.desktopMoviesFilterOngoing,
+                    accent: true,
+                    accentColor: DesktopSkin.of(context).accent,
+                  ),
+                ),
               Positioned(
                 left: 14,
                 right: 66,
@@ -1119,132 +1129,6 @@ double _historyProgress(MovieWatchHistory entry) {
     return 0;
   }
   return (entry.positionSeconds / entry.durationSeconds).clamp(0.0, 1.0);
-}
-
-/// 片库筛选工具栏：36px 搜索框 + 带图标排序下拉 + 动态类型（Genre）分类胶囊，
-/// 彻底替换裸图标排序行并补齐「动作 / 冒险 / 动画」等片库类型筛选。
-class _MoviesFilterBar extends StatelessWidget {
-  const _MoviesFilterBar({
-    required this.search,
-    required this.sort,
-    required this.genre,
-    required this.genres,
-    required this.hasActiveFilters,
-    required this.onSearchChanged,
-    required this.onSortChanged,
-    required this.onGenreChanged,
-    required this.onClearFilters,
-  });
-
-  final TextEditingController search;
-  final _MoviesSort sort;
-  final String? genre;
-  final List<String> genres;
-  final bool hasActiveFilters;
-  final VoidCallback onSearchChanged;
-  final ValueChanged<_MoviesSort> onSortChanged;
-  final ValueChanged<String?> onGenreChanged;
-  final VoidCallback onClearFilters;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final sortLabels = <_MoviesSort, String>{
-      _MoviesSort.recent: l10n.desktopSortRecent,
-      _MoviesSort.rating: l10n.desktopSortRating,
-      _MoviesSort.year: l10n.desktopSortYear,
-    };
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final searchField = DesktopTextField(
-                keyName: 'desktop-movies-search',
-                controller: search,
-                hint: l10n.videoSearchLibraryHint,
-                prefixIcon: DesktopIcons.search,
-                clearable: true,
-                width: constraints.maxWidth < 680 ? 220 : 280,
-                height: DesktopMetrics.searchBoxHeight,
-                onChanged: (_) => onSearchChanged(),
-              );
-              final sortSelect = DesktopSelect<_MoviesSort>(
-                value: sort,
-                width: 148,
-                height: DesktopMetrics.searchBoxHeight,
-                icon: DesktopIcons.sort,
-                variant: DesktopSelectVariant.small,
-                align: DesktopSelectAlign.end,
-                options: [
-                  for (final value in _MoviesSort.values)
-                    DesktopSelectOption(
-                      value: value,
-                      label: sortLabels[value] ?? '',
-                    ),
-                ],
-                onChanged: onSortChanged,
-              );
-              if (constraints.maxWidth < 520) {
-                return Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [searchField, sortSelect],
-                );
-              }
-              return Row(children: [searchField, const Spacer(), sortSelect]);
-            },
-          ),
-          if (genres.isNotEmpty || hasActiveFilters) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (genres.isNotEmpty) ...[
-                        DesktopChipButton(
-                          soft: true,
-                          label: l10n.desktopFilterAll,
-                          selected: genre == null,
-                          onTap: () => onGenreChanged(null),
-                        ),
-                        for (final itemGenre in genres.take(14))
-                          DesktopChipButton(
-                            soft: true,
-                            label: itemGenre,
-                            selected: genre == itemGenre,
-                            onTap:
-                                () => onGenreChanged(
-                                  genre == itemGenre ? null : itemGenre,
-                                ),
-                          ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (hasActiveFilters) ...[
-                  const SizedBox(width: 12),
-                  DesktopLink(
-                    label: l10n.desktopReaderClearFilters,
-                    trailing: false,
-                    onPressed: onClearFilters,
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 }
 
 String _shortDateTime(DateTime value) {

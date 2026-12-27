@@ -839,11 +839,11 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.dismissible ? widget.onDismiss : null,
-      child: BackdropFilter.grouped(
-        // 桌面弹层挂在 rootOverlay 上，不在工作区的 BackdropGroup 子树里，
-        // grouped 会回退成普通 backdrop（取样结果不变）；放在可能被包进
-        // 组的场景（如页内抽屉）时才能共享取样。
-        filterConfig: ImageFilterConfig(ImageFilter.blur(sigmaX: 4, sigmaY: 4)),
+      // 必须使用独立的 BackdropFilter 而非 BackdropFilter.grouped：
+      // DesktopModalOverlayScope 位于壳层 BackdropGroup 内，使用 grouped 会直接复用
+      // 底层仅含壁纸的共享采样快照，导致打开编辑抽屉或灯箱时整个页面内容被壁纸覆盖消失。
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
         child: const ColoredBox(color: DesktopPalette.scrim),
       ),
     );

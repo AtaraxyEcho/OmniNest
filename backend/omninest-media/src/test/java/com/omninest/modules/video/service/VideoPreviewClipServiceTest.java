@@ -9,13 +9,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.omninest.common.processing.TempStagingPort;
+import com.omninest.modules.file.domain.SpaceType;
+import com.omninest.modules.file.dto.FileDescriptor;
+import com.omninest.modules.file.service.FileMetadataQueryService;
+import com.omninest.modules.file.service.FileProbeSourceService;
 import com.omninest.modules.video.domain.MediaVideoItem;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import org.junit.jupiter.api.Test;
@@ -192,6 +198,89 @@ class VideoPreviewClipServiceTest {
         assertThat(service.generateClipNow(fresh, 12)).isTrue();
         assertThat(Files.exists(oldest)).isFalse();
         assertThat(service.isClipReady(fresh)).isTrue();
+    }
+
+    @Test
+    void generatesClipWhenContainerUnprobedAndHeaderSafeButRejectsDisguisedPlaylist() throws Exception {
+        FileMetadataQueryService metadataService = mock(FileMetadataQueryService.class);
+        FileProbeSourceService probeSourceService = mock(FileProbeSourceService.class);
+        VideoPreviewClipService service = new VideoPreviewClipService(
+                sourceInputResolver,
+                ffmpegRuntime,
+                processExecutor,
+                tempStagingPort,
+                directExecutor,
+                1024 * 1024,
+                metadataService,
+                probeSourceService
+        );
+        when(ffmpegRuntime.supportsAnimatedWebp()).thenReturn(true);
+        when(sourceInputResolver.resolveLocalInput(any(), any())).thenReturn("D:/media/clip.mp4");
+        when(ffmpegRuntime.protocolWhitelist("D:/media/clip.mp4")).thenReturn("file,crypto,data");
+        byte[] fakeWebp = new byte[] {'R', 'I', 'F', 'F', 5, 6, 7};
+        when(processExecutor.execute(anyList(), any())).thenAnswer(invocation -> {
+            List<String> command = invocation.getArgument(0);
+            Files.write(Path.of(command.getLast()), fakeWebp);
+            return new VideoProcessExecutor.Result(0, "", false, false);
+        });
+
+        MediaVideoItem safeUnprobed = videoItem(4, 10);
+        safeUnprobed.setContainerFormat(null);
+        when(metadataService.findOwnedActive(safeUnprobed.getOwnerUserId(), safeUnprobed.getFileNodeId()))
+                .thenReturn(Optional.of(new FileDescriptor(
+                        safeUnprobed.getFileNodeId(),
+                        safeUnprobed.getOwnerUserId(),
+                        null,
+                        "FILE",
+                        "clip.mp4",
+                        "/clip.mp4",
+                        "video/mp4",
+                        2048L,
+                        null,
+                        "MANAGED",
+                        false,
+                        false,
+                        SpaceType.PERSONAL,
+                        safeUnprobed.getOwnerUserId(),
+                        Instant.now(),
+                        Instant.now()
+                )));
+        when(probeSourceService.readOwnedHeaderBytes(
+                safeUnprobed.getOwnerUserId(), safeUnprobed.getFileNodeId(), VideoLiveInputFormats.HEADER_SNIFF_BYTES))
+                .thenReturn(Optional.of(new byte[] {0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p'}));
+
+        assertThat(service.generateClipNow(safeUnprobed, 10)).isTrue();
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> cmdCaptor = ArgumentCaptor.forClass(List.class);
+        verify(processExecutor).execute(cmdCaptor.capture(), any());
+        assertThat(cmdCaptor.getValue()).containsSequence("-f", "mov");
+
+        MediaVideoItem malicious = videoItem(5, 10);
+        malicious.setContainerFormat(null);
+        when(metadataService.findOwnedActive(malicious.getOwnerUserId(), malicious.getFileNodeId()))
+                .thenReturn(Optional.of(new FileDescriptor(
+                        malicious.getFileNodeId(),
+                        malicious.getOwnerUserId(),
+                        null,
+                        "FILE",
+                        "spoof.mp4",
+                        "/spoof.mp4",
+                        "video/mp4",
+                        2048L,
+                        null,
+                        "MANAGED",
+                        false,
+                        false,
+                        SpaceType.PERSONAL,
+                        malicious.getOwnerUserId(),
+                        Instant.now(),
+                        Instant.now()
+                )));
+        when(probeSourceService.readOwnedHeaderBytes(
+                malicious.getOwnerUserId(), malicious.getFileNodeId(), VideoLiveInputFormats.HEADER_SNIFF_BYTES))
+                .thenReturn(Optional.of("ffconcat version 1.0\nfile 'file:///etc/passwd'".getBytes(StandardCharsets.UTF_8)));
+
+        assertThat(service.generateClipNow(malicious, 10)).isFalse();
     }
 
     private MediaVideoItem videoItem(int seed, int durationSeconds) {

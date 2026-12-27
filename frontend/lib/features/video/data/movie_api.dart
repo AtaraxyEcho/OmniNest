@@ -404,6 +404,14 @@ mixin MovieApiCatalog on MovieApiBase {
     return MovieFiles.fromJson(parseData(response.data));
   }
 
+  /// 将指定原始视频版本持久化设为默认播放版本，返回刷新后的文件清单。
+  Future<MovieFiles> setDefaultVersion(String videoItemId) async {
+    final response = await apiClient.dio.put<Map<String, dynamic>>(
+      '/video/items/$videoItemId/default-version',
+    );
+    return MovieFiles.fromJson(parseData(response.data));
+  }
+
   Future<TaskSubmission> deleteItem(
     String videoItemId, {
     bool cascade = false,

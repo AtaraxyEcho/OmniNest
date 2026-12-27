@@ -3125,6 +3125,10 @@
   "readerMarginNarrow": "Narrow",
   "readerMarginStandard": "Standard",
   "readerMarginWide": "Wide",
+  "readerParagraphSpacing": "Paragraph spacing",
+  "readerColumnLayout": "Columns",
+  "readerColumnSingle": "Single",
+  "readerColumnDouble": "Two-column",
   "readerPageRange": "Pages {start}–{end} / {total}",
   "@readerPageRange": {
     "placeholders": {
@@ -7387,10 +7391,15 @@
   "desktopSeriesNoSubtitles": "No subtitles for this episode",
   "desktopMoviesNoOverview": "No overview yet.",
   "desktopMoviesEditDetails": "Edit details",
-  "desktopMoviesMatchMetadata": "Match metadata",
-  "desktopMoviesRematchMetadata": "Re-match metadata",
+  "desktopMoviesMatchMetadata": "Match info",
+  "desktopMoviesRematchMetadata": "Re-match",
   "desktopMoviesReprobe": "Re-probe",
   "desktopMoviesExportNfo": "Export NFO",
+  "desktopMoviesGallery": "Stills & Previews",
+  "desktopMoviesSpecsArchive": "Media & Specs",
+  "desktopMoviesSetDefaultVersion": "Set default",
+  "desktopMoviesDefaultVersionUpdated": "Default playback version updated",
+  "desktopMoviesPlayVersion": "Play version",
   "desktopMoviesMatchTitle": "Choose the right match",
   "desktopMoviesMatchLoading": "Loading candidates…",
   "desktopMoviesMatchEmpty": "No candidate matches found.",
@@ -8836,5 +8845,145 @@
   "desktopBookActivityCurrentPosition": "Current position",
   "desktopBookActivityReadingMode": "Reading mode",
   "desktopBookActivityNotStarted": "Not started yet",
-  "desktopBookActivityAlsoReading": "Also reading"
+  "desktopBookActivityAlsoReading": "Also reading",
+  "desktopMoviesChannelSpotlight": "Spotlight",
+  "desktopMoviesSurpriseMe": "Surprise me",
+  "desktopMoviesFilterUnwatched": "Unwatched",
+  "desktopMoviesFilterTopRated": "8+ Rated",
+  "desktopMoviesFilter4k": "4K UHD",
+  "desktopMoviesFilterWatching": "Watching",
+  "desktopMoviesFilterOngoing": "Ongoing",
+  "desktopMoviesFilterEnded": "Ended",
+  "desktopMoviesDecadeAll": "All years",
+  "desktopMoviesDecade2020s": "2020s",
+  "desktopMoviesDecade2010s": "2010s",
+  "desktopMoviesDecadeClassic": "Classic",
+  "desktopMoviesViewPoster": "Posters",
+  "desktopMoviesViewShowcase": "Showcase",
+  "desktopMoviesSortTitle": "Title",
+  "desktopMoviesContinueFilms": "Resume films",
+  "desktopMoviesContinueSeries": "Following",
+  "desktopMoviesContinueAnime": "Watching anime",
+  "desktopMoviesStatFilms": "{count} films",
+  "@desktopMoviesStatFilms": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesStatSeries": "{count} series",
+  "@desktopMoviesStatSeries": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesStatAnime": "{count} anime",
+  "@desktopMoviesStatAnime": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesStat4k": "{count} in 4K",
+  "@desktopMoviesStat4k": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesStatUnwatched": "{count} unwatched",
+  "@desktopMoviesStatUnwatched": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesStatOngoing": "{count} ongoing",
+  "@desktopMoviesStatOngoing": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesStatWatching": "{count} watching",
+  "@desktopMoviesStatWatching": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesStatAvgRating": "Avg ★ {rating}",
+  "@desktopMoviesStatAvgRating": {
+    "placeholders": {
+      "rating": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopMoviesAllLibraryCount": "All titles · {count}",
+  "@desktopMoviesAllLibraryCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesFacetStatus": "Status",
+  "desktopMoviesFacetGenre": "Genre",
+  "desktopMoviesFacetRegion": "Region",
+  "desktopMoviesFacetYear": "Year",
+  "desktopMoviesDecade2000s": "2000s",
+  "desktopMoviesToggleFilters": "Filters",
+  "desktopBookChaptersSortAsc": "Oldest first",
+  "desktopBookChaptersSortDesc": "Newest first",
+  "desktopBookChaptersJumpCurrent": "Current",
+  "desktopBookChaptersReadSummary": "{read}/{total} read",
+  "@desktopBookChaptersReadSummary": {
+    "placeholders": {
+      "read": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookChaptersSubCount": "{count} items",
+  "@desktopBookChaptersSubCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookChaptersShowMore": "Show more ({remaining} left)",
+  "@desktopBookChaptersShowMore": {
+    "placeholders": {
+      "remaining": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookChaptersNoMatches": "No matching chapters",
+  "desktopBookChaptersStartHere": "Read from here",
+  "desktopComicCatalogViewTree": "Tree",
+  "desktopComicCatalogViewCards": "Cards",
+  "desktopComicNodeSeason": "Season",
+  "desktopComicNodeVolume": "Vol.",
+  "desktopComicNodeChapter": "Ch.",
+  "desktopComicNodeCollection": "Collection",
+  "desktopComicNodeExtra": "Extra",
+  "readerAnnotationsEmptyHint": "Select text while reading to highlight or add a note",
+  "readerBookmarksEmptyHint": "Click the bookmark button above to save your reading spot",
+  "readerSettingsGroupAppearance": "Appearance & Comfort",
+  "readerSettingsGroupTypography": "Typography & Layout",
+  "readerSettingsGroupExperience": "Reading Experience"
 }

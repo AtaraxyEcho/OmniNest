@@ -20,6 +20,7 @@ class ReaderContentBlockItem extends StatefulWidget {
     this.onImageTap,
     this.isFirstBlockContinuation = false,
     this.clampImageSlotToConstraints = true,
+    this.maxImageAvailableHeight,
     super.key,
   });
 
@@ -35,6 +36,9 @@ class ReaderContentBlockItem extends StatefulWidget {
 
   /// 图片槽位是否按可用高度钳制（滚动列表用确定高度时必须关掉）。
   final bool clampImageSlotToConstraints;
+
+  /// 翻页模式下由外层直接传入的真实可用页高（突破 SingleChildScrollView 的无界约束）。
+  final double? maxImageAvailableHeight;
 
   /// 标题块之后的额外段间距，与滚动列表条目高度同源。
   ///
@@ -99,79 +103,104 @@ class ReaderContentBlockItem extends StatefulWidget {
       blockLeadingChrome(block, settings) +
       blockTrailingChrome(block, settings);
 
+  /// 块内自然段之间的垂直留白（像素）：合并段落块内部在每个新段落之后插入，
+  /// 渲染侧与分页测量侧共用同一公式。
+  static double intraParagraphGapPx(
+    ParagraphBlock block,
+    ReaderViewSettings settings,
+  ) {
+    final scale = settings.intraParagraphSpacingScaleFor(block.style);
+    return scale > 0 ? settings.fontSize * scale : 0.0;
+  }
+
+  /// 跟随原书排版时的段落左右水平缩进（`margin-left/right` + `padding-left/right`）。
+  static ({double start, double end}) paragraphHorizontalIndentPx(
+    ParagraphStyleSpec? style,
+    ReaderViewSettings settings,
+    double availableWidth,
+  ) {
+    if (!settings.followBookTypesetting || style == null) {
+      return (start: 0.0, end: 0.0);
+    }
+    final rawStart = (style.horizontalIndentStartEm ?? 0.0) * settings.fontSize;
+    final rawEnd = (style.horizontalIndentEndEm ?? 0.0) * settings.fontSize;
+    if (rawStart <= 0 && rawEnd <= 0) {
+      return (start: 0.0, end: 0.0);
+    }
+    // 窄屏安全兜底：左右总缩进不超过可用宽度 45%，保证正文区始终可读。
+    final maxTotal = availableWidth * 0.45;
+    final sum = rawStart + rawEnd;
+    if (sum > maxTotal && sum > 0) {
+      final factor = maxTotal / sum;
+      return (start: rawStart * factor, end: rawEnd * factor);
+    }
+    return (start: rawStart, end: rawEnd);
+  }
+
   /// 页头收取的那一份：块在这一页起头时先扣掉，再逐行判预算。
   ///
-  /// 引用块的盒子上留白只属于**首段**（`hasTopPadding` 由裁剪侧按片段给），
-  /// 跨页引用的续页不再画它，装页也不该收；一次收取整块的留白会让续页白丢 24px。
+  /// 段落尾距属于块末尾（[blockTrailingChrome]），不再放在块头，
+  /// 彻底避免首段/跨页续段顶部凭空多出一截留白。
   static double blockLeadingChrome(
     ContentBlock block,
     ReaderViewSettings settings,
   ) {
     return switch (block) {
-      ParagraphBlock(:final hasTrailingSpacing, :final style) =>
-        settings.fontSize *
-            settings.paragraphSpacingScaleFor(
-              bookStyle: style,
-              hasTrailingSpacing: hasTrailingSpacing,
-            ),
       BlockquoteBlock(:final hasTopPadding) =>
         hasTopPadding
             ? blockquoteOuterTopPadding + blockquoteInnerVerticalPadding
             : 0.0,
-      // 列表的每行间距在装页里按行收取，两处外留白整份留在页头：旧口径如此，
-      // 拆开只会让跨页列表的两头各少一份，白丢一页的行。
-      ListBlock(:final items) =>
-        listVerticalPadding * 2 + listItemBottomSpacing * items.length,
+      ListBlock() => listVerticalPadding * 2,
       _ => 0.0,
     };
   }
 
   /// 页尾收取的那一份：只有把块的最后一行放在本页的那一页才扣。
-  ///
-  /// 段前间距是**前一块之后**的留白（`_foldParagraphTopMargins` 已把它折进前一段的
-  /// 尾距），渲染条目把它画在文字行之前，所以归在页头那份里。
   static double blockTrailingChrome(
     ContentBlock block,
     ReaderViewSettings settings,
   ) {
     return switch (block) {
+      ParagraphBlock(
+        :final hasTrailingSpacing,
+        :final hasBottomSpacing,
+        :final style,
+      ) =>
+        hasBottomSpacing
+            ? settings.fontSize *
+                settings.paragraphSpacingScaleFor(
+                  bookStyle: style,
+                  hasTrailingSpacing: hasTrailingSpacing,
+                )
+            : 0.0,
       BlockquoteBlock(:final style, :final hasBottomPadding) =>
         hasBottomPadding
-            // 引用块自己的下外边距按块级量收取，且只随最后一份：`hasTrailingSpacing`
-            // 是 `<br><br>` 的正文信号，跟书在 blockquote 上写的间距无关。
             ? blockquoteOuterBottomPadding +
                 blockquoteInnerVerticalPadding +
-                settings.fontSize *
-                    settings.paragraphSpacingScaleFor(
-                      bookStyle: style,
-                      hasTrailingSpacing: false,
-                    )
+                settings.fontSize * settings.blockquoteSpacingScaleFor(style)
             : 0.0,
       _ => 0.0,
     };
   }
 
-  /// 标题相对正文的字号倍率：测量折行与渲染必须取同一份，否则标题占的
-  /// 行数两侧不一致，块高差直接落进页区间。
-  ///
-  /// 一档倍率来自稿子 `.article-column h1` 的 `clamp(31px, 8vw, 43px)`：手机基线取到
-  /// 下界 31px，正文默认 19px，折成倍率约 1.63。阅读器按**用户的字号**缩放而不是
-  /// 按视口，所以只取这个比值、不复刻 clamp；稿子只写了 h1，h2 及更深沿用原档位。
-  static const double headingLevel1Scale = 1.63;
-  static const double headingLevel2Scale = 1.25;
+  /// 标题相对正文的字号倍率：大字号下平滑封顶，避免 28px 正文配出 46px 巨型标题。
+  static const double headingLevel1Scale = 1.48;
+  static const double headingLevel2Scale = 1.22;
 
-  /// 行高、字重与字距同样只有 h1 由稿子给出（`line-height: 1.25`、`font-weight: 600`、
-  /// `letter-spacing: -0.04em`），h2 及更深维持阅读器既有档位。
-  static const double headingLevel1LineHeight = 1.25;
+  static const double headingLevel1LineHeight = 1.3;
   static const double headingLineHeight = 1.4;
   static const FontWeight headingLevel1FontWeight = FontWeight.w600;
   static const FontWeight headingDeeperFontWeight = FontWeight.w700;
-  static const double headingLevel1LetterSpacingScale = -0.04;
+  // 取消负字距（原 -0.04em 会导致大号汉字笔画相互挤压）。
+  static const double headingLevel1LetterSpacingScale = 0.0;
 
   static double headingFontSize({
     required int level,
     required double fontSize,
-  }) => fontSize * (level == 1 ? headingLevel1Scale : headingLevel2Scale);
+  }) =>
+      level == 1
+          ? (fontSize * headingLevel1Scale).clamp(22.0, 40.0)
+          : (fontSize * headingLevel2Scale).clamp(18.0, 32.0);
 
   /// 标题样式的唯一出处：绘制与分页测量都只能经由这里取数。
   ///
@@ -223,12 +252,7 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
         level,
         align,
       ),
-      ParagraphBlock(:final lines, :final hasTrailingSpacing, :final style) =>
-        _paragraphBlock(
-          lines: lines,
-          style: style,
-          hasTrailingSpacing: hasTrailingSpacing,
-        ),
+      ParagraphBlock block => _paragraphBlock(block),
       ImageBlock block => ReaderContentImage(
         block: block,
         itemId: widget.itemId,
@@ -237,6 +261,7 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
         onTap: (_) => widget.onImageTap?.call(block.src),
         onRetry: () => setState(() => _imageRetry++),
         clampSlotToConstraints: widget.clampImageSlotToConstraints,
+        maxAvailableHeight: widget.maxImageAvailableHeight,
       ),
       DividerBlock() => _divider(),
       BlockquoteBlock block => _blockquote(block),
@@ -263,59 +288,99 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
     );
   }
 
-  /// 段前间距与正文的装配。间距倍率取自 `paragraphSpacingScaleFor`，为 0 时不加。
-  Widget _paragraphBlock({
-    required List<LineData> lines,
-    required ParagraphStyleSpec? style,
-    required bool hasTrailingSpacing,
-  }) {
-    final spacing =
-        widget.settings.fontSize *
-        widget.settings.paragraphSpacingScaleFor(
-          bookStyle: style,
-          hasTrailingSpacing: hasTrailingSpacing,
-        );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  /// 段落正文与段尾留白的装配。
+  ///
+  /// 留白严格画在每个自然段**下方**（不再前置到顶部导致首段/续页凭空下沉）；
+  /// 合并段落块在段间距 > 0 时按自然段边界拆组并插入一致段距，与测量侧完全同源。
+  Widget _paragraphBlock(ParagraphBlock block) {
+    final trailingSpacing = ReaderContentBlockItem.blockTrailingChrome(
+      block,
+      widget.settings,
+    );
+    final intraGap = ReaderContentBlockItem.intraParagraphGapPx(
+      block,
+      widget.settings,
+    );
+    final groups =
+        intraGap > 0
+            ? splitParagraphLineGroups(block.lines)
+            : <List<LineData>>[block.lines];
+
+    Widget content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (spacing > 0) SizedBox(height: spacing),
-        _paragraph(lines, style),
+        for (var g = 0; g < groups.length; g++) ...[
+          _paragraph(
+            groups[g],
+            block.style,
+            isContinuation: g == 0 && widget.isFirstBlockContinuation,
+          ),
+          if (g < groups.length - 1 && intraGap > 0) SizedBox(height: intraGap),
+        ],
+        if (trailingSpacing > 0) SizedBox(height: trailingSpacing),
       ],
     );
+
+    if (widget.settings.followBookTypesetting &&
+        block.style != null &&
+        ((block.style!.horizontalIndentStartEm ?? 0) > 0 ||
+            (block.style!.horizontalIndentEndEm ?? 0) > 0)) {
+      content = LayoutBuilder(
+        builder: (context, constraints) {
+          final width =
+              constraints.hasBoundedWidth
+                  ? constraints.maxWidth
+                  : MediaQuery.sizeOf(context).width;
+          final indent = ReaderContentBlockItem.paragraphHorizontalIndentPx(
+            block.style,
+            widget.settings,
+            width,
+          );
+          if (indent.start <= 0 && indent.end <= 0) return content;
+          return Padding(
+            padding: EdgeInsets.only(left: indent.start, right: indent.end),
+            child: content,
+          );
+        },
+      );
+    }
+
+    return content;
   }
 
-  Widget _paragraph(List<LineData> lines, ParagraphStyleSpec? style) {
-    // 书的行高倍率只在跟随档生效，且必须与测量侧取同一份（见 `lineHeightScaleFor`）。
+  Widget _paragraph(
+    List<LineData> lines,
+    ParagraphStyleSpec? style, {
+    required bool isContinuation,
+  }) {
     final lineHeightScale = widget.settings.lineHeightScaleFor(style);
+    final fontSizeScale = widget.settings.fontSizeScaleFor(style);
     return Text.rich(
       TextSpan(
-        style: widget.settings.bodyStyleWith(lineHeightScale: lineHeightScale),
+        style: widget.settings.bodyStyleWith(
+          lineHeightScale: lineHeightScale,
+          fontSizeScale: fontSizeScale,
+        ),
         children: _lineSpans(
           lines,
           textScale: MediaQuery.textScalerOf(context).scale(1.0),
+          isBlockContinuation: isContinuation,
         ),
       ),
-      // 稿子 `.article-column > p` 是 text-align: justify + text-justify:
-      // inter-ideograph；Flutter 3.47 没有 text-justify 这一档，只能按词两端
-      // 对齐，中文混排的大缝比稿子明显。书表达过对齐时由层叠接管。
       textAlign: widget.settings.paragraphAlign(style),
       strutStyle: widget.settings.bodyStrutStyle(
         lineHeightScale: lineHeightScale,
+        fontSizeScale: fontSizeScale,
       ),
     );
   }
 
-  /// 段落与引用块共用的绘制文本装配。
-  ///
-  /// 行间是否补换行、是否补首行缩进一律走 [paragraphGap]，与测量侧
-  /// `_ReaderPaginationTextLayout.measureVisualLines` 是同一条规则：两处各写一份
-  /// 时，同一块会按带缩进的文本折行、按不带缩进的文本绘制，行差落在页区间和
-  /// 字符偏移上。空行只在**本行确有内容**时修剪行尾空格，否则会连带把刚补出的
-  /// 缩进剪掉，与测量侧的文本长度不再等距。
-  ///
-  /// [textScale] 取环境缩放：缩进盒子不是文本，框架不会替它放大，两侧必须
-  /// 按同一个倍数换算宽度。
-  List<InlineSpan> _lineSpans(List<LineData> lines, {double textScale = 1}) {
+  List<InlineSpan> _lineSpans(
+    List<LineData> lines, {
+    double textScale = 1,
+    bool? isBlockContinuation,
+  }) {
+    final continuation = isBlockContinuation ?? widget.isFirstBlockContinuation;
     final allSpans = <InlineSpan>[];
     for (var i = 0; i < lines.length; i++) {
       final line = lines[i];
@@ -323,7 +388,7 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
         isFirstLine: i == 0,
         isNewParagraph: line.isNewParagraph,
         previousLineIsEmpty: i > 0 && lines[i - 1].spans.isEmpty,
-        isBlockContinuation: widget.isFirstBlockContinuation,
+        isBlockContinuation: continuation,
         startsWithFullWidthIndent: lineStartsWithFullWidthIndent(line.spans),
         indentChars: widget.settings.firstLineIndentChars(line.style),
         isSoftWrap: line.softWrap,
@@ -424,10 +489,7 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
   Widget _blockquote(BlockquoteBlock block) {
     final bookSpacing =
         widget.settings.fontSize *
-        widget.settings.paragraphSpacingScaleFor(
-          bookStyle: block.style,
-          hasTrailingSpacing: false,
-        );
+        widget.settings.blockquoteSpacingScaleFor(block.style);
     // 盒子的上下留白属于整个引用而不是每一段：拆段后只有带标记的那一侧画，
     // 相邻两段因此是相接的（竖条与底色连成一条），不会各凭空多出 48px。
     final spacing = block.hasBottomPadding ? bookSpacing : 0.0;
@@ -525,18 +587,23 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
                     width: ReaderContentBlockItem.listMarkerColumnWidth,
                     child: Text(
                       block.isOrdered ? '${i + 1}.' : '•',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
                       style: TextStyle(
                         color: widget.settings.onSurfaceColor.withValues(
                           alpha: 0.70,
                         ),
                         fontSize: widget.settings.fontSize,
                         height: widget.settings.lineHeight,
+                        leadingDistribution: TextLeadingDistribution.even,
                       ),
                     ),
                   ),
                   Expanded(
                     child: Text.rich(
                       TextSpan(
+                        style: widget.settings.bodyStyle,
                         children: [
                           for (final span in block.items[i].spans)
                             _listOrTableSpan(span),

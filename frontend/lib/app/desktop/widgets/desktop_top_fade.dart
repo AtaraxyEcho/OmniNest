@@ -10,7 +10,7 @@ import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 ///
 /// - **开启壁纸（无论 Glass 还是 Solid）**：通过自绘 [RenderProxyBox] +
 ///   [ShaderMaskLayer]（`BlendMode.dstIn`）将滚动内容在页头下缘平滑消融为透明，
-///   底层动态壁纸 100% 连续无切割、彻底消除 Solid 模式下生硬的纯色横条遮挡；
+///   底层动态壁纸 100% 连续无切割、彻底消除生硬横条遮挡；
 ///   并且当 [strength] 归零时直接 `super.paint` 零离屏开销、**不切换子树拓扑**，
 ///   彻底杜绝向上回滚接近顶部时因重挂 `CustomScrollView` 导致的跳动错位。
 /// - **无壁纸纯色画布**：保持固定 `Stack` 拓扑（子滚动视图始终在索引 0），

@@ -194,6 +194,7 @@ class _ReaderTableBlockViewState extends State<ReaderTableBlockView> {
               ),
               child: Text.rich(
                 TextSpan(
+                  style: widget.settings.bodyStyle,
                   children: [
                     for (final span in cell)
                       widget.spanBuilder(

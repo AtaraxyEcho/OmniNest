@@ -2902,6 +2902,10 @@
   "readerMarginNarrow": "窄",
   "readerMarginStandard": "标准",
   "readerMarginWide": "宽",
+  "readerParagraphSpacing": "段间距",
+  "readerColumnLayout": "分栏",
+  "readerColumnSingle": "单栏",
+  "readerColumnDouble": "双栏",
   "readerPageRange": "第 {start}–{end} / {total} 页",
   "@readerPageRange": {
     "placeholders": {
@@ -6764,10 +6768,15 @@
   "desktopSeriesNoSubtitles": "该剧集没有字幕",
   "desktopMoviesNoOverview": "暂无简介。",
   "desktopMoviesEditDetails": "编辑详情",
-  "desktopMoviesMatchMetadata": "匹配元数据",
-  "desktopMoviesRematchMetadata": "重新匹配元数据",
+  "desktopMoviesMatchMetadata": "匹配信息",
+  "desktopMoviesRematchMetadata": "重新匹配",
   "desktopMoviesReprobe": "重新探测",
   "desktopMoviesExportNfo": "导出 NFO",
+  "desktopMoviesGallery": "剧照与预览",
+  "desktopMoviesSpecsArchive": "媒体与规格",
+  "desktopMoviesSetDefaultVersion": "设为默认",
+  "desktopMoviesDefaultVersionUpdated": "已设为默认播放版本",
+  "desktopMoviesPlayVersion": "播放此版本",
   "desktopMoviesMatchTitle": "选择正确的条目",
   "desktopMoviesMatchLoading": "正在获取候选…",
   "desktopMoviesMatchEmpty": "没有找到候选条目。",
@@ -8147,5 +8156,145 @@
   "desktopBookActivityCurrentPosition": "当前位置",
   "desktopBookActivityReadingMode": "阅读方式",
   "desktopBookActivityNotStarted": "尚未开始阅读",
-  "desktopBookActivityAlsoReading": "同时在读"
+  "desktopBookActivityAlsoReading": "同时在读",
+  "desktopMoviesChannelSpotlight": "精选聚焦",
+  "desktopMoviesSurpriseMe": "随便看看",
+  "desktopMoviesFilterUnwatched": "未看",
+  "desktopMoviesFilterTopRated": "高分 8+",
+  "desktopMoviesFilter4k": "4K 超清",
+  "desktopMoviesFilterWatching": "追更中",
+  "desktopMoviesFilterOngoing": "连载中",
+  "desktopMoviesFilterEnded": "已完结",
+  "desktopMoviesDecadeAll": "全部年代",
+  "desktopMoviesDecade2020s": "2020 年代",
+  "desktopMoviesDecade2010s": "2010 年代",
+  "desktopMoviesDecadeClassic": "更早经典",
+  "desktopMoviesViewPoster": "海报墙",
+  "desktopMoviesViewShowcase": "剧照宽卡",
+  "desktopMoviesSortTitle": "名称",
+  "desktopMoviesContinueFilms": "继续观影",
+  "desktopMoviesContinueSeries": "正在追更",
+  "desktopMoviesContinueAnime": "正在追番",
+  "desktopMoviesStatFilms": "{count} 部影片",
+  "@desktopMoviesStatFilms": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesStatSeries": "{count} 部剧集",
+  "@desktopMoviesStatSeries": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesStatAnime": "{count} 部番剧",
+  "@desktopMoviesStatAnime": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesStat4k": "{count} 部 4K",
+  "@desktopMoviesStat4k": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesStatUnwatched": "{count} 部未看",
+  "@desktopMoviesStatUnwatched": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesStatOngoing": "{count} 部连载",
+  "@desktopMoviesStatOngoing": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesStatWatching": "{count} 部在追",
+  "@desktopMoviesStatWatching": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesStatAvgRating": "均分 ★ {rating}",
+  "@desktopMoviesStatAvgRating": {
+    "placeholders": {
+      "rating": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopMoviesAllLibraryCount": "全部片库 · {count}",
+  "@desktopMoviesAllLibraryCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopMoviesFacetStatus": "状态",
+  "desktopMoviesFacetGenre": "类型",
+  "desktopMoviesFacetRegion": "地区",
+  "desktopMoviesFacetYear": "年份",
+  "desktopMoviesDecade2000s": "2000 年代",
+  "desktopMoviesToggleFilters": "筛选",
+  "desktopBookChaptersSortAsc": "正序",
+  "desktopBookChaptersSortDesc": "倒序",
+  "desktopBookChaptersJumpCurrent": "定位当前",
+  "desktopBookChaptersReadSummary": "已读 {read}/{total}",
+  "@desktopBookChaptersReadSummary": {
+    "placeholders": {
+      "read": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookChaptersSubCount": "{count} 节",
+  "@desktopBookChaptersSubCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookChaptersShowMore": "显示更多（剩余 {remaining} 项）",
+  "@desktopBookChaptersShowMore": {
+    "placeholders": {
+      "remaining": {
+        "type": "int"
+      }
+    }
+  },
+  "desktopBookChaptersNoMatches": "没有匹配的章节",
+  "desktopBookChaptersStartHere": "从此处开始阅读",
+  "desktopComicCatalogViewTree": "目录树",
+  "desktopComicCatalogViewCards": "卡片",
+  "desktopComicNodeSeason": "季",
+  "desktopComicNodeVolume": "卷",
+  "desktopComicNodeChapter": "话",
+  "desktopComicNodeCollection": "合集",
+  "desktopComicNodeExtra": "番外",
+  "readerAnnotationsEmptyHint": "选中正文即可划线或添加想法",
+  "readerBookmarksEmptyHint": "点击顶部书签按钮可记录当前位置",
+  "readerSettingsGroupAppearance": "外观与光感",
+  "readerSettingsGroupTypography": "版式与字体",
+  "readerSettingsGroupExperience": "阅读体验"
 }

@@ -1116,19 +1116,32 @@ Future<T?> showMobileModalSheet<T>({
 
   final effectiveShape =
       shape ??
-      const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      );
+      (isTablet
+          ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(24))
+          : const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ));
   return navigator.push(
     _MobileBlurredSheetRoute<T>(
-      builder:
-          (routeContext) => MobileSheetPresentationScope(
-            presentation: MobileSheetPresentation.bottomSheet,
-            child: TabletSurfaceContext(
-              onCardSurface: true,
-              child: wrapBuilderContent(routeContext),
-            ),
+      builder: (routeContext) {
+        final content = MobileSheetPresentationScope(
+          presentation: MobileSheetPresentation.bottomSheet,
+          child: TabletSurfaceContext(
+            onCardSurface: true,
+            child: wrapBuilderContent(routeContext),
           ),
+        );
+        // 平板端保留 bottomSheet 形态时以悬浮圆角浮岛离地呈现，避免紧贴底边像断截灰块。
+        if (!isTablet) return content;
+        final safeBottom = math.max(
+          MediaQuery.paddingOf(routeContext).bottom,
+          12.0,
+        );
+        return Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, safeBottom + 10),
+          child: content,
+        );
+      },
       blurSigma: effectiveBlur,
       capturedThemes: InheritedTheme.capture(
         from: context,

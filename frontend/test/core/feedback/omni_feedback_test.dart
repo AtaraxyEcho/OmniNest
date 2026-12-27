@@ -7,13 +7,15 @@ import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:toastification/toastification.dart';
 
 Widget _host(Widget child) {
-  return ToastificationWrapper(
-    config: omniFeedbackToastConfig,
-    child: MaterialApp(
-      locale: const Locale('zh'),
-      localizationsDelegates: kOmniNestLocalizationsDelegates,
-      supportedLocales: const [Locale('zh'), Locale('en')],
-      home: Scaffold(body: Center(child: child)),
+  return OmniFeedbackClearanceHost(
+    child: ToastificationWrapper(
+      config: omniFeedbackToastConfig,
+      child: MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: kOmniNestLocalizationsDelegates,
+        supportedLocales: const [Locale('zh'), Locale('en')],
+        home: Scaffold(body: Center(child: child)),
+      ),
     ),
   );
 }
@@ -53,6 +55,118 @@ void main() {
   // 跳过 holder 重建，导致后续测试的条目永不渲染；每个用例前清空。
   setUp(() {
     toastification.managers.clear();
+    resetOmniFeedbackClearanceForTest();
+  });
+
+  tearDown(() {
+    resetOmniFeedbackClearanceForTest();
+  });
+
+  test('底部避让公式正确处理常驻底栏与软键盘且不重复叠加安全区', () {
+    // 桌面未入壳宽屏：无底栏无键盘，保留 24dp 呼吸距。
+    expect(
+      resolveOmniFeedbackExtraBottomMargin(
+        viewPaddingBottom: 0,
+        viewInsetsBottom: 0,
+        activeClearance: 0,
+        isWideViewport: true,
+      ),
+      24.0,
+    );
+    // 手机手势区 24dp + 底栏与迷你播放器占位 156dp：需追加 156 - 24 = 132dp。
+    expect(
+      resolveOmniFeedbackExtraBottomMargin(
+        viewPaddingBottom: 24,
+        viewInsetsBottom: 0,
+        activeClearance: 156,
+        isWideViewport: false,
+      ),
+      132.0,
+    );
+    // 软键盘弹出 300dp 时，直接停靠键盘上方 12dp（312 - 24 = 288dp），不叠加底栏。
+    expect(
+      resolveOmniFeedbackExtraBottomMargin(
+        viewPaddingBottom: 24,
+        viewInsetsBottom: 300,
+        activeClearance: 156,
+        isWideViewport: false,
+      ),
+      288.0,
+    );
+  });
+
+  testWidgets('三端全局反馈默认底部居中展示并支持向下轻扫关闭', (tester) async {
+    expect(
+      omniFeedbackToastConfig.alignment,
+      AlignmentDirectional.bottomCenter,
+    );
+    await tester.pumpWidget(_host(_trigger('已加入收藏')));
+    await _show(tester, '已加入收藏');
+
+    final viewport = tester.getSize(find.byType(MaterialApp));
+    final cardRect = tester.getRect(find.byType(Dismissible));
+    // 提示卡片锚定在视口下半区且水平精确居中。
+    expect(cardRect.center.dy, greaterThan(viewport.height * 0.7));
+    expect((cardRect.center.dx - viewport.width / 2).abs(), lessThan(1.0));
+
+    // 向下轻扫立即关闭提示条。
+    await tester.drag(find.text('已加入收藏'), const Offset(0, 140));
+    await tester.pumpAndSettle();
+    expect(find.text('已加入收藏'), findsNothing);
+  });
+
+  testWidgets('底部避让作用域抬升提示条，覆盖路由弹出后自动回落', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        OmniFeedbackBottomClearance(
+          bottom: 140,
+          child: Builder(
+            builder:
+                (context) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _trigger('带底栏提示'),
+                    TextButton(
+                      key: const ValueKey('open-dialog'),
+                      onPressed:
+                          () => showDialog<void>(
+                            context: context,
+                            builder:
+                                (dialogCtx) => AlertDialog(
+                                  content: TextButton(
+                                    key: const ValueKey('trigger-dialog-toast'),
+                                    onPressed:
+                                        () => showOmniFeedback(
+                                          dialogCtx,
+                                          '弹窗内提示',
+                                        ),
+                                    child: const Text('弹窗内触发'),
+                                  ),
+                                ),
+                          ),
+                      child: const Text('打开弹窗'),
+                    ),
+                  ],
+                ),
+          ),
+        ),
+      ),
+    );
+    await _show(tester, '带底栏提示');
+    final liftedTop = tester.getRect(find.text('带底栏提示')).top;
+    await _flush(tester);
+
+    // 打开居中弹窗后，后台页面的 140dp 底栏避让自动让位，提示回落到靠近屏底位置。
+    await tester.tap(find.byKey(const ValueKey('open-dialog')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('trigger-dialog-toast')));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final loweredTop = tester.getRect(find.text('弹窗内提示')).top;
+
+    expect(loweredTop, greaterThan(liftedTop + 80));
+    await _flush(tester);
   });
 
   testWidgets('按 info 分级时长自动消失', (tester) async {

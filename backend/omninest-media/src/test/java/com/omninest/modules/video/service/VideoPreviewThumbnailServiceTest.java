@@ -9,11 +9,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.omninest.common.processing.TempStagingPort;
+import com.omninest.modules.file.domain.SpaceType;
+import com.omninest.modules.file.dto.FileDescriptor;
+import com.omninest.modules.file.service.FileMetadataQueryService;
+import com.omninest.modules.file.service.FileProbeSourceService;
 import com.omninest.modules.video.domain.MediaVideoItem;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -154,6 +161,124 @@ class VideoPreviewThumbnailServiceTest {
 
         assertThat(result).isPresent().contains(fakeJpeg);
         verify(sourceInputResolver).resolveFallbackProcessInput(any(), any());
+    }
+
+    @Test
+    void extractsFrameWhenContainerUnprobedWithSafeFileHintAndCleanHeader() throws Exception {
+        FileMetadataQueryService metadataService = mock(FileMetadataQueryService.class);
+        FileProbeSourceService probeSourceService = mock(FileProbeSourceService.class);
+        VideoPreviewThumbnailService fullService = new VideoPreviewThumbnailService(
+                sourceInputResolver,
+                ffmpegRuntime,
+                processExecutor,
+                tempStagingPort,
+                metadataService,
+                probeSourceService
+        );
+        MediaVideoItem item = videoItem(180);
+        item.setContainerFormat(null);
+
+        when(ffmpegRuntime.isDisabled()).thenReturn(false);
+        when(metadataService.findOwnedActive(item.getOwnerUserId(), item.getFileNodeId()))
+                .thenReturn(Optional.of(fileDescriptor(item, "movie.mkv", "video/x-matroska")));
+        when(probeSourceService.readOwnedHeaderBytes(
+                item.getOwnerUserId(), item.getFileNodeId(), VideoLiveInputFormats.HEADER_SNIFF_BYTES))
+                .thenReturn(Optional.of(new byte[] {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3, 0x01, 0x02}));
+        when(sourceInputResolver.resolveLocalInput(any(), any())).thenReturn("D:/media/movie.mkv");
+        when(ffmpegRuntime.protocolWhitelist("D:/media/movie.mkv")).thenReturn("file,crypto,data");
+
+        byte[] fakeJpeg = new byte[] {(byte) 0xFF, (byte) 0xD8, 0x03, (byte) 0xFF, (byte) 0xD9};
+        when(processExecutor.execute(anyList(), any())).thenAnswer(invocation -> {
+            List<String> command = invocation.getArgument(0);
+            Files.write(Path.of(command.getLast()), fakeJpeg);
+            return new VideoProcessExecutor.Result(0, "", false, false);
+        });
+
+        var result = fullService.loadOrExtractFrame(item, 25);
+
+        assertThat(result).isPresent().contains(fakeJpeg);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> cmdCaptor = ArgumentCaptor.forClass(List.class);
+        verify(processExecutor).execute(cmdCaptor.capture(), any());
+        assertThat(cmdCaptor.getValue()).containsSequence("-f", "matroska");
+    }
+
+    @Test
+    void rejectsUnprobedContainerWhenDisguisedPlaylistHeaderDetected() throws Exception {
+        FileMetadataQueryService metadataService = mock(FileMetadataQueryService.class);
+        FileProbeSourceService probeSourceService = mock(FileProbeSourceService.class);
+        VideoPreviewThumbnailService fullService = new VideoPreviewThumbnailService(
+                sourceInputResolver,
+                ffmpegRuntime,
+                processExecutor,
+                tempStagingPort,
+                metadataService,
+                probeSourceService
+        );
+        MediaVideoItem item = videoItem(180);
+        item.setContainerFormat(null);
+
+        when(ffmpegRuntime.isDisabled()).thenReturn(false);
+        when(metadataService.findOwnedActive(item.getOwnerUserId(), item.getFileNodeId()))
+                .thenReturn(Optional.of(fileDescriptor(item, "fake.mp4", "video/mp4")));
+        when(probeSourceService.readOwnedHeaderBytes(
+                item.getOwnerUserId(), item.getFileNodeId(), VideoLiveInputFormats.HEADER_SNIFF_BYTES))
+                .thenReturn(Optional.of("#EXTM3U\n#EXT-X-MEDIA\nhttp://169.254.169.254/latest".getBytes(StandardCharsets.UTF_8)));
+
+        assertThat(fullService.loadOrExtractFrame(item, 25)).isEmpty();
+        verify(processExecutor, never()).execute(anyList(), any());
+    }
+
+    @Test
+    void rejectsUnprobedContainerWhenExtensionIsForbiddenOrHeaderUnavailable() throws Exception {
+        FileMetadataQueryService metadataService = mock(FileMetadataQueryService.class);
+        FileProbeSourceService probeSourceService = mock(FileProbeSourceService.class);
+        VideoPreviewThumbnailService fullService = new VideoPreviewThumbnailService(
+                sourceInputResolver,
+                ffmpegRuntime,
+                processExecutor,
+                tempStagingPort,
+                metadataService,
+                probeSourceService
+        );
+        MediaVideoItem item = videoItem(180);
+        item.setContainerFormat(null);
+
+        when(ffmpegRuntime.isDisabled()).thenReturn(false);
+        when(metadataService.findOwnedActive(item.getOwnerUserId(), item.getFileNodeId()))
+                .thenReturn(Optional.of(fileDescriptor(item, "stream.m3u8", "application/vnd.apple.mpegurl")));
+
+        assertThat(fullService.loadOrExtractFrame(item, 10)).isEmpty();
+
+        when(metadataService.findOwnedActive(item.getOwnerUserId(), item.getFileNodeId()))
+                .thenReturn(Optional.of(fileDescriptor(item, "valid.mp4", "video/mp4")));
+        when(probeSourceService.readOwnedHeaderBytes(
+                item.getOwnerUserId(), item.getFileNodeId(), VideoLiveInputFormats.HEADER_SNIFF_BYTES))
+                .thenReturn(Optional.empty());
+
+        assertThat(fullService.loadOrExtractFrame(item, 10)).isEmpty();
+        verify(processExecutor, never()).execute(anyList(), any());
+    }
+
+    private FileDescriptor fileDescriptor(MediaVideoItem item, String name, String mimeType) {
+        return new FileDescriptor(
+                item.getFileNodeId(),
+                item.getOwnerUserId(),
+                null,
+                "FILE",
+                name,
+                "/" + name,
+                mimeType,
+                1024L,
+                null,
+                "MANAGED",
+                false,
+                false,
+                SpaceType.PERSONAL,
+                item.getOwnerUserId(),
+                Instant.now(),
+                Instant.now()
+        );
     }
 
     private MediaVideoItem videoItem(int durationSeconds) {

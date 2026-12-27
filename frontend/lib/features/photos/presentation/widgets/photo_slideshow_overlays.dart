@@ -9,17 +9,19 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_slideshow_interval_button.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_slideshow_stage_layout.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_thumb_image.dart';
 import 'package:omninest/app/theme/feature/photos_chrome_colors.dart';
 
-/// 幻灯片帧：页面上的一层画面（照片 + 已解码位图）。
+/// 幻灯片帧：页面上的一层画面（照片 + 已解码位图 + 是否高清原图档）。
 ///
 /// 背景模糊层直接使用 [photo] 的 coverUrl，前景用 [image] 的解码位图。
 class SlideFrame {
-  const SlideFrame(this.photo, this.image);
+  const SlideFrame(this.photo, this.image, {this.isPreviewQuality = false});
 
   final PhotoItem photo;
   final ui.Image? image;
+  final bool isPreviewQuality;
 }
 
 /// 单张氛围背景：复用 `DesktopAmbientMeshCache`（`4×3` 矢量色网 + 暗罩），
@@ -60,7 +62,8 @@ class SlideshowBlurredCover extends StatelessWidget {
 
 /// 背景双层模糊：与前景同一过渡控制器同步交叉（Apple Photos 式氛围同步）。
 ///
-/// 纯装饰背景层外包 [ExcludeSemantics]，避免 Windows AXTree 桥接异常。
+/// 使用稳定的 `ValueKey('bg-${photo.id}')` 与 `FadeTransition` 直接走合成器淡入淡出，
+/// 避免离场/入场切换时销毁重建 `DesktopAmbientMeshSurface` 导致背景卡顿重采样。
 class SlideshowBackdropLayers extends StatelessWidget {
   const SlideshowBackdropLayers({
     required this.transition,
@@ -77,44 +80,52 @@ class SlideshowBackdropLayers extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final entering = enteringFrame;
+    if (entering == null) return const SizedBox.shrink();
+    final leaving =
+        transitioning &&
+                leavingFrame != null &&
+                leavingFrame!.photo.id != entering.photo.id
+            ? leavingFrame
+            : null;
+    final enteringOpacity =
+        transitioning ? transition : const AlwaysStoppedAnimation<double>(1.0);
     return ExcludeSemantics(
-      child: AnimatedBuilder(
-        animation: transition,
-        builder: (context, _) {
-          final t = transition.value;
-          final leaving = transitioning ? leavingFrame : null;
-          final entering = enteringFrame;
-          if (entering == null) return const SizedBox.shrink();
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              if (leaving != null)
-                Positioned.fill(
-                  child: Opacity(
-                    opacity: (1 - t).clamp(0.0, 1.0),
-                    alwaysIncludeSemantics: true,
-                    child: SlideshowBlurredCover(photo: leaving.photo),
-                  ),
-                ),
-              Positioned.fill(
-                child: Opacity(
-                  // 过渡控制器在静止态停在 0，入场层不透明度必须按过渡态门控，
-                  // 否则首图与切换完成后都会以 opacity 0 渲染成黑屏。
-                  opacity: transitioning ? t.clamp(0.0, 1.0) : 1.0,
-                  alwaysIncludeSemantics: true,
-                  child: SlideshowBlurredCover(photo: entering.photo),
-                ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (leaving != null)
+            Positioned.fill(
+              key: ValueKey<String>('bg-${leaving.photo.id}'),
+              child: FadeTransition(
+                opacity: ReverseAnimation(transition),
+                alwaysIncludeSemantics: true,
+                child: SlideshowBlurredCover(photo: leaving.photo),
               ),
-            ],
-          );
-        },
+            ),
+          Positioned.fill(
+            key: ValueKey<String>('bg-${entering.photo.id}'),
+            child: FadeTransition(
+              // 过渡控制器在静止态停在 0，入场层不透明度必须按过渡态门控，
+              // 否则首图与切换完成后都会以 opacity 0 渲染成黑屏。
+              opacity: enteringOpacity,
+              alwaysIncludeSemantics: true,
+              child: SlideshowBlurredCover(photo: entering.photo),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// 前景双层：离场位图淡出 + 当前位图淡入，每张均带 7.2s 匀速柔和电影级 Ken Burns
-/// （`1.015 → 1.070` + `±0.8%` 极轻平移，`Curves.linear`）。
+/// 前景双层：离场位图淡出 + 当前位图淡入，结合 [SlideshowFrameLayout] 按三端
+/// （桌面 / 平板 / 手机）与照片比例智能切换「满屏沉浸 cover」与「圆角画廊相框 contain」，
+/// 每张均带匀速电影级 Ken Burns 柔和呼吸动效。
+///
+/// 离场与入场层保持完全同构的子树形态（`ExcludeSemantics` + `FadeTransition` +
+/// `_KenBurnsSlideLayer`），确保 `entering → leaving` 交接时 `State` 零重建、
+/// Ken Burns 推进连续不断档，且交叉淡入全程走合成器零帧重建。
 class SlideshowSlideLayers extends StatelessWidget {
   const SlideshowSlideLayers({
     required this.transition,
@@ -123,6 +134,8 @@ class SlideshowSlideLayers extends StatelessWidget {
     this.enteringFrame,
     this.intervalSeconds = 5,
     this.isPlaying = true,
+    this.deviceForm = SlideshowDeviceForm.desktop,
+    this.hostedCaptionOverlay = false,
     super.key,
   });
 
@@ -132,64 +145,87 @@ class SlideshowSlideLayers extends StatelessWidget {
   final SlideFrame? enteringFrame;
   final int intervalSeconds;
   final bool isPlaying;
+  final SlideshowDeviceForm deviceForm;
+  final bool hostedCaptionOverlay;
+
+  Widget _buildLayer({
+    required SlideFrame frame,
+    required bool isLeaving,
+    required Animation<double> opacityAnimation,
+  }) {
+    return Positioned.fill(
+      key: ValueKey<String>('kb-slide-${frame.photo.id}'),
+      child: ExcludeSemantics(
+        excluding: isLeaving,
+        child: FadeTransition(
+          opacity: opacityAnimation,
+          alwaysIncludeSemantics: true,
+          child: _KenBurnsSlideLayer(
+            photo: frame.photo,
+            image: frame.image,
+            isPreviewQuality: frame.isPreviewQuality,
+            intervalSeconds: intervalSeconds,
+            isPlaying: isPlaying,
+            deviceForm: deviceForm,
+            hostedCaptionOverlay: hostedCaptionOverlay,
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: transition,
-      builder: (context, _) {
-        final t = transition.value;
-        final leaving = transitioning ? leavingFrame : null;
-        final entering = enteringFrame;
-        if (entering == null) return const SizedBox.shrink();
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            if (leaving != null && leaving.image != null)
-              Positioned.fill(
-                key: ValueKey<String>('kb-slide-${leaving.photo.id}'),
-                child: ExcludeSemantics(
-                  child: _KenBurnsSlideLayer(
-                    photoId: leaving.photo.id,
-                    image: leaving.image,
-                    opacity: (1 - t).clamp(0.0, 1.0),
-                    intervalSeconds: intervalSeconds,
-                    isPlaying: isPlaying,
-                  ),
-                ),
-              ),
-            Positioned.fill(
-              key: ValueKey<String>('kb-slide-${entering.photo.id}'),
-              child: _KenBurnsSlideLayer(
-                photoId: entering.photo.id,
-                image: entering.image,
-                // 过渡控制器在静止态停在 0：入场层不透明度必须按过渡态门控，
-                // 否则首图与切换完成后都会以 opacity 0 渲染成黑屏。
-                opacity: transitioning ? t.clamp(0.0, 1.0) : 1.0,
-                intervalSeconds: intervalSeconds,
-                isPlaying: isPlaying,
-              ),
-            ),
-          ],
-        );
-      },
+    final entering = enteringFrame;
+    if (entering == null) return const SizedBox.shrink();
+    final leaving =
+        transitioning &&
+                leavingFrame != null &&
+                leavingFrame!.image != null &&
+                !leavingFrame!.image!.debugDisposed &&
+                leavingFrame!.photo.id != entering.photo.id
+            ? leavingFrame
+            : null;
+    final enteringOpacity =
+        transitioning ? transition : const AlwaysStoppedAnimation<double>(1.0);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (leaving != null)
+          _buildLayer(
+            frame: leaving,
+            isLeaving: true,
+            opacityAnimation: ReverseAnimation(transition),
+          ),
+        _buildLayer(
+          frame: entering,
+          isLeaving: false,
+          opacityAnimation: enteringOpacity,
+        ),
+      ],
     );
   }
 }
 
-/// 单张满铺幻灯片 7.2s 匀速 Ken Burns 层：`1.015 → 1.070` + `±0.8%` 极轻平移。
+/// 单张自适应构图 Ken Burns 层：
+/// - 同向贴近屏比：满屏 `BoxFit.cover` 沉浸推进；
+/// - 跨方向 / 极端画幅 / 低清图：居中圆角画廊相框内柔和呼吸（相框静止不晃动，内图轻推）。
 class _KenBurnsSlideLayer extends StatefulWidget {
   const _KenBurnsSlideLayer({
-    required this.photoId,
+    required this.photo,
     required this.image,
-    required this.opacity,
+    required this.isPreviewQuality,
+    required this.deviceForm,
+    required this.hostedCaptionOverlay,
     this.intervalSeconds = 5,
     this.isPlaying = true,
   });
 
-  final String photoId;
+  final PhotoItem photo;
   final ui.Image? image;
-  final double opacity;
+  final bool isPreviewQuality;
+  final SlideshowDeviceForm deviceForm;
+  final bool hostedCaptionOverlay;
   final int intervalSeconds;
   final bool isPlaying;
 
@@ -199,10 +235,6 @@ class _KenBurnsSlideLayer extends StatefulWidget {
 
 class _KenBurnsSlideLayerState extends State<_KenBurnsSlideLayer>
     with SingleTickerProviderStateMixin {
-  static const double _scaleStart = 1.015;
-  static const double _scaleDelta = 0.055; // 1.015 → 1.070
-  static const double _panFraction = 0.008; // ±0.8%
-
   Duration get _kenBurnsDuration =>
       Duration(milliseconds: widget.intervalSeconds * 1000 + 1600);
 
@@ -245,7 +277,7 @@ class _KenBurnsSlideLayerState extends State<_KenBurnsSlideLayer>
         _controller.forward(from: _controller.value);
       }
     }
-    if (oldWidget.photoId != widget.photoId) {
+    if (oldWidget.photo.id != widget.photo.id) {
       if (_disableAnimations) {
         _controller.value = 0;
       } else if (widget.isPlaying) {
@@ -268,18 +300,24 @@ class _KenBurnsSlideLayerState extends State<_KenBurnsSlideLayer>
 
   @override
   Widget build(BuildContext context) {
-    final hash = widget.photoId.hashCode;
+    final hash = widget.photo.id.hashCode;
     final dirX = hash.isEven ? 1.0 : -1.0;
     final dirY = (hash >> 1).isEven ? 1.0 : -1.0;
-    final resolved =
-        widget.image != null
-            ? RawImage(
-              image: widget.image,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.medium,
-            )
-            : const ColoredBox(color: Colors.black);
-    final layerChild = RepaintBoundary(child: SizedBox.expand(child: resolved));
+    final image = widget.image;
+    final safePadding = MediaQuery.paddingOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final validImage = image != null && !image.debugDisposed ? image : null;
+    // 优先使用照片元数据原始分辨率；列表项缺元数据时，缩略图档仅借其长宽比，
+    // 不把降采样尺寸误当低清小图导致首帧缩成小图并在 preview 就绪时剧烈跳变。
+    final hasPhotoMetaSize =
+        widget.photo.width != null &&
+        widget.photo.width! > 0 &&
+        widget.photo.height != null &&
+        widget.photo.height! > 0;
+    final naturalW = hasPhotoMetaSize ? widget.photo.width : validImage?.width;
+    final naturalH =
+        hasPhotoMetaSize ? widget.photo.height : validImage?.height;
+    final knownOriginalResolution = hasPhotoMetaSize || widget.isPreviewQuality;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -287,36 +325,124 @@ class _KenBurnsSlideLayerState extends State<_KenBurnsSlideLayer>
             constraints.maxWidth.isFinite ? constraints.maxWidth : 0.0;
         final height =
             constraints.maxHeight.isFinite ? constraints.maxHeight : 0.0;
-        return AnimatedBuilder(
-          animation: _controller,
-          child: layerChild,
-          builder: (context, child) {
-            final t =
-                _disableAnimations
-                    ? 0.0
-                    : Curves.linear.transform(_controller.value);
-            final scale =
-                _disableAnimations ? 1.0 : _scaleStart + _scaleDelta * t;
-            final pan =
-                _disableAnimations ? 0.0 : (t * 2.0 - 1.0) * _panFraction;
-            final tx = dirX * pan * width;
-            final ty = dirY * pan * height;
-            final matrix =
-                Matrix4.identity()
-                  ..translateByDouble(tx, ty, 0.0, 1.0)
-                  ..scaleByDouble(scale, scale, 1.0, 1.0);
-            return Transform(
-              alignment: Alignment.center,
-              filterQuality: FilterQuality.medium,
-              transform: matrix,
-              child: Opacity(
-                opacity: widget.opacity.clamp(0.0, 1.0),
-                alwaysIncludeSemantics: true,
-                child: child,
-              ),
-            );
-          },
+        if (validImage == null || width <= 0 || height <= 0) {
+          return const ColoredBox(color: Colors.black);
+        }
+
+        final frameLayout = SlideshowFrameLayout.resolve(
+          viewportSize: Size(width, height),
+          safePadding: safePadding,
+          deviceForm: widget.deviceForm,
+          naturalWidth: naturalW,
+          naturalHeight: naturalH,
+          devicePixelRatio: dpr,
+          hostedCaptionOverlay: widget.hostedCaptionOverlay,
+          knownOriginalResolution: knownOriginalResolution,
         );
+        final isFullBleed =
+            frameLayout.presentation ==
+            SlideshowFramePresentation.fullBleedCover;
+        final frameRect = frameLayout.targetFrameRect;
+
+        final imageContent = RepaintBoundary(
+          child: SizedBox.expand(
+            child: RawImage(
+              image: validImage,
+              fit:
+                  isFullBleed || frameRect != null
+                      ? BoxFit.cover
+                      : BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+            ),
+          ),
+        );
+
+        Widget buildAnimatedImage(double boxW, double boxH) {
+          return AnimatedBuilder(
+            animation: _controller,
+            child: imageContent,
+            builder: (context, child) {
+              final t =
+                  _disableAnimations
+                      ? 0.0
+                      : Curves.linear.transform(_controller.value);
+              final scale =
+                  _disableAnimations
+                      ? 1.0
+                      : frameLayout.kenBurnsScaleStart +
+                          frameLayout.kenBurnsScaleDelta * t;
+              final pan =
+                  _disableAnimations
+                      ? 0.0
+                      : (t * 2.0 - 1.0) * frameLayout.kenBurnsPanFraction;
+              final tx = dirX * pan * boxW;
+              final ty = dirY * pan * boxH;
+              final matrix =
+                  Matrix4.identity()
+                    ..translateByDouble(tx, ty, 0.0, 1.0)
+                    ..scaleByDouble(scale, scale, 1.0, 1.0);
+              return Transform(
+                alignment: Alignment.center,
+                filterQuality: FilterQuality.medium,
+                transform: matrix,
+                child: child,
+              );
+            },
+          );
+        }
+
+        final Widget staged;
+        if (isFullBleed || frameRect == null || frameRect.isEmpty) {
+          staged = ClipRect(child: buildAnimatedImage(width, height));
+        } else {
+          final radius = BorderRadius.circular(frameLayout.frameRadius);
+          staged = Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fromRect(
+                rect: frameRect,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    boxShadow:
+                        frameLayout.showFrameChrome
+                            ? const <BoxShadow>[
+                              BoxShadow(
+                                color: PhotosChromeColors.shadow66,
+                                blurRadius: 42,
+                                spreadRadius: -10,
+                                offset: Offset(0, 18),
+                              ),
+                            ]
+                            : const <BoxShadow>[],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: radius,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        buildAnimatedImage(frameRect.width, frameRect.height),
+                        if (frameLayout.showFrameChrome)
+                          IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: radius,
+                                border: Border.all(
+                                  color: PhotosChromeColors.white14,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+
+        return staged;
       },
     );
   }

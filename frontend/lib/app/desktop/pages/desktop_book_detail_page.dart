@@ -147,7 +147,6 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
     final skin = DesktopSkin.of(context);
     final itemId = widget.itemId;
     final detail = ref.watch(readerItemDetailProvider(itemId));
-    final stats = ref.watch(readerStatsProvider).asData?.value;
     final canManageSources = ref.watch(mediaWriteCapabilityProvider);
     final pageMaxWidth = DesktopMetrics.bookDetailMaxWidthFor(
       MediaQuery.sizeOf(context).width,
@@ -380,7 +379,6 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
                                       : (comicPageCount / 18).ceil())
                                   : chapters.length,
                           isComic: isComic,
-                          totalMinutesThisWeek: stats?.totalMinutesThisWeek,
                         ),
                         const SizedBox(height: 22),
                         Wrap(
@@ -443,6 +441,12 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
           ),
         );
 
+        final localizedContentKind =
+            item.isDisplayedAsComic
+                ? (item.readerType.toUpperCase() == 'MANGA'
+                    ? l10n.desktopBookTypeManga
+                    : l10n.desktopBookTypeComic)
+                : l10n.desktopBookTypeBook;
         final metaCells =
             isComic
                 ? <DesktopDetailMetaCell>[
@@ -491,7 +495,7 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
                             ? l10n.readerComicSourceCount(
                               comicManifest.sources.length,
                             )
-                            : item.contentKind,
+                            : localizedContentKind,
                     onTap:
                         comicManifest != null
                             ? () => setState(() => _selectedTab = 3)
@@ -530,7 +534,7 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
                   DesktopDetailMetaCell(
                     eyebrow: l10n.desktopBookFormat,
                     value: item.itemType,
-                    subtext: item.contentKind,
+                    subtext: localizedContentKind,
                   ),
                 ];
 
@@ -552,23 +556,11 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
                   const SizedBox(height: 20),
                   DesktopDetailMetaStrip(cells: metaCells),
                   const SizedBox(height: 20),
-                  if (isComic && comicManifest != null) ...[
+                  if (isComic && comicManifest != null)
                     DesktopComicParseBanner(
                       manifest: comicManifest,
                       onOpenSources: () => setState(() => _selectedTab = 3),
                     ),
-                    if (comicManifest.pages.isNotEmpty)
-                      DesktopComicPageStrip(
-                        manifest: comicManifest,
-                        currentPageId: currentComicPageId,
-                        onOpenPage:
-                            (page) => desktopPush(
-                              context,
-                              comicReaderRoute(itemId, pageId: page.id),
-                            ),
-                        onViewAllPages: () => setState(() => _selectedTab = 2),
-                      ),
-                  ],
                 ],
               ),
             ),
@@ -873,14 +865,12 @@ class _HeroDurationLine extends StatelessWidget {
     required this.percent,
     required this.chaptersCount,
     required this.isComic,
-    required this.totalMinutesThisWeek,
   });
 
   final String progressLabel;
   final double percent;
   final int chaptersCount;
   final bool isComic;
-  final int? totalMinutesThisWeek;
 
   String _formatMinutes(int minutes, AppLocalizations l10n) {
     if (minutes <= 0) return l10n.desktopBookUnderOneMinute;
@@ -908,19 +898,11 @@ class _HeroDurationLine extends StatelessWidget {
             : l10n.desktopBookRemainingTime(
               _formatMinutes(remainingMinutes, l10n),
             );
-    final cumulativeMinutes = totalMinutesThisWeek;
-    final cumulativeLabel =
-        cumulativeMinutes != null && cumulativeMinutes > 0
-            ? l10n.desktopBookWeeklyTotal(
-              _formatMinutes(cumulativeMinutes, l10n),
-            )
-            : null;
-    final parts = <String>[
-      progressLabel,
-      remainingLabel,
-      if (cumulativeLabel != null) cumulativeLabel,
-    ];
-    return Text(parts.join(' · '), style: DesktopType.caption(skin.text3));
+    // 仅呈现本作进度与预计剩余阅读时间，避免把全书库本周累计时长误导为本作耗时。
+    return Text(
+      '$progressLabel · $remainingLabel',
+      style: DesktopType.caption(skin.text3),
+    );
   }
 }
 

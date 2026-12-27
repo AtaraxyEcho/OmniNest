@@ -55,6 +55,7 @@ class ReaderContentLoader {
       chapterId: chapterId,
       fontSize: settings.fontSize,
       lineHeight: settings.lineHeight,
+      paragraphSpacing: settings.paragraphSpacing,
       fontFamily: settings.fontFamily,
       followBookTypesetting: settings.followBookTypesetting,
     );
@@ -550,6 +551,35 @@ class ReaderContentLoader {
     _inflight.clear();
     _contentCache.clear();
     _activeChapterId = null;
+  }
+
+  /// 轻量同步迁移缓存键（不触发 HTML 重解析与全章滚动测高）。
+  ///
+  /// 拖动字号/行距/段距滑块期间立即调用：保证 `get(chapterId, newSettings)`
+  /// 恒命中已解析 AST，彻底消除防抖空窗期闪白与重解析竞态。
+  void rekeyWithoutRemeasure(
+    String chapterId,
+    ReaderViewSettings newSettings, {
+    bool invalidateNavigator = true,
+  }) {
+    ChapterData? data;
+    _CacheKey? oldKey;
+    for (final entry in _cache.entries) {
+      if (entry.key.chapterId == chapterId) {
+        data = entry.value;
+        oldKey = entry.key;
+        break;
+      }
+    }
+    if (data == null || oldKey == null) return;
+    if (invalidateNavigator) {
+      data.invalidatePageNavigator();
+    }
+    final newKey = _key(chapterId, newSettings);
+    if (oldKey != newKey) {
+      _cache.remove(oldKey);
+      _cache[newKey] = data;
+    }
   }
 
   /// 用新 settings 重新计算指定章节的累积高度，并重新映射缓存 key。
@@ -1103,11 +1133,13 @@ class ChapterData {
   double? _navigatorPageHeight;
   double? _navigatorFontSize;
   double? _navigatorLineHeight;
+  double? _navigatorParagraphSpacing;
   String? _navigatorFontFamily;
   double? _navigatorTextScale;
   bool? _navigatorFollowBookTypesetting;
   bool? _navigatorJustify;
   String? _navigatorMarginPreset;
+  String? _navigatorColumnMode;
 
   /// 获取或创建翻页导航器。
   ///
@@ -1123,13 +1155,15 @@ class ChapterData {
         !_sameDimension(_navigatorPageHeight, pageHeight) ||
         _navigatorFontSize != settings.fontSize ||
         _navigatorLineHeight != settings.lineHeight ||
+        _navigatorParagraphSpacing != settings.paragraphSpacing ||
         _navigatorFontFamily != settings.fontFamily ||
         _navigatorTextScale != textScale ||
         // 「跟随原书排版」改变段距、对齐与行高：漏这一项时同一份页链会被当成
         // 还是旧排版算出来的那些页，翻页按书的版式落位、装页按读者的默认档。
         _navigatorFollowBookTypesetting != settings.followBookTypesetting ||
         _navigatorJustify != settings.justify ||
-        _navigatorMarginPreset != settings.marginPreset;
+        _navigatorMarginPreset != settings.marginPreset ||
+        _navigatorColumnMode != settings.columnMode;
     if (_pageNavigator != null && layoutChanged) {
       _pageNavigator = null;
     }
@@ -1151,26 +1185,31 @@ class ChapterData {
     _navigatorPageHeight = pageHeight;
     _navigatorFontSize = settings.fontSize;
     _navigatorLineHeight = settings.lineHeight;
+    _navigatorParagraphSpacing = settings.paragraphSpacing;
     _navigatorFontFamily = settings.fontFamily;
     _navigatorTextScale = textScale;
     _navigatorFollowBookTypesetting = settings.followBookTypesetting;
     _navigatorJustify = settings.justify;
     _navigatorMarginPreset = settings.marginPreset;
+    _navigatorColumnMode = settings.columnMode;
     return _pageNavigator!;
   }
 
   /// 清除翻页导航器缓存（设置变更或窗口变化时调用）。
   void invalidatePageNavigator() {
+    _pageNavigator?.cancelFullPagination();
     _pageNavigator = null;
     _navigatorPageWidth = null;
     _navigatorPageHeight = null;
     _navigatorFontSize = null;
     _navigatorLineHeight = null;
+    _navigatorParagraphSpacing = null;
     _navigatorFontFamily = null;
     _navigatorTextScale = null;
     _navigatorFollowBookTypesetting = null;
     _navigatorJustify = null;
     _navigatorMarginPreset = null;
+    _navigatorColumnMode = null;
   }
 
   static bool _sameDimension(double? previous, double current) =>
@@ -1247,17 +1286,17 @@ class _CacheKey {
   final String chapterId;
   final double fontSize;
   final double lineHeight;
+  final double paragraphSpacing;
   final String fontFamily;
 
-  /// 书的排版意图参与块高与装页，所以它也是缓存键的一维：
-  /// 少了这一维，打开或关闭「跟随原书」会复用上一档测出来的高度表与页区间，
-  /// 版面看着像没反应，实际是拿旧表在渲染。
+  /// 书的排版意图参与块高与装页，所以它也是缓存键的一维。
   final bool followBookTypesetting;
 
   const _CacheKey({
     required this.chapterId,
     required this.fontSize,
     required this.lineHeight,
+    required this.paragraphSpacing,
     required this.fontFamily,
     required this.followBookTypesetting,
   });
@@ -1269,6 +1308,7 @@ class _CacheKey {
           chapterId == other.chapterId &&
           fontSize == other.fontSize &&
           lineHeight == other.lineHeight &&
+          paragraphSpacing == other.paragraphSpacing &&
           fontFamily == other.fontFamily &&
           followBookTypesetting == other.followBookTypesetting);
 
@@ -1277,6 +1317,7 @@ class _CacheKey {
     chapterId,
     fontSize,
     lineHeight,
+    paragraphSpacing,
     fontFamily,
     followBookTypesetting,
   );

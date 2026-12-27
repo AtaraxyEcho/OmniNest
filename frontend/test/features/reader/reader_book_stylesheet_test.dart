@@ -298,7 +298,6 @@ void main() {
 
     test('不支持的选择器放弃整条，不做近似套用', () {
       for (final css in [
-        'body > p { text-indent: 2em }',
         'p:first-line { text-indent: 2em }',
         'p[data-x] { text-indent: 2em }',
         '* { text-indent: 2em }',
@@ -312,7 +311,51 @@ void main() {
       }
     });
 
-    test('对齐按白名单取值，强制分页不在这一版', () {
+    test('支持直接子代组合器、首子伪类与通用 @media screen 解包', () {
+      expect(
+        specFor(
+          'div > p { text-indent: 0em }',
+          '<div><p>段</p></div>',
+          'p',
+        )?.firstLineIndentChars,
+        0,
+      );
+      expect(
+        specFor(
+          'div > p { text-indent: 0em }',
+          '<div><section><p>段</p></section></div>',
+          'p',
+        ),
+        isNull,
+        reason: '直接子代组合器不得匹配跨层后代',
+      );
+      expect(
+        specFor(
+          'p:first-child { text-indent: 0em }',
+          '<div><p id="a">一</p><p id="b">二</p></div>',
+          '#a',
+        )?.firstLineIndentChars,
+        0,
+      );
+      expect(
+        specFor(
+          'p:first-child { text-indent: 0em }',
+          '<div><p id="a">一</p><p id="b">二</p></div>',
+          '#b',
+        ),
+        isNull,
+      );
+      expect(
+        specFor(
+          '@media screen { p { text-indent: 0em; margin-left: 2em } }',
+          '<p>段</p>',
+          'p',
+        )?.horizontalIndentStartEm,
+        closeTo(2.0, 0.001),
+      );
+    });
+
+    test('对齐按白名单取值，支持强制换页信号', () {
       expect(
         specFor('p { text-align: justify }', '<p>段</p>', 'p')!.textAlign,
         TextAlign.justify,
@@ -323,9 +366,12 @@ void main() {
         reason: '逻辑属性依赖书写方向，本子集不解释',
       );
       expect(
-        specFor('h2 { break-before: page }', '<h2>题</h2>', 'h2'),
-        isNull,
-        reason: '强制分页改的是装页切页时机，没一起实现的能力不进白名单',
+        specFor(
+          'h2 { break-before: page }',
+          '<h2>题</h2>',
+          'h2',
+        )?.pageBreakBefore,
+        isTrue,
       );
     });
 

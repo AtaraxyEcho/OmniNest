@@ -14,6 +14,7 @@ class ReaderViewportMetrics {
   const ReaderViewportMetrics({
     required this.viewportSize,
     required this.isSpread,
+    required this.usesBookSpreadShell,
     required this.frameSize,
     required this.halfWidth,
     required this.pageInsets,
@@ -23,10 +24,16 @@ class ReaderViewportMetrics {
     required this.scrollColumnMaxWidth,
     required this.scrollHorizontalPadding,
     required this.textScale,
+    this.flatSpreadGutter = 0.0,
   });
 
   final Size viewportSize;
+
+  /// 是否以双页并排渲染（含 3D 图书双页与滑动/淡入平面双栏）。
   final bool isSpread;
+
+  /// 是否套用 3D 精装书壳与深色书桌背景（仅 `pageTurnMode == 'cover'` 宽屏启用）。
+  final bool usesBookSpreadShell;
   final Size frameSize;
   final double halfWidth;
   final EdgeInsets? pageInsets;
@@ -36,6 +43,9 @@ class ReaderViewportMetrics {
   final double scrollColumnMaxWidth;
   final double scrollHorizontalPadding;
   final double textScale;
+
+  /// 平面双栏模式中缝宽度（非平面双栏为 0）。
+  final double flatSpreadGutter;
 
   /// 双页模式强制偶数页对齐（偶左奇右，对齐样例 `ReaderView.tsx:100`）。
   int alignPageIndex(int index) {
@@ -50,15 +60,60 @@ class ReaderViewportMetrics {
     EdgeInsets safePadding = EdgeInsets.zero,
   }) {
     final isPageMode = settings.readingMode == 'page';
-    // 以短边判设备类型，避免手机横屏宽度超过 700dp 后错误进入平板双页模式。
-    final isSpread =
+    final w = viewportSize.width;
+    final h = viewportSize.height;
+
+    // 有效单字宽（em-based）：遵循 Readium CSS / WCAG 1.4.8 规范，
+    // 随字号与系统缩放同比放宽版心，杜绝大字号在大屏上退化成窄条。
+    final em =
+        settings.fontSize *
+        textScale *
+        (1.0 + ReaderViewSettings.bodyLetterSpacingScale);
+
+    // 自由缩放窗口连续安全护边：窄窗/分屏优先保证内容占比，宽屏预留悬停箭头位。
+    final double minSidePad;
+    if (w < 600.0) {
+      minSidePad = (w * 0.06).clamp(20.0, 32.0);
+    } else if (w < 1000.0) {
+      minSidePad = 32.0 + ((w - 600.0) / 400.0) * 24.0;
+    } else {
+      minSidePad = math.max(64.0, w * 0.055);
+    }
+    final availableSingleW = math.max(80.0, w - minSidePad * 2);
+
+    // 三档版心（默认 standard 为黄金宽单栏：~38 CJK 字/行，上限 1080px）。
+    final (targetEm, absMaxCol, desktopFloor) = switch (settings.marginPreset) {
+      'narrow' => (44.0, 1260.0, 820.0),
+      'wide' => (31.0, 860.0, 620.0),
+      _ => (38.0, 1080.0, 760.0),
+    };
+    final emCol = (em * targetEm).clamp(480.0, absMaxCol);
+    final floorCol =
+        w >= 1000.0 ? math.min(availableSingleW, desktopFloor) : 0.0;
+    final singleColW = math.min(availableSingleW, math.max(emCol, floorCol));
+
+    // 3D 图书模式（cover）：平板及以上且未显式强切单栏时双页摊开。
+    final isBookSpread =
         isPageMode &&
         settings.pageTurnMode == 'cover' &&
         viewportSize.shortestSide >= 600;
 
+    // 滑动/淡入平面双栏：默认宽单栏，仅当用户在设置中选「双栏」且视口宽敞、
+    // 单半栏至少容纳 18 个汉字时启用；窗口缩窄或字号极大时无损自动回落宽单栏。
+    const flatGutter = 64.0;
+    final candidateSpreadW = math.min(w - minSidePad * 2, 1880.0);
+    final candidateHalfColW = (candidateSpreadW - flatGutter) / 2.0;
+    final isFlatSpread =
+        isPageMode &&
+        !isBookSpread &&
+        settings.columnMode == 'double' &&
+        w >= 1040.0 &&
+        viewportSize.shortestSide >= 600 &&
+        candidateHalfColW >= math.max(260.0, em * 18.0);
+
+    final isSpread = isBookSpread || isFlatSpread;
     final frameSize =
-        isSpread ? _resolveSpreadFrame(viewportSize) : viewportSize;
-    // 中缝为悬浮叠加层，不占用纸页宽度；左右半页各占严格 50%。
+        isBookSpread ? _resolveSpreadFrame(viewportSize) : viewportSize;
     final halfWidth = isSpread ? frameSize.width / 2.0 : frameSize.width;
 
     final controlLayout = ReaderControlLayout.resolve(
@@ -68,84 +123,109 @@ class ReaderViewportMetrics {
     );
 
     final marginScale = switch (settings.marginPreset) {
-      'narrow' => 0.80,
-      'wide' => 1.25,
+      'narrow' => 0.85,
+      'wide' => 1.20,
       _ => 1.0,
     };
-    final scrollMaxW = switch (settings.marginPreset) {
-      'narrow' => 820.0,
-      'wide' => 620.0,
-      _ => 720.0,
-    };
-    // 窄宽屏统一水平内距：测量 pageWidth 与 Scroll itemBuilder 渲染共用同一字段。
+
+    // 滚动模式与翻页单栏共享同一份 em-based 黄金版心宽度。
     final scrollHPad =
-        viewportSize.width < scrollMaxW
-            ? controlLayout.horizontalPadding * marginScale
-            : 32.0;
+        w < 720.0 ? (controlLayout.horizontalPadding * marginScale) : 32.0;
+    final scrollMaxW = singleColW + scrollHPad * 2;
 
     EdgeInsets? pageInsets;
-    if (isSpread) {
-      // 样例 `.pg { padding: 7% 9% 8% }`（百分比按包含块宽度 halfWidth 计算）。
+    double folioBottom;
+    if (isBookSpread) {
+      final topPad = (frameSize.height * 0.055).clamp(36.0, 58.0);
+      final bottomPad = (frameSize.height * 0.055).clamp(38.0, 60.0);
+      final sidePad = (halfWidth * 0.08 * marginScale).clamp(24.0, 72.0);
       pageInsets = EdgeInsets.only(
-        left: halfWidth * 0.09 * marginScale,
-        right: halfWidth * 0.09 * marginScale,
-        top: halfWidth * 0.07,
-        bottom: halfWidth * 0.08,
+        left: sidePad,
+        right: sidePad,
+        top: topPad,
+        bottom: bottomPad,
       );
-    } else if (isPageMode && frameSize.width >= 900) {
-      final targetCol = scrollMaxW - 40.0;
-      final hPad = math.max(24.0, (frameSize.width - targetCol) / 2.0);
+      folioBottom = (bottomPad * 0.34).clamp(12.0, 22.0);
+    } else if (isFlatSpread) {
+      final topPad = (h * 0.055).clamp(44.0, 68.0);
+      final bottomPad = (h * 0.048).clamp(38.0, 56.0);
+      final outerSidePad = math.max(minSidePad, (w - candidateSpreadW) / 2.0);
+      final innerHalfGutter = flatGutter / 2.0;
+      // 平面双栏左右叶对称：内距按均分半宽留足中缝与外护边，测量与渲染共享同一 pageWidth。
+      final hEach = (outerSidePad + innerHalfGutter) / 2.0;
+      pageInsets = EdgeInsets.only(
+        left: hEach,
+        right: hEach,
+        top: topPad,
+        bottom: bottomPad,
+      );
+      folioBottom = 14.0;
+    } else if (isPageMode && w >= 900.0) {
+      final hPad = math.max(minSidePad, (frameSize.width - singleColW) / 2.0);
+      final topPad = (frameSize.height * 0.055).clamp(44.0, 68.0);
+      final bottomPad = (frameSize.height * 0.048).clamp(38.0, 56.0);
       pageInsets = EdgeInsets.only(
         left: hPad,
         right: hPad,
-        top: math.max(64.0, frameSize.height * 0.09),
-        bottom: math.max(56.0, frameSize.height * 0.09),
+        top: topPad,
+        bottom: bottomPad,
       );
+      folioBottom = 14.0;
     } else if (isPageMode) {
+      final hPad =
+          w >= 600.0
+              ? math.max(minSidePad, (frameSize.width - singleColW) / 2.0)
+              : (controlLayout.horizontalPadding * marginScale).clamp(
+                18.0,
+                40.0,
+              );
       pageInsets = EdgeInsets.fromLTRB(
-        controlLayout.horizontalPadding * marginScale,
+        hPad,
         math.max(24.0, safePadding.top + 16),
-        controlLayout.horizontalPadding * marginScale,
+        hPad,
         math.max(36.0, safePadding.bottom + 24),
       );
+      folioBottom = 14.0;
+    } else {
+      folioBottom = 14.0;
     }
 
-    final scrollContentOuterW = math.min(scrollMaxW, viewportSize.width);
+    final scrollContentOuterW = math.min(scrollMaxW, w);
     final pageWidth =
         isPageMode
             ? math.max(80.0, halfWidth - (pageInsets?.horizontal ?? 0.0))
             : math.max(80.0, scrollContentOuterW - scrollHPad * 2);
 
-    // 预留 24px 给页脚页码 .folio；buildPageContent 已移除外部 Column 章头，
-    // 章节标题统一作为正文首块 HeadingBlock 参与分页测高，杜绝首页裁字。
+    // 页码 folio 落在底部安全内边距内，不再额外扣减 24px，显著提升大屏与矮窗纵向利用率。
     final pageHeight = math.max(
       1.0,
-      frameSize.height - (pageInsets?.vertical ?? 0.0) - 24.0,
+      frameSize.height - (pageInsets?.vertical ?? 0.0),
     );
 
     return ReaderViewportMetrics(
       viewportSize: viewportSize,
       isSpread: isSpread,
+      usesBookSpreadShell: isBookSpread,
       frameSize: frameSize,
       halfWidth: halfWidth,
       pageInsets: pageInsets,
       pageWidth: pageWidth,
       pageHeight: pageHeight,
-      folioBottom: isSpread ? frameSize.height * 0.045 : 22.0,
+      folioBottom: folioBottom,
       scrollColumnMaxWidth: scrollMaxW,
       scrollHorizontalPadding: scrollHPad,
       textScale: textScale,
+      flatSpreadGutter: isFlatSpread ? flatGutter : 0.0,
     );
   }
 
   static Size _resolveSpreadFrame(Size viewport) {
-    // 对齐原型 bookflip.css:3,45：双侧至少保留 62dp（总计 124dp），
-    // 确保 48×48 悬浮翻页箭头完全落在书页外侧，不在平板竖屏压住正文。
+    // 双侧保留悬浮翻页箭头区，2K/4K 大屏高度上限放宽至 1320px 以匹配宽屏比例。
     final horizontalPad = viewport.width >= 960 ? 128.0 : 124.0;
     final maxW = math.max(320.0, viewport.width - horizontalPad);
-    final maxH = math.max(320.0, viewport.height - 120.0);
-    final ratio = (maxW / maxH).clamp(1.02, 1.42);
-    final h = math.min(940.0, math.min(maxH, maxW / ratio));
+    final maxH = math.max(320.0, viewport.height - 112.0);
+    final ratio = (maxW / maxH).clamp(1.05, 1.48);
+    final h = math.min(1320.0, math.min(maxH, maxW / ratio));
     return Size(h * ratio, h);
   }
 }

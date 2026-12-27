@@ -44,6 +44,25 @@ class VideoCreditItem {
   final int priority;
 }
 
+/// 按职衔归并后的主创分组（如「导演：吴锦源 · 李国立 · 梁胜权 · 麦贯之」），
+/// 避免多人同职时重复刷屏并挤占其他核心职衔的展示槽位。
+class VideoCrewRoleGroup {
+  const VideoCrewRoleGroup({
+    required this.roleLabel,
+    required this.names,
+    required this.totalCount,
+    required this.priority,
+  });
+
+  final String roleLabel;
+  final List<String> names;
+  final int totalCount;
+  final int priority;
+
+  int get overflowCount =>
+      totalCount > names.length ? totalCount - names.length : 0;
+}
+
 VideoEditorialMeta extractVideoEditorialMeta(
   Map<String, Object?> metadata, {
   required bool preferZh,
@@ -172,6 +191,60 @@ List<VideoCreditItem> extractCoreVideoCrew(
       .toList(growable: false);
 }
 
+/// 按核心创作职衔分组提取主创名单（对齐 Apple TV+ / Infuse 极简口径）：
+/// - 仅保留创作核心（导演/总导演/主创、编剧/系列构成、原作、音乐），剔除制作委员会与各类制片人；
+/// - 同一职衔归并为单行，每组默认最多展示 2 位代表姓名（总计最多 3 组），避免长串刷屏；
+/// - 无核心创作名单时返回空列表，由页面自动隐藏剧组栏让简介全宽舒展。
+List<VideoCrewRoleGroup> groupVideoCrewByRole(
+  Iterable<({String name, String? job, String? department})> crew, {
+  required bool preferZh,
+  int maxGroups = 3,
+  int maxNamesPerRole = 2,
+}) {
+  final groups = <String, _MutableRoleGroup>{};
+  for (final member in crew) {
+    final name = member.name.trim();
+    if (name.isEmpty) continue;
+    final rawJob = (member.job ?? '').trim();
+    if (rawJob.isEmpty) continue;
+    final matched = _matchCoreCrewRole(rawJob, preferZh: preferZh);
+    if (matched == null) continue;
+
+    final roleLabel = matched.$1;
+    final group = groups.putIfAbsent(
+      roleLabel,
+      () => _MutableRoleGroup(roleLabel: roleLabel, priority: matched.$2),
+    );
+    final nameKey = name.toLowerCase();
+    if (group.seenNames.add(nameKey)) {
+      group.names.add(name);
+    }
+  }
+
+  final sorted =
+      groups.values.toList()..sort((a, b) => a.priority.compareTo(b.priority));
+  return sorted
+      .take(maxGroups)
+      .map(
+        (group) => VideoCrewRoleGroup(
+          roleLabel: group.roleLabel,
+          names: group.names.take(maxNamesPerRole).toList(growable: false),
+          totalCount: group.names.length,
+          priority: group.priority,
+        ),
+      )
+      .toList(growable: false);
+}
+
+class _MutableRoleGroup {
+  _MutableRoleGroup({required this.roleLabel, required this.priority});
+
+  final String roleLabel;
+  final int priority;
+  final List<String> names = <String>[];
+  final Set<String> seenNames = <String>{};
+}
+
 class _MutableCredit {
   _MutableCredit({
     required this.name,
@@ -189,12 +262,12 @@ class _MutableCredit {
     RegExp(r'\s+'),
     ' ',
   );
-  // 显式排除常见非核心职位，避免误命中含 director / producer 字样的杂项。
-  if (normalized.contains('associate') ||
+  // 仅保留创作核心，显式排除制作委员会制片人与各类边缘/助理职衔。
+  if (normalized.contains('producer') ||
+      normalized.contains('制片') ||
+      normalized.contains('associate') ||
       normalized.contains('assistant') ||
       normalized.contains('3d ') ||
-      normalized.contains('co-producer') ||
-      normalized.contains('line producer') ||
       normalized.contains('casting') ||
       normalized.contains('art director') ||
       normalized.contains('sound director') ||
@@ -272,15 +345,9 @@ const Map<String, (String, String, int)> _coreCrewRoles = {
   'original story': ('原作', 'Original Story', 2),
   'novel': ('原作', 'Original Novel', 2),
   'comic book': ('原作漫画', 'Original Manga', 2),
-  'characters': ('角色原案', 'Characters', 3),
   'original music composer': ('音乐', 'Music', 3),
   'music': ('音乐', 'Music', 3),
   'composer': ('配乐', 'Composer', 3),
-  'director of photography': ('摄影指导', 'Cinematography', 4),
-  'character designer': ('角色设计', 'Character Design', 4),
-  'executive producer': ('执行制片', 'Executive Producer', 5),
-  'producer': ('制片人', 'Producer', 5),
-  '制片人': ('制片人', 'Producer', 5),
 };
 
 const Map<String, (String, String, VideoStatusTone)> _statusLabels = {

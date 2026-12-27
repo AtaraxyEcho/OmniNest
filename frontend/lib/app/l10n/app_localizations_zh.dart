@@ -6836,6 +6836,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get readerMarginWide => '宽';
 
   @override
+  String get readerParagraphSpacing => '段间距';
+
+  @override
+  String get readerColumnLayout => '分栏';
+
+  @override
+  String get readerColumnSingle => '单栏';
+
+  @override
+  String get readerColumnDouble => '双栏';
+
+  @override
   String readerPageRange(int start, int end, int total) {
     return '第 $start–$end / $total 页';
   }
@@ -14942,16 +14954,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopMoviesEditDetails => '编辑详情';
 
   @override
-  String get desktopMoviesMatchMetadata => '匹配元数据';
+  String get desktopMoviesMatchMetadata => '匹配信息';
 
   @override
-  String get desktopMoviesRematchMetadata => '重新匹配元数据';
+  String get desktopMoviesRematchMetadata => '重新匹配';
 
   @override
   String get desktopMoviesReprobe => '重新探测';
 
   @override
   String get desktopMoviesExportNfo => '导出 NFO';
+
+  @override
+  String get desktopMoviesGallery => '剧照与预览';
+
+  @override
+  String get desktopMoviesSpecsArchive => '媒体与规格';
+
+  @override
+  String get desktopMoviesSetDefaultVersion => '设为默认';
+
+  @override
+  String get desktopMoviesDefaultVersionUpdated => '已设为默认播放版本';
+
+  @override
+  String get desktopMoviesPlayVersion => '播放此版本';
 
   @override
   String get desktopMoviesMatchTitle => '选择正确的条目';
@@ -17480,4 +17507,187 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get desktopBookActivityAlsoReading => '同时在读';
+
+  @override
+  String get desktopMoviesChannelSpotlight => '精选聚焦';
+
+  @override
+  String get desktopMoviesSurpriseMe => '随便看看';
+
+  @override
+  String get desktopMoviesFilterUnwatched => '未看';
+
+  @override
+  String get desktopMoviesFilterTopRated => '高分 8+';
+
+  @override
+  String get desktopMoviesFilter4k => '4K 超清';
+
+  @override
+  String get desktopMoviesFilterWatching => '追更中';
+
+  @override
+  String get desktopMoviesFilterOngoing => '连载中';
+
+  @override
+  String get desktopMoviesFilterEnded => '已完结';
+
+  @override
+  String get desktopMoviesDecadeAll => '全部年代';
+
+  @override
+  String get desktopMoviesDecade2020s => '2020 年代';
+
+  @override
+  String get desktopMoviesDecade2010s => '2010 年代';
+
+  @override
+  String get desktopMoviesDecadeClassic => '更早经典';
+
+  @override
+  String get desktopMoviesViewPoster => '海报墙';
+
+  @override
+  String get desktopMoviesViewShowcase => '剧照宽卡';
+
+  @override
+  String get desktopMoviesSortTitle => '名称';
+
+  @override
+  String get desktopMoviesContinueFilms => '继续观影';
+
+  @override
+  String get desktopMoviesContinueSeries => '正在追更';
+
+  @override
+  String get desktopMoviesContinueAnime => '正在追番';
+
+  @override
+  String desktopMoviesStatFilms(int count) {
+    return '$count 部影片';
+  }
+
+  @override
+  String desktopMoviesStatSeries(int count) {
+    return '$count 部剧集';
+  }
+
+  @override
+  String desktopMoviesStatAnime(int count) {
+    return '$count 部番剧';
+  }
+
+  @override
+  String desktopMoviesStat4k(int count) {
+    return '$count 部 4K';
+  }
+
+  @override
+  String desktopMoviesStatUnwatched(int count) {
+    return '$count 部未看';
+  }
+
+  @override
+  String desktopMoviesStatOngoing(int count) {
+    return '$count 部连载';
+  }
+
+  @override
+  String desktopMoviesStatWatching(int count) {
+    return '$count 部在追';
+  }
+
+  @override
+  String desktopMoviesStatAvgRating(String rating) {
+    return '均分 ★ $rating';
+  }
+
+  @override
+  String desktopMoviesAllLibraryCount(int count) {
+    return '全部片库 · $count';
+  }
+
+  @override
+  String get desktopMoviesFacetStatus => '状态';
+
+  @override
+  String get desktopMoviesFacetGenre => '类型';
+
+  @override
+  String get desktopMoviesFacetRegion => '地区';
+
+  @override
+  String get desktopMoviesFacetYear => '年份';
+
+  @override
+  String get desktopMoviesDecade2000s => '2000 年代';
+
+  @override
+  String get desktopMoviesToggleFilters => '筛选';
+
+  @override
+  String get desktopBookChaptersSortAsc => '正序';
+
+  @override
+  String get desktopBookChaptersSortDesc => '倒序';
+
+  @override
+  String get desktopBookChaptersJumpCurrent => '定位当前';
+
+  @override
+  String desktopBookChaptersReadSummary(int read, int total) {
+    return '已读 $read/$total';
+  }
+
+  @override
+  String desktopBookChaptersSubCount(int count) {
+    return '$count 节';
+  }
+
+  @override
+  String desktopBookChaptersShowMore(int remaining) {
+    return '显示更多（剩余 $remaining 项）';
+  }
+
+  @override
+  String get desktopBookChaptersNoMatches => '没有匹配的章节';
+
+  @override
+  String get desktopBookChaptersStartHere => '从此处开始阅读';
+
+  @override
+  String get desktopComicCatalogViewTree => '目录树';
+
+  @override
+  String get desktopComicCatalogViewCards => '卡片';
+
+  @override
+  String get desktopComicNodeSeason => '季';
+
+  @override
+  String get desktopComicNodeVolume => '卷';
+
+  @override
+  String get desktopComicNodeChapter => '话';
+
+  @override
+  String get desktopComicNodeCollection => '合集';
+
+  @override
+  String get desktopComicNodeExtra => '番外';
+
+  @override
+  String get readerAnnotationsEmptyHint => '选中正文即可划线或添加想法';
+
+  @override
+  String get readerBookmarksEmptyHint => '点击顶部书签按钮可记录当前位置';
+
+  @override
+  String get readerSettingsGroupAppearance => '外观与光感';
+
+  @override
+  String get readerSettingsGroupTypography => '版式与字体';
+
+  @override
+  String get readerSettingsGroupExperience => '阅读体验';
 }

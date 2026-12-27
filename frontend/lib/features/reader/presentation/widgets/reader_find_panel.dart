@@ -248,7 +248,7 @@ class _ReaderFindPanelState extends State<ReaderFindPanel> {
     final after = widget.plainText.substring(matchEnd, end);
     final normalStyle = TextStyle(
       color: colors.onSurface,
-      fontSize: colors.isDarkGlass ? 13.5 : AppTypography.bodyMedium,
+      fontSize: AppTypography.bodyMedium,
       height: 1.45,
     );
     return TextSpan(
@@ -279,7 +279,7 @@ class _ReaderFindPanelState extends State<ReaderFindPanel> {
   ) {
     final normalStyle = TextStyle(
       color: colors.onSurface,
-      fontSize: colors.isDarkGlass ? 13.5 : AppTypography.bodyMedium,
+      fontSize: AppTypography.bodyMedium,
       height: 1.45,
     );
     return TextSpan(
@@ -318,23 +318,31 @@ class _ReaderFindPanelState extends State<ReaderFindPanel> {
           child: TextField(
             controller: _controller,
             autofocus: true,
+            cursorColor: colors.accent,
             style: TextStyle(
               color: colors.onSurface,
-              fontSize: AppTypography.bodyLarge,
+              fontSize: AppTypography.bodyMedium,
             ),
             decoration: InputDecoration(
               hintText: widget.searchHint ?? l10n.readerSearchInBookHint,
               prefixIcon: Icon(
                 Icons.search_rounded,
+                size: 18,
                 color: colors.onSurfaceVariant,
+              ),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 38,
+                minHeight: 38,
               ),
               suffixIcon:
                   _controller.text.isEmpty
                       ? null
                       : IconButton(
+                        visualDensity: VisualDensity.compact,
+                        splashRadius: 14,
                         icon: Icon(
                           Icons.close_rounded,
-                          size: 18,
+                          size: 16,
                           color: colors.onSurfaceVariant,
                         ),
                         onPressed: () {
@@ -352,13 +360,36 @@ class _ReaderFindPanelState extends State<ReaderFindPanel> {
                       : l10n.readerSearchResultCount(
                         _bookMatches?.length ?? _matches.length,
                       ),
-              suffixStyle: TextStyle(color: colors.onSurfaceVariant),
-              hintStyle: TextStyle(color: colors.onSurfaceVariant),
+              suffixStyle: TextStyle(
+                color: colors.onSurfaceVariant,
+                fontSize: AppTypography.labelMicro,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+              hintStyle: TextStyle(
+                color: colors.faint,
+                fontSize: AppTypography.bodyMedium,
+              ),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
               filled: true,
               fillColor: colors.controlFill,
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide.none,
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(color: colors.line),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(color: colors.line),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(
+                  color: colors.accent.withValues(alpha: 0.65),
+                  width: 1.2,
+                ),
               ),
             ),
             onChanged: (value) {

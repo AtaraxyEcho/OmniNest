@@ -120,6 +120,7 @@ class _AlbumDetailBodyState extends ConsumerState<_AlbumDetailBody> {
   final Set<String> _selectedPhotoIds = <String>{};
   bool _compactDensity = false;
   bool _removingFromAlbum = false;
+  bool _launchingSlideshow = false;
 
   bool get _selectionMode => _selectedPhotoIds.isNotEmpty;
 
@@ -296,22 +297,28 @@ class _AlbumDetailBodyState extends ConsumerState<_AlbumDetailBody> {
   }
 
   /// 以相册当前序列启动沉浸幻灯片。
-  void _startSlideshow() {
+  Future<void> _startSlideshow() async {
     final photos = _photos;
-    if (photos.isEmpty) {
+    if (photos.isEmpty || _launchingSlideshow || !mounted) {
       return;
     }
-    // 声明影集来源：缺省会被按全库语义处理，播放列表在 build 时
-    // 被全库照片整体替换，越出影集范围。
-    context.push(
-      '/photos/slideshow',
-      extra: {
-        'photos': photos,
-        'initialIndex': 0,
-        'source': PhotoBrowseSource.album,
-        'sourceKey': widget.albumId,
-      },
-    );
+    _launchingSlideshow = true;
+    try {
+      // 声明影集来源：缺省会被按全库语义处理，播放列表在 build 时
+      // 被全库照片整体替换，越出影集范围。
+      await context.push(
+        '/photos/slideshow',
+        extra: {
+          'photos': photos,
+          'initialIndex': 0,
+          'initialPhotoId': photos.first.id,
+          'source': PhotoBrowseSource.album,
+          'sourceKey': widget.albumId,
+        },
+      );
+    } finally {
+      _launchingSlideshow = false;
+    }
   }
 
   /// 滚动到底部时预取下一页。

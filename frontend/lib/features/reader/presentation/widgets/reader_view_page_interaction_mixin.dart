@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/app/appearance/application/font_scale_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
@@ -58,7 +59,7 @@ mixin ReaderViewPageInteractionMixin
           contentY,
           pageWidth: computePageWidth(),
           settings: settings,
-          textScale: MediaQuery.textScalerOf(context).scale(1.0),
+          textScale: FontScaleScope.systemScalerOf(context).scale(1.0),
         ) ??
         0;
 
@@ -185,6 +186,9 @@ mixin ReaderViewPageInteractionMixin
     }
   }
 
+  /// 连续拖动字号/行距/段距滑块期间锁定的初始字符锚点，避免连续调节导致阅读位置漂移。
+  int? _sliderDragAnchorCharOffset;
+
   /// 上一次边界自动续读时间；加 1 秒冷却防止连续触发
   DateTime _lastAutoAdvanceAt = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -254,7 +258,7 @@ mixin ReaderViewPageInteractionMixin
             contentY,
             pageWidth: computePageWidth(),
             settings: settings,
-            textScale: MediaQuery.textScalerOf(context).scale(1.0),
+            textScale: FontScaleScope.systemScalerOf(context).scale(1.0),
           ) ??
           0;
       final totalChars =
@@ -289,31 +293,40 @@ mixin ReaderViewPageInteractionMixin
 
     final sliderTypographyOnly =
         (newSettings.fontSize != settings.fontSize ||
-            newSettings.lineHeight != settings.lineHeight) &&
+            newSettings.lineHeight != settings.lineHeight ||
+            newSettings.paragraphSpacing != settings.paragraphSpacing) &&
         newSettings.fontFamily == settings.fontFamily &&
         newSettings.readingMode == settings.readingMode &&
         newSettings.pageTurnMode == settings.pageTurnMode &&
         newSettings.immersiveMode == settings.immersiveMode &&
         newSettings.justify == settings.justify &&
-        newSettings.marginPreset == settings.marginPreset;
+        newSettings.marginPreset == settings.marginPreset &&
+        newSettings.columnMode == settings.columnMode &&
+        newSettings.followBookTypesetting == settings.followBookTypesetting;
     final fontChanged =
         newSettings.fontSize != settings.fontSize ||
         newSettings.lineHeight != settings.lineHeight ||
+        newSettings.paragraphSpacing != settings.paragraphSpacing ||
         newSettings.fontFamily != settings.fontFamily ||
         newSettings.justify != settings.justify ||
-        newSettings.marginPreset != settings.marginPreset;
+        newSettings.marginPreset != settings.marginPreset ||
+        newSettings.columnMode != settings.columnMode ||
+        newSettings.followBookTypesetting != settings.followBookTypesetting;
     final modeChanged = newSettings.readingMode != settings.readingMode;
     final turnModeChanged = newSettings.pageTurnMode != settings.pageTurnMode;
     final immersiveChanged =
         newSettings.immersiveMode != settings.immersiveMode;
     final layoutChanged =
         fontChanged || modeChanged || turnModeChanged || immersiveChanged;
+    final textScale = FontScaleScope.systemScalerOf(context).scale(1.0);
 
     // 冻结当前阅读锚点：优先从滚动位置计算（比 tracker 更精确），
     // 因为翻页模式的 onPageChanged 可能已将 tracker 更新为页首。
     int savedCharOffset = 0;
     if (layoutChanged) {
-      if (!isPageMode &&
+      if (sliderTypographyOnly && _sliderDragAnchorCharOffset != null) {
+        savedCharOffset = _sliderDragAnchorCharOffset!;
+      } else if (!isPageMode &&
           scrollController.hasClients &&
           scrollController.position.maxScrollExtent > 0) {
         // 滚动模式：从实际滚动位置计算精确锚点
@@ -324,7 +337,7 @@ mixin ReaderViewPageInteractionMixin
               contentY,
               pageWidth: computePageWidth(),
               settings: settings,
-              textScale: MediaQuery.textScalerOf(context).scale(1.0),
+              textScale: textScale,
             ) ??
             positionTracker.charOffset;
       } else {
@@ -334,6 +347,11 @@ mixin ReaderViewPageInteractionMixin
             positionTracker.chapterId == currentChapterId
                 ? positionTracker.charOffset
                 : 0;
+      }
+      if (sliderTypographyOnly) {
+        _sliderDragAnchorCharOffset ??= savedCharOffset;
+      } else {
+        _sliderDragAnchorCharOffset = null;
       }
     }
 
@@ -369,36 +387,62 @@ mixin ReaderViewPageInteractionMixin
 
       if (isPageMode) {
         if (sliderTypographyOnly) {
-          // 字号/行距滑块拖动做 120ms 防抖再触发整章重分页，消除拖动掉帧。
+          // 同步迁移缓存键并清除旧分页器：首帧即渲染新字号/行距，彻底杜绝
+          // 120ms 缓存未命中白屏与重复解析；45ms 合并静默定位且不闪压暗遮罩。
+          contentLoader?.rekeyWithoutRemeasure(currentChapterId, settings);
           repaginateTimer?.cancel();
-          repaginateTimer = Timer(const Duration(milliseconds: 120), () {
+          final targetAnchor = savedCharOffset;
+          repaginateTimer = Timer(const Duration(milliseconds: 45), () {
+            _sliderDragAnchorCharOffset = null;
             if (!mounted || !isPageMode) return;
-            contentLoader?.rekeyAndRecomputeHeights(
-              currentChapterId,
-              computePageWidth(),
-              settings,
-              MediaQuery.textScalerOf(context).scale(1.0),
-              prepareScrollLayout: false,
+            repaginateCurrentChapter(
+              restoreCharOffset: targetAnchor,
+              showRestoreOverlay: false,
             );
-            repaginateCurrentChapter(restoreCharOffset: savedCharOffset);
           });
         } else {
+          repaginateTimer?.cancel();
           contentLoader?.rekeyAndRecomputeHeights(
             currentChapterId,
             computePageWidth(),
             settings,
-            MediaQuery.textScalerOf(context).scale(1.0),
+            textScale,
             prepareScrollLayout: false,
           );
           pageModePage = 0;
           repaginateCurrentChapter(restoreCharOffset: savedCharOffset);
         }
+      } else if (sliderTypographyOnly) {
+        // 滚动模式滑块拖动：立即可见地切换缓存键渲染新样式，90ms 后静默重算高度表与锚点。
+        contentLoader?.rekeyWithoutRemeasure(
+          currentChapterId,
+          settings,
+          invalidateNavigator: false,
+        );
+        repaginateTimer?.cancel();
+        final targetAnchor = savedCharOffset;
+        repaginateTimer = Timer(const Duration(milliseconds: 90), () {
+          _sliderDragAnchorCharOffset = null;
+          if (!mounted || isPageMode) return;
+          contentLoader?.rekeyAndRecomputeHeights(
+            currentChapterId,
+            computePageWidth(),
+            settings,
+            FontScaleScope.systemScalerOf(context).scale(1.0),
+          );
+          restoreScrollPositionFromOffset(
+            targetAnchor,
+            showRestoreOverlay: false,
+          );
+          setState(() {});
+        });
       } else {
+        repaginateTimer?.cancel();
         contentLoader?.rekeyAndRecomputeHeights(
           currentChapterId,
           computePageWidth(),
           settings,
-          MediaQuery.textScalerOf(context).scale(1.0),
+          textScale,
         );
         restoreScrollPositionFromOffset(savedCharOffset);
       }
@@ -408,7 +452,13 @@ mixin ReaderViewPageInteractionMixin
   }
 
   /// 重新分页当前章节。
-  void repaginateCurrentChapter({required int restoreCharOffset}) {
+  ///
+  /// [showRestoreOverlay] 为 false 时静默重定位（字号/行距滑块实时调节专用），
+  /// 不触发半透明恢复遮罩闪烁。
+  void repaginateCurrentChapter({
+    required int restoreCharOffset,
+    bool showRestoreOverlay = true,
+  }) {
     final chapterData = contentLoader?.get(currentChapterId, settings);
     if (chapterData == null) {
       // 数据缺席时不能只 return：调用方已经置好切换相位，页模式下没有别的入口
@@ -423,13 +473,13 @@ mixin ReaderViewPageInteractionMixin
     if (isPageMode) {
       chapterData.invalidatePageNavigator();
       pageLocator.cancel();
-      isRestoringProgress = true;
+      isRestoringProgress = showRestoreOverlay;
       pendingRestoreCharOffset = restoreCharOffset;
       setState(() {});
       return;
     }
 
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final textScale = FontScaleScope.systemScalerOf(context).scale(1.0);
     contentLoader?.rekeyAndRecomputeHeights(
       currentChapterId,
       computePageWidth(),
@@ -478,7 +528,7 @@ mixin ReaderViewPageInteractionMixin
       tablePageWidth: data.scrollLayoutPageWidth,
       tableTextScale: data.scrollLayoutTextScale,
       pageWidth: computePageWidth(),
-      textScale: MediaQuery.textScalerOf(context).scale(1.0),
+      textScale: FontScaleScope.systemScalerOf(context).scale(1.0),
     )) {
       return;
     }
@@ -490,9 +540,12 @@ mixin ReaderViewPageInteractionMixin
   }
 
   /// 用指定 charOffset 恢复滚动位置（模式切换专用）。
-  void restoreScrollPositionFromOffset(int charOffset) {
+  void restoreScrollPositionFromOffset(
+    int charOffset, {
+    bool showRestoreOverlay = true,
+  }) {
     if (charOffset <= 0) return;
-    isRestoringProgress = true;
+    isRestoringProgress = showRestoreOverlay;
     restoreTargetCharOffset = charOffset;
     restoreSilenceUntil = DateTime.now().add(
       const Duration(milliseconds: ReaderViewPageMixin.restoreSilenceMs),

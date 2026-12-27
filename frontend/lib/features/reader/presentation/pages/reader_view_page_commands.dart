@@ -112,22 +112,33 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
       case ReaderCommand.increaseFont:
         onSettingsChanged(
           _settings.copyWith(
-            fontSize: (_settings.fontSize + 1).clamp(14.0, 28.0),
+            fontSize: (_settings.fontSize + 1).clamp(
+              ReaderViewSettings.minFontSize,
+              ReaderViewSettings.maxFontSize,
+            ),
           ),
         );
         return;
       case ReaderCommand.decreaseFont:
         onSettingsChanged(
           _settings.copyWith(
-            fontSize: (_settings.fontSize - 1).clamp(14.0, 28.0),
+            fontSize: (_settings.fontSize - 1).clamp(
+              ReaderViewSettings.minFontSize,
+              ReaderViewSettings.maxFontSize,
+            ),
           ),
         );
         return;
       case ReaderCommand.resetTypography:
         onSettingsChanged(
           _settings.copyWith(
-            fontSize: AppTypography.titleLarge,
-            lineHeight: 1.8,
+            fontFamily: 'serif',
+            fontSize: ReaderViewSettings.defaultFontSize,
+            lineHeight: ReaderViewSettings.defaultLineHeight,
+            paragraphSpacing: ReaderViewSettings.defaultParagraphSpacing,
+            marginPreset: 'standard',
+            columnMode: 'single',
+            justify: true,
           ),
         );
         return;
@@ -575,145 +586,138 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
     bool sampleChrome = false,
   }) {
     final active = _panelCoordinator.active;
-    final Widget overlay;
-    if (active == null) {
-      overlay = const SizedBox.shrink(key: ValueKey('reader-panel-none'));
-    } else {
-      final l10n = AppLocalizations.of(context);
-      final title = switch (active) {
-        ReaderPanelType.contents => l10n.readerTableOfContents,
-        ReaderPanelType.settings => l10n.readerSettingsTitle,
-        ReaderPanelType.search => l10n.readerSearchInBook,
-        ReaderPanelType.annotations => l10n.readerAnnotations,
-        ReaderPanelType.shortcuts => l10n.readerShortcutsTitle,
+    final l10n = AppLocalizations.of(context);
+    final title = switch (active) {
+      ReaderPanelType.contents => l10n.readerTableOfContents,
+      ReaderPanelType.settings => l10n.readerSettingsTitle,
+      ReaderPanelType.search => l10n.readerSearchInBook,
+      ReaderPanelType.annotations => l10n.readerAnnotations,
+      ReaderPanelType.shortcuts => l10n.readerShortcutsTitle,
+      null => '',
+    };
+    final Widget? panelChild =
+        active == null
+            ? null
+            : switch (active) {
+              ReaderPanelType.contents => _buildChapterPanel(detail),
+              ReaderPanelType.settings => ReaderViewSettingsPanel(
+                settings: _settings,
+                onSettingsChanged: onSettingsChanged,
+                mobile: sampleChrome,
+                previewText: _extractPreviewExcerpt(),
+                isFullscreen:
+                    isDesktopPlatform
+                        ? ref.watch(
+                          windowChromeControllerProvider.select(
+                            (s) => s.isFullscreen,
+                          ),
+                        )
+                        : fs.isFullscreen,
+                onToggleFullscreen:
+                    (isDesktopPlatform || isWebPlatform)
+                        ? _toggleReaderFullscreen
+                        : null,
+              ),
+              ReaderPanelType.search => _buildSearchPanel(content),
+              ReaderPanelType.annotations =>
+                _annotationHandler?.buildPanel(
+                      context,
+                      bookmarks: _bookmarks,
+                      onSelectBookmark: (bm) {
+                        onAnnotationSelected(bm.chapterId, bm.charOffset);
+                      },
+                      onDeleteBookmark: (bm) async {
+                        await ref
+                            .read(readerDataManagerProvider)
+                            .deleteBookmark(bm.id);
+                        await checkBookmarkState();
+                      },
+                      // 原型页脚无操作条，书签入口迁到本书签页签。
+                      onAddBookmark:
+                          _bookmarkBusy
+                              ? null
+                              : () =>
+                                  unawaited(toggleBookmark(detail, content)),
+                      isBookmarked: _isBookmarked,
+                    ) ??
+                    const SizedBox.shrink(),
+              ReaderPanelType.shortcuts => ReaderShortcutPanel(
+                settings: _settings,
+                isComic: false,
+              ),
+            };
+
+    // 桌面宽窗：由 DesktopReaderPopoverHost 常驻管理，解耦遮罩淡入淡出与抽屉水平滑移，
+    // 严格跟随浅色 / 护眼 / 深色纸面主题，阅读设置面板不加暗纱以保正文色彩还原。
+    if (!sampleChrome && layout.usesSidePanel) {
+      final popoverWidth = switch (active) {
+        ReaderPanelType.contents => 360.0,
+        ReaderPanelType.settings => 376.0,
+        ReaderPanelType.search => 396.0,
+        ReaderPanelType.annotations => 376.0,
+        ReaderPanelType.shortcuts => 360.0,
+        null => 376.0,
       };
-      final child = switch (active) {
-        ReaderPanelType.contents => _buildChapterPanel(detail),
-        ReaderPanelType.settings => ReaderViewSettingsPanel(
-          settings: _settings,
-          onSettingsChanged: onSettingsChanged,
-          mobile: sampleChrome,
-          previewText: _extractPreviewExcerpt(),
-          isFullscreen:
-              isDesktopPlatform
-                  ? ref.watch(
-                    windowChromeControllerProvider.select(
-                      (s) => s.isFullscreen,
-                    ),
-                  )
-                  : fs.isFullscreen,
-          onToggleFullscreen:
-              (isDesktopPlatform || isWebPlatform)
-                  ? _toggleReaderFullscreen
-                  : null,
+      return [
+        Positioned.fill(
+          child: DesktopReaderPopoverHost(
+            key: const ValueKey('desktop-reader-popover-host'),
+            isOpen: active != null,
+            alignLeft: false,
+            width: popoverWidth,
+            eyebrow: title,
+            palette: _settings.palette,
+            showScrim: active != ReaderPanelType.settings,
+            onDismissOutside: _closeReaderPanel,
+            child:
+                panelChild == null
+                    ? null
+                    : KeyedSubtree(key: ValueKey(active), child: panelChild),
+          ),
         ),
-        ReaderPanelType.search => _buildSearchPanel(content),
-        ReaderPanelType.annotations =>
-          _annotationHandler?.buildPanel(
-                context,
-                bookmarks: _bookmarks,
-                onSelectBookmark: (bm) {
-                  onAnnotationSelected(bm.chapterId, bm.charOffset);
-                },
-                onDeleteBookmark: (bm) async {
-                  await ref
-                      .read(readerDataManagerProvider)
-                      .deleteBookmark(bm.id);
-                  await checkBookmarkState();
-                },
-                // 原型页脚无操作条，书签入口迁到本书签页签。
-                onAddBookmark:
-                    _bookmarkBusy
-                        ? null
-                        : () => unawaited(toggleBookmark(detail, content)),
-                isBookmarked: _isBookmarked,
-              ) ??
-              const SizedBox.shrink(),
-        ReaderPanelType.shortcuts => ReaderShortcutPanel(
-          settings: _settings,
-          isComic: false,
-        ),
-      };
-      if (!sampleChrome && layout.usesSidePanel) {
-        final popoverWidth = switch (active) {
-          ReaderPanelType.contents => 360.0,
-          ReaderPanelType.settings => 380.0,
-          ReaderPanelType.search => 400.0,
-          ReaderPanelType.annotations => 380.0,
-          ReaderPanelType.shortcuts => 360.0,
-        };
-        // 使用稳定常驻 Key：在设置/目录/搜索/批注间切换时抽屉外壳不闪退，
-        // 宽度与标题平滑过渡、内部内容轻量交叉淡入；仅开关抽屉时播放进退场滑入滑出。
-        overlay = DesktopReaderPopover(
-          key: const ValueKey('desktop-reader-popover-shell'),
-          alignLeft: false,
-          width: popoverWidth,
-          eyebrow: title,
-          onDismissOutside: _closeReaderPanel,
-          child: KeyedSubtree(key: ValueKey(active), child: child),
-        );
-      } else if (sampleChrome &&
-          ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))) {
-        // 平板端（短边 >= 700dp）按原型 `.mr-aside` 呈现右侧 360dp 悬浮毛玻璃抽屉，不重排正文。
-        overlay = _MobileTabletAsideDrawer(
-          key: ValueKey('mobile-aside-$active'),
-          title: title,
-          eyebrow: detail.item.title,
-          settings: _settings,
-          onClose: _closeReaderPanel,
-          child: child,
-        );
-      } else {
-        overlay = ReaderAdaptivePanelOverlay(
-          key: ValueKey(active),
-          title: title,
-          settings: _settings,
-          layout: layout,
-          eyebrow: detail.item.title,
-          shrinkWrapHeight: active == ReaderPanelType.settings,
-          onClose: _closeReaderPanel,
-          child: child,
-        );
-      }
+      ];
     }
-    // 槽位始终存在：关闭面板时由 AnimatedSwitcher 保留旧子树并播放退场，
-    // 直接返回空列表会瞬间摘除整棵子树，没有任何过渡。
+
+    final Widget overlay;
+    if (active == null || panelChild == null) {
+      overlay = const SizedBox.shrink(key: ValueKey('reader-panel-none'));
+    } else if (sampleChrome &&
+        ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))) {
+      // 平板端（短边 >= 700dp）按原型 `.mr-aside` 呈现右侧 360dp 悬浮毛玻璃抽屉，不重排正文。
+      overlay = _MobileTabletAsideDrawer(
+        key: ValueKey('mobile-aside-$active'),
+        title: title,
+        eyebrow: detail.item.title,
+        settings: _settings,
+        onClose: _closeReaderPanel,
+        child: panelChild,
+      );
+    } else {
+      overlay = ReaderAdaptivePanelOverlay(
+        key: ValueKey(active),
+        title: title,
+        settings: _settings,
+        layout: layout,
+        eyebrow: detail.item.title,
+        shrinkWrapHeight: active == ReaderPanelType.settings,
+        onClose: _closeReaderPanel,
+        child: panelChild,
+      );
+    }
+    // 移动端 / 平板端槽位常驻，由 AnimatedSwitcher 承载柔和进退场。
     return [
       Positioned.fill(
         child: AnimatedSwitcher(
-          duration: MotionToken.reduced(
-            context,
-            const Duration(milliseconds: 220),
-          ),
-          reverseDuration: MotionToken.reduced(
-            context,
-            const Duration(milliseconds: 170),
-          ),
+          duration: MotionToken.reduced(context, MotionToken.pageSwitch),
+          reverseDuration: MotionToken.reduced(context, MotionToken.fast),
           switchInCurve: MotionToken.curve,
           switchOutCurve: MotionToken.curveIn,
-          transitionBuilder: (child, animation) {
-            final slide = Tween<Offset>(
-              begin: const Offset(0.06, -0.02),
-              end: Offset.zero,
-            ).animate(
-              CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-            );
-            final scale = Tween<double>(begin: 0.96, end: 1.0).animate(
-              CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-            );
-            return FadeTransition(
-              opacity: animation,
-              alwaysIncludeSemantics: true,
-              child: SlideTransition(
-                position: slide,
-                child: ScaleTransition(
-                  scale: scale,
-                  alignment: Alignment.topRight,
-                  child: child,
-                ),
+          transitionBuilder:
+              (child, animation) => FadeTransition(
+                opacity: animation,
+                alwaysIncludeSemantics: true,
+                child: child,
               ),
-            );
-          },
           layoutBuilder:
               (currentChild, previousChildren) =>
                   excludeExitingSemanticsStack(currentChild, [

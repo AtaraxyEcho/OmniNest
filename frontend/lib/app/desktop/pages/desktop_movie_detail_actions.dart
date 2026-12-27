@@ -23,9 +23,16 @@ import 'package:omninest/features/video/video_dashboard.dart';
 /// 匹配元数据先取候选再按选中条目创建刮削任务、重新探测同步跑 FFprobe、
 /// 导出 NFO 落盘派生资产。执行成功后失效详情 provider，页面自行重取。
 class DesktopMovieDetailActions extends ConsumerStatefulWidget {
-  const DesktopMovieDetailActions({required this.item, super.key});
+  const DesktopMovieDetailActions({
+    required this.item,
+    this.horizontal = false,
+    super.key,
+  });
 
   final MovieVideoItem item;
+
+  /// 方案 A 全宽底部规格栏启用横向单行排布；窄容器自动折行。
+  final bool horizontal;
 
   @override
   ConsumerState<DesktopMovieDetailActions> createState() =>
@@ -40,40 +47,60 @@ class _DesktopMovieDetailActionsState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      children: [
-        DesktopButton(
-          label: l10n.desktopMoviesEditDetails,
-          icon: DesktopIcons.edit,
-          variant: DesktopButtonVariant.soft,
-          onPressed: () => unawaited(_editMetadata()),
-        ),
-        DesktopButton(
-          label:
-              _scraped
-                  ? l10n.desktopMoviesRematchMetadata
-                  : l10n.desktopMoviesMatchMetadata,
-          icon: DesktopIcons.sparkle,
-          variant: DesktopButtonVariant.soft,
-          onPressed: () => unawaited(_matchMetadata()),
-        ),
-        DesktopButton(
-          label: l10n.desktopMoviesReprobe,
-          icon: DesktopIcons.retry,
-          variant: DesktopButtonVariant.soft,
-          busy: _probing,
-          onPressed: _probing ? null : () => unawaited(_reprobe()),
-        ),
-        DesktopButton(
-          label: l10n.desktopMoviesExportNfo,
-          icon: DesktopIcons.download,
-          variant: DesktopButtonVariant.soft,
-          busy: _exporting,
-          onPressed: _exporting ? null : () => unawaited(_exportNfo()),
-        ),
-      ],
+    final expand = !widget.horizontal;
+    final buttons = <Widget>[
+      DesktopButton(
+        label: l10n.desktopMoviesEditDetails,
+        icon: DesktopIcons.edit,
+        variant: DesktopButtonVariant.soft,
+        fullWidth: expand,
+        onPressed: () => unawaited(_editMetadata()),
+      ),
+      DesktopButton(
+        label:
+            _scraped
+                ? l10n.desktopMoviesRematchMetadata
+                : l10n.desktopMoviesMatchMetadata,
+        icon: DesktopIcons.sparkle,
+        variant: DesktopButtonVariant.soft,
+        fullWidth: expand,
+        onPressed: () => unawaited(_matchMetadata()),
+      ),
+      DesktopButton(
+        label: l10n.desktopMoviesReprobe,
+        icon: DesktopIcons.retry,
+        variant: DesktopButtonVariant.soft,
+        fullWidth: expand,
+        busy: _probing,
+        onPressed: _probing ? null : () => unawaited(_reprobe()),
+      ),
+      DesktopButton(
+        label: l10n.desktopMoviesExportNfo,
+        icon: DesktopIcons.download,
+        variant: DesktopButtonVariant.soft,
+        fullWidth: expand,
+        busy: _exporting,
+        onPressed: _exporting ? null : () => unawaited(_exportNfo()),
+      ),
+    ];
+    if (widget.horizontal) {
+      return Wrap(spacing: 8, runSpacing: 8, children: buttons);
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 8.0;
+        final twoCol = constraints.maxWidth >= 220;
+        final itemWidth =
+            twoCol ? (constraints.maxWidth - gap) / 2 : constraints.maxWidth;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final button in buttons)
+              SizedBox(width: itemWidth, child: button),
+          ],
+        );
+      },
     );
   }
 

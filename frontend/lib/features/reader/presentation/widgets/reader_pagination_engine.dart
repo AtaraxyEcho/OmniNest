@@ -84,21 +84,17 @@ class ReaderPaginationEngine {
     );
   }
 
-  /// 返回扣除完整行底部安全区后的分页高度。
+  /// 返回扣除底部微安全余量后的分页高度。
   ///
-  /// Flutter 在不同窗口缩放比例下会产生小数像素，保留部分行高可避免
-  /// 最后一行的字形下降部或底部被视口裁切。
+  /// 正文统一采用 `StrutStyle(forceStrutHeight: true)` 与 `lineHeightsFromTops` 精准测高，
+  /// 仅需保留 6px 亚像素防裁切余量即可，不再扣除整整一行高（大字号下曾高达 64px），
+  /// 避免每页白丢 1~2 行并把最后一行挤成几乎空白的尾页。
   static double usablePageHeight(
     double pageHeight,
     ReaderViewSettings settings,
     double textScale,
   ) {
-    final renderedLineHeight =
-        settings.fontSize * settings.lineHeight * textScale;
-    final safetyInset = math.min(
-      renderedLineHeight.ceilToDouble() + 2,
-      math.max(1, pageHeight - 1),
-    );
+    final safetyInset = math.min(6.0, math.max(0.0, pageHeight - 1.0));
     return math.max(1.0, pageHeight - safetyInset);
   }
 
@@ -151,6 +147,7 @@ class ReaderPaginationEngine {
     ReaderViewSettings settings, {
     double textScale = 1.0,
     double availableHeight = 0.0,
+    bool isContinuation = false,
   }) {
     return switch (block) {
       HeadingBlock(:final text, :final level) =>
@@ -162,7 +159,13 @@ class ReaderPaginationEngine {
           textScale,
         ),
       ParagraphBlock() || BlockquoteBlock() || ListBlock() =>
-        _flowBlockHeight(block, effectiveWidth, settings, textScale) +
+        _flowBlockHeight(
+              block,
+              effectiveWidth,
+              settings,
+              textScale,
+              isContinuation: isContinuation,
+            ) +
             ReaderContentBlockItem.blockChromeHeight(block, settings),
       ImageBlock(:final caption) => _ReaderPaginationMetrics.imageHeight(
         effectiveWidth,
@@ -189,14 +192,16 @@ class ReaderPaginationEngine {
     ContentBlock block,
     double effectiveWidth,
     ReaderViewSettings settings,
-    double textScale,
-  ) {
+    double textScale, {
+    bool isContinuation = false,
+  }) {
     final visualLines = _ReaderPaginationTextLayout.measureVisualLinesInternal(
       block,
       effectiveWidth,
       settings,
       textScale,
       blockGlobalOffset: 0,
+      isContinuation: isContinuation,
     );
     return visualLines.fold<double>(0.0, (sum, line) => sum + line.height);
   }
@@ -423,6 +428,65 @@ class ReaderPageLayout {
 
     while (blockIndex < blocks.length) {
       final block = blocks[blockIndex];
+      if (block is ListBlock && block.items.isNotEmpty) {
+        final listStart = _charOffsets[blockIndex];
+        final itemPrefix = _listItemPrefix(block);
+        final itemHeights = _listItemHeights(block, listStart);
+        final localStart = math.min(
+          math.max(effectiveStart - listStart, 0),
+          itemPrefix.last,
+        );
+        var itemIndex = _rowIndexAtRowStart(itemPrefix, localStart);
+        // 仅当起止都在列表项边界且首项本身不超整页时按项切页，彻底杜绝列表项被腰斩
+        // 或项内前导空白造成跨页多出幽灵行；单条超页长项仍回落下方视觉行切分。
+        final alignedAtItemStart =
+            itemIndex < block.items.length &&
+            itemPrefix[itemIndex] == localStart;
+        final listChrome = ReaderContentBlockItem.listVerticalPadding * 2;
+        if (alignedAtItemStart &&
+            itemHeights[itemIndex] + listChrome <= budget) {
+          if (blockIndex > startBlockIndex &&
+              usedHeight + listChrome + itemHeights[itemIndex] > budget) {
+            return PageSlice(
+              startIndex: startBlockIndex,
+              endIndex: blockIndex,
+              startCharOffset: effectiveStart,
+              endCharOffset: listStart,
+              accountedHeight: usedHeight,
+            );
+          }
+          var isFirstItemOfPage = usedHeight <= 0;
+          usedHeight += listChrome;
+          while (itemIndex < block.items.length) {
+            final itemHeight = itemHeights[itemIndex];
+            if (usedHeight + itemHeight > budget &&
+                (blockIndex > startBlockIndex || !isFirstItemOfPage)) {
+              return PageSlice(
+                startIndex: startBlockIndex,
+                endIndex: blockIndex + 1,
+                startCharOffset: effectiveStart,
+                endCharOffset: _safeEndOffset(
+                  listStart + itemPrefix[itemIndex],
+                  effectiveStart,
+                ),
+                accountedHeight: usedHeight,
+              );
+            }
+            if (isFirstItemOfPage && itemHeight > budget) {
+              // 遇到超长单条列表项：退出项级循环，交给下方视觉行引擎精细切分。
+              usedHeight = 0.0;
+              break;
+            }
+            usedHeight += itemHeight;
+            isFirstItemOfPage = false;
+            itemIndex++;
+          }
+          if (itemIndex >= block.items.length) {
+            blockIndex++;
+            continue;
+          }
+        }
+      }
       if (block is TableBlock) {
         final tableStart = _charOffsets[blockIndex];
         final rowPrefix = _tableRowPrefix(block);
@@ -500,10 +564,30 @@ class ReaderPageLayout {
             availableHeight: pageHeight,
           ),
         );
-        // 图片独占一页：当前页已有正文时先收尾，图片由下一页单独渲染。
+        // 图片组布局：若当前页剩余高度足以容纳整组图片及后续至少 1 行正文，
+        // 则直接同页图文混排，避免大屏/图文短章在图前留下只有 1~2 行字的稀疏页；
+        // 放不下时再由下一页独立承载图片。
         final imageGroupStart = _imageGroupStart(blockIndex);
         if (imageGroupStart != null) {
+          final groupEnd = _imageGroupEnd(blockIndex);
           if (imageGroupStart > startBlockIndex) {
+            final groupHeight = _measureBlockRangeHeight(
+              imageGroupStart,
+              groupEnd,
+            );
+            final minFollowHeight =
+                groupEnd < blocks.length
+                    ? _minLeadingHeightOfBlock(groupEnd)
+                    : 0.0;
+            final canInlineWithFollowing =
+                groupEnd < blocks.length &&
+                _blockChars(groupEnd) > 0 &&
+                usedHeight + groupHeight + minFollowHeight <= budget;
+            if (canInlineWithFollowing) {
+              usedHeight += groupHeight;
+              blockIndex = groupEnd;
+              continue;
+            }
             return PageSlice(
               startIndex: startBlockIndex,
               endIndex: imageGroupStart,
@@ -517,8 +601,24 @@ class ReaderPageLayout {
           return _chainPage(
             _charOffsets[imageGroupStart],
             imageGroupStart,
-            _imageGroupEnd(blockIndex),
+            groupEnd,
           );
+        }
+        // 标题防页底孤行（break-after: avoid）：非页首标题若放不下自身与后续至少 1 行正文，
+        // 整体顺延至下一页顶部，避免标题孤零零挂在页底。
+        if (block is HeadingBlock &&
+            blockIndex > startBlockIndex &&
+            blockIndex + 1 < blocks.length) {
+          final nextMinHeight = _minLeadingHeightOfBlock(blockIndex + 1);
+          if (usedHeight + height + nextMinHeight > budget) {
+            return PageSlice(
+              startIndex: startBlockIndex,
+              endIndex: blockIndex,
+              startCharOffset: effectiveStart,
+              endCharOffset: _charOffsets[blockIndex],
+              accountedHeight: usedHeight,
+            );
+          }
         }
         if (usedHeight + height > budget && blockIndex > startBlockIndex) {
           return PageSlice(
@@ -553,6 +653,22 @@ class ReaderPageLayout {
       }
 
       final isContinuation = _charOffsets[blockIndex] < effectiveStart;
+      // 跟随原书排版时尊重 `page-break-before: always` / `break-before: page`：
+      // 仅在当前页已有内容（usedHeight > 0）时换页，绝不产出空白页。
+      if (settings.followBookTypesetting &&
+          !isContinuation &&
+          usedHeight > 0 &&
+          blockIndex > startBlockIndex &&
+          block is ParagraphBlock &&
+          (block.style?.pageBreakBefore ?? false)) {
+        return PageSlice(
+          startIndex: startBlockIndex,
+          endIndex: blockIndex,
+          startCharOffset: effectiveStart,
+          endCharOffset: _charOffsets[blockIndex],
+          accountedHeight: usedHeight,
+        );
+      }
       final visualLines = _visualLinesFor(
         blockIndex,
         isContinuation: isContinuation,
@@ -580,9 +696,14 @@ class ReaderPageLayout {
         block,
         settings,
       );
+      final firstLineTrailing =
+          visualLineIndex == visualLines.length - 1 ? blockTrailingChrome : 0.0;
       if (visualLineIndex < visualLines.length &&
           blockIndex > startBlockIndex &&
-          usedHeight + blockChrome + visualLines[visualLineIndex].height >
+          usedHeight +
+                  blockChrome +
+                  visualLines[visualLineIndex].height +
+                  firstLineTrailing >
               budget) {
         // 页首回退纳进来的零字符块已经花掉本页额度，而这一块一行都放不下：
         // 此时窗口会退回 effectiveStart（零宽）。必须按图片组同一约定多走一格，
@@ -605,7 +726,20 @@ class ReaderPageLayout {
         final isLastLineOfBlock = visualLineIndex == visualLines.length - 1;
         final trailing = isLastLineOfBlock ? blockTrailingChrome : 0.0;
         final height = visualLine.height;
-        if (usedHeight + height + trailing > budget &&
+        // 列表项内若含源码硬换行 `\n`，切页落在 `\n` 之后会把 `\n` 挂在当前页尾，
+        // TextPainter/Text.rich 会为尾随 `\n` 额外画出一整行空行；若下一视觉行放不下，
+        // 则为该尾随空行预留一份行高+项底距，避免页底被裁切。
+        var danglingListNewlineReserve = 0.0;
+        if (block is ListBlock && !isLastLineOfBlock) {
+          final nextLine = visualLines[visualLineIndex + 1];
+          if (visualLine.globalEnd < nextLine.globalStart &&
+              usedHeight + height + nextLine.height > budget) {
+            danglingListNewlineReserve =
+                height + ReaderContentBlockItem.listItemBottomSpacing;
+          }
+        }
+        if (usedHeight + height + trailing + danglingListNewlineReserve >
+                budget &&
             (blockIndex > startBlockIndex || !isFirstLineOfPage)) {
           return PageSlice(
             startIndex: startBlockIndex,
@@ -786,6 +920,78 @@ class ReaderPageLayout {
 
   bool _isAtomicBlock(ContentBlock block) =>
       block is HeadingBlock || block is ImageBlock || block is DividerBlock;
+
+  /// 计算 [start, end) 块区间的总固定高度（用于图文同页混排判定）。
+  double _measureBlockRangeHeight(int start, int end) {
+    var total = 0.0;
+    for (var i = start; i < end; i++) {
+      total += _fixedBlockHeights.putIfAbsent(
+        i,
+        () => ReaderPaginationEngine.measureBlockHeight(
+          blocks[i],
+          pageWidth,
+          settings,
+          textScale: textScale,
+          availableHeight: pageHeight,
+        ),
+      );
+    }
+    return total;
+  }
+
+  /// 估算紧随其后的块至少需要的首行高度（标题防孤行与图文同页判定共用）。
+  double _minLeadingHeightOfBlock(int index) {
+    if (index < 0 || index >= blocks.length) return 0.0;
+    final next = blocks[index];
+    if (next is ParagraphBlock || next is BlockquoteBlock) {
+      final lines = _visualLinesFor(index, isContinuation: false);
+      final leading = ReaderContentBlockItem.blockLeadingChrome(next, settings);
+      if (lines.isNotEmpty) {
+        return leading + lines.first.height;
+      }
+      return leading + settings.fontSize * settings.lineHeight * textScale;
+    }
+    return settings.fontSize * settings.lineHeight * textScale;
+  }
+
+  /// 列表各项在块内的字符前缀：`prefix[i]` = 前 i 项的字符数，长度 = 项数 + 1。
+  static List<int> _listItemPrefix(ListBlock block) {
+    final prefix = <int>[0];
+    var total = 0;
+    for (final item in block.items) {
+      total += item.spans.fold<int>(0, (sum, span) => sum + span.text.length);
+      prefix.add(total);
+    }
+    return prefix;
+  }
+
+  /// 逐项测量列表项高度（视觉行总高 + [ReaderContentBlockItem.listItemBottomSpacing]）。
+  List<double> _listItemHeights(ListBlock block, int blockGlobalOffset) {
+    final heights = <double>[];
+    var itemOffset = blockGlobalOffset;
+    for (final item in block.items) {
+      final itemVisual = _ReaderPaginationTextLayout._measureGroupVisualLines(
+        block: block,
+        lines: <ListItemData>[item],
+        pageWidth: pageWidth,
+        settings: settings,
+        textScale: textScale,
+        groupGlobalOffset: itemOffset,
+        isContinuation: false,
+      );
+      if (itemVisual.isEmpty) {
+        heights.add(0.0);
+      } else {
+        final sum = itemVisual.fold<double>(0.0, (acc, vl) => acc + vl.height);
+        heights.add(sum + ReaderContentBlockItem.listItemBottomSpacing);
+      }
+      itemOffset += item.spans.fold<int>(
+        0,
+        (sum, span) => sum + span.text.length,
+      );
+    }
+    return heights;
+  }
 
   /// 表格各行在块内的字符前缀：`prefix[i]` = 前 i 行的字符数，长度 = 行数 + 1。
   ///

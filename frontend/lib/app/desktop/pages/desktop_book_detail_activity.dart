@@ -770,9 +770,15 @@ class _CurrentTitleActivityPanel extends ConsumerWidget {
       if (dir == 'LTR') return l10n.readerDetailDirectionLtr;
       return null;
     }
-    final raw = progress?.readingMode.trim();
+    final raw = progress?.readingMode.trim().toUpperCase();
     if (raw == null || raw.isEmpty) return null;
-    return raw.toUpperCase();
+    return switch (raw) {
+      'PAGE' || 'PAGED' => l10n.readerModePage,
+      'SCROLL' => l10n.readerModeScroll,
+      'BOOK' || 'FLIP' => l10n.readerModeBook,
+      'SWIPE' => l10n.readerModeSwipe,
+      _ => raw,
+    };
   }
 }
 

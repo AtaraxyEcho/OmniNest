@@ -35,7 +35,7 @@ void main() {
   });
 
   group('extractCoreVideoCrew', () {
-    test('过滤 Associate Producer 与 3D Director 等杂项并合并同名主创', () {
+    test('仅保留创作层核心主创，剔除执行制片与杂项并合并同名主创', () {
       final credits = extractCoreVideoCrew(const [
         (name: '平原唯灯', job: 'Associate Producer', department: 'Production'),
         (name: '广住茂德', job: '3D Director', department: 'Visual Effects'),
@@ -43,14 +43,46 @@ void main() {
         (name: '铃木智寻', job: 'Series Composition', department: 'Writing'),
         (name: '埃文·考尔', job: 'Original Music Composer', department: 'Sound'),
         (name: '山中一孝', job: 'Executive Producer', department: 'Production'),
+        (name: '青木遥', job: 'Producer', department: 'Production'),
         (name: '斋藤圭一郎', job: 'Writer', department: 'Writing'),
       ], preferZh: true);
 
-      expect(credits.map((c) => c.name), ['斋藤圭一郎', '铃木智寻', '埃文·考尔', '山中一孝']);
+      expect(credits.map((c) => c.name), ['斋藤圭一郎', '铃木智寻', '埃文·考尔']);
       expect(credits.first.roleLabel, '导演 · 编剧');
       expect(credits[1].roleLabel, '系列构成');
       expect(credits[2].roleLabel, '音乐');
-      expect(credits[3].roleLabel, '执行制片');
+    });
+  });
+
+  group('groupVideoCrewByRole', () {
+    test('按职衔归并并每组最多留 2 人、最多 3 组，剔除制片人', () {
+      final groups = groupVideoCrewByRole(const [
+        (name: '吴锦源', job: 'Director', department: 'Directing'),
+        (name: '李国立', job: 'Director', department: 'Directing'),
+        (name: '梁胜权', job: 'Director', department: 'Directing'),
+        (name: '麦贯之', job: 'Director', department: 'Directing'),
+        (name: '陶海', job: 'Writer', department: 'Writing'),
+        (name: '阎虹宇', job: 'Writer', department: 'Writing'),
+        (name: '麦振鸿', job: 'Music', department: 'Sound'),
+        (name: '山中一孝', job: 'Executive Producer', department: 'Production'),
+      ], preferZh: true);
+
+      expect(groups.map((g) => g.roleLabel), ['导演', '编剧', '音乐']);
+      expect(groups[0].names, ['吴锦源', '李国立']);
+      expect(groups[0].overflowCount, 2);
+      expect(groups[1].names, ['陶海', '阎虹宇']);
+      expect(groups[1].overflowCount, 0);
+      expect(groups[2].names, ['麦振鸿']);
+    });
+
+    test('仅有制片委员会名单时返回空，避免右侧栏堆砌无关人员', () {
+      final groups = groupVideoCrewByRole(const [
+        (name: '山中一孝', job: 'Executive Producer', department: 'Production'),
+        (name: '备前岛干人', job: 'Executive Producer', department: 'Production'),
+        (name: '青木遥', job: 'Producer', department: 'Production'),
+      ], preferZh: true);
+
+      expect(groups, isEmpty);
     });
   });
 

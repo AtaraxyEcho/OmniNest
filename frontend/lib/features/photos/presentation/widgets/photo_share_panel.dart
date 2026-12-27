@@ -15,6 +15,7 @@ import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
@@ -25,6 +26,7 @@ import 'package:omninest/features/photos/presentation/widgets/frame_dialogs.dart
 import 'package:omninest/features/photos/presentation/widgets/photo_share_dialog.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_panel_host.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_thumb_image.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_viewer_stage_layout.dart';
 import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/app/theme/severity_colors.dart';
@@ -524,91 +526,140 @@ class _PhotoSharePanelState extends ConsumerState<PhotoSharePanel> {
   }
 
   Widget _buildMobilePanel(AppLocalizations l10n, String? location) {
+    final size = MediaQuery.sizeOf(context);
     final tabletModal = isMobileTabletModal(context);
     final hosted = MobileShellScope.isHosted(context);
-    return SafeArea(
-      top: false,
-      bottom: !tabletModal,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 托管抽屉由 PhotoPanelHost 统一提供右上角关闭钮，标题右侧留白避让，避免双 × 重叠。
-            Padding(
-              padding: EdgeInsets.only(right: hosted ? 44 : 0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.photosShareEyebrow,
-                          style: _shareEyebrowStyle(),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          widget.photo.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: AppTypography.serifFamily,
-                            fontFamilyFallback:
-                                AppTypography.serifFamilyFallback,
-                            color: Colors.white,
-                            fontSize: AppTypography.headlineSection,
-                            height: 1.12,
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!hosted) ...[
-                    const SizedBox(width: 12),
-                    MobileGlassIconButton(
-                      tooltip: l10n.coreClose,
-                      vector: OmniIcons.close,
-                      iconSize: 18,
-                      onPressed:
-                          widget.onDone ?? () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 28),
-            _buildShareSections(l10n, location),
-            const SizedBox(height: 32),
-            SizedBox(
-              width: double.infinity,
-              child: TextButton(
-                onPressed: widget.onDone,
-                style: TextButton.styleFrom(
-                  backgroundColor: Colors.white.withValues(alpha: 0.10),
-                  foregroundColor: Colors.white.withValues(alpha: 0.90),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.10),
-                    ),
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+    final tabletSideDrawer =
+        hosted &&
+        ResponsiveBreakpoints.isTabletViewport(size) &&
+        isPhotoTabletSideDrawerLayout(size);
+
+    final header = Padding(
+      padding: EdgeInsets.fromLTRB(
+        tabletSideDrawer ? 20 : 24,
+        tabletSideDrawer ? 18 : 22,
+        hosted ? 58 : 24,
+        14,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hosted
+                      ? l10n.photosShareEyebrow.toUpperCase()
+                      : l10n.photosShareEyebrow,
+                  style:
+                      hosted
+                          ? TextStyle(
+                            color: context.env.accent,
+                            fontSize: AppTypography.labelNano,
+                            letterSpacing: 1.4,
+                            fontWeight: FontWeight.w700,
+                          )
+                          : _shareEyebrowStyle(),
                 ),
-                child: Text(
-                  l10n.photosShareDone,
+                const SizedBox(height: 4),
+                Text(
+                  widget.photo.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: AppTypography.bodyMedium,
-                    letterSpacing: 0.04,
-                    fontWeight: FontWeight.w300,
+                    fontFamily: AppTypography.serifFamily,
+                    fontFamilyFallback: AppTypography.serifFamilyFallback,
+                    color: Colors.white,
+                    fontSize: AppTypography.titleLarge,
+                    height: 1.18,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
-              ),
+              ],
+            ),
+          ),
+          if (!hosted) ...[
+            const SizedBox(width: 12),
+            MobileGlassIconButton(
+              tooltip: l10n.coreClose,
+              vector: OmniIcons.close,
+              iconSize: 18,
+              onPressed: widget.onDone ?? () => Navigator.of(context).pop(),
             ),
           ],
+        ],
+      ),
+    );
+
+    final scrollBody = SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(
+        tabletSideDrawer ? 18 : 24,
+        16,
+        tabletSideDrawer ? 18 : 24,
+        24,
+      ),
+      child: _buildShareSections(l10n, location),
+    );
+
+    final footer = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Divider(height: 1, color: PhotosChromeColors.tabletDrawerDivider),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            tabletSideDrawer ? 18 : 24,
+            12,
+            tabletSideDrawer ? 18 : 24,
+            16,
+          ),
+          child: SizedBox(
+            width: double.infinity,
+            child: TextButton(
+              onPressed: widget.onDone,
+              style: TextButton.styleFrom(
+                backgroundColor: PhotosChromeColors.tabletDrawerCardFill,
+                foregroundColor: PhotosChromeColors.whiteEB,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: const BorderSide(
+                    color: PhotosChromeColors.tabletDrawerCardBorder,
+                  ),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+              ),
+              child: Text(
+                l10n.photosShareDone,
+                style: const TextStyle(
+                  fontSize: AppTypography.bodySmall,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
         ),
+      ],
+    );
+
+    return SafeArea(
+      top: false,
+      bottom: !tabletModal && !tabletSideDrawer,
+      child: Column(
+        mainAxisSize: tabletSideDrawer ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          const Divider(
+            height: 1,
+            color: PhotosChromeColors.tabletDrawerDivider,
+          ),
+          if (tabletSideDrawer)
+            Expanded(child: scrollBody)
+          else
+            Flexible(child: scrollBody),
+          footer,
+        ],
       ),
     );
   }

@@ -1,6 +1,9 @@
 package com.omninest.modules.video.service;
 
 import com.omninest.common.processing.TempStagingPort;
+import com.omninest.modules.file.dto.FileDescriptor;
+import com.omninest.modules.file.service.FileMetadataQueryService;
+import com.omninest.modules.file.service.FileProbeSourceService;
 import com.omninest.modules.video.domain.MediaVideoItem;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -19,8 +22,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -33,7 +36,6 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class VideoPreviewThumbnailService {
 
     private static final String CACHE_SEGMENT = "video-preview";
@@ -42,16 +44,45 @@ public class VideoPreviewThumbnailService {
     private static final int MAX_CACHED_FILES = 480;
     private static final int MAX_CONCURRENT_EXTRACTS = 4;
     private static final long SLOT_WAIT_MILLIS = 1_500L;
-    private static final String THUMBNAIL_SCALE = "scale=320:-2";
+    private static final String THUMBNAIL_SCALE = "scale=640:-2";
 
     private final VideoSourceInputResolver sourceInputResolver;
     private final VideoFfmpegRuntime ffmpegRuntime;
     private final VideoProcessExecutor processExecutor;
     private final TempStagingPort tempStagingPort;
+    private final FileMetadataQueryService fileMetadataQueryService;
+    private final FileProbeSourceService fileProbeSourceService;
 
     private final Semaphore extractSlots = new Semaphore(MAX_CONCURRENT_EXTRACTS);
     private final ConcurrentHashMap<String, CompletableFuture<Optional<byte[]>>> inFlight =
             new ConcurrentHashMap<>();
+
+    @Autowired
+    public VideoPreviewThumbnailService(
+            VideoSourceInputResolver sourceInputResolver,
+            VideoFfmpegRuntime ffmpegRuntime,
+            VideoProcessExecutor processExecutor,
+            TempStagingPort tempStagingPort,
+            FileMetadataQueryService fileMetadataQueryService,
+            FileProbeSourceService fileProbeSourceService
+    ) {
+        this.sourceInputResolver = sourceInputResolver;
+        this.ffmpegRuntime = ffmpegRuntime;
+        this.processExecutor = processExecutor;
+        this.tempStagingPort = tempStagingPort;
+        this.fileMetadataQueryService = fileMetadataQueryService;
+        this.fileProbeSourceService = fileProbeSourceService;
+    }
+
+    /** 兼容既有单测的 4 参构造器。 */
+    public VideoPreviewThumbnailService(
+            VideoSourceInputResolver sourceInputResolver,
+            VideoFfmpegRuntime ffmpegRuntime,
+            VideoProcessExecutor processExecutor,
+            TempStagingPort tempStagingPort
+    ) {
+        this(sourceInputResolver, ffmpegRuntime, processExecutor, tempStagingPort, null, null);
+    }
 
     /**
      * 读取或按需生成指定秒数附近的 JPEG 缩略图。
@@ -152,11 +183,50 @@ public class VideoPreviewThumbnailService {
     }
 
     private String resolveSafeDemuxer(MediaVideoItem item) {
+        String containerFormat = item.getContainerFormat();
+        if (containerFormat != null && !containerFormat.isBlank()) {
+            try {
+                return VideoLiveInputFormats.requireDemuxer(containerFormat);
+            } catch (RuntimeException ex) {
+                log.debug("跳过不安全容器的视频预览帧抽取: videoItemId={}, container={}",
+                        item.getId(), containerFormat);
+                return null;
+            }
+        }
+        // 历史未探测视频（container=null）仍禁止交由 ffmpeg 自动探测：
+        // 必须同时通过「扩展名/MIME 白名单」与「真实文件头 512 字节非播放列表魔数校验」，
+        // 再以显式 -f <demuxer> 喂给 ffmpeg。
+        if (fileMetadataQueryService == null
+                || fileProbeSourceService == null
+                || item.getOwnerUserId() == null
+                || item.getFileNodeId() == null) {
+            log.debug("跳过未探测容器的视频预览帧抽取: videoItemId={}, container=null", item.getId());
+            return null;
+        }
         try {
-            return VideoLiveInputFormats.requireDemuxer(item.getContainerFormat());
+            FileDescriptor descriptor = fileMetadataQueryService
+                    .findOwnedActive(item.getOwnerUserId(), item.getFileNodeId())
+                    .orElse(null);
+            if (descriptor == null) {
+                log.debug("未探测视频找不到关联文件节点，跳过预览帧抽取: videoItemId={}", item.getId());
+                return null;
+            }
+            String demuxer = VideoLiveInputFormats.requireDemuxerFromFileHint(
+                    descriptor.name(), descriptor.mimeType());
+            Optional<byte[]> header = fileProbeSourceService.readOwnedHeaderBytes(
+                    item.getOwnerUserId(),
+                    item.getFileNodeId(),
+                    VideoLiveInputFormats.HEADER_SNIFF_BYTES
+            );
+            if (header.isEmpty()) {
+                log.debug("未探测视频无法读取文件头部魔数，拒绝预览帧抽取: videoItemId={}", item.getId());
+                return null;
+            }
+            VideoLiveInputFormats.rejectPlaylistHeader(header.get(), header.get().length);
+            return demuxer;
         } catch (RuntimeException ex) {
-            log.debug("跳过不安全或未探测容器的视频预览帧抽取: videoItemId={}, container={}",
-                    item.getId(), item.getContainerFormat());
+            log.debug("未探测容器视频未通过安全解封装校验，跳过预览帧抽取: videoItemId={}, message={}",
+                    item.getId(), ex.getMessage());
             return null;
         }
     }
@@ -199,7 +269,7 @@ public class VideoPreviewThumbnailService {
             command.add("-vf");
             command.add(THUMBNAIL_SCALE);
             command.add("-q:v");
-            command.add("6");
+            command.add("5");
             command.add("-update");
             command.add("1");
             command.add("-f");
