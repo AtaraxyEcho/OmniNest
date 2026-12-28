@@ -113,6 +113,7 @@ class ReaderPageView extends StatefulWidget {
     required this.callbacks,
     required this.surfaceColor,
     this.selectionActive = false,
+    this.selectionActiveListenable,
     this.onClearSelection,
     this.controller,
     this.turnMode = PageTurnMode.slide,
@@ -174,6 +175,7 @@ class ReaderPageView extends StatefulWidget {
   final PageTurnCallbacks callbacks;
   final Color surfaceColor;
   final bool selectionActive;
+  final ValueListenable<bool>? selectionActiveListenable;
   final VoidCallback? onClearSelection;
   final ReaderPageTurnController? controller;
   final PageTurnMode turnMode;
@@ -210,6 +212,10 @@ class _ReaderPageViewState extends State<ReaderPageView>
       setState(update);
     }
   }
+
+  /// 实时选区态：优先读局部 ValueListenable，避免选字首帧触发整页重建导致闪烁。
+  bool get _isSelectionActive =>
+      widget.selectionActiveListenable?.value ?? widget.selectionActive;
 
   /// 将视觉卷页方向映射为逻辑前进（true）或后退（false），兼容 RTL。
   bool _isLogicalForward(CurlDirection dir) =>
@@ -274,6 +280,11 @@ class _ReaderPageViewState extends State<ReaderPageView>
   // ── 本地页数跟踪（slide 模式探测扩展） ──
   int _localPageCount = 0;
   bool _probingNext = false;
+
+  /// 页内子交互指针认领表：批注/旁批/链接/图片在 PointerDown 认领点击指针，
+  /// 防止点击穿透到顶层 Listener 触发误翻页或控制栏切换。
+  final ReaderPointerClaimRegistry _pointerClaims =
+      ReaderPointerClaimRegistry();
 
   // ── 交互层：点击 vs 拖动 vs 长按选字判断 ──
   Offset? _pointerDownPosition;
@@ -446,9 +457,11 @@ class _ReaderPageViewState extends State<ReaderPageView>
 
   @override
   Widget build(BuildContext context) {
-    return widget.turnMode == PageTurnMode.slide
-        ? _buildSlideMode()
-        : _buildCustomMode();
+    final child =
+        widget.turnMode == PageTurnMode.slide
+            ? _buildSlideMode()
+            : _buildCustomMode();
+    return ReaderPointerClaimScope(registry: _pointerClaims, child: child);
   }
 
   /// 一次翻页跨过的页数：跨页模式两张一起走。
@@ -560,7 +573,7 @@ extension _ReaderPageViewTurn on _ReaderPageViewState {
         return;
       }
       _lastWheelAt = now;
-      if (widget.selectionActive) widget.onClearSelection?.call();
+      if (_isSelectionActive) widget.onClearSelection?.call();
       if (primaryDelta > 0) {
         _goNextPage(tapTurn: true);
       } else {
@@ -570,7 +583,7 @@ extension _ReaderPageViewTurn on _ReaderPageViewState {
   }
 
   void _onExternalPageCommand() {
-    if (widget.selectionActive) widget.onClearSelection?.call();
+    if (_isSelectionActive) widget.onClearSelection?.call();
     final direction = widget.controller?.direction ?? 0;
     if (direction == 0) return;
 

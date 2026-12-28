@@ -5,7 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/features/reader/domain/reader_annotation.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_annotation_handler.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_highlight_color_bar.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_inline_highlight_layer.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 
 /// 阅读器统一选区浮动工具条（v3：1:1 对齐样例 `.sel-pop`，脱离系统外壳彻底根除底部黑底）。
@@ -18,6 +21,8 @@ class ReaderSelectionColorToolbar extends StatefulWidget {
     required this.copyLabel,
     required this.selectAllLabel,
     required this.onCopy,
+    this.selectedStyle = ReaderAnnotationStyle.highlight,
+    this.onSelectStyle,
     this.onSelectAll,
     this.onSubmitInlineNote,
     this.onAnnotate,
@@ -31,6 +36,8 @@ class ReaderSelectionColorToolbar extends StatefulWidget {
   final TextSelectionToolbarAnchors anchors;
   final String? selectedColor;
   final ValueChanged<String> onSelectColor;
+  final ReaderAnnotationStyle selectedStyle;
+  final ValueChanged<ReaderAnnotationStyle>? onSelectStyle;
   final String addAnnotationLabel;
   final String copyLabel;
   final String selectAllLabel;
@@ -76,12 +83,9 @@ class _ReaderSelectionColorToolbarState
         secondaryAnchor: secondaryAnchor,
       ),
       child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0.92, end: 1.0),
-        duration: MotionToken.reduced(
-          context,
-          const Duration(milliseconds: 180),
-        ),
-        curve: Curves.easeOutBack,
+        tween: Tween(begin: 0.96, end: 1.0),
+        duration: MotionToken.reduced(context, MotionToken.fast),
+        curve: MotionToken.curve,
         builder: (context, scale, child) {
           return Transform.scale(
             scale: scale,
@@ -116,6 +120,10 @@ class _ReaderSelectionColorToolbarState
   }
 
   Widget _buildActionRow() {
+    final styleAccent =
+        widget.selectedColor != null
+            ? ReaderAnnotationHandler.parseAnnotationColor(widget.selectedColor)
+            : ReaderReadingPalette.selectionToolbarAccent;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -124,6 +132,15 @@ class _ReaderSelectionColorToolbarState
             selectedColor: widget.selectedColor,
             onSelect: widget.onSelectColor,
           ),
+          if (widget.onSelectStyle != null) ...[
+            _divider(),
+            ReaderAnnotationStylePicker(
+              selectedStyle: widget.selectedStyle,
+              accentColor: styleAccent,
+              darkToolbar: true,
+              onSelect: widget.onSelectStyle!,
+            ),
+          ],
           _divider(),
         ],
         if (widget.onRemoveHighlight != null &&

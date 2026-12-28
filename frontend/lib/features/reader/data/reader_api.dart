@@ -487,6 +487,7 @@ class ReaderApi with _ReaderEnvelopeParsing {
     String? highlightText,
     String? note,
     String? color,
+    String? style,
     String? clientOperationId,
   }) async {
     apiClient.requirePermission(activityWritePermission);
@@ -499,6 +500,7 @@ class ReaderApi with _ReaderEnvelopeParsing {
         if (highlightText != null) 'highlightText': highlightText,
         if (note != null) 'note': note,
         if (color != null) 'color': color,
+        if (style != null) 'style': style,
         if (clientOperationId != null) 'clientOperationId': clientOperationId,
       },
     );
@@ -510,6 +512,7 @@ class ReaderApi with _ReaderEnvelopeParsing {
     String annotationId, {
     String? note,
     String? color,
+    String? style,
     int? expectedVersion,
   }) async {
     apiClient.requirePermission(activityWritePermission);
@@ -518,6 +521,7 @@ class ReaderApi with _ReaderEnvelopeParsing {
       data: {
         if (note != null) 'note': note,
         if (color != null) 'color': color,
+        if (style != null) 'style': style,
         if (expectedVersion != null) 'expectedVersion': expectedVersion,
       },
     );

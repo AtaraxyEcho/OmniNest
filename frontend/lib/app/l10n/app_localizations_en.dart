@@ -7999,6 +7999,43 @@ class AppLocalizationsEn extends AppLocalizations {
   String get readerHighlightColorPink => 'Pink highlight';
 
   @override
+  String get readerHighlightColorPurple => 'Purple highlight';
+
+  @override
+  String get readerAnnotationStyleHighlight => 'Highlight';
+
+  @override
+  String get readerAnnotationStyleUnderline => 'Underline';
+
+  @override
+  String get readerAnnotationStyleWavy => 'Wavy';
+
+  @override
+  String get readerInlineNotesToggle => 'Margin notes';
+
+  @override
+  String get readerInlineNotesToggleEnableTooltip =>
+      'Show margin notes & note cues';
+
+  @override
+  String get readerInlineNotesToggleDisableTooltip =>
+      'Hide margin notes & note cues';
+
+  @override
+  String get readerInlineAnnotationOff => 'Off';
+
+  @override
+  String get readerInlineAnnotationMargin => 'Margin';
+
+  @override
+  String get readerInlineAnnotationInterlinear => 'Interlinear';
+
+  @override
+  String readerInlineAnnotationOverflowCount(int count) {
+    return '+$count more notes';
+  }
+
+  @override
   String get readerHighlightColorGray => 'Gray highlight';
 
   @override

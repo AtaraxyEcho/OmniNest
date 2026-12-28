@@ -3450,6 +3450,24 @@
   "readerHighlightColorGreen": "绿色高亮",
   "readerHighlightColorBlue": "蓝色高亮",
   "readerHighlightColorPink": "粉色高亮",
+  "readerHighlightColorPurple": "紫色高亮",
+  "readerAnnotationStyleHighlight": "高亮",
+  "readerAnnotationStyleUnderline": "直线",
+  "readerAnnotationStyleWavy": "波浪线",
+  "readerInlineNotesToggle": "正文旁批",
+  "readerInlineNotesToggleEnableTooltip": "开启正文旁批与想法标示",
+  "readerInlineNotesToggleDisableTooltip": "关闭正文旁批与想法标示",
+  "readerInlineAnnotationOff": "关闭",
+  "readerInlineAnnotationMargin": "页边旁批",
+  "readerInlineAnnotationInterlinear": "段间夹批",
+  "readerInlineAnnotationOverflowCount": "+{count} 条本页旁批",
+  "@readerInlineAnnotationOverflowCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "readerHighlightColorGray": "灰色高亮",
   "readerAnnotate": "批注",
   "readerRemoveHighlight": "取消高亮",

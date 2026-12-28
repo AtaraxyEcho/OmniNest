@@ -30,6 +30,9 @@ class DesktopReaderPopoverHost extends StatefulWidget {
     required this.child,
     this.showScrim = true,
     this.alignLeft = false,
+    this.includeSafeArea = false,
+    this.subtitle,
+    this.maxViewportWidthRatio,
     super.key,
   });
 
@@ -41,6 +44,15 @@ class DesktopReaderPopoverHost extends StatefulWidget {
   final Widget? child;
   final bool showScrim;
   final bool alignLeft;
+
+  /// 平板全屏模式：开启后遮罩铺满整屏、浮卡避让状态栏与底部安全区（不再空出桌面 64px 顶栏位）。
+  final bool includeSafeArea;
+
+  /// 可选顶部副眉标（如平板阅读器展示当前书名）。
+  final String? subtitle;
+
+  /// 可选相对视口宽度的上限比例（平板约束为 0.44 以保左侧正文可见）。
+  final double? maxViewportWidthRatio;
 
   @override
   State<DesktopReaderPopoverHost> createState() =>
@@ -158,12 +170,31 @@ class _DesktopReaderPopoverHostState extends State<DesktopReaderPopoverHost>
       end: Offset.zero,
     );
 
+    final safePad =
+        widget.includeSafeArea
+            ? MediaQuery.paddingOf(context)
+            : EdgeInsets.zero;
+    final scrimTop = widget.includeSafeArea ? 0.0 : _kTopBarHeight;
+    final cardTop =
+        widget.includeSafeArea
+            ? safePad.top + _kFloatingEdgeInset
+            : _kTopBarHeight + _kFloatingTopGap;
+    final cardBottom =
+        widget.includeSafeArea
+            ? safePad.bottom + _kFloatingEdgeInset
+            : _kFloatingEdgeInset;
+    final cardHorizontalEdge =
+        widget.includeSafeArea
+            ? (widget.alignLeft ? safePad.left : safePad.right) +
+                _kFloatingEdgeInset
+            : _kFloatingEdgeInset;
+
     return Stack(
       fit: StackFit.expand,
       children: [
-        // 遮罩仅覆盖顶栏以下正文区，绝不与顶栏视觉冲突；固定不位移不缩放，仅淡入淡出。
+        // 桌面遮罩锚定顶栏以下正文区，平板全屏遮罩铺满；固定不位移不缩放，仅淡入淡出。
         Positioned(
-          top: _kTopBarHeight,
+          top: scrimTop,
           left: 0,
           right: 0,
           bottom: 0,
@@ -185,10 +216,10 @@ class _DesktopReaderPopoverHostState extends State<DesktopReaderPopoverHost>
           ),
         ),
         Positioned(
-          top: _kTopBarHeight + _kFloatingTopGap,
-          bottom: _kFloatingEdgeInset,
-          left: widget.alignLeft ? _kFloatingEdgeInset : null,
-          right: widget.alignLeft ? null : _kFloatingEdgeInset,
+          top: cardTop,
+          bottom: cardBottom,
+          left: widget.alignLeft ? cardHorizontalEdge : null,
+          right: widget.alignLeft ? null : cardHorizontalEdge,
           child: IgnorePointer(
             ignoring: !widget.isOpen,
             child: FadeTransition(
@@ -199,6 +230,9 @@ class _DesktopReaderPopoverHostState extends State<DesktopReaderPopoverHost>
                 child: _FloatingInspectorCard(
                   width: effectiveWidth,
                   eyebrow: effectiveEyebrow,
+                  subtitle: widget.subtitle,
+                  maxViewportWidthRatio: widget.maxViewportWidthRatio,
+                  removeBottomSafeArea: widget.includeSafeArea,
                   palette: widget.palette,
                   surfaceColors: surfaceColors,
                   onDismissOutside: widget.onDismissOutside,
@@ -280,10 +314,16 @@ class _FloatingInspectorCard extends StatelessWidget {
     required this.surfaceColors,
     required this.onDismissOutside,
     required this.child,
+    this.subtitle,
+    this.maxViewportWidthRatio,
+    this.removeBottomSafeArea = false,
   });
 
   final double width;
   final String eyebrow;
+  final String? subtitle;
+  final double? maxViewportWidthRatio;
+  final bool removeBottomSafeArea;
   final ReaderReadingPalette palette;
   final DesktopReaderSurfaceColors surfaceColors;
   final VoidCallback onDismissOutside;
@@ -292,9 +332,13 @@ class _FloatingInspectorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final viewport = MediaQuery.sizeOf(context);
+    final ratioCap =
+        maxViewportWidthRatio != null
+            ? viewport.width * maxViewportWidthRatio!
+            : viewport.width - _kFloatingEdgeInset * 2;
     final effectiveWidth = math.min(
-      math.max(width, 340.0),
-      viewport.width - _kFloatingEdgeInset * 2,
+      math.max(width, 320.0),
+      math.min(viewport.width - _kFloatingEdgeInset * 2, ratioCap),
     );
     final morphDur = MotionToken.reduced(context, MotionToken.pageSwitch);
     final fastDur = MotionToken.reduced(context, MotionToken.fast);
@@ -339,38 +383,57 @@ class _FloatingInspectorCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SizedBox(
-                  height: 52,
+                  height: subtitle != null && subtitle!.isNotEmpty ? 58 : 52,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
                     child: Row(
                       children: [
                         Expanded(
-                          child: AnimatedSwitcher(
-                            duration: fastDur,
-                            layoutBuilder:
-                                (current, previous) =>
-                                    excludeExitingSemanticsStack(
-                                      current,
-                                      previous,
-                                      alignment: Alignment.centerLeft,
-                                    ),
-                            transitionBuilder: semanticsSafeFadeTransition,
-                            child: Text(
-                              eyebrow,
-                              key: ValueKey(eyebrow),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: surfaceColors.onSurface,
-                                fontSize: AppTypography.titleMedium,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: -0.1,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (subtitle != null && subtitle!.isNotEmpty)
+                                Text(
+                                  subtitle!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: surfaceColors.accent,
+                                    fontSize: AppTypography.labelNano,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                              AnimatedSwitcher(
+                                duration: fastDur,
+                                layoutBuilder:
+                                    (current, previous) =>
+                                        excludeExitingSemanticsStack(
+                                          current,
+                                          previous,
+                                          alignment: Alignment.centerLeft,
+                                        ),
+                                transitionBuilder: semanticsSafeFadeTransition,
+                                child: Text(
+                                  eyebrow,
+                                  key: ValueKey(eyebrow),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: surfaceColors.onSurface,
+                                    fontSize: AppTypography.titleMedium,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: -0.1,
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ),
                         _InspectorCloseButton(
                           surfaceColors: surfaceColors,
+                          touchTarget: removeBottomSafeArea,
                           onTap: onDismissOutside,
                         ),
                       ],
@@ -379,18 +442,22 @@ class _FloatingInspectorCard extends StatelessWidget {
                 ),
                 Divider(height: 1, thickness: 1, color: surfaceColors.line),
                 Expanded(
-                  child: AnimatedSwitcher(
-                    duration: fastDur,
-                    switchInCurve: MotionToken.curve,
-                    switchOutCurve: MotionToken.curveIn,
-                    layoutBuilder:
-                        (current, previous) => excludeExitingSemanticsStack(
-                          current,
-                          previous,
-                          fit: StackFit.expand,
-                        ),
-                    transitionBuilder: semanticsSafeFadeTransition,
-                    child: child,
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeBottom: removeBottomSafeArea,
+                    child: AnimatedSwitcher(
+                      duration: fastDur,
+                      switchInCurve: MotionToken.curve,
+                      switchOutCurve: MotionToken.curveIn,
+                      layoutBuilder:
+                          (current, previous) => excludeExitingSemanticsStack(
+                            current,
+                            previous,
+                            fit: StackFit.expand,
+                          ),
+                      transitionBuilder: semanticsSafeFadeTransition,
+                      child: child,
+                    ),
                   ),
                 ),
               ],
@@ -438,10 +505,14 @@ class _InspectorCloseButton extends StatefulWidget {
   const _InspectorCloseButton({
     required this.surfaceColors,
     required this.onTap,
+    this.touchTarget = false,
   });
 
   final DesktopReaderSurfaceColors surfaceColors;
   final VoidCallback onTap;
+
+  /// 平板触控模式扩大热区至 44×44，视觉徽章保持 32×32 不挤压头部排版。
+  final bool touchTarget;
 
   @override
   State<_InspectorCloseButton> createState() => _InspectorCloseButtonState();
@@ -452,6 +523,8 @@ class _InspectorCloseButtonState extends State<_InspectorCloseButton> {
 
   @override
   Widget build(BuildContext context) {
+    final hitExtent = widget.touchTarget ? 44.0 : 30.0;
+    final visualExtent = widget.touchTarget ? 32.0 : 30.0;
     return Tooltip(
       message: MaterialLocalizations.of(context).closeButtonTooltip,
       child: MouseRegion(
@@ -461,25 +534,31 @@ class _InspectorCloseButtonState extends State<_InspectorCloseButton> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: MotionToken.reduced(context, MotionToken.fast),
-            curve: MotionToken.curve,
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color:
-                  _hovered
-                      ? widget.surfaceColors.hoverFill
-                      : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(
-              Icons.close_rounded,
-              size: 17,
-              color:
-                  _hovered
-                      ? widget.surfaceColors.onSurface
-                      : widget.surfaceColors.onSurfaceVariant,
+          child: SizedBox(
+            width: hitExtent,
+            height: hitExtent,
+            child: Center(
+              child: AnimatedContainer(
+                duration: MotionToken.reduced(context, MotionToken.fast),
+                curve: MotionToken.curve,
+                width: visualExtent,
+                height: visualExtent,
+                decoration: BoxDecoration(
+                  color:
+                      _hovered
+                          ? widget.surfaceColors.hoverFill
+                          : Colors.transparent,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  Icons.close_rounded,
+                  size: widget.touchTarget ? 19 : 17,
+                  color:
+                      _hovered
+                          ? widget.surfaceColors.onSurface
+                          : widget.surfaceColors.onSurfaceVariant,
+                ),
+              ),
             ),
           ),
         ),

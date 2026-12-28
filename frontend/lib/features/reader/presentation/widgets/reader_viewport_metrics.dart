@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_control_layout.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 
@@ -47,10 +48,57 @@ class ReaderViewportMetrics {
   /// 平面双栏模式中缝宽度（非平面双栏为 0）。
   final double flatSpreadGutter;
 
+  /// 页边旁批轨道所需的最小单侧留白（像素），渲染层与分页层共用同一阈值。
+  static const double marginSidenoteMinWidth = 220.0;
+
+  /// 当前视口与分栏形态是否具备足够右侧留白以排布 Tufte 页边旁批。
+  ///
+  /// 双栏（3D 图书或平面双栏）、手机端及桌面窄窗留白不足时恒为 false，
+  /// 此时「页边旁批」模式自动无损回落为段间夹批，避免批注隐身。
+  bool get supportsMarginSidenotes {
+    if (isSpread) return false;
+    final rightMargin = (viewportSize.width - pageWidth) * 0.5;
+    return rightMargin >= marginSidenoteMinWidth;
+  }
+
+  /// 当前视口下是否实际以段间夹批形式呈现正文批注（含窄窗/双栏从旁批自动回落）。
+  bool usesInterlinearAnnotations(ReaderViewSettings settings) {
+    if (settings.isInterlinearAnnotationMode) return true;
+    if (settings.isMarginAnnotationMode && !supportsMarginSidenotes) {
+      return true;
+    }
+    return false;
+  }
+
+  /// 是否向当前设备开放「页边旁批」选项（手机端永远无足够页边留白，直接隐藏）。
+  static bool allowsMarginAnnotationOption({
+    required Size viewportSize,
+    required bool mobileDevice,
+  }) {
+    if (viewportSize.shortestSide < 600.0) return false;
+    if (mobileDevice && viewportSize.shortestSide < 700.0) return false;
+    return true;
+  }
+
   /// 双页模式强制偶数页对齐（偶左奇右，对齐样例 `ReaderView.tsx:100`）。
   int alignPageIndex(int index) {
     if (index <= 0) return 0;
     return isSpread ? index - (index % 2) : index;
+  }
+
+  /// 是否向当前设备/视口开放「单栏 / 双栏」设置项。
+  ///
+  /// 手机端（短边 < 600dp，或移动平台上非平板形态 `< 700dp`）以及不支持翻页的
+  /// 手机端 Web 一律不开放双栏选项；仅桌面端、桌面端 Web 与大屏平板开放。
+  static bool allowsDoubleColumnOption({
+    required Size viewportSize,
+    required bool mobileDevice,
+    required bool supportsPageMode,
+  }) {
+    if (!supportsPageMode) return false;
+    if (viewportSize.shortestSide < 600.0) return false;
+    if (mobileDevice && viewportSize.shortestSide < 700.0) return false;
+    return true;
   }
 
   static ReaderViewportMetrics resolve({
@@ -58,7 +106,9 @@ class ReaderViewportMetrics {
     required ReaderViewSettings settings,
     required double textScale,
     EdgeInsets safePadding = EdgeInsets.zero,
+    bool? mobileDevice,
   }) {
+    final isMobile = mobileDevice ?? isMobilePlatform;
     final isPageMode = settings.readingMode == 'page';
     final w = viewportSize.width;
     final h = viewportSize.height;
@@ -98,17 +148,18 @@ class ReaderViewportMetrics {
         settings.pageTurnMode == 'cover' &&
         viewportSize.shortestSide >= 600;
 
-    // 滑动/淡入平面双栏：默认宽单栏，仅当用户在设置中选「双栏」且视口宽敞、
+    // 滑动/淡入平面双栏：默认宽单栏，严禁向手机端开放；仅在平板/桌面大屏且用户选「双栏」、
     // 单半栏至少容纳 18 个汉字时启用；窗口缩窄或字号极大时无损自动回落宽单栏。
     const flatGutter = 64.0;
     final candidateSpreadW = math.min(w - minSidePad * 2, 1880.0);
     final candidateHalfColW = (candidateSpreadW - flatGutter) / 2.0;
+    final doubleColumnMinShortestSide = isMobile ? 700.0 : 600.0;
     final isFlatSpread =
         isPageMode &&
         !isBookSpread &&
         settings.columnMode == 'double' &&
         w >= 1040.0 &&
-        viewportSize.shortestSide >= 600 &&
+        viewportSize.shortestSide >= doubleColumnMinShortestSide &&
         candidateHalfColW >= math.max(260.0, em * 18.0);
 
     final isSpread = isBookSpread || isFlatSpread;

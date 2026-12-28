@@ -1,8 +1,11 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_book_stylesheet.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_content_image.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_content_models.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_inline_highlight_layer.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_interaction_gate.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_table_block_view.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_content.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
@@ -16,6 +19,11 @@ class ReaderContentBlockItem extends StatefulWidget {
     required this.settings,
     required this.itemId,
     required this.chapterId,
+    this.annotations = const [],
+    this.allowedInterlinearAnnotationIds,
+    this.effectiveInterlinearMode,
+    this.effectiveMarginMode,
+    this.onTapInlineAnnotation,
     this.onLinkTap,
     this.onImageTap,
     this.isFirstBlockContinuation = false,
@@ -28,6 +36,18 @@ class ReaderContentBlockItem extends StatefulWidget {
   final ReaderViewSettings settings;
   final String itemId;
   final String chapterId;
+  final List<ReaderAnnotation> annotations;
+
+  /// 允许在本块展示段间夹批的批注 ID 集合（由外层基于整章末次出现块去重，null 表示全部允许）。
+  final Set<String>? allowedInterlinearAnnotationIds;
+
+  /// 当前视口下是否实际启用段间夹批（支持窄窗/双栏从页边旁批自动回落，缺省跟随 settings）。
+  final bool? effectiveInterlinearMode;
+
+  /// 当前视口下是否实际启用页边旁批（缺省跟随 settings）。
+  final bool? effectiveMarginMode;
+  final void Function(ReaderAnnotation annotation, Offset globalAnchor)?
+  onTapInlineAnnotation;
   final ValueChanged<String>? onLinkTap;
   final ValueChanged<String>? onImageTap;
 
@@ -235,6 +255,13 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
   int _imageRetry = 0;
   final Map<int, TapGestureRecognizer> _recognizers = {};
 
+  bool get _useInterlinearMode =>
+      widget.effectiveInterlinearMode ??
+      widget.settings.isInterlinearAnnotationMode;
+
+  bool get _useMarginMode =>
+      widget.effectiveMarginMode ?? widget.settings.isMarginAnnotationMode;
+
   @override
   void dispose() {
     for (final r in _recognizers.values) {
@@ -253,15 +280,23 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
         align,
       ),
       ParagraphBlock block => _paragraphBlock(block),
-      ImageBlock block => ReaderContentImage(
-        block: block,
-        itemId: widget.itemId,
-        settings: widget.settings,
-        retryCount: _imageRetry,
-        onTap: (_) => widget.onImageTap?.call(block.src),
-        onRetry: () => setState(() => _imageRetry++),
-        clampSlotToConstraints: widget.clampImageSlotToConstraints,
-        maxAvailableHeight: widget.maxImageAvailableHeight,
+      ImageBlock block => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (event) {
+          if (event.buttons == kPrimaryButton && widget.onImageTap != null) {
+            ReaderPointerClaimScope.claimTap(context, event.pointer);
+          }
+        },
+        child: ReaderContentImage(
+          block: block,
+          itemId: widget.itemId,
+          settings: widget.settings,
+          retryCount: _imageRetry,
+          onTap: (_) => widget.onImageTap?.call(block.src),
+          onRetry: () => setState(() => _imageRetry++),
+          clampSlotToConstraints: widget.clampImageSlotToConstraints,
+          maxAvailableHeight: widget.maxImageAvailableHeight,
+        ),
       ),
       DividerBlock() => _divider(),
       BlockquoteBlock block => _blockquote(block),
@@ -271,6 +306,20 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
   }
 
   Widget _heading(String text, int level, TextAlign? bookAlign) {
+    final style = ReaderContentBlockItem.headingStyle(widget.settings, level);
+    final textWidget = Text(
+      text,
+      style: style,
+      // 对齐由开关决定是否接管；高度只看文本行数，居中不会改变行数，
+      // 所以测量侧不需要跟着改。
+      textAlign: widget.settings.headingAlign(bookAlign),
+      strutStyle: StrutStyle(
+        fontSize: style.fontSize,
+        height: style.height,
+        leadingDistribution: TextLeadingDistribution.even,
+        forceStrutHeight: true,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(
         top: ReaderContentBlockItem.headingTopPadding,
@@ -278,12 +327,12 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
             ReaderContentBlockItem.headingBottomPadding +
             ReaderContentBlockItem.headingBottomSpacing,
       ),
-      child: Text(
-        text,
-        style: ReaderContentBlockItem.headingStyle(widget.settings, level),
-        // 对齐由开关决定是否接管；高度只看文本行数，居中不会改变行数，
-        // 所以测量侧不需要跟着改。
-        textAlign: widget.settings.headingAlign(bookAlign),
+      child: ReaderInlineHighlightLayer(
+        fontSize: style.fontSize ?? widget.settings.fontSize,
+        isDark: widget.settings.isDark,
+        selectionColor: widget.settings.selectionColor,
+        highlightRanges: const [],
+        child: textWidget,
       ),
     );
   }
@@ -306,6 +355,39 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
             ? splitParagraphLineGroups(block.lines)
             : <List<LineData>>[block.lines];
 
+    // 按标注终结所在的自然段分组归属，确保跨段标注只挂载一次且紧贴其结尾段落下方；
+    // 为每组按阅读顺序分配 1-based 古籍圈码（① ② ③…），使正文句尾微印与下方夹批一一呼应。
+    final interlinearNotesByGroup = <int, List<ReaderAnnotation>>{};
+    final interlinearIndexByGroup = <int, Map<String, int>>{};
+    final lastGroupById = <String, int>{};
+    final annotationById = <String, ReaderAnnotation>{};
+    final allowedIds = widget.allowedInterlinearAnnotationIds;
+    for (var g = 0; g < groups.length; g++) {
+      for (final line in groups[g]) {
+        for (final span in line.spans) {
+          final annotation = span.annotation;
+          if (annotation != null &&
+              annotation.hasNote &&
+              (allowedIds == null || allowedIds.contains(annotation.id))) {
+            lastGroupById[annotation.id] = g;
+            annotationById[annotation.id] = annotation;
+          }
+        }
+      }
+    }
+    for (final entry in lastGroupById.entries) {
+      interlinearNotesByGroup
+          .putIfAbsent(entry.value, () => <ReaderAnnotation>[])
+          .add(annotationById[entry.key]!);
+    }
+    for (final entry in interlinearNotesByGroup.entries) {
+      final indexMap = <String, int>{};
+      for (var i = 0; i < entry.value.length; i++) {
+        indexMap[entry.value[i].id] = i + 1;
+      }
+      interlinearIndexByGroup[entry.key] = indexMap;
+    }
+
     Widget content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -314,7 +396,16 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
             groups[g],
             block.style,
             isContinuation: g == 0 && widget.isFirstBlockContinuation,
+            interlinearIndexById: interlinearIndexByGroup[g],
           ),
+          if (interlinearNotesByGroup[g] case final groupNotes?
+              when groupNotes.isNotEmpty)
+            ReaderAnimatedInterlinearSlot(
+              visible: _useInterlinearMode,
+              annotations: groupNotes,
+              palette: widget.settings.palette,
+              onTapAnnotation: widget.onTapInlineAnnotation,
+            ),
           if (g < groups.length - 1 && intraGap > 0) SizedBox(height: intraGap),
         ],
         if (trailingSpacing > 0) SizedBox(height: trailingSpacing),
@@ -352,36 +443,64 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
     List<LineData> lines,
     ParagraphStyleSpec? style, {
     required bool isContinuation,
+    Map<String, int>? interlinearIndexById,
   }) {
     final lineHeightScale = widget.settings.lineHeightScaleFor(style);
     final fontSizeScale = widget.settings.fontSizeScaleFor(style);
-    return Text.rich(
-      TextSpan(
-        style: widget.settings.bodyStyleWith(
-          lineHeightScale: lineHeightScale,
-          fontSizeScale: fontSizeScale,
-        ),
-        children: _lineSpans(
-          lines,
-          textScale: MediaQuery.textScalerOf(context).scale(1.0),
-          isBlockContinuation: isContinuation,
-        ),
-      ),
-      textAlign: widget.settings.paragraphAlign(style),
-      strutStyle: widget.settings.bodyStrutStyle(
+    final built = _buildRichSpansWithHighlights(
+      lines,
+      textScale: MediaQuery.textScalerOf(context).scale(1.0),
+      isBlockContinuation: isContinuation,
+      interlinearIndexById: interlinearIndexById,
+    );
+    final rootSpan = TextSpan(
+      style: widget.settings.bodyStyleWith(
         lineHeightScale: lineHeightScale,
         fontSizeScale: fontSizeScale,
       ),
+      children: built.spans,
+    );
+    final textAlign = widget.settings.paragraphAlign(style);
+    final strutStyle = widget.settings.bodyStrutStyle(
+      lineHeightScale: lineHeightScale,
+      fontSizeScale: fontSizeScale,
+    );
+    final textWidget = Text.rich(
+      rootSpan,
+      textAlign: textAlign,
+      strutStyle: strutStyle,
+    );
+    return ReaderInlineHighlightLayer(
+      fontSize: widget.settings.fontSize * fontSizeScale,
+      isDark: widget.settings.isDark,
+      selectionColor: widget.settings.selectionColor,
+      highlightRanges: built.highlights,
+      showNoteCues: _useMarginMode,
+      showInterlinearMarkers: _useInterlinearMode,
+      onTapInlineAnnotation: widget.onTapInlineAnnotation,
+      child: textWidget,
     );
   }
 
-  List<InlineSpan> _lineSpans(
+  ({List<InlineSpan> spans, List<ReaderHighlightSpanRange> highlights})
+  _buildRichSpansWithHighlights(
     List<LineData> lines, {
     double textScale = 1,
     bool? isBlockContinuation,
+    Map<String, int>? interlinearIndexById,
   }) {
     final continuation = isBlockContinuation ?? widget.isFirstBlockContinuation;
     final allSpans = <InlineSpan>[];
+    final highlights = <ReaderHighlightSpanRange>[];
+
+    var utf16Cursor = 0;
+
+    int spanUtf16Length(InlineSpan span) {
+      if (span is TextSpan) return span.text?.length ?? 0;
+      if (span is WidgetSpan) return 1;
+      return 0;
+    }
+
     for (var i = 0; i < lines.length; i++) {
       final line = lines[i];
       final gap = paragraphGap(
@@ -393,41 +512,82 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
         indentChars: widget.settings.firstLineIndentChars(line.style),
         isSoftWrap: line.softWrap,
       );
-      allSpans.addAll(
-        paragraphGapSpans(
-          gap,
-          indentWidth: widget.settings.indentBoxWidth(
-            indentChars: gap.indentChars,
-            blockquote: _isQuote,
-            textScale: textScale,
-          ),
+      final gapSpans = paragraphGapSpans(
+        gap,
+        indentWidth: widget.settings.indentBoxWidth(
+          indentChars: gap.indentChars,
+          blockquote: _isQuote,
+          textScale: textScale,
         ),
       );
-      _collectSpans(allSpans, line.spans);
+      for (final gSpan in gapSpans) {
+        allSpans.add(gSpan);
+        utf16Cursor += spanUtf16Length(gSpan);
+      }
+      utf16Cursor = _collectSpans(
+        allSpans,
+        line.spans,
+        utf16Cursor: utf16Cursor,
+        highlights: highlights,
+        interlinearIndexById: interlinearIndexById,
+      );
       if (line.spans.isNotEmpty) {
+        final beforeTrim =
+            allSpans.isNotEmpty ? spanUtf16Length(allSpans.last) : 0;
         trimTrailingSpacesInSpans(allSpans);
+        final afterTrim =
+            allSpans.isNotEmpty ? spanUtf16Length(allSpans.last) : 0;
+        final trimmedDelta = beforeTrim - afterTrim;
+        if (trimmedDelta > 0) {
+          utf16Cursor -= trimmedDelta;
+        }
       }
     }
-    return allSpans;
+
+    return (spans: allSpans, highlights: highlights);
   }
 
   /// 本条目正在绘制的块是否为引用块：引用块的字号比正文大 1px。
   bool get _isQuote => widget.block is BlockquoteBlock;
 
-  void _collectSpans(List<InlineSpan> out, List<ReaderInlineSpan> spans) {
+  int _collectSpans(
+    List<InlineSpan> out,
+    List<ReaderInlineSpan> spans, {
+    required int utf16Cursor,
+    required List<ReaderHighlightSpanRange> highlights,
+    Map<String, int>? interlinearIndexById,
+  }) {
+    var cursor = utf16Cursor;
     for (final span in spans) {
       // 字号、字族已在 spanStyle 内表达（含行内代码），此处只补不影响字宽的绘制属性。
+      // 批注与搜索高亮改由底层 ReaderInlineHighlightLayer 统一行盒绘制，
+      // 不再向 TextSpan 写入 backgroundColor，彻底消灭字符高低锯齿与两端对齐叠缝。
       var style = ReaderContentBlockItem.spanStyle(span, widget.settings);
-      if (span.backgroundColor != null) {
-        style = style.copyWith(backgroundColor: span.backgroundColor);
-      }
-      if (span.isCode) {
+      final spanLen = span.text.length;
+      final highlightColor = span.backgroundColor ?? style.backgroundColor;
+      if (highlightColor != null && spanLen > 0) {
+        final ann = span.annotation;
+        highlights.add(
+          ReaderHighlightSpanRange(
+            start: cursor,
+            end: cursor + spanLen,
+            color: highlightColor,
+            style: span.annotationStyle ?? ReaderAnnotationStyle.highlight,
+            annotation: ann,
+            interlinearIndex:
+                ann == null ? null : interlinearIndexById?[ann.id],
+          ),
+        );
+        // 移除 spanStyle 里 <mark> 自带的 backgroundColor，由统一行盒层一并绘制。
+        style = style.copyWith(backgroundColor: Colors.transparent);
+      } else if (span.isCode) {
         style = style.copyWith(
-          backgroundColor:
-              span.backgroundColor ??
-              widget.settings.onSurfaceVariantColor.withValues(alpha: 0.08),
+          backgroundColor: widget.settings.onSurfaceVariantColor.withValues(
+            alpha: 0.08,
+          ),
         );
       }
+
       if (span.href != null) {
         out.add(
           TextSpan(
@@ -436,13 +596,17 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
               color: widget.settings.accentColor,
               decoration: TextDecoration.underline,
             ),
+            mouseCursor: SystemMouseCursors.click,
             recognizer: _recognizerFor(span.startOffset, span.href!),
           ),
         );
+        cursor += spanLen;
         continue;
       }
       out.add(TextSpan(text: span.text, style: style));
+      cursor += spanLen;
     }
+    return cursor;
   }
 
   TapGestureRecognizer _recognizerFor(int startOffset, String href) {
@@ -509,61 +673,108 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
         block.hasBottomPadding
             ? ReaderContentBlockItem.blockquoteInnerVerticalPadding
             : 0.0;
+    final quoteInterlinearNotes = <ReaderAnnotation>[];
+    final quoteInterlinearIndex = <String, int>{};
+    final seenQuoteNotes = <String>{};
+    final allowedQuoteIds = widget.allowedInterlinearAnnotationIds;
+    for (final line in block.lines) {
+      for (final span in line.spans) {
+        final annotation = span.annotation;
+        if (annotation != null &&
+            annotation.hasNote &&
+            (allowedQuoteIds == null ||
+                allowedQuoteIds.contains(annotation.id)) &&
+            seenQuoteNotes.add(annotation.id)) {
+          quoteInterlinearNotes.add(annotation);
+          quoteInterlinearIndex[annotation.id] = quoteInterlinearNotes.length;
+        }
+      }
+    }
+    final quoteBox = Padding(
+      padding: EdgeInsets.only(top: innerTop, bottom: innerBottom),
+      child: Stack(
+        children: [
+          // 稿子的强调条是 3px 圆角胶囊、上下各内缩 3px，且引用块没有底色。
+          Positioned(
+            left: 0,
+            top: ReaderContentBlockItem.blockquoteBarInset,
+            bottom: ReaderContentBlockItem.blockquoteBarInset,
+            child: Container(
+              width: ReaderContentBlockItem.blockquoteBarWidth,
+              decoration: BoxDecoration(
+                color: widget.settings.accentColor,
+                borderRadius: BorderRadius.circular(
+                  ReaderContentBlockItem.blockquoteBarRadius,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(
+              left: ReaderContentBlockItem.blockquoteInnerLeftPadding,
+            ),
+            child: () {
+              final built = _buildRichSpansWithHighlights(
+                block.lines,
+                textScale: MediaQuery.textScalerOf(context).scale(1.0),
+                interlinearIndexById: quoteInterlinearIndex,
+              );
+              final lineHeightScale = widget.settings.lineHeightScaleFor(
+                block.style,
+              );
+              final rootSpan = TextSpan(
+                // 稿子：引用文字比正文大 1px、行高固定 1.75、色偏强调色。
+                style: widget.settings
+                    .blockquoteStyle(lineHeightScale: lineHeightScale)
+                    .copyWith(color: widget.settings.quoteTextColor),
+                children: built.spans,
+              );
+              final textAlign = widget.settings.blockquoteAlign(block.style);
+              final strutStyle = widget.settings.blockquoteStrutStyle(
+                lineHeightScale: lineHeightScale,
+              );
+              final textWidget = Text.rich(
+                rootSpan,
+                textAlign: textAlign,
+                strutStyle: strutStyle,
+              );
+              return ReaderInlineHighlightLayer(
+                fontSize: widget.settings.baseFontSize(blockquote: true),
+                isDark: widget.settings.isDark,
+                selectionColor: widget.settings.selectionColor,
+                highlightRanges: built.highlights,
+                showNoteCues: _useMarginMode,
+                showInterlinearMarkers: _useInterlinearMode,
+                onTapInlineAnnotation: widget.onTapInlineAnnotation,
+                child: textWidget,
+              );
+            }(),
+          ),
+        ],
+      ),
+    );
+
     return Padding(
       // 书在 blockquote 上写过的下外边距加在引用盒之外，与 `blockChromeHeight`
       // 收取的是同一个表达式；强调条只跟着文字盒，不跟着外边距拉长。
       padding: EdgeInsets.only(top: outerTop, bottom: outerBottom),
-      child: Padding(
-        padding: EdgeInsets.only(top: innerTop, bottom: innerBottom),
-        child: Stack(
-          children: [
-            // 稿子的强调条是 3px 圆角胶囊、上下各内缩 3px，且引用块没有底色。
-            Positioned(
-              left: 0,
-              top: ReaderContentBlockItem.blockquoteBarInset,
-              bottom: ReaderContentBlockItem.blockquoteBarInset,
-              child: Container(
-                width: ReaderContentBlockItem.blockquoteBarWidth,
-                decoration: BoxDecoration(
-                  color: widget.settings.accentColor,
-                  borderRadius: BorderRadius.circular(
-                    ReaderContentBlockItem.blockquoteBarRadius,
+      child:
+          quoteInterlinearNotes.isEmpty
+              ? quoteBox
+              : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  quoteBox,
+                  ReaderAnimatedInterlinearSlot(
+                    visible: _useInterlinearMode,
+                    annotations: quoteInterlinearNotes,
+                    palette: widget.settings.palette,
+                    onTapAnnotation: widget.onTapInlineAnnotation,
+                    topSpacing: 6.0,
                   ),
-                ),
+                ],
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(
-                left: ReaderContentBlockItem.blockquoteInnerLeftPadding,
-              ),
-              child: Text.rich(
-                TextSpan(
-                  // 稿子：引用文字比正文大 1px、行高固定 1.75、色偏强调色。
-                  style: widget.settings
-                      .blockquoteStyle(
-                        lineHeightScale: widget.settings.lineHeightScaleFor(
-                          block.style,
-                        ),
-                      )
-                      .copyWith(color: widget.settings.quoteTextColor),
-                  children: _lineSpans(
-                    block.lines,
-                    textScale: MediaQuery.textScalerOf(context).scale(1.0),
-                  ),
-                ),
-                // 引用块默认起始对齐（正文默认两端对齐），只有书在 blockquote 上表达过
-                // 对齐且读者开了跟随原书时才接管。
-                textAlign: widget.settings.blockquoteAlign(block.style),
-                strutStyle: widget.settings.blockquoteStrutStyle(
-                  lineHeightScale: widget.settings.lineHeightScaleFor(
-                    block.style,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -601,16 +812,64 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
                     ),
                   ),
                   Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        style: widget.settings.bodyStyle,
+                    child: () {
+                      final seen = <String>{};
+                      final itemNotes = <ReaderAnnotation>[];
+                      final itemIndexById = <String, int>{};
+                      final allowedListIds =
+                          widget.allowedInterlinearAnnotationIds;
+                      for (final span in block.items[i].spans) {
+                        final annotation = span.annotation;
+                        if (annotation != null &&
+                            annotation.hasNote &&
+                            (allowedListIds == null ||
+                                allowedListIds.contains(annotation.id)) &&
+                            seen.add(annotation.id)) {
+                          itemNotes.add(annotation);
+                          itemIndexById[annotation.id] = itemNotes.length;
+                        }
+                      }
+                      final out = <InlineSpan>[];
+                      final itemHighlights = <ReaderHighlightSpanRange>[];
+                      _collectSpans(
+                        out,
+                        block.items[i].spans,
+                        utf16Cursor: 0,
+                        highlights: itemHighlights,
+                        interlinearIndexById: itemIndexById,
+                      );
+                      final textWidget = Text.rich(
+                        TextSpan(
+                          style: widget.settings.bodyStyle,
+                          children: out,
+                        ),
+                        strutStyle: widget.settings.bodyStrutStyle(),
+                      );
+                      final layeredText = ReaderInlineHighlightLayer(
+                        fontSize: widget.settings.fontSize,
+                        isDark: widget.settings.isDark,
+                        selectionColor: widget.settings.selectionColor,
+                        highlightRanges: itemHighlights,
+                        showNoteCues: _useMarginMode,
+                        showInterlinearMarkers: _useInterlinearMode,
+                        onTapInlineAnnotation: widget.onTapInlineAnnotation,
+                        child: textWidget,
+                      );
+                      if (itemNotes.isEmpty) return layeredText;
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (final span in block.items[i].spans)
-                            _listOrTableSpan(span),
+                          layeredText,
+                          ReaderAnimatedInterlinearSlot(
+                            visible: _useInterlinearMode,
+                            annotations: itemNotes,
+                            palette: widget.settings.palette,
+                            onTapAnnotation: widget.onTapInlineAnnotation,
+                          ),
                         ],
-                      ),
-                      strutStyle: widget.settings.bodyStrutStyle(),
-                    ),
+                      );
+                    }(),
                   ),
                 ],
               ),

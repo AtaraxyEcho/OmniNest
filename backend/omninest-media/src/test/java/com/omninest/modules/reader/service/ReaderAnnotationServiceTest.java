@@ -155,5 +155,30 @@ class ReaderAnnotationServiceTest {
 
         Assertions.assertThat(result.note()).isEqualTo("新备注");
         Assertions.assertThat(result.color()).isEqualTo("#FFEB3B");
+        Assertions.assertThat(result.style()).isEqualTo("highlight");
+    }
+
+    @Test
+    void updateAnnotationShouldUpdateStyleAndRejectInvalidStyle() {
+        ReaderAnnotationRepository repository = Mockito.mock(ReaderAnnotationRepository.class);
+        UUID ownerUserId = UUID.randomUUID();
+        UUID annotationId = UUID.randomUUID();
+        ReaderAnnotation annotation = existingAnnotation(ownerUserId, annotationId);
+        Mockito.when(repository.findById(annotationId)).thenReturn(Optional.of(annotation));
+        Mockito.when(repository.save(annotation)).thenReturn(annotation);
+
+        ReaderAnnotationDto result = createService(repository).updateAnnotation(
+                ownerUserId,
+                annotationId,
+                new UpdateAnnotationRequest(null, null, null, "WAVY"));
+
+        Assertions.assertThat(result.style()).isEqualTo("wavy");
+
+        Assertions.assertThatThrownBy(() -> createService(repository).updateAnnotation(
+                        ownerUserId,
+                        annotationId,
+                        new UpdateAnnotationRequest(null, null, null, "dotted")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("不支持的批注样式");
     }
 }

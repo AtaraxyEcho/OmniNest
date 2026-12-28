@@ -63,14 +63,16 @@ class ReaderDesktopTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final bookMode = settings.usesBookDesk;
+    final viewport = MediaQuery.sizeOf(context);
+    // 窗口高度或宽度缩窄至 < 600dp 时画布自动退回纸面底，顶栏文字必须同步切回墨色避免白字压白底。
+    final bookMode = settings.usesBookDeskFor(viewport);
     final foreground =
         bookMode ? settings.bookDeskTextColor : settings.onSurfaceColor;
     final muted =
         bookMode
             ? settings.bookDeskTextColor.withValues(alpha: 0.62)
             : settings.onSurfaceVariantColor;
-    final compactModeLabels = MediaQuery.sizeOf(context).width < 960;
+    final compactModeLabels = viewport.width < 960;
 
     final panelOpen = activePanel != null;
     final topBarBorderColor =

@@ -24,7 +24,7 @@ void main() {
     );
   }
 
-  testWidgets('四个样例高亮色点均为 36dp 热区并回传颜色', (tester) async {
+  testWidgets('五个高亮色点均为 36dp 热区并回传颜色', (tester) async {
     String? picked;
     await pumpBar(
       tester,
@@ -34,9 +34,16 @@ void main() {
 
     expect(find.byTooltip('黄色高亮'), findsOneWidget);
     expect(find.byTooltip('绿色高亮'), findsOneWidget);
-    expect(find.byTooltip('粉色高亮'), findsOneWidget);
     expect(find.byTooltip('蓝色高亮'), findsOneWidget);
+    expect(find.byTooltip('粉色高亮'), findsOneWidget);
+    expect(find.byTooltip('紫色高亮'), findsOneWidget);
     expect(find.byIcon(Icons.check), findsOneWidget);
+
+    final blue = find.byTooltip('蓝色高亮');
+    expect(tester.getSize(blue).width, greaterThanOrEqualTo(36));
+    await tester.tap(blue);
+    await tester.pump();
+    expect(picked, '#84B4D8');
 
     final green = find.byTooltip('绿色高亮');
     expect(tester.getSize(green).width, greaterThanOrEqualTo(36));

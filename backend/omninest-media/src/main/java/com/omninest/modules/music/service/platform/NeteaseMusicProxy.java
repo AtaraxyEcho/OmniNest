@@ -259,7 +259,7 @@ public class NeteaseMusicProxy implements MusicPlatformProvider {
                 String qualityName = bitrate >= 320_000 ? "exhigh" : "standard";
                 JsonNode songData = json.path("data").get(0);
                 String format = songData.path("type").asString(null);
-                log.info("网易云播放URL通过旧接口获取成功: songId={}, quality={}, format={}",
+                log.info("songId={}, quality={}, format={}",
                         songId, qualityName, format);
                 return new PlaybackUrlResult(url, qualityName, format, null);
             }

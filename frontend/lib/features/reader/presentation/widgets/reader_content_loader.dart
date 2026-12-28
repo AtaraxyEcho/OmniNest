@@ -499,6 +499,8 @@ class ReaderContentLoader {
     required double pageHeight,
     required int pageIndex,
     double textScale = 1.0,
+    List<ReaderAnnotation> annotations = const [],
+    bool? useInterlinear,
   }) {
     final data = get(chapterId, settings);
     if (data == null) return null;
@@ -507,6 +509,8 @@ class ReaderContentLoader {
       pageHeight,
       settings,
       textScale: textScale,
+      annotations: annotations,
+      useInterlinear: useInterlinear,
     );
     return navigator.getSlice(pageIndex);
   }
@@ -1140,16 +1144,45 @@ class ChapterData {
   bool? _navigatorJustify;
   String? _navigatorMarginPreset;
   String? _navigatorColumnMode;
+  int? _navigatorInterlinearSignature;
+
+  static int _computeInterlinearSignature(
+    bool useInterlinear,
+    List<ReaderAnnotation> annotations,
+  ) {
+    if (!useInterlinear) return 0;
+    var hash = 17;
+    for (final a in annotations) {
+      if (!a.hasNote) continue;
+      hash = Object.hash(
+        hash,
+        a.id,
+        a.startOffset,
+        a.endOffset,
+        a.highlightText,
+        a.note!.trim(),
+      );
+    }
+    return hash;
+  }
 
   /// 获取或创建翻页导航器。
   ///
-  /// 当视口尺寸或排版参数变化时自动重建 navigator。
+  /// 当视口尺寸、排版参数或段间夹批内容变化时自动重建 navigator。
   PageNavigator getOrCreatePageNavigator(
     double pageWidth,
     double pageHeight,
     ReaderViewSettings settings, {
     double textScale = 1.0,
+    List<ReaderAnnotation> annotations = const [],
+    bool? useInterlinear,
   }) {
+    final effectiveInterlinear =
+        useInterlinear ?? settings.isInterlinearAnnotationMode;
+    final interlinearSignature = _computeInterlinearSignature(
+      effectiveInterlinear,
+      annotations,
+    );
     final layoutChanged =
         !_sameDimension(_navigatorPageWidth, pageWidth) ||
         !_sameDimension(_navigatorPageHeight, pageHeight) ||
@@ -1163,7 +1196,8 @@ class ChapterData {
         _navigatorFollowBookTypesetting != settings.followBookTypesetting ||
         _navigatorJustify != settings.justify ||
         _navigatorMarginPreset != settings.marginPreset ||
-        _navigatorColumnMode != settings.columnMode;
+        _navigatorColumnMode != settings.columnMode ||
+        _navigatorInterlinearSignature != interlinearSignature;
     if (_pageNavigator != null && layoutChanged) {
       _pageNavigator = null;
     }
@@ -1174,6 +1208,8 @@ class ChapterData {
         pageHeight,
         settings,
         textScale: textScale,
+        annotations: annotations,
+        useInterlinear: effectiveInterlinear,
       );
       _pageNavigator?.cancelFullPagination();
       _pageNavigator = PageNavigator(
@@ -1192,6 +1228,7 @@ class ChapterData {
     _navigatorJustify = settings.justify;
     _navigatorMarginPreset = settings.marginPreset;
     _navigatorColumnMode = settings.columnMode;
+    _navigatorInterlinearSignature = interlinearSignature;
     return _pageNavigator!;
   }
 
@@ -1210,6 +1247,7 @@ class ChapterData {
     _navigatorJustify = null;
     _navigatorMarginPreset = null;
     _navigatorColumnMode = null;
+    _navigatorInterlinearSignature = null;
   }
 
   static bool _sameDimension(double? previous, double current) =>

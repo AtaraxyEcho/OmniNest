@@ -27,6 +27,8 @@ class CachedReaderAnnotations extends Table {
 
   TextColumn get color => text().withDefault(const Constant('#FFEB3B'))();
 
+  TextColumn get style => text().withDefault(const Constant('highlight'))();
+
   DateTimeColumn get createdAt => dateTime()();
 
   /// 服务端乐观锁版本；本地新建或旧库升级后为 null，更新时不带前置条件。

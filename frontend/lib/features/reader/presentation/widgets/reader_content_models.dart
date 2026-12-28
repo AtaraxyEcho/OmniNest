@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import 'package:omninest/features/reader/domain/reader_annotation.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_book_stylesheet.dart';
 
 /// 阅读器默认档的段落首行缩进字数，与段距倍率同样只在这里表达一次。
@@ -378,6 +379,8 @@ class ReaderInlineSpan {
     this.isCode = false,
     this.startOffset = 0,
     this.backgroundColor,
+    this.annotationStyle,
+    this.annotation,
     this.isSuperscript = false,
     this.isSubscript = false,
     this.isMarked = false,
@@ -396,6 +399,12 @@ class ReaderInlineSpan {
   final bool isCode;
   final int startOffset;
   final Color? backgroundColor;
+
+  /// 批注视觉样式（仅用户批注有值，搜索命中与 `<mark>` 为 null 按荧光色带渲染）。
+  final ReaderAnnotationStyle? annotationStyle;
+
+  /// 关联的用户批注实体（供正文点击展开轻浮卡与宽屏页边旁批直接读取）。
+  final ReaderAnnotation? annotation;
   final bool isSuperscript;
   final bool isSubscript;
   final bool isMarked;

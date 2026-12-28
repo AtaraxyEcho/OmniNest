@@ -1,7 +1,10 @@
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_content_loader.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_viewport_metrics.dart';
 
@@ -89,6 +92,143 @@ void main() {
         textScale: 1.0,
       );
       expect(hugeFontFallback.isSpread, isFalse);
+    });
+
+    test('双栏严禁向手机端（竖屏/横屏/小折叠外屏）和手机 Web 开放，仅向平板与桌面开放', () {
+      // 手机竖屏与横屏：即使桌面同步来 columnMode=double，也绝不启用双栏或暴露选项。
+      for (final phoneSize in const [
+        Size(390, 844),
+        Size(844, 390),
+        Size(1100, 540),
+        Size(650, 1080),
+      ]) {
+        expect(
+          ReaderViewportMetrics.allowsDoubleColumnOption(
+            viewportSize: phoneSize,
+            mobileDevice: true,
+            supportsPageMode: true,
+          ),
+          isFalse,
+          reason: '手机端 $phoneSize 不得开放双栏选项',
+        );
+        final metrics = ReaderViewportMetrics.resolve(
+          viewportSize: phoneSize,
+          settings: ReaderViewSettings(
+            readingMode: 'page',
+            pageTurnMode: 'slide',
+            columnMode: 'double',
+          ),
+          textScale: 1.0,
+          mobileDevice: true,
+        );
+        expect(metrics.isSpread, isFalse, reason: '手机端 $phoneSize 不得进入双栏渲染');
+      }
+
+      // 手机 Web（supportsPageMode == false）恒不开放。
+      expect(
+        ReaderViewportMetrics.allowsDoubleColumnOption(
+          viewportSize: const Size(1280, 800),
+          mobileDevice: true,
+          supportsPageMode: false,
+        ),
+        isFalse,
+      );
+
+      // 大屏平板（短边 >= 700）与桌面端开放。
+      expect(
+        ReaderViewportMetrics.allowsDoubleColumnOption(
+          viewportSize: const Size(1280, 800),
+          mobileDevice: true,
+          supportsPageMode: true,
+        ),
+        isTrue,
+      );
+      expect(
+        ReaderViewportMetrics.allowsDoubleColumnOption(
+          viewportSize: const Size(1440, 900),
+          mobileDevice: false,
+          supportsPageMode: true,
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('三端设置面板可见性契约', () {
+    testWidgets('手机端隐藏双栏选项，但正常显示跟随原书排版开关', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ReaderViewSettingsPanel(
+                settings: ReaderViewSettings(
+                  readingMode: 'page',
+                  pageTurnMode: 'slide',
+                  columnMode: 'double',
+                ),
+                onSettingsChanged: (_) {},
+                mobile: true,
+                pageModeEnabled: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('双栏'), findsNothing);
+      expect(find.text('分栏'), findsNothing);
+      expect(find.text('跟随原书排版'), findsWidgets);
+    });
+
+    testWidgets('桌面端宽屏在滑动翻页下显示单栏/双栏切换，矮分屏(<600)隐藏双栏', (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      Widget buildPanel() => MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: kOmniNestLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: ReaderPanelSurfaceScope(
+            darkGlass: false,
+            desktopPanel: true,
+            palette: ReaderReadingPalette.light,
+            child: ReaderViewSettingsPanel(
+              settings: ReaderViewSettings(
+                readingMode: 'page',
+                pageTurnMode: 'slide',
+                paletteId: 'light',
+              ),
+              onSettingsChanged: (_) {},
+              pageModeEnabled: true,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildPanel());
+      await tester.pumpAndSettle();
+
+      expect(find.text('分栏'), findsOneWidget);
+      expect(find.text('单栏'), findsOneWidget);
+      expect(find.text('双栏'), findsOneWidget);
+
+      // 矮分屏（短边 < 600）下隐藏双栏选项。
+      tester.view.physicalSize = const Size(1200, 540);
+      await tester.pumpWidget(buildPanel());
+      await tester.pumpAndSettle();
+
+      expect(find.text('分栏'), findsNothing);
+      expect(find.text('双栏'), findsNothing);
     });
   });
 

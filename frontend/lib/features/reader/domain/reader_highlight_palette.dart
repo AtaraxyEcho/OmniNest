@@ -1,6 +1,6 @@
-/// 阅读器高亮预设色板（1:1 对齐样例 `ReaderView.tsx:19` 四色）。
+/// 阅读器高亮预设色板（5 档出版水彩调：暖黄 / 青绿 / 雾灰湖蓝 / 珊瑚粉 / 淡紫）。
 ///
-/// 历史数据库中的旧 5 色批注在渲染层直接按十六进制解析，保持 100% 向下兼容。
+/// 历史数据库中的旧色批注在渲染层直接按十六进制解析，保持 100% 向下兼容。
 class ReaderHighlightPalette {
   const ReaderHighlightPalette._();
 
@@ -9,6 +9,7 @@ class ReaderHighlightPalette {
   static const List<String> colors = <String>[
     '#F2D36B',
     '#8CC5B2',
+    '#84B4D8',
     '#E69A8D',
     '#A99BD8',
   ];

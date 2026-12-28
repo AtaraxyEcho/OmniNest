@@ -231,6 +231,8 @@ abstract final class ReaderContentAnnotationProjector {
           annotationStart,
           annotationEnd - annotationStart,
           backgroundColor: color.withValues(alpha: 0.25),
+          annotationStyle: annotation.annotationStyle,
+          annotation: annotation,
           textOverride: highlightText,
         ),
       );
@@ -247,6 +249,8 @@ abstract final class ReaderContentAnnotationProjector {
     int startOffset,
     int length, {
     Color? backgroundColor,
+    ReaderAnnotationStyle? annotationStyle,
+    ReaderAnnotation? annotation,
     String? textOverride,
   }) {
     return ReaderInlineSpan(
@@ -263,6 +267,8 @@ abstract final class ReaderContentAnnotationProjector {
       isCode: source.isCode,
       startOffset: startOffset,
       backgroundColor: backgroundColor ?? source.backgroundColor,
+      annotationStyle: annotationStyle ?? source.annotationStyle,
+      annotation: annotation ?? source.annotation,
       isSuperscript: source.isSuperscript,
       isSubscript: source.isSubscript,
       isMarked: source.isMarked,

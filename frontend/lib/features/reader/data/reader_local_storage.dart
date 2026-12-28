@@ -192,6 +192,7 @@ class ReaderLocalStorage {
             ),
             note: Value(await _encipherNullable(annotation.note)),
             color: Value(annotation.color),
+            style: Value(annotation.style),
             createdAt: annotation.createdAt ?? DateTime.now(),
             version:
                 annotation.version == null
@@ -219,6 +220,7 @@ class ReaderLocalStorage {
           highlightText: await _decipherNullable(row.highlightText),
           note: await _decipherNullable(row.note),
           color: row.color,
+          style: row.style,
           createdAt: row.createdAt,
           version: row.version,
         ),
@@ -247,6 +249,7 @@ class ReaderLocalStorage {
           highlightText: await _decipherNullable(row.highlightText),
           note: await _decipherNullable(row.note),
           color: row.color,
+          style: row.style,
           createdAt: row.createdAt,
           version: row.version,
         ),
@@ -259,6 +262,7 @@ class ReaderLocalStorage {
     String annotationId, {
     String? note,
     String? color,
+    String? style,
   }) async {
     await (_db.update(_db.cachedReaderAnnotations)
       ..where((t) => t.id.equals(annotationId) & _ownedByUser(t.userId))).write(
@@ -269,6 +273,7 @@ class ReaderLocalStorage {
                 ? const Value.absent()
                 : Value(await _encipherNullable(note)),
         color: color != null ? Value(color) : const Value.absent(),
+        style: style != null ? Value(style) : const Value.absent(),
       ),
     );
   }
@@ -296,6 +301,7 @@ class ReaderLocalStorage {
       highlightText: await _decipherNullable(row.highlightText),
       note: await _decipherNullable(row.note),
       color: row.color,
+      style: row.style,
       createdAt: row.createdAt,
       version: row.version,
     );

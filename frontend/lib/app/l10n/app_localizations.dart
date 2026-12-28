@@ -14521,6 +14521,72 @@ abstract class AppLocalizations {
   /// **'Pink highlight'**
   String get readerHighlightColorPink;
 
+  /// No description provided for @readerHighlightColorPurple.
+  ///
+  /// In en, this message translates to:
+  /// **'Purple highlight'**
+  String get readerHighlightColorPurple;
+
+  /// No description provided for @readerAnnotationStyleHighlight.
+  ///
+  /// In en, this message translates to:
+  /// **'Highlight'**
+  String get readerAnnotationStyleHighlight;
+
+  /// No description provided for @readerAnnotationStyleUnderline.
+  ///
+  /// In en, this message translates to:
+  /// **'Underline'**
+  String get readerAnnotationStyleUnderline;
+
+  /// No description provided for @readerAnnotationStyleWavy.
+  ///
+  /// In en, this message translates to:
+  /// **'Wavy'**
+  String get readerAnnotationStyleWavy;
+
+  /// No description provided for @readerInlineNotesToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Margin notes'**
+  String get readerInlineNotesToggle;
+
+  /// No description provided for @readerInlineNotesToggleEnableTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Show margin notes & note cues'**
+  String get readerInlineNotesToggleEnableTooltip;
+
+  /// No description provided for @readerInlineNotesToggleDisableTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide margin notes & note cues'**
+  String get readerInlineNotesToggleDisableTooltip;
+
+  /// No description provided for @readerInlineAnnotationOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get readerInlineAnnotationOff;
+
+  /// No description provided for @readerInlineAnnotationMargin.
+  ///
+  /// In en, this message translates to:
+  /// **'Margin'**
+  String get readerInlineAnnotationMargin;
+
+  /// No description provided for @readerInlineAnnotationInterlinear.
+  ///
+  /// In en, this message translates to:
+  /// **'Interlinear'**
+  String get readerInlineAnnotationInterlinear;
+
+  /// No description provided for @readerInlineAnnotationOverflowCount.
+  ///
+  /// In en, this message translates to:
+  /// **'+{count} more notes'**
+  String readerInlineAnnotationOverflowCount(int count);
+
   /// No description provided for @readerHighlightColorGray.
   ///
   /// In en, this message translates to:

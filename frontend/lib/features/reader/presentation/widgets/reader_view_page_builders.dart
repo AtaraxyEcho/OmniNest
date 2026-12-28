@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:omninest/app/theme/app_typography.dart';
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show ValueListenable, kDebugMode;
 import 'package:flutter/gestures.dart'
     show GestureBinding, PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/services.dart' show HardwareKeyboard;
@@ -109,6 +109,9 @@ mixin ReaderViewPageBuilders on ConsumerState<ReaderViewPage> {
   bool get isSwitchingChapter;
   bool get isLoadingChapter;
   bool get selectionActive;
+  ValueListenable<bool> get selectionActiveListenable;
+  ValueListenable<int> get clearSelectionTrigger;
+  ValueListenable<Object?> get activeSelectionOwnerListenable;
 
   /// 翻页前清掉正文选区（由 ReaderViewPageMixin 实现），避免选字后热区卡死。
   void clearReaderSelection();
@@ -116,6 +119,10 @@ mixin ReaderViewPageBuilders on ConsumerState<ReaderViewPage> {
   ReaderChapterLoadCoordinator get chapterLoadCoordinator;
   ReaderPageLocator get pageLocator;
   dynamic get annotationHandler;
+  List<ReaderAnnotation> interlinearAnnotationsForChapter(
+    String chapterId, {
+    bool? useInterlinear,
+  });
   String get itemId;
   ReaderPageTurnController get pageTurnController;
 
@@ -139,6 +146,7 @@ mixin ReaderViewPageBuilders on ConsumerState<ReaderViewPage> {
     required String mode,
   });
   void onReaderSelectionActive(bool active);
+  void onReaderSelectionOwnerChanged(Object owner, bool active);
   DateTime? get lastAppliedProgressAt;
   void applyProgressSnapshot(ReaderProgressSnapshot snapshot, {bool force});
   void prefetchNextChapterAtBoundary(int pageIndex);
@@ -146,6 +154,9 @@ mixin ReaderViewPageBuilders on ConsumerState<ReaderViewPage> {
   /// 反向章界回退：用户在窗口顶部继续上滚时回退到上一章末尾，
   /// 由 ReaderViewPageInteractionMixin 实现并在滚动内容越界时调用。
   void handleBackwardChapterOverscroll();
+
+  /// 打开批注面板（供页边旁批溢出胶囊直达全部批注列表）。
+  void openAnnotationsPanel();
 
   // ── 页面尺寸（单一几何事实源，dispose 期安全读缓存） ──
 
@@ -191,6 +202,11 @@ mixin ReaderViewPageBuilders on ConsumerState<ReaderViewPage> {
     final pageWidth = metrics.pageWidth;
     final pageHeight = metrics.pageHeight;
     final textScale = metrics.textScale;
+    final useInterlinear = metrics.usesInterlinearAnnotations(settings);
+    final chapterInterlinear = interlinearAnnotationsForChapter(
+      currentChapterId,
+      useInterlinear: useInterlinear,
+    );
     final slice = contentLoader?.computePage(
       chapterId: currentChapterId,
       settings: settings,
@@ -198,6 +214,8 @@ mixin ReaderViewPageBuilders on ConsumerState<ReaderViewPage> {
       pageHeight: pageHeight,
       pageIndex: pageIndex,
       textScale: textScale,
+      annotations: chapterInterlinear,
+      useInterlinear: useInterlinear,
     );
     if (slice != null) return slice.startCharOffset;
     final data = contentLoader?.get(currentChapterId, settings);
@@ -207,6 +225,8 @@ mixin ReaderViewPageBuilders on ConsumerState<ReaderViewPage> {
       pageHeight,
       settings,
       textScale: textScale,
+      annotations: chapterInterlinear,
+      useInterlinear: useInterlinear,
     );
     return readerPageCharOffset(
       slice: slice,
@@ -477,22 +497,46 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
         final pageWidth = metrics.pageWidth;
         final pageHeight = metrics.pageHeight;
         final folioBottom = metrics.folioBottom;
-        final alignedPageIndex = metrics.alignPageIndex(pageModePage);
+        final rawAlignedPageIndex = metrics.alignPageIndex(pageModePage);
+        final useInterlinear = metrics.usesInterlinearAnnotations(settings);
+        final chapterInterlinear = interlinearAnnotationsForChapter(
+          currentChapterId,
+          useInterlinear: useInterlinear,
+        );
         final data = contentLoader?.get(currentChapterId, settings);
         final navigator = data?.getOrCreatePageNavigator(
           pageWidth,
           pageHeight,
           settings,
           textScale: textScale,
+          annotations: chapterInterlinear,
+          useInterlinear: useInterlinear,
         );
         final contentPages = navigator?.readablePageCount ?? 0;
         final hasMore = !(navigator?.isFullyPaginated ?? false);
+        // 删批注或切排版导致总页数缩减时，安全回夹越界页码至合法末页，杜绝章末白页。
+        final alignedPageIndex =
+            (!hasMore &&
+                    contentPages > 0 &&
+                    rawAlignedPageIndex >= contentPages)
+                ? metrics.alignPageIndex(contentPages - 1)
+                : rawAlignedPageIndex;
+        if (alignedPageIndex != rawAlignedPageIndex) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || pageModePage == alignedPageIndex) return;
+            _updateState(() => pageModePage = alignedPageIndex);
+          });
+        }
         final pageCount = readerDisplayPageCount(
           contentPages: contentPages,
           fullyPaginated: !hasMore,
         );
         if (navigator != null && data != null) {
-          _schedulePageNavigatorWarmup(navigator, pageModePage, data.chapterId);
+          _schedulePageNavigatorWarmup(
+            navigator,
+            alignedPageIndex,
+            data.chapterId,
+          );
         }
 
         if (pendingRestoreCharOffset != null && data != null) {
@@ -522,7 +566,13 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
             settings.marginPreset,
             settings.columnMode,
             settings.followBookTypesetting,
+            settings.inlineAnnotationMode,
             annotationHandler?.chapterAnnotations.length ?? 0,
+            Object.hashAll(
+              chapterInterlinear.map(
+                (a) => Object.hash(a.id, a.startOffset, a.endOffset, a.note),
+              ),
+            ),
             activeSearchQuery,
           ),
           crossChapterSnapshotBuilder: (delta) {
@@ -565,6 +615,7 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
                 isRestoringProgress,
           ),
           selectionActive: selectionActive,
+          selectionActiveListenable: selectionActiveListenable,
           onClearSelection: clearReaderSelection,
           snapshotPageBuilder: (index) {
             if (index < 0) return null;
@@ -575,6 +626,8 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
               pageHeight: pageHeight,
               pageIndex: index,
               textScale: textScale,
+              annotations: chapterInterlinear,
+              useInterlinear: useInterlinear,
             );
             if (slice == null) {
               return null;
@@ -621,6 +674,8 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
               pageHeight: pageHeight,
               pageIndex: index,
               textScale: textScale,
+              annotations: chapterInterlinear,
+              useInterlinear: useInterlinear,
             );
             if (slice == null) {
               return null;
@@ -653,12 +708,19 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
                 pageInsets: pageInsets,
                 pageContentWidth: pageWidth,
                 pageContentHeight: pageHeight,
+                defaultMouseCursor:
+                    metrics.usesBookSpreadShell
+                        ? SystemMouseCursors.basic
+                        : null,
               ),
             );
           },
           callbacks: PageTurnCallbacksImpl(
             onPageChangedFn: (index) {
               dismissReturnSnackBar();
+              if (selectionActive) {
+                clearReaderSelection();
+              }
               // 物理页回调先过闸门再回写：恢复/模式切换动画的中间页
               // 一旦写入 pageModePage 并触发重建，_syncPageView 会把
               // PageView 拉回中间页，恢复目标永远无法到达。
@@ -720,7 +782,25 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
           onPointerSignal: _handlePageModeDeskPointerSignal,
           child:
               metrics.usesBookSpreadShell
-                  ? Center(child: _SpreadFrame(size: frame, child: pageView))
+                  ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Positioned.fill(
+                        child: GestureDetector(
+                          key: const Key('readerBookDeskBackdrop'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            if (selectionActive) {
+                              clearReaderSelection();
+                              return;
+                            }
+                            toggleControls();
+                          },
+                        ),
+                      ),
+                      Center(child: _SpreadFrame(size: frame, child: pageView)),
+                    ],
+                  )
                   : pageView,
         );
       },
@@ -742,6 +822,7 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
     double? pageContentWidth,
     double? pageContentHeight,
     bool selectionDisabled = false,
+    MouseCursor? defaultMouseCursor,
   }) {
     final blocks = _sliceVisibleBlocks(data, slice);
 
@@ -777,6 +858,13 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
       pageContentWidth: pageContentWidth,
       pageContentHeight: pageContentHeight,
       selectionDisabled: selectionDisabled,
+      defaultMouseCursor: defaultMouseCursor,
+      clearSelectionTrigger: clearSelectionTrigger,
+      activeSelectionOwnerListenable: activeSelectionOwnerListenable,
+      onSelectionOwnerChanged: onReaderSelectionOwnerChanged,
+      preferredAnnotationStyle: ReaderAnnotationStyle.fromWire(
+        annotationHandler?.preferredStyle as String?,
+      ),
       onHighlight: (text, start, end) {
         if (!mounted) return;
         annotationHandler?.highlight(text, start, end, context);
@@ -785,23 +873,32 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
         if (!mounted) return;
         annotationHandler?.highlight(text, start, end, context, color: color);
       },
+      onHighlightWithStyle: (text, start, end, color, style) {
+        if (!mounted) return;
+        annotationHandler?.highlight(
+          text,
+          start,
+          end,
+          context,
+          color: color,
+          style: style,
+        );
+      },
       onUpdateAnnotationColor: (annotation, color) {
         if (!mounted) return;
         annotationHandler?.updateColor(annotation, color, context);
       },
+      onUpdateAnnotationStyle: (annotation, style) {
+        if (!mounted) return;
+        annotationHandler?.updateStyle(annotation, style, context);
+      },
+      onEditAnnotation: (annotation) {
+        if (!mounted) return;
+        annotationHandler?.edit(annotation, context);
+      },
       onAnnotate: (text, start, end) {
         if (!mounted) return;
         annotationHandler?.annotate(text, start, end, context);
-      },
-      onAnnotateInline: (text, start, end, note) {
-        if (!mounted) return;
-        annotationHandler?.annotateInline(
-          selectedText: text,
-          startOffset: start,
-          endOffset: end,
-          note: note,
-          context: context,
-        );
       },
       onRemoveHighlight: (a) {
         if (!mounted) return;
@@ -811,6 +908,7 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
         if (!mounted) return;
         annotationHandler?.delete(a, context);
       },
+      onOpenAnnotationPanel: openAnnotationsPanel,
       onLinkTap: handleReaderLinkTap,
       onSelectionActive: onReaderSelectionActive,
       onRegisterSelectionKeyActions: registerReaderSelectionKeyActions,
@@ -844,105 +942,144 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
   ) {
     _schedulePendingScrollRestore();
 
-    final chapterData = contentLoader?.get(currentChapterId, settings);
-    // 滚动模式没有视口变化的触发点，这里顺带核对高度表是否仍属于当前排版；
-    // 方法内部只在过期时安排一次帧末重算，尺寸未变时直接返回。
-    ensureScrollMetricsFresh();
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) {
-        lastPointerDownTime = DateTime.now();
-        // 滚动模式的锚点兜底是像素实时读数，释放后仍然准确，触摸即可消耗；
-        // 翻页模式不能照搬，见上方 LandingEcho 分支。
-        if (modeSwitchAnchor != null) modeSwitchAnchor = null;
-      },
-      onPointerMove: (event) {
-        // 按住拖动阅读时持续刷新进度窗口起点；buttons==0 的悬停移动
-        // 不刷新，保留"非指针驱动滚动不写进度"的守卫语义
-        if (event.buttons != 0) {
-          lastPointerDownTime = DateTime.now();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fallbackSize = MediaQuery.sizeOf(context);
+        final viewportSize = Size(
+          constraints.maxWidth.isFinite && constraints.maxWidth > 0
+              ? constraints.maxWidth
+              : fallbackSize.width,
+          constraints.maxHeight.isFinite && constraints.maxHeight > 0
+              ? constraints.maxHeight
+              : fallbackSize.height,
+        );
+        if (viewportSize.width.isFinite &&
+            viewportSize.height.isFinite &&
+            pageViewportSize != viewportSize) {
+          _scheduleViewportUpdate(viewportSize);
         }
+        final textScale = FontScaleScope.systemScalerOf(context).scale(1.0);
+        final metrics = resolveViewportMetrics(
+          viewportOverride: viewportSize,
+          textScaleOverride: textScale,
+          safePaddingOverride: MediaQuery.viewPaddingOf(context),
+        );
+        final chapterData = contentLoader?.get(currentChapterId, settings);
+        // 滚动模式实时同步视口尺寸并核对高度表是否仍属于当前列宽，
+        // 桌面自由缩放或移动端旋转屏幕后立即按新宽度排版。
+        ensureScrollMetricsFresh();
+        return Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) {
+            lastPointerDownTime = DateTime.now();
+            // 滚动模式的锚点兜底是像素实时读数，释放后仍然准确，触摸即可消耗；
+            // 翻页模式不能照搬，见上方 LandingEcho 分支。
+            if (modeSwitchAnchor != null) modeSwitchAnchor = null;
+          },
+          onPointerMove: (event) {
+            // 按住拖动阅读时持续刷新进度窗口起点；buttons==0 的悬停移动
+            // 不刷新，保留"非指针驱动滚动不写进度"的守卫语义
+            if (event.buttons != 0) {
+              lastPointerDownTime = DateTime.now();
+            }
+          },
+          onPointerSignal: (event) {
+            if (event is PointerScrollEvent) {
+              lastPointerDownTime = DateTime.now();
+            }
+          },
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              // 章首向上越界 = 用户在本章顶部继续上滚，回退到上一章末尾。
+              if (notification is OverscrollNotification &&
+                  notification.overscroll < 0 &&
+                  notification.depth == 0) {
+                // layout/overscroll 回调中禁止同步切章，延迟到帧末。
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!mounted) return;
+                  handleBackwardChapterOverscroll();
+                });
+              }
+              return false;
+            },
+            child: ReaderViewContent(
+              htmlContent: content.content,
+              stylesheetCss: content.stylesheetCss,
+              settings: settings,
+              itemId: itemId,
+              chapterId: currentChapterId,
+              annotations: annotationHandler?.chapterAnnotations ?? [],
+              searchQuery: activeSearchQuery,
+              rawBlocks: chapterData?.blocks,
+              blockExtents: chapterData?.blockExtents,
+              scrollController: scrollController,
+              scrollColumnMaxWidth: metrics.scrollColumnMaxWidth,
+              scrollHorizontalPadding: metrics.scrollHorizontalPadding,
+              onBackwardChapterRequest: handleBackwardChapterOverscroll,
+              clearSelectionTrigger: clearSelectionTrigger,
+              activeSelectionOwnerListenable: activeSelectionOwnerListenable,
+              onSelectionOwnerChanged: onReaderSelectionOwnerChanged,
+              preferredAnnotationStyle: ReaderAnnotationStyle.fromWire(
+                annotationHandler?.preferredStyle as String?,
+              ),
+              onHighlight: (text, start, end) {
+                if (!mounted) return;
+                annotationHandler?.highlight(text, start, end, context);
+              },
+              onHighlightColor: (text, start, end, color) {
+                if (!mounted) return;
+                annotationHandler?.highlight(
+                  text,
+                  start,
+                  end,
+                  context,
+                  color: color,
+                );
+              },
+              onHighlightWithStyle: (text, start, end, color, style) {
+                if (!mounted) return;
+                annotationHandler?.highlight(
+                  text,
+                  start,
+                  end,
+                  context,
+                  color: color,
+                  style: style,
+                );
+              },
+              onUpdateAnnotationColor: (annotation, color) {
+                if (!mounted) return;
+                annotationHandler?.updateColor(annotation, color, context);
+              },
+              onUpdateAnnotationStyle: (annotation, style) {
+                if (!mounted) return;
+                annotationHandler?.updateStyle(annotation, style, context);
+              },
+              onEditAnnotation: (annotation) {
+                if (!mounted) return;
+                annotationHandler?.edit(annotation, context);
+              },
+              onAnnotate: (text, start, end) {
+                if (!mounted) return;
+                annotationHandler?.annotate(text, start, end, context);
+              },
+              onRemoveHighlight: (a) {
+                if (!mounted) return;
+                annotationHandler?.delete(a, context);
+              },
+              onRemoveAnnotation: (a) {
+                if (!mounted) return;
+                annotationHandler?.delete(a, context);
+              },
+              onOpenAnnotationPanel: openAnnotationsPanel,
+              onLinkTap: handleReaderLinkTap,
+              onSelectionActive: onReaderSelectionActive,
+              onRegisterSelectionKeyActions: registerReaderSelectionKeyActions,
+              onTap: toggleControls,
+            ),
+          ),
+        );
       },
-      onPointerSignal: (event) {
-        if (event is PointerScrollEvent) {
-          lastPointerDownTime = DateTime.now();
-        }
-      },
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (notification) {
-          // 章首向上越界 = 用户在本章顶部继续上滚，回退到上一章末尾。
-          if (notification is OverscrollNotification &&
-              notification.overscroll < 0 &&
-              notification.depth == 0) {
-            // layout/overscroll 回调中禁止同步切章，延迟到帧末。
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!mounted) return;
-              handleBackwardChapterOverscroll();
-            });
-          }
-          return false;
-        },
-        child: ReaderViewContent(
-          htmlContent: content.content,
-          stylesheetCss: content.stylesheetCss,
-          settings: settings,
-          itemId: itemId,
-          chapterId: currentChapterId,
-          annotations: annotationHandler?.chapterAnnotations ?? [],
-          searchQuery: activeSearchQuery,
-          rawBlocks: chapterData?.blocks,
-          blockExtents: chapterData?.blockExtents,
-          scrollController: scrollController,
-          scrollColumnMaxWidth: resolveViewportMetrics().scrollColumnMaxWidth,
-          scrollHorizontalPadding:
-              resolveViewportMetrics().scrollHorizontalPadding,
-          onBackwardChapterRequest: handleBackwardChapterOverscroll,
-          onHighlight: (text, start, end) {
-            if (!mounted) return;
-            annotationHandler?.highlight(text, start, end, context);
-          },
-          onHighlightColor: (text, start, end, color) {
-            if (!mounted) return;
-            annotationHandler?.highlight(
-              text,
-              start,
-              end,
-              context,
-              color: color,
-            );
-          },
-          onUpdateAnnotationColor: (annotation, color) {
-            if (!mounted) return;
-            annotationHandler?.updateColor(annotation, color, context);
-          },
-          onAnnotate: (text, start, end) {
-            if (!mounted) return;
-            annotationHandler?.annotate(text, start, end, context);
-          },
-          onAnnotateInline: (text, start, end, note) {
-            if (!mounted) return;
-            annotationHandler?.annotateInline(
-              selectedText: text,
-              startOffset: start,
-              endOffset: end,
-              note: note,
-              context: context,
-            );
-          },
-          onRemoveHighlight: (a) {
-            if (!mounted) return;
-            annotationHandler?.delete(a, context);
-          },
-          onRemoveAnnotation: (a) {
-            if (!mounted) return;
-            annotationHandler?.delete(a, context);
-          },
-          onLinkTap: handleReaderLinkTap,
-          onSelectionActive: onReaderSelectionActive,
-          onRegisterSelectionKeyActions: registerReaderSelectionKeyActions,
-          onTap: toggleControls,
-        ),
-      ),
     );
   }
 }
@@ -1411,11 +1548,17 @@ extension ReaderViewPageBuildersRestore on ReaderViewPageBuilders {
       // 导航器实际页数，避免恢复跳转因 PageView item 数不足被钳制到半途页。
       final metrics = resolveViewportMetrics();
       final alignedTargetPage = metrics.alignPageIndex(targetPage);
+      final useInterlinear = metrics.usesInterlinearAnnotations(settings);
       final navigator = chapterData.getOrCreatePageNavigator(
         metrics.pageWidth,
         metrics.pageHeight,
         settings,
         textScale: metrics.textScale,
+        annotations: interlinearAnnotationsForChapter(
+          chapterData.chapterId,
+          useInterlinear: useInterlinear,
+        ),
+        useInterlinear: useInterlinear,
       );
       if (pageCountNotifier.value < alignedTargetPage + 1) {
         pageCountNotifier.value = readerDisplayPageCount(

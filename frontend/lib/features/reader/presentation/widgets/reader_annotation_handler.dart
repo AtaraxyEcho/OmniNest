@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/widgets/workstation_dialog.dart';
 import 'package:omninest/features/reader/application/reader_data_manager.dart';
 import 'package:omninest/features/reader/domain/reader_highlight_palette.dart';
@@ -162,22 +163,34 @@ class ReaderAnnotationHandler {
     onAnnotationsChanged();
   }
 
-  /// 用户最近一次选择的高亮色，作为下一次新建高亮的默认值。
+  /// 用户最近一次选择的高亮色与标注样式，作为下一次新建标注的默认值。
   String _preferredHighlightColor = ReaderHighlightPalette.defaultColor;
+  String _preferredHighlightStyle = ReaderAnnotationStyle.highlight.wireValue;
+
+  String get preferredColor => _preferredHighlightColor;
+  String get preferredStyle => _preferredHighlightStyle;
 
   static const Duration _undoWindow = Duration(seconds: 6);
 
-  /// 创建高亮（保留被覆盖批注的已有备注，且先建后删防止异常丢数据）。
+  /// 创建标注（高亮/直线/波浪线；保留被覆盖批注的已有备注，且先建后删防止异常丢数据）。
   Future<void> highlight(
     String selectedText,
     int startOffset,
     int endOffset,
     BuildContext context, {
     String? color,
+    String? style,
   }) async {
     final effectiveColor = color ?? _preferredHighlightColor;
+    final effectiveStyle =
+        ReaderAnnotationStyle.fromWire(
+          style ?? _preferredHighlightStyle,
+        ).wireValue;
     if (color != null) {
       _preferredHighlightColor = color;
+    }
+    if (style != null) {
+      _preferredHighlightStyle = effectiveStyle;
     }
     final chapter = chapterId;
     final overlapping = _findOverlapping(chapter, startOffset, endOffset);
@@ -191,6 +204,7 @@ class ReaderAnnotationHandler {
         highlightText: selectedText,
         note: preservedNote,
         color: effectiveColor,
+        style: effectiveStyle,
       );
       final replacedIds = await _deleteAnnotations(overlapping);
       _publish([
@@ -199,12 +213,8 @@ class ReaderAnnotationHandler {
         ),
         created,
       ]);
-      if (context.mounted) {
-        showReaderSnackBar(
-          context,
-          AppLocalizations.of(context).readerHighlightAdded,
-        );
-      }
+      // 划线本身在正文已有即时的色带视觉反馈，静默生效不弹遮挡正文的 Toast，仅移动端给轻触觉。
+      OmniHaptic.tap();
     } on Exception catch (e) {
       // 高亮是用户显式动作，失败必须可感知，否则用户误以为已保存。
       if (kDebugMode) {
@@ -254,11 +264,22 @@ class ReaderAnnotationHandler {
     required String note,
     required BuildContext context,
     String? color,
+    String? style,
   }) async {
     final trimmedNote = note.trim();
     if (trimmedNote.isEmpty) return;
     final chapter = chapterId;
     final effectiveColor = color ?? _preferredHighlightColor;
+    final effectiveStyle =
+        ReaderAnnotationStyle.fromWire(
+          style ?? _preferredHighlightStyle,
+        ).wireValue;
+    if (color != null) {
+      _preferredHighlightColor = color;
+    }
+    if (style != null) {
+      _preferredHighlightStyle = effectiveStyle;
+    }
     final overlapping = _findOverlapping(chapter, startOffset, endOffset);
     final mergedNote = _mergedNote(overlapping, primary: trimmedNote);
     try {
@@ -270,6 +291,7 @@ class ReaderAnnotationHandler {
         highlightText: selectedText,
         note: mergedNote,
         color: effectiveColor,
+        style: effectiveStyle,
       );
       final replacedIds = await _deleteAnnotations(overlapping);
       _publish([
@@ -278,12 +300,8 @@ class ReaderAnnotationHandler {
         ),
         created,
       ]);
-      if (context.mounted) {
-        showReaderSnackBar(
-          context,
-          AppLocalizations.of(context).readerHighlightAdded,
-        );
-      }
+      // 划线本身在正文已有即时的色带视觉反馈，静默生效不弹遮挡正文的 Toast，仅移动端给轻触觉。
+      OmniHaptic.tap();
     } on Exception catch (e) {
       if (kDebugMode) {
         readerDebugLog('ReaderAnnotationHandler: inline annotate failed: $e');
@@ -302,21 +320,30 @@ class ReaderAnnotationHandler {
     String selectedText,
     int startOffset,
     int endOffset,
-    BuildContext context,
-  ) async {
+    BuildContext context, {
+    String? style,
+  }) async {
     // 弹窗 await 窗口长，章节归属必须在此刻原子捕获。
     final chapter = chapterId;
     final l10n = AppLocalizations.of(context);
+    final initialStyle =
+        ReaderAnnotationStyle.fromWire(
+          style ?? _preferredHighlightStyle,
+        ).wireValue;
 
     final result = await showReaderAnnotationEditor(
       context: context,
       title: l10n.readerAddAnnotation,
       quote: selectedText,
-      initialColor: '#E0E0E0',
+      palette: settings.palette,
+      initialColor: _preferredHighlightColor,
+      initialStyle: initialStyle,
       requireNote: true,
     );
 
     if (result != null) {
+      _preferredHighlightColor = result.color;
+      _preferredHighlightStyle = result.style;
       final overlapping = _findOverlapping(chapter, startOffset, endOffset);
       try {
         final created = await dataManager.createAnnotation(
@@ -327,6 +354,7 @@ class ReaderAnnotationHandler {
           highlightText: selectedText,
           note: _mergedNote(overlapping, primary: result.note),
           color: result.color,
+          style: result.style,
         );
         final replacedIds = await _deleteAnnotations(overlapping);
         _publish([
@@ -449,17 +477,30 @@ class ReaderAnnotationHandler {
     }
   }
 
-  /// 原地切换高亮颜色，保留原备注与选区偏移。
-  Future<void> updateColor(
+  /// 原地切换标注颜色或样式，保留原备注、偏移与乐观锁版本号。
+  Future<void> updateAppearance(
     ReaderAnnotation annotation,
-    String color,
-    BuildContext context,
-  ) async {
+    BuildContext context, {
+    String? color,
+    String? style,
+  }) async {
+    final nextColor = color ?? annotation.color;
+    final nextStyle =
+        style != null
+            ? ReaderAnnotationStyle.fromWire(style).wireValue
+            : annotation.style;
+    if (color != null) {
+      _preferredHighlightColor = color;
+    }
+    if (style != null) {
+      _preferredHighlightStyle = nextStyle;
+    }
     try {
       await dataManager.updateAnnotation(
         annotationId: annotation.id,
         note: annotation.note,
-        color: color,
+        color: nextColor,
+        style: nextStyle,
       );
       _publish([
         for (final item in _annotations)
@@ -472,8 +513,10 @@ class ReaderAnnotationHandler {
               chapterId: item.chapterId,
               highlightText: item.highlightText,
               note: item.note,
-              color: color,
+              color: nextColor,
+              style: nextStyle,
               createdAt: item.createdAt,
+              version: item.version,
             )
           else
             item,
@@ -481,7 +524,7 @@ class ReaderAnnotationHandler {
     } on Exception catch (e) {
       if (kDebugMode) {
         readerDebugLog(
-          'ReaderAnnotationHandler: annotation recolor failed: $e',
+          'ReaderAnnotationHandler: annotation appearance update failed: $e',
         );
       }
       if (context.mounted) {
@@ -493,23 +536,43 @@ class ReaderAnnotationHandler {
     }
   }
 
-  /// 编辑批注的备注与高亮色；把备注清空即等于取消附注，保留高亮。
+  /// 原地切换高亮颜色，保留原备注、样式与选区偏移。
+  Future<void> updateColor(
+    ReaderAnnotation annotation,
+    String color,
+    BuildContext context,
+  ) => updateAppearance(annotation, context, color: color);
+
+  /// 原地切换标注样式（高亮 / 直线 / 波浪），保留原备注与颜色。
+  Future<void> updateStyle(
+    ReaderAnnotation annotation,
+    String style,
+    BuildContext context,
+  ) => updateAppearance(annotation, context, style: style);
+
+  /// 编辑批注的备注、高亮色与样式；把备注清空即等于取消附注，保留标注本体。
   Future<void> edit(ReaderAnnotation annotation, BuildContext context) async {
     final l10n = AppLocalizations.of(context);
 
     final result = await showReaderAnnotationEditor(
       context: context,
       title: l10n.readerEditAnnotation,
+      palette: settings.palette,
+      quote: annotation.highlightText,
       initialNote: annotation.note,
       initialColor: _presetColorOrDefault(annotation.color),
+      initialStyle: annotation.style,
     );
 
     if (result != null) {
+      _preferredHighlightColor = result.color;
+      _preferredHighlightStyle = result.style;
       try {
         await dataManager.updateAnnotation(
           annotationId: annotation.id,
           note: result.note,
           color: result.color,
+          style: result.style,
         );
         _publish([
           for (final item in _annotations)
@@ -523,7 +586,9 @@ class ReaderAnnotationHandler {
                 highlightText: item.highlightText,
                 note: result.note,
                 color: result.color,
+                style: result.style,
                 createdAt: item.createdAt,
+                version: item.version,
               )
             else
               item,
@@ -551,6 +616,10 @@ class ReaderAnnotationHandler {
     ValueChanged<ReaderBookmark>? onDeleteBookmark,
     VoidCallback? onAddBookmark,
     bool isBookmarked = false,
+    ValueChanged<String>? onChangeInlineAnnotationMode,
+    ValueChanged<bool>? onToggleInlineAnnotations,
+    bool allowMarginMode = true,
+    bool marginFallsBackToInterlinear = false,
   }) {
     return ReaderAnnotationPanel(
       annotations: chapterAnnotations,
@@ -562,6 +631,10 @@ class ReaderAnnotationHandler {
       onDeleteBookmark: onDeleteBookmark,
       onAddBookmark: onAddBookmark,
       isBookmarked: isBookmarked,
+      onChangeInlineAnnotationMode: onChangeInlineAnnotationMode,
+      onToggleInlineAnnotations: onToggleInlineAnnotations,
+      allowMarginMode: allowMarginMode,
+      marginFallsBackToInterlinear: marginFallsBackToInterlinear,
       onDelete: (annotation) async {
         await delete(annotation, context);
       },

@@ -619,8 +619,18 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
                         : null,
               ),
               ReaderPanelType.search => _buildSearchPanel(content),
-              ReaderPanelType.annotations =>
-                _annotationHandler?.buildPanel(
+              ReaderPanelType.annotations => () {
+                final viewport = MediaQuery.sizeOf(context);
+                final metrics = resolveViewportMetrics(
+                  viewportOverride: viewport,
+                  safePaddingOverride: MediaQuery.viewPaddingOf(context),
+                );
+                final allowMargin =
+                    ReaderViewportMetrics.allowsMarginAnnotationOption(
+                      viewportSize: viewport,
+                      mobileDevice: isMobilePlatform,
+                    );
+                return _annotationHandler?.buildPanel(
                       context,
                       bookmarks: _bookmarks,
                       onSelectBookmark: (bm) {
@@ -639,17 +649,32 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
                               : () =>
                                   unawaited(toggleBookmark(detail, content)),
                       isBookmarked: _isBookmarked,
+                      allowMarginMode: allowMargin,
+                      marginFallsBackToInterlinear:
+                          !metrics.supportsMarginSidenotes,
+                      onChangeInlineAnnotationMode:
+                          (mode) => onSettingsChanged(
+                            _settings.copyWith(inlineAnnotationMode: mode),
+                          ),
+                      onToggleInlineAnnotations:
+                          (enabled) => onSettingsChanged(
+                            _settings.copyWith(showInlineAnnotations: enabled),
+                          ),
                     ) ??
-                    const SizedBox.shrink(),
+                    const SizedBox.shrink();
+              }(),
               ReaderPanelType.shortcuts => ReaderShortcutPanel(
                 settings: _settings,
                 isComic: false,
               ),
             };
 
-    // 桌面宽窗：由 DesktopReaderPopoverHost 常驻管理，解耦遮罩淡入淡出与抽屉水平滑移，
-    // 严格跟随浅色 / 护眼 / 深色纸面主题，阅读设置面板不加暗纱以保正文色彩还原。
-    if (!sampleChrome && layout.usesSidePanel) {
+    // 桌面宽窗与平板横竖屏（短边 >= 700dp）：统一复用 DesktopReaderPopoverHost 右侧悬浮检视抽屉，
+    // 消除平板第三套独立抽屉壳；色板实时跟随浅色 / 护眼 / 深色纸面主题，阅读设置无暗纱以保实时所见即所得。
+    final isTabletInspector =
+        sampleChrome &&
+        ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context));
+    if ((!sampleChrome && layout.usesSidePanel) || isTabletInspector) {
       final popoverWidth = switch (active) {
         ReaderPanelType.contents => 360.0,
         ReaderPanelType.settings => 376.0,
@@ -666,6 +691,9 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
             alignLeft: false,
             width: popoverWidth,
             eyebrow: title,
+            subtitle: isTabletInspector ? detail.item.title : null,
+            includeSafeArea: isTabletInspector,
+            maxViewportWidthRatio: isTabletInspector ? 0.44 : null,
             palette: _settings.palette,
             showScrim: active != ReaderPanelType.settings,
             onDismissOutside: _closeReaderPanel,
@@ -681,17 +709,6 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
     final Widget overlay;
     if (active == null || panelChild == null) {
       overlay = const SizedBox.shrink(key: ValueKey('reader-panel-none'));
-    } else if (sampleChrome &&
-        ResponsiveBreakpoints.isTabletViewport(MediaQuery.sizeOf(context))) {
-      // 平板端（短边 >= 700dp）按原型 `.mr-aside` 呈现右侧 360dp 悬浮毛玻璃抽屉，不重排正文。
-      overlay = _MobileTabletAsideDrawer(
-        key: ValueKey('mobile-aside-$active'),
-        title: title,
-        eyebrow: detail.item.title,
-        settings: _settings,
-        onClose: _closeReaderPanel,
-        child: panelChild,
-      );
     } else {
       overlay = ReaderAdaptivePanelOverlay(
         key: ValueKey(active),
@@ -700,11 +717,13 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
         layout: layout,
         eyebrow: detail.item.title,
         shrinkWrapHeight: active == ReaderPanelType.settings,
+        // 设置底部抽屉去暗纱，上方露出真实纸面色与正文排版实时变化，与桌面端检视抽屉口径一致。
+        showScrim: active != ReaderPanelType.settings,
         onClose: _closeReaderPanel,
         child: panelChild,
       );
     }
-    // 移动端 / 平板端槽位常驻，由 AnimatedSwitcher 承载柔和进退场。
+    // 手机 / 窄屏底部抽屉槽位常驻，由 AnimatedSwitcher 承载柔和进退场。
     return [
       Positioned.fill(
         child: AnimatedSwitcher(
@@ -728,160 +747,5 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
         ),
       ),
     ];
-  }
-}
-
-/// 平板端（>=700dp）悬浮毛玻璃右侧抽屉，对齐原型 `.mr-aside` 规范：
-/// 宽 `min(360, 44vw)`，圆角 20，26px 高斯模糊，点击左侧渐变遮罩收起，不重排正文。
-class _MobileTabletAsideDrawer extends StatelessWidget {
-  const _MobileTabletAsideDrawer({
-    required this.title,
-    required this.eyebrow,
-    required this.settings,
-    required this.onClose,
-    required this.child,
-    super.key,
-  });
-
-  final String title;
-  final String eyebrow;
-  final ReaderViewSettings settings;
-  final VoidCallback onClose;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final drawerWidth = math.min(360.0, media.size.width * 0.44);
-    final pad = media.padding;
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onClose,
-            child:
-                LowPerfScope.isLowPerf(context)
-                    ? DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.centerLeft,
-                          end: Alignment.centerRight,
-                          colors: [
-                            Colors.black.withValues(alpha: 0.08),
-                            Colors.black.withValues(alpha: 0.34),
-                          ],
-                        ),
-                      ),
-                    )
-                    : ClipRect(
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.centerLeft,
-                              end: Alignment.centerRight,
-                              colors: [
-                                Colors.black.withValues(alpha: 0.08),
-                                Colors.black.withValues(alpha: 0.34),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-          ),
-        ),
-        Positioned(
-          top: 10 + pad.top,
-          right: 10 + pad.right,
-          bottom: 10 + pad.bottom,
-          width: drawerWidth,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: MobileEnvBlur(
-              sigma: 26,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  // 实底模式 100% 不透明，杜绝无模糊时下方正文透字叠加；
-                  // 玻璃模式在 26px 高斯模糊之上维持高可读半透底。
-                  color: settings.surfaceColor.withValues(
-                    alpha: LowPerfScope.isSolidSurface(context) ? 1.0 : 0.92,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: settings.onSurfaceColor.withValues(alpha: 0.14),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 14, 12, 10),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (eyebrow.isNotEmpty)
-                                  Text(
-                                    eyebrow,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: settings.onSurfaceVariantColor,
-                                      fontSize: AppTypography.labelMicro,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                Text(
-                                  title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: settings.onSurfaceColor,
-                                    fontSize: AppTypography.titleMedium,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: onClose,
-                            icon: Icon(
-                              Icons.close_rounded,
-                              size: 20,
-                              color: settings.onSurfaceVariantColor,
-                            ),
-                            tooltip:
-                                MaterialLocalizations.of(
-                                  context,
-                                ).closeButtonTooltip,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Divider(
-                      height: 1,
-                      color: settings.onSurfaceColor.withValues(alpha: 0.1),
-                    ),
-                    Expanded(
-                      child: MediaQuery.removePadding(
-                        context: context,
-                        removeBottom: true,
-                        child: child,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
   }
 }

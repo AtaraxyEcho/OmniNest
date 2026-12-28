@@ -48,7 +48,7 @@ class LocalDatabase extends _$LocalDatabase {
     : super(executor ?? connection.openConnection());
 
   @override
-  int get schemaVersion => 31;
+  int get schemaVersion => 32;
 
   Future<bool> _tableExists(Migrator migrator, String tableName) async {
     final rows =
@@ -512,6 +512,19 @@ class LocalDatabase extends _$LocalDatabase {
               'CREATE INDEX IF NOT EXISTS '
               'idx_sync_processed_events_server_user_time '
               'ON sync_processed_events (server_key, user_id, processed_at)',
+            );
+          }
+        }
+        // Schema v32：阅读批注新增样式列（highlight / underline / wavy），存量记录默认 highlight。
+        if (from < 32) {
+          if (await _tableExists(migrator, 'cached_reader_annotations') &&
+              !await _columnExists(
+                migrator,
+                'cached_reader_annotations',
+                'style',
+              )) {
+            await migrator.database.customStatement(
+              "ALTER TABLE cached_reader_annotations ADD COLUMN style TEXT NOT NULL DEFAULT 'highlight'",
             );
           }
         }

@@ -2585,6 +2585,16 @@ class $CachedReaderAnnotationsTable extends CachedReaderAnnotations
     requiredDuringInsert: false,
     defaultValue: const Constant('#FFEB3B'),
   );
+  static const VerificationMeta _styleMeta = const VerificationMeta('style');
+  @override
+  late final GeneratedColumn<String> style = GeneratedColumn<String>(
+    'style',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('highlight'),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -2618,6 +2628,7 @@ class $CachedReaderAnnotationsTable extends CachedReaderAnnotations
     highlightText,
     note,
     color,
+    style,
     createdAt,
     version,
   ];
@@ -2701,6 +2712,12 @@ class $CachedReaderAnnotationsTable extends CachedReaderAnnotations
         color.isAcceptableOrUnknown(data['color']!, _colorMeta),
       );
     }
+    if (data.containsKey('style')) {
+      context.handle(
+        _styleMeta,
+        style.isAcceptableOrUnknown(data['style']!, _styleMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -2766,6 +2783,11 @@ class $CachedReaderAnnotationsTable extends CachedReaderAnnotations
             DriftSqlType.string,
             data['${effectivePrefix}color'],
           )!,
+      style:
+          attachedDatabase.typeMapping.read(
+            DriftSqlType.string,
+            data['${effectivePrefix}style'],
+          )!,
       createdAt:
           attachedDatabase.typeMapping.read(
             DriftSqlType.dateTime,
@@ -2795,6 +2817,7 @@ class CachedReaderAnnotation extends DataClass
   final String? highlightText;
   final String? note;
   final String color;
+  final String style;
   final DateTime createdAt;
 
   /// 服务端乐观锁版本；本地新建或旧库升级后为 null，更新时不带前置条件。
@@ -2809,6 +2832,7 @@ class CachedReaderAnnotation extends DataClass
     this.highlightText,
     this.note,
     required this.color,
+    required this.style,
     required this.createdAt,
     this.version,
   });
@@ -2830,6 +2854,7 @@ class CachedReaderAnnotation extends DataClass
       map['note'] = Variable<String>(note);
     }
     map['color'] = Variable<String>(color);
+    map['style'] = Variable<String>(style);
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || version != null) {
       map['version'] = Variable<int>(version);
@@ -2854,6 +2879,7 @@ class CachedReaderAnnotation extends DataClass
               : Value(highlightText),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
       color: Value(color),
+      style: Value(style),
       createdAt: Value(createdAt),
       version:
           version == null && nullToAbsent
@@ -2877,6 +2903,7 @@ class CachedReaderAnnotation extends DataClass
       highlightText: serializer.fromJson<String?>(json['highlightText']),
       note: serializer.fromJson<String?>(json['note']),
       color: serializer.fromJson<String>(json['color']),
+      style: serializer.fromJson<String>(json['style']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       version: serializer.fromJson<int?>(json['version']),
     );
@@ -2894,6 +2921,7 @@ class CachedReaderAnnotation extends DataClass
       'highlightText': serializer.toJson<String?>(highlightText),
       'note': serializer.toJson<String?>(note),
       'color': serializer.toJson<String>(color),
+      'style': serializer.toJson<String>(style),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'version': serializer.toJson<int?>(version),
     };
@@ -2909,6 +2937,7 @@ class CachedReaderAnnotation extends DataClass
     Value<String?> highlightText = const Value.absent(),
     Value<String?> note = const Value.absent(),
     String? color,
+    String? style,
     DateTime? createdAt,
     Value<int?> version = const Value.absent(),
   }) => CachedReaderAnnotation(
@@ -2922,6 +2951,7 @@ class CachedReaderAnnotation extends DataClass
         highlightText.present ? highlightText.value : this.highlightText,
     note: note.present ? note.value : this.note,
     color: color ?? this.color,
+    style: style ?? this.style,
     createdAt: createdAt ?? this.createdAt,
     version: version.present ? version.value : this.version,
   );
@@ -2945,6 +2975,7 @@ class CachedReaderAnnotation extends DataClass
               : this.highlightText,
       note: data.note.present ? data.note.value : this.note,
       color: data.color.present ? data.color.value : this.color,
+      style: data.style.present ? data.style.value : this.style,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       version: data.version.present ? data.version.value : this.version,
     );
@@ -2962,6 +2993,7 @@ class CachedReaderAnnotation extends DataClass
           ..write('highlightText: $highlightText, ')
           ..write('note: $note, ')
           ..write('color: $color, ')
+          ..write('style: $style, ')
           ..write('createdAt: $createdAt, ')
           ..write('version: $version')
           ..write(')'))
@@ -2979,6 +3011,7 @@ class CachedReaderAnnotation extends DataClass
     highlightText,
     note,
     color,
+    style,
     createdAt,
     version,
   );
@@ -2995,6 +3028,7 @@ class CachedReaderAnnotation extends DataClass
           other.highlightText == this.highlightText &&
           other.note == this.note &&
           other.color == this.color &&
+          other.style == this.style &&
           other.createdAt == this.createdAt &&
           other.version == this.version);
 }
@@ -3010,6 +3044,7 @@ class CachedReaderAnnotationsCompanion
   final Value<String?> highlightText;
   final Value<String?> note;
   final Value<String> color;
+  final Value<String> style;
   final Value<DateTime> createdAt;
   final Value<int?> version;
   final Value<int> rowid;
@@ -3023,6 +3058,7 @@ class CachedReaderAnnotationsCompanion
     this.highlightText = const Value.absent(),
     this.note = const Value.absent(),
     this.color = const Value.absent(),
+    this.style = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.version = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -3037,6 +3073,7 @@ class CachedReaderAnnotationsCompanion
     this.highlightText = const Value.absent(),
     this.note = const Value.absent(),
     this.color = const Value.absent(),
+    this.style = const Value.absent(),
     required DateTime createdAt,
     this.version = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -3055,6 +3092,7 @@ class CachedReaderAnnotationsCompanion
     Expression<String>? highlightText,
     Expression<String>? note,
     Expression<String>? color,
+    Expression<String>? style,
     Expression<DateTime>? createdAt,
     Expression<int>? version,
     Expression<int>? rowid,
@@ -3069,6 +3107,7 @@ class CachedReaderAnnotationsCompanion
       if (highlightText != null) 'highlight_text': highlightText,
       if (note != null) 'note': note,
       if (color != null) 'color': color,
+      if (style != null) 'style': style,
       if (createdAt != null) 'created_at': createdAt,
       if (version != null) 'version': version,
       if (rowid != null) 'rowid': rowid,
@@ -3085,6 +3124,7 @@ class CachedReaderAnnotationsCompanion
     Value<String?>? highlightText,
     Value<String?>? note,
     Value<String>? color,
+    Value<String>? style,
     Value<DateTime>? createdAt,
     Value<int?>? version,
     Value<int>? rowid,
@@ -3099,6 +3139,7 @@ class CachedReaderAnnotationsCompanion
       highlightText: highlightText ?? this.highlightText,
       note: note ?? this.note,
       color: color ?? this.color,
+      style: style ?? this.style,
       createdAt: createdAt ?? this.createdAt,
       version: version ?? this.version,
       rowid: rowid ?? this.rowid,
@@ -3135,6 +3176,9 @@ class CachedReaderAnnotationsCompanion
     if (color.present) {
       map['color'] = Variable<String>(color.value);
     }
+    if (style.present) {
+      map['style'] = Variable<String>(style.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -3159,6 +3203,7 @@ class CachedReaderAnnotationsCompanion
           ..write('highlightText: $highlightText, ')
           ..write('note: $note, ')
           ..write('color: $color, ')
+          ..write('style: $style, ')
           ..write('createdAt: $createdAt, ')
           ..write('version: $version, ')
           ..write('rowid: $rowid')
@@ -10240,6 +10285,7 @@ typedef $$CachedReaderAnnotationsTableCreateCompanionBuilder =
       Value<String?> highlightText,
       Value<String?> note,
       Value<String> color,
+      Value<String> style,
       required DateTime createdAt,
       Value<int?> version,
       Value<int> rowid,
@@ -10255,6 +10301,7 @@ typedef $$CachedReaderAnnotationsTableUpdateCompanionBuilder =
       Value<String?> highlightText,
       Value<String?> note,
       Value<String> color,
+      Value<String> style,
       Value<DateTime> createdAt,
       Value<int?> version,
       Value<int> rowid,
@@ -10311,6 +10358,11 @@ class $$CachedReaderAnnotationsTableFilterComposer
 
   ColumnFilters<String> get color => $composableBuilder(
     column: $table.color,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get style => $composableBuilder(
+    column: $table.style,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10379,6 +10431,11 @@ class $$CachedReaderAnnotationsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get style => $composableBuilder(
+    column: $table.style,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -10431,6 +10488,9 @@ class $$CachedReaderAnnotationsTableAnnotationComposer
 
   GeneratedColumn<String> get color =>
       $composableBuilder(column: $table.color, builder: (column) => column);
+
+  GeneratedColumn<String> get style =>
+      $composableBuilder(column: $table.style, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -10494,6 +10554,7 @@ class $$CachedReaderAnnotationsTableTableManager
                 Value<String?> highlightText = const Value.absent(),
                 Value<String?> note = const Value.absent(),
                 Value<String> color = const Value.absent(),
+                Value<String> style = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int?> version = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -10507,6 +10568,7 @@ class $$CachedReaderAnnotationsTableTableManager
                 highlightText: highlightText,
                 note: note,
                 color: color,
+                style: style,
                 createdAt: createdAt,
                 version: version,
                 rowid: rowid,
@@ -10522,6 +10584,7 @@ class $$CachedReaderAnnotationsTableTableManager
                 Value<String?> highlightText = const Value.absent(),
                 Value<String?> note = const Value.absent(),
                 Value<String> color = const Value.absent(),
+                Value<String> style = const Value.absent(),
                 required DateTime createdAt,
                 Value<int?> version = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -10535,6 +10598,7 @@ class $$CachedReaderAnnotationsTableTableManager
                 highlightText: highlightText,
                 note: note,
                 color: color,
+                style: style,
                 createdAt: createdAt,
                 version: version,
                 rowid: rowid,

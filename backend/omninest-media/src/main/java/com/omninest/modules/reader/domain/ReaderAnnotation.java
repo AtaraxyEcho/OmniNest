@@ -51,6 +51,9 @@ public class ReaderAnnotation {
     @Column(nullable = false, length = 16)
     private String color = "#FFEB3B";
 
+    @Column(nullable = false, length = 16)
+    private String style = "highlight";
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

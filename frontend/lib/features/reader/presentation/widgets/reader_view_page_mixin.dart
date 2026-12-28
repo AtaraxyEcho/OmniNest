@@ -21,6 +21,7 @@ import 'package:omninest/features/reader/presentation/widgets/reader_page_locato
 import 'package:omninest/features/reader/presentation/widgets/reader_progress_helper.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_snack_bar.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_viewport_metrics.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_view_page.dart';
 import 'package:omninest/features/reader/presentation/widgets/scroll_restore.dart';
 import 'package:omninest/features/reader/reader_debug_log.dart';
@@ -50,6 +51,12 @@ mixin ReaderViewPageMixin on ConsumerState<ReaderViewPage> {
   ReaderChapterContent? get cachedContent;
   set cachedContent(ReaderChapterContent? value);
   ReaderAnnotationHandler? get annotationHandler;
+  ReaderViewportMetrics? get lastViewportMetrics;
+  ReaderViewportMetrics resolveViewportMetrics({
+    Size? viewportOverride,
+    double? textScaleOverride,
+    EdgeInsets? safePaddingOverride,
+  });
 
   // ── 渲染状态 ──
 
@@ -245,6 +252,21 @@ mixin ReaderViewPageMixin on ConsumerState<ReaderViewPage> {
   /// 服务端同步最小间隔；期间仅在位置显著变化时才上报。
   static const _serverSyncMinInterval = Duration(seconds: 20);
 
+  /// 返回指定章节在段间夹批模式下需要参与分页高度预算的带想法批注列表。
+  List<ReaderAnnotation> interlinearAnnotationsForChapter(
+    String chapterId, {
+    bool? useInterlinear,
+  }) {
+    final active = useInterlinear ?? settings.isInterlinearAnnotationMode;
+    if (!active) return const [];
+    final all = annotationHandler?.annotations;
+    if (all == null || all.isEmpty) return const [];
+    return [
+      for (final a in all)
+        if (a.chapterId == chapterId && a.hasNote) a,
+    ];
+  }
+
   /// 翻页模式接近章末时预取下章前几页。
   ///
   /// 章末切换走 switchToChapter，下章冷启动需逐页 TextPainter 测量；
@@ -255,6 +277,9 @@ mixin ReaderViewPageMixin on ConsumerState<ReaderViewPage> {
     final textScale = FontScaleScope.systemScalerOf(context).scale(1.0);
     final pageWidth = computePageWidth();
     final pageHeight = computePageHeight();
+    final useInterlinear =
+        lastViewportMetrics?.usesInterlinearAnnotations(settings) ??
+        settings.isInterlinearAnnotationMode;
     final data = loader.get(currentChapterId, settings);
     if (data == null) return;
     final navigator = data.getOrCreatePageNavigator(
@@ -262,6 +287,11 @@ mixin ReaderViewPageMixin on ConsumerState<ReaderViewPage> {
       pageHeight,
       settings,
       textScale: textScale,
+      annotations: interlinearAnnotationsForChapter(
+        currentChapterId,
+        useInterlinear: useInterlinear,
+      ),
+      useInterlinear: useInterlinear,
     );
     // 未分页完成时总数未知，宁早勿晚；完成后限末 3 页触发。
     if (navigator.isFullyPaginated &&
@@ -285,6 +315,11 @@ mixin ReaderViewPageMixin on ConsumerState<ReaderViewPage> {
           pageHeight: pageHeight,
           pageIndex: page,
           textScale: textScale,
+          annotations: interlinearAnnotationsForChapter(
+            nextId,
+            useInterlinear: useInterlinear,
+          ),
+          useInterlinear: useInterlinear,
         );
       }
     }());
@@ -430,11 +465,19 @@ mixin ReaderViewPageMixin on ConsumerState<ReaderViewPage> {
     if (charOffset <= 0 || chapterData.blocks.isEmpty) return 0;
 
     final textScale = FontScaleScope.systemScalerOf(context).scale(1.0);
+    final useInterlinear =
+        lastViewportMetrics?.usesInterlinearAnnotations(settings) ??
+        settings.isInterlinearAnnotationMode;
     final navigator = chapterData.getOrCreatePageNavigator(
       computePageWidth(),
       computePageHeight(),
       settings,
       textScale: textScale,
+      annotations: interlinearAnnotationsForChapter(
+        chapterData.chapterId,
+        useInterlinear: useInterlinear,
+      ),
+      useInterlinear: useInterlinear,
     );
 
     return pageLocator.locate(navigator, charOffset);

@@ -10,6 +10,7 @@ import 'package:omninest/features/reader/presentation/theme/reader_space_colors.
 import 'package:omninest/features/reader/presentation/widgets/reader_book_stylesheet.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_content_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_viewport_metrics.dart';
 import 'package:omninest/platform/platform_capabilities.dart';
 
 class ReaderViewSettings {
@@ -32,11 +33,30 @@ class ReaderViewSettings {
     this.brightness = 100,
     this.warmth = 0,
     this.autoNight = false,
+    String? inlineAnnotationMode,
+    bool? showInlineAnnotations,
   }) : paletteId =
            paletteId ??
            (themeIndex != null
                ? ReaderReadingPalette.idFromLegacyIndex(themeIndex)
-               : ReaderReadingPalette.dark.id);
+               : ReaderReadingPalette.dark.id),
+       inlineAnnotationMode = normalizeInlineAnnotationMode(
+         inlineAnnotationMode ??
+             (showInlineAnnotations == true ? 'margin' : 'off'),
+       );
+
+  /// 正文批注模式常量与白名单：'off'（关闭）| 'margin'（页边旁批）| 'interlinear'（古籍段间夹批）。
+  static const String inlineAnnotationOff = 'off';
+  static const String inlineAnnotationMargin = 'margin';
+  static const String inlineAnnotationInterlinear = 'interlinear';
+
+  static String normalizeInlineAnnotationMode(String? raw) {
+    return switch (raw?.trim().toLowerCase()) {
+      inlineAnnotationMargin => inlineAnnotationMargin,
+      inlineAnnotationInterlinear => inlineAnnotationInterlinear,
+      _ => inlineAnnotationOff,
+    };
+  }
 
   /// 排版滑块统一上下限（移动端、桌面端与快捷键共用同一范围）。
   static const double minFontSize = 14.0;
@@ -78,10 +98,9 @@ class ReaderViewSettings {
   /// 桌面端与已保存偏好看不见此分支。落盘后不再重复套用，避免每次进书盖掉读者拧过的档位。
   final bool mobileDefaults;
 
-  /// 两端对齐开关（对齐样例 `ReaderView.tsx` 的 `justify`）。
+  /// 正文默认采用两端对齐（已从设置抽屉移除手动开关，保留字段兼容既有存档）。
   ///
-  /// 默认开启以保持既有正文版式：旧版本正文恒为两端对齐，改成默认关闭会让
-  /// 所有未设置过的读者看到版式突变。
+  /// 跟随原书排版且原书显式声明了对齐方式时优先按原书，否则恒为两端对齐。
   final bool justify;
 
   /// 页边距档位：'narrow' | 'standard' | 'wide'。
@@ -98,6 +117,18 @@ class ReaderViewSettings {
 
   /// 夜间自动切换（20:00–06:00 自动切夜间主题，对齐样例 `prefs.autoNight`）。
   final bool autoNight;
+
+  /// 正文批注展示模式：'off'（默认关闭）| 'margin'（宽屏铅笔轻注旁批 + 窄屏抽象点线）| 'interlinear'（古籍段间夹批）。
+  final String inlineAnnotationMode;
+
+  /// 是否启用正文批注展示（兼容旧调用方）。
+  bool get showInlineAnnotations => inlineAnnotationMode != 'off';
+
+  /// 是否处于「页边旁批」模式（宽屏右侧渐进旁批 / 窄屏正文抽象点线）。
+  bool get isMarginAnnotationMode => inlineAnnotationMode == 'margin';
+
+  /// 是否处于「古籍段间夹批」模式（批语紧贴对应自然段下方居中呈现，三端一致）。
+  bool get isInterlinearAnnotationMode => inlineAnnotationMode == 'interlinear';
 
   static bool isNightHour([DateTime? now]) {
     final h = (now ?? DateTime.now()).hour;
@@ -346,7 +377,19 @@ class ReaderViewSettings {
     int? brightness,
     int? warmth,
     bool? autoNight,
+    String? inlineAnnotationMode,
+    bool? showInlineAnnotations,
   }) {
+    final nextInlineMode =
+        inlineAnnotationMode != null
+            ? normalizeInlineAnnotationMode(inlineAnnotationMode)
+            : showInlineAnnotations != null
+            ? (showInlineAnnotations
+                ? (this.inlineAnnotationMode == 'off'
+                    ? 'margin'
+                    : this.inlineAnnotationMode)
+                : 'off')
+            : this.inlineAnnotationMode;
     return ReaderViewSettings(
       fontFamily: fontFamily ?? this.fontFamily,
       fontSize: fontSize ?? this.fontSize,
@@ -373,6 +416,7 @@ class ReaderViewSettings {
       brightness: (brightness ?? this.brightness).clamp(30, 100),
       warmth: (warmth ?? this.warmth).clamp(0, 60),
       autoNight: autoNight ?? this.autoNight,
+      inlineAnnotationMode: nextInlineMode,
     );
   }
 
@@ -409,7 +453,8 @@ class ReaderViewSettings {
         other.columnMode == columnMode &&
         other.brightness == brightness &&
         other.warmth == warmth &&
-        other.autoNight == autoNight;
+        other.autoNight == autoNight &&
+        other.inlineAnnotationMode == inlineAnnotationMode;
   }
 
   @override
@@ -431,6 +476,7 @@ class ReaderViewSettings {
     brightness,
     warmth,
     autoNight,
+    inlineAnnotationMode,
   );
 
   Map<String, dynamic> toJson() => {
@@ -452,6 +498,8 @@ class ReaderViewSettings {
     'brightness': brightness,
     'warmth': warmth,
     'autoNight': autoNight,
+    'inlineAnnotationMode': inlineAnnotationMode,
+    'showInlineAnnotations': showInlineAnnotations,
     'version': _settingsVersion,
   };
 
@@ -539,7 +587,8 @@ class ReaderViewSettings {
       followBookTypesetting:
           migrated['followBookTypesetting'] as bool? ?? false,
       mobileDefaults: migrated['mobileDefaults'] as bool? ?? false,
-      justify: migrated['justify'] as bool? ?? true,
+      // 已移除手动两端对齐开关，历史存档中曾关闭的偏好平滑收敛为默认两端对齐。
+      justify: true,
       marginPreset: allowedMargins.contains(rawMargin) ? rawMargin : 'standard',
       columnMode:
           allowedColumnModes.contains(rawColumnMode) ? rawColumnMode : 'single',
@@ -549,6 +598,14 @@ class ReaderViewSettings {
       ),
       warmth: ((migrated['warmth'] as num?)?.round() ?? 0).clamp(0, 60),
       autoNight: migrated['autoNight'] as bool? ?? false,
+      inlineAnnotationMode:
+          migrated['inlineAnnotationMode'] != null
+              ? normalizeInlineAnnotationMode(
+                migrated['inlineAnnotationMode'] as String?,
+              )
+              : ((migrated['showInlineAnnotations'] as bool? ?? false)
+                  ? 'margin'
+                  : 'off'),
     );
   }
 
@@ -657,11 +714,11 @@ class ReaderViewSettings {
     return capped * lineHeight;
   }
 
-  /// 段落对齐方式：受 justify 开关控制；跟随原书排版且书表达过时优先按原书。
+  /// 段落对齐方式：默认两端对齐；跟随原书排版且书表达过时优先按原书。
   TextAlign paragraphAlign(ParagraphStyleSpec? bookStyle) {
     final expressed = bookStyle?.textAlign;
     if (followBookTypesetting && expressed != null) return expressed;
-    return justify ? TextAlign.justify : TextAlign.start;
+    return TextAlign.justify;
   }
 
   /// 引用块的对齐：只在跟随原书且书表达过时采纳，否则维持现状的起始对齐。
@@ -2022,8 +2079,7 @@ class _TypographyPreviewCard extends StatelessWidget {
                 sample,
                 maxLines: 3,
                 overflow: TextOverflow.fade,
-                textAlign:
-                    settings.justify ? TextAlign.justify : TextAlign.start,
+                textAlign: TextAlign.justify,
                 style: settings.bodyStyle,
               ),
             ),
@@ -2190,16 +2246,32 @@ class ReaderViewSettingsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ReaderPanelColors.resolve(context, settings.palette);
     final showPageMode = pageModeEnabled ?? supportsPageMode;
-    final isWideViewport = MediaQuery.sizeOf(context).shortestSide >= 700;
+    final viewport = MediaQuery.sizeOf(context);
+    final isWideViewport = viewport.shortestSide >= 700;
     final showPageTurn =
         !colors.isDesktopPanel &&
         !colors.isDarkGlass &&
         (!mobile || isWideViewport) &&
         showPageMode &&
         settings.readingMode == 'page';
+    // 双栏严禁向手机端开放：由 ReaderViewportMetrics 统一门控（短边 < 600dp 或移动端 < 700dp 恒隐藏）。
+    final showColumnMode =
+        ReaderViewportMetrics.allowsDoubleColumnOption(
+          viewportSize: viewport,
+          mobileDevice: isMobilePlatform || mobile,
+          supportsPageMode: showPageMode,
+        ) &&
+        settings.readingMode == 'page' &&
+        settings.pageTurnMode != 'cover';
     final l10n = AppLocalizations.of(context);
     if (colors.isDesktopPanel || colors.isDarkGlass) {
-      return _buildDesktopSettingsBody(context, l10n, colors, showPageMode);
+      return _buildDesktopSettingsBody(
+        context,
+        l10n,
+        colors,
+        showPageMode,
+        showColumnMode,
+      );
     }
     final defaultFontSize = mobile ? 19.0 : 18.0;
     final defaultLineHeight = mobile ? 1.85 : 1.8;
@@ -2209,11 +2281,10 @@ class ReaderViewSettingsPanel extends StatelessWidget {
         (settings.lineHeight - defaultLineHeight).abs() > 0.02 ||
         (settings.paragraphSpacing - 0.5).abs() > 0.02 ||
         settings.marginPreset != 'standard' ||
-        settings.columnMode != 'single' ||
-        !settings.justify;
+        (showColumnMode && settings.columnMode != 'single');
 
     // 紧致分区顺序：实时排版预览 → 纸面主题（3 档）→ 字体（5 张矩形样字卡）→
-    // 字号与行距 → 阅读模式与页边距 → 排版开关（两端对齐 / 音量键翻页），
+    // 字号与行距 → 阅读模式与页边距 → 音量键翻页（若平台支持）→ 跟随原书排版，
     // 控制总高紧致不空洞，避免调字号或行距时抽屉跳动。
     final sections = <Widget>[
       _SettingSection(
@@ -2255,9 +2326,17 @@ class ReaderViewSettingsPanel extends StatelessWidget {
       _SettingSection(
         settings: settings,
         compact: true,
-        child: _TypographySlidersBlock(
-          settings: settings,
-          onSettingsChanged: onSettingsChanged,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          decoration: BoxDecoration(
+            color: colors.cardSurface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.line),
+          ),
+          child: _TypographySlidersBlock(
+            settings: settings,
+            onSettingsChanged: onSettingsChanged,
+          ),
         ),
       ),
       if (showPageMode)
@@ -2306,10 +2385,7 @@ class ReaderViewSettingsPanel extends StatelessWidget {
                 ),
           ),
         ),
-      if (showPageMode &&
-          settings.readingMode == 'page' &&
-          settings.pageTurnMode != 'cover' &&
-          isWideViewport)
+      if (showColumnMode)
         _SettingSection(
           settings: settings,
           compact: true,
@@ -2400,35 +2476,27 @@ class ReaderViewSettingsPanel extends StatelessWidget {
           ),
         ),
       ],
-      _SettingSection(
-        settings: settings,
-        compact: true,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildToggleRow(
-              context,
-              icon: Icons.format_align_justify_rounded,
-              label: l10n.readerJustifyLabel,
-              value: settings.justify,
-              onChanged:
-                  (v) => onSettingsChanged(settings.copyWith(justify: v)),
-            ),
-            if (PlatformCapabilities.current().supportsVolumeKeyPageTurn) ...[
-              Divider(height: 1, color: colors.line),
-              _buildVolumeKeyPagingRow(context, l10n),
-            ],
-          ],
-        ),
-      ),
-      if (!mobile)
+      if (PlatformCapabilities.current().supportsVolumeKeyPageTurn)
         _SettingSection(
           settings: settings,
           compact: true,
-          label: l10n.readerFollowBookTypesetting,
-          hint: l10n.readerFollowBookTypesettingHint,
-          child: _buildFollowBookTypesettingRow(context, l10n),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: colors.cardSurface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.line),
+            ),
+            child: _buildVolumeKeyPagingRow(context, l10n),
+          ),
         ),
+      _SettingSection(
+        settings: settings,
+        compact: true,
+        label: l10n.readerFollowBookTypesetting,
+        hint: l10n.readerFollowBookTypesettingHint,
+        child: _buildFollowBookTypesettingRow(context, l10n),
+      ),
     ];
     // 抽屉外壳由 ReaderAdaptivePanelFrame 画，这里只交滚动本体。
     return SingleChildScrollView(
@@ -2452,6 +2520,7 @@ class ReaderViewSettingsPanel extends StatelessWidget {
     AppLocalizations l10n,
     ReaderPanelColors colors,
     bool showPageMode,
+    bool showColumnMode,
   ) {
     final currentModeIndex =
         settings.readingMode == 'scroll'
@@ -2469,12 +2538,7 @@ class ReaderViewSettingsPanel extends StatelessWidget {
         (settings.paragraphSpacing - defaultDesktopParagraphSpacing).abs() >
             0.02 ||
         settings.marginPreset != 'standard' ||
-        settings.columnMode != 'single' ||
-        !settings.justify;
-    final showColumnMode =
-        showPageMode &&
-        settings.readingMode == 'page' &&
-        settings.pageTurnMode != 'cover';
+        (showColumnMode && settings.columnMode != 'single');
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
@@ -2512,48 +2576,51 @@ class ReaderViewSettingsPanel extends StatelessWidget {
                   }),
                 ),
               ),
-              _DesktopSettingRow(
-                colors: colors,
-                label: l10n.readerBrightness,
-                control: _DesktopSliderControl(
+              if (!mobile) ...[
+                _DesktopSettingRow(
                   colors: colors,
-                  value: settings.brightness.toDouble(),
-                  min: 30,
-                  max: 100,
-                  divisions: 70,
-                  label: '${settings.brightness}%',
-                  onChanged:
-                      (v) => onSettingsChanged(
-                        settings.copyWith(brightness: v.round()),
-                      ),
+                  label: l10n.readerBrightness,
+                  control: _DesktopSliderControl(
+                    colors: colors,
+                    value: settings.brightness.toDouble(),
+                    min: 30,
+                    max: 100,
+                    divisions: 70,
+                    label: '${settings.brightness}%',
+                    onChanged:
+                        (v) => onSettingsChanged(
+                          settings.copyWith(brightness: v.round()),
+                        ),
+                  ),
                 ),
-              ),
-              _DesktopSettingRow(
-                colors: colors,
-                label: l10n.readerWarmth,
-                control: _DesktopSliderControl(
+                _DesktopSettingRow(
                   colors: colors,
-                  value: settings.warmth.toDouble(),
-                  min: 0,
-                  max: 60,
-                  divisions: 60,
-                  label: '${settings.warmth}%',
-                  onChanged:
-                      (v) => onSettingsChanged(
-                        settings.copyWith(warmth: v.round()),
-                      ),
+                  label: l10n.readerWarmth,
+                  control: _DesktopSliderControl(
+                    colors: colors,
+                    value: settings.warmth.toDouble(),
+                    min: 0,
+                    max: 60,
+                    divisions: 60,
+                    label: '${settings.warmth}%',
+                    onChanged:
+                        (v) => onSettingsChanged(
+                          settings.copyWith(warmth: v.round()),
+                        ),
+                  ),
                 ),
-              ),
-              _DesktopSettingRow(
-                colors: colors,
-                label: l10n.readerAutoNight,
-                control: _DesktopPillSwitch(
-                  value: settings.autoNight,
+                _DesktopSettingRow(
                   colors: colors,
-                  onChanged:
-                      (v) => onSettingsChanged(settings.copyWith(autoNight: v)),
+                  label: l10n.readerAutoNight,
+                  control: _DesktopPillSwitch(
+                    value: settings.autoNight,
+                    colors: colors,
+                    onChanged:
+                        (v) =>
+                            onSettingsChanged(settings.copyWith(autoNight: v)),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
           const SizedBox(height: 16),
@@ -2752,16 +2819,6 @@ class ReaderViewSettingsPanel extends StatelessWidget {
                 ),
               _DesktopSettingRow(
                 colors: colors,
-                label: l10n.readerJustifyLabel,
-                control: _DesktopPillSwitch(
-                  value: settings.justify,
-                  colors: colors,
-                  onChanged:
-                      (v) => onSettingsChanged(settings.copyWith(justify: v)),
-                ),
-              ),
-              _DesktopSettingRow(
-                colors: colors,
                 label: l10n.readerFollowBookTypesetting,
                 tooltip: l10n.readerFollowBookTypesettingHint,
                 control: _DesktopPillSwitch(
@@ -2773,6 +2830,20 @@ class ReaderViewSettingsPanel extends StatelessWidget {
                       ),
                 ),
               ),
+              if (mobile &&
+                  PlatformCapabilities.current().supportsVolumeKeyPageTurn)
+                _DesktopSettingRow(
+                  colors: colors,
+                  label: l10n.readerVolumeKeyPaging,
+                  control: _DesktopPillSwitch(
+                    value: settings.volumeKeyPaging,
+                    colors: colors,
+                    onChanged:
+                        (v) => onSettingsChanged(
+                          settings.copyWith(volumeKeyPaging: v),
+                        ),
+                  ),
+                ),
               if (onToggleFullscreen != null)
                 _DesktopSettingRow(
                   colors: colors,

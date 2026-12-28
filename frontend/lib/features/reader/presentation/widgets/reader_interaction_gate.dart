@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 /// 翻页输入阻塞原因；[none] 表示输入放行。
 ///
 /// 统一对外判断入口，替代散落的阻塞布尔组合；原因枚举同时承担
@@ -69,4 +71,51 @@ class ReaderInteractionGate {
     return reason == ReaderInteractionBlockReason.chapterSwitching ||
         reason == ReaderInteractionBlockReason.boundaryTransition;
   }
+}
+
+/// 页内交互指针认领注册表：阻止子组件点击穿透到外层 `ReaderPageView` 的原始 `Listener`。
+///
+/// `ReaderPageView` 使用顶层 `Listener(HitTestBehavior.translucent)` 处理左右热区翻页
+/// 与中央控制栏开关（绕过手势竞技场）。由于 `PointerDownEvent` 按「子→父」顺序派发，
+/// 页内正文批注、旁批、超链接与图片在 `onPointerDown` 登记 `event.pointer` 后，
+/// 外层即可准确跳过本次单击热区，而水平滑动翻页与鼠标划选仍完全不受影响。
+class ReaderPointerClaimRegistry {
+  final Set<int> _claimedTapPointers = <int>{};
+
+  void claimTap(int pointer) {
+    _claimedTapPointers.add(pointer);
+  }
+
+  bool consumeTapClaim(int pointer) => _claimedTapPointers.remove(pointer);
+
+  bool isTapClaimed(int pointer) => _claimedTapPointers.contains(pointer);
+
+  void release(int pointer) {
+    _claimedTapPointers.remove(pointer);
+  }
+}
+
+/// 向下传递 [ReaderPointerClaimRegistry] 的作用域。
+class ReaderPointerClaimScope extends InheritedWidget {
+  const ReaderPointerClaimScope({
+    required this.registry,
+    required super.child,
+    super.key,
+  });
+
+  final ReaderPointerClaimRegistry registry;
+
+  static ReaderPointerClaimRegistry? maybeOf(BuildContext context) {
+    return context
+        .getInheritedWidgetOfExactType<ReaderPointerClaimScope>()
+        ?.registry;
+  }
+
+  static void claimTap(BuildContext context, int pointer) {
+    maybeOf(context)?.claimTap(pointer);
+  }
+
+  @override
+  bool updateShouldNotify(ReaderPointerClaimScope oldWidget) =>
+      !identical(oldWidget.registry, registry);
 }

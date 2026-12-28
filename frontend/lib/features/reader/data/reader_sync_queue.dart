@@ -213,6 +213,7 @@ class ReaderSyncQueue {
     String? highlightText,
     String? note,
     String? color,
+    String? style,
   }) async {
     await _enqueue(opAnnotationCreate, {
       'localId': localId,
@@ -223,6 +224,7 @@ class ReaderSyncQueue {
       'highlightText': highlightText,
       'note': note,
       'color': color ?? '#FFEB3B',
+      if (style != null) 'style': style,
     });
   }
 
@@ -231,11 +233,13 @@ class ReaderSyncQueue {
     required String annotationId,
     String? note,
     String? color,
+    String? style,
   }) async {
     await _enqueue(opAnnotationUpdate, {
       'annotationId': annotationId,
       'note': note,
       'color': color,
+      if (style != null) 'style': style,
     });
   }
 
@@ -307,14 +311,20 @@ class ReaderSyncQueue {
     required String localId,
     String? note,
     String? color,
+    String? style,
   }) async {
     await _updatePendingCreatePayload(
       type: opAnnotationCreate,
       localId: localId,
       update: (payload) {
-        payload['note'] = note;
+        if (note != null) {
+          payload['note'] = note;
+        }
         if (color != null) {
           payload['color'] = color;
+        }
+        if (style != null) {
+          payload['style'] = style;
         }
       },
     );
@@ -637,6 +647,7 @@ class ReaderSyncQueue {
           highlightText: payload['highlightText'] as String?,
           note: payload['note'] as String?,
           color: payload['color'] as String? ?? '#FFEB3B',
+          style: payload['style'] as String?,
           clientOperationId: payload['localId'] as String?,
         );
         await ReaderSyncReplacements.replaceAnnotation(
@@ -809,11 +820,15 @@ class ReaderSyncReplacements {
     }
     final note = local.note ?? annotation.note;
     final color = local.color;
-    if (note != annotation.note || color != annotation.color) {
+    final style = local.style;
+    if (note != annotation.note ||
+        color != annotation.color ||
+        style != annotation.style) {
       await ReaderSyncQueue.enqueueAnnotationUpdate(
         annotationId: annotation.id,
         note: note,
         color: color,
+        style: style != annotation.style ? style : null,
       );
     }
   }
@@ -897,15 +912,28 @@ class ReaderSyncVersions {
     final annotationId = payload['annotationId'] as String;
     final note = payload['note'] as String?;
     final color = payload['color'] as String?;
+    final style = payload['style'] as String?;
     try {
-      await _applyAnnotationUpdate(api, annotationId, note: note, color: color);
+      await _applyAnnotationUpdate(
+        api,
+        annotationId,
+        note: note,
+        color: color,
+        style: style,
+      );
     } on AppException catch (error) {
       if (error.code != AppErrorCodes.conflict) rethrow;
       if (!await rebaseAnnotation(api, annotationId)) {
         // 服务端已没有这条批注：本地无从对齐版本，留给失败队列显式暴露。
         rethrow;
       }
-      await _applyAnnotationUpdate(api, annotationId, note: note, color: color);
+      await _applyAnnotationUpdate(
+        api,
+        annotationId,
+        note: note,
+        color: color,
+        style: style,
+      );
     }
   }
 
@@ -932,11 +960,13 @@ class ReaderSyncVersions {
     String annotationId, {
     String? note,
     String? color,
+    String? style,
   }) async {
     final updated = await api.updateAnnotation(
       annotationId,
       note: note,
       color: color,
+      style: style,
       expectedVersion: await localAnnotationVersion(annotationId),
     );
     await writeAnnotationVersion(annotationId, updated.version);

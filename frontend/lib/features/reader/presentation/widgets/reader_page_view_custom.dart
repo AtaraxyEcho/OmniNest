@@ -5,16 +5,41 @@ const _accelerateFlipDuration = Duration(milliseconds: 120);
 
 /// Cover/Fade 模式手势拖动与翻页动画（v8：0.0 平滑起跳 + easeOutCubic + RTL 与缩放拖拽保护 + 加速收尾）。
 extension _ReaderPageViewCustom on _ReaderPageViewState {
+  /// 3D 图书模式左右外缘抓页条宽度：与纸页外边距同源（36–76px），
+  /// 既提供直观可抓的翻页手势区，又绝不侵占正文首末字划选。
+  double _bookCurlEdgeWidth(double totalWidth) {
+    if (totalWidth <= 0) return 0.0;
+    final ratio = widget.spread ? 0.055 : 0.08;
+    return (totalWidth * ratio).clamp(36.0, 76.0);
+  }
+
+  bool get _canTurnForward =>
+      widget.state.hasMore ||
+      widget.state.pageIndex + pageStep < _localPageCount ||
+      widget.state.hasNextChapter;
+
+  bool get _canTurnBackward =>
+      !widget.state.isFirstPage || widget.state.hasPreviousChapter;
+
+  bool get _canTurnVisualLeft =>
+      widget.reverse ? _canTurnForward : _canTurnBackward;
+
+  bool get _canTurnVisualRight =>
+      widget.reverse ? _canTurnBackward : _canTurnForward;
+
   Widget _buildCustomMode() {
     final content = _buildAnimationContent();
     // 触控设备非选字状态下向 Flutter 手势竞技场注册水平拖拽识别器：
     // 一旦手指开始左右滑动，竞技场主动否决 SelectionArea 的长按识别器，
     // 确保水平滑动翻页绝不与批注选字打架（桌面鼠标保留中段划选）。
-    final arenaGuardedContent =
-        widget.dragEnabled && !widget.selectionActive
-            ? RawGestureDetector(
-              behavior: HitTestBehavior.translucent,
-              gestures: <Type, GestureRecognizerFactory>{
+    // 关键：始终保持 RawGestureDetector 与 Stack 挂载在固定节点深度，只动态切换
+    // gestures 映射表与外缘抓页条的 IgnorePointer，避免选区启停时子树重挂载造成 SelectionArea 闪烁。
+    final usesBookEdgeStrips =
+        widget.turnMode == PageTurnMode.cover && !widget.fullSurfaceDrag;
+    Widget buildGuarded(bool selectionActive, Widget? child) {
+      final gestures =
+          widget.dragEnabled && !selectionActive
+              ? <Type, GestureRecognizerFactory>{
                 HorizontalDragGestureRecognizer:
                     GestureRecognizerFactoryWithHandlers<
                       HorizontalDragGestureRecognizer
@@ -33,10 +58,80 @@ extension _ReaderPageViewCustom on _ReaderPageViewState {
                           ..onEnd = (_) {};
                       },
                     ),
-              },
+              }
+              : const <Type, GestureRecognizerFactory>{};
+      final showCurlEdges =
+          usesBookEdgeStrips && widget.dragEnabled && !selectionActive;
+      final edgeCursor =
+          _isDragging ? SystemMouseCursors.grabbing : SystemMouseCursors.grab;
+      return RawGestureDetector(
+        behavior: HitTestBehavior.translucent,
+        gestures: gestures,
+        child: Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            child!,
+            if (usesBookEdgeStrips)
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: !showCurlEdges,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final edgeW = _bookCurlEdgeWidth(constraints.maxWidth);
+                      if (edgeW <= 0) return const SizedBox.shrink();
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (_canTurnVisualLeft)
+                            Positioned(
+                              left: 0,
+                              top: 0,
+                              bottom: 0,
+                              width: edgeW,
+                              child: MouseRegion(
+                                key: const Key('readerBookLeftCurlEdge'),
+                                cursor: edgeCursor,
+                                child: const Listener(
+                                  behavior: HitTestBehavior.opaque,
+                                ),
+                              ),
+                            ),
+                          if (_canTurnVisualRight)
+                            Positioned(
+                              right: 0,
+                              top: 0,
+                              bottom: 0,
+                              width: edgeW,
+                              child: MouseRegion(
+                                key: const Key('readerBookRightCurlEdge'),
+                                cursor: edgeCursor,
+                                child: const Listener(
+                                  behavior: HitTestBehavior.opaque,
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    final arenaGuardedContent =
+        widget.selectionActiveListenable != null
+            ? ValueListenableBuilder<bool>(
+              valueListenable: widget.selectionActiveListenable!,
+              builder:
+                  (_, selectionActive, child) =>
+                      buildGuarded(selectionActive, child),
               child: content,
             )
-            : content;
+            : buildGuarded(widget.selectionActive, content);
     return MouseRegion(
       cursor:
           _isDragging ? SystemMouseCursors.grabbing : SystemMouseCursors.basic,
@@ -67,11 +162,11 @@ extension _ReaderPageViewCustom on _ReaderPageViewState {
             : details.localPosition.dx >= w * 0.5;
     final wantForward = widget.reverse ? !dragTowardNext : dragTowardNext;
 
-    // 边界预检：在末页向前或首页向后时直接拒绝启动拖拽，不残留任何状态。
-    if (wantForward &&
-        widget.state.isLastPage &&
+    // 边界预检：在末页/末双页向前或首页向后时直接拒绝启动拖拽，不残留任何状态。
+    final atLastSpread =
         !widget.state.hasMore &&
-        !widget.state.hasNextChapter) {
+        widget.state.pageIndex + pageStep >= widget.state.pageCount;
+    if (wantForward && atLastSpread && !widget.state.hasNextChapter) {
       return;
     }
     if (!wantForward &&
@@ -82,6 +177,9 @@ extension _ReaderPageViewCustom on _ReaderPageViewState {
 
     // 单向锁定整次拖拽方向（1:1 对齐样例 ReaderView.tsx:182），
     // 按右侧只能左拉，按左侧只能右拉，拉回起点绝不反转触发反方向翻页。
+    if (_isSelectionActive) {
+      widget.onClearSelection?.call();
+    }
     _isDragging = true;
     _isForward = wantForward;
     _dragLockedDir = _curlDirectionFor(wantForward);
@@ -90,6 +188,7 @@ extension _ReaderPageViewCustom on _ReaderPageViewState {
     final fy = (details.localPosition.dy / math.max(1.0, h)).clamp(0.08, 0.92);
     _activeCurlConfig = CurlGrabConfig.fromPointerFy(fy);
     _prepareCurlCapture(_dragLockedDir!);
+    _updateState(() {});
   }
 
   void _onDragUpdate(DragUpdateDetails details) {

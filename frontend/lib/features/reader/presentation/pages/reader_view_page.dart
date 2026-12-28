@@ -1,16 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/foundation.dart' show compute, kDebugMode, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, compute, kDebugMode, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
 import 'package:omninest/app/mobile_shell/mobile_shell_form.dart';
 import 'package:omninest/app/theme/app_typography.dart';
-import 'package:omninest/core/theme/low_perf_scope.dart';
-import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/reader/presentation/widgets/scroll_restore.dart';
 import 'package:omninest/app/appearance/application/font_scale_scope.dart';
@@ -203,7 +201,21 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
   bool? _bookshelfOverride;
   bool _bookmarkBusy = false;
   bool _bookshelfBusy = false;
-  bool _selectionActive = false;
+  // 选区活跃状态使用 ValueNotifier 局部通知翻页物理锁与手势门控，
+  // 严禁在选字首帧触发整页 setState 重建导致 SelectionArea 闪烁。
+  final ValueNotifier<bool> _selectionActiveNotifier = ValueNotifier<bool>(
+    false,
+  );
+
+  /// 跨页/双栏清除选区广播触发器：每次自增通知所有活跃 ReaderViewContent
+  /// 显式调用 `SelectableRegion.clearSelection()`，根除桌面端僵尸选区。
+  final ValueNotifier<int> _clearSelectionTrigger = ValueNotifier<int>(0);
+
+  /// 双栏/跨页多 SelectionArea 归属跟踪：避免左右页互踩 selectionActive 布尔状态。
+  final Set<Object> _activeSelectionOwners = <Object>{};
+  final ValueNotifier<Object?> _activeSelectionOwnerNotifier =
+      ValueNotifier<Object?>(null);
+  bool get _selectionActive => _selectionActiveNotifier.value;
   // 选区键盘动作槽：正文在有有效选区时写入，_handleReaderKeyEvent 先于
   // ReaderShortcutResolver 分发；普通字段，不参与 build 重建。
   ReaderSelectionKeyActions? _selectionKeyActions;
@@ -550,16 +562,53 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
   @override
   void onReaderSelectionActive(bool active) {
     if (!active) {
+      _activeSelectionOwners.clear();
+      _activeSelectionOwnerNotifier.value = null;
       _selectionKeyActions = null;
     }
-    if (_selectionActive == active || !mounted) {
+    if (_selectionActiveNotifier.value == active || !mounted) {
       return;
     }
-    setState(() => _selectionActive = active);
+    _selectionActiveNotifier.value = active;
   }
 
   @override
-  bool get selectionActive => _selectionActive;
+  void onReaderSelectionOwnerChanged(Object owner, bool active) {
+    if (active) {
+      _activeSelectionOwners.add(owner);
+      if (!identical(_activeSelectionOwnerNotifier.value, owner)) {
+        _activeSelectionOwnerNotifier.value = owner;
+      }
+    } else {
+      _activeSelectionOwners.remove(owner);
+      if (identical(_activeSelectionOwnerNotifier.value, owner)) {
+        _activeSelectionOwnerNotifier.value =
+            _activeSelectionOwners.isEmpty ? null : _activeSelectionOwners.last;
+      }
+    }
+    final nextActive = _activeSelectionOwners.isNotEmpty;
+    if (!nextActive) {
+      _selectionKeyActions = null;
+    }
+    if (!mounted || _selectionActiveNotifier.value == nextActive) {
+      return;
+    }
+    _selectionActiveNotifier.value = nextActive;
+  }
+
+  @override
+  bool get selectionActive => _selectionActiveNotifier.value;
+
+  @override
+  ValueListenable<bool> get selectionActiveListenable =>
+      _selectionActiveNotifier;
+
+  @override
+  ValueListenable<int> get clearSelectionTrigger => _clearSelectionTrigger;
+
+  @override
+  ValueListenable<Object?> get activeSelectionOwnerListenable =>
+      _activeSelectionOwnerNotifier;
 
   @override
   void registerReaderSelectionKeyActions(ReaderSelectionKeyActions? actions) {
@@ -568,9 +617,18 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
 
   @override
   void clearReaderSelection() {
+    _activeSelectionOwners.clear();
+    _activeSelectionOwnerNotifier.value = null;
+    _clearSelectionTrigger.value++;
     FocusManager.instance.primaryFocus?.unfocus();
-    _selectionActive = false;
+    _selectionActiveNotifier.value = false;
     _selectionKeyActions = null;
+  }
+
+  @override
+  void openAnnotationsPanel() {
+    if (_panelCoordinator.active == ReaderPanelType.annotations) return;
+    _toggleReaderPanel(ReaderPanelType.annotations);
   }
 
   late ReaderProgressSyncService _progressSync;
@@ -771,6 +829,9 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
     _scrollProgressNotifier.dispose();
     _bookProgressNotifier.dispose();
     _pageCountNotifier.dispose();
+    _selectionActiveNotifier.dispose();
+    _clearSelectionTrigger.dispose();
+    _activeSelectionOwnerNotifier.dispose();
     _bookProgressRecomputeTimer?.cancel();
     _hideTimer?.cancel();
     _persistTimer?.cancel();

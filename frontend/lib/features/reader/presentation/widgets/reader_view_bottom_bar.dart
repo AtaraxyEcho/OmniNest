@@ -295,13 +295,13 @@ class _ReaderDesktopBottomBarState extends State<_ReaderDesktopBottomBar> {
     final l10n = AppLocalizations.of(context);
     final effectiveProgress = (_scrubProgress ?? bar.progress).clamp(0.0, 1.0);
     final progress = (effectiveProgress * 100).round();
+    final viewport = MediaQuery.sizeOf(context);
+    final useBookDesk = bar.settings.usesBookDeskFor(viewport);
     final pageCount = bar.totalPages;
     final page = bar.currentPage;
     final isSpread =
         bar.isSpread ??
-        (bar.isPageMode &&
-            bar.settings.usesBookDesk &&
-            MediaQuery.sizeOf(context).width >= 960);
+        (bar.isPageMode && useBookDesk && viewport.width >= 960);
     final positionLabel =
         bar.isPageMode && page != null && pageCount != null && pageCount > 0
             ? (isSpread && page + 1 < pageCount
@@ -320,7 +320,7 @@ class _ReaderDesktopBottomBarState extends State<_ReaderDesktopBottomBar> {
             ? math.max(1, ((pageCount - page - 1) * 0.8).round())
             : null);
     final textColor =
-        bar.settings.usesBookDesk
+        useBookDesk
             ? bar.settings.bookDeskTextColor.withValues(alpha: 0.62)
             : bar.settings.onSurfaceVariantColor;
 
@@ -328,7 +328,7 @@ class _ReaderDesktopBottomBarState extends State<_ReaderDesktopBottomBar> {
       top: false,
       child: DecoratedBox(
         decoration:
-            bar.settings.usesBookDesk
+            useBookDesk
                 ? const BoxDecoration()
                 : BoxDecoration(
                   gradient: LinearGradient(
@@ -422,7 +422,9 @@ class _ReaderProgressSliderState extends State<_ReaderProgressSlider> {
 
   @override
   Widget build(BuildContext context) {
-    final darkDesk = widget.settings.isDark || widget.settings.usesBookDesk;
+    final darkDesk =
+        widget.settings.isDark ||
+        widget.settings.usesBookDeskFor(MediaQuery.sizeOf(context));
     final activeAccent =
         darkDesk
             ? ReaderReadingPalette.dark.accent

@@ -291,10 +291,33 @@ mixin ReaderViewPageInteractionMixin
       newSettings = newSettings.copyWith(readingMode: 'scroll');
     }
 
+    final currentMetrics = resolveViewportMetrics();
+    final prevUsesInterlinear = currentMetrics.usesInterlinearAnnotations(
+      settings,
+    );
+    final nextUsesInterlinear = currentMetrics.usesInterlinearAnnotations(
+      newSettings,
+    );
+    final effectiveInterlinearChanged =
+        prevUsesInterlinear != nextUsesInterlinear;
     final sliderTypographyOnly =
         (newSettings.fontSize != settings.fontSize ||
             newSettings.lineHeight != settings.lineHeight ||
             newSettings.paragraphSpacing != settings.paragraphSpacing) &&
+        newSettings.fontFamily == settings.fontFamily &&
+        newSettings.readingMode == settings.readingMode &&
+        newSettings.pageTurnMode == settings.pageTurnMode &&
+        newSettings.immersiveMode == settings.immersiveMode &&
+        newSettings.justify == settings.justify &&
+        newSettings.marginPreset == settings.marginPreset &&
+        newSettings.columnMode == settings.columnMode &&
+        newSettings.followBookTypesetting == settings.followBookTypesetting &&
+        !effectiveInterlinearChanged;
+    final interlinearModeOnly =
+        effectiveInterlinearChanged &&
+        newSettings.fontSize == settings.fontSize &&
+        newSettings.lineHeight == settings.lineHeight &&
+        newSettings.paragraphSpacing == settings.paragraphSpacing &&
         newSettings.fontFamily == settings.fontFamily &&
         newSettings.readingMode == settings.readingMode &&
         newSettings.pageTurnMode == settings.pageTurnMode &&
@@ -311,7 +334,9 @@ mixin ReaderViewPageInteractionMixin
         newSettings.justify != settings.justify ||
         newSettings.marginPreset != settings.marginPreset ||
         newSettings.columnMode != settings.columnMode ||
-        newSettings.followBookTypesetting != settings.followBookTypesetting;
+        newSettings.followBookTypesetting != settings.followBookTypesetting ||
+        // 切入或切出实际段间夹批态会改变每页垂直高度，纳入排版重算以锁定当前阅读锚点并完整容纳夹批。
+        effectiveInterlinearChanged;
     final modeChanged = newSettings.readingMode != settings.readingMode;
     final turnModeChanged = newSettings.pageTurnMode != settings.pageTurnMode;
     final immersiveChanged =
@@ -367,6 +392,7 @@ mixin ReaderViewPageInteractionMixin
     syncVolumeKeyPaging();
 
     if (layoutChanged) {
+      clearReaderSelection();
       if (modeChanged || turnModeChanged) {
         modeSwitchInProgress = true;
         // 冻结锚点，防止 onPageChanged 用页首覆盖
@@ -400,6 +426,14 @@ mixin ReaderViewPageInteractionMixin
               showRestoreOverlay: false,
             );
           });
+        } else if (interlinearModeOnly) {
+          // 切换段间夹批走原位静默重排：不归零 pageModePage、不闪压暗遮罩，丝滑衔接抽屉滑移胶囊。
+          repaginateTimer?.cancel();
+          contentLoader?.rekeyWithoutRemeasure(currentChapterId, settings);
+          repaginateCurrentChapter(
+            restoreCharOffset: savedCharOffset,
+            showRestoreOverlay: false,
+          );
         } else {
           repaginateTimer?.cancel();
           contentLoader?.rekeyAndRecomputeHeights(

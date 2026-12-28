@@ -340,6 +340,7 @@ void main() {
           highlightText: '选中文本',
           note: null,
           color: ReaderHighlightPalette.defaultColor,
+          style: any(named: 'style'),
         ),
       ).thenThrow(Exception('db down'));
       when(
@@ -381,6 +382,7 @@ void main() {
           highlightText: '选中文本',
           note: '旧笔记',
           color: ReaderHighlightPalette.defaultColor,
+          style: any(named: 'style'),
         ),
       ).thenAnswer((_) async {
         events.add('create');
@@ -409,7 +411,7 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('保存成功时保留既有成功反馈', (tester) async {
+    testWidgets('划线成功静默生效不弹遮挡正文的提示条', (tester) async {
       final handler = createHandler();
       when(
         () => mockDataManager.createAnnotation(
@@ -420,6 +422,7 @@ void main() {
           highlightText: '选中文本',
           note: null,
           color: ReaderHighlightPalette.defaultColor,
+          style: any(named: 'style'),
         ),
       ).thenAnswer((_) async => createAnnotation());
       when(
@@ -432,7 +435,8 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('高亮已添加'), findsOneWidget);
+      expect(handler.annotations, hasLength(1));
+      expect(find.text('高亮已添加'), findsNothing);
       expect(find.text('批注保存失败，请重试'), findsNothing);
       await tester.pump(const Duration(seconds: 10));
       await tester.pumpAndSettle();
@@ -451,6 +455,7 @@ void main() {
         highlightText: '甲',
         note: null,
         color: '#4CAF50',
+        style: any(named: 'style'),
       ),
     ).thenAnswer(
       (_) async => createAnnotation(
@@ -471,6 +476,7 @@ void main() {
         highlightText: '乙',
         note: null,
         color: '#4CAF50',
+        style: any(named: 'style'),
       ),
     ).thenAnswer(
       (_) async => createAnnotation(
@@ -495,6 +501,7 @@ void main() {
         highlightText: '乙',
         note: null,
         color: '#4CAF50',
+        style: 'highlight',
       ),
     ).called(1);
     await tester.pump(const Duration(seconds: 10));
@@ -571,6 +578,7 @@ void main() {
           annotationId: 'ann-1',
           note: any(named: 'note'),
           color: any(named: 'color'),
+          style: any(named: 'style'),
         ),
       ).thenAnswer((_) async {});
 
@@ -593,6 +601,7 @@ void main() {
           annotationId: 'ann-1',
           note: '',
           color: '#FFEB3B',
+          style: 'highlight',
         ),
       ).called(1);
     });

@@ -11,7 +11,9 @@ import com.omninest.modules.reader.dto.ReaderDtos.ReaderAnnotationDto;
 import com.omninest.modules.reader.dto.ReaderDtos.UpdateAnnotationRequest;
 import com.omninest.modules.reader.repository.ReaderAnnotationRepository;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +32,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @RequiredArgsConstructor
 public class ReaderAnnotationService {
+
+    private static final String DEFAULT_STYLE = "highlight";
+    private static final Set<String> ALLOWED_STYLES = Set.of("highlight", "underline", "wavy");
 
     private final ReaderAnnotationRepository annotationRepository;
     private final MediaSyncEventService syncEventService;
@@ -89,6 +94,8 @@ public class ReaderAnnotationService {
         if (request.color() != null && !request.color().isBlank()) {
             annotation.setColor(request.color());
         }
+        String normalizedStyle = normalizeStyle(request.style());
+        annotation.setStyle(normalizedStyle != null ? normalizedStyle : DEFAULT_STYLE);
         try {
             ReaderAnnotation saved = saveInNewTransaction(ownerUserId, annotation);
             log.info(
@@ -145,6 +152,10 @@ public class ReaderAnnotationService {
         if (request.color() != null && !request.color().isBlank()) {
             annotation.setColor(request.color());
         }
+        String normalizedStyle = normalizeStyle(request.style());
+        if (normalizedStyle != null) {
+            annotation.setStyle(normalizedStyle);
+        }
         ReaderAnnotation saved = annotationRepository.save(annotation);
         recordAnnotationEvent(ownerUserId, saved, SyncAction.UPDATED);
         log.info("更新批注: userId={}, annotationId={}", ownerUserId, annotationId);
@@ -178,6 +189,7 @@ public class ReaderAnnotationService {
      * 实体转 DTO。
      */
     private ReaderAnnotationDto toDto(ReaderAnnotation annotation) {
+        String style = annotation.getStyle();
         return new ReaderAnnotationDto(
                 annotation.getId(),
                 annotation.getReaderItemId(),
@@ -187,6 +199,7 @@ public class ReaderAnnotationService {
                 annotation.getHighlightText(),
                 annotation.getNote(),
                 annotation.getColor(),
+                (style == null || style.isBlank()) ? DEFAULT_STYLE : style,
                 annotation.getCreatedAt(),
                 annotation.getVersion()
         );
@@ -215,6 +228,20 @@ public class ReaderAnnotationService {
             return null;
         }
         return clientOperationId.trim();
+    }
+
+    /**
+     * 规范化批注样式：缺省返回 {@code null}，非白名单值显式拒绝。
+     */
+    private String normalizeStyle(String style) {
+        if (style == null || style.isBlank()) {
+            return null;
+        }
+        String normalized = style.trim().toLowerCase(Locale.ROOT);
+        if (!ALLOWED_STYLES.contains(normalized)) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "不支持的批注样式");
+        }
+        return normalized;
     }
 
     /**

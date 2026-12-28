@@ -56,73 +56,47 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
       return _bottomSheet(context);
     }
     final isHosted = MobileShellScope.isHosted(context);
-    final useGlass = isHosted && !LowPerfScope.isSolidSurface(context);
-    final panelRadius = BorderRadius.circular(isHosted ? 20 : 8);
-    // 若显式传入 forcedPalette（如漫画阅读器浅色纸底 / 深色影院画布），
-    // 平板侧抽屉严格跟随该画布色板，并在实底模式下保持 100% 不透明。
-    if (forcedPalette != null) {
-      final palette = forcedPalette!;
-      final solidSurface = LowPerfScope.isSolidSurface(context);
-      final sideSurface =
-          solidSurface
-              ? palette.glassSolid
-              : palette.surface.withValues(alpha: 0.92);
-      return ReaderPanelSurfaceScope(
-        darkGlass: false,
-        appSheetTheme: false,
-        child: Material(
-          color: sideSurface,
-          elevation: 8,
-          borderRadius: panelRadius,
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              _headerRow(context, compact: true, paletteOverride: palette),
-              Divider(height: 1, color: palette.line),
-              Expanded(child: child),
-            ],
-          ),
-        ),
-      );
-    }
-    // 对齐原型 reader.css:184 `.mr-aside`：平板侧抽屉恒为暗色毛玻璃，不随纸面变白。
-    final darkEnv = MobileEnvPalette.dark;
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final useGlass = isHosted && !solidSurface;
+    final panelRadius = BorderRadius.circular(isHosted ? 16 : 12);
+    // 侧栏与手机底部抽屉统一采用 DesktopReaderSurfaceColors 跟随当前纸面/强制色板，
+    // 消除平板侧抽屉强制暗玻璃带来的浅色/护眼主题视觉割裂。
+    final palette = forcedPalette ?? settings.palette;
+    final surface = DesktopReaderSurfaceColors.fromPalette(palette);
     final sideSurface =
-        useGlass
-            ? darkEnv.sheetSolid.withValues(alpha: 0.82)
-            : isHosted
-            ? darkEnv.sheetSolid
-            : settings.controlSurfaceColor;
+        solidSurface ? surface.panelSurface : surface.panelSurfaceTranslucent;
     final content = ReaderPanelSurfaceScope(
-      darkGlass: isHosted,
+      darkGlass: false,
+      appSheetTheme: false,
+      desktopPanel: isHosted,
+      palette: palette,
       child: Material(
         color: sideSurface,
         elevation: 8,
         borderRadius: panelRadius,
         clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            _headerRow(context, compact: true, darkGlass: isHosted),
-            Divider(
-              height: 1,
-              color:
-                  isHosted
-                      ? Colors.white.withValues(alpha: 0.10)
-                      : settings.onSurfaceColor.withValues(alpha: 0.10),
-            ),
-            Expanded(child: child),
-          ],
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: panelRadius,
+            border: Border.all(color: surface.panelBorder),
+          ),
+          child: Column(
+            children: [
+              _headerRow(context, compact: true, paletteOverride: palette),
+              Divider(height: 1, color: surface.line),
+              Expanded(child: child),
+            ],
+          ),
         ),
       ),
     );
-    // 托管侧板外层在 Positioned 中已由 MobileEnvBlur 统一施加模糊，此处不再叠加第二层 BackdropFilter。
     if (!useGlass || isHosted) {
       return content;
     }
     return ClipRRect(
       borderRadius: panelRadius,
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: content,
       ),
     );
@@ -133,13 +107,16 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
     final isWide = ReaderSheetSpec.isWide(viewportWidth);
     final sheetRadius = ReaderSheetSpec.borderRadiusFor(viewportWidth);
     final solidSurface = LowPerfScope.isSolidSurface(context);
-    // 阅读器内底部抽屉随当前阅读主题（浅色/护眼/深色）平滑联动；
-    // 若传入 forcedPalette（例如漫画影院暗色抽屉）则严格锁定该色板。
+    // 手机底部抽屉与桌面/平板检视抽屉共享同一份 DesktopReaderSurfaceColors 纸面色板，
+    // 随当前阅读主题（浅色/护眼/深色）平滑联动；漫画等场景经由 forcedPalette 锁定影院色板。
     final palette = forcedPalette ?? settings.palette;
-    final sheetBg = solidSurface ? palette.glassSolid : palette.glass;
+    final surface = DesktopReaderSurfaceColors.fromPalette(palette);
+    final sheetBg =
+        solidSurface ? surface.panelSurface : surface.panelSurfaceTranslucent;
     final sheetBody = ReaderPanelSurfaceScope(
       darkGlass: false,
       appSheetTheme: false,
+      palette: palette,
       child: Material(
         type: MaterialType.transparency,
         child: AnimatedContainer(
@@ -159,7 +136,7 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
                     width: 40,
                     height: 5,
                     decoration: BoxDecoration(
-                      color: palette.onSurface.withValues(alpha: 0.22),
+                      color: surface.onSurface.withValues(alpha: 0.22),
                       borderRadius: BorderRadius.circular(3),
                     ),
                   ),
@@ -189,11 +166,11 @@ class ReaderAdaptivePanelFrame extends StatelessWidget {
         borderRadius: sheetRadius,
         border:
             isWide
-                ? ReaderSheetSpec.borderFor(viewportWidth, palette.line)
+                ? ReaderSheetSpec.borderFor(viewportWidth, surface.panelBorder)
                 : null,
         boxShadow: [
           if (!isWide)
-            BoxShadow(color: palette.line, offset: const Offset(0, -1)),
+            BoxShadow(color: surface.panelBorder, offset: const Offset(0, -1)),
           BoxShadow(
             color: palette.shadow,
             blurRadius: ReaderSheetSpec.shadowBlurRadius,
@@ -334,6 +311,7 @@ class ReaderAdaptivePanelOverlay extends StatelessWidget {
     this.headerAction,
     this.eyebrow,
     this.shrinkWrapHeight = false,
+    this.showScrim = true,
     this.forcedPalette,
     super.key,
   });
@@ -350,6 +328,9 @@ class ReaderAdaptivePanelOverlay extends StatelessWidget {
 
   /// 见 [ReaderAdaptivePanelFrame.shrinkWrapHeight]。
   final bool shrinkWrapHeight;
+
+  /// 是否叠加暗色景深遮罩；设置类底部抽屉置为 false，保留正文纸面真色预览。
+  final bool showScrim;
 
   /// 见 [ReaderAdaptivePanelFrame.forcedPalette]。
   final ReaderReadingPalette? forcedPalette;
@@ -371,10 +352,12 @@ class ReaderAdaptivePanelOverlay extends StatelessWidget {
         MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : ReaderSheetSpec.entranceDuration;
-    // 抽屉后方的背景遮罩模糊仅在低性能模式降级，实底模式仍保留轻度景深虚化以突出抽屉主体。
+    // 抽屉后方的背景遮罩模糊仅在低性能模式降级；设置态无遮罩以实时呈现真实纸面亮度与排版。
     final disableScrimBlur = LowPerfScope.isLowPerf(context);
-    final scrimLayer =
-        disableScrimBlur
+    final Widget scrimLayer =
+        !showScrim
+            ? const ColoredBox(color: Colors.transparent)
+            : disableScrimBlur
             ? const ColoredBox(color: ReaderSheetSpec.scrimColor)
             : BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),

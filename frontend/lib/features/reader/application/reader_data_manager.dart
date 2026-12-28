@@ -105,9 +105,11 @@ class ReaderDataManager {
     String? highlightText,
     String? note,
     String? color,
+    String? style,
   }) async {
     final now = DateTime.now();
     final id = _newLocalId();
+    final effectiveStyle = ReaderAnnotationStyle.fromWire(style).wireValue;
 
     final annotation = ReaderAnnotation(
       id: id,
@@ -118,6 +120,7 @@ class ReaderDataManager {
       highlightText: highlightText,
       note: note,
       color: color ?? '#FFEB3B',
+      style: effectiveStyle,
       createdAt: now,
     );
 
@@ -134,6 +137,7 @@ class ReaderDataManager {
       highlightText: highlightText,
       note: note,
       color: color,
+      style: effectiveStyle,
     );
 
     return annotation;
@@ -144,12 +148,14 @@ class ReaderDataManager {
     required String annotationId,
     String? note,
     String? color,
+    String? style,
   }) async {
     // 1. 本地更新
     await _localStorage.updateAnnotation(
       annotationId,
       note: note,
       color: color,
+      style: style,
     );
 
     // 2. 入队同步
@@ -158,12 +164,14 @@ class ReaderDataManager {
         localId: annotationId,
         note: note,
         color: color,
+        style: style,
       );
     } else {
       await ReaderSyncQueue.enqueueAnnotationUpdate(
         annotationId: annotationId,
         note: note,
         color: color,
+        style: style,
       );
     }
   }

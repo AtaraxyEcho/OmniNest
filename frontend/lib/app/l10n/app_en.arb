@@ -3694,6 +3694,24 @@
   "readerHighlightColorGreen": "Green highlight",
   "readerHighlightColorBlue": "Blue highlight",
   "readerHighlightColorPink": "Pink highlight",
+  "readerHighlightColorPurple": "Purple highlight",
+  "readerAnnotationStyleHighlight": "Highlight",
+  "readerAnnotationStyleUnderline": "Underline",
+  "readerAnnotationStyleWavy": "Wavy",
+  "readerInlineNotesToggle": "Margin notes",
+  "readerInlineNotesToggleEnableTooltip": "Show margin notes & note cues",
+  "readerInlineNotesToggleDisableTooltip": "Hide margin notes & note cues",
+  "readerInlineAnnotationOff": "Off",
+  "readerInlineAnnotationMargin": "Margin",
+  "readerInlineAnnotationInterlinear": "Interlinear",
+  "readerInlineAnnotationOverflowCount": "+{count} more notes",
+  "@readerInlineAnnotationOverflowCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "readerHighlightColorGray": "Gray highlight",
   "readerAnnotate": "Annotate",
   "readerRemoveHighlight": "Remove highlight",

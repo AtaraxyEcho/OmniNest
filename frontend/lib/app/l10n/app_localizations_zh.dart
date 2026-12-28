@@ -7727,6 +7727,41 @@ class AppLocalizationsZh extends AppLocalizations {
   String get readerHighlightColorPink => '粉色高亮';
 
   @override
+  String get readerHighlightColorPurple => '紫色高亮';
+
+  @override
+  String get readerAnnotationStyleHighlight => '高亮';
+
+  @override
+  String get readerAnnotationStyleUnderline => '直线';
+
+  @override
+  String get readerAnnotationStyleWavy => '波浪线';
+
+  @override
+  String get readerInlineNotesToggle => '正文旁批';
+
+  @override
+  String get readerInlineNotesToggleEnableTooltip => '开启正文旁批与想法标示';
+
+  @override
+  String get readerInlineNotesToggleDisableTooltip => '关闭正文旁批与想法标示';
+
+  @override
+  String get readerInlineAnnotationOff => '关闭';
+
+  @override
+  String get readerInlineAnnotationMargin => '页边旁批';
+
+  @override
+  String get readerInlineAnnotationInterlinear => '段间夹批';
+
+  @override
+  String readerInlineAnnotationOverflowCount(int count) {
+    return '+$count 条本页旁批';
+  }
+
+  @override
   String get readerHighlightColorGray => '灰色高亮';
 
   @override

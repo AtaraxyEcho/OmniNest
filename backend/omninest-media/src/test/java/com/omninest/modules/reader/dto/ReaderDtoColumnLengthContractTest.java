@@ -34,7 +34,9 @@ class ReaderDtoColumnLengthContractTest {
         List<String> violations = List.of(
                 verify(CreateAnnotationRequest.class, "highlightText", ReaderAnnotation.class),
                 verify(CreateAnnotationRequest.class, "note", ReaderAnnotation.class),
+                verify(CreateAnnotationRequest.class, "style", ReaderAnnotation.class),
                 verify(UpdateAnnotationRequest.class, "note", ReaderAnnotation.class),
+                verify(UpdateAnnotationRequest.class, "style", ReaderAnnotation.class),
                 verify(CreateBookmarkRequest.class, "note", ReaderBookmark.class),
                 verify(UpdateProgressRequest.class, "readingMode", ReaderProgress.class),
                 verify(UpdateItemMetadataRequest.class, "language", ReaderItem.class)

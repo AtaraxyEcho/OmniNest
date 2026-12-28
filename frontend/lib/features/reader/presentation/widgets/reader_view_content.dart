@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -8,6 +9,7 @@ import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/features/reader/reader_debug_log.dart';
 import 'package:omninest/features/reader/domain/reader_highlight_palette.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
@@ -17,10 +19,12 @@ import 'package:omninest/features/reader/presentation/widgets/reader_content_ann
 import 'package:omninest/features/reader/presentation/widgets/reader_content_block_item.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_control_layout.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_html_parser.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_inline_highlight_layer.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_selection_color_toolbar.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_selection_key_actions.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_span_style.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_viewport_metrics.dart';
 
 class ReaderViewContent extends StatefulWidget {
   const ReaderViewContent({
@@ -51,11 +55,20 @@ class ReaderViewContent extends StatefulWidget {
     this.onLinkTap,
     this.onHighlight,
     this.onHighlightColor,
+    this.onHighlightWithStyle,
     this.onUpdateAnnotationColor,
+    this.onUpdateAnnotationStyle,
+    this.onEditAnnotation,
     this.onAnnotate,
     this.onAnnotateInline,
     this.onRemoveHighlight,
     this.onRemoveAnnotation,
+    this.onOpenAnnotationPanel,
+    this.preferredAnnotationStyle = ReaderAnnotationStyle.highlight,
+    this.defaultMouseCursor,
+    this.clearSelectionTrigger,
+    this.activeSelectionOwnerListenable,
+    this.onSelectionOwnerChanged,
     this.onSelectionActive,
     this.onRegisterSelectionKeyActions,
     this.onTap,
@@ -159,8 +172,19 @@ class ReaderViewContent extends StatefulWidget {
     String colorHex,
   )?
   onHighlightColor;
+  final void Function(
+    String selectedText,
+    int startOffset,
+    int endOffset,
+    String? colorHex,
+    String style,
+  )?
+  onHighlightWithStyle;
   final void Function(ReaderAnnotation annotation, String colorHex)?
   onUpdateAnnotationColor;
+  final void Function(ReaderAnnotation annotation, String style)?
+  onUpdateAnnotationStyle;
+  final ValueChanged<ReaderAnnotation>? onEditAnnotation;
   final void Function(String selectedText, int startOffset, int endOffset)?
   onAnnotate;
   final void Function(
@@ -172,6 +196,25 @@ class ReaderViewContent extends StatefulWidget {
   onAnnotateInline;
   final ValueChanged<ReaderAnnotation>? onRemoveHighlight;
   final ValueChanged<ReaderAnnotation>? onRemoveAnnotation;
+
+  /// 页边旁批极端溢出点击「+N 条本页旁批」胶囊时直达批注面板。
+  final VoidCallback? onOpenAnnotationPanel;
+
+  /// 用户当前偏好的批注样式（用于新建选区浮条初始高亮态）。
+  final ReaderAnnotationStyle preferredAnnotationStyle;
+
+  /// 正文默认悬停光标：3D 图书仿真模式传 `SystemMouseCursors.basic`，
+  /// 避免整本仿真书任意悬停均呈 I-beam 文本选中光标（划选与标注点击光标不受影响）。
+  final MouseCursor? defaultMouseCursor;
+
+  /// 跨页/双栏清除选区广播触发器：每次变更强制清空本页 `SelectableRegion`。
+  final ValueListenable<int>? clearSelectionTrigger;
+
+  /// 双栏/跨页场景下当前活跃选区归属者广播：当兄弟页建立新选区时自动静默清空本页旧选区。
+  final ValueListenable<Object?>? activeSelectionOwnerListenable;
+
+  /// 带实例归属标识的选区活跃态回调（与 [onSelectionActive] 并存以兼容既有单页调用方）。
+  final void Function(Object owner, bool active)? onSelectionOwnerChanged;
 
   /// 选中状态变化回调（true=有选中文本，false=无选中）
   final ValueChanged<bool>? onSelectionActive;
@@ -198,17 +241,15 @@ class ReaderViewContent extends StatefulWidget {
 }
 
 class _ReaderViewContentState extends State<ReaderViewContent> {
-  /// part 里的选区扩展不能直接调用受保护的 setState，统一从这里回写。
+  /// 选区文本仅用于抬手弹出浮条与动作闭包读取，不参与 build；
+  /// 严禁在此调用 setState，否则拖拽划选期间每移动一字就会全量重建正文导致闪烁。
   void _updateSelectionText(String value) {
-    if (mounted) {
-      setState(() => _selectedText = value);
-    } else {
-      _selectedText = value;
-    }
+    _selectedText = value;
   }
 
   List<ContentBlock> _blocks = [];
   List<ContentBlock> _rawBlocks = [];
+  Map<int, Set<String>> _interlinearOwnersByBlock = const {};
 
   /// 选区语料缓存：拖动选区会反复解析同一批块，块身份不变就不必重建整章文本与偏移表。
   List<ContentBlock>? _selectionCorpusBlocks;
@@ -218,16 +259,28 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
   late final FocusNode _selectionFocusNode;
   final GlobalKey<SelectionAreaState> _selectionAreaKey =
       GlobalKey<SelectionAreaState>();
+  final Object _selectionOwnerToken = Object();
+  final GlobalKey _pageRootKey = GlobalKey();
+  final ReaderMarginNotesController _marginNotesController =
+      ReaderMarginNotesController();
+  final ValueNotifier<String?> _hoveredAnnotationId = ValueNotifier<String?>(
+    null,
+  );
   String _selectedText = '';
   String _lastSelectionRawText = '';
   Offset? _pointerDownPosition;
   DateTime? _pointerDownAt;
   PointerDeviceKind? _lastPointerKind;
+  Timer? _interlinearCollapseTimer;
+  bool _interlinearCollapsing = false;
+  Timer? _longPressGuardTimer;
+  bool _longPressThresholdReached = false;
   bool _pointerMoved = false;
   bool _pointerMovedBeforeLongPress = false;
   bool _selectionWasActiveOnPointerDown = false;
   bool _suppressNextContentTap = false;
   OverlayEntry? _mouseSelectionOverlay;
+  OverlayEntry? _inlineAnnotationOverlay;
   double _topWheelAccum = 0;
   DateTime _topWheelWindowStart = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -235,6 +288,11 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
   void initState() {
     super.initState();
     _selectionFocusNode = FocusNode(debugLabel: 'reader-selection');
+    widget.scrollController?.addListener(_handleScrollHideOverlay);
+    widget.clearSelectionTrigger?.addListener(_handleExternalClearSelection);
+    widget.activeSelectionOwnerListenable?.addListener(
+      _handleActiveSelectionOwnerChanged,
+    );
     if (!widget.selectionDisabled) {
       widget.onRegisterClearSelection?.call(clearSelection);
     }
@@ -251,6 +309,50 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
   @override
   void didUpdateWidget(ReaderViewContent oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollController != widget.scrollController) {
+      oldWidget.scrollController?.removeListener(_handleScrollHideOverlay);
+      widget.scrollController?.addListener(_handleScrollHideOverlay);
+    }
+    if (oldWidget.clearSelectionTrigger != widget.clearSelectionTrigger) {
+      oldWidget.clearSelectionTrigger?.removeListener(
+        _handleExternalClearSelection,
+      );
+      widget.clearSelectionTrigger?.addListener(_handleExternalClearSelection);
+    }
+    if (oldWidget.activeSelectionOwnerListenable !=
+        widget.activeSelectionOwnerListenable) {
+      oldWidget.activeSelectionOwnerListenable?.removeListener(
+        _handleActiveSelectionOwnerChanged,
+      );
+      widget.activeSelectionOwnerListenable?.addListener(
+        _handleActiveSelectionOwnerChanged,
+      );
+    }
+    if (oldWidget.settings.inlineAnnotationMode !=
+        widget.settings.inlineAnnotationMode) {
+      _interlinearCollapseTimer?.cancel();
+      _interlinearCollapseTimer = null;
+      final wasActive =
+          oldWidget.settings.isInterlinearAnnotationMode ||
+          oldWidget.settings.isMarginAnnotationMode;
+      final isNowOff = !widget.settings.showInlineAnnotations;
+      if (wasActive && isNowOff) {
+        final exitDur = MotionToken.reduced(context, MotionToken.fast);
+        if (exitDur > Duration.zero) {
+          _interlinearCollapsing = true;
+          _interlinearCollapseTimer = Timer(exitDur, () {
+            _interlinearCollapseTimer = null;
+            if (mounted && _interlinearCollapsing) {
+              setState(() => _interlinearCollapsing = false);
+            }
+          });
+        } else {
+          _interlinearCollapsing = false;
+        }
+      } else {
+        _interlinearCollapsing = false;
+      }
+    }
     if (widget.visibleBlocks != null) {
       // 分页模式：visibleBlocks 变化时重新应用
       if (!identical(oldWidget.visibleBlocks, widget.visibleBlocks) ||
@@ -281,10 +383,59 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
 
   @override
   void dispose() {
+    _longPressGuardTimer?.cancel();
+    _longPressGuardTimer = null;
+    _interlinearCollapseTimer?.cancel();
+    _interlinearCollapseTimer = null;
+    widget.scrollController?.removeListener(_handleScrollHideOverlay);
+    widget.clearSelectionTrigger?.removeListener(_handleExternalClearSelection);
+    widget.activeSelectionOwnerListenable?.removeListener(
+      _handleActiveSelectionOwnerChanged,
+    );
+    if (_selectedText.isNotEmpty) {
+      _selectedText = '';
+      if (widget.onSelectionOwnerChanged != null) {
+        widget.onSelectionOwnerChanged!(_selectionOwnerToken, false);
+      } else {
+        widget.onSelectionActive?.call(false);
+      }
+    }
     _hideMouseSelectionOverlay();
+    _hideInlineAnnotationOverlay();
     _clearSelectionKeyActions();
+    _hoveredAnnotationId.dispose();
+    _marginNotesController.dispose();
     _selectionFocusNode.dispose();
     super.dispose();
+  }
+
+  void _handleExternalClearSelection() {
+    if (!mounted) return;
+    clearSelection();
+  }
+
+  void _handleActiveSelectionOwnerChanged() {
+    if (!mounted) return;
+    final owner = widget.activeSelectionOwnerListenable?.value;
+    if (owner == null || identical(owner, _selectionOwnerToken)) return;
+    if (_selectedText.isEmpty &&
+        _mouseSelectionOverlay == null &&
+        _inlineAnnotationOverlay == null) {
+      return;
+    }
+    _clearLocalSelectionForSibling();
+  }
+
+  void _handleScrollHideOverlay() {
+    if (_hoveredAnnotationId.value != null) {
+      _hoveredAnnotationId.value = null;
+    }
+    if (_mouseSelectionOverlay != null) {
+      _hideMouseSelectionOverlay();
+    }
+    if (_inlineAnnotationOverlay != null) {
+      _hideInlineAnnotationOverlay();
+    }
   }
 
   Future<void> _parseContent() async {
@@ -338,11 +489,101 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
   }
 
   List<ContentBlock> _applyAnnotations(List<ContentBlock> blocks) {
-    return ReaderContentAnnotationProjector.apply(
+    final projected = ReaderContentAnnotationProjector.apply(
       blocks,
       widget.annotations,
       searchQuery: widget.searchQuery,
     );
+    _interlinearOwnersByBlock = _computeInterlinearOwnersByBlock(
+      visibleBlocks: projected,
+      rawBlocks: _rawBlocks,
+      annotations: widget.annotations,
+    );
+    return projected;
+  }
+
+  /// 计算本页/本章内每条带想法批注的唯一段间夹批归属块，避免跨页或跨段高亮重复渲染。
+  static Map<int, Set<String>> _computeInterlinearOwnersByBlock({
+    required List<ContentBlock> visibleBlocks,
+    required List<ContentBlock> rawBlocks,
+    required List<ReaderAnnotation> annotations,
+  }) {
+    final noted = <ReaderAnnotation>[
+      for (final a in annotations)
+        if (a.hasNote) a,
+    ];
+    if (noted.isEmpty || visibleBlocks.isEmpty) {
+      return const {};
+    }
+
+    Iterable<ReaderInlineSpan> blockSpans(ContentBlock block) sync* {
+      switch (block) {
+        case ParagraphBlock(:final lines):
+          for (final line in lines) {
+            yield* line.spans;
+          }
+        case BlockquoteBlock(:final lines):
+          for (final line in lines) {
+            yield* line.spans;
+          }
+        case ListBlock(:final items):
+          for (final item in items) {
+            yield* item.spans;
+          }
+        case TableBlock():
+        case HeadingBlock():
+        case ImageBlock():
+        case DividerBlock():
+          break;
+      }
+    }
+
+    final chapterMaxEndById = <String, int>{};
+    for (final block in rawBlocks) {
+      for (final span in blockSpans(block)) {
+        final spanStart = span.startOffset;
+        final spanEnd = spanStart + span.text.length;
+        if (spanEnd <= spanStart) continue;
+        for (final ann in noted) {
+          if (ann.startOffset < spanEnd && ann.endOffset > spanStart) {
+            final overlapEnd = math.min(ann.endOffset, spanEnd);
+            final prev = chapterMaxEndById[ann.id];
+            if (prev == null || overlapEnd > prev) {
+              chapterMaxEndById[ann.id] = overlapEnd;
+            }
+          }
+        }
+      }
+    }
+
+    final pageLastBlockById = <String, int>{};
+    final pageMaxEndById = <String, int>{};
+    for (var i = 0; i < visibleBlocks.length; i++) {
+      for (final span in blockSpans(visibleBlocks[i])) {
+        final ann = span.annotation;
+        if (ann == null || !ann.hasNote) continue;
+        final spanEnd = span.startOffset + span.text.length;
+        pageLastBlockById[ann.id] = i;
+        final prev = pageMaxEndById[ann.id];
+        if (prev == null || spanEnd > prev) {
+          pageMaxEndById[ann.id] = spanEnd;
+        }
+      }
+    }
+
+    if (pageLastBlockById.isEmpty) return const {};
+    final owners = <int, Set<String>>{};
+    for (final entry in pageLastBlockById.entries) {
+      final id = entry.key;
+      final chapterEnd = chapterMaxEndById[id];
+      final pageEnd = pageMaxEndById[id] ?? 0;
+      if (chapterEnd != null && pageEnd < chapterEnd) {
+        // 该高亮跨页延续到下一页，段间夹批延后至高亮终结页展示，不在当前页重复挂出。
+        continue;
+      }
+      owners.putIfAbsent(entry.value, () => <String>{}).add(id);
+    }
+    return owners;
   }
 
   @override
@@ -397,8 +638,23 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
       );
       final colMaxW = widget.scrollColumnMaxWidth ?? 720.0;
       final hPad = widget.scrollHorizontalPadding ?? layout.horizontalPadding;
+      final scrollViewportW = MediaQuery.sizeOf(context).width;
+      final scrollEffectiveCol =
+          colMaxW < scrollViewportW ? colMaxW : scrollViewportW;
+      final scrollTextColW = (scrollEffectiveCol - hPad * 2).clamp(
+        0.0,
+        scrollViewportW,
+      );
+      final scrollRightMargin = (scrollViewportW - scrollTextColW) * 0.5;
+      final scrollUsesInterlinear =
+          widget.settings.isInterlinearAnnotationMode ||
+          (widget.settings.isMarginAnnotationMode &&
+              scrollRightMargin < ReaderViewportMetrics.marginSidenoteMinWidth);
+      final hasInterlinearNotes =
+          (scrollUsesInterlinear || _interlinearCollapsing) &&
+          widget.annotations.any((a) => a.hasNote);
       // 滚动模式：ListView 占满全视口宽度以在桌面端任意空白处响应滚轮，
-      // 居中限宽下沉到 itemBuilder 内部。
+      // 居中限宽下沉到 itemBuilder 内部；启用段间夹批时取消固定行高避免 RenderFlex 溢出。
       return Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: _handlePointerDown,
@@ -406,57 +662,128 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
         onPointerUp: _handlePointerUp,
         onPointerCancel: (_) => _resetPointerTracking(),
         onPointerSignal: _handleScrollPointerSignal,
-        child: Theme(
-          data: Theme.of(context).copyWith(
-            textSelectionTheme: TextSelectionThemeData(
-              selectionColor: widget.settings.selectionColor,
+        child: ReaderMarginNotesScope(
+          controller: null,
+          hasExternalSidenotes: false,
+          hoveredAnnotationId:
+              hasInterlinearNotes ? _hoveredAnnotationId : null,
+          child: Theme(
+            data: Theme.of(context).copyWith(
+              textSelectionTheme: TextSelectionThemeData(
+                selectionColor: widget.settings.selectionColor,
+              ),
             ),
-          ),
-          child: SelectionArea(
-            key: _selectionAreaKey,
-            focusNode: _selectionFocusNode,
-            onSelectionChanged: _handleSelectionChanged,
-            contextMenuBuilder: _buildSelectionMenu,
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: false),
-              child: ListView.builder(
-                controller: widget.scrollController,
-                physics: widget.scrollPhysics,
-                padding: scrollInsets,
-                itemCount: _blocks.length + 1,
-                itemExtentBuilder:
-                    extents == null
-                        ? null
-                        : (index, creator) =>
-                            index < extents.length
-                                ? extents[index] +
-                                    (_blocks[index] is HeadingBlock
-                                        ? ReaderViewContent.headingSlotSlack
-                                        : 0.0)
-                                : (widget.footerExtent ??
-                                    ReaderViewContent.trailingSpacerHeight),
-                addAutomaticKeepAlives: false,
-                addRepaintBoundaries: false,
-                itemBuilder: (context, index) {
-                  final child =
-                      index == _blocks.length
-                          ? (widget.footer ??
-                              const SizedBox(
-                                height: ReaderViewContent.trailingSpacerHeight,
-                              ))
-                          : RepaintBoundary(child: _buildBlock(index));
-                  return Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: colMaxW),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: hPad),
-                        child: child,
+            child: SelectionArea(
+              key: _selectionAreaKey,
+              focusNode: _selectionFocusNode,
+              onSelectionChanged: _handleSelectionChanged,
+              contextMenuBuilder: _buildSelectionMenu,
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: false),
+                child: ListView.builder(
+                  controller: widget.scrollController,
+                  physics: widget.scrollPhysics,
+                  padding: scrollInsets,
+                  itemCount: _blocks.length + 1,
+                  itemExtentBuilder:
+                      (extents == null || hasInterlinearNotes)
+                          ? null
+                          : (index, creator) =>
+                              index < extents.length
+                                  ? extents[index] +
+                                      (_blocks[index] is HeadingBlock
+                                          ? ReaderViewContent.headingSlotSlack
+                                          : 0.0)
+                                  : (widget.footerExtent ??
+                                      ReaderViewContent.trailingSpacerHeight),
+                  addAutomaticKeepAlives: false,
+                  addRepaintBoundaries: false,
+                  itemBuilder: (context, index) {
+                    if (index == _blocks.length) {
+                      return Center(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: colMaxW),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(horizontal: hPad),
+                            child:
+                                widget.footer ??
+                                const SizedBox(
+                                  height:
+                                      ReaderViewContent.trailingSpacerHeight,
+                                ),
+                          ),
+                        ),
+                      );
+                    }
+                    final block = _blocks[index];
+                    final blockHasNotes = _blockHasNotedAnnotation(block);
+                    return RepaintBoundary(
+                      child: LayoutBuilder(
+                        builder: (context, rowConstraints) {
+                          final rowWidth =
+                              rowConstraints.hasBoundedWidth
+                                  ? rowConstraints.maxWidth
+                                  : MediaQuery.sizeOf(context).width;
+                          final effectiveCol =
+                              colMaxW < rowWidth ? colMaxW : rowWidth;
+                          final textColWidth = (effectiveCol - hPad * 2).clamp(
+                            0.0,
+                            rowWidth,
+                          );
+                          final rightMargin = (rowWidth - textColWidth) * 0.5;
+                          final rowSupportsMargin =
+                              rightMargin >=
+                              ReaderViewportMetrics.marginSidenoteMinWidth;
+                          final rowEffectiveInterlinear =
+                              widget.settings.isInterlinearAnnotationMode ||
+                              (widget.settings.isMarginAnnotationMode &&
+                                  !rowSupportsMargin);
+                          final rowEffectiveMargin =
+                              widget.settings.isMarginAnnotationMode &&
+                              rowSupportsMargin;
+                          final canHostSidenotes =
+                              blockHasNotes && rowSupportsMargin;
+                          final centerBody = Center(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: colMaxW),
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(horizontal: hPad),
+                                child: _buildBlock(
+                                  index,
+                                  effectiveInterlinear: rowEffectiveInterlinear,
+                                  effectiveMargin: rowEffectiveMargin,
+                                ),
+                              ),
+                            ),
+                          );
+                          if (!canHostSidenotes) {
+                            return centerBody;
+                          }
+                          final textColumnRight =
+                              (rowWidth + textColWidth) * 0.5;
+                          final railLeft = textColumnRight + 32.0;
+                          final railWidth = (rightMargin - 56.0).clamp(
+                            180.0,
+                            220.0,
+                          );
+                          return ReaderScrollSidenoteHost(
+                            showSidenotes: rowEffectiveMargin,
+                            textColumnRight: textColumnRight,
+                            railLeft: railLeft,
+                            railWidth: railWidth,
+                            palette: widget.settings.palette,
+                            hoverAnnotationId: _hoveredAnnotationId,
+                            onTapAnnotation: _showInlineAnnotationPopover,
+                            onOpenAnnotationPanel: widget.onOpenAnnotationPanel,
+                            child: centerBody,
+                          );
+                        },
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -464,63 +791,172 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
       );
     }
 
-    final framed = ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: frameWidth),
-      child: Padding(
-        padding: insets,
-        child: Listener(
+    return LayoutBuilder(
+      builder: (context, pageConstraints) {
+        final fullWidth =
+            pageConstraints.hasBoundedWidth
+                ? pageConstraints.maxWidth
+                : MediaQuery.sizeOf(context).width;
+        final textColWidth =
+            widget.pageContentWidth ??
+            (frameWidth - insets.horizontal).clamp(0.0, fullWidth);
+        final rightMargin = (fullWidth - textColWidth) * 0.5;
+        final supportsMargin =
+            rightMargin >= ReaderViewportMetrics.marginSidenoteMinWidth;
+        final showMarginSidenotes =
+            widget.settings.isMarginAnnotationMode &&
+            !widget.selectionDisabled &&
+            supportsMargin;
+        final effectiveInterlinear =
+            widget.settings.isInterlinearAnnotationMode ||
+            (widget.settings.isMarginAnnotationMode && !supportsMargin);
+        final pageHasInterlinearNotes =
+            (effectiveInterlinear || _interlinearCollapsing) &&
+            _blocks.any(_blockHasNotedAnnotation);
+
+        final body = ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: SingleChildScrollView(
+            // 段间夹批会温和增加单页垂直高度，允许该页局部纵向轻滑作为极端超长批注兜底。
+            physics:
+                pageHasInterlinearNotes
+                    ? const ClampingScrollPhysics()
+                    : const NeverScrollableScrollPhysics(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var index = 0; index < _blocks.length; index++)
+                  RepaintBoundary(
+                    child: _buildBlock(
+                      index,
+                      effectiveInterlinear: effectiveInterlinear,
+                      effectiveMargin: showMarginSidenotes,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+
+        final selectableBody =
+            widget.selectionDisabled
+                ? body
+                : Theme(
+                  data: Theme.of(context).copyWith(
+                    textSelectionTheme: TextSelectionThemeData(
+                      selectionColor: widget.settings.selectionColor,
+                    ),
+                  ),
+                  child: DefaultSelectionStyle.merge(
+                    mouseCursor: widget.defaultMouseCursor,
+                    child: SelectionArea(
+                      key: _selectionAreaKey,
+                      focusNode: _selectionFocusNode,
+                      onSelectionChanged: _handleSelectionChanged,
+                      contextMenuBuilder: _buildSelectionMenu,
+                      child: body,
+                    ),
+                  ),
+                );
+
+        final framed = ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: frameWidth),
+          child: Padding(padding: insets, child: selectableBody),
+        );
+
+        final positionedFramed =
+            pageInsets != null
+                ? Align(alignment: Alignment.topCenter, child: framed)
+                : Center(child: framed);
+
+        final textColumnRight = (fullWidth + textColWidth) * 0.5;
+        final railLeft = textColumnRight + 32.0;
+        final railWidth = (rightMargin - 56.0).clamp(180.0, 220.0);
+
+        return Listener(
           behavior: HitTestBehavior.translucent,
           onPointerDown: _handlePointerDown,
           onPointerMove: _handlePointerMove,
           onPointerUp: _handlePointerUp,
           onPointerCancel: (_) => _resetPointerTracking(),
-          child: () {
-            final body = ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: false),
-              child: SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (var index = 0; index < _blocks.length; index++)
-                      RepaintBoundary(child: _buildBlock(index)),
-                  ],
+          child: ReaderMarginNotesScope(
+            controller: showMarginSidenotes ? _marginNotesController : null,
+            hasExternalSidenotes: showMarginSidenotes,
+            hoveredAnnotationId:
+                (!widget.selectionDisabled &&
+                        (showMarginSidenotes || pageHasInterlinearNotes))
+                    ? _hoveredAnnotationId
+                    : null,
+            child: Stack(
+              key: _pageRootKey,
+              fit: StackFit.expand,
+              clipBehavior: Clip.none,
+              children: [
+                positionedFramed,
+                Positioned.fill(
+                  child: ReaderAnimatedMarginRailSlot(
+                    visible: showMarginSidenotes,
+                    controller: _marginNotesController,
+                    ancestorKey: _pageRootKey,
+                    textColumnRight: textColumnRight,
+                    left: railLeft,
+                    width: railWidth,
+                    palette: widget.settings.palette,
+                    hoverAnnotationId: _hoveredAnnotationId,
+                    onTapAnnotation: _showInlineAnnotationPopover,
+                    onOpenAnnotationPanel: widget.onOpenAnnotationPanel,
+                  ),
                 ),
-              ),
-            );
-            if (widget.selectionDisabled) return body;
-            return Theme(
-              data: Theme.of(context).copyWith(
-                textSelectionTheme: TextSelectionThemeData(
-                  selectionColor: widget.settings.selectionColor,
-                ),
-              ),
-              child: SelectionArea(
-                key: _selectionAreaKey,
-                focusNode: _selectionFocusNode,
-                onSelectionChanged: _handleSelectionChanged,
-                contextMenuBuilder: _buildSelectionMenu,
-                child: body,
-              ),
-            );
-          }(),
-        ),
-      ),
+              ],
+            ),
+          ),
+        );
+      },
     );
-    return pageInsets != null
-        ? Align(alignment: Alignment.topCenter, child: framed)
-        : Center(child: framed);
   }
 
-  Widget _buildBlock(int index) {
+  /// 判断单个内容块内是否包含带想法的批注（供滚动模式按需挂载旁批锚点轨道）。
+  bool _blockHasNotedAnnotation(ContentBlock block) {
+    bool hasInSpans(List<ReaderInlineSpan> spans) {
+      for (final s in spans) {
+        if (s.annotation?.hasNote == true) return true;
+      }
+      return false;
+    }
+
+    switch (block) {
+      case ParagraphBlock(:final lines):
+        return lines.any((line) => hasInSpans(line.spans));
+      case BlockquoteBlock(:final lines):
+        return lines.any((line) => hasInSpans(line.spans));
+      case ListBlock(:final items):
+        return items.any((item) => hasInSpans(item.spans));
+      case TableBlock(:final rows):
+        return rows.any((row) => row.cells.any(hasInSpans));
+      case HeadingBlock():
+      case ImageBlock():
+      case DividerBlock():
+        return false;
+    }
+  }
+
+  Widget _buildBlock(
+    int index, {
+    required bool effectiveInterlinear,
+    required bool effectiveMargin,
+  }) {
     final block = _blocks[index];
     final item = ReaderContentBlockItem(
       block: block,
       settings: widget.settings,
       itemId: widget.itemId ?? '',
       chapterId: widget.chapterId ?? '',
+      annotations: widget.annotations,
+      allowedInterlinearAnnotationIds:
+          _interlinearOwnersByBlock[index] ?? const <String>{},
+      effectiveInterlinearMode: effectiveInterlinear,
+      effectiveMarginMode: effectiveMargin,
+      onTapInlineAnnotation: _showInlineAnnotationPopover,
       // 仅分页模式的首块可能是段落续接，避免后续块误去缩进。
       isFirstBlockContinuation: widget.isFirstBlockContinuation && index == 0,
       // 条目高度已由高度表定死时，槽位不能再被可用高度反向钳制；
@@ -546,6 +982,8 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
   }
 
   void _handlePointerDown(PointerDownEvent event) {
+    // 新的按压开始立即收起残留的桌面选区浮条与正文批注浮卡，避免拖拽新选区时旧浮条僵在屏幕上闪烁。
+    _hideMouseSelectionOverlay();
     if (event.buttons != kPrimaryButton) {
       _resetPointerTracking();
       return;
@@ -555,6 +993,15 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
     _lastPointerKind = event.kind;
     _pointerMoved = false;
     _pointerMovedBeforeLongPress = false;
+    _longPressThresholdReached = false;
+    _longPressGuardTimer?.cancel();
+    // 使用 Dart 单调事件环定时器替代系统墙钟计算长按阈值，既免疫系统校时跳变与静止帧 VSync 暂停，
+    // 也与 Flutter LongPressGestureRecognizer 及 WidgetTester 虚拟时钟严格同源。
+    if (event.kind == PointerDeviceKind.touch) {
+      _longPressGuardTimer = Timer(const Duration(milliseconds: 420), () {
+        _longPressThresholdReached = true;
+      });
+    }
     _selectionWasActiveOnPointerDown = _selectedText.isNotEmpty;
     _suppressNextContentTap = false;
   }
@@ -568,19 +1015,25 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
       _pointerMoved = true;
       // 在长按阈值（420ms）之前已经发生超过 12px 位移（左右翻页或上下滚动），
       // 标记为滑动手势，阻止后续误触长按批注。
-      if (_pointerDownAt != null &&
-          DateTime.now().difference(_pointerDownAt!) <
-              const Duration(milliseconds: 420)) {
+      if (!_longPressThresholdReached) {
         _pointerMovedBeforeLongPress = true;
       }
     }
   }
 
   void _handlePointerUp(PointerUpEvent event) {
-    // C3: 桌面端鼠标左键拖拽划选松手后自动唤起统一选区浮条（单击清除选区不触发）。
-    if (event.kind == PointerDeviceKind.mouse && _pointerMoved) {
+    // 桌面端鼠标划选或双击/三击选词松手后统一唤起选区浮条；
+    // 已有选区时的纯单击（无拖动）用于清除选区，不重弹浮条。
+    final shouldShowMouseToolbar =
+        event.kind == PointerDeviceKind.mouse &&
+        (_pointerMoved || !_selectionWasActiveOnPointerDown);
+    if (shouldShowMouseToolbar) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _selectedText.isEmpty) return;
+        if (!mounted ||
+            _selectedText.isEmpty ||
+            _inlineAnnotationOverlay != null) {
+          return;
+        }
         _showMouseSelectionOverlay();
       });
     }
@@ -629,6 +1082,8 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
 
   void _handleScrollPointerSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
+    _hideMouseSelectionOverlay();
+    _hideInlineAnnotationOverlay();
     final ctrl = widget.scrollController;
     if (ctrl == null || !ctrl.hasClients) return;
     if (ctrl.offset <= 0.5 && event.scrollDelta.dy < 0) {
@@ -648,6 +1103,9 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
   }
 
   void _resetPointerTracking() {
+    _longPressGuardTimer?.cancel();
+    _longPressGuardTimer = null;
+    _longPressThresholdReached = false;
     _pointerDownPosition = null;
     _pointerDownAt = null;
     _pointerMoved = false;
@@ -660,19 +1118,47 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
 ///
 /// 从 ReaderViewContent 主体拆出，按职责独立成 part 以守住源码行数棘轮。
 extension _ReaderViewContentSelection on _ReaderViewContentState {
-  void clearSelection() {
-    _selectedText = '';
-    _clearSelectionKeyActions();
-    if (!_selectionFocusNode.hasFocus) {
-      widget.onSelectionActive?.call(false);
-      return;
+  void _notifySelectionActive(bool active) {
+    if (widget.onSelectionOwnerChanged != null) {
+      widget.onSelectionOwnerChanged!(_selectionOwnerToken, active);
+    } else {
+      widget.onSelectionActive?.call(active);
     }
-    _selectionFocusNode.unfocus();
-    widget.onSelectionActive?.call(false);
   }
 
-  /// 选区结束即撤下键盘动作，避免页面按键命中已失效的选区闭包。
+  void _clearLocalSelectionForSibling() {
+    _selectedText = '';
+    _hideMouseSelectionOverlay();
+    _hideInlineAnnotationOverlay();
+    final region = _selectionAreaKey.currentState?.selectableRegion;
+    region?.hideToolbar();
+    region?.clearSelection();
+    if (_selectionFocusNode.hasFocus) {
+      _selectionFocusNode.unfocus();
+    }
+    widget.onSelectionOwnerChanged?.call(_selectionOwnerToken, false);
+  }
+
+  void clearSelection() {
+    _selectedText = '';
+    _hideMouseSelectionOverlay();
+    _clearSelectionKeyActions();
+    final region = _selectionAreaKey.currentState?.selectableRegion;
+    region?.hideToolbar();
+    region?.clearSelection();
+    if (_selectionFocusNode.hasFocus) {
+      _selectionFocusNode.unfocus();
+    }
+    _notifySelectionActive(false);
+  }
+
+  /// 选区结束即撤下键盘动作，避免页面按键命中已失效的选区闭包；
+  /// 双栏/跨页场景下若兄弟页已接管选区归属，不得误清兄弟页的键盘动作。
   void _clearSelectionKeyActions() {
+    final activeOwner = widget.activeSelectionOwnerListenable?.value;
+    if (activeOwner != null && !identical(activeOwner, _selectionOwnerToken)) {
+      return;
+    }
     widget.onRegisterSelectionKeyActions?.call(null);
   }
 
@@ -685,16 +1171,12 @@ extension _ReaderViewContentSelection on _ReaderViewContentState {
         !_selectionWasActiveOnPointerDown &&
         _selectedText.isEmpty &&
         _lastPointerKind == PointerDeviceKind.touch) {
-      final heldMs =
-          _pointerDownAt == null
-              ? 0
-              : DateTime.now().difference(_pointerDownAt!).inMilliseconds;
       final isStationaryLongPress =
-          heldMs >= 420 && !_pointerMovedBeforeLongPress;
+          _longPressThresholdReached && !_pointerMovedBeforeLongPress;
       if (!isStationaryLongPress) {
         _lastSelectionRawText = '';
         _updateSelectionText('');
-        widget.onSelectionActive?.call(false);
+        _notifySelectionActive(false);
         scheduleMicrotask(() {
           if (!mounted) return;
           final region = _selectionAreaKey.currentState?.selectableRegion;
@@ -714,7 +1196,7 @@ extension _ReaderViewContentSelection on _ReaderViewContentState {
       _hideMouseSelectionOverlay();
       _clearSelectionKeyActions();
     }
-    widget.onSelectionActive?.call(selectedText.isNotEmpty);
+    _notifySelectionActive(selectedText.isNotEmpty);
   }
 
   /// 桌面鼠标划选松手：Flutter 的 SelectableRegion 在桌面 drag end 明确不弹
@@ -726,6 +1208,7 @@ extension _ReaderViewContentSelection on _ReaderViewContentState {
     if (selectableRegion == null || overlay == null || _selectedText.isEmpty) {
       return;
     }
+    _hideInlineAnnotationOverlay();
     _hideMouseSelectionOverlay();
     final entry = OverlayEntry(
       builder:
@@ -740,6 +1223,63 @@ extension _ReaderViewContentSelection on _ReaderViewContentState {
   void _hideMouseSelectionOverlay() {
     _mouseSelectionOverlay?.remove();
     _mouseSelectionOverlay = null;
+  }
+
+  void _hideInlineAnnotationOverlay() {
+    _inlineAnnotationOverlay?.remove();
+    _inlineAnnotationOverlay = null;
+  }
+
+  /// 点击正文标注或宽屏旁批时就地弹出同纸面轻浮批注卡，不打断当前页阅读。
+  void _showInlineAnnotationPopover(
+    ReaderAnnotation annotation,
+    Offset globalAnchor,
+  ) {
+    _suppressNextContentTap = true;
+    _hoveredAnnotationId.value = null;
+    clearSelection();
+    _hideInlineAnnotationOverlay();
+    final overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+    final entry = OverlayEntry(
+      builder:
+          (_) => ReaderInlineAnnotationPopover(
+            anchor: globalAnchor,
+            annotation: annotation,
+            palette: widget.settings.palette,
+            onDismiss: _hideInlineAnnotationOverlay,
+            onEdit:
+                widget.onEditAnnotation == null
+                    ? null
+                    : () {
+                      _hideInlineAnnotationOverlay();
+                      widget.onEditAnnotation!(annotation);
+                    },
+            onDelete:
+                widget.onRemoveAnnotation == null
+                    ? null
+                    : () {
+                      _hideInlineAnnotationOverlay();
+                      widget.onRemoveAnnotation!(annotation);
+                    },
+            onChangeColor:
+                widget.onUpdateAnnotationColor == null
+                    ? null
+                    : (colorHex) {
+                      _hideInlineAnnotationOverlay();
+                      widget.onUpdateAnnotationColor!(annotation, colorHex);
+                    },
+            onChangeStyle:
+                widget.onUpdateAnnotationStyle == null
+                    ? null
+                    : (style) {
+                      _hideInlineAnnotationOverlay();
+                      widget.onUpdateAnnotationStyle!(annotation, style);
+                    },
+          ),
+    );
+    _inlineAnnotationOverlay = entry;
+    overlay.insert(entry);
   }
 
   Widget _buildSelectionMenu(
@@ -764,6 +1304,7 @@ extension _ReaderViewContentSelection on _ReaderViewContentState {
                 .toList();
     final hasHighlightOverlap = overlappingHighlights.isNotEmpty;
     void removeOverlappingHighlights() {
+      _hideMouseSelectionOverlay();
       selectableRegionState.hideToolbar();
       selectableRegionState.clearSelection();
       for (final annotation in overlappingHighlights) {
@@ -831,10 +1372,15 @@ extension _ReaderViewContentSelection on _ReaderViewContentState {
         hasHighlightOverlap
             ? overlappingHighlights.first.color.toUpperCase()
             : null;
+    final selectedStyle =
+        hasHighlightOverlap
+            ? overlappingHighlights.first.annotationStyle
+            : widget.preferredAnnotationStyle;
     void selectColor(String colorHex) {
       final selectionRange = range;
       // clearSelection 会同步清空 _selectedText，命中文本必须在此之前捕获。
       final selectedText = _selectedText;
+      _hideMouseSelectionOverlay();
       selectableRegionState.hideToolbar();
       selectableRegionState.clearSelection();
       if (hasHighlightOverlap) {
@@ -855,6 +1401,36 @@ extension _ReaderViewContentSelection on _ReaderViewContentState {
       );
     }
 
+    void selectStyle(ReaderAnnotationStyle style) {
+      final selectionRange = range;
+      final selectedText = _selectedText;
+      _hideMouseSelectionOverlay();
+      selectableRegionState.hideToolbar();
+      selectableRegionState.clearSelection();
+      if (hasHighlightOverlap) {
+        for (final annotation in overlappingHighlights) {
+          widget.onUpdateAnnotationStyle?.call(annotation, style.wireValue);
+        }
+        return;
+      }
+      if (widget.onHighlightWithStyle != null) {
+        widget.onHighlightWithStyle!(
+          selectedText,
+          selectionRange.$1,
+          selectionRange.$2,
+          null,
+          style.wireValue,
+        );
+      } else {
+        widget.onHighlightColor?.call(
+          selectedText,
+          selectionRange.$1,
+          selectionRange.$2,
+          ReaderHighlightPalette.defaultColor,
+        );
+      }
+    }
+
     widget.onRegisterSelectionKeyActions?.call(
       ReaderSelectionKeyActions(
         colors: ReaderHighlightPalette.colors,
@@ -869,6 +1445,12 @@ extension _ReaderViewContentSelection on _ReaderViewContentState {
       anchors: selectableRegionState.contextMenuAnchors,
       selectedColor: selectedColor,
       onSelectColor: selectColor,
+      selectedStyle: selectedStyle,
+      onSelectStyle:
+          (widget.onHighlightWithStyle != null ||
+                  widget.onUpdateAnnotationStyle != null)
+              ? selectStyle
+              : null,
       addAnnotationLabel: l10n.readerAddAnnotation,
       copyLabel:
           copyItem?.label ?? MaterialLocalizations.of(context).copyButtonLabel,
@@ -907,6 +1489,7 @@ extension _ReaderViewContentSelection on _ReaderViewContentState {
               ? null
               : (note) {
                 final selectedText = _selectedText;
+                _hideMouseSelectionOverlay();
                 selectableRegionState.hideToolbar();
                 selectableRegionState.clearSelection();
                 widget.onAnnotateInline?.call(
@@ -921,6 +1504,7 @@ extension _ReaderViewContentSelection on _ReaderViewContentState {
               ? null
               : () {
                 final selectedText = _selectedText;
+                _hideMouseSelectionOverlay();
                 selectableRegionState.hideToolbar();
                 selectableRegionState.clearSelection();
                 widget.onAnnotate?.call(selectedText, range.$1, range.$2);

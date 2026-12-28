@@ -90,7 +90,9 @@ class AppSwitchTrack extends StatelessWidget {
     return AnimatedContainer(
       key: trackKey,
       duration: resolvedDuration,
-      curve: resolvedCurve,
+      // 颜色与投影插值必须使用单调曲线，避免弹性过冲曲线（t > 1）把
+      // BoxShadow.blurRadius 缩放成负值触发渲染断言。
+      curve: MotionToken.curve,
       width: width,
       height: height,
       decoration: BoxDecoration(
@@ -106,7 +108,7 @@ class AppSwitchTrack extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: inset),
           child: AnimatedContainer(
             duration: resolvedDuration,
-            curve: resolvedCurve,
+            curve: MotionToken.curve,
             width: thumbSize,
             height: thumbSize,
             decoration: BoxDecoration(

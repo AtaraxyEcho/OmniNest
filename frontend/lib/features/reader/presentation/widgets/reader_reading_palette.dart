@@ -91,7 +91,7 @@ class ReaderReadingPalette {
     glass: Color(0xD6FFFFFF),
     glassSolid: Color(0xFFFAFAF7),
     shadow: Color(0x1F1C211D),
-    selection: Color(0x663F7CAC),
+    selection: Color(0x3D246D62),
     annotation: Color(0xFFFFD65A),
   );
 
@@ -113,7 +113,7 @@ class ReaderReadingPalette {
     glass: Color(0xE0FAF7EF),
     glassSolid: Color(0xFFF5F1E8),
     shadow: Color(0x242F2B23),
-    selection: Color(0x665E7C52),
+    selection: Color(0x3B286E61),
     annotation: Color(0xFFEBCB62),
   );
 
@@ -135,7 +135,7 @@ class ReaderReadingPalette {
     glass: Color(0xE0181A1E),
     glassSolid: Color(0xFF1D2024),
     shadow: Color(0x52000000),
-    selection: Color(0x665F9FCE),
+    selection: Color(0x4A5F9FCE),
     annotation: Color(0xFFD8B94F),
   );
 
@@ -157,7 +157,7 @@ class ReaderReadingPalette {
     glass: Color(0xD6EDF2EA),
     glassSolid: Color(0xFFEDF2EA),
     shadow: Color(0x211E2E24),
-    selection: Color(0x66568A64),
+    selection: Color(0x3D39765E),
     annotation: Color(0xFFE2C75D),
   );
 
@@ -482,33 +482,26 @@ class ReaderPanelColors {
   }
 
   factory ReaderPanelColors.fromPalette(ReaderReadingPalette palette) {
-    final isDark = palette.surface.computeLuminance() < 0.35;
+    // 移动端底部抽屉与桌面/平板右侧检视抽屉共享同一份纸面语义表面色板
+    // （DesktopReaderSurfaceColors），保证浅色 / 护眼 / 深色三档在三端视觉统一。
+    final surface = DesktopReaderSurfaceColors.fromPalette(palette);
     return ReaderPanelColors(
-      onSurface: palette.onSurface,
-      onSurfaceVariant: palette.onSurfaceVariant,
-      faint: palette.faint,
-      line: palette.line,
-      controlFill:
-          isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : palette.onSurface.withValues(alpha: 0.08),
-      controlActiveFill: palette.elevated,
-      cardSurface:
-          isDark
-              ? Colors.white.withValues(alpha: 0.06)
-              : palette.onSurface.withValues(alpha: 0.05),
-      accent: palette.accent,
-      accentSoft: palette.accentSoft,
+      onSurface: surface.onSurface,
+      onSurfaceVariant: surface.onSurfaceVariant,
+      faint: surface.faint,
+      line: surface.line,
+      controlFill: surface.controlFill,
+      controlActiveFill: surface.controlActiveFill,
+      cardSurface: surface.cardSurface,
+      accent: surface.accent,
+      accentSoft: surface.accentSoft,
       isDarkGlass: false,
       isDesktopPanel: false,
-      isDark: isDark,
-      hoverFill:
-          isDark
-              ? Colors.white.withValues(alpha: 0.07)
-              : palette.onSurface.withValues(alpha: 0.05),
-      onAccent: isDark ? ReaderReadingPalette.onAccentInk : Colors.white,
-      panelBorder: palette.line,
-      panelSurface: palette.glassSolid,
+      isDark: surface.isDark,
+      hoverFill: surface.hoverFill,
+      onAccent: surface.onAccent,
+      panelBorder: surface.panelBorder,
+      panelSurface: surface.panelSurface,
     );
   }
 

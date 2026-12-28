@@ -2,9 +2,11 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/block_clipper.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_content_block_item.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_html_parser.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_inline_highlight_layer.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_pagination_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_content.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
@@ -54,6 +56,8 @@ class ReaderPaginationEngine {
     int startCharOffset, {
     double textScale = 1.0,
     int chainContinueBlock = -1,
+    List<ReaderAnnotation> annotations = const [],
+    bool? useInterlinear,
   }) {
     return preparePageLayout(
       blocks,
@@ -61,6 +65,8 @@ class ReaderPaginationEngine {
       pageHeight,
       settings,
       textScale: textScale,
+      annotations: annotations,
+      useInterlinear: useInterlinear,
     ).computePage(startCharOffset, chainContinueBlock: chainContinueBlock);
   }
 
@@ -74,6 +80,8 @@ class ReaderPaginationEngine {
     double pageHeight,
     ReaderViewSettings settings, {
     double textScale = 1.0,
+    List<ReaderAnnotation> annotations = const [],
+    bool? useInterlinear,
   }) {
     return ReaderPageLayout._(
       blocks: blocks,
@@ -81,6 +89,8 @@ class ReaderPaginationEngine {
       pageHeight: usablePageHeight(pageHeight, settings, textScale),
       settings: settings,
       textScale: textScale,
+      annotations: annotations,
+      useInterlinear: useInterlinear ?? settings.isInterlinearAnnotationMode,
     );
   }
 
@@ -290,9 +300,21 @@ class ReaderPageLayout {
     required double pageHeight,
     required ReaderViewSettings settings,
     required double textScale,
+    List<ReaderAnnotation> annotations = const [],
+    bool useInterlinear = false,
   }) {
     final charOffsets =
         _ReaderPaginationTextLayout.computeCumulativeCharOffsets(blocks);
+    final interlinearByBlock =
+        useInterlinear && annotations.any((a) => a.hasNote)
+            ? _buildInterlinearIndex(
+              blocks: blocks,
+              charOffsets: charOffsets,
+              annotations: annotations,
+              settings: settings,
+              pageWidth: pageWidth,
+            )
+            : const <int, _InterlinearBlockLayout>{};
     return ReaderPageLayout._withOffsets(
       blocks: blocks,
       pageWidth: pageWidth,
@@ -300,6 +322,7 @@ class ReaderPageLayout {
       settings: settings,
       textScale: textScale,
       charOffsets: charOffsets,
+      interlinearByBlock: interlinearByBlock,
     );
   }
 
@@ -310,7 +333,9 @@ class ReaderPageLayout {
     required this.settings,
     required this.textScale,
     required List<int> charOffsets,
+    required Map<int, _InterlinearBlockLayout> interlinearByBlock,
   }) : _charOffsets = charOffsets,
+       _interlinearByBlock = interlinearByBlock,
        _totalChars =
            blocks.isEmpty
                ? 0
@@ -323,6 +348,7 @@ class ReaderPageLayout {
   final ReaderViewSettings settings;
   final double textScale;
   final List<int> _charOffsets;
+  final Map<int, _InterlinearBlockLayout> _interlinearByBlock;
   final int _totalChars;
   final Map<int, List<PaginationVisualLine>> _regularVisualLines = {};
   final Map<int, List<PaginationVisualLine>> _continuationVisualLines = {};
@@ -431,7 +457,11 @@ class ReaderPageLayout {
       if (block is ListBlock && block.items.isNotEmpty) {
         final listStart = _charOffsets[blockIndex];
         final itemPrefix = _listItemPrefix(block);
-        final itemHeights = _listItemHeights(block, listStart);
+        final itemHeights = _listItemHeights(
+          block,
+          listStart,
+          blockIndex: blockIndex,
+        );
         final localStart = math.min(
           math.max(effectiveStart - listStart, 0),
           itemPrefix.last,
@@ -696,14 +726,25 @@ class ReaderPageLayout {
         block,
         settings,
       );
+      final interlinearLayout = _interlinearByBlock[blockIndex];
       final firstLineTrailing =
           visualLineIndex == visualLines.length - 1 ? blockTrailingChrome : 0.0;
+      final firstLineNoteHeight =
+          (interlinearLayout != null && visualLineIndex < visualLines.length)
+              ? _measureFirstLineInterlinearReserve(
+                layout: interlinearLayout,
+                visualLines: visualLines,
+                visualLineIndex: visualLineIndex,
+                effectiveStart: effectiveStart,
+              )
+              : 0.0;
       if (visualLineIndex < visualLines.length &&
           blockIndex > startBlockIndex &&
           usedHeight +
                   blockChrome +
                   visualLines[visualLineIndex].height +
-                  firstLineTrailing >
+                  firstLineTrailing +
+                  firstLineNoteHeight >
               budget) {
         // 页首回退纳进来的零字符块已经花掉本页额度，而这一块一行都放不下：
         // 此时窗口会退回 effectiveStart（零宽）。必须按图片组同一约定多走一格，
@@ -721,11 +762,57 @@ class ReaderPageLayout {
       }
       var isFirstLineOfPage = usedHeight <= 0;
       usedHeight += blockChrome;
+      var currentGroupIdx = 0;
+      final activeGroupNotes = <ReaderAnnotation>[];
+      final activeGroupNoteIds = <String>{};
+      var activeGroupNoteHeight = 0.0;
       while (visualLineIndex < visualLines.length) {
         final visualLine = visualLines[visualLineIndex];
         final isLastLineOfBlock = visualLineIndex == visualLines.length - 1;
         final trailing = isLastLineOfBlock ? blockTrailingChrome : 0.0;
         final height = visualLine.height;
+
+        // 段间夹批高度预算：在标注终结所在视觉行即锁定该自然段下方夹批所需的垂直空间，
+        // 避免整段填满页底后夹批被挤出视口，或被迫遗落到下一页导致与高亮脱离。
+        var isLastLineOfGroup = isLastLineOfBlock;
+        var candidateNoteHeight = activeGroupNoteHeight;
+        List<ReaderAnnotation>? newlyActivated;
+        if (interlinearLayout != null) {
+          final groupEnds = interlinearLayout.groupEndOffsets;
+          while (currentGroupIdx + 1 < groupEnds.length &&
+              visualLine.globalStart >= groupEnds[currentGroupIdx]) {
+            currentGroupIdx++;
+          }
+          isLastLineOfGroup =
+              isLastLineOfBlock ||
+              (visualLineIndex + 1 < visualLines.length &&
+                  visualLines[visualLineIndex + 1].globalStart >=
+                      groupEnds[currentGroupIdx]);
+          final lineUpperBound =
+              isLastLineOfGroup
+                  ? groupEnds[currentGroupIdx]
+                  : visualLines[visualLineIndex + 1].globalStart;
+          for (final anchor in interlinearLayout.anchors) {
+            if (anchor.groupIndex != currentGroupIdx) continue;
+            if (anchor.paginationEndOffset <= effectiveStart) continue;
+            if (anchor.paginationEndOffset > lineUpperBound) continue;
+            if (activeGroupNoteIds.contains(anchor.annotation.id)) continue;
+            (newlyActivated ??= <ReaderAnnotation>[]).add(anchor.annotation);
+          }
+          if (newlyActivated != null && newlyActivated.isNotEmpty) {
+            final candidateNotes = <ReaderAnnotation>[
+              ...activeGroupNotes,
+              ...newlyActivated,
+            ];
+            candidateNoteHeight = ReaderInterlinearNoteBlock.measureHeight(
+              candidateNotes,
+              availableWidth: interlinearLayout.innerWidth,
+              textScale: textScale,
+              topSpacing: interlinearLayout.topSpacing,
+            );
+          }
+        }
+
         // 列表项内若含源码硬换行 `\n`，切页落在 `\n` 之后会把 `\n` 挂在当前页尾，
         // TextPainter/Text.rich 会为尾随 `\n` 额外画出一整行空行；若下一视觉行放不下，
         // 则为该尾随空行预留一份行高+项底距，避免页底被裁切。
@@ -738,7 +825,11 @@ class ReaderPageLayout {
                 height + ReaderContentBlockItem.listItemBottomSpacing;
           }
         }
-        if (usedHeight + height + trailing + danglingListNewlineReserve >
+        if (usedHeight +
+                    height +
+                    trailing +
+                    candidateNoteHeight +
+                    danglingListNewlineReserve >
                 budget &&
             (blockIndex > startBlockIndex || !isFirstLineOfPage)) {
           return PageSlice(
@@ -749,15 +840,15 @@ class ReaderPageLayout {
               visualLine.globalStart,
               effectiveStart,
             ),
-            accountedHeight: usedHeight,
+            accountedHeight: usedHeight + activeGroupNoteHeight,
           );
         }
-        if (isFirstLineOfPage && height > budget) {
+        if (isFirstLineOfPage && height + candidateNoteHeight > budget) {
           visualLineIndex++;
           if (visualLineIndex >= visualLines.length) {
-            // 这一行比整页还高：强制收下并结束本块。外层循环随后推进块指针，
+            // 这一行（含夹批）比整页还高：强制收下并结束本块。外层循环随后推进块指针，
             // 这里不能再自增一次，否则紧跟在后面的那一块被整页跳过。
-            usedHeight += height + trailing;
+            usedHeight += height + trailing + candidateNoteHeight;
             break;
           }
           return PageSlice(
@@ -768,10 +859,23 @@ class ReaderPageLayout {
               visualLines[visualLineIndex].globalStart,
               effectiveStart,
             ),
-            accountedHeight: usedHeight + height,
+            accountedHeight: usedHeight + height + candidateNoteHeight,
           );
         }
+        if (newlyActivated != null && newlyActivated.isNotEmpty) {
+          activeGroupNotes.addAll(newlyActivated);
+          for (final a in newlyActivated) {
+            activeGroupNoteIds.add(a.id);
+          }
+          activeGroupNoteHeight = candidateNoteHeight;
+        }
         usedHeight += height + trailing;
+        if (isLastLineOfGroup && activeGroupNoteHeight > 0) {
+          usedHeight += activeGroupNoteHeight;
+          activeGroupNotes.clear();
+          activeGroupNoteIds.clear();
+          activeGroupNoteHeight = 0.0;
+        }
         isFirstLineOfPage = false;
         visualLineIndex++;
       }
@@ -965,11 +1069,18 @@ class ReaderPageLayout {
     return prefix;
   }
 
-  /// 逐项测量列表项高度（视觉行总高 + [ReaderContentBlockItem.listItemBottomSpacing]）。
-  List<double> _listItemHeights(ListBlock block, int blockGlobalOffset) {
+  /// 逐项测量列表项高度（视觉行总高 + 项底距 + 对应项的段间夹批高度）。
+  List<double> _listItemHeights(
+    ListBlock block,
+    int blockGlobalOffset, {
+    int? blockIndex,
+  }) {
+    final interlinear =
+        blockIndex != null ? _interlinearByBlock[blockIndex] : null;
     final heights = <double>[];
     var itemOffset = blockGlobalOffset;
-    for (final item in block.items) {
+    for (var i = 0; i < block.items.length; i++) {
+      final item = block.items[i];
       final itemVisual = _ReaderPaginationTextLayout._measureGroupVisualLines(
         block: block,
         lines: <ListItemData>[item],
@@ -979,11 +1090,27 @@ class ReaderPageLayout {
         groupGlobalOffset: itemOffset,
         isContinuation: false,
       );
+      var noteHeight = 0.0;
+      if (interlinear != null) {
+        final itemNotes = <ReaderAnnotation>[
+          for (final anchor in interlinear.anchors)
+            if (anchor.groupIndex == i) anchor.annotation,
+        ];
+        if (itemNotes.isNotEmpty) {
+          noteHeight = ReaderInterlinearNoteBlock.measureHeight(
+            itemNotes,
+            availableWidth: interlinear.innerWidth,
+            textScale: textScale,
+          );
+        }
+      }
       if (itemVisual.isEmpty) {
-        heights.add(0.0);
+        heights.add(noteHeight);
       } else {
         final sum = itemVisual.fold<double>(0.0, (acc, vl) => acc + vl.height);
-        heights.add(sum + ReaderContentBlockItem.listItemBottomSpacing);
+        heights.add(
+          sum + ReaderContentBlockItem.listItemBottomSpacing + noteHeight,
+        );
       }
       itemOffset += item.spans.fold<int>(
         0,
@@ -991,6 +1118,198 @@ class ReaderPageLayout {
       );
     }
     return heights;
+  }
+
+  /// 测算进入某块首条视觉行时即需预留的段间夹批高度（避免首行+夹批超页却仍强行拆入页底）。
+  double _measureFirstLineInterlinearReserve({
+    required _InterlinearBlockLayout layout,
+    required List<PaginationVisualLine> visualLines,
+    required int visualLineIndex,
+    required int effectiveStart,
+  }) {
+    final line = visualLines[visualLineIndex];
+    var groupIdx = 0;
+    final groupEnds = layout.groupEndOffsets;
+    while (groupIdx + 1 < groupEnds.length &&
+        line.globalStart >= groupEnds[groupIdx]) {
+      groupIdx++;
+    }
+    final isLastOfGroup =
+        visualLineIndex == visualLines.length - 1 ||
+        visualLines[visualLineIndex + 1].globalStart >= groupEnds[groupIdx];
+    final upperBound =
+        isLastOfGroup
+            ? groupEnds[groupIdx]
+            : visualLines[visualLineIndex + 1].globalStart;
+    final notes = <ReaderAnnotation>[
+      for (final anchor in layout.anchors)
+        if (anchor.groupIndex == groupIdx &&
+            anchor.paginationEndOffset > effectiveStart &&
+            anchor.paginationEndOffset <= upperBound)
+          anchor.annotation,
+    ];
+    if (notes.isEmpty) return 0.0;
+    return ReaderInterlinearNoteBlock.measureHeight(
+      notes,
+      availableWidth: layout.innerWidth,
+      textScale: textScale,
+      topSpacing: layout.topSpacing,
+    );
+  }
+
+  /// 为段间夹批模式建立全章标注终结锚点索引（按块与自然段分组归属，零跨页重复）。
+  static Map<int, _InterlinearBlockLayout> _buildInterlinearIndex({
+    required List<ContentBlock> blocks,
+    required List<int> charOffsets,
+    required List<ReaderAnnotation> annotations,
+    required ReaderViewSettings settings,
+    required double pageWidth,
+  }) {
+    final noted = <ReaderAnnotation>[
+      for (final a in annotations)
+        if (a.hasNote) a,
+    ]..sort((a, b) => a.startOffset.compareTo(b.startOffset));
+    if (noted.isEmpty) return const {};
+
+    final lastAnchorById = <String, _InterlinearAnchor>{};
+    final groupEndsByBlock = <int, List<int>>{};
+
+    void scanSpans({
+      required List<ReaderInlineSpan> spans,
+      required int blockIndex,
+      required int groupIndex,
+      required int startPaginationCursor,
+    }) {
+      var cursor = startPaginationCursor;
+      for (final span in spans) {
+        final spanLen = span.text.length;
+        if (spanLen > 0) {
+          final spanStart = span.startOffset;
+          final spanEnd = spanStart + spanLen;
+          for (final ann in noted) {
+            if (ann.startOffset >= spanEnd) break;
+            if (ann.endOffset <= spanStart) continue;
+            final overlapEnd = math.min(ann.endOffset, spanEnd) - spanStart;
+            lastAnchorById[ann.id] = _InterlinearAnchor(
+              blockIndex: blockIndex,
+              groupIndex: groupIndex,
+              paginationEndOffset: cursor + overlapEnd,
+              annotation: ann,
+            );
+          }
+          cursor += spanLen;
+        }
+      }
+    }
+
+    for (var b = 0; b < blocks.length; b++) {
+      final block = blocks[b];
+      var cursor = charOffsets[b];
+      if (block is ParagraphBlock) {
+        final intraGap = ReaderContentBlockItem.intraParagraphGapPx(
+          block,
+          settings,
+        );
+        final groups =
+            intraGap > 0
+                ? splitParagraphLineGroups(block.lines)
+                : <List<LineData>>[block.lines];
+        final groupEnds = <int>[];
+        for (var g = 0; g < groups.length; g++) {
+          for (final line in groups[g]) {
+            scanSpans(
+              spans: line.spans,
+              blockIndex: b,
+              groupIndex: g,
+              startPaginationCursor: cursor + line.collapsedChars,
+            );
+            cursor += line.sourceChars;
+          }
+          groupEnds.add(cursor);
+        }
+        groupEndsByBlock[b] = groupEnds;
+      } else if (block is BlockquoteBlock) {
+        for (final line in block.lines) {
+          scanSpans(
+            spans: line.spans,
+            blockIndex: b,
+            groupIndex: 0,
+            startPaginationCursor: cursor + line.collapsedChars,
+          );
+          cursor += line.sourceChars;
+        }
+        groupEndsByBlock[b] = <int>[cursor];
+      } else if (block is ListBlock) {
+        final groupEnds = <int>[];
+        for (var i = 0; i < block.items.length; i++) {
+          final item = block.items[i];
+          scanSpans(
+            spans: item.spans,
+            blockIndex: b,
+            groupIndex: i,
+            startPaginationCursor: cursor,
+          );
+          for (final span in item.spans) {
+            cursor += span.text.length;
+          }
+          groupEnds.add(cursor);
+        }
+        groupEndsByBlock[b] = groupEnds;
+      }
+    }
+
+    if (lastAnchorById.isEmpty) return const {};
+
+    final anchorsByBlock = <int, List<_InterlinearAnchor>>{};
+    for (final anchor in lastAnchorById.values) {
+      anchorsByBlock
+          .putIfAbsent(anchor.blockIndex, () => <_InterlinearAnchor>[])
+          .add(anchor);
+    }
+
+    final result = <int, _InterlinearBlockLayout>{};
+    for (final entry in anchorsByBlock.entries) {
+      final b = entry.key;
+      final block = blocks[b];
+      final list =
+          entry.value..sort((a, c) {
+            final gCmp = a.groupIndex.compareTo(c.groupIndex);
+            if (gCmp != 0) return gCmp;
+            return a.paginationEndOffset.compareTo(c.paginationEndOffset);
+          });
+      final double innerWidth;
+      final double topSpacing;
+      if (block is ParagraphBlock) {
+        final indent = ReaderContentBlockItem.paragraphHorizontalIndentPx(
+          block.style,
+          settings,
+          pageWidth,
+        );
+        innerWidth = math.max(40.0, pageWidth - indent.start - indent.end);
+        topSpacing = 0.0;
+      } else if (block is BlockquoteBlock) {
+        innerWidth = math.max(
+          40.0,
+          pageWidth - ReaderContentBlockItem.blockquoteInnerLeftPadding,
+        );
+        topSpacing = 6.0;
+      } else if (block is ListBlock) {
+        innerWidth = math.max(
+          40.0,
+          pageWidth - ReaderContentBlockItem.listMarkerColumnWidth,
+        );
+        topSpacing = 0.0;
+      } else {
+        continue;
+      }
+      result[b] = _InterlinearBlockLayout(
+        groupEndOffsets: groupEndsByBlock[b] ?? const <int>[],
+        anchors: list,
+        innerWidth: innerWidth,
+        topSpacing: topSpacing,
+      );
+    }
+    return result;
   }
 
   /// 表格各行在块内的字符前缀：`prefix[i]` = 前 i 行的字符数，长度 = 行数 + 1。
@@ -1320,4 +1639,34 @@ abstract final class _ReaderPaginationMetrics {
     if (textScale == 1.0) return style;
     return style.copyWith(fontSize: (style.fontSize ?? 0) * textScale);
   }
+}
+
+/// 单条段间夹批在分页坐标系中的终结锚点（归属到所在块与自然段分组）。
+class _InterlinearAnchor {
+  const _InterlinearAnchor({
+    required this.blockIndex,
+    required this.groupIndex,
+    required this.paginationEndOffset,
+    required this.annotation,
+  });
+
+  final int blockIndex;
+  final int groupIndex;
+  final int paginationEndOffset;
+  final ReaderAnnotation annotation;
+}
+
+/// 单个内容块的段间夹批分页布局描述。
+class _InterlinearBlockLayout {
+  const _InterlinearBlockLayout({
+    required this.groupEndOffsets,
+    required this.anchors,
+    required this.innerWidth,
+    required this.topSpacing,
+  });
+
+  final List<int> groupEndOffsets;
+  final List<_InterlinearAnchor> anchors;
+  final double innerWidth;
+  final double topSpacing;
 }

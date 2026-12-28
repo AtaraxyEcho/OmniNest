@@ -28,8 +28,9 @@ class ReaderHighlightColorBar extends StatelessWidget {
     return switch (hex.toUpperCase()) {
       '#F2D36B' || '#FFEB3B' => l10n.readerHighlightColorYellow,
       '#8CC5B2' || '#4CAF50' => l10n.readerHighlightColorGreen,
+      '#84B4D8' || '#2196F3' => l10n.readerHighlightColorBlue,
       '#E69A8D' || '#E91E63' => l10n.readerHighlightColorPink,
-      '#A99BD8' || '#2196F3' => l10n.readerHighlightColorBlue,
+      '#A99BD8' => l10n.readerHighlightColorPurple,
       '#E0E0E0' => l10n.readerHighlightColorGray,
       _ => l10n.readerHighlightColor,
     };

@@ -140,7 +140,7 @@ public final class ReaderDtos {
     ) {
     }
 
-    /** 批注（高亮 + 附注）。 */
+    /** 批注（高亮/划线/波浪线 + 附注）。 */
     public record ReaderAnnotationDto(
             UUID id,
             UUID readerItemId,
@@ -150,10 +150,26 @@ public final class ReaderDtos {
             String highlightText,
             String note,
             String color,
+            String style,
             Instant createdAt,
             /** 服务端乐观锁版本：更新时回传作为并发校验的期望值。 */
             Long version
     ) {
+        public ReaderAnnotationDto(
+                UUID id,
+                UUID readerItemId,
+                String chapterId,
+                long startOffset,
+                long endOffset,
+                String highlightText,
+                String note,
+                String color,
+                Instant createdAt,
+                Long version
+        ) {
+            this(id, readerItemId, chapterId, startOffset, endOffset, highlightText, note, color, "highlight",
+                    createdAt, version);
+        }
     }
 
     /** 笔记。 */
@@ -295,8 +311,22 @@ public final class ReaderDtos {
             @Pattern(regexp = "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-zA-Z]{1,16})$", message = "color 必须是十六进制色值或颜色名")
             String color,
             @Size(max = 120, message = "clientOperationId 长度不能超过 120")
-            String clientOperationId
+            String clientOperationId,
+            @Size(max = 16, message = "style 长度不能超过 16")
+            @Pattern(regexp = "(?i)^(highlight|underline|wavy)$", message = "style 必须是 highlight、underline 或 wavy")
+            String style
     ) {
+        public CreateAnnotationRequest(
+                String chapterId,
+                long startOffset,
+                long endOffset,
+                String highlightText,
+                String note,
+                String color,
+                String clientOperationId
+        ) {
+            this(chapterId, startOffset, endOffset, highlightText, note, color, clientOperationId, null);
+        }
     }
 
     /** 更新批注请求。 */
@@ -308,8 +338,14 @@ public final class ReaderDtos {
             String color,
             /** 客户端最后看到的版本；缺省时退化为后写覆盖（兼容旧客户端与本地优先队列）。 */
             @PositiveOrZero(message = "expectedVersion 不能为负数")
-            Long expectedVersion
+            Long expectedVersion,
+            @Size(max = 16, message = "style 长度不能超过 16")
+            @Pattern(regexp = "(?i)^(highlight|underline|wavy)$", message = "style 必须是 highlight、underline 或 wavy")
+            String style
     ) {
+        public UpdateAnnotationRequest(String note, String color, Long expectedVersion) {
+            this(note, color, expectedVersion, null);
+        }
     }
 
     /** 创建笔记请求。 */
