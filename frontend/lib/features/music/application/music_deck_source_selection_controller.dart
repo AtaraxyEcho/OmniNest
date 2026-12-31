@@ -40,6 +40,25 @@ class MusicDeckSourceSelectionController extends Notifier<Set<MusicPlatform>> {
     state = Set<MusicPlatform>.unmodifiable(next);
   }
 
+  /// 设为单选来源或全部来源（传入 `null` 时选中所有当前可用来源）。
+  void selectSingleOrAll(
+    MusicPlatform? source, {
+    Set<MusicPlatform>? available,
+  }) {
+    final pool =
+        available != null && available.isNotEmpty
+            ? <MusicPlatform>{MusicPlatform.local, ...available}
+            : _knownAvailable;
+    final next =
+        source == null
+            ? Set<MusicPlatform>.unmodifiable(pool)
+            : Set<MusicPlatform>.unmodifiable(<MusicPlatform>{source});
+    if (_sameSources(state, next)) {
+      return;
+    }
+    state = next;
+  }
+
   /// 同步当前可用来源，自动选中新连接的平台并移除已断开的平台。
   void synchronize(Set<MusicPlatform> available) {
     final normalized = <MusicPlatform>{MusicPlatform.local, ...available};
@@ -54,11 +73,28 @@ class MusicDeckSourceSelectionController extends Notifier<Set<MusicPlatform>> {
   }
 
   Set<MusicPlatform> _availableSources(MusicPlatformLibraryState platform) {
-    return <MusicPlatform>{
-      MusicPlatform.local,
-      for (final status in platform.connectedStatuses)
-        MusicPlatform.fromApiValue(status.platform),
-    };
+    final result = <MusicPlatform>{MusicPlatform.local};
+    void addApi(String raw) {
+      final parsed = MusicPlatform.tryFromApiValue(raw);
+      if (parsed != null) {
+        result.add(parsed);
+      }
+    }
+
+    for (final status in platform.connectedStatuses) {
+      addApi(status.platform);
+    }
+    for (final entry in platform.playlistsByPlatform.entries) {
+      if (entry.value.isNotEmpty) {
+        addApi(entry.key);
+      }
+    }
+    for (final entry in platform.likedTracksByPlatform.entries) {
+      if (entry.value.items.isNotEmpty) {
+        addApi(entry.key);
+      }
+    }
+    return result;
   }
 
   bool _sameSources(Set<MusicPlatform> left, Set<MusicPlatform> right) {

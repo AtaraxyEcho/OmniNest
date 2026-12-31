@@ -26,14 +26,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
     private static final int MAX_SEARCH_RESULTS = 8;
     /** 单次候选检索最多执行的 release 详情拉取次数，控制上游请求总耗时。 */
@@ -45,6 +44,7 @@ public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
 
     private final MusicRuntimeConfigService configService;
     private final SafeUrlValidator safeUrlValidator;
+    private final MusicOutboundHttpClient outboundHttpClient;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(REQUEST_TIMEOUT)
             .followRedirects(HttpClient.Redirect.NEVER)
@@ -53,18 +53,63 @@ public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
     /** 无锁预约下一个允许发起请求的时间戳（毫秒），避免在 synchronized 块内休眠导致线程钉死。 */
     private final AtomicLong nextAllowedAtMillis = new AtomicLong(0L);
 
+    /** 保留既有双参构造器，兼容单元测试直接实例化。 */
+    public MusicBrainzMetadataProvider(
+            MusicRuntimeConfigService configService,
+            SafeUrlValidator safeUrlValidator
+    ) {
+        this(configService, safeUrlValidator, null);
+    }
+
+    @Autowired
+    public MusicBrainzMetadataProvider(
+            MusicRuntimeConfigService configService,
+            SafeUrlValidator safeUrlValidator,
+            MusicOutboundHttpClient outboundHttpClient
+    ) {
+        this.configService = configService;
+        this.safeUrlValidator = safeUrlValidator;
+        this.outboundHttpClient = outboundHttpClient;
+    }
+
     @Override
     public String providerName() {
         return "MusicBrainz";
     }
 
     @Override
+    public String providerId() {
+        return "musicbrainz";
+    }
+
+    @Override
+    public int priority() {
+        return 20;
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return enabled();
+    }
+
+    @Override
     public List<MusicScrapeCandidateDto> search(MusicTrack track) {
+        return search(track, null, null, false);
+    }
+
+    @Override
+    public List<MusicScrapeCandidateDto> search(
+            MusicTrack track,
+            String customQuery,
+            String customArtist,
+            boolean batchMode
+    ) {
         if (!enabled()) {
             log.debug("MusicBrainz 未启用，跳过: trackId={}", track.getId());
             return List.of();
         }
-        List<String> queries = searchQueries(track);
+        MusicTrack effectiveTrack = buildEffectiveTrack(track, customQuery, customArtist);
+        List<String> queries = searchQueries(effectiveTrack);
         if (queries.isEmpty()) {
             log.debug("无可构建的搜索查询: trackId={}", track.getId());
             return List.of();
@@ -95,8 +140,9 @@ public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
                 return List.of();
             }
             allSearchResults.sort((left, right) -> Integer.compare(right.score(), left.score()));
-            List<ReleaseSearchResult> lookupTargets = allSearchResults.size() > MAX_RELEASE_LOOKUPS
-                    ? allSearchResults.subList(0, MAX_RELEASE_LOOKUPS)
+            int lookupLimit = batchMode ? Math.min(2, MAX_RELEASE_LOOKUPS) : MAX_RELEASE_LOOKUPS;
+            List<ReleaseSearchResult> lookupTargets = allSearchResults.size() > lookupLimit
+                    ? allSearchResults.subList(0, lookupLimit)
                     : allSearchResults;
             log.info("去重后共 {} 个 release，选取前 {} 个逐个 lookup 并评分...",
                     allSearchResults.size(), lookupTargets.size());
@@ -107,7 +153,7 @@ public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
                     log.debug("  release lookup 失败: id={}", result.id());
                     continue;
                 }
-                MusicScrapeCandidateDto candidate = toCandidate(track, result, detail);
+                MusicScrapeCandidateDto candidate = toCandidate(effectiveTrack, result, detail);
                 if (candidate != null) {
                     candidates.add(candidate);
                     log.debug("MusicBrainz 候选生成: trackId={}, score={}", track.getId(), candidate.score());
@@ -131,6 +177,23 @@ public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
                     track.getId(), ex.getClass().getSimpleName());
             return List.of();
         }
+    }
+
+    private MusicTrack buildEffectiveTrack(MusicTrack source, String customQuery, String customArtist) {
+        boolean hasQuery = customQuery != null && !customQuery.isBlank();
+        boolean hasArtist = customArtist != null && !customArtist.isBlank();
+        if (!hasQuery && !hasArtist) {
+            return source;
+        }
+        MusicTrack copy = new MusicTrack();
+        copy.setId(source.getId());
+        copy.setTitle(hasQuery ? customQuery.trim() : source.getTitle());
+        copy.setArtistName(hasArtist ? customArtist.trim() : source.getArtistName());
+        copy.setAlbumTitle(hasQuery ? null : source.getAlbumTitle());
+        copy.setDurationSeconds(source.getDurationSeconds());
+        copy.setTrackNumber(source.getTrackNumber());
+        copy.setDiscNumber(source.getDiscNumber());
+        return copy;
     }
 
     private boolean enabled() {
@@ -419,6 +482,14 @@ public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
 
     private JsonNode requestJson(URI uri) throws IOException, InterruptedException {
         throttle();
+        if (outboundHttpClient != null) {
+            String baseUrl = trimTrailingSlash(configService.musicBrainzBaseUrl());
+            return outboundHttpClient.getJson(
+                    baseUrl,
+                    uri,
+                    Map.of("User-Agent", configService.musicBrainzUserAgent())
+            );
+        }
         HttpRequest request = HttpRequest.newBuilder(uri)
                 .timeout(REQUEST_TIMEOUT)
                 .header("User-Agent", configService.musicBrainzUserAgent())
@@ -465,8 +536,11 @@ public class MusicBrainzMetadataProvider implements MusicMetadataProvider {
                 first = false;
             }
         }
-        return OutboundEndpointRules.requireConfiguredEndpoint(baseUrl, URI.create(builder.toString()),
-                safeUrlValidator);
+        URI target = URI.create(builder.toString());
+        if (outboundHttpClient != null) {
+            return target;
+        }
+        return OutboundEndpointRules.requireConfiguredEndpoint(baseUrl, target, safeUrlValidator);
     }
 
     private String normalize(String value) {

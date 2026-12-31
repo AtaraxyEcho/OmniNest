@@ -734,7 +734,7 @@ class _MusicDeckShellState extends ConsumerState<MusicDeckShell> {
     return <MusicPlatform>[
       MusicPlatform.local,
       for (final status in statuses)
-        MusicPlatform.fromApiValue(status.platform),
+        if (MusicPlatform.tryFromApiValue(status.platform) case final p?) p,
     ];
   }
 

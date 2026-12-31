@@ -1,184 +1,221 @@
 part of 'desktop_music_page.dart';
 
-class _DesktopOnlineTrackRow extends StatelessWidget {
-  const _DesktopOnlineTrackRow({
-    required this.index,
-    required this.track,
-    required this.current,
-    required this.playing,
-    required this.onPlay,
-    this.sourceBadge,
-  });
+/// 桌面端只读曲目音频参数弹窗（本地与在线曲目共用）。
+Future<void> showDesktopMusicTrackInfoDialog({
+  required BuildContext context,
+  required MusicPlayableItem item,
+}) {
+  final l10n = AppLocalizations.of(context);
+  final skin = DesktopSkin.of(context);
+  final track = item.track;
+  final isLocal = item.isLocal;
+  final sourceLabel =
+      isLocal
+          ? l10n.musicDeckSourceLocal
+          : _musicPlatformBadgeLabel(
+            l10n,
+            item.ref is OnlineMusicRef
+                ? (item.ref as OnlineMusicRef).platform.apiValue
+                : '',
+          );
+  final durationText =
+      track.durationSeconds == null || track.durationSeconds! <= 0
+          ? '—'
+          : formatDesktopClock(Duration(seconds: track.durationSeconds!));
+  final rows = <(String, String)>[
+    (l10n.musicFieldTitle, track.title),
+    (l10n.musicFieldArtist, track.artistName.isEmpty ? '—' : track.artistName),
+    if (track.albumTitle.trim().isNotEmpty)
+      (l10n.musicFieldAlbum, track.albumTitle.trim()),
+    (l10n.musicDeckSources, sourceLabel),
+    (l10n.musicFieldDuration, durationText),
+    if (isLocal && track.format.trim().isNotEmpty)
+      (l10n.musicFieldFormat, track.format.toUpperCase()),
+    if (track.bitrate != null && track.bitrate! > 0)
+      (l10n.musicFieldBitrate, '${track.bitrate} kbps'),
+    if (track.sampleRate != null && track.sampleRate! > 0)
+      (
+        l10n.musicFieldSampleRate,
+        '${(track.sampleRate! / 1000).toStringAsFixed(1)} kHz',
+      ),
+    if (track.fileSize != null && track.fileSize! > 0)
+      (
+        l10n.musicFieldFileSize,
+        '${(track.fileSize! / (1024 * 1024)).toStringAsFixed(1)} MB',
+      ),
+  ];
 
-  final int index;
-  final OnlineTrack track;
-  final bool current;
-  final bool playing;
-  final VoidCallback onPlay;
-  final String? sourceBadge;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    final tone = DesktopCanvasTextTone.of(context);
-    final duration = track.durationText.isEmpty ? '—' : track.durationText;
-    return RepaintBoundary(
-      child: DesktopHover(
-        builder:
-            (context, hovered) => GestureDetector(
-              onTap: onPlay,
-              behavior: HitTestBehavior.opaque,
-              child: Container(
-                height: 58,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color:
-                      current
-                          ? skin.accentWash(0.10)
-                          : hovered
-                          ? tone.hoverFill
-                          : Colors.transparent,
-                  borderRadius: BorderRadius.circular(
-                    DesktopMetrics.radiusContextMenu,
-                  ),
-                ),
-                child: Row(
+  return showDesktopDialog<void>(
+    context,
+    builder:
+        (dialogContext) => DesktopDialog(
+          eyebrow: sourceLabel,
+          title: l10n.musicTrackInfo,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
                     SizedBox(
-                      width: 52,
-                      child: Center(
-                        child:
-                            current && playing
-                                ? DesktopEqualizer(color: tone.accent, size: 13)
-                                : hovered
-                                ? Icon(
-                                  DesktopIcons.play,
-                                  size: 14,
-                                  color: tone.accent,
-                                )
-                                : Text(
-                                  '${index + 1}',
-                                  style: DesktopType.numeric(
-                                    current ? tone.accent : tone.text3,
-                                  ).copyWith(shadows: tone.textShadows),
-                                ),
+                      width: 56,
+                      height: 56,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: DesktopCover(
+                          url: _firstMusicCover(
+                            track.listCoverUrl,
+                            track.coverUrl,
+                          ),
+                          kind: DesktopCoverKind.music,
+                          fallbackIcon: DesktopIcons.music,
+                          cacheKey: 'desktop-track-info-${item.playableKey}',
+                          cacheWidth: 128,
+                          cacheHeight: 128,
+                          iconSize: 20,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 14),
                     Expanded(
-                      flex: 3,
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          SizedBox(
-                            width: 40,
-                            height: 40,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: DesktopCover(
-                                url: track.listCoverUrl,
-                                kind: DesktopCoverKind.music,
-                                fallbackIcon: DesktopIcons.music,
-                                cacheKey:
-                                    'desktop-online-track-${track.platform}-${track.songId}',
-                                cacheWidth: 96,
-                                cacheHeight: 96,
-                                iconSize: 16,
-                              ),
-                            ),
+                          Text(
+                            track.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: DesktopType.sectionTitle(skin.text),
                           ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        track.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: DesktopType.rowTitle(
-                                          current ? tone.accent : tone.text,
-                                        ).copyWith(shadows: tone.textShadows),
-                                      ),
-                                    ),
-                                    if (sourceBadge != null) ...[
-                                      const SizedBox(width: 8),
-                                      DesktopChip(
-                                        sourceBadge!,
-                                        tone: tone.accent,
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                Text(
-                                  track.artistName.isEmpty
-                                      ? '—'
-                                      : track.artistName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: DesktopType.caption(
-                                    tone.text3,
-                                  ).copyWith(shadows: tone.textShadows),
-                                ),
-                              ],
-                            ),
+                          const SizedBox(height: 2),
+                          Text(
+                            track.artistName.isEmpty ? '—' : track.artistName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DesktopType.dense(skin.text2),
                           ),
                         ],
                       ),
                     ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        track.albumTitle.isEmpty ? '—' : track.albumTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DesktopType.dense(
-                          tone.text2,
-                        ).copyWith(shadows: tone.textShadows),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 70,
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          duration,
-                          style: DesktopType.numeric(
-                            tone.text3,
-                          ).copyWith(shadows: tone.textShadows),
-                        ),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 96,
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: Icon(
-                          current && playing
-                              ? DesktopIcons.pause
-                              : DesktopIcons.play,
-                          size: 16,
-                          color:
-                              current
-                                  ? tone.accent
-                                  : hovered
-                                  ? tone.text2
-                                  : tone.text2.withValues(alpha: 0.45),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
-              ),
+                const SizedBox(height: 16),
+                Divider(height: 1, color: skin.line),
+                const SizedBox(height: 12),
+                for (final (label, value) in rows)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 96,
+                          child: Text(
+                            label,
+                            style: DesktopType.caption(skin.text3),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            value,
+                            style: DesktopType.dense(skin.text),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
+          ),
+          actions: [
+            DesktopButton(
+              label: l10n.musicClose,
+              variant: DesktopButtonVariant.primary,
+              onPressed: () => closeDesktopModal(dialogContext),
+            ),
+          ],
+        ),
+  );
+}
+
+/// 详情页 Hero 卡片宽屏右侧元信息摘要列（竖线分隔，填补宽屏右侧视觉留白）。
+class _DetailHeroSummaryColumn extends StatelessWidget {
+  const _DetailHeroSummaryColumn({required this.rows});
+
+  final List<(String, String)> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final skin = DesktopSkin.of(context);
+    return Container(
+      width: 248,
+      padding: const EdgeInsets.only(left: 26),
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(
+            color:
+                skin.isDark ? Colors.white.withValues(alpha: 0.10) : skin.line,
+          ),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const SizedBox(height: 12),
+            Text(rows[i].$1, style: DesktopType.micro(skin.text3)),
+            const SizedBox(height: 2),
+            Text(
+              rows[i].$2,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DesktopType.denseStrong(skin.text),
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
-/// 曲目表定高 Sliver 虚拟化构建：支持普通歌单/专辑/歌手 O(1) 定高滚动，
+/// 详情页曲目表上方的轻节标题栏：明确信息层级并拉出舒适呼吸间距。
+class _DetailTracksSectionHeader extends StatelessWidget {
+  const _DetailTracksSectionHeader({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final tone = DesktopCanvasTextTone.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Text(
+            l10n.desktopMusicTracks,
+            style: DesktopType.sectionTitle(
+              tone.text,
+            ).copyWith(shadows: tone.textShadows),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            l10n.musicDeckTrackCount(count),
+            style: DesktopType.caption(
+              tone.text3,
+            ).copyWith(shadows: tone.textShadows),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 曲目表定高 Sliver 虚拟化构建（带统一磨砂背板）：支持普通歌单/专辑 O(1) 定高滚动，
 /// 以及自定义歌单原生 `SliverReorderableList` 懒加载拖拽排序，彻底消除百首以上歌单的整表挂载卡顿。
 List<Widget> _buildTrackSlivers({
   required BuildContext context,
@@ -188,74 +225,83 @@ List<Widget> _buildTrackSlivers({
   required ValueChanged<MusicTrack> onPlay,
   ValueChanged<MusicTrack>? onRemoveFromPlaylist,
   void Function(int oldIndex, int newIndex)? onReorder,
+  ValueChanged<MusicPlayableItem>? onViewAlbum,
+  bool showSectionHeader = false,
 }) {
   final skin = DesktopSkin.of(context);
-  final tone = DesktopCanvasTextTone.of(context);
   return <Widget>[
-    SliverToBoxAdapter(child: _TrackHead()),
-    if (onReorder != null && tracks.length > 1)
-      SliverReorderableList(
-        onReorderItem: onReorder,
-        proxyDecorator:
-            (child, _, _) => Material(
-              color: Colors.transparent,
-              child: DesktopSurfaceContext(
-                onCardSurface: true,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: skin.pop,
-                    borderRadius: BorderRadius.circular(
-                      DesktopMetrics.radiusContextMenu,
+    if (showSectionHeader)
+      SliverToBoxAdapter(
+        child: _DetailTracksSectionHeader(count: tracks.length),
+      ),
+    DesktopDetailSliverPanel(
+      slivers: [
+        const SliverToBoxAdapter(child: _TrackHead()),
+        if (onReorder != null && tracks.length > 1)
+          SliverReorderableList(
+            onReorderItem: onReorder,
+            proxyDecorator:
+                (child, _, _) => Material(
+                  color: Colors.transparent,
+                  child: DesktopSurfaceContext(
+                    onCardSurface: true,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: skin.pop,
+                        borderRadius: BorderRadius.circular(
+                          DesktopMetrics.radiusContextMenu,
+                        ),
+                        border: Border.all(color: skin.accentWash(0.45)),
+                        boxShadow: skin.shadow,
+                      ),
+                      child: child,
                     ),
-                    border: Border.all(color: skin.accentWash(0.45)),
-                    boxShadow: skin.shadow,
                   ),
-                  child: child,
                 ),
-              ),
-            ),
-        itemCount: tracks.length,
-        itemBuilder: (context, i) {
-          final track = tracks[i];
-          return ReorderableDelayedDragStartListener(
-            key: ValueKey<String>('desktop-pl-track-${track.id}-$i'),
-            index: i,
-            child: _TrackRow(
-              index: i,
-              track: track,
-              current: track.id == currentId,
-              playing: playing,
-              onPlay: onPlay,
-              onRemoveFromPlaylist: onRemoveFromPlaylist,
-              draggableToQueue: false,
-            ),
-          );
-        },
-      )
-    else
-      SliverFixedExtentList.builder(
-        itemExtent: 58.0,
-        itemCount: tracks.length,
-        itemBuilder:
-            (context, i) => _TrackRow(
-              index: i,
-              track: tracks[i],
-              current: tracks[i].id == currentId,
-              playing: playing,
-              onPlay: onPlay,
-              onRemoveFromPlaylist: onRemoveFromPlaylist,
-            ),
-      ),
-    SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Divider(height: 1, color: tone.hairline),
-      ),
+            itemCount: tracks.length,
+            itemBuilder: (context, i) {
+              final track = tracks[i];
+              return ReorderableDelayedDragStartListener(
+                key: ValueKey<String>('desktop-pl-track-${track.id}-$i'),
+                index: i,
+                child: _TrackRow(
+                  index: i,
+                  track: track,
+                  current:
+                      track.id == currentId || 'local:${track.id}' == currentId,
+                  playing: playing,
+                  onPlay: onPlay,
+                  onRemoveFromPlaylist: onRemoveFromPlaylist,
+                  onViewAlbum: onViewAlbum,
+                  draggableToQueue: false,
+                  showReorderHandle: true,
+                ),
+              );
+            },
+          )
+        else
+          SliverFixedExtentList.builder(
+            itemExtent: 58.0,
+            itemCount: tracks.length,
+            itemBuilder:
+                (context, i) => _TrackRow(
+                  index: i,
+                  track: tracks[i],
+                  current:
+                      tracks[i].id == currentId ||
+                      'local:${tracks[i].id}' == currentId,
+                  playing: playing,
+                  onPlay: onPlay,
+                  onRemoveFromPlaylist: onRemoveFromPlaylist,
+                  onViewAlbum: onViewAlbum,
+                ),
+          ),
+      ],
     ),
   ];
 }
 
-/// 在线平台曲目表定高 Sliver 虚拟化构建（58px 定高 O(1) 滚动）。
+/// 在线平台曲目表定高 Sliver 虚拟化构建（58px 定高 O(1) 滚动 + 统一磨砂背板 + 完整右键菜单）。
 List<Widget> _buildOnlineTrackSlivers({
   required BuildContext context,
   required List<OnlineTrack> tracks,
@@ -263,33 +309,72 @@ List<Widget> _buildOnlineTrackSlivers({
   required bool playing,
   required ValueChanged<OnlineTrack> onPlay,
   String? sourceBadge,
+  ValueChanged<MusicPlayableItem>? onViewAlbum,
+  bool showSectionHeader = false,
 }) {
-  final tone = DesktopCanvasTextTone.of(context);
   return <Widget>[
-    SliverToBoxAdapter(child: _TrackHead()),
-    SliverFixedExtentList.builder(
-      itemExtent: 58.0,
-      itemCount: tracks.length,
-      itemBuilder:
-          (context, i) => _DesktopOnlineTrackRow(
-            index: i,
-            track: tracks[i],
-            current: _onlineTrackKey(tracks[i]) == currentId,
-            playing: playing,
-            onPlay: () => onPlay(tracks[i]),
-            sourceBadge: sourceBadge,
-          ),
-    ),
-    SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Divider(height: 1, color: tone.hairline),
+    if (showSectionHeader)
+      SliverToBoxAdapter(
+        child: _DetailTracksSectionHeader(count: tracks.length),
       ),
+    DesktopDetailSliverPanel(
+      slivers: [
+        const SliverToBoxAdapter(child: _TrackHead()),
+        SliverFixedExtentList.builder(
+          itemExtent: 58.0,
+          itemCount: tracks.length,
+          itemBuilder: (context, i) {
+            final track = tracks[i];
+            final item = _safeOnlinePlayableItem(track);
+            return _DesktopMusicTrackRow(
+              index: i,
+              item: item,
+              current: _onlineTrackKey(track) == currentId,
+              playing: playing,
+              onPlay: () => onPlay(track),
+              sourceBadge: sourceBadge,
+              onViewAlbum: onViewAlbum,
+            );
+          },
+        ),
+      ],
     ),
   ];
 }
 
+/// 将 [OnlineTrack] 安全包装为 [MusicPlayableItem]，未知平台名时不抛异常破坏整表渲染。
+MusicPlayableItem _safeOnlinePlayableItem(OnlineTrack track) {
+  final platform = MusicPlatform.tryFromApiValue(track.platform);
+  if (platform != null) {
+    return MusicPlayableItem.online(track);
+  }
+  final fallbackRef = OnlineMusicRef(
+    platform: MusicPlatform.netease,
+    songId: track.songId,
+  );
+  return MusicPlayableItem(
+    ref: fallbackRef,
+    track: MusicTrack(
+      id: 'online:${track.platform}:${track.songId}',
+      fileNodeId: '',
+      title: track.title,
+      artistName: track.artistName,
+      albumTitle: track.albumTitle,
+      format: 'AUDIO',
+      favorite: false,
+      durationSeconds: track.durationSeconds,
+      coverUrl: track.coverUrl,
+      coverThumbUrl: track.thumbUrl.isEmpty ? null : track.thumbUrl,
+    ),
+  );
+}
+
 class _TrackHead extends StatelessWidget {
+  const _TrackHead({this.sortSpec, this.onSortColumn});
+
+  final MusicTrackSortSpec? sortSpec;
+  final ValueChanged<MusicTrackSortField>? onSortColumn;
+
   @override
   Widget build(BuildContext context) {
     final tone = DesktopCanvasTextTone.of(context);
@@ -305,25 +390,150 @@ class _TrackHead extends StatelessWidget {
       ),
       child: Row(
         children: [
-          SizedBox(width: 52, child: Text('#', style: style)),
-          Expanded(flex: 3, child: Text(l10n.desktopColTitle, style: style)),
-          Expanded(flex: 2, child: Text(l10n.desktopColAlbum, style: style)),
           SizedBox(
-            width: 70,
-            child: Align(
-              alignment: Alignment.centerRight,
+            width: 52,
+            child: _SortableHeadCell(
+              key: const ValueKey<String>('desktop-music-head-added'),
+              field: MusicTrackSortField.added,
+              sortSpec: sortSpec,
+              onSortColumn: onSortColumn,
+              tooltip: l10n.desktopSortAdded,
+              child: Text('#', style: style),
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: _SortableHeadCell(
+              key: const ValueKey<String>('desktop-music-head-title'),
+              field: MusicTrackSortField.title,
+              sortSpec: sortSpec,
+              onSortColumn: onSortColumn,
+              tooltip: l10n.musicFieldTitle,
+              child: Text(l10n.desktopColTitle, style: style),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: _SortableHeadCell(
+              key: const ValueKey<String>('desktop-music-head-album'),
+              field: MusicTrackSortField.album,
+              sortSpec: sortSpec,
+              onSortColumn: onSortColumn,
+              tooltip: l10n.musicFieldAlbum,
+              child: Text(l10n.desktopColAlbum, style: style),
+            ),
+          ),
+          SizedBox(
+            width: 72,
+            child: _SortableHeadCell(
+              key: const ValueKey<String>('desktop-music-head-duration'),
+              field: MusicTrackSortField.duration,
+              sortSpec: sortSpec,
+              onSortColumn: onSortColumn,
+              alignEnd: true,
+              tooltip: l10n.musicFieldDuration,
               child: Icon(DesktopIcons.clock, size: 13, color: tone.text3),
             ),
           ),
-          // 行内动作区（收藏 + 检查器 i + 更多）。
-          const SizedBox(width: 96),
+          // 行内动作区（收藏 + 更多）。
+          const SizedBox(width: 72),
         ],
       ),
     );
   }
 }
 
-class _TrackRow extends ConsumerStatefulWidget {
+/// 可点击排序表头单元格：仅在提供 [onSortColumn] 时启用交互，高亮当前排序列并展示升/降序箭头。
+class _SortableHeadCell extends StatelessWidget {
+  const _SortableHeadCell({
+    required this.field,
+    required this.sortSpec,
+    required this.onSortColumn,
+    required this.tooltip,
+    required this.child,
+    this.alignEnd = false,
+    super.key,
+  });
+
+  final MusicTrackSortField field;
+  final MusicTrackSortSpec? sortSpec;
+  final ValueChanged<MusicTrackSortField>? onSortColumn;
+  final String tooltip;
+  final Widget child;
+  final bool alignEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final handler = onSortColumn;
+    if (handler == null) {
+      return alignEnd
+          ? Align(alignment: Alignment.centerRight, child: child)
+          : Align(alignment: Alignment.centerLeft, child: child);
+    }
+    final tone = DesktopCanvasTextTone.of(context);
+    final active = sortSpec?.field == field;
+    final ascending = sortSpec?.ascending ?? field.defaultAscending;
+    return DesktopHover(
+      cursor: SystemMouseCursors.click,
+      builder: (context, hovered) {
+        final color =
+            active
+                ? tone.accent
+                : hovered
+                ? tone.text
+                : tone.text3;
+        final labelStyle = DesktopType.tableHead(
+          color,
+        ).copyWith(shadows: tone.textShadows);
+        final indicator =
+            active
+                ? Padding(
+                  padding: const EdgeInsets.only(left: 3),
+                  child: AnimatedRotation(
+                    turns: ascending ? 0.5 : 0.0,
+                    duration: DesktopMotion.of(context, DesktopMotion.fast),
+                    curve: DesktopMotion.springSoft,
+                    child: Icon(
+                      DesktopIcons.chevDown,
+                      size: 13,
+                      color: tone.accent,
+                    ),
+                  ),
+                )
+                : const SizedBox.shrink();
+        final content = Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment:
+              alignEnd ? MainAxisAlignment.end : MainAxisAlignment.start,
+          children: [
+            if (alignEnd && active) indicator,
+            IconTheme(
+              data: IconThemeData(color: color, size: 13),
+              child: DefaultTextStyle.merge(style: labelStyle, child: child),
+            ),
+            if (!alignEnd && active) indicator,
+          ],
+        );
+        return Tooltip(
+          message: tooltip,
+          waitDuration: const Duration(milliseconds: 500),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => handler(field),
+            child: Align(
+              alignment:
+                  alignEnd ? Alignment.centerRight : Alignment.centerLeft,
+              child: content,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 本地曲目行便捷封装：内部委托统一能力感知的 [_DesktopMusicTrackRow]。
+class _TrackRow extends StatelessWidget {
   const _TrackRow({
     required this.index,
     required this.track,
@@ -332,7 +542,9 @@ class _TrackRow extends ConsumerStatefulWidget {
     required this.onPlay,
     this.sourceBadge,
     this.onRemoveFromPlaylist,
+    this.onViewAlbum,
     this.draggableToQueue = true,
+    this.showReorderHandle = false,
   });
 
   final int index;
@@ -342,20 +554,72 @@ class _TrackRow extends ConsumerStatefulWidget {
   final ValueChanged<MusicTrack> onPlay;
   final String? sourceBadge;
   final ValueChanged<MusicTrack>? onRemoveFromPlaylist;
+  final ValueChanged<MusicPlayableItem>? onViewAlbum;
   final bool draggableToQueue;
+  final bool showReorderHandle;
 
   @override
-  ConsumerState<_TrackRow> createState() => _TrackRowState();
+  Widget build(BuildContext context) {
+    return _DesktopMusicTrackRow(
+      index: index,
+      item: MusicPlayableItem.local(track),
+      current: current,
+      playing: playing,
+      onPlay: () => onPlay(track),
+      sourceBadge: sourceBadge,
+      onRemoveFromPlaylist:
+          onRemoveFromPlaylist == null
+              ? null
+              : () => onRemoveFromPlaylist!(track),
+      onViewAlbum: onViewAlbum,
+      draggableToQueue: draggableToQueue,
+      showReorderHandle: showReorderHandle,
+    );
+  }
 }
 
-class _TrackRowState extends ConsumerState<_TrackRow> {
-  bool _hovered = false;
+/// 桌面端统一曲目行：同时承接本地曲库曲目与第三方在线平台曲目。
+///
+/// 关键约束：
+/// 1. 无论本地还是在线曲目，均提供一致的悬停播放钮、双击播放、右键菜单与 `...` 更多按钮；
+/// 2. 菜单项按「播放与队列 → 曲库与导航 → 编辑/匹配/信息 → 危险操作置底」四段规范排序，
+///    且严格按 [MusicPlayableItem.isLocal] 做能力隔离，在线曲目绝不暴露本地写操作。
+class _DesktopMusicTrackRow extends ConsumerStatefulWidget {
+  const _DesktopMusicTrackRow({
+    required this.index,
+    required this.item,
+    required this.current,
+    required this.playing,
+    required this.onPlay,
+    this.sourceBadge,
+    this.trailingTimeText,
+    this.onRemoveFromPlaylist,
+    this.onViewAlbum,
+    this.draggableToQueue = true,
+    this.showReorderHandle = false,
+  });
 
-  static String _formatAudioBytes(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
+  final int index;
+  final MusicPlayableItem item;
+  final bool current;
+  final bool playing;
+  final VoidCallback onPlay;
+  final String? sourceBadge;
+
+  /// 可选右侧时间文案（如播放历史记录的播放时间 `14:20`），缺省展示曲目时长。
+  final String? trailingTimeText;
+  final VoidCallback? onRemoveFromPlaylist;
+  final ValueChanged<MusicPlayableItem>? onViewAlbum;
+  final bool draggableToQueue;
+  final bool showReorderHandle;
+
+  @override
+  ConsumerState<_DesktopMusicTrackRow> createState() =>
+      _DesktopMusicTrackRowState();
+}
+
+class _DesktopMusicTrackRowState extends ConsumerState<_DesktopMusicTrackRow> {
+  bool _hovered = false;
 
   Future<void> _toggleFavorite(MusicTrack track) async {
     try {
@@ -380,25 +644,31 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
 
   void _openMoreAt([Offset? requestedPosition]) {
     final l10n = AppLocalizations.of(context);
-    final track = widget.track;
+    final item = widget.item;
+    final track = item.track;
+    final isLocal = item.isLocal;
     final box = context.findRenderObject();
     final position =
         requestedPosition ??
         (box is RenderBox
-            ? box.localToGlobal(Offset(0, box.size.height))
+            ? box.localToGlobal(Offset(box.size.width - 16, box.size.height))
             : Offset.zero);
-    ref.read(desktopShellProvider.notifier).openMenu(position, [
+    final hasAlbumJump =
+        widget.onViewAlbum != null && track.albumTitle.trim().isNotEmpty;
+
+    final menuItems = <DesktopMenuItem>[
+      // 第 1 组：播放与队列
       DesktopMenuItem(
         label: l10n.desktopPlay,
         icon: DesktopIcons.play,
-        onPressed: () => widget.onPlay(track),
+        onPressed: widget.onPlay,
       ),
       DesktopMenuItem(
         label: l10n.musicPlayNext,
         icon: DesktopIcons.moveRight,
         onPressed: () {
           ref.read(musicCenterControllerProvider.notifier).enqueueItems([
-            MusicPlayableItem.local(track),
+            item,
           ], playNext: true);
           showDesktopToast(
             context,
@@ -412,7 +682,7 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
         icon: DesktopIcons.queue,
         onPressed: () {
           ref.read(musicCenterControllerProvider.notifier).enqueueItems([
-            MusicPlayableItem.local(track),
+            item,
           ], playNext: false);
           showDesktopToast(
             context,
@@ -421,44 +691,64 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
           );
         },
       ),
-      const DesktopMenuItem.separator(),
-      DesktopMenuItem(
-        label: track.favorite ? l10n.photosUnfavorite : l10n.photosFavorite,
-        icon: track.favorite ? DesktopIcons.heartFilled : DesktopIcons.heart,
-        onPressed: () => _toggleFavorite(track).ignore(),
-      ),
-      DesktopMenuItem(
-        label: l10n.musicAddToPlaylist,
-        icon: DesktopIcons.plus,
-        onPressed:
-            () =>
-                showDesktopMusicPlaylistPickerDrawer(
-                  context: context,
-                  track: track,
-                ).ignore(),
-      ),
-      if (widget.onRemoveFromPlaylist != null)
+      // 第 2 组：曲库管理与专辑导航
+      if (isLocal || hasAlbumJump) const DesktopMenuItem.separator(),
+      if (isLocal)
         DesktopMenuItem(
-          label: l10n.musicRemoveFromPlaylist,
-          icon: DesktopIcons.trash,
-          danger: true,
-          onPressed: () => widget.onRemoveFromPlaylist!(track),
+          label: track.favorite ? l10n.photosUnfavorite : l10n.photosFavorite,
+          icon: track.favorite ? DesktopIcons.heartFilled : DesktopIcons.heart,
+          onPressed: () => _toggleFavorite(track).ignore(),
         ),
+      if (isLocal)
+        DesktopMenuItem(
+          label: l10n.musicAddToPlaylist,
+          icon: DesktopIcons.plus,
+          onPressed:
+              () =>
+                  showDesktopMusicPlaylistPickerDrawer(
+                    context: context,
+                    track: track,
+                  ).ignore(),
+        ),
+      if (hasAlbumJump)
+        DesktopMenuItem(
+          label: l10n.musicViewAlbum,
+          icon: DesktopIcons.album,
+          onPressed: () => widget.onViewAlbum!(item),
+        ),
+      // 第 3 组：编辑、在线匹配与信息分享
       const DesktopMenuItem.separator(),
+      if (isLocal)
+        DesktopMenuItem(
+          label: l10n.musicEditDetailsLyrics,
+          icon: DesktopIcons.edit,
+          onPressed:
+              () =>
+                  showDesktopMusicMetadataDrawer(
+                    context: context,
+                    track: track,
+                  ).ignore(),
+        ),
+      if (isLocal)
+        DesktopMenuItem(
+          label: l10n.musicScrapeMatch,
+          icon: DesktopIcons.sparkle,
+          onPressed:
+              () =>
+                  showMusicMetadataMatchModal(
+                    context: context,
+                    track: track,
+                  ).ignore(),
+        ),
       DesktopMenuItem(
-        label: l10n.musicEditDetailsLyrics,
-        icon: DesktopIcons.edit,
+        label: l10n.musicTrackInfo,
+        icon: DesktopIcons.info,
         onPressed:
             () =>
-                showDesktopMusicMetadataDrawer(
+                showDesktopMusicTrackInfoDialog(
                   context: context,
-                  track: track,
+                  item: item,
                 ).ignore(),
-      ),
-      DesktopMenuItem(
-        label: l10n.desktopOpenDetails,
-        icon: DesktopIcons.info,
-        onPressed: _openDetails,
       ),
       DesktopMenuItem(
         label: l10n.filesShare,
@@ -477,107 +767,19 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
           }());
         },
       ),
-    ]);
-  }
-
-  DesktopDetailData _buildDetailData(AppLocalizations l10n) {
-    final track = widget.track;
-    final duration = track.durationSeconds;
-    final sampleRateText =
-        track.sampleRate != null && track.sampleRate! > 0
-            ? '${(track.sampleRate! / 1000).toStringAsFixed(track.sampleRate! % 1000 == 0 ? 0 : 1)} kHz'
-            : null;
-    final bitrateText =
-        track.bitrate != null && track.bitrate! > 0
-            ? '${track.bitrate} kbps'
-            : null;
-    final matchingAlbum =
-        ref
-            .read(musicCenterControllerProvider)
-            .asData
-            ?.value
-            .albums
-            .where((album) => album.title == track.albumTitle)
-            .firstOrNull;
-
-    return DesktopDetailData(
-      id: 'track:${track.id}',
-      kind: 'track',
-      title: track.title,
-      subtitle: '${track.artistName} · ${track.albumTitle}',
-      imageUrl: track.coverUrl ?? track.coverThumbUrl,
-      badge: track.format.toUpperCase(),
-      squareArt: true,
-      factsLabel: l10n.desktopNavMusic,
-      facts: [
-        MapEntry(l10n.desktopColAlbum, track.albumTitle),
-        MapEntry(
-          l10n.musicFieldDuration,
-          duration == null
-              ? '—'
-              : formatDesktopClock(Duration(seconds: duration)),
-        ),
-        MapEntry(l10n.musicFieldFormat, track.format.toUpperCase()),
-        if (bitrateText != null)
-          MapEntry(l10n.desktopMusicFieldBitrate, bitrateText),
-        if (sampleRateText != null)
-          MapEntry(l10n.desktopMusicFieldSampleRate, sampleRateText),
-        if (track.fileSize != null && track.fileSize! > 0)
-          MapEntry(l10n.desktopFilesSize, _formatAudioBytes(track.fileSize!)),
-        if (track.genre != null && track.genre!.trim().isNotEmpty)
-          MapEntry(l10n.desktopMusicFieldGenre, track.genre!.trim()),
-      ],
-      primary: DesktopDetailAction(
-        label: l10n.desktopPlay,
-        icon: DesktopIcons.play,
-        onPressed:
-            (ctx, r) =>
-                r.read(musicPortalActionsProvider).playTrackById(track.id),
-      ),
-      secondary: DesktopDetailAction(
-        label: l10n.desktopPlayNext,
-        icon: DesktopIcons.queue,
-        onPressed: (ctx, r) {
-          r
-              .read(musicCenterControllerProvider.notifier)
-              .enqueue(MusicPlayableItem.local(track));
-          showDesktopToast(ctx, l10n.desktopPlayNext, icon: DesktopIcons.queue);
-        },
-      ),
-      extraActions: [
-        if (matchingAlbum != null)
-          DesktopDetailAction(
-            label: l10n.desktopMusicOpenAlbum,
-            icon: DesktopIcons.album,
-            onPressed: (ctx, r) {
-              unawaited(
-                r
-                    .read(musicCenterControllerProvider.notifier)
-                    .openAlbum(matchingAlbum),
-              );
-            },
-          ),
-        DesktopDetailAction(
-          label: l10n.musicEditDetailsLyrics,
-          icon: DesktopIcons.edit,
-          onPressed: (ctx, _) {
-            showDesktopMusicMetadataDrawer(context: ctx, track: track).ignore();
-          },
+      // 第 4 组：危险操作独立置底
+      if (isLocal && widget.onRemoveFromPlaylist != null) ...[
+        const DesktopMenuItem.separator(),
+        DesktopMenuItem(
+          label: l10n.musicRemoveFromPlaylist,
+          icon: DesktopIcons.trash,
+          danger: true,
+          onPressed: widget.onRemoveFromPlaylist!,
         ),
       ],
-    );
-  }
+    ];
 
-  void _selectDetails() {
-    final l10n = AppLocalizations.of(context);
-    ref
-        .read(desktopShellProvider.notifier)
-        .selectDetail(_buildDetailData(l10n));
-  }
-
-  void _openDetails() {
-    final l10n = AppLocalizations.of(context);
-    ref.read(desktopShellProvider.notifier).showDetail(_buildDetailData(l10n));
+    ref.read(desktopShellProvider.notifier).openMenu(position, menuItems);
   }
 
   void _playFromRow() {
@@ -585,7 +787,7 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
       ref.read(musicPortalActionsProvider).togglePlayback().ignore();
       return;
     }
-    widget.onPlay(widget.track);
+    widget.onPlay();
   }
 
   @override
@@ -593,8 +795,17 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
     final skin = DesktopSkin.of(context);
     final tone = DesktopCanvasTextTone.of(context);
     final l10n = AppLocalizations.of(context);
-    final track = widget.track;
+    final item = widget.item;
+    final track = item.track;
+    final isLocal = item.isLocal;
     final duration = track.durationSeconds;
+    final timeLabel =
+        widget.trailingTimeText ??
+        (duration == null || duration <= 0
+            ? '—'
+            : formatDesktopClock(Duration(seconds: duration)));
+    final coverUrl = _firstMusicCover(track.listCoverUrl, track.coverUrl);
+
     final rowContent = RepaintBoundary(
       child: MouseRegion(
         onEnter: (_) {
@@ -613,17 +824,18 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
           }
         },
         child: GestureDetector(
-          onTap: _selectDetails,
-          onDoubleTap: () => widget.onPlay(track),
+          onDoubleTap: widget.onPlay,
           onSecondaryTapDown: (details) => _openMoreAt(details.globalPosition),
           behavior: HitTestBehavior.opaque,
-          child: Container(
+          child: AnimatedContainer(
+            duration: DesktopMotion.of(context, DesktopMotion.fast),
+            curve: DesktopMotion.ease,
             height: 58,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               color:
                   widget.current
-                      ? skin.accentWash(0.10)
+                      ? skin.accentWash(0.13)
                       : _hovered
                       ? tone.hoverFill
                       : Colors.transparent,
@@ -631,169 +843,279 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
                 DesktopMetrics.radiusContextMenu,
               ),
             ),
-            child: Row(
+            child: Stack(
+              alignment: Alignment.centerLeft,
               children: [
-                SizedBox(
-                  width: 52,
-                  child: Center(
-                    child: SizedBox(
-                      width: 30,
-                      height: 30,
-                      child:
-                          _hovered
-                              ? GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: _playFromRow,
-                                child: Container(
-                                  width: 30,
-                                  height: 30,
-                                  decoration: BoxDecoration(
-                                    color: tone.text,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    widget.current && widget.playing
-                                        ? DesktopIcons.pause
-                                        : DesktopIcons.play,
-                                    size: 13,
-                                    color:
-                                        tone.text.computeLuminance() < 0.4
-                                            ? Colors.white
-                                            : DesktopPalette.bgDark,
-                                  ),
-                                ),
-                              )
-                              : Center(
-                                child:
-                                    widget.current && widget.playing
-                                        ? DesktopEqualizer(
-                                          color: tone.accent,
-                                          size: 13,
-                                        )
-                                        : Text(
-                                          '${widget.index + 1}',
-                                          style: DesktopType.numeric(
-                                            tone.text3,
-                                          ).copyWith(shadows: tone.textShadows),
-                                        ),
-                              ),
+                // 播放中曲目左侧高辨识度 3px 强调色竖指示条。
+                Positioned(
+                  left: -10,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      duration: DesktopMotion.of(context, DesktopMotion.fast),
+                      opacity: widget.current ? 1.0 : 0.0,
+                      alwaysIncludeSemantics: true,
+                      child: Container(
+                        width: 3,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: tone.accent,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-                Expanded(
-                  flex: 3,
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: SizedBox(
-                          width: 40,
-                          height: 40,
-                          child: DesktopCover(
-                            url: track.coverUrl ?? track.coverThumbUrl,
-                            kind: DesktopCoverKind.music,
-                            fallbackIcon: DesktopIcons.music,
-                            cacheKey: 'desktop-track-${track.id}',
-                            cacheWidth: 96,
-                            cacheHeight: 96,
-                            iconSize: 14,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    track.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: DesktopType.rowTitle(
-                                      widget.current ? tone.accent : tone.text,
-                                    ).copyWith(shadows: tone.textShadows),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 52,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          if (widget.showReorderHandle)
+                            Positioned(
+                              left: 0,
+                              child: IgnorePointer(
+                                child: AnimatedOpacity(
+                                  duration: DesktopMotion.of(
+                                    context,
+                                    DesktopMotion.fast,
+                                  ),
+                                  opacity: _hovered ? 0.85 : 0.0,
+                                  alwaysIncludeSemantics: true,
+                                  child: Icon(
+                                    Icons.drag_indicator_rounded,
+                                    size: 14,
+                                    color: tone.text3,
                                   ),
                                 ),
-                                if (widget.sourceBadge != null) ...[
-                                  const SizedBox(width: 8),
-                                  DesktopChip(widget.sourceBadge!),
-                                ],
+                              ),
+                            ),
+                          SizedBox(
+                            width: 30,
+                            height: 30,
+                            child: AnimatedSwitcher(
+                              duration: DesktopMotion.of(
+                                context,
+                                DesktopMotion.fast,
+                              ),
+                              switchInCurve: DesktopMotion.springSoft,
+                              switchOutCurve: DesktopMotion.easeOutExit,
+                              layoutBuilder: excludeExitingSemanticsStack,
+                              transitionBuilder:
+                                  (child, animation) => FadeTransition(
+                                    opacity: animation,
+                                    alwaysIncludeSemantics: true,
+                                    child: ScaleTransition(
+                                      scale: Tween<double>(
+                                        begin: 0.84,
+                                        end: 1.0,
+                                      ).animate(animation),
+                                      child: child,
+                                    ),
+                                  ),
+                              child:
+                                  _hovered
+                                      ? DesktopPressScale(
+                                        key: ValueKey<String>(
+                                          'play-btn-${widget.playing}',
+                                        ),
+                                        enabled: true,
+                                        scale: 0.88,
+                                        child: GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: _playFromRow,
+                                          child: Container(
+                                            width: 30,
+                                            height: 30,
+                                            decoration: BoxDecoration(
+                                              color: tone.text,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: Icon(
+                                              widget.current && widget.playing
+                                                  ? DesktopIcons.pause
+                                                  : DesktopIcons.play,
+                                              size: 13,
+                                              color:
+                                                  tone.text.computeLuminance() <
+                                                          0.4
+                                                      ? Colors.white
+                                                      : DesktopPalette.bgDark,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                      : Center(
+                                        key: ValueKey<String>(
+                                          'idx-${widget.current}-${widget.playing}',
+                                        ),
+                                        child:
+                                            widget.current && widget.playing
+                                                ? DesktopEqualizer(
+                                                  color: tone.accent,
+                                                  size: 13,
+                                                )
+                                                : Text(
+                                                  '${widget.index + 1}',
+                                                  style: DesktopType.numeric(
+                                                    widget.current
+                                                        ? tone.accent
+                                                        : tone.text3,
+                                                  ).copyWith(
+                                                    fontFeatures: const [
+                                                      FontFeature.tabularFigures(),
+                                                    ],
+                                                    shadows: tone.textShadows,
+                                                  ),
+                                                ),
+                                      ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      flex: 3,
+                      child: Row(
+                        children: [
+                          AnimatedContainer(
+                            duration: DesktopMotion.of(
+                              context,
+                              DesktopMotion.fast,
+                            ),
+                            width: 40,
+                            height: 40,
+                            foregroundDecoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color:
+                                    widget.current
+                                        ? tone.accent.withValues(alpha: 0.55)
+                                        : Colors.transparent,
+                                width: 1.2,
+                              ),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: DesktopCover(
+                              url: coverUrl,
+                              kind: DesktopCoverKind.music,
+                              fallbackIcon: DesktopIcons.music,
+                              cacheKey: 'desktop-track-${item.playableKey}',
+                              cacheWidth: 96,
+                              cacheHeight: 96,
+                              iconSize: 14,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        track.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: DesktopType.rowTitle(
+                                          widget.current
+                                              ? tone.accent
+                                              : tone.text,
+                                        ).copyWith(shadows: tone.textShadows),
+                                      ),
+                                    ),
+                                    if (widget.sourceBadge != null) ...[
+                                      const SizedBox(width: 8),
+                                      DesktopChip(
+                                        widget.sourceBadge!,
+                                        tone: isLocal ? null : tone.accent,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                Text(
+                                  track.artistName.isEmpty
+                                      ? '—'
+                                      : track.artistName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: DesktopType.caption(
+                                    tone.text3,
+                                  ).copyWith(shadows: tone.textShadows),
+                                ),
                               ],
                             ),
-                            Text(
-                              track.artistName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: DesktopType.caption(
-                                tone.text3,
-                              ).copyWith(shadows: tone.textShadows),
-                            ),
-                          ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child:
+                          widget.onViewAlbum != null &&
+                                  track.albumTitle.trim().isNotEmpty
+                              ? _InlineAlbumLink(
+                                title: track.albumTitle.trim(),
+                                onTap: () => widget.onViewAlbum!(item),
+                              )
+                              : Text(
+                                track.albumTitle.isEmpty
+                                    ? '—'
+                                    : track.albumTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: DesktopType.caption(
+                                  tone.text2,
+                                ).copyWith(shadows: tone.textShadows),
+                              ),
+                    ),
+                    SizedBox(
+                      width: 72,
+                      child: Text(
+                        timeLabel,
+                        textAlign: TextAlign.right,
+                        style: DesktopType.numeric(tone.text3).copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          shadows: tone.textShadows,
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: Text(
-                    track.albumTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: DesktopType.caption(
-                      tone.text2,
-                    ).copyWith(shadows: tone.textShadows),
-                  ),
-                ),
-                SizedBox(
-                  width: 70,
-                  child: Text(
-                    duration == null
-                        ? '—'
-                        : formatDesktopClock(Duration(seconds: duration)),
-                    textAlign: TextAlign.right,
-                    style: DesktopType.numeric(
-                      tone.text3,
-                    ).copyWith(shadows: tone.textShadows),
-                  ),
-                ),
-                SizedBox(
-                  width: 96,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      // 静止态仅保留已收藏红心，避免每行常驻 4 个隐藏 AnimatedOpacity 控制器。
-                      if (_hovered || widget.current || track.favorite)
-                        _TrackAction(
-                          icon:
-                              track.favorite
-                                  ? DesktopIcons.heartFilled
-                                  : DesktopIcons.heart,
-                          active: track.favorite,
-                          tooltip:
-                              track.favorite
-                                  ? l10n.photosUnfavorite
-                                  : l10n.photosFavorite,
-                          onTap: () => _toggleFavorite(track).ignore(),
-                        ),
-                      if (_hovered || widget.current) ...[
-                        _TrackAction(
-                          icon: DesktopIcons.info,
-                          tooltip: l10n.desktopOpenDetails,
-                          onTap: _openDetails,
-                        ),
-                        _TrackAction(
-                          icon: DesktopIcons.more,
-                          tooltip: l10n.desktopMoreActions,
-                          onTap: _openMore,
-                        ),
-                      ],
-                    ],
-                  ),
+                    ),
+                    SizedBox(
+                      width: 72,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          if (isLocal &&
+                              (_hovered || widget.current || track.favorite))
+                            _TrackAction(
+                              icon:
+                                  track.favorite
+                                      ? DesktopIcons.heartFilled
+                                      : DesktopIcons.heart,
+                              active: track.favorite,
+                              popOnActive: true,
+                              tooltip:
+                                  track.favorite
+                                      ? l10n.photosUnfavorite
+                                      : l10n.photosFavorite,
+                              onTap: () => _toggleFavorite(track).ignore(),
+                            ),
+                          if (_hovered || widget.current)
+                            _TrackAction(
+                              icon: DesktopIcons.more,
+                              tooltip: l10n.desktopMoreActions,
+                              onTap: _openMore,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -806,7 +1128,7 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
     }
     return LongPressDraggable<List<MusicPlayableItem>>(
       delay: DesktopMotion.photoReorderHold,
-      data: <MusicPlayableItem>[MusicPlayableItem.local(track)],
+      data: <MusicPlayableItem>[item],
       dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: Material(
         color: Colors.transparent,
@@ -828,10 +1150,10 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(6),
                   child: DesktopCover(
-                    url: track.coverUrl ?? track.coverThumbUrl,
+                    url: coverUrl,
                     kind: DesktopCoverKind.music,
                     fallbackIcon: DesktopIcons.music,
-                    cacheKey: 'desktop-track-${track.id}',
+                    cacheKey: 'desktop-track-${item.playableKey}',
                     cacheWidth: 64,
                     cacheHeight: 64,
                     iconSize: 13,
@@ -875,20 +1197,61 @@ class _TrackRowState extends ConsumerState<_TrackRow> {
   }
 }
 
-/// 行内动作按钮：子级手势消费点击，避免触发整行的播放（样例里的
-/// `e.stopPropagation()`）。
+/// 曲目表专辑列直达链接：悬停提亮并显示下划线，单击直达所属专辑详情页。
+class _InlineAlbumLink extends StatelessWidget {
+  const _InlineAlbumLink({required this.title, required this.onTap});
+
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = DesktopCanvasTextTone.of(context);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: DesktopHover(
+        cursor: SystemMouseCursors.click,
+        builder:
+            (context, hovered) => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              onDoubleTap: () {},
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: DesktopType.caption(
+                    hovered ? tone.text : tone.text2,
+                  ).copyWith(
+                    decoration: hovered ? TextDecoration.underline : null,
+                    decorationColor: tone.text2,
+                    shadows: tone.textShadows,
+                  ),
+                ),
+              ),
+            ),
+      ),
+    );
+  }
+}
+
+/// 行内动作按钮：子级手势消费点击，避免触发整行的播放。
 class _TrackAction extends StatefulWidget {
   const _TrackAction({
     required this.icon,
     required this.tooltip,
     required this.onTap,
     this.active = false,
+    this.popOnActive = false,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
   final bool active;
+  final bool popOnActive;
 
   @override
   State<_TrackAction> createState() => _TrackActionState();
@@ -900,27 +1263,38 @@ class _TrackActionState extends State<_TrackAction> {
   @override
   Widget build(BuildContext context) {
     final tone = DesktopCanvasTextTone.of(context);
+    final iconWidget = Icon(
+      widget.icon,
+      size: 16,
+      color:
+          widget.active
+              ? tone.accent
+              : _hovered
+              ? tone.text
+              : tone.text3,
+    );
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        onDoubleTap: () {},
-        child: Tooltip(
-          message: widget.tooltip,
-          child: SizedBox(
-            width: 32,
-            height: 32,
-            child: Icon(
-              widget.icon,
-              size: 16,
-              color:
-                  widget.active
-                      ? tone.accent
-                      : _hovered
-                      ? tone.text
-                      : tone.text3,
+      child: DesktopPressScale(
+        enabled: true,
+        scale: 0.88,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onDoubleTap: () {},
+          child: Tooltip(
+            message: widget.tooltip,
+            child: SizedBox(
+              width: 32,
+              height: 32,
+              child:
+                  widget.popOnActive
+                      ? DesktopConfirmPop(
+                        active: widget.active,
+                        child: iconWidget,
+                      )
+                      : iconWidget,
             ),
           ),
         ),

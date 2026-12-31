@@ -52,6 +52,7 @@ class OutboundExecutorRegistryTest {
             "omninest-file/src/main/java/com/omninest/modules/file/service/ExternalContentDirectAccessService.java",
             "omninest-file/src/main/java/com/omninest/modules/file/service/RemoteStorageDirectoryService.java",
             "omninest-file/src/main/java/com/omninest/modules/file/service/RemoteMediaDiscoveryService.java",
+            "omninest-media/src/main/java/com/omninest/modules/music/service/MusicOutboundHttpClient.java",
             "omninest-media/src/main/java/com/omninest/modules/music/service/MusicStreamGatewayService.java",
             "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderOutboundHttpClient.java"
     );
@@ -106,6 +107,8 @@ class OutboundExecutorRegistryTest {
                     "OutboundEndpointRules.requirePublicEndpoint + Redirect.NEVER"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/music/service/MusicBrainzMetadataProvider.java",
                     "OutboundEndpointRules.requireConfiguredEndpoint"),
+            Map.entry("omninest-media/src/main/java/com/omninest/modules/music/service/MusicOutboundHttpClient.java",
+                    "OutboundEndpointRules.requireConfiguredEndpoint + SafeUrlValidator.requireSafeHttpUrl + Redirect.NEVER"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/music/service/MusicStreamGatewayService.java",
                     "MusicOnlineSourceUrlPolicy + 逐跳重定向校验，禁自动跟随"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/music/service/platform/NeteaseMusicProxy.java",

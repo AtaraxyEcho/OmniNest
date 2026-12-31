@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/appearance/application/appearance_controller.dart';
+import 'package:omninest/app/desktop/desktop_panels.dart';
 import 'package:omninest/app/desktop/desktop_shell.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/desktop_player_bar.dart';
@@ -22,6 +23,7 @@ import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/features/backdrop/backdrop_ui.dart';
 import 'package:omninest/features/music/music_portal.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
@@ -524,6 +526,43 @@ void main() {
     expect(find.text('0 unread'), findsOneWidget);
     // 伪清空：行还在，只是没有未读了。
     expect(find.text('Import finished'), findsOneWidget);
+  });
+
+  testWidgets('通知面板采用无底槽发丝底线 Tab 栏并支持全部/未读切换', (tester) async {
+    final container = await pumpShell(tester);
+    container
+        .read(desktopShellProvider.notifier)
+        .setPanel(DesktopPanel.notifications);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    // 不再使用被拉满整行宽度的胶囊 DesktopSeg 轨道。
+    expect(
+      find.descendant(
+        of: find.byType(NotificationsPanel),
+        matching: find.byWidgetPredicate(
+          (widget) => widget.runtimeType.toString().startsWith('DesktopSeg'),
+        ),
+      ),
+      findsNothing,
+    );
+    expect(find.text('All'), findsOneWidget);
+    expect(find.text('Unread'), findsOneWidget);
+
+    // 切到「Unread」并标一条已读，剩余 1 条未读；全部标已读后落到空态。
+    await tester.tap(find.text('Unread'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.tap(find.text('Import finished'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.text('Import finished'), findsNothing);
+    expect(find.text('Transcode ready'), findsOneWidget);
+
+    await tester.tap(find.text('Mark all read'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.text('Transcode ready'), findsNothing);
   });
 
   testWidgets('命令面板跨模块聚合内容并支持范围筛选', (tester) async {
@@ -1194,6 +1233,18 @@ void main() {
     expect(tester.widget<TextField>(fields.at(1)).showCursor, isFalse);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(tester.widget<TextField>(fields.at(0)).showCursor, isTrue);
+    expect(tester.widget<TextField>(fields.at(1)).showCursor, isTrue);
+
+    // 即使 Windows 冷启动阶段 AppLifecycleState 未变化，window_manager 失焦信号也必须立刻暂停光标。
+    desktopWindowFocusedNotifier.value = false;
+    addTearDown(() => desktopWindowFocusedNotifier.value = true);
+    await tester.pump();
+    expect(tester.widget<TextField>(fields.at(0)).showCursor, isFalse);
+    expect(tester.widget<TextField>(fields.at(1)).showCursor, isFalse);
+
+    desktopWindowFocusedNotifier.value = true;
     await tester.pump();
     expect(tester.widget<TextField>(fields.at(0)).showCursor, isTrue);
     expect(tester.widget<TextField>(fields.at(1)).showCursor, isTrue);

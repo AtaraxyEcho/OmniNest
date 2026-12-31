@@ -701,6 +701,9 @@ class _DesktopModalSurface extends StatefulWidget {
 
 class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
     with SingleTickerProviderStateMixin {
+  /// 固定内容子树身份：进退场动画在稳态卸掉 Transform/Opacity 包装时会改变树深度，
+  /// 不挂 GlobalKey 会导致弹层内容在动画尾帧被销毁重建，进而重复触发 initState 与首屏接口。
+  final GlobalKey _panelKey = GlobalKey();
   final FocusScopeNode _scope = FocusScopeNode(debugLabel: 'desktop modal');
   FocusNode? _previousFocus;
 
@@ -852,9 +855,16 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
       // 必须使用独立的 BackdropFilter 而非 BackdropFilter.grouped：
       // DesktopModalOverlayScope 位于壳层 BackdropGroup 内，使用 grouped 会直接复用
       // 底层仅含壁纸的共享采样快照，导致打开编辑抽屉或灯箱时整个页面内容被壁纸覆盖消失。
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-        child: const ColoredBox(color: DesktopPalette.scrim),
+      // 外包 ClipRect + TileMode.clamp 防止 Windows 150% DPI 4K 下模糊边界外扩离屏纹理。
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: 6,
+            sigmaY: 6,
+            tileMode: TileMode.clamp,
+          ),
+          child: const ColoredBox(color: DesktopPalette.scrim),
+        ),
       ),
     );
   }
@@ -865,6 +875,7 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
     // 用 RepaintBoundary 隔离弹层卡片与全窗模糊遮罩，防止弹窗内局部重绘（光标/悬停）
     // 连带触发全屏 BackdropFilter 重算；稳态停驻时跳过 Opacity/Transform 离屏层。
     final panel = RepaintBoundary(
+      key: _panelKey,
       child:
           drawer
               ? widget.builder(context)

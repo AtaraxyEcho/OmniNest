@@ -31,6 +31,7 @@ class _SidePanel extends ConsumerWidget {
     required this.onPickQueue,
     required this.onBrowseMusic,
     required this.onEdit,
+    this.onMatchOnline,
   });
 
   final MusicTrack track;
@@ -62,6 +63,7 @@ class _SidePanel extends ConsumerWidget {
   final ValueChanged<int> onPickQueue;
   final VoidCallback onBrowseMusic;
   final VoidCallback onEdit;
+  final VoidCallback? onMatchOnline;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -202,6 +204,18 @@ class _SidePanel extends ConsumerWidget {
                     ),
                     const SizedBox(width: 6),
                   ],
+                  if (onMatchOnline != null) ...[
+                    DesktopIconButton(
+                      key: const ValueKey('desktop-np-match-online'),
+                      icon: DesktopIcons.sparkle,
+                      size: 30,
+                      iconSize: 15,
+                      color: Colors.white.withValues(alpha: 0.72),
+                      tooltip: l10n.musicScrapeMatch,
+                      onPressed: onMatchOnline,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
                   DesktopIconButton(
                     key: const ValueKey('desktop-np-edit-lyrics'),
                     icon: DesktopIcons.edit,
@@ -297,6 +311,7 @@ class _SidePanel extends ConsumerWidget {
                     sampleRate: sampleRate,
                     fileSize: fileSize,
                     onEdit: onEdit,
+                    onMatchOnline: onMatchOnline,
                   ),
         ),
       ],
@@ -624,6 +639,7 @@ class _NowPlayingAbout extends StatelessWidget {
     required this.sampleRate,
     required this.fileSize,
     required this.onEdit,
+    this.onMatchOnline,
   });
 
   final bool playing;
@@ -636,6 +652,7 @@ class _NowPlayingAbout extends StatelessWidget {
   final int? sampleRate;
   final int? fileSize;
   final VoidCallback onEdit;
+  final VoidCallback? onMatchOnline;
 
   @override
   Widget build(BuildContext context) {
@@ -661,15 +678,26 @@ class _NowPlayingAbout extends StatelessWidget {
     return ListView(
       padding: EdgeInsets.zero,
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: DesktopButton(
-            label: l10n.musicEditDetailsLyrics,
-            icon: DesktopIcons.edit,
-            variant: DesktopButtonVariant.glass,
-            foregroundOverride: Colors.white,
-            onPressed: onEdit,
-          ),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            if (onMatchOnline != null)
+              DesktopButton(
+                label: l10n.musicScrapeMatch,
+                icon: DesktopIcons.sparkle,
+                variant: DesktopButtonVariant.glass,
+                foregroundOverride: Colors.white,
+                onPressed: onMatchOnline,
+              ),
+            DesktopButton(
+              label: l10n.musicEditDetailsLyrics,
+              icon: DesktopIcons.edit,
+              variant: DesktopButtonVariant.glass,
+              foregroundOverride: Colors.white,
+              onPressed: onEdit,
+            ),
+          ],
         ),
         const SizedBox(height: 18),
         for (var index = 0; index < rows.length; index++) ...[

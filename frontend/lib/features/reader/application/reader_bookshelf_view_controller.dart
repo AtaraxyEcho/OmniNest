@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/features/reader/domain/reader_category_normalizer.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 
 String _bookshelfPreferenceScope(Ref ref) =>
@@ -168,7 +169,7 @@ List<ReaderItem> filterReaderBookshelf(
       items.where((item) {
         final percent = normalizeReaderProgressPercent(item.progressPercent);
         if (query.isNotEmpty &&
-            !'${item.title} ${item.authorName ?? ''} ${item.seriesName ?? ''}'
+            !'${item.title} ${item.authorName ?? ''} ${item.seriesName ?? ''} ${(item.genres ?? const <String>[]).join(' ')}'
                 .toLowerCase()
                 .contains(query)) {
           return false;
@@ -187,10 +188,7 @@ List<ReaderItem> filterReaderBookshelf(
             (view.type == 'COMICS' && !item.isDisplayedAsComic)) {
           return false;
         }
-        if (view.genre != null &&
-            !(item.genres ?? const []).any(
-              (genre) => genre.toLowerCase() == view.genre!.toLowerCase(),
-            )) {
+        if (!matchesReaderCategoryFilter(item, view.genre)) {
           return false;
         }
         return true;

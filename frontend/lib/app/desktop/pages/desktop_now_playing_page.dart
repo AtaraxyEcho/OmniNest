@@ -596,6 +596,12 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
                                                   () => unawaited(
                                                     _editMetadata(track),
                                                   ),
+                                              onMatchOnline:
+                                                  item?.ref is LocalMusicRef
+                                                      ? () => unawaited(
+                                                        _matchOnline(track),
+                                                      )
+                                                      : null,
                                             );
                                           },
                                         ),
@@ -734,10 +740,19 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
   }
 
   Future<void> _editMetadata(MusicTrack currentTrack) async {
+    final track = _resolveLocalTrack(currentTrack);
+    await showDesktopMusicMetadataDrawer(context: context, track: track);
+  }
+
+  Future<void> _matchOnline(MusicTrack currentTrack) async {
+    final track = _resolveLocalTrack(currentTrack);
+    await showMusicMetadataMatchModal(context: context, track: track);
+  }
+
+  MusicTrack _resolveLocalTrack(MusicTrack currentTrack) {
     final state = ref.read(musicCenterControllerProvider).asData?.value;
     final trackId = currentTrack.id;
-    final MusicTrack track =
-        state?.tracks.where((item) => item.id == trackId).firstOrNull ??
+    return state?.tracks.where((item) => item.id == trackId).firstOrNull ??
         state?.playbackItems
             .where((item) => item.track.id == trackId)
             .map((item) => item.track)
@@ -755,7 +770,6 @@ class _DesktopNowPlayingPageState extends ConsumerState<DesktopNowPlayingPage>
             ? state?.currentItem?.track
             : null) ??
         currentTrack;
-    await showDesktopMusicMetadataDrawer(context: context, track: track);
   }
 }
 

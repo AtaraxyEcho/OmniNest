@@ -5,6 +5,7 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/widgets/app_dropdown.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/features/reader/application/reader_bookshelf_view_controller.dart';
+import 'package:omninest/features/reader/domain/reader_category_normalizer.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_search_field.dart';
 
@@ -78,16 +79,20 @@ class _ReaderBookshelfControlsState extends State<ReaderBookshelfControls> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final preferZh = Localizations.localeOf(context).languageCode == 'zh';
     final types = <_Option<String>>[
       _Option(value: 'BOOKS', label: l10n.readerSegmentBooks),
       _Option(value: 'COMICS', label: l10n.readerSegmentComics),
     ];
-    final genres =
-        {
-            for (final item in widget.items)
-              for (final genre in item.genres ?? const <String>[]) genre,
-          }.toList()
-          ..sort();
+    final typedItems = widget.items.where((item) {
+      if (widget.view.type == 'BOOKS') return !item.isDisplayedAsComic;
+      if (widget.view.type == 'COMICS') return item.isDisplayedAsComic;
+      return true;
+    });
+    final categories = collectReaderBookCategories(
+      typedItems,
+      excludeComicCategory: widget.view.type == 'COMICS',
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 560;
@@ -95,15 +100,17 @@ class _ReaderBookshelfControlsState extends State<ReaderBookshelfControls> {
           return _buildCompactControls(
             context: context,
             l10n: l10n,
+            preferZh: preferZh,
             types: types,
-            genres: genres,
+            categories: categories,
           );
         }
         return _buildWideControls(
           context: context,
           l10n: l10n,
+          preferZh: preferZh,
           types: types,
-          genres: genres,
+          categories: categories,
         );
       },
     );
@@ -112,8 +119,9 @@ class _ReaderBookshelfControlsState extends State<ReaderBookshelfControls> {
   Widget _buildCompactControls({
     required BuildContext context,
     required AppLocalizations l10n,
+    required bool preferZh,
     required List<_Option<String>> types,
-    required List<String> genres,
+    required List<ReaderBookCategory> categories,
   }) {
     final hosted = MobileShellScope.isHosted(context);
     final muted =
@@ -244,17 +252,14 @@ class _ReaderBookshelfControlsState extends State<ReaderBookshelfControls> {
                       ),
                 ),
               ],
-              for (final genre in genres) ...[
+              for (final category in categories) ...[
                 const SizedBox(width: 6),
                 _FilterPill(
-                  label: genre,
-                  selected:
-                      widget.view.genre?.toLowerCase() == genre.toLowerCase(),
+                  label: category.label(preferZh: preferZh),
+                  selected: widget.view.genre == category.key,
                   onTap:
                       () => widget.onGenre(
-                        widget.view.genre?.toLowerCase() == genre.toLowerCase()
-                            ? null
-                            : genre,
+                        widget.view.genre == category.key ? null : category.key,
                       ),
                 ),
               ],
@@ -268,9 +273,14 @@ class _ReaderBookshelfControlsState extends State<ReaderBookshelfControls> {
   Widget _buildWideControls({
     required BuildContext context,
     required AppLocalizations l10n,
+    required bool preferZh,
     required List<_Option<String>> types,
-    required List<String> genres,
+    required List<ReaderBookCategory> categories,
   }) {
+    final selectedCategory =
+        categories.any((c) => c.key == widget.view.genre)
+            ? widget.view.genre!
+            : '';
     final controls = <Widget>[
       _selector<String>(
         value: widget.view.type ?? '',
@@ -282,16 +292,21 @@ class _ReaderBookshelfControlsState extends State<ReaderBookshelfControls> {
         allLabel: l10n.readerSegmentAll,
         onChanged: (value) => widget.onType(value.isEmpty ? null : value),
       ),
-      _selector<String>(
-        value: widget.view.genre ?? '',
-        label: l10n.readerLabelGenres,
-        options: [
-          const _Option(value: '', label: ''),
-          for (final genre in genres) _Option(value: genre, label: genre),
-        ],
-        allLabel: l10n.readerSegmentAll,
-        onChanged: (value) => widget.onGenre(value.isEmpty ? null : value),
-      ),
+      if (categories.isNotEmpty)
+        _selector<String>(
+          value: selectedCategory,
+          label: l10n.desktopReaderFacetCategory,
+          options: [
+            const _Option(value: '', label: ''),
+            for (final category in categories)
+              _Option(
+                value: category.key,
+                label: category.label(preferZh: preferZh),
+              ),
+          ],
+          allLabel: l10n.readerSegmentAll,
+          onChanged: (value) => widget.onGenre(value.isEmpty ? null : value),
+        ),
       _selector<ReaderShelfStatus>(
         value: widget.view.status,
         label: l10n.filesColumnStatus,

@@ -10,6 +10,7 @@ import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/app/theme/tablet_v2_tokens.dart';
 import 'package:omninest/core/feedback/omni_haptic.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/mobile_action_sheet.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_swipe_row.dart';
@@ -17,6 +18,7 @@ import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
+import 'package:omninest/features/music/domain/music_track_sorter.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_hosted_track_sheet.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
 import 'package:omninest/features/music/presentation/widgets/music_playing_bars.dart';
@@ -42,6 +44,8 @@ class MusicDeckTrackList extends StatefulWidget {
     this.selectedIds,
     this.isPlaying = true,
     this.allowMultiColumn = true,
+    this.sortSpec,
+    this.onSortColumn,
     this.headerSlivers = const <Widget>[],
     this.footerSlivers = const <Widget>[],
     super.key,
@@ -67,6 +71,8 @@ class MusicDeckTrackList extends StatefulWidget {
   final Set<String>? selectedIds;
   final bool isPlaying;
   final bool allowMultiColumn;
+  final MusicTrackSortSpec? sortSpec;
+  final ValueChanged<MusicTrackSortField>? onSortColumn;
 
   /// 当外层包含页眉/筛选区/底部按钮时通过 Sliver 注入，避免套在非虚拟化 `ListView`
   /// 内导致 `scrollable: false` 退化为全量 `Column` 且吞掉 `onReachEnd` 分页。
@@ -159,6 +165,8 @@ class _MusicDeckTrackListState extends State<MusicDeckTrackList> {
                     widget.onEnqueue != null ||
                     widget.onAddToPlaylist != null ||
                     widget.onDelete != null,
+                sortSpec: widget.sortSpec,
+                onSortColumn: widget.onSortColumn,
               ),
               for (var index = 0; index < widget.items.length; index++)
                 SizedBox(
@@ -203,7 +211,11 @@ class _MusicDeckTrackListState extends State<MusicDeckTrackList> {
             )
           else if (tabletTable)
             _TabletTrackTableSliverGroup(
-              header: _TabletTrackTableHeader(showMoreColumn: showMoreColumn),
+              header: _TabletTrackTableHeader(
+                showMoreColumn: showMoreColumn,
+                sortSpec: widget.sortSpec,
+                onSortColumn: widget.onSortColumn,
+              ),
               itemExtent: rowExtent,
               itemCount: widget.items.length,
               onReorder: canReorder ? widget.onReorder : null,
@@ -1027,11 +1039,72 @@ class _TabletTrackTableSliverGroup extends ConsumerWidget {
   }
 }
 
-/// 平板曲目表头（参照桌面端曲目表：`# | 封面 + 标题/艺术家 | 专辑 | ♡ | 时长 | 更多`）。
+/// 平板曲目表头（参照桌面端曲目表：`# | 封面 + 标题/艺术家 | 专辑 | ♡ | 时长 | 更多`），
+/// 传入 [onSortColumn] 时支持点击列头排序与 180° 方向箭头旋转。
 class _TabletTrackTableHeader extends ConsumerWidget {
-  const _TabletTrackTableHeader({required this.showMoreColumn});
+  const _TabletTrackTableHeader({
+    required this.showMoreColumn,
+    this.sortSpec,
+    this.onSortColumn,
+  });
 
   final bool showMoreColumn;
+  final MusicTrackSortSpec? sortSpec;
+  final ValueChanged<MusicTrackSortField>? onSortColumn;
+
+  Widget _headerCell(
+    BuildContext context, {
+    required TabletV2Tokens tb,
+    required TextStyle baseStyle,
+    required MusicTrackSortField field,
+    required String label,
+    Alignment alignment = Alignment.centerLeft,
+  }) {
+    final handler = onSortColumn;
+    final active = handler != null && sortSpec?.field == field;
+    final ascending = sortSpec?.ascending ?? field.defaultAscending;
+    final color = active ? tb.btnAccent : tb.panelMuted;
+    final text = Text(label, style: baseStyle.copyWith(color: color));
+    final arrow =
+        active
+            ? Padding(
+              padding: const EdgeInsets.only(left: 2),
+              child: AnimatedRotation(
+                turns: ascending ? 0.5 : 0.0,
+                duration: MotionToken.reduced(context, MotionToken.fast),
+                curve: Curves.easeOutCubic,
+                child: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 13,
+                  color: tb.btnAccent,
+                ),
+              ),
+            )
+            : const SizedBox.shrink();
+    final child = Align(
+      alignment: alignment,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (alignment == Alignment.centerRight && active) arrow,
+          text,
+          if (alignment != Alignment.centerRight && active) arrow,
+        ],
+      ),
+    );
+    if (handler == null) return child;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        OmniHaptic.tap();
+        handler(field);
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: child,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1055,27 +1128,49 @@ class _TabletTrackTableHeader extends ConsumerWidget {
         children: [
           SizedBox(
             width: 36,
-            child: Text('#', textAlign: TextAlign.center, style: style),
+            child: _headerCell(
+              context,
+              tb: tb,
+              baseStyle: style,
+              field: MusicTrackSortField.added,
+              label: '#',
+              alignment: Alignment.center,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
             flex: 13,
-            child: Text((isZh ? '标题' : 'TITLE').toUpperCase(), style: style),
+            child: _headerCell(
+              context,
+              tb: tb,
+              baseStyle: style,
+              field: MusicTrackSortField.title,
+              label: (isZh ? '标题' : 'TITLE').toUpperCase(),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
             flex: 8,
-            child: Text((isZh ? '专辑' : 'ALBUM').toUpperCase(), style: style),
+            child: _headerCell(
+              context,
+              tb: tb,
+              baseStyle: style,
+              field: MusicTrackSortField.album,
+              label: (isZh ? '专辑' : 'ALBUM').toUpperCase(),
+            ),
           ),
           const SizedBox(width: 8),
           const SizedBox(width: 40),
           const SizedBox(width: 8),
           SizedBox(
             width: 52,
-            child: Text(
-              (isZh ? '时长' : 'TIME').toUpperCase(),
-              textAlign: TextAlign.right,
-              style: style,
+            child: _headerCell(
+              context,
+              tb: tb,
+              baseStyle: style,
+              field: MusicTrackSortField.duration,
+              label: (isZh ? '时长' : 'TIME').toUpperCase(),
+              alignment: Alignment.centerRight,
             ),
           ),
           if (showMoreColumn) const SizedBox(width: 34),
@@ -1145,228 +1240,232 @@ class _TabletTrackTableRow extends ConsumerWidget {
           color: Colors.transparent,
           borderRadius: selected ? BorderRadius.circular(12) : null,
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            hoverColor: tb.selFill.withValues(alpha: 0.55),
-            splashFactory: NoSplash.splashFactory,
-            highlightColor: tb.selFill.withValues(alpha: 0.45),
-            onTap: onTap,
-            onLongPress: onLongPress,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 36,
-                    child: Center(
-                      child:
-                          checked != null
-                              ? Checkbox(
-                                value: checked,
-                                onChanged: (_) => onTap(),
-                              )
-                              : selected
-                              ? MusicPlayingBars(
-                                color: tb.accText,
-                                size: 14,
-                                active: isPlaying,
-                              )
-                              : Text(
-                                '${index + 1}',
-                                style: TextStyle(
-                                  color: tb.panelMuted,
-                                  fontSize: AppTypography.bodySmall,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onSecondaryTapDown: onMore != null ? (_) => onMore!() : null,
+            child: InkWell(
+              hoverColor: tb.selFill.withValues(alpha: 0.55),
+              splashFactory: NoSplash.splashFactory,
+              highlightColor: tb.selFill.withValues(alpha: 0.45),
+              onTap: onTap,
+              onLongPress: onLongPress,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 36,
+                      child: Center(
+                        child:
+                            checked != null
+                                ? Checkbox(
+                                  value: checked,
+                                  onChanged: (_) => onTap(),
+                                )
+                                : selected
+                                ? MusicPlayingBars(
+                                  color: tb.accText,
+                                  size: 14,
+                                  active: isPlaying,
+                                )
+                                : Text(
+                                  '${index + 1}',
+                                  style: TextStyle(
+                                    color: tb.panelMuted,
+                                    fontSize: AppTypography.bodySmall,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
                                 ),
-                              ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 13,
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: tb.line),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 13,
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: tb.line),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: MusicDeckArtwork(
+                              title: track.title,
+                              imageUrl: track.listCoverUrl ?? track.coverUrl,
+                              borderRadius: 9,
+                            ),
                           ),
-                          clipBehavior: Clip.antiAlias,
-                          child: MusicDeckArtwork(
-                            title: track.title,
-                            imageUrl: track.listCoverUrl ?? track.coverUrl,
-                            borderRadius: 9,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                track.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: selected ? tb.accText : tb.panelInk,
-                                  fontSize: AppTypography.bodyMedium,
-                                  fontWeight: FontWeight.w600,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  track.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: selected ? tb.accText : tb.panelInk,
+                                    fontSize: AppTypography.bodyMedium,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 2),
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      track.artistName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: tb.panelMuted,
-                                        fontSize: AppTypography.labelSmall,
+                                const SizedBox(height: 2),
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        track.artistName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: tb.panelMuted,
+                                          fontSize: AppTypography.labelSmall,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  if (item.ref is OnlineMusicRef) ...[
-                                    const SizedBox(width: 6),
-                                    MusicSourceTag(item: item),
+                                    if (item.ref is OnlineMusicRef) ...[
+                                      const SizedBox(width: 6),
+                                      MusicSourceTag(item: item),
+                                    ],
                                   ],
-                                ],
-                              ),
-                            ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 8,
+                      child: Text(
+                        albumText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: tb.panelMuted,
+                          fontSize: AppTypography.bodySmall,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 40,
+                      child: Center(
+                        child:
+                            onToggleFavorite != null
+                                ? IconButton(
+                                  tooltip:
+                                      track.favorite
+                                          ? l10n.musicUnfavorite
+                                          : l10n.musicFavorite,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 36,
+                                    height: 36,
+                                  ),
+                                  onPressed: () {
+                                    OmniHaptic.tap();
+                                    onToggleFavorite!();
+                                  },
+                                  icon: OmniIcon(
+                                    icon: OmniIcons.heart,
+                                    size: 16,
+                                    filled: track.favorite,
+                                    color:
+                                        track.favorite
+                                            ? MusicChromeColors.favoriteHeart
+                                            : tb.panelMuted,
+                                  ),
+                                )
+                                : const SizedBox.shrink(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 52,
+                      child: Text(
+                        track.durationText,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          color: tb.panelMuted,
+                          fontSize: AppTypography.bodySmall,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    if (hasMenuActions)
+                      SizedBox(
+                        width: 34,
+                        child: IconButton(
+                          tooltip: l10n.coreMore,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 34,
+                            height: 34,
+                          ),
+                          onPressed: () {
+                            if (onMore != null) {
+                              onMore!();
+                              return;
+                            }
+                            showMobileActionSheet(
+                              context,
+                              title: track.title,
+                              subtitle: track.artistName,
+                              actions: [
+                                if (onEnqueue != null)
+                                  MobileActionItem(
+                                    label: l10n.musicPlayNext,
+                                    vector: OmniIcons.queue,
+                                    onTap: () => onEnqueue?.call(),
+                                  ),
+                                if (onAddToPlaylist != null)
+                                  MobileActionItem(
+                                    label: l10n.musicAddToPlaylist,
+                                    vector: OmniIcons.plus,
+                                    onTap: () => onAddToPlaylist?.call(),
+                                  ),
+                                MobileActionItem(
+                                  label:
+                                      Localizations.localeOf(
+                                                context,
+                                              ).languageCode ==
+                                              'zh'
+                                          ? '曲目详情'
+                                          : 'Track info',
+                                  vector: OmniIcons.info,
+                                  onTap:
+                                      () => showMusicTrackInfoSheet(
+                                        context,
+                                        item: item,
+                                      ),
+                                ),
+                                if (onDelete != null)
+                                  MobileActionItem(
+                                    label: l10n.musicDeleteLocalTrack,
+                                    vector: OmniIcons.trash,
+                                    destructive: true,
+                                    onTap: () => onDelete?.call(),
+                                  ),
+                              ],
+                            );
+                          },
+                          icon: OmniIcon(
+                            icon: OmniIcons.more,
+                            size: 16,
+                            color: tb.panelMuted,
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 8,
-                    child: Text(
-                      albumText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: tb.panelMuted,
-                        fontSize: AppTypography.bodySmall,
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 40,
-                    child: Center(
-                      child:
-                          onToggleFavorite != null
-                              ? IconButton(
-                                tooltip:
-                                    track.favorite
-                                        ? l10n.musicUnfavorite
-                                        : l10n.musicFavorite,
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints.tightFor(
-                                  width: 36,
-                                  height: 36,
-                                ),
-                                onPressed: () {
-                                  OmniHaptic.tap();
-                                  onToggleFavorite!();
-                                },
-                                icon: OmniIcon(
-                                  icon: OmniIcons.heart,
-                                  size: 16,
-                                  filled: track.favorite,
-                                  color:
-                                      track.favorite
-                                          ? MusicChromeColors.favoriteHeart
-                                          : tb.panelMuted,
-                                ),
-                              )
-                              : const SizedBox.shrink(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 52,
-                    child: Text(
-                      track.durationText,
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                        color: tb.panelMuted,
-                        fontSize: AppTypography.bodySmall,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                  if (hasMenuActions)
-                    SizedBox(
-                      width: 34,
-                      child: IconButton(
-                        tooltip: l10n.coreMore,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 34,
-                          height: 34,
-                        ),
-                        onPressed: () {
-                          if (onMore != null) {
-                            onMore!();
-                            return;
-                          }
-                          showMobileActionSheet(
-                            context,
-                            title: track.title,
-                            subtitle: track.artistName,
-                            actions: [
-                              if (onEnqueue != null)
-                                MobileActionItem(
-                                  label: l10n.musicPlayNext,
-                                  vector: OmniIcons.queue,
-                                  onTap: () => onEnqueue?.call(),
-                                ),
-                              if (onAddToPlaylist != null)
-                                MobileActionItem(
-                                  label: l10n.musicAddToPlaylist,
-                                  vector: OmniIcons.plus,
-                                  onTap: () => onAddToPlaylist?.call(),
-                                ),
-                              MobileActionItem(
-                                label:
-                                    Localizations.localeOf(
-                                              context,
-                                            ).languageCode ==
-                                            'zh'
-                                        ? '曲目详情'
-                                        : 'Track info',
-                                vector: OmniIcons.info,
-                                onTap:
-                                    () => showMusicTrackInfoSheet(
-                                      context,
-                                      item: item,
-                                    ),
-                              ),
-                              if (onDelete != null)
-                                MobileActionItem(
-                                  label: l10n.musicDeleteLocalTrack,
-                                  vector: OmniIcons.trash,
-                                  destructive: true,
-                                  onTap: () => onDelete?.call(),
-                                ),
-                            ],
-                          );
-                        },
-                        icon: OmniIcon(
-                          icon: OmniIcons.more,
-                          size: 16,
-                          color: tb.panelMuted,
-                        ),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

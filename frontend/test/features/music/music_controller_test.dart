@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -1357,8 +1358,10 @@ class _FakeMusicApi implements MusicApi {
   @override
   Future<MusicTrack> applyScrapeCandidate(
     String trackId,
-    MusicScrapeCandidate candidate,
-  ) async {
+    MusicScrapeCandidate candidate, {
+    Set<String>? fields,
+    String? lyricsRaw,
+  }) async {
     appliedScrapeTrackIds.add(trackId);
     return libraryTracks.firstWhere((track) => track.id == trackId);
   }
@@ -1507,10 +1510,18 @@ class _FakeMusicApi implements MusicApi {
       throw UnimplementedError();
 
   @override
-  Future<List<MusicScrapeCandidate>> scrapeCandidates(String trackId) async {
+  Future<List<MusicScrapeCandidate>> scrapeCandidates(
+    String trackId, {
+    String? query,
+    String? artist,
+    String? provider,
+  }) async {
     scrapeCandidateTrackIds.add(trackId);
     return const [];
   }
+
+  @override
+  Future<Uint8List?> fetchScrapeCoverPreview(String url) async => null;
 
   @override
   Future<MusicScanJob> scrapeLibrary({bool force = false}) async {
@@ -1667,12 +1678,17 @@ class _FakeMusicApi implements MusicApi {
   }
 
   @override
-  Future<MusicLyricsResult?> searchLyrics(String trackId) async =>
-      const MusicLyricsResult(
-        syncedLyrics: '[00:01.00] stub',
-        trackName: 'Night Drive',
-        artistName: 'Omni Band',
-      );
+  Future<MusicLyricsResult?> searchLyrics(
+    String trackId, {
+    String? title,
+    String? artist,
+    String? album,
+    int? durationSeconds,
+  }) async => const MusicLyricsResult(
+    syncedLyrics: '[00:01.00] stub',
+    trackName: 'Night Drive',
+    artistName: 'Omni Band',
+  );
 
   @override
   Future<MusicTrack> applyLyrics(

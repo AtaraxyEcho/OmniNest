@@ -2,6 +2,52 @@ part of 'music_controller.dart';
 
 /// 管理音乐曲库内容、歌单和详情导航命令。
 extension MusicLibraryContentCommands on MusicCenterController {
+  /// 切换曲目列表排序规格：先即时回写状态保证 0ms 响应；
+  /// 当曲库尚未全量加载（`hasMoreTracks == true`）时按新排序参数重新拉取首页，
+  /// 确保大曲库分页排序与全库顺序一致。
+  Future<void> setTracksSort(MusicTrackSortSpec spec) async {
+    final current = _currentState;
+    if (current == null || current.tracksSort == spec) {
+      return;
+    }
+    if (!current.hasMoreTracks) {
+      _replaceState(current.copyWith(tracksSort: spec));
+      return;
+    }
+    final sortGeneration = ++_tracksSortGeneration;
+    final refreshGeneration = _refreshGeneration;
+    _replaceState(current.copyWith(tracksSort: spec, tracksLoadingMore: true));
+    try {
+      final result = await _api.tracks(
+        page: 0,
+        size: MusicCenterController.musicLibraryPageSize,
+        sort: spec.apiSortParam,
+      );
+      if (_controllerDisposed ||
+          sortGeneration != _tracksSortGeneration ||
+          refreshGeneration != _refreshGeneration) {
+        return;
+      }
+      final latest = _currentState;
+      if (latest == null || latest.tracksSort != spec) {
+        return;
+      }
+      _replaceState(
+        latest.copyWith(
+          tracks: List<MusicTrack>.unmodifiable(result.items),
+          hasMoreTracks: result.hasMore,
+          tracksLoadingMore: false,
+        ),
+      );
+    } on Exception catch (error) {
+      final latest = _currentState;
+      if (latest != null && latest.tracksLoadingMore) {
+        _replaceState(latest.copyWith(tracksLoadingMore: false));
+      }
+      _setError(userFacingErrorText(error));
+    }
+  }
+
   /// 增量加载下一页曲目，按 id 去重后追加并维护分页状态。
   Future<void> loadMoreTracks() async {
     final current = _currentState;
@@ -12,14 +58,19 @@ extension MusicLibraryContentCommands on MusicCenterController {
     }
     _replaceState(current.copyWith(tracksLoadingMore: true));
     final generation = _refreshGeneration;
+    final sortGeneration = _tracksSortGeneration;
+    final sortParam = current.tracksSort.apiSortParam;
     try {
       final page =
           current.tracks.length ~/ MusicCenterController.musicLibraryPageSize;
       final result = await _api.tracks(
         page: page,
         size: MusicCenterController.musicLibraryPageSize,
+        sort: sortParam,
       );
-      if (_controllerDisposed || generation != _refreshGeneration) {
+      if (_controllerDisposed ||
+          generation != _refreshGeneration ||
+          sortGeneration != _tracksSortGeneration) {
         return;
       }
       final latest = _currentState;

@@ -424,12 +424,17 @@ class _StubMusicApi implements MusicApi {
   }
 
   @override
-  Future<MusicLyricsResult?> searchLyrics(String trackId) async =>
-      const MusicLyricsResult(
-        syncedLyrics: '[00:01.00] First line',
-        trackName: 'Raw Filename',
-        artistName: 'Unknown Artist',
-      );
+  Future<MusicLyricsResult?> searchLyrics(
+    String trackId, {
+    String? title,
+    String? artist,
+    String? album,
+    int? durationSeconds,
+  }) async => const MusicLyricsResult(
+    syncedLyrics: '[00:01.00] First line',
+    trackName: 'Raw Filename',
+    artistName: 'Unknown Artist',
+  );
 
   @override
   Future<MusicTrack> applyLyrics(
@@ -443,7 +448,12 @@ class _StubMusicApi implements MusicApi {
   }
 
   @override
-  Future<List<MusicScrapeCandidate>> scrapeCandidates(String trackId) async {
+  Future<List<MusicScrapeCandidate>> scrapeCandidates(
+    String trackId, {
+    String? query,
+    String? artist,
+    String? provider,
+  }) async {
     scrapeCandidateTrackIds.add(trackId);
     return const [_candidate];
   }
@@ -451,8 +461,10 @@ class _StubMusicApi implements MusicApi {
   @override
   Future<MusicTrack> applyScrapeCandidate(
     String trackId,
-    MusicScrapeCandidate candidate,
-  ) async {
+    MusicScrapeCandidate candidate, {
+    Set<String>? fields,
+    String? lyricsRaw,
+  }) async {
     appliedScrapeTrackIds.add(trackId);
     currentTracks = const [_appliedTrack];
     return _appliedTrack;

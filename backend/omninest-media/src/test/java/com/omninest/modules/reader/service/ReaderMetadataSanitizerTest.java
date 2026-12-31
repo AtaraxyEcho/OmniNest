@@ -34,6 +34,19 @@ class ReaderMetadataSanitizerTest {
     }
 
     @Test
+    void filtersTitleAuthorMagazineRegionAndLcYearPrefixesFromGenres() {
+        List<String> genres = ReaderMetadataSanitizer.sanitizeGenres(
+                List.of("1801-1825--Fiction", "三体", "刘慈欣", "科幻", "硬科幻", "周刊少年JUMP", "国产"),
+                "三体",
+                "刘慈欣"
+        );
+
+        assertThat(genres)
+                .containsExactly("Fiction", "科幻", "硬科幻")
+                .doesNotContain("1801-1825", "三体", "刘慈欣", "周刊少年JUMP", "国产");
+    }
+
+    @Test
     void validatesIsbn13AndIsbn10WithChecksums() {
         assertThat(ReaderMetadataSanitizer.extractValidIsbn(List.of(
                 "urn:uuid:12345678-1234-1234-1234-123456789012",

@@ -25,6 +25,13 @@ public class MusicRuntimeConfigService extends BaseRuntimeConfigService {
     public static final String MUSICBRAINZ_BASE_URL = "music.musicbrainz.url";
     public static final String MUSICBRAINZ_USER_AGENT = "music.musicbrainz.ua";
     public static final String MUSICBRAINZ_COVER_BASE_URL = "music.musicbrainz.cover-url";
+    public static final String SCRAPE_PROXY_URL = "music.scrape.proxy-url";
+    public static final String ITUNES_ENABLED = "music.itunes.enabled";
+    public static final String ITUNES_BASE_URL = "music.itunes.url";
+    public static final String ITUNES_COUNTRY = "music.itunes.country";
+    public static final String LRCLIB_ENABLED = "music.lrclib.enabled";
+    public static final String LRCLIB_BASE_URL = "music.lrclib.url";
+    public static final String LRCLIB_AUTO_FETCH = "music.lrclib.auto-fetch";
     public static final String AUTO_IMPORT_ENABLED = "music.import.enabled";
 
     // 网易云
@@ -61,7 +68,44 @@ public class MusicRuntimeConfigService extends BaseRuntimeConfigService {
     }
 
     public boolean metadataProvidersEnabled() {
-        return musicBrainzEnabled();
+        return itunesEnabled() || musicBrainzEnabled();
+    }
+
+    /** 音乐刮削统一出站代理（覆盖 iTunes / MusicBrainz / CAA / LRCLIB，留空直连）。 */
+    public String scrapeProxyUrl() {
+        return cachedConfigValue(SCRAPE_PROXY_URL)
+                .map(value -> value == null ? "" : value.trim())
+                .orElse("");
+    }
+
+    public boolean itunesEnabled() {
+        return booleanConfig(ITUNES_ENABLED, true);
+    }
+
+    public String itunesBaseUrl() {
+        return stringConfig(ITUNES_BASE_URL, "https://itunes.apple.com");
+    }
+
+    /** iTunes 曲库地区：AUTO 表示含中文优先 CN，否则 US；也可显式指定 CN/US/JP/HK/TW。 */
+    public String itunesCountry() {
+        return stringConfig(ITUNES_COUNTRY, "AUTO").toUpperCase(Locale.ROOT);
+    }
+
+    /** 整库批量刮削时 iTunes 请求最小间隔（毫秒），防止触发官方约 20 req/min 限流。 */
+    public long itunesBatchRequestDelayMs() {
+        return 3100L;
+    }
+
+    public boolean lrclibEnabled() {
+        return booleanConfig(LRCLIB_ENABLED, true);
+    }
+
+    public String lrclibBaseUrl() {
+        return stringConfig(LRCLIB_BASE_URL, "https://lrclib.net/api");
+    }
+
+    public boolean lrclibAutoFetchEnabled() {
+        return lrclibEnabled() && booleanConfig(LRCLIB_AUTO_FETCH, true);
     }
 
     public boolean musicBrainzEnabled() {

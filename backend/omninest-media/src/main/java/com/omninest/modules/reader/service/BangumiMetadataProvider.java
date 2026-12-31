@@ -158,7 +158,7 @@ public class BangumiMetadataProvider implements ReaderMetadataProvider {
                 }
             }
         }
-        List<String> genres = ReaderMetadataSanitizer.sanitizeGenres(rawTags);
+        List<String> genres = ReaderMetadataSanitizer.sanitizeGenres(rawTags, title, author);
 
         BigDecimal rating = null;
         double scoreVal = node.path("rating").path("score").asDouble(0.0);

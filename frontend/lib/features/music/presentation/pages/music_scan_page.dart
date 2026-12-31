@@ -157,7 +157,7 @@ class MusicScanPage extends ConsumerWidget {
     final confirmed = await showMobileConfirmSheet(
       context,
       title: l10n.musicScrapeLibraryConfirmTitle,
-      message: l10n.musicScrapeLibraryConfirmMessage,
+      message: l10n.musicScrapeLibraryConfirmIncremental,
       confirmLabel: l10n.musicScrapeLibrary,
       cancelLabel: l10n.musicCancel,
     );
@@ -167,7 +167,7 @@ class MusicScanPage extends ConsumerWidget {
     try {
       await ref
           .read(musicCenterControllerProvider.notifier)
-          .scrapeLibrary(force: true);
+          .scrapeLibrary(force: false);
     } on Exception catch (error) {
       if (!context.mounted) {
         return;

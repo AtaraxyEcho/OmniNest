@@ -3,10 +3,14 @@ import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart'
     show KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey, TextInputFormatter;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
@@ -17,6 +21,10 @@ import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/tablet_v2_tokens.dart';
+import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/core/errors/app_exception.dart';
+import 'package:omninest/core/errors/error_codes.dart';
+import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
@@ -24,6 +32,7 @@ import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
+import 'package:omninest/core/window/window_chrome_controller.dart';
 
 /// 以三端原生形态弹出统一的在线元数据匹配工作台：
 /// - 桌面托管态：走全窗口虚化玻璃弹窗 [showDesktopDialog]；
@@ -34,23 +43,30 @@ Future<T?> showMetadataMatchModal<T>({
   required WidgetBuilder builder,
 }) {
   if (DesktopShellScope.isHosted(context)) {
-    // showDesktopDialog 把弹层插入 rootOverlay（位于 DesktopShellScope 上方），
-    // 必须显式透传当前壳层作用域，否则弹层内部 DesktopShellScope.isHosted 会误判为 false。
+    // showDesktopDialog 把弹层插入 rootOverlay（位于 DesktopShellScope / DesktopRouterScope 上方），
+    // 必须显式透传作用域，否则弹层内部既无法判定桌面托管态，也无法直达配置中心路由。
     final shellScope =
         context.dependOnInheritedWidgetOfExactType<DesktopShellScope>();
+    final routerScope =
+        context.dependOnInheritedWidgetOfExactType<DesktopRouterScope>();
     return showDesktopDialog<T>(
       context,
-      builder:
-          (dialogContext) => DesktopShellScope(
-            hosted: true,
-            backdropActive: shellScope?.backdropActive ?? false,
-            backdropTone:
-                shellScope?.backdropTone ??
-                DesktopShellScope.backdropToneOf(context),
-            forceLightBackdropInk: shellScope?.forceLightBackdropInk,
-            sidebarSlim: shellScope?.sidebarSlim ?? false,
-            child: Builder(builder: builder),
-          ),
+      builder: (dialogContext) {
+        Widget child = DesktopShellScope(
+          hosted: true,
+          backdropActive: shellScope?.backdropActive ?? false,
+          backdropTone:
+              shellScope?.backdropTone ??
+              DesktopShellScope.backdropToneOf(context),
+          forceLightBackdropInk: shellScope?.forceLightBackdropInk,
+          sidebarSlim: shellScope?.sidebarSlim ?? false,
+          child: Builder(builder: builder),
+        );
+        if (routerScope != null) {
+          child = DesktopRouterScope(router: routerScope.router, child: child);
+        }
+        return child;
+      },
     );
   }
   final ambience = MobileSheetAmbience.capture(context);
@@ -78,6 +94,76 @@ void closeMetadataMatchModal<T>(BuildContext context, [T? result]) {
     return;
   }
   Navigator.of(context).pop<T>(result);
+}
+
+/// 判定异常是否属于“元数据刮削源未开启或缺少必要凭据”。
+bool isMediaProviderNotConfiguredError(Object error) {
+  if (error is AppException) {
+    final code = error.code.trim();
+    if (code == AppErrorCodes.mediaProviderConfigInvalid || code == '5010') {
+      return true;
+    }
+    final errName = error.details['errorName']?.toString();
+    final numCode = error.details['code']?.toString();
+    return errName == AppErrorCodes.mediaProviderConfigInvalid ||
+        numCode == '5010';
+  }
+  if (error is DioException) {
+    final data = error.response?.data;
+    if (data is Map) {
+      final errName = data['errorName']?.toString();
+      final numCode = data['code']?.toString();
+      return errName == AppErrorCodes.mediaProviderConfigInvalid ||
+          numCode == '5010';
+    }
+  }
+  return false;
+}
+
+/// 提取刮削检索失败时的展示文案：中文环境下保留服务端针对具体源/凭据缺失的精确说明，
+/// 其他语种回落统一本地化错误文案。
+String describeMetadataMatchError(Object error, AppLocalizations l10n) {
+  if (isMediaProviderNotConfiguredError(error) &&
+      l10n.localeName.toLowerCase().startsWith('zh')) {
+    String? rawMessage;
+    if (error is AppException) {
+      rawMessage = error.message.trim();
+    } else if (error is DioException) {
+      final data = error.response?.data;
+      if (data is Map) {
+        rawMessage = data['message']?.toString().trim();
+      }
+    }
+    if (rawMessage != null &&
+        rawMessage.isNotEmpty &&
+        rawMessage != AppErrorCodes.mediaProviderConfigInvalid) {
+      return rawMessage;
+    }
+  }
+  return describeUserFacingError(error, l10n: l10n).displayMessage;
+}
+
+/// 当前登录用户是否具备访问管理台配置中心的权限。
+bool canOpenMetadataConfigCenter(WidgetRef ref) {
+  final user = ref.watch(authSessionProvider).value?.user;
+  if (user == null) {
+    return false;
+  }
+  const adminRoles = <String>{'ADMIN', 'SUPER_ADMIN'};
+  if (adminRoles.contains(user.role) || user.roles.any(adminRoles.contains)) {
+    return true;
+  }
+  return user.permissions.contains('system:config:read') ||
+      user.permissions.contains('system:config:manage');
+}
+
+/// 关闭当前匹配工作台并跳转至配置中心（三端兼容）。
+void openMetadataConfigCenter(BuildContext context) {
+  final desktopRouter =
+      context.dependOnInheritedWidgetOfExactType<DesktopRouterScope>()?.router;
+  final goRouter = desktopRouter ?? GoRouter.maybeOf(context);
+  closeMetadataMatchModal<bool>(context, false);
+  goRouter?.go('/admin/config');
 }
 
 /// 三端统一在线匹配工作台语义调色与排版令牌。
@@ -365,6 +451,9 @@ class MetadataMatchModalShell extends StatefulWidget {
     this.onMoveSelection,
     this.footerHint,
     this.errorMessage,
+    this.configRequired = false,
+    this.canOpenConfigCenter = false,
+    this.onOpenConfigCenter,
     this.emptyTitle,
     this.emptyIcon,
     this.searchingMessage,
@@ -406,6 +495,12 @@ class MetadataMatchModalShell extends StatefulWidget {
   final VoidCallback onApply;
   final String? footerHint;
   final String? errorMessage;
+
+  /// 为 true 时表示服务端返回“刮削源未在配置中心启用或未配置凭据”，
+  /// 呈现中性/琥珀色配置引导态（区分于红叉网络故障态），管理员可直接跳转配置中心。
+  final bool configRequired;
+  final bool canOpenConfigCenter;
+  final VoidCallback? onOpenConfigCenter;
   final String? emptyTitle;
   final IconData? emptyIcon;
   final String? searchingMessage;
@@ -1251,6 +1346,88 @@ class _MetadataMatchModalShellState extends State<MetadataMatchModalShell> {
       );
     }
     if (widget.errorMessage != null && widget.candidateCount == 0) {
+      if (widget.configRequired) {
+        final showConfigCta =
+            widget.canOpenConfigCenter && widget.onOpenConfigCenter != null;
+        return Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(contentPad),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!tightHeight) ...[
+                  Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: palette.warmSoft,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: palette.warm.withValues(alpha: 0.34),
+                      ),
+                    ),
+                    child: Icon(
+                      DesktopIcons.settings,
+                      size: 20,
+                      color: palette.warm,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    l10n.metadataMatchConfigRequiredTitle,
+                    textAlign: TextAlign.center,
+                    style: palette.rowTitleStyle,
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                Text(
+                  widget.errorMessage!,
+                  textAlign: TextAlign.center,
+                  style: palette.captionStyle.copyWith(color: palette.text2),
+                ),
+                if (!showConfigCta && !tightHeight) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.metadataMatchContactAdmin,
+                    textAlign: TextAlign.center,
+                    style: palette.nanoStyle.copyWith(color: palette.text3),
+                  ),
+                ],
+                SizedBox(height: tightHeight ? 8 : 16),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (showConfigCta)
+                      _buildActionButton(
+                        context,
+                        palette,
+                        label: l10n.metadataMatchOpenConfigCenter,
+                        icon: DesktopIcons.settings,
+                        primary: true,
+                        busy: false,
+                        minHeight: tightHeight ? 32 : 36,
+                        onPressed: widget.onOpenConfigCenter,
+                      ),
+                    _buildActionButton(
+                      context,
+                      palette,
+                      label: l10n.metadataMatchRecheck,
+                      icon: DesktopIcons.retry,
+                      primary: false,
+                      busy: false,
+                      minHeight: tightHeight ? 32 : 36,
+                      onPressed: widget.onSearch,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      }
       return Center(
         child: SingleChildScrollView(
           padding: EdgeInsets.all(contentPad),
@@ -2091,15 +2268,21 @@ class _MatchInputField extends StatefulWidget {
 class _MatchInputFieldState extends State<_MatchInputField>
     with WidgetsBindingObserver {
   final FocusNode _focusNode = FocusNode();
+  bool _lifecycleFocused = true;
   bool _windowFocused = true;
+
+  bool get _effectiveWindowFocused =>
+      _lifecycleFocused && desktopWindowFocusedNotifier.value;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    desktopWindowFocusedNotifier.addListener(_onNativeFocusChanged);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    _windowFocused =
+    _lifecycleFocused =
         lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    _windowFocused = _effectiveWindowFocused;
     _focusNode.addListener(_onFocusChange);
   }
 
@@ -2107,7 +2290,16 @@ class _MatchInputFieldState extends State<_MatchInputField>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // 窗口失焦（点击外部或切去其他程序）时暂停光标闪烁定时器，
     // 避免 Windows 后台窗体每 500ms 持续提交重绘帧触发全窗黑闪，同时保留焦点与选区。
-    final focused = state == AppLifecycleState.resumed;
+    _lifecycleFocused = state == AppLifecycleState.resumed;
+    _syncWindowFocused();
+  }
+
+  void _onNativeFocusChanged() {
+    _syncWindowFocused();
+  }
+
+  void _syncWindowFocused() {
+    final focused = _effectiveWindowFocused;
     if (focused != _windowFocused && mounted) {
       setState(() => _windowFocused = focused);
     }
@@ -2120,6 +2312,7 @@ class _MatchInputFieldState extends State<_MatchInputField>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    desktopWindowFocusedNotifier.removeListener(_onNativeFocusChanged);
     _focusNode
       ..removeListener(_onFocusChange)
       ..dispose();

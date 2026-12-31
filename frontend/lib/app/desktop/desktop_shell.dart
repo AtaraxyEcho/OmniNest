@@ -256,6 +256,10 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
   /// 引擎始终停在初始状态，表现为「播放器没接上」。
   bool _playbackSyncScheduled = false;
 
+  /// 首帧构建是否已完成；`runApp` 首次挂载 `GoRouter` 时 `schedulerPhase` 仍为
+  /// `idle`，此时同步写 `_pathNotifier` 会触发 `markNeedsBuild during build`。
+  bool _firstFrameCompleted = false;
+
   /// 当前 location 取 routerDelegate 的**匹配结果**。
   ///
   /// 守卫 redirect（未登录 → /login?redirect=…）之后，delegate 持有最终
@@ -276,6 +280,7 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
     widget.router.routerDelegate.addListener(_onRouteChanged);
     HardwareKeyboard.instance.addHandler(_handleKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _firstFrameCompleted = true;
       if (!mounted) {
         return;
       }
@@ -373,7 +378,7 @@ class _DesktopShellHostState extends ConsumerState<DesktopShellHost> {
           Uri.tryParse(nextPath)?.path ?? nextPath.split('?').first;
       final isChromeRoute =
           desktopShellModeForPath(nextRoutePath) == DesktopShellMode.chrome;
-      if (phase != SchedulerPhase.persistentCallbacks) {
+      if (_firstFrameCompleted && phase != SchedulerPhase.persistentCallbacks) {
         _pathNotifier.value = nextPath;
         if (isChromeRoute) {
           _workspacePathNotifier.value = nextPath;

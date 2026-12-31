@@ -10377,10 +10377,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get musicNowPlayingAbout => 'About';
 
   @override
-  String get musicEditDetailsLyrics => 'Edit details & lyrics';
+  String get musicEditDetailsLyrics => 'Edit';
 
   @override
-  String get musicEditMetadata => 'Edit Metadata';
+  String get musicEditMetadata => 'Edit';
+
+  @override
+  String get musicTrackInfo => 'Track info';
+
+  @override
+  String get musicViewAlbum => 'View album';
+
+  @override
+  String get musicViewArtist => 'View artist';
+
+  @override
+  String get musicOnlineTrackScrapeUnsupported =>
+      'Online platform tracks cannot be matched; only local library tracks are supported';
 
   @override
   String get musicEditTrack => 'Edit track';
@@ -18297,6 +18310,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopMoviesFacetGenre => 'Genre';
 
   @override
+  String get desktopReaderFacetCategory => 'Category';
+
+  @override
   String get desktopMoviesFacetRegion => 'Region';
 
   @override
@@ -18614,4 +18630,88 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get videoMatchNoResultsHint =>
       'No matches found. Try simplifying the title, using the original title, or clearing the year.';
+
+  @override
+  String get musicMatchTitle => 'Match track online';
+
+  @override
+  String get musicMatchSearchHint => 'Search by song title, album, or keywords';
+
+  @override
+  String get musicMatchAuxArtist => 'Artist';
+
+  @override
+  String get musicMatchArtistHint => 'Artist name (optional)';
+
+  @override
+  String get musicMatchAllProviders => 'All sources';
+
+  @override
+  String get musicMatchFieldCover => 'Album cover';
+
+  @override
+  String get musicMatchFieldReleaseDate => 'Release date';
+
+  @override
+  String get musicMatchFieldTrackDisc => 'Track / disc';
+
+  @override
+  String get musicMatchFieldLyrics => 'Synced lyrics (LRCLIB)';
+
+  @override
+  String musicMatchLyricsSynced(int lines) {
+    return 'Synced LRC matched · $lines lines';
+  }
+
+  @override
+  String musicMatchLyricsPlain(int lines) {
+    return 'Plain lyrics matched · $lines lines';
+  }
+
+  @override
+  String get musicMatchLyricsLoading => 'Searching LRCLIB for synced lyrics…';
+
+  @override
+  String get musicMatchLyricsNotFound => 'No matching lyrics found on LRCLIB';
+
+  @override
+  String get musicMatchFooterHint =>
+      'Original tags are backed up automatically so you can restore anytime';
+
+  @override
+  String get musicMatchSelectCandidateHint =>
+      'Select a candidate to inspect HD artwork, metadata, and synced lyrics';
+
+  @override
+  String get musicMatchNoResultsHint =>
+      'No matching tracks found. Try simplifying the title or adjusting the artist filter.';
+
+  @override
+  String get musicTrackSpecsHeading => 'Audio details';
+
+  @override
+  String get musicScrapeLibraryForceLabel =>
+      'Also overwrite already matched tracks (force rescrape)';
+
+  @override
+  String get musicScrapeLibraryConfirmIncremental =>
+      'Matches unmatched local tracks via iTunes and MusicBrainz for metadata, HD artwork, and LRCLIB synced lyrics without overwriting manual edits.';
+
+  @override
+  String get musicMatchLyricsDisabled =>
+      'LRCLIB lyrics source is disabled in Config Center';
+
+  @override
+  String get metadataMatchConfigRequiredTitle =>
+      'Scraper source not enabled or configured';
+
+  @override
+  String get metadataMatchOpenConfigCenter => 'Open Config Center';
+
+  @override
+  String get metadataMatchRecheck => 'Re-check';
+
+  @override
+  String get metadataMatchContactAdmin =>
+      'Ask an administrator to enable this scraper source in Config Center';
 }

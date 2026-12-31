@@ -14,15 +14,15 @@ import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
+import 'package:omninest/features/music/application/music_deck_source_selection_controller.dart';
 import 'package:omninest/features/music/application/music_selection_controller.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
+import 'package:omninest/features/music/domain/music_track_sorter.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_hosted_track_sheet.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_models.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_track_list.dart';
 
-enum _TrackSourceFilter { all, favorites, local, netease }
-
-enum _TrackSortOrder { defaultOrder, title, artist, album, duration }
+enum _TrackSourceFilter { all, local, netease }
 
 /// 托管移动端/平板曲库 → 歌曲视图：
 /// 平板端整合「歌曲/专辑滑动切换 + 来源滑动筛选 + 胶囊检索 + 排序 + 一键播放全部」于同一玻璃工具条，
@@ -35,6 +35,7 @@ class MusicHostedLibraryTracksView extends ConsumerStatefulWidget {
     required this.center,
     required this.selection,
     required this.sources,
+    this.availableSources = const <MusicPlatform>{MusicPlatform.local},
     required this.onOpenCollection,
     required this.onToggleFavorite,
     required this.onDelete,
@@ -55,6 +56,7 @@ class MusicHostedLibraryTracksView extends ConsumerStatefulWidget {
   final MusicCenterState center;
   final MusicSelectionState selection;
   final Set<MusicPlatform> sources;
+  final Set<MusicPlatform> availableSources;
   final ValueChanged<MusicDeckCollectionSelection> onOpenCollection;
   final ValueChanged<MusicPlayableItem>? onToggleFavorite;
   final ValueChanged<MusicPlayableItem>? onDelete;
@@ -72,8 +74,7 @@ class _MusicHostedLibraryTracksViewState
     extends ConsumerState<MusicHostedLibraryTracksView> {
   final TextEditingController _queryController = TextEditingController();
   String _query = '';
-  _TrackSourceFilter _filter = _TrackSourceFilter.all;
-  _TrackSortOrder _sort = _TrackSortOrder.defaultOrder;
+  bool _favoritesOnly = false;
 
   @override
   void dispose() {
@@ -81,82 +82,108 @@ class _MusicHostedLibraryTracksViewState
     super.dispose();
   }
 
-  List<MusicPlayableItem> _filteredAndSorted() {
-    final q = _query.trim().toLowerCase();
-    final sourceItems =
-        _filter == _TrackSourceFilter.favorites
-            ? widget.favoriteItems
-            : widget.allItems;
-    final filtered =
-        sourceItems.where((item) {
-          final matchesFilter = switch (_filter) {
-            _TrackSourceFilter.all => true,
-            _TrackSourceFilter.favorites => true,
-            _TrackSourceFilter.local => item.ref is LocalMusicRef,
-            _TrackSourceFilter.netease => item.ref is! LocalMusicRef,
-          };
-          if (!matchesFilter) return false;
-          if (q.isEmpty) return true;
-          return item.track.title.toLowerCase().contains(q) ||
-              item.track.artistName.toLowerCase().contains(q) ||
-              item.track.albumTitle.toLowerCase().contains(q);
-        }).toList();
-    switch (_sort) {
-      case _TrackSortOrder.defaultOrder:
-        break;
-      case _TrackSortOrder.title:
-        filtered.sort(
-          (a, b) => a.track.title.toLowerCase().compareTo(
-            b.track.title.toLowerCase(),
-          ),
-        );
-      case _TrackSortOrder.artist:
-        filtered.sort(
-          (a, b) => a.track.artistName.toLowerCase().compareTo(
-            b.track.artistName.toLowerCase(),
-          ),
-        );
-      case _TrackSortOrder.album:
-        filtered.sort(
-          (a, b) => a.track.albumTitle.toLowerCase().compareTo(
-            b.track.albumTitle.toLowerCase(),
-          ),
-        );
-      case _TrackSortOrder.duration:
-        filtered.sort(
-          (a, b) => (a.track.durationSeconds ?? 0).compareTo(
-            b.track.durationSeconds ?? 0,
-          ),
-        );
-    }
-    return filtered;
+  MusicTrackSortSpec get _sort => widget.center.tracksSort;
+
+  _TrackSourceFilter get _activeSourceFilter {
+    final selected = widget.sources;
+    if (selected.isEmpty) return _TrackSourceFilter.all;
+    final hasLocal = selected.contains(MusicPlatform.local);
+    final hasOnline = selected.any((source) => source != MusicPlatform.local);
+    if (hasLocal && !hasOnline) return _TrackSourceFilter.local;
+    if (!hasLocal && hasOnline) return _TrackSourceFilter.netease;
+    return _TrackSourceFilter.all;
   }
 
-  String _sortLabel(bool isZh) => switch (_sort) {
-    _TrackSortOrder.defaultOrder => isZh ? '默认排序' : 'Default',
-    _TrackSortOrder.title => isZh ? '按标题' : 'Title',
-    _TrackSortOrder.artist => isZh ? '按艺术家' : 'Artist',
-    _TrackSortOrder.album => isZh ? '按专辑' : 'Album',
-    _TrackSortOrder.duration => isZh ? '按时长' : 'Duration',
-  };
+  void _selectSourceFilter(_TrackSourceFilter next) {
+    final notifier = ref.read(musicDeckSourceSelectionProvider.notifier);
+    final pool = <MusicPlatform>{
+      MusicPlatform.local,
+      ...widget.availableSources,
+    };
+    switch (next) {
+      case _TrackSourceFilter.all:
+        notifier.selectSingleOrAll(null, available: pool);
+      case _TrackSourceFilter.local:
+        notifier.selectSingleOrAll(MusicPlatform.local, available: pool);
+      case _TrackSourceFilter.netease:
+        final online =
+            pool.where((item) => item != MusicPlatform.local).firstOrNull ??
+            MusicPlatform.netease;
+        notifier.selectSingleOrAll(online, available: pool);
+    }
+  }
+
+  bool _matchesSource(MusicPlayableItem item) {
+    final selected = widget.sources;
+    if (selected.isEmpty) return true;
+    if (item.ref is LocalMusicRef) {
+      return selected.contains(MusicPlatform.local);
+    }
+    if (item.ref case OnlineMusicRef(:final platform)) {
+      return selected.contains(platform);
+    }
+    return true;
+  }
+
+  List<MusicPlayableItem> _filteredAndSorted() {
+    final q = _query.trim().toLowerCase();
+    final baseItems = _favoritesOnly ? widget.favoriteItems : widget.allItems;
+    final matched = baseItems.where((item) {
+      if (!_matchesSource(item)) return false;
+      if (q.isEmpty) return true;
+      return item.track.title.toLowerCase().contains(q) ||
+          item.track.artistName.toLowerCase().contains(q) ||
+          item.track.albumTitle.toLowerCase().contains(q);
+    });
+    return sortMusicEntries<MusicPlayableItem>(
+      matched,
+      spec: _sort,
+      titleOf: (item) => item.track.title,
+      artistOf: (item) => item.track.artistName,
+      albumOf: (item) => item.track.albumTitle,
+      durationSecondsOf: (item) => item.track.durationSeconds,
+      discNumberOf: (item) => item.track.discNumber,
+      trackNumberOf: (item) => item.track.trackNumber,
+    );
+  }
+
+  String _sortFieldLabel(AppLocalizations l10n, MusicTrackSortField field) =>
+      switch (field) {
+        MusicTrackSortField.added => l10n.desktopSortAdded,
+        MusicTrackSortField.title => l10n.musicFieldTitle,
+        MusicTrackSortField.artist => l10n.musicFieldArtist,
+        MusicTrackSortField.album => l10n.musicFieldAlbum,
+        MusicTrackSortField.duration => l10n.musicFieldDuration,
+      };
+
+  String _sortPillLabel(AppLocalizations l10n) {
+    final arrow = _sort.ascending ? '↑' : '↓';
+    return '${_sortFieldLabel(l10n, _sort.field)} $arrow';
+  }
 
   Future<void> _openSortSheet(BuildContext context, bool isZh) async {
+    final l10n = AppLocalizations.of(context);
     await showMobileActionSheet(
       context,
       eyebrow: isZh ? '排序方式' : 'SORT',
       title: isZh ? '曲目排序' : 'Sort tracks',
       actions: [
-        for (final order in _TrackSortOrder.values)
+        for (final field in MusicTrackSortField.values)
           MobileActionItem(
-            label: switch (order) {
-              _TrackSortOrder.defaultOrder => isZh ? '默认排序' : 'Default',
-              _TrackSortOrder.title => isZh ? '标题 A–Z' : 'Title A–Z',
-              _TrackSortOrder.artist => isZh ? '艺术家' : 'Artist',
-              _TrackSortOrder.album => isZh ? '专辑' : 'Album',
-              _TrackSortOrder.duration => isZh ? '时长最短' : 'Duration',
-            },
-            active: _sort == order,
-            onTap: () => setState(() => _sort = order),
+            label: _sortFieldLabel(l10n, field),
+            subtitle:
+                _sort.field == field
+                    ? (_sort.ascending
+                        ? '${l10n.adminListSortAsc} ↑'
+                        : '${l10n.adminListSortDesc} ↓')
+                    : null,
+            active: _sort.field == field,
+            onTap:
+                () => unawaited(
+                  ref
+                      .read(musicCenterControllerProvider.notifier)
+                      .setTracksSort(_sort.toggleOrSelect(field)),
+                ),
           ),
       ],
     );
@@ -168,9 +195,9 @@ class _MusicHostedLibraryTracksViewState
     final l10n = AppLocalizations.of(context);
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final all = widget.allItems;
-    final favCount = widget.favoriteItems.length;
     final localCount = all.where((e) => e.ref is LocalMusicRef).length;
     final onlineCount = all.length - localCount;
+    final favCount = widget.favoriteItems.where(_matchesSource).length;
     final visible = _filteredAndSorted();
 
     final isTablet = ResponsiveBreakpoints.isTabletViewport(
@@ -215,6 +242,13 @@ class _MusicHostedLibraryTracksViewState
       scrollable: true,
       currentPlayableKey: widget.center.currentItem?.playableKey,
       isPlaying: widget.center.isPlaying,
+      sortSpec: _sort,
+      onSortColumn:
+          (field) => unawaited(
+            ref
+                .read(musicCenterControllerProvider.notifier)
+                .setTracksSort(_sort.toggleOrSelect(field)),
+          ),
       onReachEnd: widget.onReachEnd,
       footer: widget.footer,
       headerSlivers: [SliverToBoxAdapter(child: headerContent)],
@@ -283,7 +317,6 @@ class _MusicHostedLibraryTracksViewState
     const tabletViews = <MusicDeckLibraryView>[
       MusicDeckLibraryView.tracks,
       MusicDeckLibraryView.albums,
-      MusicDeckLibraryView.artists,
     ];
     final activeViewIdx = tabletViews.indexOf(widget.view);
     final viewSwitcher =
@@ -296,24 +329,53 @@ class _MusicHostedLibraryTracksViewState
               items: [
                 TabletTabItem(label: l10n.musicNavSongs),
                 TabletTabItem(label: l10n.musicNavAlbums),
-                TabletTabItem(label: l10n.musicNavArtists),
               ],
             );
 
-    final filterBar = TabletFilterChipRow(
-      selectedIndex: _TrackSourceFilter.values.indexOf(_filter),
-      onSelected: (i) => setState(() => _filter = _TrackSourceFilter.values[i]),
-      items: [
-        TabletTabItem(label: l10n.desktopFilterAll, count: allCount),
-        TabletTabItem(label: l10n.musicNavFavorites, count: favCount),
-        TabletTabItem(label: isZh ? '本地' : 'Local', count: localCount),
-        TabletTabItem(label: isZh ? '网易云' : 'NetEase', count: onlineCount),
+    final showSources = onlineCount > 0;
+    final filterBar = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (showSources)
+          TabletFilterChipRow(
+            selectedIndex: _TrackSourceFilter.values.indexOf(
+              _activeSourceFilter,
+            ),
+            onSelected:
+                (i) => _selectSourceFilter(_TrackSourceFilter.values[i]),
+            items: [
+              TabletTabItem(label: l10n.desktopFilterAll, count: allCount),
+              TabletTabItem(
+                label: l10n.musicDeckSourceLocal,
+                count: localCount,
+              ),
+              TabletTabItem(
+                label: l10n.musicDeckSourceNetease,
+                count: onlineCount,
+              ),
+            ],
+          ),
+        TabletFilterChip(
+          label: '${l10n.musicNavFavorites} $favCount',
+          selected: _favoritesOnly,
+          icon: OmniIcon(
+            icon: OmniIcons.heart,
+            size: 13,
+            filled: _favoritesOnly,
+          ),
+          onTap: () {
+            OmniHaptic.tap();
+            setState(() => _favoritesOnly = !_favoritesOnly);
+          },
+        ),
       ],
     );
 
     final sortPill = TabletFilterChip(
-      label: _sortLabel(isZh),
-      selected: _sort != _TrackSortOrder.defaultOrder,
+      label: _sortPillLabel(l10n),
+      selected: _sort != const MusicTrackSortSpec(),
       icon: const OmniIcon(icon: OmniIcons.list, size: 14),
       onTap: () {
         OmniHaptic.tap();
@@ -508,15 +570,37 @@ class _MusicHostedLibraryTracksViewState
         const SizedBox(height: 10),
         searchField,
         const SizedBox(height: 10),
-        MusicSlidingPillTrack(
-          selectedIndex: _TrackSourceFilter.values.indexOf(_filter),
-          onSelected:
-              (i) => setState(() => _filter = _TrackSourceFilter.values[i]),
-          items: [
-            (label: l10n.desktopFilterAll, count: allCount),
-            (label: l10n.musicNavFavorites, count: favCount),
-            (label: isZh ? '本地' : 'Local', count: localCount),
-            (label: isZh ? '网易云' : 'NetEase', count: onlineCount),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (onlineCount > 0)
+              MusicSlidingPillTrack(
+                selectedIndex: _TrackSourceFilter.values.indexOf(
+                  _activeSourceFilter,
+                ),
+                onSelected:
+                    (i) => _selectSourceFilter(_TrackSourceFilter.values[i]),
+                items: [
+                  (label: l10n.desktopFilterAll, count: allCount),
+                  (label: l10n.musicDeckSourceLocal, count: localCount),
+                  (label: l10n.musicDeckSourceNetease, count: onlineCount),
+                ],
+              ),
+            TabletFilterChip(
+              label: '${l10n.musicNavFavorites} $favCount',
+              selected: _favoritesOnly,
+              icon: OmniIcon(
+                icon: OmniIcons.heart,
+                size: 13,
+                filled: _favoritesOnly,
+              ),
+              onTap: () {
+                OmniHaptic.tap();
+                setState(() => _favoritesOnly = !_favoritesOnly);
+              },
+            ),
           ],
         ),
         const SizedBox(height: 8),
@@ -533,7 +617,7 @@ class _MusicHostedLibraryTracksViewState
             ),
             const Spacer(),
             MobilePressable(
-              semanticLabel: _sortLabel(isZh),
+              semanticLabel: _sortPillLabel(l10n),
               onTap: () => unawaited(_openSortSheet(context, isZh)),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
@@ -547,7 +631,7 @@ class _MusicHostedLibraryTracksViewState
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      _sortLabel(isZh),
+                      _sortPillLabel(l10n),
                       style: TextStyle(
                         color: tb?.canvasInk ?? env.ink,
                         fontSize: AppTypography.labelSmall,

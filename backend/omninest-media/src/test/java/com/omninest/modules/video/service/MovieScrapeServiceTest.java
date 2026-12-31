@@ -418,9 +418,13 @@ class MovieScrapeServiceTest {
         when(videoItemRepository.findByFileNodeId(FILE_ID)).thenReturn(Optional.empty());
         MetadataProvider tmdb = Mockito.mock(MetadataProvider.class);
         when(tmdb.providerName()).thenReturn("TMDB");
+        when(tmdb.isEnabled()).thenReturn(true);
+        when(tmdb.isConfigured()).thenReturn(true);
         when(tmdb.search(any())).thenReturn(List.of());
         MetadataProvider other = Mockito.mock(MetadataProvider.class);
         when(other.providerName()).thenReturn("OTHER");
+        when(other.isEnabled()).thenReturn(true);
+        when(other.isConfigured()).thenReturn(true);
 
         MovieScrapeService service = new MovieScrapeService(
                 fileMetadataQueryService, taskRecordService, videoItemRepository,
@@ -435,6 +439,45 @@ class MovieScrapeServiceTest {
         verify(other, never()).search(any());
         assertThat(guessCaptor.getValue().title()).isEqualTo("Blade Runner 2049");
         assertThat(guessCaptor.getValue().year()).isEqualTo(2017);
+    }
+
+    @Test
+    void candidatesThrowsConfigInvalidWhenProviderDisabledOrMissingCredentials() {
+        when(fileMetadataQueryService.findOwnedActive(OWNER_ID, FILE_ID))
+                .thenReturn(Optional.of(file("Inception.2010.1080p.mkv", "video/x-matroska")));
+        when(videoItemRepository.findByFileNodeId(FILE_ID)).thenReturn(Optional.empty());
+        MetadataProvider disabledTmdb = Mockito.mock(MetadataProvider.class);
+        when(disabledTmdb.providerName()).thenReturn("TMDB");
+        when(disabledTmdb.isEnabled()).thenReturn(false);
+
+        MovieScrapeService disabledService = new MovieScrapeService(
+                fileMetadataQueryService, taskRecordService, videoItemRepository,
+                tvSeriesRepository, tvSeasonRepository, fileNameParser, List.of(disabledTmdb),
+                taskDispatchService, filePermissionService, mediaLibraryAccessService,
+                readThroughCache);
+
+        assertThatThrownBy(() -> disabledService.candidates(OWNER_ID, FILE_ID))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.errorCode()).isEqualTo(ErrorCode.MEDIA_PROVIDER_CONFIG_INVALID);
+                    assertThat(ex.getMessage()).contains("尚未开启");
+                });
+
+        MetadataProvider unconfiguredTmdb = Mockito.mock(MetadataProvider.class);
+        when(unconfiguredTmdb.providerName()).thenReturn("TMDB");
+        when(unconfiguredTmdb.isEnabled()).thenReturn(true);
+        when(unconfiguredTmdb.isConfigured()).thenReturn(false);
+
+        MovieScrapeService unconfiguredService = new MovieScrapeService(
+                fileMetadataQueryService, taskRecordService, videoItemRepository,
+                tvSeriesRepository, tvSeasonRepository, fileNameParser, List.of(unconfiguredTmdb),
+                taskDispatchService, filePermissionService, mediaLibraryAccessService,
+                readThroughCache);
+
+        assertThatThrownBy(() -> unconfiguredService.candidates(OWNER_ID, FILE_ID))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.errorCode()).isEqualTo(ErrorCode.MEDIA_PROVIDER_CONFIG_INVALID);
+                    assertThat(ex.getMessage()).contains("API Key");
+                });
     }
 
     @Test

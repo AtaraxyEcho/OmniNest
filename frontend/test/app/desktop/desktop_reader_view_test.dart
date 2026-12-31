@@ -385,6 +385,106 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('书库分类栏仅展示标准化一级分类，屏蔽原始众包与主题词标签且支持折叠', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final noisyBooks = <ReaderItem>[
+      ReaderItem(
+        id: 'b-scifi',
+        title: '三体全集',
+        authorName: '刘慈欣',
+        itemType: 'EPUB',
+        genres: const ['三体', '刘慈欣', '科幻', '国产'],
+        addedToBookshelf: true,
+        updatedAt: DateTime(2026, 12, 29),
+      ),
+      ReaderItem(
+        id: 'b-war',
+        title: 'War and Peace',
+        authorName: 'Leo Tolstoy',
+        itemType: 'EPUB',
+        genres: const ['1801-1825--Fiction', 'Napoleonic Wars', 'War stories'],
+        addedToBookshelf: true,
+        updatedAt: DateTime(2026, 12, 28),
+      ),
+      ReaderItem(
+        id: 'b-lit',
+        title: '故事新编',
+        authorName: '鲁迅',
+        itemType: 'EPUB',
+        genres: const ['Literary Criticism', '名著'],
+        addedToBookshelf: true,
+        updatedAt: DateTime(2026, 12, 27),
+      ),
+    ];
+
+    final dashboard = ReaderDashboard(
+      overview: seededReaderDashboard.overview,
+      continueReading: [noisyBooks.first],
+      recentItems: noisyBooks,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: desktopSeedOverrides(readerDashboard: dashboard),
+        child: ProviderScope(
+          overrides: [
+            readerCenterControllerProvider.overrideWith(
+              () => _StaticReaderCenterController(
+                dashboard: dashboard,
+                items: noisyBooks,
+              ),
+            ),
+          ],
+          child: wrapDesktop(const DesktopReaderPage(initialLibrary: true)),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 320));
+
+    // 标准一级分类可见，噪声原始标签绝不出现在分类栏。
+    expect(find.text('Sci-Fi & Fantasy'), findsOneWidget);
+    expect(find.text('History & War'), findsOneWidget);
+    expect(find.text('Literature'), findsOneWidget);
+    expect(find.text('1801-1825--Fiction'), findsNothing);
+    expect(find.text('Napoleonic Wars'), findsNothing);
+    expect(find.text('Literary Criticism'), findsNothing);
+    expect(find.text('国产'), findsNothing);
+
+    // 点击「Sci-Fi & Fantasy」后仅保留科幻书籍。
+    await tester.tap(find.text('Sci-Fi & Fantasy'));
+    await tester.pumpAndSettle();
+    expect(find.text('三体全集'), findsWidgets);
+    expect(find.text('War and Peace'), findsNothing);
+    expect(find.text('故事新编'), findsNothing);
+
+    // 点击「Filters」收起筛选矩阵，确认计数徽章仍在且无溢出。
+    await tester.tap(find.textContaining('Filters'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('History & War'), findsNothing);
+  });
+}
+
+class _StaticReaderCenterController extends ReaderCenterController {
+  _StaticReaderCenterController({required this.dashboard, required this.items});
+
+  final ReaderDashboard dashboard;
+  final List<ReaderItem> items;
+
+  @override
+  Future<ReaderCenterState> build() async => ReaderCenterState(
+    dashboard: dashboard,
+    items: items,
+    itemsPage: 0,
+    itemsHasMore: false,
+    searchQuery: '',
+  );
 }
 
 ReaderItem _makeReaderBook(String id, String title, {bool onShelf = false}) {

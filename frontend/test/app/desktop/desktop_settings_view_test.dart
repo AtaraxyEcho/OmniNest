@@ -133,10 +133,10 @@ void main() {
     await pumpSettings(tester, section: 'services');
 
     expect(find.text('Connected services'), findsWidgets);
-    // 当前产品把连接服务落在音乐平台与 Last.fm 上（真实能力），
-    // 不再有 OneDrive/External Storage 占位入口。
+    // 当前产品把连接服务聚焦在音乐平台与本地曲库扫描上，
+    // 不再保留 OneDrive/External Storage 或未实现的 Last.fm 占位入口。
     expect(find.text('Netease Cloud Music'), findsOneWidget);
-    expect(find.text('Last.fm scrobbling'), findsOneWidget);
+    expect(find.text('Last.fm scrobbling'), findsNothing);
 
     await tester.tap(find.text('Scan QR Login'));
     await tester.pumpAndSettle();

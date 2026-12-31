@@ -112,19 +112,15 @@ class NotificationsPanelState extends ConsumerState<NotificationsPanel> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        DesktopSeg<_NotifFilter>(
-          options: _NotifFilter.values,
+        const SizedBox(height: 8),
+        _NotifFilterTabs(
           value: _filter,
-          small: true,
-          labelOf:
-              (value) =>
-                  value == _NotifFilter.all
-                      ? l10n.desktopFilterAll
-                      : l10n.desktopFilterUnread,
+          unreadCount: unread,
+          allLabel: l10n.desktopFilterAll,
+          unreadLabel: l10n.desktopFilterUnread,
           onChanged: (value) => setState(() => _filter = value),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         Flexible(
           child:
               items.isEmpty
@@ -341,6 +337,205 @@ class NotificationsPanelState extends ConsumerState<NotificationsPanel> {
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// 通知浮层极简发丝底线 Tab 栏（移除拉满宽度的胶囊深色底槽）。
+///
+/// 全宽 1px 发丝线自然分隔头部与下方通知流，2px 主题色滑动指示条贴底平滑过渡，
+/// 「未读」标签右侧附带克制的未读计数角标。
+class _NotifFilterTabs extends StatefulWidget {
+  const _NotifFilterTabs({
+    required this.value,
+    required this.unreadCount,
+    required this.allLabel,
+    required this.unreadLabel,
+    required this.onChanged,
+  });
+
+  final _NotifFilter value;
+  final int unreadCount;
+  final String allLabel;
+  final String unreadLabel;
+  final ValueChanged<_NotifFilter> onChanged;
+
+  @override
+  State<_NotifFilterTabs> createState() => _NotifFilterTabsState();
+}
+
+class _NotifFilterTabsState extends State<_NotifFilterTabs> {
+  final Map<_NotifFilter, GlobalKey> _keys = <_NotifFilter, GlobalKey>{};
+  final GlobalKey _stackKey = GlobalKey();
+  Rect _indicator = Rect.zero;
+  bool _animateIndicator = false;
+
+  GlobalKey _keyFor(_NotifFilter tab) => _keys.putIfAbsent(tab, GlobalKey.new);
+
+  void _measure() {
+    final box =
+        _keys[widget.value]?.currentContext?.findRenderObject() as RenderBox?;
+    final host = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || host == null || !box.attached || !host.attached) {
+      return;
+    }
+    final origin = box.localToGlobal(Offset.zero, ancestor: host);
+    final next = Rect.fromLTWH(origin.dx, 0, box.size.width, 2);
+    if (next != _indicator) {
+      final hadIndicator = _indicator != Rect.zero;
+      setState(() {
+        _indicator = next;
+        _animateIndicator = hadIndicator;
+      });
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _measure();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _measure();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _NotifFilterTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _measure();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final moveDuration =
+        _animateIndicator
+            ? DesktopMotion.of(context, DesktopMotion.fast)
+            : Duration.zero;
+    final badgeText = widget.unreadCount > 99 ? '99+' : '${widget.unreadCount}';
+
+    Widget buildTab({
+      required _NotifFilter tab,
+      required String label,
+      bool showBadge = false,
+    }) {
+      final selected = widget.value == tab;
+      return Semantics(
+        button: true,
+        selected: selected,
+        child: DesktopHover(
+          cursor: SystemMouseCursors.click,
+          builder:
+              (context, hovered) => GestureDetector(
+                key: _keyFor(tab),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => widget.onChanged(tab),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 6, 2, 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedDefaultTextStyle(
+                        duration: DesktopMotion.of(context, DesktopMotion.fast),
+                        curve: DesktopMotion.ease,
+                        style: DesktopType.dense(
+                          selected
+                              ? skin.text
+                              : (hovered ? skin.text2 : skin.text3),
+                        ).copyWith(
+                          fontWeight:
+                              selected ? FontWeight.w600 : FontWeight.w500,
+                        ),
+                        child: Text(label),
+                      ),
+                      if (showBadge) ...[
+                        const SizedBox(width: 6),
+                        AnimatedContainer(
+                          duration: DesktopMotion.of(
+                            context,
+                            DesktopMotion.fast,
+                          ),
+                          curve: DesktopMotion.ease,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5.5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color:
+                                selected
+                                    ? skin.accentWash(skin.isDark ? 0.22 : 0.16)
+                                    : skin.raise2,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            badgeText,
+                            style: DesktopType.nano(
+                              selected ? skin.accent : skin.text3,
+                            ).copyWith(
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+        ),
+      );
+    }
+
+    return Stack(
+      key: _stackKey,
+      children: [
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Container(height: 1, color: skin.line),
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.max,
+          children: [
+            buildTab(tab: _NotifFilter.all, label: widget.allLabel),
+            const SizedBox(width: 18),
+            buildTab(
+              tab: _NotifFilter.unread,
+              label: widget.unreadLabel,
+              showBadge: widget.unreadCount > 0,
+            ),
+          ],
+        ),
+        if (_indicator != Rect.zero)
+          AnimatedPositioned(
+            duration: moveDuration,
+            curve: DesktopMotion.ease,
+            left: _indicator.left,
+            width: _indicator.width,
+            bottom: 0,
+            height: 2,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: skin.accent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

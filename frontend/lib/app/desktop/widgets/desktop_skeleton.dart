@@ -7,6 +7,7 @@ import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
+import 'package:omninest/core/window/window_chrome_controller.dart';
 
 /// 骨架占位文案字号（对齐样例 13px 的 `sk-line` 标签）。
 const _skeletonLabelSize = 13.0;
@@ -28,13 +29,30 @@ class DesktopSkeletonShimmerScope extends StatefulWidget {
 
 class _DesktopSkeletonShimmerScopeState
     extends State<DesktopSkeletonShimmerScope>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: DesktopMotion.skeletonSweep,
   );
   int _activeCount = 0;
   bool _disableAnimations = false;
+  bool _lifecycleFocused = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    desktopWindowFocusedNotifier.addListener(_syncTicker);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _lifecycleFocused =
+        lifecycle == null || lifecycle == AppLifecycleState.resumed;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _lifecycleFocused = state == AppLifecycleState.resumed;
+    _syncTicker();
+  }
 
   @override
   void didChangeDependencies() {
@@ -62,7 +80,9 @@ class _DesktopSkeletonShimmerScopeState
     if (!mounted) {
       return;
     }
-    if (_disableAnimations || _activeCount <= 0) {
+    final windowFocused =
+        _lifecycleFocused && desktopWindowFocusedNotifier.value;
+    if (_disableAnimations || _activeCount <= 0 || !windowFocused) {
       if (_controller.isAnimating) {
         _controller.stop();
       }
@@ -78,6 +98,8 @@ class _DesktopSkeletonShimmerScopeState
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    desktopWindowFocusedNotifier.removeListener(_syncTicker);
     _controller.dispose();
     super.dispose();
   }

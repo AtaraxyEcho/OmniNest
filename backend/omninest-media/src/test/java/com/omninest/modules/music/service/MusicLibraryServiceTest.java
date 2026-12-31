@@ -94,7 +94,7 @@ class MusicLibraryServiceTest {
     @Test
     void tracksExcludeSharedSpaceWhenBrowseDenied() {
         when(sharedSpaceAccessQuery.canBrowse(OWNER_ID)).thenReturn(false);
-        var pageable = PageRequest.of(0, 50, Sort.by(Sort.Direction.ASC, "title"));
+        var pageable = PageRequest.of(0, 50, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
         when(trackRepository.findTracksVisibleToUser(OWNER_ID, null, pageable))
                 .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
@@ -474,7 +474,7 @@ class MusicLibraryServiceTest {
         track.setOwnerUserId(OWNER_ID);
         track.setFileNodeId(FILE_NODE_ID);
         track.setTitle("Night Drive");
-        var pageable = PageRequest.of(2, 50, Sort.by(Sort.Direction.ASC, "title"));
+        var pageable = PageRequest.of(2, 50, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
         when(trackRepository.findTracksVisibleToUser(eq(OWNER_ID), eq(SpaceType.SHARED), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(track), pageable, 151));
 
@@ -487,7 +487,7 @@ class MusicLibraryServiceTest {
 
     @Test
     void tracksPagingAppliesWhitelistedDescendingSort() {
-        var pageable = PageRequest.of(0, 100, Sort.by(Sort.Direction.DESC, "updatedAt"));
+        var pageable = PageRequest.of(0, 100, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.asc("id")));
         when(trackRepository.findTracksVisibleToUser(eq(OWNER_ID), eq(SpaceType.SHARED), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
@@ -495,6 +495,31 @@ class MusicLibraryServiceTest {
 
         assertThat(result.getTotalElements()).isZero();
         verify(trackRepository).findTracksVisibleToUser(OWNER_ID, SpaceType.SHARED, pageable);
+    }
+
+    @Test
+    void tracksPagingSupportsAlbumAndDurationSortWithNullsLastTieBreakers() {
+        var albumPageable = PageRequest.of(0, 50, Sort.by(
+                Sort.Order.asc("albumTitle").nullsLast(),
+                Sort.Order.asc("discNumber").nullsLast(),
+                Sort.Order.asc("trackNumber").nullsLast(),
+                Sort.Order.asc("title"),
+                Sort.Order.asc("id")));
+        when(trackRepository.findTracksVisibleToUser(eq(OWNER_ID), eq(SpaceType.SHARED), eq(albumPageable)))
+                .thenReturn(new PageImpl<>(List.of(), albumPageable, 0));
+
+        libraryService.tracks(OWNER_ID, 0, 50, "albumTitle,asc");
+        verify(trackRepository).findTracksVisibleToUser(OWNER_ID, SpaceType.SHARED, albumPageable);
+
+        var durationPageable = PageRequest.of(0, 50, Sort.by(
+                Sort.Order.desc("durationSeconds").nullsLast(),
+                Sort.Order.asc("title"),
+                Sort.Order.asc("id")));
+        when(trackRepository.findTracksVisibleToUser(eq(OWNER_ID), eq(SpaceType.SHARED), eq(durationPageable)))
+                .thenReturn(new PageImpl<>(List.of(), durationPageable, 0));
+
+        libraryService.tracks(OWNER_ID, 0, 50, "durationSeconds,desc");
+        verify(trackRepository).findTracksVisibleToUser(OWNER_ID, SpaceType.SHARED, durationPageable);
     }
 
     @Test

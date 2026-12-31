@@ -178,6 +178,7 @@ class _ReaderMetadataScrapeDialogState
   int _compactStep = 0;
   bool _searching = false;
   bool _applying = false;
+  bool _configRequired = false;
   String? _errorMessage;
   int _searchGeneration = 0;
 
@@ -220,6 +221,7 @@ class _ReaderMetadataScrapeDialogState
     setState(() {
       _searching = true;
       _errorMessage = null;
+      _configRequired = false;
       _compactStep = 0;
     });
     try {
@@ -250,8 +252,8 @@ class _ReaderMetadataScrapeDialogState
         _candidates = const <ReaderScrapeCandidate>[];
         _selectedCandidate = null;
         _selection = const ReaderScrapeFieldSelection();
-        _errorMessage =
-            describeUserFacingError(error, l10n: l10n).displayMessage;
+        _configRequired = isMediaProviderNotConfiguredError(error);
+        _errorMessage = describeMetadataMatchError(error, l10n);
         _searching = false;
       });
     }
@@ -574,6 +576,9 @@ class _ReaderMetadataScrapeDialogState
       onSearch: () => unawaited(_runSearch()),
       onClose: () => closeMetadataMatchModal(context, false),
       errorMessage: _errorMessage,
+      configRequired: _configRequired,
+      canOpenConfigCenter: canOpenMetadataConfigCenter(ref),
+      onOpenConfigCenter: () => openMetadataConfigCenter(context),
       emptyTitle: l10n.readerMatchMetadataNoResults,
       emptyIcon: DesktopIcons.book,
       searchingMessage: l10n.readerMatchMetadataSearching,

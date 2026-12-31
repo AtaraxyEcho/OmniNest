@@ -615,15 +615,6 @@ class _ServicesSection extends ConsumerWidget {
             ],
           ),
         ),
-        _Card(
-          title: l10n.desktopServicesOther,
-          child: _ServiceRow(
-            title: l10n.desktopLastFmScrobbling,
-            detail: l10n.desktopLastFmUnavailable,
-            last: true,
-            trailing: DesktopChip(l10n.adminNotConfigured),
-          ),
-        ),
       ],
     );
   }

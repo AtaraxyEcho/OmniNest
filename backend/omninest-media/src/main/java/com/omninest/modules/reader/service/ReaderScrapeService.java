@@ -156,13 +156,20 @@ public class ReaderScrapeService {
             String providerFilter
     ) {
         if (!configService.scrapeEnabled()) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "在线阅读刮削尚未开启，请在配置中心启用 reader.scrape.enabled");
+            throw new BusinessException(
+                    ErrorCode.MEDIA_PROVIDER_CONFIG_INVALID,
+                    "在线阅读刮削尚未开启，请在配置中心启用 reader.scrape.enabled"
+            );
         }
         ReaderItem item = requireMutableItem(userId, itemId, isAdmin);
         NormalizedBookQuery query = ReaderQueryNormalizer.fromItem(item, customQuery, customIsbn);
         List<ReaderMetadataProvider> activeProviders = resolveProviders(query.contentKind(), providerFilter);
         if (activeProviders.isEmpty()) {
-            return List.of();
+            String filter = providerFilter == null ? "" : providerFilter.trim();
+            String message = filter.isEmpty() || "ALL".equalsIgnoreCase(filter)
+                    ? "当前尚未启用任何在线书目刮削源，请前往配置中心开启 Bangumi、Google Books 或 Open Library"
+                    : "所选刮削源（" + filter + "）尚未开启或未配置，请前往配置中心启用后重试";
+            throw new BusinessException(ErrorCode.MEDIA_PROVIDER_CONFIG_INVALID, message);
         }
         List<ReaderScrapeCandidate> collected = new ArrayList<>();
         for (ReaderMetadataProvider provider : activeProviders) {
@@ -181,7 +188,10 @@ public class ReaderScrapeService {
      */
     public ReaderCoverDraft previewCover(String coverUrl) {
         if (!configService.scrapeEnabled()) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "在线阅读刮削尚未开启，请在配置中心启用 reader.scrape.enabled");
+            throw new BusinessException(
+                    ErrorCode.MEDIA_PROVIDER_CONFIG_INVALID,
+                    "在线阅读刮削尚未开启，请在配置中心启用 reader.scrape.enabled"
+            );
         }
         return httpClient.downloadCoverImage(coverUrl);
     }

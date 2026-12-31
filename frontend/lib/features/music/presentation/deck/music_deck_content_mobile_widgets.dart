@@ -1039,6 +1039,8 @@ class _HostedFavoritesSectionState
       ),
       child: Stack(
         children: [
+          // 用轻开销径向氛围辉光替代嵌套在 MobileEnvBlur 内的 48σ 实时封面高斯模糊，
+          // 避免平板端双层模糊合成引发掉帧与显存尖刺。
           if (!tb.isSolid)
             Positioned.fill(
               child: IgnorePointer(
@@ -1049,27 +1051,10 @@ class _HostedFavoritesSectionState
                       radius: 1.15,
                       colors: [
                         MusicChromeColors.favoriteHeart.withValues(
-                          alpha: tb.isLight ? 0.14 : 0.20,
+                          alpha: tb.isLight ? 0.16 : 0.24,
                         ),
                         Colors.transparent,
                       ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          if (!tb.isSolid && covers.isNotEmpty)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Opacity(
-                  opacity: tb.isLight ? 0.10 : 0.15,
-                  alwaysIncludeSemantics: true,
-                  child: ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 48, sigmaY: 48),
-                    child: MusicDeckArtwork(
-                      title: '',
-                      imageUrl: covers.first,
-                      borderRadius: 0,
                     ),
                   ),
                 ),

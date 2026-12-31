@@ -82,20 +82,15 @@ class _LibraryHeader extends StatelessWidget {
     final isTablet = ResponsiveBreakpoints.isTabletViewport(
       MediaQuery.sizeOf(context),
     );
-    // 平板端开放「歌曲 / 专辑 / 艺人」完整三视图；手机维持「歌曲 / 专辑」紧凑两档。
+    // 三端曲库统一聚焦「歌曲 / 专辑」两档视图（移除独立艺人页，艺人名仍保留于搜索与排序）。
     final selectedView =
-        hosted
-            ? (view == MusicDeckLibraryView.genres ||
-                    (!isTablet && view == MusicDeckLibraryView.artists)
-                ? MusicDeckLibraryView.tracks
-                : view)
-            : view;
-    // 平板端直接以画布上无外盒的紧凑分段条切换「歌曲 / 专辑 / 艺人」，彻底消除此前 80% 空白的 r=20 玻璃长条。
+        (view == MusicDeckLibraryView.albums)
+            ? MusicDeckLibraryView.albums
+            : MusicDeckLibraryView.tracks;
     if (hosted && isTablet) {
       const tabletViews = <MusicDeckLibraryView>[
         MusicDeckLibraryView.tracks,
         MusicDeckLibraryView.albums,
-        MusicDeckLibraryView.artists,
       ];
       final idx = tabletViews.indexOf(selectedView);
       return Padding(
@@ -107,7 +102,6 @@ class _LibraryHeader extends StatelessWidget {
           items: [
             TabletTabItem(label: l10n.musicNavSongs),
             TabletTabItem(label: l10n.musicNavAlbums),
-            TabletTabItem(label: l10n.musicNavArtists),
           ],
         ),
       );
@@ -144,15 +138,15 @@ class _LibraryHeader extends StatelessWidget {
                     label: Text(l10n.musicNavAlbums),
                   ),
                   ButtonSegment(
-                    value: MusicDeckLibraryView.artists,
-                    label: Text(l10n.musicNavArtists),
-                  ),
-                  ButtonSegment(
                     value: MusicDeckLibraryView.genres,
                     label: Text(l10n.musicNavGenres),
                   ),
                 ],
-                selected: <MusicDeckLibraryView>{view},
+                selected: <MusicDeckLibraryView>{
+                  view == MusicDeckLibraryView.artists
+                      ? MusicDeckLibraryView.tracks
+                      : view,
+                },
                 showSelectedIcon: false,
                 onSelectionChanged: (value) => onViewChanged(value.first),
               ),

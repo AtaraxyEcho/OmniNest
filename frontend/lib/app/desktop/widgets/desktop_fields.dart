@@ -8,6 +8,7 @@ import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/core/window/window_chrome_controller.dart';
 
 /// 输入框表面：面板里用 `raise`，页面（首启向导）里用页面底色。
 enum DesktopFieldTone { panel, page }
@@ -131,17 +132,23 @@ class DesktopTextField extends StatefulWidget {
 class _DesktopTextFieldState extends State<DesktopTextField>
     with WidgetsBindingObserver {
   FocusNode? _internalFocus;
+  bool _lifecycleFocused = true;
   bool _windowFocused = true;
 
   FocusNode get _focus => widget.focusNode ?? (_internalFocus ??= FocusNode());
+
+  bool get _effectiveWindowFocused =>
+      _lifecycleFocused && desktopWindowFocusedNotifier.value;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    desktopWindowFocusedNotifier.addListener(_onNativeFocusChanged);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    _windowFocused =
+    _lifecycleFocused =
         lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    _windowFocused = _effectiveWindowFocused;
     _focus.addListener(_onFocusChanged);
   }
 
@@ -149,7 +156,16 @@ class _DesktopTextFieldState extends State<DesktopTextField>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Windows 窗口失焦（点击外界或切去其他程序）时暂停光标闪烁定时器，
     // 防止后台窗体每 500ms 持续向全窗 BackdropFilter 提交重绘帧诱发黑闪。
-    final focused = state == AppLifecycleState.resumed;
+    _lifecycleFocused = state == AppLifecycleState.resumed;
+    _syncWindowFocused();
+  }
+
+  void _onNativeFocusChanged() {
+    _syncWindowFocused();
+  }
+
+  void _syncWindowFocused() {
+    final focused = _effectiveWindowFocused;
     if (focused != _windowFocused && mounted) {
       setState(() => _windowFocused = focused);
     }
@@ -180,6 +196,7 @@ class _DesktopTextFieldState extends State<DesktopTextField>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    desktopWindowFocusedNotifier.removeListener(_onNativeFocusChanged);
     (widget.focusNode ?? _internalFocus)?.removeListener(_onFocusChanged);
     _internalFocus?.dispose();
     super.dispose();

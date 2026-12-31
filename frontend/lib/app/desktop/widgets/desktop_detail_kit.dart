@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
-import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
@@ -11,14 +11,14 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 
-/// 桌面详情页统一返回栏：左对齐短命中区，避免被父级 Column 拉满整行，
-/// 并自动适配壁纸文字极性与阴影，支持右侧挂载轻辅助动作。
+/// 桌面详情页统一返回栏：采用 36px 高磨砂玻璃胶囊返回钮（而非易隐身的 12px 裸字链接），
+/// 无论亮色还是暗色壁纸下均保持高辨识度与舒适点击热区，并支持右侧挂载轻辅助动作。
 class DesktopDetailBackBar extends StatelessWidget {
   const DesktopDetailBackBar({
     required this.label,
     required this.onBack,
     this.trailing,
-    this.bottomSpacing = 12,
+    this.bottomSpacing = 16,
     super.key,
   });
 
@@ -29,21 +29,141 @@ class DesktopDetailBackBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = DesktopCanvasTextTone.of(context);
+    final skin = DesktopSkin.of(context);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    const pillRadius = BorderRadius.all(Radius.circular(999));
+
     return Padding(
       padding: EdgeInsets.only(bottom: bottomSpacing),
       child: Row(
         children: [
-          DesktopLink(
-            label: label,
-            icon: DesktopIcons.left,
-            color: tone.onDarkBackdrop ? tone.accent : null,
-            shadows: tone.textShadows,
-            trailing: false,
-            onPressed: onBack,
+          DesktopHover(
+            cursor: SystemMouseCursors.click,
+            builder: (context, hovered) {
+              final fill =
+                  solidSurface
+                      ? (hovered ? skin.raise2 : skin.panelSolid)
+                      : skin.isDark
+                      ? DesktopPalette.cardBaseDark.withValues(
+                        alpha: hovered ? 0.78 : 0.62,
+                      )
+                      : backdropActive
+                      ? Colors.white.withValues(alpha: hovered ? 0.88 : 0.76)
+                      : (hovered ? skin.raise2 : skin.panelSolid);
+              final border =
+                  hovered
+                      ? skin.accentWash(0.45)
+                      : (skin.isDark
+                          ? Colors.white.withValues(alpha: 0.14)
+                          : skin.line2);
+              final ink =
+                  skin.isDark
+                      ? DesktopPalette.textDark
+                      : DesktopPalette.textLight;
+              final pill = AnimatedContainer(
+                duration: DesktopMotion.of(context, DesktopMotion.fast),
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: fill,
+                  borderRadius: pillRadius,
+                  border: Border.all(color: border),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: skin.isDark ? 0.24 : 0.08,
+                      ),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(DesktopIcons.left, size: 15, color: ink),
+                    const SizedBox(width: 6),
+                    Text(label, style: DesktopType.denseStrong(ink)),
+                  ],
+                ),
+              );
+              return Semantics(
+                button: true,
+                label: label,
+                child: GestureDetector(
+                  onTap: onBack,
+                  behavior: HitTestBehavior.opaque,
+                  child:
+                      backdropActive && !solidSurface
+                          ? DesktopGlassSurface(
+                            borderRadius: pillRadius,
+                            blur: 14,
+                            saturation: skin.isDark ? 1.24 : 1.3,
+                            child: pill,
+                          )
+                          : pill,
+                ),
+              );
+            },
           ),
           if (trailing != null) ...[const Spacer(), trailing!],
         ],
+      ),
+    );
+  }
+}
+
+/// 桌面虚拟化列表统一磨砂承载容器：利用 `DecoratedSliver` + `SliverMainAxisGroup`
+/// 为 `SliverFixedExtentList` / `SliverReorderableList` 提供半透明磨砂背板与内边距，
+/// 在不破坏 O(1) Sliver 虚拟化滚动的前提下彻底解决高光/浅色壁纸下曲目表文字隐身问题。
+class DesktopDetailSliverPanel extends StatelessWidget {
+  const DesktopDetailSliverPanel({
+    required this.slivers,
+    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    this.radius = DesktopMetrics.radiusCard,
+    super.key,
+  });
+
+  final List<Widget> slivers;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final backdropActive = DesktopShellScope.isBackdropActive(context);
+    final borderRadius = BorderRadius.circular(radius);
+    final decoration =
+        !solidSurface && backdropActive && skin.isDark
+            ? BoxDecoration(
+              // 深墨高对比锚定：即便右侧贴着纯白/高光壁纸，时长与专辑次级字也能清晰锐利。
+              color: DesktopPalette.panelSolidDark.withValues(alpha: 0.80),
+              borderRadius: borderRadius,
+              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x4D000000),
+                  blurRadius: 28,
+                  spreadRadius: -14,
+                  offset: Offset(0, 14),
+                ),
+              ],
+            )
+            : skin.cardDecorationFor(
+              solid: solidSurface,
+              backdropActive: backdropActive,
+              borderRadius: borderRadius,
+            );
+    return DesktopSurfaceContext(
+      onCardSurface: true,
+      child: DecoratedSliver(
+        decoration: decoration,
+        sliver: SliverPadding(
+          padding: padding,
+          sliver: SliverMainAxisGroup(slivers: slivers),
+        ),
       ),
     );
   }
@@ -74,6 +194,26 @@ class DesktopDetailPanel extends StatelessWidget {
     final solidSurface = LowPerfScope.isSolidSurface(context);
     final backdropActive = DesktopShellScope.isBackdropActive(context);
     final borderRadius = BorderRadius.circular(radius);
+    final decoration =
+        !solidSurface && backdropActive && skin.isDark
+            ? BoxDecoration(
+              color: DesktopPalette.panelSolidDark.withValues(alpha: 0.78),
+              borderRadius: borderRadius,
+              border: Border.all(color: Colors.white.withValues(alpha: 0.11)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x45000000),
+                  blurRadius: 26,
+                  spreadRadius: -14,
+                  offset: Offset(0, 12),
+                ),
+              ],
+            )
+            : skin.cardDecorationFor(
+              solid: solidSurface,
+              backdropActive: backdropActive,
+              borderRadius: borderRadius,
+            );
     final box = SizedBox(
       width: double.infinity,
       child: DesktopSurfaceContext(
@@ -81,11 +221,7 @@ class DesktopDetailPanel extends StatelessWidget {
         child: Container(
           padding: padding,
           clipBehavior: clipBehavior,
-          decoration: skin.cardDecorationFor(
-            solid: solidSurface,
-            backdropActive: backdropActive,
-            borderRadius: borderRadius,
-          ),
+          decoration: decoration,
           child: child,
         ),
       ),
@@ -102,19 +238,25 @@ class DesktopDetailPanel extends StatelessWidget {
   }
 }
 
-/// 桌面详情页统一编辑感英雄卡底座：带主体氛围染色渐变与 24px 英雄圆角，
-/// 同时完整适配深浅主题与 Glass / Solid 材质。
+/// 桌面详情页统一编辑感英雄卡底座：带柔和封面氛围晕染、深墨高对比渐层与 24px 圆角，
+/// 彻底避免亮色壁纸下泛灰发雾，并可选在宽屏右侧承载元信息摘要避免右半屏空洞。
 class DesktopDetailHeroSurface extends StatelessWidget {
   const DesktopDetailHeroSurface({
     required this.child,
     required this.tintColor,
     this.padding = const EdgeInsets.symmetric(horizontal: 36, vertical: 32),
+    this.backdropCoverUrl,
+    this.backdropCacheKey,
+    this.backdropCoverKind = DesktopCoverKind.music,
     super.key,
   });
 
   final Widget child;
   final Color tintColor;
   final EdgeInsetsGeometry padding;
+  final String? backdropCoverUrl;
+  final String? backdropCacheKey;
+  final DesktopCoverKind backdropCoverKind;
 
   @override
   Widget build(BuildContext context) {
@@ -124,7 +266,9 @@ class DesktopDetailHeroSurface extends StatelessWidget {
     final useGlassHero = backdropActive && !solidSurface;
     final heroRadius = BorderRadius.circular(DesktopMetrics.radiusHero);
     final solidStart =
-        Color.lerp(skin.panelSolid, tintColor, skin.isDark ? 0.22 : 0.22)!;
+        Color.lerp(skin.panelSolid, tintColor, skin.isDark ? 0.24 : 0.20)!;
+    final coverUrl = backdropCoverUrl?.trim();
+    final hasBackdropCover = coverUrl != null && coverUrl.isNotEmpty;
 
     final surface = SizedBox(
       width: double.infinity,
@@ -132,36 +276,25 @@ class DesktopDetailHeroSurface extends StatelessWidget {
         onCardSurface: true,
         child: Container(
           clipBehavior: Clip.antiAlias,
-          padding: padding,
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors:
-                  useGlassHero
-                      ? (skin.isDark
-                          ? [
-                            Color.lerp(
-                              DesktopPalette.panelSolidDark,
-                              tintColor,
-                              0.28,
-                            )!.withValues(alpha: 0.66),
-                            DesktopPalette.panelSolidDark.withValues(
-                              alpha: 0.56,
-                            ),
-                          ]
-                          : [
-                            Color.lerp(
-                              Colors.white,
-                              tintColor,
-                              0.18,
-                            )!.withValues(alpha: 0.80),
-                            Colors.white.withValues(alpha: 0.70),
-                          ])
-                      : [solidStart, skin.panelSolid],
-            ),
+            color:
+                useGlassHero
+                    ? (skin.isDark
+                        ? DesktopPalette.panelSolidDark.withValues(alpha: 0.78)
+                        : Colors.white.withValues(alpha: 0.82))
+                    : skin.panelSolid,
             borderRadius: heroRadius,
-            boxShadow: useGlassHero ? null : skin.shadow,
+            boxShadow:
+                useGlassHero
+                    ? const [
+                      BoxShadow(
+                        color: Color(0x52000000),
+                        blurRadius: 34,
+                        spreadRadius: -14,
+                        offset: Offset(0, 16),
+                      ),
+                    ]
+                    : skin.shadow,
           ),
           foregroundDecoration: BoxDecoration(
             borderRadius: heroRadius,
@@ -170,19 +303,89 @@ class DesktopDetailHeroSurface extends StatelessWidget {
                   useGlassHero
                       ? (skin.isDark
                           ? Colors.white.withValues(alpha: 0.14)
-                          : Colors.white.withValues(alpha: 0.56))
+                          : Colors.white.withValues(alpha: 0.62))
                       : skin.line2,
             ),
           ),
-          child: child,
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              if (hasBackdropCover && !solidSurface)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: RepaintBoundary(
+                      child: Opacity(
+                        opacity: skin.isDark ? 0.30 : 0.16,
+                        alwaysIncludeSemantics: true,
+                        child: ImageFiltered(
+                          imageFilter: desktopGlassFilter(blur: 24),
+                          child: Transform.scale(
+                            scale: 1.08,
+                            child: DesktopCover(
+                              url: coverUrl,
+                              kind: backdropCoverKind,
+                              cacheKey:
+                                  backdropCacheKey ??
+                                  'desktop-detail-hero-bg-$coverUrl',
+                              cacheWidth: 160,
+                              cacheHeight: 160,
+                              fallback: const SizedBox.shrink(),
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors:
+                            useGlassHero
+                                ? (skin.isDark
+                                    ? [
+                                      Color.lerp(
+                                        DesktopPalette.panelSolidDark,
+                                        tintColor,
+                                        0.26,
+                                      )!.withValues(alpha: 0.82),
+                                      DesktopPalette.panelSolidDark.withValues(
+                                        alpha: 0.72,
+                                      ),
+                                      DesktopPalette.panelSolidDark.withValues(
+                                        alpha: 0.86,
+                                      ),
+                                    ]
+                                    : [
+                                      Color.lerp(
+                                        Colors.white,
+                                        tintColor,
+                                        0.16,
+                                      )!.withValues(alpha: 0.86),
+                                      Colors.white.withValues(alpha: 0.78),
+                                    ])
+                                : [solidStart, skin.panelSolid],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(padding: padding, child: child),
+            ],
+          ),
         ),
       ),
     );
     if (useGlassHero) {
       return DesktopGlassSurface(
         borderRadius: heroRadius,
-        blur: 24,
-        saturation: skin.isDark ? 1.35 : 1.42,
+        blur: 22,
+        saturation: skin.isDark ? 1.32 : 1.38,
         child: surface,
       );
     }

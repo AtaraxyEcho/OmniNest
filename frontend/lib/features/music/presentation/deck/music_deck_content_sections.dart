@@ -354,18 +354,21 @@ class _CollectionDetailHeader extends ConsumerWidget {
         ),
         child: Stack(
           children: [
-            if (!tb.isSolid && imageUrl != null && imageUrl!.isNotEmpty)
+            // 用轻开销径向氛围辉光替代嵌套在 MobileEnvBlur 内的 52σ 实时封面模糊，消除双层模糊卡顿。
+            if (!tb.isSolid)
               Positioned.fill(
                 child: IgnorePointer(
-                  child: Opacity(
-                    opacity: tb.isLight ? 0.14 : 0.22,
-                    alwaysIncludeSemantics: true,
-                    child: ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 52, sigmaY: 52),
-                      child: MusicDeckArtwork(
-                        title: title,
-                        imageUrl: imageUrl,
-                        borderRadius: 0,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: const Alignment(-0.82, -0.35),
+                        radius: 1.2,
+                        colors: [
+                          tb.progAccent.withValues(
+                            alpha: tb.isLight ? 0.14 : 0.22,
+                          ),
+                          Colors.transparent,
+                        ],
                       ),
                     ),
                   ),
@@ -1531,7 +1534,7 @@ Future<void> _confirmScrapeLibrary(BuildContext context, WidgetRef ref) async {
           ? await showMobileConfirmSheet(
             context,
             title: l10n.musicScrapeLibraryConfirmTitle,
-            message: l10n.musicScrapeLibraryConfirmMessage,
+            message: l10n.musicScrapeLibraryConfirmIncremental,
             confirmLabel: l10n.musicScrapeLibrary,
             cancelLabel: l10n.musicCancel,
           )
@@ -1540,7 +1543,7 @@ Future<void> _confirmScrapeLibrary(BuildContext context, WidgetRef ref) async {
             builder:
                 (dialogContext) => AlertDialog(
                   title: Text(l10n.musicScrapeLibraryConfirmTitle),
-                  content: Text(l10n.musicScrapeLibraryConfirmMessage),
+                  content: Text(l10n.musicScrapeLibraryConfirmIncremental),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -1559,7 +1562,7 @@ Future<void> _confirmScrapeLibrary(BuildContext context, WidgetRef ref) async {
   try {
     await ref
         .read(musicCenterControllerProvider.notifier)
-        .scrapeLibrary(force: true);
+        .scrapeLibrary(force: false);
   } on Exception {
     // 命令层已把失败写入中心状态 errorMessage，由页面统一展示。
   }

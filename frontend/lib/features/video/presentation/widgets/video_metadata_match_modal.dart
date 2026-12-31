@@ -80,6 +80,7 @@ class _VideoMetadataMatchModalState
   bool _searching = false;
   bool _applying = false;
   bool _hasUserEditedSearch = false;
+  bool _configRequired = false;
   String? _errorMessage;
   int _searchGeneration = 0;
 
@@ -165,6 +166,7 @@ class _VideoMetadataMatchModalState
     setState(() {
       _searching = true;
       _errorMessage = null;
+      _configRequired = false;
       _compactStep = 0;
     });
     try {
@@ -210,8 +212,8 @@ class _VideoMetadataMatchModalState
       setState(() {
         _candidates = const <VideoScrapeCandidate>[];
         _selectedCandidate = null;
-        _errorMessage =
-            describeUserFacingError(error, l10n: l10n).displayMessage;
+        _configRequired = isMediaProviderNotConfiguredError(error);
+        _errorMessage = describeMetadataMatchError(error, l10n);
         _searching = false;
       });
     }
@@ -347,6 +349,9 @@ class _VideoMetadataMatchModalState
       onSearch: () => unawaited(_runSearch()),
       onClose: () => closeMetadataMatchModal(context, false),
       errorMessage: _errorMessage,
+      configRequired: _configRequired,
+      canOpenConfigCenter: canOpenMetadataConfigCenter(ref),
+      onOpenConfigCenter: () => openMetadataConfigCenter(context),
       emptyTitle: l10n.videoMatchNoResultsHint,
       emptyIcon: widget.isSeries ? Icons.tv_outlined : DesktopIcons.film,
       searchingMessage: l10n.desktopMoviesMatchLoading,

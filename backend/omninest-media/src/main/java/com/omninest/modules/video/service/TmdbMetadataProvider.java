@@ -96,6 +96,16 @@ public class TmdbMetadataProvider implements MetadataProvider {
     }
 
     @Override
+    public boolean isEnabled() {
+        return enabled();
+    }
+
+    @Override
+    public boolean isConfigured() {
+        return credential().configured();
+    }
+
+    @Override
     public Optional<ImagePreview> downloadImagePreview(String imageUrl) {
         if (!enabled() || imageUrl == null || imageUrl.isBlank()) {
             return Optional.empty();

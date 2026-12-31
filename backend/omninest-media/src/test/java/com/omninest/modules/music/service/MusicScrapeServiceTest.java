@@ -50,6 +50,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -126,7 +127,7 @@ class MusicScrapeServiceTest {
         var dto = scrapeService.scrapeLibrary(OWNER_ID, true);
 
         assertThat(dto.status()).isEqualTo(TaskStatus.QUEUED.getValue());
-        assertThat(dto.message()).isEqualTo("MusicBrainz 刮削任务已排队");
+        assertThat(dto.message()).isEqualTo("音乐元数据刮削任务已排队");
         verify(taskRecordService).createQueuedTask(
                 eq(dto.id()),
                 eq(OWNER_ID),
@@ -307,6 +308,94 @@ class MusicScrapeServiceTest {
         assertThat(job.getStatus()).isEqualTo(TaskStatus.FAILED.getValue());
         verify(notificationService).notifyOrLog(
                 eq(OWNER_ID), eq("TASK_FAILED"), anyString(), anyString(), any());
+    }
+
+    @Test
+    void applyCandidateFieldDiffOnlyUpdatesSelectedFieldsAndPreservesSnapshot() {
+        UUID originalCoverId = UUID.fromString("60000000-0000-0000-0000-000000000099");
+        MusicTrack track = new MusicTrack();
+        track.setId(TRACK_ID);
+        track.setOwnerUserId(OWNER_ID);
+        track.setFileNodeId(UUID.fromString("30000000-0000-0000-0000-000000000001"));
+        track.setArtistId(UUID.fromString("40000000-0000-0000-0000-000000000001"));
+        track.setAlbumId(UUID.fromString("50000000-0000-0000-0000-000000000001"));
+        track.setTitle("本地旧标题");
+        track.setArtistName("本地歌手");
+        track.setAlbumTitle("本地专辑");
+        track.setCoverFileId(originalCoverId);
+        track.setReleaseDate(LocalDate.parse("2020-01-01"));
+        track.setTrackNumber(2);
+        track.setDiscNumber(1);
+        track.setLyricsTranslation("[00:01.00] Old translation");
+        track.setLyricsWords("[1000,500]Old");
+        track.setProviderMetadata(new LinkedHashMap<>());
+        track.setExternalIds(new LinkedHashMap<>());
+        when(trackRepository.findByIdAndOwnerUserId(TRACK_ID, OWNER_ID)).thenReturn(Optional.of(track));
+        when(trackRepository.save(any(MusicTrack.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(favoriteRepository.findByOwnerUserIdAndTrackId(OWNER_ID, TRACK_ID)).thenReturn(Optional.empty());
+
+        MusicScrapeApplyRequest request = new MusicScrapeApplyRequest(
+                "iTunes",
+                "1001",
+                "晴天",
+                "周杰伦",
+                "叶惠美",
+                LocalDate.parse("2003-07-31"),
+                269,
+                3,
+                1,
+                "https://is1-ssl.mzstatic.com/image/thumb/Music/v4/a/b/c/600x600bb.jpg",
+                95,
+                "Mandopop",
+                new LinkedHashMap<>(Map.of("itunesTrackId", "1001", "itunesCollectionId", "2001")),
+                new LinkedHashMap<>(Map.of("provider", "iTunes")),
+                Set.of("title", "lyrics"),
+                "[00:01.00] 故事的小黄花"
+        );
+
+        var dto = scrapeService.applyCandidate(OWNER_ID, TRACK_ID, request);
+
+        assertThat(dto.title()).isEqualTo("晴天");
+        assertThat(dto.artistName()).isEqualTo("本地歌手");
+        assertThat(dto.albumTitle()).isEqualTo("本地专辑");
+        assertThat(dto.lyricsRaw()).isEqualTo("[00:01.00] 故事的小黄花");
+        assertThat(dto.lyricsTranslation()).isNull();
+        assertThat(dto.lyricsWords()).isNull();
+        assertThat(dto.hasManualOverride()).isTrue();
+        assertThat(track.getCoverFileId()).isEqualTo(originalCoverId);
+        assertThat(track.getProviderMetadata()).doesNotContainKey("coverUrl");
+        assertThat(track.getExternalIds()).containsEntry("itunesTrackId", "1001");
+        assertThat(track.getExternalIds()).doesNotContainKey("musicbrainzRecordingId");
+        verify(catalogService, never()).resolveArtist(any(), any(), any(), any());
+        verify(catalogService, never()).resolveAlbum(any(), any(), any(), any(), any(), any(), any());
+
+        // 恢复原始快照应完整还原原始标题、原歌词与译文、原始发行日期和外部标识。
+        assertThat(MusicMetadataService.restoreOriginal(track)).isTrue();
+        assertThat(track.getTitle()).isEqualTo("本地旧标题");
+        assertThat(track.getLyricsRaw()).isNull();
+        assertThat(track.getLyricsTranslation()).isEqualTo("[00:01.00] Old translation");
+        assertThat(track.getLyricsWords()).isEqualTo("[1000,500]Old");
+        assertThat(track.getCoverFileId()).isEqualTo(originalCoverId);
+        assertThat(track.getReleaseDate()).isEqualTo(LocalDate.parse("2020-01-01"));
+        assertThat(track.getTrackNumber()).isEqualTo(2);
+    }
+
+    @Test
+    void candidatesThrowsConfigInvalidWhenAllMatchingProvidersDisabled() {
+        MusicTrack track = new MusicTrack();
+        track.setId(TRACK_ID);
+        track.setOwnerUserId(OWNER_ID);
+        track.setTitle("晴天");
+        when(trackRepository.findByIdAndOwnerUserId(TRACK_ID, OWNER_ID)).thenReturn(Optional.of(track));
+        when(metadataProvider.providerName()).thenReturn("iTunes");
+        when(metadataProvider.providerId()).thenReturn("itunes");
+        when(metadataProvider.isEnabled()).thenReturn(false);
+
+        assertThatThrownBy(() -> scrapeService.candidates(OWNER_ID, TRACK_ID, null, null, null))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.errorCode()).isEqualTo(ErrorCode.MEDIA_PROVIDER_CONFIG_INVALID);
+                    assertThat(ex.getMessage()).contains("配置中心");
+                });
     }
 
     private MusicScanJob queuedJob(UUID jobId) {

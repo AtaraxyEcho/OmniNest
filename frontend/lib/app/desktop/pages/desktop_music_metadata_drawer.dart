@@ -294,22 +294,57 @@ class _DesktopMusicMetadataDrawerState
     }
   }
 
+  Future<void> _openOnlineMatch() async {
+    final applied = await showMusicMetadataMatchModal(
+      context: context,
+      track: widget.track,
+    );
+    if (applied == true && mounted) {
+      closeDesktopModal(context, true);
+    }
+  }
+
+  String _audioSpecsSummary() {
+    final track = widget.track;
+    final parts = <String>[
+      if (track.format.isNotEmpty) track.format.toUpperCase(),
+      if (track.bitrate != null && track.bitrate! > 0) '${track.bitrate} kbps',
+      if (track.sampleRate != null && track.sampleRate! > 0)
+        '${(track.sampleRate! / 1000).toStringAsFixed(track.sampleRate! % 1000 == 0 ? 0 : 1)} kHz',
+      if ((track.durationSeconds ?? 0) > 0) track.durationText,
+      if (track.fileSize != null && track.fileSize! > 0)
+        track.fileSize! < 1024 * 1024
+            ? '${(track.fileSize! / 1024).toStringAsFixed(1)} KB'
+            : '${(track.fileSize! / (1024 * 1024)).toStringAsFixed(1)} MB',
+    ];
+    return parts.join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
+    final specsSummary = _audioSpecsSummary();
 
     return DesktopDrawerFrame(
       eyebrow: l10n.musicMetadataEyebrow,
       title: l10n.musicEditTrack,
       footer: Row(
         children: [
-          if (widget.track.hasManualOverride)
+          DesktopButton(
+            label: l10n.musicScrapeMatch,
+            icon: DesktopIcons.sparkle,
+            variant: DesktopButtonVariant.soft,
+            onPressed: _saving ? null : () => unawaited(_openOnlineMatch()),
+          ),
+          if (widget.track.hasManualOverride) ...[
+            const SizedBox(width: 8),
             DesktopButton(
               label: l10n.musicRestoreOriginal,
               icon: DesktopIcons.undo,
               onPressed: _saving ? null : () => unawaited(_restoreOriginal()),
             ),
+          ],
           const Spacer(),
           DesktopButton(
             label: l10n.musicCancel,
@@ -449,6 +484,28 @@ class _DesktopMusicMetadataDrawerState
             },
             onChanged: (_) => setState(() => _translationChanged = true),
           ),
+          if (specsSummary.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: skin.raise,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: skin.line),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.musicTrackSpecsHeading,
+                    style: DesktopType.fieldLabel(skin.text3),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(specsSummary, style: DesktopType.mono(skin.text2)),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           Text(
             l10n.musicMetadataScopeNote,

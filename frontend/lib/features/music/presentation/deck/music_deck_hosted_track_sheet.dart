@@ -21,6 +21,7 @@ import 'package:omninest/features/music/presentation/deck/music_deck_add_to_play
 import 'package:omninest/features/music/presentation/deck/music_deck_models.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
 import 'package:omninest/features/music/presentation/widgets/music_metadata_edit_mobile_sheet.dart';
+import 'package:omninest/features/music/presentation/widgets/music_metadata_match_modal.dart';
 
 /// 托管态曲目来源标签（对齐原型 `Music.tsx:59` `<SourceTag>`：`Local` / `NetEase`）。
 class MusicSourceTag extends StatelessWidget {
@@ -203,7 +204,7 @@ Future<void> showMusicHostedTrackActionsSheet(
       MobileActionItem(
         group: 0,
         vector: OmniIcons.music,
-        label: l10n.musicNavAlbums,
+        label: l10n.musicViewAlbum,
         subtitle: track.albumTitle,
         showChevron: true,
         onTap:
@@ -214,29 +215,6 @@ Future<void> showMusicHostedTrackActionsSheet(
               onOpenCollection: onOpenCollection,
             ),
       ),
-    if (track.artistName.trim().isNotEmpty && onOpenCollection != null)
-      MobileActionItem(
-        group: 0,
-        vector: OmniIcons.user,
-        label: l10n.musicNavArtists,
-        subtitle: track.artistName,
-        showChevron: true,
-        onTap:
-            () => _openTrackArtist(
-              item: item,
-              center: center,
-              onSectionChanged: onSectionChanged,
-              onOpenCollection: onOpenCollection,
-            ),
-      ),
-    MobileActionItem(
-      group: 1,
-      vector: OmniIcons.info,
-      label: isZh ? '曲目详情' : 'Track info',
-      subtitle: track.durationText,
-      showChevron: true,
-      onTap: () => unawaited(showMusicTrackInfoSheet(context, item: item)),
-    ),
     if (isLocal)
       MobileActionItem(
         group: 1,
@@ -260,6 +238,25 @@ Future<void> showMusicHostedTrackActionsSheet(
           }());
         },
       ),
+    if (isLocal)
+      MobileActionItem(
+        group: 1,
+        vector: OmniIcons.sparkle,
+        label: l10n.musicScrapeMatch,
+        showChevron: true,
+        onTap:
+            () => unawaited(
+              showMusicMetadataMatchModal(context: context, track: track),
+            ),
+      ),
+    MobileActionItem(
+      group: 1,
+      vector: OmniIcons.info,
+      label: l10n.musicTrackInfo,
+      subtitle: track.durationText,
+      showChevron: true,
+      onTap: () => unawaited(showMusicTrackInfoSheet(context, item: item)),
+    ),
     MobileActionItem(
       group: 1,
       vector: OmniIcons.link,
@@ -430,37 +427,6 @@ void _openTrackAlbum({
         platform: ref.platform,
         title: track.albumTitle,
         artistName: track.artistName,
-        coverUrl: track.listCoverUrl ?? '',
-        tracks: <OnlineTrack>[online],
-      ),
-    );
-  }
-}
-
-void _openTrackArtist({
-  required MusicPlayableItem item,
-  required MusicCenterState? center,
-  required ValueChanged<MusicDeckSection>? onSectionChanged,
-  required ValueChanged<MusicDeckCollectionSelection> onOpenCollection,
-}) {
-  final track = item.track;
-  if (item.ref is LocalMusicRef) {
-    final artist =
-        center?.artists.where((a) => a.name == track.artistName).firstOrNull;
-    if (artist != null) {
-      onOpenCollection(ArtistMusicDeckCollection(artist));
-      return;
-    }
-    onSectionChanged?.call(MusicDeckSection.library);
-    return;
-  }
-  final ref = item.ref;
-  if (ref is OnlineMusicRef) {
-    final online = _onlineTrackFromPlayable(ref, track);
-    onOpenCollection(
-      OnlineArtistMusicDeckCollection(
-        platform: ref.platform,
-        name: track.artistName,
         coverUrl: track.listCoverUrl ?? '',
         tracks: <OnlineTrack>[online],
       ),

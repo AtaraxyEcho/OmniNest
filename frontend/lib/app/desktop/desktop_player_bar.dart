@@ -15,6 +15,7 @@ import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
+import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_music_quality_badge.dart';
@@ -28,6 +29,7 @@ import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart'
@@ -886,12 +888,30 @@ class _PlayingMicroEq extends StatefulWidget {
 }
 
 class _PlayingMicroEqState extends State<_PlayingMicroEq>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: DesktopMotion.equalizerPulse,
   );
   bool _reduced = false;
+  bool _lifecycleFocused = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    desktopWindowFocusedNotifier.addListener(_sync);
+    desktopModalOpenCountNotifier.addListener(_sync);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _lifecycleFocused =
+        lifecycle == null || lifecycle == AppLifecycleState.resumed;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _lifecycleFocused = state == AppLifecycleState.resumed;
+    _sync();
+  }
 
   @override
   void didChangeDependencies() {
@@ -907,17 +927,27 @@ class _PlayingMicroEqState extends State<_PlayingMicroEq>
   }
 
   void _sync() {
-    if (widget.playing && !_reduced) {
+    // 窗口失焦或全窗桌面弹层覆盖时暂停微均衡器动画，避免 60-120fps 重绘穿透全窗 BackdropFilter。
+    final active =
+        widget.playing &&
+        !_reduced &&
+        _lifecycleFocused &&
+        desktopWindowFocusedNotifier.value &&
+        desktopModalOpenCountNotifier.value == 0;
+    if (active) {
       if (!_controller.isAnimating) {
         _controller.repeat();
       }
-    } else {
+    } else if (_controller.isAnimating) {
       _controller.stop();
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    desktopWindowFocusedNotifier.removeListener(_sync);
+    desktopModalOpenCountNotifier.removeListener(_sync);
     _controller.dispose();
     super.dispose();
   }

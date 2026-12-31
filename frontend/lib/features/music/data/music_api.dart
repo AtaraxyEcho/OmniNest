@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:omninest/core/device/playback_device_identity.dart';
 import 'package:omninest/core/errors/app_exception.dart';
@@ -33,7 +35,7 @@ class MusicApi {
   Future<MusicPagedResult<MusicTrack>> tracks({
     int page = 0,
     int size = 100,
-    String sort = 'title,asc',
+    String sort = 'createdAt,desc',
   }) async {
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/music/tracks',
@@ -486,9 +488,25 @@ class MusicApi {
     return MusicScanJob.fromJson(parseData(response.data));
   }
 
-  Future<List<MusicScrapeCandidate>> scrapeCandidates(String trackId) async {
+  Future<List<MusicScrapeCandidate>> scrapeCandidates(
+    String trackId, {
+    String? query,
+    String? artist,
+    String? provider,
+  }) async {
+    final params = <String, dynamic>{};
+    if (query != null && query.trim().isNotEmpty) {
+      params['query'] = query.trim();
+    }
+    if (artist != null && artist.trim().isNotEmpty) {
+      params['artist'] = artist.trim();
+    }
+    if (provider != null && provider.trim().isNotEmpty) {
+      params['provider'] = provider.trim();
+    }
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/admin/music/tracks/${Uri.encodeComponent(trackId)}/scrape-candidates',
+      queryParameters: params.isEmpty ? null : params,
     );
     return _parseMusicList(
       response.data,
@@ -497,13 +515,37 @@ class MusicApi {
     );
   }
 
+  /// 通过服务端安全代理获取刮削候选的远程封面预览字节。
+  Future<Uint8List?> fetchScrapeCoverPreview(String url) async {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    try {
+      final response = await apiClient.dio.get<List<int>>(
+        '/admin/music/scrape/cover-preview',
+        queryParameters: {'url': trimmed},
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final data = response.data;
+      if (data == null || data.isEmpty) {
+        return null;
+      }
+      return Uint8List.fromList(data);
+    } on DioException {
+      return null;
+    }
+  }
+
   Future<MusicTrack> applyScrapeCandidate(
     String trackId,
-    MusicScrapeCandidate candidate,
-  ) async {
+    MusicScrapeCandidate candidate, {
+    Set<String>? fields,
+    String? lyricsRaw,
+  }) async {
     final response = await apiClient.dio.post<Map<String, dynamic>>(
       '/admin/music/tracks/${Uri.encodeComponent(trackId)}/scrape/apply',
-      data: candidate.toApplyJson(),
+      data: candidate.toApplyJson(fields: fields, lyricsRaw: lyricsRaw),
     );
     return MusicTrack.fromJson(parseData(response.data));
   }
@@ -524,10 +566,30 @@ class MusicApi {
     return _parseMusicList(response.data, MusicAlbum.fromJson, '专辑列表格式不正确');
   }
 
-  /// 按当前曲目的艺术家/标题/专辑搜索在线歌词候选。
-  Future<MusicLyricsResult?> searchLyrics(String trackId) async {
+  /// 按当前曲目或候选曲目的艺术家/标题/专辑/时长搜索在线歌词候选（LRCLIB）。
+  Future<MusicLyricsResult?> searchLyrics(
+    String trackId, {
+    String? title,
+    String? artist,
+    String? album,
+    int? durationSeconds,
+  }) async {
+    final params = <String, dynamic>{};
+    if (title != null && title.trim().isNotEmpty) {
+      params['title'] = title.trim();
+    }
+    if (artist != null && artist.trim().isNotEmpty) {
+      params['artist'] = artist.trim();
+    }
+    if (album != null && album.trim().isNotEmpty) {
+      params['album'] = album.trim();
+    }
+    if (durationSeconds != null && durationSeconds > 0) {
+      params['duration'] = durationSeconds;
+    }
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/admin/music/tracks/${Uri.encodeComponent(trackId)}/lyrics/search',
+      queryParameters: params.isEmpty ? null : params,
     );
     final envelope = parseEnvelope(response.data);
     final data = envelope['data'];
@@ -634,7 +696,11 @@ class MusicApi {
       '/music/platforms/${Uri.encodeComponent(platform)}/playlists/${Uri.encodeComponent(playlistId)}/tracks',
       queryParameters: _listQuery(page, size, refresh),
     );
-    return _parseMusicPage(response.data, OnlineTrack.fromJson, '平台歌单曲目格式不正确');
+    return _parseMusicPageChunked(
+      response.data,
+      OnlineTrack.fromJson,
+      '平台歌单曲目格式不正确',
+    );
   }
 
   /// 获取在线平台喜欢歌曲
@@ -648,7 +714,11 @@ class MusicApi {
       '/music/platforms/${Uri.encodeComponent(platform)}/liked-tracks',
       queryParameters: _listQuery(page, size, refresh),
     );
-    return _parseMusicPage(response.data, OnlineTrack.fromJson, '平台喜欢歌曲格式不正确');
+    return _parseMusicPageChunked(
+      response.data,
+      OnlineTrack.fromJson,
+      '平台喜欢歌曲格式不正确',
+    );
   }
 
   /// 平台列表查询参数；refresh 只在用户显式刷新时下发，让后端跳过短期缓存回源。
@@ -834,12 +904,54 @@ MusicPagedResult<T> _parseMusicPage<T>(
   if (rawItems is! List) {
     throw AppException(code: 'INVALID_RESPONSE', message: errorMessage);
   }
+  final items = <T>[];
+  for (final item in rawItems) {
+    if (item is Map<String, dynamic>) {
+      items.add(mapper(item));
+    } else if (item is Map) {
+      items.add(mapper(Map<String, dynamic>.from(item)));
+    }
+  }
   return MusicPagedResult<T>(
-    items:
-        rawItems
-            .whereType<Map>()
-            .map((item) => mapper(Map<String, dynamic>.from(item)))
-            .toList(),
+    items: List<T>.unmodifiable(items),
+    page: _asIntOrNull(data['page']),
+    size: _asIntOrNull(data['size']),
+    totalElements: _asIntOrNull(data['totalElements']),
+  );
+}
+
+/// 大体量在线曲目分页解析：低于阈值直接同步解析零额外调度；
+/// 超过 120 条时按片让出事件循环，避免千首在线歌单/喜欢列表一次性阻塞渲染帧。
+Future<MusicPagedResult<T>> _parseMusicPageChunked<T>(
+  Map<String, dynamic>? body,
+  T Function(Map<String, dynamic>) mapper,
+  String errorMessage,
+) async {
+  final data = _parseMusicEnvelope(body)['data'];
+  if (data is! Map) {
+    throw AppException(code: 'INVALID_RESPONSE', message: errorMessage);
+  }
+  final rawItems = data['items'];
+  if (rawItems is! List) {
+    throw AppException(code: 'INVALID_RESPONSE', message: errorMessage);
+  }
+  const chunkSize = 120;
+  final items = <T>[];
+  for (var i = 0; i < rawItems.length; i++) {
+    final item = rawItems[i];
+    if (item is Map<String, dynamic>) {
+      items.add(mapper(item));
+    } else if (item is Map) {
+      items.add(mapper(Map<String, dynamic>.from(item)));
+    }
+    if (rawItems.length > chunkSize &&
+        i + 1 < rawItems.length &&
+        (i + 1) % chunkSize == 0) {
+      await Future<void>.delayed(Duration.zero);
+    }
+  }
+  return MusicPagedResult<T>(
+    items: List<T>.unmodifiable(items),
     page: _asIntOrNull(data['page']),
     size: _asIntOrNull(data['size']),
     totalElements: _asIntOrNull(data['totalElements']),
@@ -865,10 +977,15 @@ List<T> _parseMusicList<T>(
   if (data is! List) {
     throw AppException(code: 'INVALID_RESPONSE', message: errorMessage);
   }
-  return data
-      .whereType<Map>()
-      .map((item) => mapper(Map<String, dynamic>.from(item)))
-      .toList();
+  final items = <T>[];
+  for (final item in data) {
+    if (item is Map<String, dynamic>) {
+      items.add(mapper(item));
+    } else if (item is Map) {
+      items.add(mapper(Map<String, dynamic>.from(item)));
+    }
+  }
+  return List<T>.unmodifiable(items);
 }
 
 /// 校验音乐接口信封并原样返回；`null` 视为服务端未返回结果。

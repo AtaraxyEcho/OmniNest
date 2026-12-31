@@ -48,6 +48,7 @@ import com.omninest.modules.music.service.MusicCoverService;
 import com.omninest.modules.music.service.MusicLibraryService;
 import com.omninest.modules.music.service.MusicPlatformAccountService;
 import com.omninest.modules.music.service.MusicOnlineDispatcher;
+import com.omninest.modules.music.service.MusicOutboundHttpClient;
 import com.omninest.modules.music.service.MusicPlatformService;
 import com.omninest.modules.music.service.MusicPlaybackService;
 import com.omninest.modules.music.service.MusicPlaybackQueueService;
@@ -70,6 +71,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -148,7 +150,7 @@ public class MusicController {
     ApiResponse<PageResponse<MusicTrackDto>> tracks(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "100") int size,
-            @RequestParam(defaultValue = "title,asc") String sort) {
+            @RequestParam(defaultValue = "createdAt,desc") String sort) {
         var result = musicLibraryService.tracks(currentUserContext.requireCurrentUserId(), page, size, sort);
         return ApiResponse.success(PageResponse.of(
                 result.getContent(),
@@ -599,13 +601,38 @@ public class MusicController {
     }
 
     @GetMapping("/api/v1/admin/music/tracks/{trackId}/scrape-candidates")
-    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
-    CompletableFuture<ApiResponse<List<MusicScrapeCandidateDto>>> scrapeCandidates(@PathVariable UUID trackId) {
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
+    CompletableFuture<ApiResponse<List<MusicScrapeCandidateDto>>> scrapeCandidates(
+            @PathVariable UUID trackId,
+            @RequestParam(required = false) @Size(max = 200) String query,
+            @RequestParam(required = false) @Size(max = 120) String artist,
+            @RequestParam(required = false) @Size(max = 32) String provider
+    ) {
         UUID userId = currentUserContext.requireCurrentUserId();
-        if (!rateLimitService.tryAcquire("music:scrape-candidates:" + userId, 12, Duration.ofMinutes(1))) {
+        if (!rateLimitService.tryAcquire("music:scrape-candidates:" + userId, 20, Duration.ofMinutes(1))) {
             throw new BusinessException(ErrorCode.RATE_LIMITED, "刮削候选查询过于频繁，请稍后再试");
         }
-        return onlineDispatcher.online(() -> musicScrapeService.candidates(userId, trackId));
+        return onlineDispatcher.online(() -> musicScrapeService.candidates(userId, trackId, query, artist, provider));
+    }
+
+    @GetMapping("/api/v1/admin/music/scrape/cover-preview")
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
+    CompletableFuture<ResponseEntity<byte[]>> previewScrapeCover(
+            @RequestParam @Size(max = 2048) String url
+    ) {
+        UUID userId = currentUserContext.requireCurrentUserId();
+        if (!rateLimitService.tryAcquire("music:scrape-cover-preview:" + userId, 90, Duration.ofMinutes(1))) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED, "封面预览请求过于频繁，请稍后再试");
+        }
+        return onlineDispatcher.supply(() -> {
+            MusicOutboundHttpClient.MusicCoverDraft draft = musicScrapeService.previewCover(url);
+            MediaType mediaType = MediaType.parseMediaType(draft.contentType());
+            return ResponseEntity.ok()
+                    .contentType(mediaType)
+                    .contentLength(draft.bytes().length)
+                    .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate())
+                    .body(draft.bytes());
+        });
     }
 
     @PostMapping("/api/v1/admin/music/tracks/{trackId}/scrape/apply")
@@ -629,15 +656,31 @@ public class MusicController {
     }
 
     @GetMapping("/api/v1/admin/music/tracks/{trackId}/lyrics/search")
-    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
-    ApiResponse<LrclibLyricsService.LyricsResult> searchLyrics(@PathVariable UUID trackId) {
-        var track = musicLibraryService.requireTrack(currentUserContext.requireCurrentUserId(), trackId);
-        LrclibLyricsService.LyricsResult result = lrclibLyricsService.search(
-                track.getArtistName(), track.getTitle(), track.getAlbumTitle());
-        if (result == null) {
-            return ApiResponse.success(null);
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
+    CompletableFuture<ApiResponse<LrclibLyricsService.LyricsResult>> searchLyrics(
+            @PathVariable UUID trackId,
+            @RequestParam(required = false) @Size(max = 200) String title,
+            @RequestParam(required = false) @Size(max = 120) String artist,
+            @RequestParam(required = false) @Size(max = 200) String album,
+            @RequestParam(required = false) @Min(1) @Max(86400) Integer duration
+    ) {
+        UUID userId = currentUserContext.requireCurrentUserId();
+        if (!rateLimitService.tryAcquire("music:lyrics-search:" + userId, 30, Duration.ofMinutes(1))) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED, "歌词检索过于频繁，请稍后再试");
         }
-        return ApiResponse.success(result);
+        if (!lrclibLyricsService.isEnabled()) {
+            throw new BusinessException(
+                    ErrorCode.MEDIA_PROVIDER_CONFIG_INVALID,
+                    "LRCLIB 歌词服务尚未开启，请在配置中心启用 music.lrclib.enabled"
+            );
+        }
+        var track = musicLibraryService.requireTrack(userId, trackId);
+        String effectiveTitle = title != null && !title.isBlank() ? title.trim() : track.getTitle();
+        String effectiveArtist = artist != null && !artist.isBlank() ? artist.trim() : track.getArtistName();
+        String effectiveAlbum = album != null && !album.isBlank() ? album.trim() : track.getAlbumTitle();
+        Integer effectiveDuration = duration != null ? duration : track.getDurationSeconds();
+        return onlineDispatcher.online(() -> lrclibLyricsService.search(
+                effectiveArtist, effectiveTitle, effectiveAlbum, effectiveDuration));
     }
 
     @PostMapping("/api/v1/admin/music/tracks/{trackId}/lyrics/apply")

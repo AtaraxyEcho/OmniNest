@@ -19,6 +19,7 @@ import 'package:omninest/features/music/data/music_api.dart';
 import 'package:omninest/features/music/data/music_playback_queue_store.dart';
 import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
+import 'package:omninest/features/music/domain/music_track_sorter.dart';
 import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/features/tasks/domain/task_record.dart';
 import 'package:omninest/core/log/dev_log.dart';
@@ -30,6 +31,7 @@ part 'music_providers.dart';
 class MusicCenterController extends AsyncNotifier<MusicCenterState> {
   int _playRequestGeneration = 0;
   int _refreshGeneration = 0;
+  int _tracksSortGeneration = 0;
 
   /// 首帧之后待补齐的恢复队列来源，以及取消在途回填的代次。
   _QueueRebuildIntent? _pendingQueueRebuild;
@@ -428,6 +430,7 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
       selectedArtistTracks: current?.selectedArtistTracks,
       // 刷新时对齐已加载页数，避免增量加载过的曲目列表被重置回首页。
       tracksPageSize: _tracksPageSizeFor(current?.tracks.length),
+      tracksSort: current?.tracksSort ?? const MusicTrackSortSpec(),
     );
     if (_controllerDisposed ||
         !ref.mounted ||
@@ -726,6 +729,7 @@ class MusicCenterState {
     this.selectedArtistTracks = const [],
     this.hasMoreTracks = false,
     this.tracksLoadingMore = false,
+    this.tracksSort = const MusicTrackSortSpec(),
     this.detailPaging = const MusicDetailPaging(),
     this.lastScanJob,
     this.errorMessage,
@@ -754,6 +758,7 @@ class MusicCenterState {
   final List<MusicTrack> selectedArtistTracks;
   final bool hasMoreTracks;
   final bool tracksLoadingMore;
+  final MusicTrackSortSpec tracksSort;
 
   /// 详情曲目的滚动加载分页（歌单/专辑/歌手共用一形态）。
   final MusicDetailPaging detailPaging;
@@ -806,6 +811,7 @@ class MusicCenterState {
     List<MusicTrack>? selectedArtistTracks,
     bool? hasMoreTracks,
     bool? tracksLoadingMore,
+    MusicTrackSortSpec? tracksSort,
     MusicDetailPaging? detailPaging,
     MusicDetailPaging? albumsPaging,
     MusicDetailPaging? artistsPaging,
@@ -860,6 +866,7 @@ class MusicCenterState {
               : selectedArtistTracks ?? this.selectedArtistTracks,
       hasMoreTracks: hasMoreTracks ?? this.hasMoreTracks,
       tracksLoadingMore: tracksLoadingMore ?? this.tracksLoadingMore,
+      tracksSort: tracksSort ?? this.tracksSort,
       detailPaging: detailPaging ?? this.detailPaging,
       lastScanJob: lastScanJob ?? this.lastScanJob,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
@@ -960,22 +967,44 @@ extension MusicLibraryMaintenanceCommands on MusicCenterController {
     }
   }
 
-  /// 查询指定曲目的元数据刮削候选项。
-  Future<List<MusicScrapeCandidate>> scrapeCandidates(MusicTrack track) {
-    return _api.scrapeCandidates(track.id);
+  /// 查询指定曲目的元数据刮削候选项（支持自定义搜索词、艺人过滤与源切换）。
+  Future<List<MusicScrapeCandidate>> scrapeCandidates(
+    MusicTrack track, {
+    String? query,
+    String? artist,
+    String? provider,
+  }) {
+    return _api.scrapeCandidates(
+      track.id,
+      query: query,
+      artist: artist,
+      provider: provider,
+    );
   }
 
-  /// 应用元数据刮削候选项并刷新曲库。
-  Future<void> applyScrapeCandidate(
+  /// 经服务端安全代理拉取刮削候选封面预览字节。
+  Future<Uint8List?> fetchScrapeCoverPreview(String url) {
+    return _api.fetchScrapeCoverPreview(url);
+  }
+
+  /// 应用元数据刮削候选项（支持字段级 Diff 与 LRCLIB 同步歌词）并刷新曲库。
+  Future<MusicTrack?> applyScrapeCandidate(
     MusicTrack track,
-    MusicScrapeCandidate candidate,
-  ) async {
+    MusicScrapeCandidate candidate, {
+    Set<String>? fields,
+    String? lyricsRaw,
+  }) async {
     final current = _currentState;
     if (current == null) {
-      return;
+      return null;
     }
     try {
-      final updated = await _api.applyScrapeCandidate(track.id, candidate);
+      final updated = await _api.applyScrapeCandidate(
+        track.id,
+        candidate,
+        fields: fields,
+        lyricsRaw: lyricsRaw,
+      );
       final live = _liveOr(current);
       final nextTracks =
           live.tracks
@@ -989,15 +1018,28 @@ extension MusicLibraryMaintenanceCommands on MusicCenterController {
         live.copyWith(tracks: nextTracks, currentItem: nextCurrentItem),
       );
       await refresh();
+      return updated;
     } on Exception catch (error) {
       _setError(userFacingErrorText(error));
       rethrow;
     }
   }
 
-  /// 搜索指定曲目的在线歌词候选。
-  Future<MusicLyricsResult?> searchLyrics(MusicTrack track) {
-    return _api.searchLyrics(track.id);
+  /// 搜索指定曲目或候选版本的在线歌词（LRCLIB）。
+  Future<MusicLyricsResult?> searchLyrics(
+    MusicTrack track, {
+    String? title,
+    String? artist,
+    String? album,
+    int? durationSeconds,
+  }) {
+    return _api.searchLyrics(
+      track.id,
+      title: title,
+      artist: artist,
+      album: album,
+      durationSeconds: durationSeconds,
+    );
   }
 
   /// 应用在线歌词并刷新曲目元数据。
@@ -1119,6 +1161,7 @@ extension MusicCenterStateLoad on MusicCenterController {
     MusicArtist? selectedArtist,
     List<MusicTrack>? selectedArtistTracks,
     int tracksPageSize = MusicCenterController.musicLibraryPageSize,
+    MusicTrackSortSpec tracksSort = const MusicTrackSortSpec(),
     bool includeSecondary = true,
   }) async {
     final currentItem = playback?.currentItem;
@@ -1152,7 +1195,10 @@ extension MusicCenterStateLoad on MusicCenterController {
           )
           : deferred(const <MusicArtist>[]),
       _safe(() async {
-        final page = await _api.tracks(size: tracksPageSize);
+        final page = await _api.tracks(
+          size: tracksPageSize,
+          sort: tracksSort.apiSortParam,
+        );
         return _LibraryTracksPage(
           items: page.items,
           totalElements: page.totalElements,
@@ -1344,6 +1390,7 @@ extension MusicCenterStateLoad on MusicCenterController {
       artists: artists,
       playlists: playlists,
       hasMoreTracks: hasMoreTracks,
+      tracksSort: tracksSort,
       recentItems: recentItems,
       section: section,
       currentItem: selectedItem,

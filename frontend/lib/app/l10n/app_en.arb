@@ -4754,8 +4754,12 @@
   "musicNowPlayingArtwork": "Artwork",
   "musicNowPlayingLyrics": "Lyrics",
   "musicNowPlayingAbout": "About",
-  "musicEditDetailsLyrics": "Edit details & lyrics",
-  "musicEditMetadata": "Edit Metadata",
+  "musicEditDetailsLyrics": "Edit",
+  "musicEditMetadata": "Edit",
+  "musicTrackInfo": "Track info",
+  "musicViewAlbum": "View album",
+  "musicViewArtist": "View artist",
+  "musicOnlineTrackScrapeUnsupported": "Online platform tracks cannot be matched; only local library tracks are supported",
   "musicEditTrack": "Edit track",
   "musicMetadataEyebrow": "Metadata",
   "musicTitleRequired": "Title cannot be empty",
@@ -8956,6 +8960,7 @@
   },
   "desktopMoviesFacetStatus": "Status",
   "desktopMoviesFacetGenre": "Genre",
+  "desktopReaderFacetCategory": "Category",
   "desktopMoviesFacetRegion": "Region",
   "desktopMoviesFacetYear": "Year",
   "desktopMoviesDecade2000s": "2000s",
@@ -9120,5 +9125,43 @@
   "videoMatchScopeRatings": "Ratings & genres",
   "videoMatchScopeEpisodes": "Seasons & episodes",
   "videoMatchSelectCandidateHint": "Select a candidate to preview poster, synopsis, and release details",
-  "videoMatchNoResultsHint": "No matches found. Try simplifying the title, using the original title, or clearing the year."
+  "videoMatchNoResultsHint": "No matches found. Try simplifying the title, using the original title, or clearing the year.",
+  "musicMatchTitle": "Match track online",
+  "musicMatchSearchHint": "Search by song title, album, or keywords",
+  "musicMatchAuxArtist": "Artist",
+  "musicMatchArtistHint": "Artist name (optional)",
+  "musicMatchAllProviders": "All sources",
+  "musicMatchFieldCover": "Album cover",
+  "musicMatchFieldReleaseDate": "Release date",
+  "musicMatchFieldTrackDisc": "Track / disc",
+  "musicMatchFieldLyrics": "Synced lyrics (LRCLIB)",
+  "musicMatchLyricsSynced": "Synced LRC matched · {lines} lines",
+  "@musicMatchLyricsSynced": {
+    "placeholders": {
+      "lines": {
+        "type": "int"
+      }
+    }
+  },
+  "musicMatchLyricsPlain": "Plain lyrics matched · {lines} lines",
+  "@musicMatchLyricsPlain": {
+    "placeholders": {
+      "lines": {
+        "type": "int"
+      }
+    }
+  },
+  "musicMatchLyricsLoading": "Searching LRCLIB for synced lyrics…",
+  "musicMatchLyricsNotFound": "No matching lyrics found on LRCLIB",
+  "musicMatchFooterHint": "Original tags are backed up automatically so you can restore anytime",
+  "musicMatchSelectCandidateHint": "Select a candidate to inspect HD artwork, metadata, and synced lyrics",
+  "musicMatchNoResultsHint": "No matching tracks found. Try simplifying the title or adjusting the artist filter.",
+  "musicTrackSpecsHeading": "Audio details",
+  "musicScrapeLibraryForceLabel": "Also overwrite already matched tracks (force rescrape)",
+  "musicScrapeLibraryConfirmIncremental": "Matches unmatched local tracks via iTunes and MusicBrainz for metadata, HD artwork, and LRCLIB synced lyrics without overwriting manual edits.",
+  "musicMatchLyricsDisabled": "LRCLIB lyrics source is disabled in Config Center",
+  "metadataMatchConfigRequiredTitle": "Scraper source not enabled or configured",
+  "metadataMatchOpenConfigCenter": "Open Config Center",
+  "metadataMatchRecheck": "Re-check",
+  "metadataMatchContactAdmin": "Ask an administrator to enable this scraper source in Config Center"
 }

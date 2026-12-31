@@ -12,9 +12,11 @@ import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
+import 'package:omninest/features/music/presentation/widgets/music_metadata_match_modal.dart';
 
 /// 移动端曲目元数据编辑底部抽屉。
 ///
@@ -538,6 +540,36 @@ class _MobileMetadataEditFormState
               controller: _titleController,
               label: l10n.musicFieldTitle,
               enabled: !_saving,
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed:
+                    _saving
+                        ? null
+                        : () => unawaited(() async {
+                          final applied = await showMusicMetadataMatchModal(
+                            context: context,
+                            track: widget.track,
+                          );
+                          // 在线匹配工作台内部已提示应用成功并刷新曲库，此处关闭抽屉返回 false 避免外层重复弹 Toast。
+                          if (applied == true && context.mounted) {
+                            Navigator.of(context).pop(false);
+                          }
+                        }()),
+                icon: OmniIcon(
+                  icon: OmniIcons.sparkle,
+                  size: 16,
+                  color: env.accentInk,
+                ),
+                label: Text(l10n.musicScrapeMatch),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: env.accentInk,
+                  side: BorderSide(color: env.line15),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             if (isTablet)

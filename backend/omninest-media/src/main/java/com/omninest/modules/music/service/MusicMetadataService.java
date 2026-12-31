@@ -4,6 +4,8 @@ import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.modules.music.domain.MusicTrack;
 import java.net.URI;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -36,8 +38,12 @@ public final class MusicMetadataService {
         original.put("artistName", track.getArtistName());
         original.put("albumTitle", track.getAlbumTitle());
         original.put("genre", track.getGenre());
+        original.put("releaseDate", track.getReleaseDate() == null ? null : track.getReleaseDate().toString());
+        original.put("trackNumber", track.getTrackNumber());
+        original.put("discNumber", track.getDiscNumber());
         original.put("coverFileId", track.getCoverFileId() == null ? null : track.getCoverFileId().toString());
         original.put("metadataStatus", track.getMetadataStatus());
+        original.put("externalIds", copyMap(track.getExternalIds()));
         original.put("providerMetadata", copyMap(track.getProviderMetadata()));
         track.setManualOriginalMetadata(original);
         track.setManualOriginalLyricsRaw(track.getLyricsRaw());
@@ -54,12 +60,24 @@ public final class MusicMetadataService {
         track.setArtistName(stringValue(original.get("artistName")));
         track.setAlbumTitle(stringValue(original.get("albumTitle")));
         track.setGenre(stringValue(original.get("genre")));
+        if (original.containsKey("releaseDate")) {
+            track.setReleaseDate(dateValue(original.get("releaseDate")));
+        }
+        if (original.containsKey("trackNumber")) {
+            track.setTrackNumber(intValue(original.get("trackNumber")));
+        }
+        if (original.containsKey("discNumber")) {
+            track.setDiscNumber(intValue(original.get("discNumber")));
+        }
         track.setCoverFileId(uuidValue(original.get("coverFileId")));
         track.setMetadataStatus(stringValue(original.get("metadataStatus")));
         track.setLyricsRaw(track.getManualOriginalLyricsRaw());
         track.setLyricsTranslation(track.getManualOriginalLyricsTranslation());
         track.setLyricsWords(track.getManualOriginalLyricsWords());
 
+        if (original.containsKey("externalIds")) {
+            track.setExternalIds(copyMap(original.get("externalIds")));
+        }
         track.setProviderMetadata(copyMap(original.get("providerMetadata")));
         clearOriginal(track);
         return true;
@@ -143,5 +161,32 @@ public final class MusicMetadataService {
     private static UUID uuidValue(Object value) {
         String text = stringValue(value);
         return text == null || text.isBlank() ? null : UUID.fromString(text);
+    }
+
+    private static LocalDate dateValue(Object value) {
+        String text = stringValue(value);
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(text.trim());
+        } catch (DateTimeParseException exception) {
+            return null;
+        }
+    }
+
+    private static Integer intValue(Object value) {
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        String text = stringValue(value);
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(text.trim());
+        } catch (NumberFormatException exception) {
+            return null;
+        }
     }
 }

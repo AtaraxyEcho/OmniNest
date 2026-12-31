@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -44,8 +45,59 @@ public final class MusicDtos {
             Integer hue,
             String manualCoverUrl,
             boolean hasManualOverride,
-            String lyricsWords
+            String lyricsWords,
+            LocalDate releaseDate,
+            Integer trackNumber,
+            Integer discNumber
     ) {
+        /** 保留 20 参历史签名，兼容既有调用点与测试桩。 */
+        public MusicTrackDto(
+                UUID id,
+                UUID fileNodeId,
+                String title,
+                String artistName,
+                String albumTitle,
+                Integer durationSeconds,
+                String format,
+                Integer bitrate,
+                Integer sampleRate,
+                Long fileSize,
+                String lyricsRaw,
+                String lyricsTranslation,
+                String genre,
+                String coverUrl,
+                boolean favorite,
+                Instant updatedAt,
+                Integer hue,
+                String manualCoverUrl,
+                boolean hasManualOverride,
+                String lyricsWords) {
+            this(
+                    id,
+                    fileNodeId,
+                    title,
+                    artistName,
+                    albumTitle,
+                    durationSeconds,
+                    format,
+                    bitrate,
+                    sampleRate,
+                    fileSize,
+                    lyricsRaw,
+                    lyricsTranslation,
+                    genre,
+                    coverUrl,
+                    favorite,
+                    updatedAt,
+                    hue,
+                    manualCoverUrl,
+                    hasManualOverride,
+                    lyricsWords,
+                    null,
+                    null,
+                    null);
+        }
+
         /** 保留 19 参历史签名，兼容既有调用点与测试桩。 */
         public MusicTrackDto(
                 UUID id,
@@ -87,6 +139,9 @@ public final class MusicDtos {
                     hue,
                     manualCoverUrl,
                     hasManualOverride,
+                    null,
+                    null,
+                    null,
                     null);
         }
 
@@ -385,22 +440,65 @@ public final class MusicDtos {
     ) {
     }
 
+    /**
+     * 应用在线刮削候选的请求。
+     *
+     * <p>{@code fields} 为空时沿用全量应用语义；非空时按勾选集合局部写入
+     * （支持 {@code cover, title, artist, album, releaseDate, trackNumber, discNumber, genre, lyrics}）。</p>
+     */
     public record MusicScrapeApplyRequest(
-            @NotBlank String provider,
-            @NotBlank String externalId,
-            @NotBlank String title,
-            @NotBlank String artistName,
-            @NotBlank String albumTitle,
+            @NotBlank @Size(max = 64) String provider,
+            @NotBlank @Size(max = 256) String externalId,
+            @Size(max = 500) String title,
+            @Size(max = 300) String artistName,
+            @Size(max = 500) String albumTitle,
             LocalDate releaseDate,
             Integer durationSeconds,
             Integer trackNumber,
             Integer discNumber,
-            String coverUrl,
+            @Size(max = 2048) String coverUrl,
             Integer score,
-            String genre,
+            @Size(max = 120) String genre,
             Map<String, Object> externalIds,
-            Map<String, Object> providerMetadata
+            Map<String, Object> providerMetadata,
+            Set<String> fields,
+            @Size(max = 200000) String lyricsRaw
     ) {
+        /** 保留 14 参历史签名，兼容既有调用点与测试桩。 */
+        public MusicScrapeApplyRequest(
+                String provider,
+                String externalId,
+                String title,
+                String artistName,
+                String albumTitle,
+                LocalDate releaseDate,
+                Integer durationSeconds,
+                Integer trackNumber,
+                Integer discNumber,
+                String coverUrl,
+                Integer score,
+                String genre,
+                Map<String, Object> externalIds,
+                Map<String, Object> providerMetadata
+        ) {
+            this(
+                    provider,
+                    externalId,
+                    title,
+                    artistName,
+                    albumTitle,
+                    releaseDate,
+                    durationSeconds,
+                    trackNumber,
+                    discNumber,
+                    coverUrl,
+                    score,
+                    genre,
+                    externalIds,
+                    providerMetadata,
+                    null,
+                    null);
+        }
     }
 
     public record MusicScrapeRequest(boolean force) {

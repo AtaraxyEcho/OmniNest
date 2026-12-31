@@ -26,6 +26,7 @@ import 'package:omninest/core/search/scoped_search_source.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
+import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/music/music_portal.dart';
 import 'package:omninest/features/photos/photo_dashboard.dart';
@@ -645,20 +646,35 @@ class _SearchField extends StatefulWidget {
 
 class _SearchFieldState extends State<_SearchField>
     with WidgetsBindingObserver {
+  bool _lifecycleFocused = true;
   bool _windowFocused = true;
+
+  bool get _effectiveWindowFocused =>
+      _lifecycleFocused && desktopWindowFocusedNotifier.value;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    desktopWindowFocusedNotifier.addListener(_onNativeFocusChanged);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    _windowFocused =
+    _lifecycleFocused =
         lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    _windowFocused = _effectiveWindowFocused;
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final focused = state == AppLifecycleState.resumed;
+    _lifecycleFocused = state == AppLifecycleState.resumed;
+    _syncWindowFocused();
+  }
+
+  void _onNativeFocusChanged() {
+    _syncWindowFocused();
+  }
+
+  void _syncWindowFocused() {
+    final focused = _effectiveWindowFocused;
     if (focused != _windowFocused && mounted) {
       setState(() => _windowFocused = focused);
     }
@@ -667,6 +683,7 @@ class _SearchFieldState extends State<_SearchField>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    desktopWindowFocusedNotifier.removeListener(_onNativeFocusChanged);
     super.dispose();
   }
 

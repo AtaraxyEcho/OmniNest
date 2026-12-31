@@ -10044,10 +10044,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get musicNowPlayingAbout => '关于';
 
   @override
-  String get musicEditDetailsLyrics => '编辑详情与歌词';
+  String get musicEditDetailsLyrics => '编辑';
 
   @override
-  String get musicEditMetadata => '编辑元数据';
+  String get musicEditMetadata => '编辑';
+
+  @override
+  String get musicTrackInfo => '曲目信息';
+
+  @override
+  String get musicViewAlbum => '查看专辑';
+
+  @override
+  String get musicViewArtist => '查看艺人';
+
+  @override
+  String get musicOnlineTrackScrapeUnsupported => '在线平台曲目不支持在线匹配，仅本地曲库曲目可匹配';
 
   @override
   String get musicEditTrack => '编辑歌曲';
@@ -17649,6 +17661,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopMoviesFacetGenre => '类型';
 
   @override
+  String get desktopReaderFacetCategory => '分类';
+
+  @override
   String get desktopMoviesFacetRegion => '地区';
 
   @override
@@ -17951,4 +17966,81 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get videoMatchNoResultsHint => '未找到匹配候选，请尝试精简片名、改用原名或清空年份后重搜';
+
+  @override
+  String get musicMatchTitle => '在线匹配曲目';
+
+  @override
+  String get musicMatchSearchHint => '输入歌名、专辑名或关键词';
+
+  @override
+  String get musicMatchAuxArtist => '艺人';
+
+  @override
+  String get musicMatchArtistHint => '艺人名（可选）';
+
+  @override
+  String get musicMatchAllProviders => '全部来源';
+
+  @override
+  String get musicMatchFieldCover => '专辑封面';
+
+  @override
+  String get musicMatchFieldReleaseDate => '发行日期';
+
+  @override
+  String get musicMatchFieldTrackDisc => '轨号 / 碟号';
+
+  @override
+  String get musicMatchFieldLyrics => '同步歌词 (LRCLIB)';
+
+  @override
+  String musicMatchLyricsSynced(int lines) {
+    return '已匹配同步 LRC · $lines 行';
+  }
+
+  @override
+  String musicMatchLyricsPlain(int lines) {
+    return '已匹配纯文本歌词 · $lines 行';
+  }
+
+  @override
+  String get musicMatchLyricsLoading => '正在从 LRCLIB 检索同步歌词…';
+
+  @override
+  String get musicMatchLyricsNotFound => 'LRCLIB 未找到该版本歌词';
+
+  @override
+  String get musicMatchFooterHint => '应用前自动保留本地标签快照，可随时恢复';
+
+  @override
+  String get musicMatchSelectCandidateHint => '选择一条候选以核对高清封面、曲目信息与同步歌词';
+
+  @override
+  String get musicMatchNoResultsHint => '未找到匹配曲目，请尝试精简歌名、补充或清空艺人后重试';
+
+  @override
+  String get musicTrackSpecsHeading => '音频参数';
+
+  @override
+  String get musicScrapeLibraryForceLabel => '同时覆盖已匹配曲目（强制重刮）';
+
+  @override
+  String get musicScrapeLibraryConfirmIncremental =>
+      '将优先使用 iTunes 与 MusicBrainz 为尚未匹配的本地曲目补全元数据、高清封面与 LRCLIB 同步歌词，不会覆盖你手动编辑过的内容。';
+
+  @override
+  String get musicMatchLyricsDisabled => 'LRCLIB 歌词源未在配置中心开启';
+
+  @override
+  String get metadataMatchConfigRequiredTitle => '刮削源尚未启用或配置';
+
+  @override
+  String get metadataMatchOpenConfigCenter => '前往配置中心';
+
+  @override
+  String get metadataMatchRecheck => '重新检测';
+
+  @override
+  String get metadataMatchContactAdmin => '请联系管理员在配置中心开启对应刮削源后再试';
 }

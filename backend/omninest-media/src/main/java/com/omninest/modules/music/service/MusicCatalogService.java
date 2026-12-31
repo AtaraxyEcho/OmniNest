@@ -8,6 +8,7 @@ import com.omninest.modules.music.repository.MusicArtistRepository;
 import com.omninest.modules.music.repository.MusicTrackRepository;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -246,8 +247,13 @@ public class MusicCatalogService {
             return;
         }
         Object provider = metadata.get("provider");
+        String providerKey = "musicbrainz";
         if (provider != null) {
             providerMetadata.put("provider", provider);
+            String normalized = provider.toString().trim().toLowerCase(Locale.ROOT);
+            if (!normalized.isBlank()) {
+                providerKey = normalized;
+            }
         }
         if (metadata.get("coverUrl") != null) {
             providerMetadata.put("coverUrl", metadata.get("coverUrl"));
@@ -255,7 +261,7 @@ public class MusicCatalogService {
         if (metadata.get("avatarUrl") != null) {
             providerMetadata.put("avatarUrl", metadata.get("avatarUrl"));
         }
-        providerMetadata.put("musicbrainz", new LinkedHashMap<>(metadata));
+        providerMetadata.put(providerKey, new LinkedHashMap<>(metadata));
     }
 
     private boolean hasText(String value) {

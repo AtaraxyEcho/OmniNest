@@ -87,6 +87,15 @@ final windowChromeControllerProvider =
       WindowChromeController.new,
     );
 
+/// 桌面原生窗口聚焦状态（由 `window_manager` 的 `WM_NCACTIVATE` 实时驱动）。
+///
+/// Windows 实测冷启动阶段 `WidgetsBinding.instance.lifecycleState` 在首次聚焦前
+/// 可能仍为 `null`，导致仅依赖 `AppLifecycleState` 的光标/后台动效守卫漏判失焦；
+/// 通过原生 `onWindowBlur` / `onWindowFocus` 双信号联动，保证任何失焦瞬间立即收敛。
+final ValueNotifier<bool> desktopWindowFocusedNotifier = ValueNotifier<bool>(
+  true,
+);
+
 const _windowFrameChannel = MethodChannel('omninest/window_frame');
 
 bool? _lastSyncedWindowThemeDark;
@@ -209,13 +218,30 @@ class WindowChromeController extends Notifier<WindowChromeState>
   void onWindowUnmaximize() => _syncMaximized(false);
 
   @override
-  void onWindowMinimize() => _syncMinimized(true);
+  void onWindowMinimize() {
+    _syncMinimized(true);
+    if (desktopWindowFocusedNotifier.value) {
+      desktopWindowFocusedNotifier.value = false;
+    }
+  }
 
   @override
   void onWindowRestore() => _syncMinimized(false);
 
   @override
-  void onWindowFocus() => _syncMinimized(false);
+  void onWindowFocus() {
+    _syncMinimized(false);
+    if (!desktopWindowFocusedNotifier.value) {
+      desktopWindowFocusedNotifier.value = true;
+    }
+  }
+
+  @override
+  void onWindowBlur() {
+    if (desktopWindowFocusedNotifier.value) {
+      desktopWindowFocusedNotifier.value = false;
+    }
+  }
 
   void _syncMaximized(bool maximized) {
     if (!ref.mounted || state.isMaximized == maximized) {

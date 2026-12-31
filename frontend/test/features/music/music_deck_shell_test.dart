@@ -73,15 +73,15 @@ void main() {
     await tester.tap(homeSegment);
     await tester.pump();
 
-    // 新原型 Home 依次是 Playlists（View All）/ Albums（View All）/ Up next（Play History）三条眉标行动。
+    // 首页依次包含 Playlists / Albums / Play History 三条 View All 眉标行动（无艺人时不渲染艺人轨）。
     final viewAllActions = find.text('View All');
-    final historyAction = find.text('Play History');
-    expect(viewAllActions, findsNWidgets(2));
-    expect(historyAction, findsOneWidget);
+    final historyTitle = find.text('Play History');
+    expect(viewAllActions, findsNWidgets(3));
+    expect(historyTitle, findsOneWidget);
     final allActionFinders = <Finder>[
       viewAllActions.at(0),
       viewAllActions.at(1),
-      historyAction,
+      viewAllActions.at(2),
     ];
     for (final action in allActionFinders) {
       final inkWell = find.ancestor(of: action, matching: find.byType(InkWell));

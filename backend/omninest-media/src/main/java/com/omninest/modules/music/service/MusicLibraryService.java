@@ -73,7 +73,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MusicLibraryService {
     /** 曲库三端点允许的动态排序字段白名单。 */
-    private static final Set<String> TRACK_SORT_FIELDS = Set.of("title", "artistName", "updatedAt");
+    private static final Set<String> TRACK_SORT_FIELDS = Set.of(
+            "createdAt", "updatedAt", "title", "artistName", "albumTitle", "durationSeconds");
     private static final Set<String> ALBUM_SORT_FIELDS = Set.of("updatedAt", "title");
     private static final Set<String> ARTIST_SORT_FIELDS = Set.of("name");
     /** 非分页兼容列表的硬上限，避免高基数全量查询把海量实体与签名装进内存。 */
@@ -151,8 +152,7 @@ public class MusicLibraryService {
         Page<MusicTrack> result = trackRepository.findTracksVisibleToUser(
                 ownerUserId,
                 sharedVisibility(ownerUserId),
-                PageRequest.of(PageClamps.safePage(page), PageClamps.safeSize(size),
-                        resolveSort(sort, TRACK_SORT_FIELDS, Sort.by(Sort.Direction.ASC, "title"))));
+                PageRequest.of(PageClamps.safePage(page), PageClamps.safeSize(size), resolveTrackSort(sort)));
         return new PageImpl<>(
                 toTrackSummaryDtos(ownerUserId, result.getContent()),
                 result.getPageable(),
@@ -282,6 +282,50 @@ public class MusicLibraryService {
             return artist;
         }
         throw new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "音乐歌手不存在");
+    }
+
+    /**
+     * 解析曲目分页排序：覆盖主流 5 维（最近添加/标题/艺人/专辑/时长），缺失字段一律沉底并附带稳定二级联动键。
+     */
+    private Sort resolveTrackSort(String sort) {
+        Sort fallback = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"));
+        if (sort == null || sort.isBlank()) {
+            return fallback;
+        }
+        String[] parts = sort.split(",");
+        String field = parts[0].trim();
+        if (!TRACK_SORT_FIELDS.contains(field)) {
+            return fallback;
+        }
+        Sort.Direction direction = parts.length > 1 && "desc".equalsIgnoreCase(parts[1].trim())
+                ? Sort.Direction.DESC
+                : Sort.Direction.ASC;
+        return switch (field) {
+            case "albumTitle" -> Sort.by(
+                    new Sort.Order(direction, "albumTitle").nullsLast(),
+                    Sort.Order.asc("discNumber").nullsLast(),
+                    Sort.Order.asc("trackNumber").nullsLast(),
+                    Sort.Order.asc("title"),
+                    Sort.Order.asc("id"));
+            case "artistName" -> Sort.by(
+                    new Sort.Order(direction, "artistName").nullsLast(),
+                    Sort.Order.asc("albumTitle").nullsLast(),
+                    Sort.Order.asc("discNumber").nullsLast(),
+                    Sort.Order.asc("trackNumber").nullsLast(),
+                    Sort.Order.asc("title"),
+                    Sort.Order.asc("id"));
+            case "durationSeconds" -> Sort.by(
+                    new Sort.Order(direction, "durationSeconds").nullsLast(),
+                    Sort.Order.asc("title"),
+                    Sort.Order.asc("id"));
+            case "title" -> Sort.by(
+                    new Sort.Order(direction, "title"),
+                    Sort.Order.asc("artistName").nullsLast(),
+                    Sort.Order.asc("id"));
+            default -> Sort.by(
+                    new Sort.Order(direction, field),
+                    Sort.Order.asc("id"));
+        };
     }
 
     /**
@@ -841,7 +885,10 @@ public class MusicLibraryService {
                 track.getHue(),
                 MusicMetadataService.manualCoverUrl(track),
                 MusicMetadataService.hasManualOverride(track),
-                track.getLyricsWords()
+                track.getLyricsWords(),
+                track.getReleaseDate(),
+                track.getTrackNumber(),
+                track.getDiscNumber()
         );
     }
 
@@ -873,7 +920,10 @@ public class MusicLibraryService {
                 track.getHue(),
                 MusicMetadataService.manualCoverUrl(track),
                 MusicMetadataService.hasManualOverride(track),
-                null
+                null,
+                track.getReleaseDate(),
+                track.getTrackNumber(),
+                track.getDiscNumber()
         );
     }
 

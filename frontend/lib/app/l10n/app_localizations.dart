@@ -18892,14 +18892,38 @@ abstract class AppLocalizations {
   /// No description provided for @musicEditDetailsLyrics.
   ///
   /// In en, this message translates to:
-  /// **'Edit details & lyrics'**
+  /// **'Edit'**
   String get musicEditDetailsLyrics;
 
   /// No description provided for @musicEditMetadata.
   ///
   /// In en, this message translates to:
-  /// **'Edit Metadata'**
+  /// **'Edit'**
   String get musicEditMetadata;
+
+  /// No description provided for @musicTrackInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Track info'**
+  String get musicTrackInfo;
+
+  /// No description provided for @musicViewAlbum.
+  ///
+  /// In en, this message translates to:
+  /// **'View album'**
+  String get musicViewAlbum;
+
+  /// No description provided for @musicViewArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'View artist'**
+  String get musicViewArtist;
+
+  /// No description provided for @musicOnlineTrackScrapeUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Online platform tracks cannot be matched; only local library tracks are supported'**
+  String get musicOnlineTrackScrapeUnsupported;
 
   /// No description provided for @musicEditTrack.
   ///
@@ -33006,6 +33030,12 @@ abstract class AppLocalizations {
   /// **'Genre'**
   String get desktopMoviesFacetGenre;
 
+  /// No description provided for @desktopReaderFacetCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get desktopReaderFacetCategory;
+
   /// No description provided for @desktopMoviesFacetRegion.
   ///
   /// In en, this message translates to:
@@ -33563,6 +33593,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No matches found. Try simplifying the title, using the original title, or clearing the year.'**
   String get videoMatchNoResultsHint;
+
+  /// No description provided for @musicMatchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Match track online'**
+  String get musicMatchTitle;
+
+  /// No description provided for @musicMatchSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by song title, album, or keywords'**
+  String get musicMatchSearchHint;
+
+  /// No description provided for @musicMatchAuxArtist.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist'**
+  String get musicMatchAuxArtist;
+
+  /// No description provided for @musicMatchArtistHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Artist name (optional)'**
+  String get musicMatchArtistHint;
+
+  /// No description provided for @musicMatchAllProviders.
+  ///
+  /// In en, this message translates to:
+  /// **'All sources'**
+  String get musicMatchAllProviders;
+
+  /// No description provided for @musicMatchFieldCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Album cover'**
+  String get musicMatchFieldCover;
+
+  /// No description provided for @musicMatchFieldReleaseDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Release date'**
+  String get musicMatchFieldReleaseDate;
+
+  /// No description provided for @musicMatchFieldTrackDisc.
+  ///
+  /// In en, this message translates to:
+  /// **'Track / disc'**
+  String get musicMatchFieldTrackDisc;
+
+  /// No description provided for @musicMatchFieldLyrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced lyrics (LRCLIB)'**
+  String get musicMatchFieldLyrics;
+
+  /// No description provided for @musicMatchLyricsSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced LRC matched · {lines} lines'**
+  String musicMatchLyricsSynced(int lines);
+
+  /// No description provided for @musicMatchLyricsPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'Plain lyrics matched · {lines} lines'**
+  String musicMatchLyricsPlain(int lines);
+
+  /// No description provided for @musicMatchLyricsLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching LRCLIB for synced lyrics…'**
+  String get musicMatchLyricsLoading;
+
+  /// No description provided for @musicMatchLyricsNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching lyrics found on LRCLIB'**
+  String get musicMatchLyricsNotFound;
+
+  /// No description provided for @musicMatchFooterHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Original tags are backed up automatically so you can restore anytime'**
+  String get musicMatchFooterHint;
+
+  /// No description provided for @musicMatchSelectCandidateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a candidate to inspect HD artwork, metadata, and synced lyrics'**
+  String get musicMatchSelectCandidateHint;
+
+  /// No description provided for @musicMatchNoResultsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching tracks found. Try simplifying the title or adjusting the artist filter.'**
+  String get musicMatchNoResultsHint;
+
+  /// No description provided for @musicTrackSpecsHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio details'**
+  String get musicTrackSpecsHeading;
+
+  /// No description provided for @musicScrapeLibraryForceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Also overwrite already matched tracks (force rescrape)'**
+  String get musicScrapeLibraryForceLabel;
+
+  /// No description provided for @musicScrapeLibraryConfirmIncremental.
+  ///
+  /// In en, this message translates to:
+  /// **'Matches unmatched local tracks via iTunes and MusicBrainz for metadata, HD artwork, and LRCLIB synced lyrics without overwriting manual edits.'**
+  String get musicScrapeLibraryConfirmIncremental;
+
+  /// No description provided for @musicMatchLyricsDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'LRCLIB lyrics source is disabled in Config Center'**
+  String get musicMatchLyricsDisabled;
+
+  /// No description provided for @metadataMatchConfigRequiredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scraper source not enabled or configured'**
+  String get metadataMatchConfigRequiredTitle;
+
+  /// No description provided for @metadataMatchOpenConfigCenter.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Config Center'**
+  String get metadataMatchOpenConfigCenter;
+
+  /// No description provided for @metadataMatchRecheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-check'**
+  String get metadataMatchRecheck;
+
+  /// No description provided for @metadataMatchContactAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask an administrator to enable this scraper source in Config Center'**
+  String get metadataMatchContactAdmin;
 }
 
 class _AppLocalizationsDelegate

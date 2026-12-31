@@ -1,38 +1,46 @@
 package com.omninest.modules.music.service;
 
-import com.omninest.common.json.JsonSupport;
 import com.omninest.common.enums.ErrorCode;
-import com.omninest.modules.media.domain.MetadataStatus;
-import com.omninest.modules.task.domain.TaskStatus;
 import com.omninest.common.error.BusinessException;
-import com.omninest.modules.file.domain.SpaceType;
+import com.omninest.common.json.JsonSupport;
 import com.omninest.common.messaging.QueueNames;
+import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.service.DerivedAssetRequest;
 import com.omninest.modules.file.service.DerivedAssetStorageService;
-import com.omninest.modules.music.domain.MusicScanJob;
+import com.omninest.modules.media.domain.MetadataStatus;
+import com.omninest.modules.media.service.MediaSyncEventService;
 import com.omninest.modules.music.domain.MusicAlbum;
 import com.omninest.modules.music.domain.MusicArtist;
+import com.omninest.modules.music.domain.MusicScanJob;
 import com.omninest.modules.music.domain.MusicTrack;
-import com.omninest.modules.music.event.MusicScrapeEvent;
+import com.omninest.common.sync.SyncAction;
+import com.omninest.common.sync.SyncScope;
 import com.omninest.modules.music.dto.MusicDtos.MusicScanJobDto;
 import com.omninest.modules.music.dto.MusicDtos.MusicScrapeApplyRequest;
 import com.omninest.modules.music.dto.MusicDtos.MusicScrapeCandidateDto;
 import com.omninest.modules.music.dto.MusicDtos.MusicTrackDto;
+import com.omninest.modules.music.event.MusicScrapeEvent;
 import com.omninest.modules.music.repository.MusicFavoriteRepository;
 import com.omninest.modules.music.repository.MusicScanJobRepository;
 import com.omninest.modules.music.repository.MusicTrackRepository;
 import com.omninest.modules.notification.port.NotificationPublisher;
+import com.omninest.modules.task.domain.TaskStatus;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskHeartbeatRunner;
 import com.omninest.modules.task.service.TaskRecordService;
 import jakarta.annotation.PostConstruct;
+import java.io.ByteArrayInputStream;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -43,7 +51,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 音乐元数据刮削服务，负责候选查询、手动应用和批量异步刮削。
+ * 音乐元数据刮削服务，负责多源候选查询（iTunes + MusicBrainz）、安全封面预览代理、
+ * 字段级手动应用（含 LRCLIB 同步歌词与原始快照保留）以及瀑布流整库异步刮削。
  *
  * @author OmniNest
  */
@@ -51,6 +60,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class MusicScrapeService {
     private static final int AUTO_APPLY_THRESHOLD = 50;
+    /** 整库瀑布流短路阈值：主力源（iTunes）达到该分数且带封面时，跳过低速兜底源。 */
+    private static final int WATERFALL_SATISFIED_THRESHOLD = 75;
     private static final int SCRAPE_BATCH_SIZE = 200;
     private static final String TASK_TYPE = "MUSIC_SCRAPE";
     /** 与 MusicCoverReconciliationService 共用同一派生前缀，确保孤儿封面可被自动对账清理。 */
@@ -58,6 +69,8 @@ public class MusicScrapeService {
     private static final String COVER_ASSET_TYPE = "COVER";
     /** 远程刮削封面严格体积上限（16 MiB），拦截超大任意远程内容写入免配额派生空间。 */
     private static final long MAX_REMOTE_COVER_BYTES = 16L * 1024 * 1024;
+    /** 封面预览代理上限（4 MiB）。 */
+    private static final int MAX_PREVIEW_COVER_BYTES = 4 * 1024 * 1024;
 
     /** 仍在队列或执行中的状态：用于整库刮削的幂等去重。 */
     private static final List<String> ACTIVE_TASK_STATUSES = List.of(
@@ -80,6 +93,11 @@ public class MusicScrapeService {
     private final TaskHeartbeatRunner taskHeartbeatRunner;
     private final PlatformTransactionManager transactionManager;
     private final MusicCoverService musicCoverService;
+    private final MusicOutboundHttpClient outboundHttpClient;
+    private final MusicCoverAssetStore coverAssetStore;
+    private final LrclibLyricsService lrclibLyricsService;
+    private final MusicRuntimeConfigService configService;
+    private final MediaSyncEventService syncEventService;
     private TransactionTemplate transactionTemplate;
 
     public MusicScrapeService(
@@ -93,7 +111,21 @@ public class MusicScrapeService {
         this(trackRepository, favoriteRepository, scanJobRepository, musicLibraryService,
                 notificationService, catalogService, coverRetentionService, derivedAssetStorageService,
                 metadataProviders, taskRecordService, taskDispatchService, taskHeartbeatRunner,
-                transactionManager, null);
+                transactionManager, null, null, null, null, null, null);
+    }
+
+    public MusicScrapeService(
+            MusicTrackRepository trackRepository, MusicFavoriteRepository favoriteRepository,
+            MusicScanJobRepository scanJobRepository, MusicLibraryService musicLibraryService,
+            NotificationPublisher notificationService, MusicCatalogService catalogService,
+            MusicCoverRetentionService coverRetentionService, DerivedAssetStorageService derivedAssetStorageService,
+            List<MusicMetadataProvider> metadataProviders, TaskRecordService taskRecordService,
+            TaskDispatchService taskDispatchService, TaskHeartbeatRunner taskHeartbeatRunner,
+            PlatformTransactionManager transactionManager, MusicCoverService musicCoverService) {
+        this(trackRepository, favoriteRepository, scanJobRepository, musicLibraryService,
+                notificationService, catalogService, coverRetentionService, derivedAssetStorageService,
+                metadataProviders, taskRecordService, taskDispatchService, taskHeartbeatRunner,
+                transactionManager, musicCoverService, null, null, null, null, null);
     }
 
     @Autowired
@@ -104,7 +136,10 @@ public class MusicScrapeService {
             MusicCoverRetentionService coverRetentionService, DerivedAssetStorageService derivedAssetStorageService,
             List<MusicMetadataProvider> metadataProviders, TaskRecordService taskRecordService,
             TaskDispatchService taskDispatchService, TaskHeartbeatRunner taskHeartbeatRunner,
-            PlatformTransactionManager transactionManager, MusicCoverService musicCoverService) {
+            PlatformTransactionManager transactionManager, MusicCoverService musicCoverService,
+            MusicOutboundHttpClient outboundHttpClient, MusicCoverAssetStore coverAssetStore,
+            LrclibLyricsService lrclibLyricsService, MusicRuntimeConfigService configService,
+            MediaSyncEventService syncEventService) {
         this.trackRepository = trackRepository;
         this.favoriteRepository = favoriteRepository;
         this.scanJobRepository = scanJobRepository;
@@ -119,6 +154,11 @@ public class MusicScrapeService {
         this.taskHeartbeatRunner = taskHeartbeatRunner;
         this.transactionManager = transactionManager;
         this.musicCoverService = musicCoverService;
+        this.outboundHttpClient = outboundHttpClient;
+        this.coverAssetStore = coverAssetStore;
+        this.lrclibLyricsService = lrclibLyricsService;
+        this.configService = configService;
+        this.syncEventService = syncEventService;
     }
 
     /**
@@ -130,28 +170,57 @@ public class MusicScrapeService {
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
     }
 
-    /**
-     * 查询单个曲目的元数据候选。
-     *
-     * <p>不声明事务：{@code provider.search} 是带 1 req/s 限流的公网请求，
-     * 放在只读事务里会整段占住一条数据库连接。曲目按 id 读取即为完整实体，
-     * 批量刮削路径本来也是在无事务状态下调用同一方法。</p>
-     *
-     * @param ownerUserId 所属用户 ID
-     * @param trackId 曲目 ID
-     * @return 刮削候选列表
-     */
+    /** 查询单个曲目的元数据候选（默认使用曲目标签与全部已启用源）。 */
     public List<MusicScrapeCandidateDto> candidates(UUID ownerUserId, UUID trackId) {
-        log.info("查询刮削候选: trackId={}", trackId);
-        MusicTrack track = musicLibraryService.requireTrack(ownerUserId, trackId);
-        return searchCandidates(track);
+        return candidates(ownerUserId, trackId, null, null, null);
     }
 
     /**
-     * 手动应用指定元数据候选。
+     * 查询单个曲目的元数据候选，支持手动关键词、艺人精修与指定数据源筛选。
      *
-     * <p>封面下载（公网拉取 + {@code REQUIRES_NEW} 落派生资产）必须在写事务之外完成，
-     * 否则一次手动应用会长时间持有连接并额外申请第二条。</p>
+     * <p>不声明事务：公网查询放在只读事务里会整段占住一条数据库连接。</p>
+     *
+     * @param ownerUserId 所属用户 ID
+     * @param trackId 曲目 ID
+     * @param customQuery 用户手动输入的搜索词（可为空）
+     * @param customArtist 用户手动输入的艺人过滤词（可为空）
+     * @param providerFilter 指定提供方（{@code all} / {@code itunes} / {@code musicbrainz}）
+     * @return 排序后的刮削候选列表
+     */
+    public List<MusicScrapeCandidateDto> candidates(
+            UUID ownerUserId,
+            UUID trackId,
+            String customQuery,
+            String customArtist,
+            String providerFilter
+    ) {
+        log.info("查询音乐刮削候选: trackId={}, providerFilter={}", trackId, providerFilter);
+        MusicTrack track = musicLibraryService.requireTrack(ownerUserId, trackId);
+        return searchCandidates(track, customQuery, customArtist, providerFilter, false);
+    }
+
+    /**
+     * 经服务端统一出站客户端代理拉取远程封面预览字节。
+     *
+     * @param coverUrl 候选封面 URL（需符合白名单主机规则）
+     * @return 封面字节与 MIME 描述
+     */
+    public MusicOutboundHttpClient.MusicCoverDraft previewCover(String coverUrl) {
+        if (outboundHttpClient == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "封面预览服务未就绪");
+        }
+        MusicOutboundHttpClient.MusicCoverDraft draft =
+                outboundHttpClient.downloadCoverImage(coverUrl, MAX_PREVIEW_COVER_BYTES);
+        if (draft == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "未能加载远程封面预览");
+        }
+        return draft;
+    }
+
+    /**
+     * 手动应用指定元数据候选（支持全量应用与字段级勾选 Diff，且自动保留原始元数据快照）。
+     *
+     * <p>封面下载必须在写事务之外完成，避免公网 IO 长时间占用数据库连接。</p>
      *
      * @param ownerUserId 所属用户 ID
      * @param trackId 曲目 ID
@@ -161,12 +230,21 @@ public class MusicScrapeService {
     public MusicTrackDto applyCandidate(UUID ownerUserId, UUID trackId, MusicScrapeApplyRequest request) {
         log.info("手动应用刮削结果: trackId={}, provider={}", trackId, request.provider());
         MusicTrack track = musicLibraryService.requireTrack(ownerUserId, trackId);
-        UUID coverFileId = request.coverUrl() == null || request.coverUrl().isBlank()
+        Set<String> selectedFields = normalizeFields(request.fields());
+        boolean fullApply = selectedFields.isEmpty();
+
+        if ((fullApply || selectedFields.contains("title")) && !hasText(request.title())) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "曲目标题不能为空");
+        }
+        boolean applyCover = fullApply || selectedFields.contains("cover");
+        String effectiveCoverUrl = resolveHdCoverUrl(request);
+        UUID coverFileId = !applyCover || !hasText(effectiveCoverUrl)
                 ? null
-                : storeRemoteCover(ownerUserId, trackId, request.coverUrl());
+                : storeRemoteCover(ownerUserId, trackId, effectiveCoverUrl);
         try {
             return transactionTemplate.execute(status ->
-                    applyCandidateInTransaction(ownerUserId, track, request, coverFileId));
+                    applyCandidateInTransaction(
+                            ownerUserId, track, request, selectedFields, fullApply, coverFileId, effectiveCoverUrl));
         } catch (RuntimeException ex) {
             deleteDerivedCoverQuietly(ownerUserId, coverFileId);
             throw ex;
@@ -177,93 +255,163 @@ public class MusicScrapeService {
             UUID ownerUserId,
             MusicTrack track,
             MusicScrapeApplyRequest request,
-            UUID coverFileId
+            Set<String> selectedFields,
+            boolean fullApply,
+            UUID coverFileId,
+            String effectiveCoverUrl
     ) {
         UUID trackId = track.getId();
         UUID previousArtistId = track.getArtistId();
         UUID previousAlbumId = track.getAlbumId();
-        UUID snapshotCoverFileId = MusicMetadataService.originalCoverFileId(track);
         UUID previousCoverFileId = track.getCoverFileId();
 
-        MusicMetadataService.clearOriginal(track);
-        MusicMetadataService.resetCoverOverride(track);
+        // 在线匹配前先留存原始快照，确保用户刮错后可随时一键恢复（且保护快照引用的旧封面不被误删）。
+        MusicMetadataService.captureOriginal(track);
+        UUID protectedOriginalCoverFileId = MusicMetadataService.originalCoverFileId(track);
 
-        Map<String, Object> externalIds = candidateExternalIds(request);
-        Map<String, Object> providerMetadata = candidateProviderMetadata(request);
+        boolean applyCover = fullApply || selectedFields.contains("cover");
+        boolean applyTitle = fullApply || selectedFields.contains("title");
+        boolean applyArtist = fullApply || selectedFields.contains("artist");
+        boolean applyAlbum = fullApply || selectedFields.contains("album");
+        boolean applyReleaseDate = fullApply || selectedFields.contains("releaseDate");
+        boolean applyTrackNumber = fullApply || selectedFields.contains("trackNumber");
+        boolean applyDiscNumber = fullApply || selectedFields.contains("discNumber");
+        boolean applyGenre = fullApply || selectedFields.contains("genre");
+        boolean applyLyrics = selectedFields.contains("lyrics");
+
+        if (applyCover && coverFileId != null) {
+            MusicMetadataService.resetCoverOverride(track);
+        }
+
+        String providerKey = normalizeProviderKey(request.provider());
+        Map<String, Object> externalIds = candidateExternalIds(request, providerKey);
+        Map<String, Object> providerMetadata = candidateProviderMetadata(
+                request, applyCover ? effectiveCoverUrl : null);
         String musicBrainzArtistId = text(externalIds.get("musicbrainzArtistId"));
         String musicBrainzReleaseId = text(externalIds.get("musicbrainzReleaseId"));
         String musicBrainzReleaseGroupId = text(externalIds.get("musicbrainzReleaseGroupId"));
 
-        var artist = catalogService.resolveArtist(
-                ownerUserId,
-                request.artistName(),
-                musicBrainzArtistId,
-                providerMetadata
-        );
-        var album = catalogService.resolveAlbum(
-                ownerUserId,
-                request.albumTitle(),
-                request.artistName(),
-                request.releaseDate(),
-                musicBrainzReleaseId,
-                musicBrainzReleaseGroupId,
-                providerMetadata
-        );
-
-        track.setTitle(request.title().trim());
-        track.setArtistName(request.artistName().trim());
-        track.setAlbumTitle(request.albumTitle().trim());
-        track.setReleaseDate(request.releaseDate());
-        track.setTrackNumber(request.trackNumber());
-        track.setDiscNumber(request.discNumber());
-        if (request.durationSeconds() != null && request.durationSeconds() > 0) {
+        if (applyTitle && hasText(request.title())) {
+            track.setTitle(request.title().trim());
+        }
+        if (applyArtist && hasText(request.artistName())) {
+            track.setArtistName(request.artistName().trim());
+        }
+        if (applyAlbum && hasText(request.albumTitle())) {
+            track.setAlbumTitle(request.albumTitle().trim());
+        }
+        if (applyReleaseDate && request.releaseDate() != null) {
+            track.setReleaseDate(request.releaseDate());
+        }
+        if (applyTrackNumber && request.trackNumber() != null) {
+            track.setTrackNumber(request.trackNumber());
+        }
+        if (applyDiscNumber && request.discNumber() != null) {
+            track.setDiscNumber(request.discNumber());
+        }
+        if (fullApply && request.durationSeconds() != null && request.durationSeconds() > 0) {
             track.setDurationSeconds(request.durationSeconds());
         }
-        if (request.genre() != null && !request.genre().isBlank()) {
+        if (applyGenre && hasText(request.genre())) {
             track.setGenre(request.genre().trim());
         }
-        track.setArtistId(artist.getId());
-        track.setAlbumId(album.getId());
-        mergeExternalId(track.getExternalIds(), "musicbrainzRecordingId", request.externalId());
-        mergeExternalId(track.getExternalIds(), "musicbrainzReleaseId", musicBrainzReleaseId);
-        mergeExternalId(track.getExternalIds(), "musicbrainzReleaseGroupId", musicBrainzReleaseGroupId);
-        mergeExternalId(track.getExternalIds(), "musicbrainzArtistId", musicBrainzArtistId);
-        track.getProviderMetadata().put("musicbrainz", providerMetadata);
-        if (request.coverUrl() != null && !request.coverUrl().isBlank()) {
-            track.getProviderMetadata().put("coverUrl", request.coverUrl().trim());
+        if (applyLyrics && hasText(request.lyricsRaw())) {
+            track.setLyricsRaw(request.lyricsRaw());
+            // 替换原文歌词时清空旧译文与逐字时间轴，避免与新 LRC 错位（旧值已在快照中保留）。
+            track.setLyricsTranslation(null);
+            track.setLyricsWords(null);
+            track.getProviderMetadata().put("lyricsProvider", "LRCLIB");
+        }
+
+        boolean catalogChanged = false;
+        if (applyArtist && hasText(track.getArtistName())) {
+            var artist = catalogService.resolveArtist(
+                    ownerUserId,
+                    track.getArtistName(),
+                    musicBrainzArtistId,
+                    providerMetadata
+            );
+            track.setArtistId(artist.getId());
+            catalogChanged = true;
+        }
+        if ((applyAlbum || applyReleaseDate || applyArtist) && hasText(track.getAlbumTitle())) {
+            LocalDate albumReleaseDate = applyReleaseDate ? track.getReleaseDate() : null;
+            var album = catalogService.resolveAlbum(
+                    ownerUserId,
+                    track.getAlbumTitle(),
+                    track.getArtistName(),
+                    albumReleaseDate,
+                    musicBrainzReleaseId,
+                    musicBrainzReleaseGroupId,
+                    providerMetadata
+            );
+            track.setAlbumId(album.getId());
+            catalogChanged = true;
+        }
+
+        mergeExternalIdsForProvider(track.getExternalIds(), providerKey, request.externalId(), externalIds);
+        track.getProviderMetadata().put("provider", request.provider());
+        track.getProviderMetadata().put(providerKey, providerMetadata);
+        if (applyCover && hasText(effectiveCoverUrl)) {
+            track.getProviderMetadata().put("coverUrl", effectiveCoverUrl.trim());
         }
         if (request.score() != null) {
-            track.getProviderMetadata().put("musicbrainzScore", request.score());
+            track.getProviderMetadata().put(providerKey + "Score", request.score());
         }
         track.setMetadataStatus(MetadataStatus.MATCHED.getValue());
         trackRepository.save(track);
 
-        // 手动应用候选的意图就是纠错：允许替换旧封面并按引用回收旧资产。
-        applyDownloadedCover(track, coverFileId);
-        if (snapshotCoverFileId != null
-                && !snapshotCoverFileId.equals(previousCoverFileId)
-                && !snapshotCoverFileId.equals(track.getCoverFileId())) {
-            releaseCoverQuietly(track.getOwnerUserId(), snapshotCoverFileId);
+        // 仅回收非快照保护的旧中间封面，确保「恢复原始元数据」仍能读回原封面。
+        if (applyCover && coverFileId != null) {
+            applyDownloadedCover(track, coverFileId, protectedOriginalCoverFileId);
         }
 
-        catalogService.refreshStatistics(ownerUserId, previousArtistId, previousAlbumId, track);
+        if (catalogChanged) {
+            catalogService.refreshStatistics(ownerUserId, previousArtistId, previousAlbumId, track);
+        }
+        if (syncEventService != null) {
+            syncEventService.record(
+                    ownerUserId,
+                    SyncScope.MUSIC,
+                    "MUSIC_TRACK",
+                    track.getId().toString(),
+                    SyncAction.UPDATED,
+                    track.getVersion(),
+                    Map.of()
+            );
+        }
         return musicLibraryService.toTrackDto(track, isFavorite(ownerUserId, trackId));
     }
 
     private UUID storeRemoteCover(UUID ownerUserId, UUID trackId, String coverUrl) {
         UUID coverFileId = null;
         try {
-            UUID resourceId = UUID.randomUUID();
-            coverFileId = derivedAssetStorageService.storeRemote(new DerivedAssetRequest(
-                    ownerUserId,
-                    coverUrl.trim(),
-                    COVER_RESOURCE_TYPE,
-                    resourceId,
-                    COVER_ASSET_TYPE,
-                    "cover-" + trackId + ".jpg",
-                    "image/jpeg",
-                    SpaceType.PERSONAL
-            ));
+            if (outboundHttpClient != null && coverAssetStore != null) {
+                MusicOutboundHttpClient.MusicCoverDraft draft =
+                        outboundHttpClient.downloadCoverImage(coverUrl.trim(), (int) MAX_REMOTE_COVER_BYTES);
+                if (draft == null) {
+                    return null;
+                }
+                coverFileId = coverAssetStore.storeCopiedCover(
+                        ownerUserId,
+                        SpaceType.PERSONAL,
+                        "cover-" + trackId + extensionForContentType(draft.contentType()),
+                        draft.contentType(),
+                        new ByteArrayInputStream(draft.bytes())
+                );
+            } else {
+                UUID resourceId = UUID.randomUUID();
+                coverFileId = derivedAssetStorageService.storeRemote(new DerivedAssetRequest(
+                        ownerUserId,
+                        coverUrl.trim(),
+                        COVER_RESOURCE_TYPE,
+                        resourceId,
+                        COVER_ASSET_TYPE,
+                        "cover-" + trackId + ".jpg",
+                        "image/jpeg",
+                        SpaceType.PERSONAL
+                ));
+            }
             if (coverFileId != null
                     && musicCoverService != null
                     && !musicCoverService.validateStoredCoverAsset(ownerUserId, coverFileId, MAX_REMOTE_COVER_BYTES)) {
@@ -291,15 +439,17 @@ public class MusicScrapeService {
     }
 
     /**
-     * 在事务内把已下载封面回填到曲目，并按引用回收被替换的旧资产。
+     * 在事务内把已下载封面回填到曲目，并按引用回收被替换的旧资产（跳过原始快照保护的封面）。
      */
-    private void applyDownloadedCover(MusicTrack track, UUID coverFileId) {
+    private void applyDownloadedCover(MusicTrack track, UUID coverFileId, UUID protectedOriginalCoverFileId) {
         if (coverFileId == null) {
             return;
         }
         UUID previousCoverFileId = track.getCoverFileId();
         applyCoverFileId(track, coverFileId);
-        if (previousCoverFileId != null && !previousCoverFileId.equals(coverFileId)) {
+        if (previousCoverFileId != null
+                && !previousCoverFileId.equals(coverFileId)
+                && !previousCoverFileId.equals(protectedOriginalCoverFileId)) {
             releaseCoverQuietly(track.getOwnerUserId(), previousCoverFileId);
         }
     }
@@ -313,8 +463,6 @@ public class MusicScrapeService {
      */
     @Transactional(rollbackFor = Exception.class)
     public MusicScanJobDto scrapeLibrary(UUID ownerUserId, boolean force) {
-        // 整库刮削是重任务：已有排队或执行中的同类任务时直接复用，
-        // 否则连点会把多份 MusicBrainz 全库作业刷进队列。
         MusicScanJob running = taskRecordService
                 .findActiveTaskForOwner(ownerUserId, TASK_TYPE, ACTIVE_TASK_STATUSES)
                 .flatMap(task -> scanJobRepository.findByIdAndOwnerUserId(task.getId(), ownerUserId))
@@ -333,12 +481,11 @@ public class MusicScrapeService {
         job.setTaskId(taskId);
         job.setOwnerUserId(ownerUserId);
         job.setStatus(TaskStatus.QUEUED.getValue());
-        job.setMessage("MusicBrainz 刮削任务已排队");
+        job.setMessage("音乐元数据刮削任务已排队");
         job.setDetails(scrapeDetails(force, 0, 0, 0, 0, 0));
         scanJobRepository.save(job);
 
         MusicScrapeEvent event = new MusicScrapeEvent(taskId, ownerUserId, force);
-        // 任务记录与 Outbox 投递行在同一事务提交，避免"记录已建而消息丢失"的僵尸任务。
         taskDispatchService.enqueue(
                 taskId,
                 QueueNames.TASK_EXCHANGE,
@@ -355,7 +502,6 @@ public class MusicScrapeService {
      * @param ownerUserId 所属用户 ID
      * @param force 是否强制覆盖已匹配条目
      */
-    // 长任务由任务记录和逐项保存维护状态，不使用跨整库扫描的长事务。
     public void executeScrapeLibrary(UUID jobId, UUID ownerUserId, boolean force) {
         MusicScanJob job = scanJobRepository.findById(jobId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "音乐刮削任务不存在"));
@@ -369,11 +515,8 @@ public class MusicScrapeService {
         long totalTracks = trackRepository.countVisibleByOwnerUserId(ownerUserId);
         log.info("开始批量刮削: jobId={}, userId={}, trackCount={}, force={}", jobId, ownerUserId, totalTracks, force);
         job.setStatus(TaskStatus.RUNNING.getValue());
-        job.setMessage("MusicBrainz 刮削中");
+        job.setMessage("音乐元数据刮削中");
         job.setDetails(scrapeDetails(force, 0, 0, 0, 0, 0));
-        // executeScrapeLibrary 无外层事务，job 为脱管实体：merge 返回的新受管实例
-        // 才携带推进后的 version；不接住返回值则后续每次保存仍带旧版本，
-        // 必然触发乐观锁异常并使任务行停留在 RUNNING（同 D-009）。
         job = scanJobRepository.save(job);
 
         int processed = 0;
@@ -383,17 +526,12 @@ public class MusicScrapeService {
         int failed = 0;
         int visited = 0;
 
-        // 逐曲目刮削要走 1 req/s 限流的公网查询与封面下载，处理 20 首就可能超过
-        // 恢复调度器的 stale 阈值；独立心跳线程只刷新 heartbeat_at，
-        // 进度仍由 updateScrapeProgress 按批推进。
         try (TaskHeartbeatRunner.Heartbeat ignored = taskHeartbeatRunner.start(taskId)) {
             Set<UUID> favoriteTrackIds = Set.copyOf(
                     favoriteRepository.findFavoriteTrackIdsByOwnerUserId(ownerUserId));
 
-            // N+1 优化：artist/album 缓存加批量统计刷新。
             Map<String, MusicArtist> artistCache = new LinkedHashMap<>();
             Map<String, MusicAlbum> albumCache = new LinkedHashMap<>();
-            // 同专辑多曲目共用同一封面地址：缓存已入库的派生节点，避免重复下载与重复建对象。
             Map<String, UUID> coverCache = new LinkedHashMap<>();
             Set<UUID> affectedArtistIds = new HashSet<>();
             Set<UUID> affectedAlbumIds = new HashSet<>();
@@ -416,7 +554,7 @@ public class MusicScrapeService {
                     }
                     processed++;
                     try {
-                        List<MusicScrapeCandidateDto> candidates = searchCandidates(track);
+                        List<MusicScrapeCandidateDto> candidates = searchCandidatesWaterfall(track);
                         MusicScrapeCandidateDto best = candidates.isEmpty() ? null : candidates.get(0);
                         if (best == null || (best.score() != null && best.score() < AUTO_APPLY_THRESHOLD)) {
                             Integer bestScore = best == null ? null : best.score();
@@ -426,7 +564,8 @@ public class MusicScrapeService {
                             job = updateScrapeProgress(job, totalTracks, visited, force, processed, matched, skipped, unmatched, failed);
                             continue;
                         }
-                        log.info("[刮削] 命中: trackId={}, score={}", track.getId(), best.score());
+                        log.info("[刮削] 命中: trackId={}, provider={}, score={}",
+                                track.getId(), best.provider(), best.score());
                         applyCandidateBatchCached(ownerUserId, track, best,
                                 favoriteTrackIds.contains(track.getId()), force,
                                 artistCache, albumCache,
@@ -445,12 +584,19 @@ public class MusicScrapeService {
                 }
             }
 
-            // 批量刷新统计，每个 artist/album 只刷新一次。
             log.info("批量刷新统计: artists={}, albums={}", affectedArtistIds.size(), affectedAlbumIds.size());
             catalogService.refreshStatisticsBatch(ownerUserId, affectedArtistIds, affectedAlbumIds);
+            if (matched > 0 && syncEventService != null) {
+                syncEventService.invalidate(
+                        ownerUserId,
+                        SyncScope.MUSIC,
+                        "MUSIC_LIBRARY",
+                        Map.of("source", "SCRAPE", "matched", matched)
+                );
+            }
             job.setStatus(TaskStatus.COMPLETED.getValue());
             job.setScannedFiles(processed);
-            job.setMessage("MusicBrainz 刮削完成，已命中 " + matched + " 个条目");
+            job.setMessage("音乐元数据刮削完成，已命中 " + matched + " 个条目");
             job.setDetails(scrapeDetails(force, processed, matched, skipped, unmatched, failed));
             job = scanJobRepository.save(job);
             taskRecordService.markCompleted(systemTaskId(job), new LinkedHashMap<>(Map.of(
@@ -467,11 +613,7 @@ public class MusicScrapeService {
                     Map.of("jobId", job.getId().toString(), "matched", matched));
         } catch (RuntimeException ex) {
             log.error("音乐刮削任务失败: jobId={}", jobId, ex);
-            // 与扫描同口径：瞬态失败且仍可重试时不写终态，交 MusicTaskRetryService
-            // 置 RETRY_WAIT；否则一次网络抖动就会让重试消息被终态守卫丢掉。
             boolean terminal = isNonRetryable(ex) || taskRecordService.hasExhaustedRetries(taskId);
-            // 失败路径按 id 重新加载最新版本实体后再写终态，避免此前保存抛出的
-            // 乐观锁异常在收尾时二次抛出、使任务行永久停留在 RUNNING。
             MusicScanJob failedJob = scanJobRepository.findById(jobId).orElse(job);
             failedJob.setStatus(terminal ? TaskStatus.FAILED.getValue() : TaskStatus.RUNNING.getValue());
             failedJob.setMessage(terminal
@@ -480,7 +622,6 @@ public class MusicScrapeService {
             failedJob.setDetails(scrapeDetails(force, processed, matched, skipped, unmatched, failed));
             scanJobRepository.save(failedJob);
             if (terminal) {
-                // 失败通知只在终态发一次：重试期间由重试服务在死信终态统一收口。
                 notificationService.notifyOrLog(ownerUserId, "TASK_FAILED",
                         "音乐刮削失败", "刮削失败: " + ex.getMessage(),
                         Map.of("jobId", job.getId().toString()));
@@ -489,9 +630,6 @@ public class MusicScrapeService {
         }
     }
 
-    /**
-     * 明确的业务错误没有重试价值；网络、依赖不可用与未分类运行时异常都按瞬时故障处理。
-     */
     private boolean isNonRetryable(Throwable exception) {
         if (!(exception instanceof BusinessException businessException)) {
             return false;
@@ -520,8 +658,6 @@ public class MusicScrapeService {
         if (totalTracks > 0 && (visited == totalTracks || visited % 20 == 0)) {
             int progress = 10 + (int) Math.floor((visited * 80.0) / totalTracks);
             taskRecordService.updateExecution(systemTaskId(job), "SCRAPING", progress);
-            // 脱管实体 merge 返回携带新版本号的实例，必须回传给调用方，
-            // 否则下一次保存仍携带旧版本触发乐观锁异常（同 D-009）。
             return scanJobRepository.save(job);
         }
         return job;
@@ -542,17 +678,46 @@ public class MusicScrapeService {
         )));
     }
 
-    private List<MusicScrapeCandidateDto> searchCandidates(MusicTrack track) {
+    private List<MusicScrapeCandidateDto> searchCandidates(
+            MusicTrack track,
+            String customQuery,
+            String customArtist,
+            String providerFilter,
+            boolean batchMode
+    ) {
         if (metadataProviders.isEmpty()) {
             log.debug("无元数据提供者注册，跳过: trackId={}", track.getId());
             return List.of();
         }
+        String normalizedFilter = providerFilter == null ? "" : providerFilter.trim().toLowerCase(Locale.ROOT);
+        boolean filterAll = normalizedFilter.isEmpty() || "all".equals(normalizedFilter);
+
+        List<MusicMetadataProvider> orderedProviders = metadataProviders.stream()
+                .sorted(Comparator.comparingInt(MusicMetadataProvider::priority))
+                .toList();
         List<MusicScrapeCandidateDto> candidates = new ArrayList<>();
-        for (MusicMetadataProvider provider : metadataProviders) {
-            List<MusicScrapeCandidateDto> providerCandidates = provider.search(track);
+        int matchedProviders = 0;
+        int enabledProviders = 0;
+        for (MusicMetadataProvider provider : orderedProviders) {
+            if (!filterAll && !matchesProviderFilter(provider, normalizedFilter)) {
+                continue;
+            }
+            matchedProviders++;
+            if (!provider.isEnabled()) {
+                continue;
+            }
+            enabledProviders++;
+            List<MusicScrapeCandidateDto> providerCandidates =
+                    provider.search(track, customQuery, customArtist, batchMode);
             log.info("提供者返回候选: provider={}, count={}, trackId={}",
                     provider.providerName(), providerCandidates.size(), track.getId());
             candidates.addAll(providerCandidates);
+        }
+        if (!batchMode && matchedProviders > 0 && enabledProviders == 0) {
+            String message = filterAll
+                    ? "音乐在线刮削尚未开启，请在配置中心启用 iTunes 或 MusicBrainz 元数据提供方"
+                    : "所选音乐刮削源（" + providerFilter.trim() + "）尚未开启，请前往配置中心启用后重试";
+            throw new BusinessException(ErrorCode.MEDIA_PROVIDER_CONFIG_INVALID, message);
         }
         candidates.sort((left, right) -> Integer.compare(
                 right.score() == null ? 0 : right.score(),
@@ -561,12 +726,55 @@ public class MusicScrapeService {
         return candidates;
     }
 
+    /** 批量任务瀑布流查询：主力源高分且带封面即短路，跳过低速兜底源。 */
+    private List<MusicScrapeCandidateDto> searchCandidatesWaterfall(MusicTrack track) {
+        if (metadataProviders.isEmpty()) {
+            return List.of();
+        }
+        List<MusicMetadataProvider> orderedProviders = metadataProviders.stream()
+                .sorted(Comparator.comparingInt(MusicMetadataProvider::priority))
+                .toList();
+        List<MusicScrapeCandidateDto> candidates = new ArrayList<>();
+        for (MusicMetadataProvider provider : orderedProviders) {
+            List<MusicScrapeCandidateDto> providerCandidates = provider.search(track, null, null, true);
+            if (!providerCandidates.isEmpty()) {
+                candidates.addAll(providerCandidates);
+                MusicScrapeCandidateDto top = providerCandidates.get(0);
+                if (top.score() != null
+                        && top.score() >= WATERFALL_SATISFIED_THRESHOLD
+                        && hasText(top.coverUrl())) {
+                    break;
+                }
+            }
+        }
+        candidates.sort((left, right) -> Integer.compare(
+                right.score() == null ? 0 : right.score(),
+                left.score() == null ? 0 : left.score()
+        ));
+        return candidates;
+    }
+
+    private boolean matchesProviderFilter(MusicMetadataProvider provider, String normalizedFilter) {
+        String id = provider.providerId();
+        String name = provider.providerName() == null ? "" : provider.providerName().trim().toLowerCase(Locale.ROOT);
+        return normalizedFilter.equals(id) || normalizedFilter.equals(name);
+    }
+
     private boolean shouldSkip(MusicTrack track) {
         if (MetadataStatus.MANUAL.getValue().equals(track.getMetadataStatus())) {
             return true;
         }
-        Object recordingId = track.getExternalIds() == null ? null : track.getExternalIds().get("musicbrainzRecordingId");
-        return recordingId != null && !recordingId.toString().isBlank();
+        Map<String, Object> externalIds = track.getExternalIds();
+        if (externalIds == null) {
+            return false;
+        }
+        return hasNonBlankEntry(externalIds, "itunesTrackId")
+                || hasNonBlankEntry(externalIds, "musicbrainzRecordingId");
+    }
+
+    private boolean hasNonBlankEntry(Map<String, Object> map, String key) {
+        Object value = map.get(key);
+        return value != null && !value.toString().isBlank();
     }
 
     private MusicScanJobDto toDto(MusicScanJob job) {
@@ -595,60 +803,8 @@ public class MusicScrapeService {
         return favoriteRepository.findByOwnerUserIdAndTrackId(ownerUserId, trackId).isPresent();
     }
 
-    private void applyCandidateBatch(UUID ownerUserId, MusicTrack track, MusicScrapeCandidateDto candidate, boolean favorite) {
-        UUID previousArtistId = track.getArtistId();
-        UUID previousAlbumId = track.getAlbumId();
-
-        Map<String, Object> externalIds = candidate.externalIds() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(candidate.externalIds());
-        Map<String, Object> providerMetadata = candidate.providerMetadata() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(candidate.providerMetadata());
-        String musicBrainzArtistId = text(externalIds.get("musicbrainzArtistId"));
-        String musicBrainzReleaseId = text(externalIds.get("musicbrainzReleaseId"));
-        String musicBrainzReleaseGroupId = text(externalIds.get("musicbrainzReleaseGroupId"));
-
-        var artist = catalogService.resolveArtist(ownerUserId, candidate.artistName(), musicBrainzArtistId, providerMetadata);
-        var album = catalogService.resolveAlbum(ownerUserId, candidate.albumTitle(), candidate.artistName(),
-                candidate.releaseDate(), musicBrainzReleaseId, musicBrainzReleaseGroupId, providerMetadata);
-
-        track.setTitle(candidate.title().trim());
-        track.setArtistName(candidate.artistName().trim());
-        track.setAlbumTitle(candidate.albumTitle().trim());
-        track.setReleaseDate(candidate.releaseDate());
-        track.setTrackNumber(candidate.trackNumber());
-        track.setDiscNumber(candidate.discNumber());
-        if (candidate.durationSeconds() != null && candidate.durationSeconds() > 0) {
-            track.setDurationSeconds(candidate.durationSeconds());
-        }
-        if (candidate.genre() != null && !candidate.genre().isBlank()) {
-            track.setGenre(candidate.genre().trim());
-        }
-        track.setArtistId(artist.getId());
-        track.setAlbumId(album.getId());
-        mergeExternalId(track.getExternalIds(), "musicbrainzRecordingId", candidate.externalId());
-        mergeExternalId(track.getExternalIds(), "musicbrainzReleaseId", musicBrainzReleaseId);
-        mergeExternalId(track.getExternalIds(), "musicbrainzReleaseGroupId", musicBrainzReleaseGroupId);
-        mergeExternalId(track.getExternalIds(), "musicbrainzArtistId", musicBrainzArtistId);
-        track.getProviderMetadata().put("musicbrainz", providerMetadata);
-        if (candidate.coverUrl() != null && !candidate.coverUrl().isBlank()) {
-            track.getProviderMetadata().put("coverUrl", candidate.coverUrl().trim());
-        }
-        if (candidate.score() != null) {
-            track.getProviderMetadata().put("musicbrainzScore", candidate.score());
-        }
-        track.setMetadataStatus(MetadataStatus.MATCHED.getValue());
-        trackRepository.save(track);
-        log.info("[刮削应用] trackId={}, score={}, hasCover={}, mbRecordingIdPresent={}",
-                track.getId(), candidate.score(), candidate.coverUrl() != null && !candidate.coverUrl().isBlank(),
-                externalIds.get("musicbrainzRecordingId") != null);
-
-        // 未缓存的批量路径没有 force 上下文：保持“已有封面不覆盖”的旧语义。
-        downloadCover(ownerUserId, track, candidate.coverUrl(), false, null);
-
-        catalogService.refreshStatistics(ownerUserId, previousArtistId, previousAlbumId, track);
-    }
-
     /**
-     * 带缓存的批量刮削应用。使用 artist/album 缓存减少 DB 查询，
-     * 收集受影响的 ID 用于后续批量刷新统计。
+     * 带缓存的批量刮削应用：使用 artist/album/cover 缓存减少 DB 与下载往返，并在缺词时自动通过 LRCLIB 补齐同步歌词。
      */
     private void applyCandidateBatchCached(
             UUID ownerUserId, MusicTrack track, MusicScrapeCandidateDto candidate, boolean favorite,
@@ -661,56 +817,128 @@ public class MusicScrapeService {
         UUID previousArtistId = track.getArtistId();
         UUID previousAlbumId = track.getAlbumId();
 
-        Map<String, Object> externalIds = candidate.externalIds() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(candidate.externalIds());
-        Map<String, Object> providerMetadata = candidate.providerMetadata() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(candidate.providerMetadata());
+        String providerKey = normalizeProviderKey(candidate.provider());
+        Map<String, Object> externalIds = candidate.externalIds() == null
+                ? new LinkedHashMap<>()
+                : new LinkedHashMap<>(candidate.externalIds());
+        Map<String, Object> providerMetadata = candidate.providerMetadata() == null
+                ? new LinkedHashMap<>()
+                : new LinkedHashMap<>(candidate.providerMetadata());
+        providerMetadata.putIfAbsent("provider", candidate.provider());
         String musicBrainzArtistId = text(externalIds.get("musicbrainzArtistId"));
         String musicBrainzReleaseId = text(externalIds.get("musicbrainzReleaseId"));
         String musicBrainzReleaseGroupId = text(externalIds.get("musicbrainzReleaseGroupId"));
 
-        var artist = catalogService.resolveArtistCached(ownerUserId, candidate.artistName(),
+        String resolvedTitle = hasText(candidate.title()) ? candidate.title().trim() : track.getTitle();
+        String resolvedArtist = hasText(candidate.artistName()) ? candidate.artistName().trim() : track.getArtistName();
+        String resolvedAlbum = hasText(candidate.albumTitle()) ? candidate.albumTitle().trim() : track.getAlbumTitle();
+
+        var artist = catalogService.resolveArtistCached(ownerUserId, resolvedArtist,
                 musicBrainzArtistId, providerMetadata, artistCache);
-        var album = catalogService.resolveAlbumCached(ownerUserId, candidate.albumTitle(), candidate.artistName(),
+        var album = catalogService.resolveAlbumCached(ownerUserId, resolvedAlbum, resolvedArtist,
                 candidate.releaseDate(), musicBrainzReleaseId, musicBrainzReleaseGroupId, providerMetadata, albumCache);
 
-        track.setTitle(candidate.title().trim());
-        track.setArtistName(candidate.artistName().trim());
-        track.setAlbumTitle(candidate.albumTitle().trim());
+        track.setTitle(resolvedTitle);
+        track.setArtistName(resolvedArtist);
+        track.setAlbumTitle(resolvedAlbum);
         track.setReleaseDate(candidate.releaseDate());
         track.setTrackNumber(candidate.trackNumber());
         track.setDiscNumber(candidate.discNumber());
         if (candidate.durationSeconds() != null && candidate.durationSeconds() > 0) {
             track.setDurationSeconds(candidate.durationSeconds());
         }
-        if (candidate.genre() != null && !candidate.genre().isBlank()) {
+        if (hasText(candidate.genre())) {
             track.setGenre(candidate.genre().trim());
         }
         track.setArtistId(artist.getId());
         track.setAlbumId(album.getId());
-        mergeExternalId(track.getExternalIds(), "musicbrainzRecordingId", candidate.externalId());
-        mergeExternalId(track.getExternalIds(), "musicbrainzReleaseId", musicBrainzReleaseId);
-        mergeExternalId(track.getExternalIds(), "musicbrainzReleaseGroupId", musicBrainzReleaseGroupId);
-        mergeExternalId(track.getExternalIds(), "musicbrainzArtistId", musicBrainzArtistId);
-        track.getProviderMetadata().put("musicbrainz", providerMetadata);
-        if (candidate.coverUrl() != null && !candidate.coverUrl().isBlank()) {
-            track.getProviderMetadata().put("coverUrl", candidate.coverUrl().trim());
+
+        mergeExternalIdsForProvider(track.getExternalIds(), providerKey, candidate.externalId(), externalIds);
+        track.getProviderMetadata().put("provider", candidate.provider());
+        track.getProviderMetadata().put(providerKey, providerMetadata);
+        String hdCoverUrl = resolveHdCoverUrl(candidate.coverUrl(), providerMetadata);
+        if (hasText(hdCoverUrl)) {
+            track.getProviderMetadata().put("coverUrl", hdCoverUrl.trim());
         }
         if (candidate.score() != null) {
-            track.getProviderMetadata().put("musicbrainzScore", candidate.score());
+            track.getProviderMetadata().put(providerKey + "Score", candidate.score());
         }
+
+        // 批量刮削时自动通过 LRCLIB 补齐缺失歌词（已有本地或手工歌词时不覆盖）。
+        maybeAutoFetchLyrics(track);
+
         track.setMetadataStatus(MetadataStatus.MATCHED.getValue());
         trackRepository.save(track);
-        log.info("[刮削应用] trackId={}, score={}, hasCover={}, mbRecordingIdPresent={}",
-                track.getId(), candidate.score(), candidate.coverUrl() != null && !candidate.coverUrl().isBlank(),
-                externalIds.get("musicbrainzRecordingId") != null);
+        log.info("[刮削应用] trackId={}, provider={}, score={}, hasCover={}",
+                track.getId(), candidate.provider(), candidate.score(), hasText(hdCoverUrl));
 
-        // 自动扫描默认保留原封面；显式强制重刮时才覆盖，并复用同专辑已下载的封面。
-        downloadCover(ownerUserId, track, candidate.coverUrl(), force, coverCache);
+        downloadCover(ownerUserId, track, hdCoverUrl, force, coverCache);
 
-        // 收集受影响的 artist/album ID（不逐个刷新，最后批量刷新）
-        if (previousArtistId != null) affectedArtistIds.add(previousArtistId);
+        if (previousArtistId != null) {
+            affectedArtistIds.add(previousArtistId);
+        }
         affectedArtistIds.add(artist.getId());
-        if (previousAlbumId != null) affectedAlbumIds.add(previousAlbumId);
+        if (previousAlbumId != null) {
+            affectedAlbumIds.add(previousAlbumId);
+        }
         affectedAlbumIds.add(album.getId());
+    }
+
+    private void maybeAutoFetchLyrics(MusicTrack track) {
+        if (lrclibLyricsService == null
+                || configService == null
+                || !configService.lrclibAutoFetchEnabled()
+                || hasText(track.getLyricsRaw())) {
+            return;
+        }
+        LrclibLyricsService.LyricsResult lyricsResult = lrclibLyricsService.search(
+                track.getArtistName(),
+                track.getTitle(),
+                track.getAlbumTitle(),
+                track.getDurationSeconds()
+        );
+        if (lyricsResult != null && hasText(lyricsResult.preferredLyrics())) {
+            track.setLyricsRaw(lyricsResult.preferredLyrics());
+            track.getProviderMetadata().put("lyricsProvider", "LRCLIB");
+        }
+    }
+
+    private Set<String> normalizeFields(Set<String> rawFields) {
+        if (rawFields == null || rawFields.isEmpty()) {
+            return Set.of();
+        }
+        return rawFields.stream()
+                .filter(this::hasText)
+                .map(String::trim)
+                .collect(Collectors.toSet());
+    }
+
+    private String normalizeProviderKey(String provider) {
+        if (provider == null || provider.isBlank()) {
+            return "musicbrainz";
+        }
+        return provider.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private void mergeExternalIdsForProvider(
+            Map<String, Object> target,
+            String providerKey,
+            String externalId,
+            Map<String, Object> incoming
+    ) {
+        if (target == null) {
+            return;
+        }
+        if (incoming != null) {
+            incoming.forEach((key, value) -> mergeExternalId(target, key, text(value)));
+        }
+        if ("itunes".equals(providerKey)) {
+            mergeExternalId(target, "itunesTrackId", externalId);
+        } else if ("musicbrainz".equals(providerKey)) {
+            mergeExternalId(target, "musicbrainzRecordingId", externalId);
+        } else {
+            mergeExternalId(target, providerKey + "Id", externalId);
+        }
     }
 
     private void mergeExternalId(Map<String, Object> externalIds, String key, String value) {
@@ -720,28 +948,65 @@ public class MusicScrapeService {
         externalIds.put(key, value.trim());
     }
 
-    private Map<String, Object> candidateExternalIds(MusicScrapeApplyRequest request) {
-        Map<String, Object> values = request.externalIds() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(request.externalIds());
-        mergeExternalId(values, "musicbrainzRecordingId", request.externalId());
+    private Map<String, Object> candidateExternalIds(MusicScrapeApplyRequest request, String providerKey) {
+        Map<String, Object> values = request.externalIds() == null
+                ? new LinkedHashMap<>()
+                : new LinkedHashMap<>(request.externalIds());
+        if ("itunes".equals(providerKey)) {
+            mergeExternalId(values, "itunesTrackId", request.externalId());
+        } else if ("musicbrainz".equals(providerKey)) {
+            mergeExternalId(values, "musicbrainzRecordingId", request.externalId());
+        }
         return values;
     }
 
-    private Map<String, Object> candidateProviderMetadata(MusicScrapeApplyRequest request) {
-        Map<String, Object> values = request.providerMetadata() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(request.providerMetadata());
+    private Map<String, Object> candidateProviderMetadata(MusicScrapeApplyRequest request, String effectiveCoverUrl) {
+        Map<String, Object> values = request.providerMetadata() == null
+                ? new LinkedHashMap<>()
+                : new LinkedHashMap<>(request.providerMetadata());
         values.putIfAbsent("provider", request.provider());
-        values.putIfAbsent("coverUrl", request.coverUrl());
-        values.putIfAbsent("score", request.score());
+        if (hasText(effectiveCoverUrl)) {
+            values.put("coverUrl", effectiveCoverUrl.trim());
+        }
+        if (request.score() != null) {
+            values.putIfAbsent("score", request.score());
+        }
         return values;
+    }
+
+    private String resolveHdCoverUrl(MusicScrapeApplyRequest request) {
+        return resolveHdCoverUrl(request.coverUrl(), request.providerMetadata());
+    }
+
+    private String resolveHdCoverUrl(String coverUrl, Map<String, Object> providerMetadata) {
+        String hdFromMeta = providerMetadata == null ? null : text(providerMetadata.get("hdCoverUrl"));
+        String candidate = hasText(hdFromMeta) ? hdFromMeta : coverUrl;
+        if (!hasText(candidate)) {
+            return null;
+        }
+        return ItunesMusicMetadataProvider.upgradeArtworkUrl(candidate.trim(), 1000);
+    }
+
+    private String extensionForContentType(String contentType) {
+        if (contentType == null) {
+            return ".jpg";
+        }
+        return switch (contentType.toLowerCase(Locale.ROOT)) {
+            case "image/png" -> ".png";
+            case "image/webp" -> ".webp";
+            case "image/gif" -> ".gif";
+            default -> ".jpg";
+        };
     }
 
     private String text(Object value) {
         return value == null ? null : value.toString();
     }
 
-    /**
-     * 下载封面图片到 MinIO 并设置 track.coverFileId。
-     * 跳过条件：coverUrl 为空、track 已有 coverFileId、或下载失败。
-     */
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
     private void downloadCover(
             UUID ownerUserId,
             MusicTrack track,
@@ -763,6 +1028,7 @@ public class MusicScrapeService {
             return;
         }
         UUID previousCoverFileId = track.getCoverFileId();
+        UUID protectedOriginalCoverFileId = MusicMetadataService.originalCoverFileId(track);
         UUID coverFileId = storeRemoteCover(ownerUserId, track.getId(), cacheKey);
         if (coverFileId == null) {
             return;
@@ -771,7 +1037,9 @@ public class MusicScrapeService {
         if (coverCache != null) {
             coverCache.put(cacheKey, coverFileId);
         }
-        if (previousCoverFileId != null && !previousCoverFileId.equals(coverFileId)) {
+        if (previousCoverFileId != null
+                && !previousCoverFileId.equals(coverFileId)
+                && !previousCoverFileId.equals(protectedOriginalCoverFileId)) {
             releaseCoverQuietly(track.getOwnerUserId(), previousCoverFileId);
         }
         log.info("[封面下载] trackId={}, coverFileId={}", track.getId(), coverFileId);

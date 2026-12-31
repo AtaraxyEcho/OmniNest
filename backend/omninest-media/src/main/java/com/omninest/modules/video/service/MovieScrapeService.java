@@ -342,16 +342,45 @@ public class MovieScrapeService {
         // 网络 IO 在事务外执行，避免长时间占用 DB 连接
         List<ScrapeCandidateDto> candidates = new ArrayList<>();
         MetadataProviderUnavailableException unavailable = null;
+        int matchedProviders = 0;
+        int enabledProviders = 0;
+        int configuredProviders = 0;
         for (MetadataProvider provider : metadataProviders) {
             if (normalizedProvider != null && !normalizedProvider.equalsIgnoreCase(provider.providerName())) {
                 continue;
             }
+            matchedProviders++;
+            if (!provider.isEnabled()) {
+                continue;
+            }
+            enabledProviders++;
+            if (!provider.isConfigured()) {
+                continue;
+            }
+            configuredProviders++;
             try {
                 candidates.addAll(provider.search(guess));
             } catch (MetadataProviderUnavailableException ex) {
                 // 单个提供器不可达不立刻中断：其它提供器可能仍有结果。
                 unavailable = ex;
                 log.warn("元数据提供器不可达: provider={}, reason={}", ex.providerName(), ex.getMessage());
+            }
+        }
+        // 未启用或未配置凭据时直接给出明确引导错误，避免静默返回空列表误导用户以为片名搜不到。
+        if (candidates.isEmpty() && unavailable == null && matchedProviders > 0) {
+            if (enabledProviders == 0) {
+                String scope = normalizedProvider == null ? "影视在线刮削" : normalizedProvider + " 刮削源";
+                throw new BusinessException(
+                        ErrorCode.MEDIA_PROVIDER_CONFIG_INVALID,
+                        scope + "尚未开启，请在配置中心启用后重试"
+                );
+            }
+            if (configuredProviders == 0) {
+                String scope = normalizedProvider == null ? "TMDB" : normalizedProvider;
+                throw new BusinessException(
+                        ErrorCode.MEDIA_PROVIDER_CONFIG_INVALID,
+                        "尚未配置 " + scope + " API Key 或 Access Token，请前往配置中心填写"
+                );
             }
         }
         // 全部为空且有提供器不可达时报错：空列表会被前端渲染成「没有候选」。

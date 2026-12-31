@@ -520,7 +520,13 @@ public class MusicAdminService {
             }
             var restoredArtist = catalogService.resolveArtist(catalogOwnerId, track.getArtistName(), null, null);
             var restoredAlbum = catalogService.resolveAlbum(
-                    catalogOwnerId, track.getAlbumTitle(), track.getArtistName(), null, null, null, null);
+                    catalogOwnerId,
+                    track.getAlbumTitle(),
+                    track.getArtistName(),
+                    track.getReleaseDate(),
+                    null,
+                    null,
+                    null);
             track.setArtistId(restoredArtist.getId());
             track.setAlbumId(restoredAlbum.getId());
             trackRepository.save(track);

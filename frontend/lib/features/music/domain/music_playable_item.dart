@@ -12,10 +12,19 @@ enum MusicPlatform {
 
   /// 将后端平台标识转换为类型安全枚举。
   static MusicPlatform fromApiValue(String value) {
-    return MusicPlatform.values.firstWhere(
-      (platform) => platform.apiValue == value.trim().toLowerCase(),
-      orElse: () => throw FormatException('不支持的音乐平台: $value'),
-    );
+    return tryFromApiValue(value) ??
+        (throw FormatException('不支持的音乐平台: $value'));
+  }
+
+  /// 安全解析后端平台标识；遇到未知平台返回 null，避免在 UI 构建阶段抛出未捕获异常。
+  static MusicPlatform? tryFromApiValue(String value) {
+    final normalized = value.trim().toLowerCase();
+    for (final platform in MusicPlatform.values) {
+      if (platform.apiValue == normalized) {
+        return platform;
+      }
+    }
+    return null;
   }
 }
 
@@ -137,6 +146,12 @@ class MusicPlayableItem {
   final bool lyricsLoadFailed;
 
   String get playableKey => ref.playableKey;
+
+  /// 是否属于本地曲库曲目（仅本地曲目拥有服务端 UUID，支持编辑、刮削、加入本地歌单与本地收藏）。
+  bool get isLocal => ref is LocalMusicRef;
+
+  /// 是否属于外部在线平台曲目。
+  bool get isOnline => ref is OnlineMusicRef;
 
   MusicPlayableItem copyWith({MusicTrack? track, bool? lyricsLoadFailed}) {
     return MusicPlayableItem(

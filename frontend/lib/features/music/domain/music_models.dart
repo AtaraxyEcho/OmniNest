@@ -25,6 +25,9 @@ class MusicTrack {
     this.coverThumbUrl,
     this.updatedAt,
     this.hue,
+    this.releaseDate,
+    this.trackNumber,
+    this.discNumber,
   });
 
   factory MusicTrack.fromJson(Map<String, dynamic> json) {
@@ -49,6 +52,9 @@ class MusicTrack {
       favorite: _asBool(json['favorite']),
       updatedAt: _parseDateTime(json['updatedAt']),
       hue: _nullableInt(json['hue']),
+      releaseDate: _parseDateTime(json['releaseDate']),
+      trackNumber: _nullableInt(json['trackNumber']),
+      discNumber: _nullableInt(json['discNumber']),
     );
   }
 
@@ -89,6 +95,15 @@ class MusicTrack {
   /// 曲目色相 0-359（样例 `--hue`），后端扫描/刮削回填；NULL 表示未提取，
   /// 展示层需回落到主题强调色，不能拿 id 哈希派生不可控色相。
   final int? hue;
+  final DateTime? releaseDate;
+  final int? trackNumber;
+  final int? discNumber;
+
+  String? get releaseDateText {
+    final date = releaseDate;
+    if (date == null) return null;
+    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  }
 
   /// 列表与封面格子用的展示地址：优先平台缩放图，其次本地派生缩略图，缺省回退原图。
   String? get listCoverUrl {
@@ -154,6 +169,9 @@ class MusicTrack {
       favorite: favorite ?? this.favorite,
       updatedAt: updatedAt,
       hue: hue,
+      releaseDate: releaseDate,
+      trackNumber: trackNumber,
+      discNumber: discNumber,
     );
   }
 }
@@ -506,6 +524,7 @@ class MusicScrapeCandidate {
     this.discNumber,
     this.coverUrl,
     this.score,
+    this.genre,
     this.externalIds = const MusicExternalIds(),
     this.providerMetadata = const MusicProviderMetadata(),
   });
@@ -523,6 +542,7 @@ class MusicScrapeCandidate {
       discNumber: _nullableInt(json['discNumber']),
       coverUrl: json['coverUrl']?.toString(),
       score: _nullableInt(json['score']),
+      genre: json['genre']?.toString(),
       externalIds: MusicExternalIds.fromJson(_asMap(json['externalIds'])),
       providerMetadata: MusicProviderMetadata.fromJson(
         _asMap(json['providerMetadata']),
@@ -541,6 +561,7 @@ class MusicScrapeCandidate {
   final int? discNumber;
   final String? coverUrl;
   final int? score;
+  final String? genre;
   final MusicExternalIds externalIds;
   final MusicProviderMetadata providerMetadata;
 
@@ -551,9 +572,17 @@ class MusicScrapeCandidate {
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }
 
+  String get durationText {
+    final total = durationSeconds ?? 0;
+    if (total <= 0) return '--:--';
+    final minutes = total ~/ 60;
+    final seconds = total % 60;
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+  }
+
   String get scoreText => score == null ? '--' : '$score';
 
-  Map<String, dynamic> toApplyJson() {
+  Map<String, dynamic> toApplyJson({Set<String>? fields, String? lyricsRaw}) {
     return {
       'provider': provider,
       'externalId': externalId,
@@ -566,8 +595,12 @@ class MusicScrapeCandidate {
       'discNumber': discNumber,
       'coverUrl': coverUrl,
       'score': score,
+      'genre': genre,
       'externalIds': externalIds.toJson(),
       'providerMetadata': providerMetadata.toJson(),
+      if (fields != null && fields.isNotEmpty) 'fields': fields.toList(),
+      if (lyricsRaw != null && lyricsRaw.trim().isNotEmpty)
+        'lyricsRaw': lyricsRaw,
     };
   }
 }
@@ -1425,6 +1458,17 @@ class MusicLyricsResult {
       return plain;
     }
     return null;
+  }
+
+  bool get isSynced => (syncedLyrics?.trim().isNotEmpty ?? false);
+
+  int get lineCount {
+    final raw = bestLyrics;
+    if (raw == null || raw.isEmpty) return 0;
+    return raw
+        .split(RegExp(r'\r?\n'))
+        .where((line) => line.trim().isNotEmpty)
+        .length;
   }
 }
 

@@ -44,6 +44,15 @@ export 'package:omninest/features/reader/domain/reader_annotation.dart'
     show ReaderAnnotation;
 export 'package:omninest/features/reader/domain/reader_bookmark.dart'
     show ReaderBookmark;
+export 'package:omninest/features/reader/domain/reader_category_normalizer.dart'
+    show
+        ReaderBookCategory,
+        collectReaderBookCategories,
+        kReaderBookCategories,
+        matchesReaderCategoryFilter,
+        readerCategoryLabel,
+        resolveReaderCategoryKeys,
+        resolveReaderCategoryKeysFromGenres;
 export 'package:omninest/features/reader/domain/reader_models.dart'
     show
         ReaderChapter,

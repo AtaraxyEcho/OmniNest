@@ -28,4 +28,7 @@ abstract final class AppErrorCodes {
 
   /// 偏好快照版本冲突：提交时的基线版本已被其他设备改写。
   static const preferenceVersionConflict = 'PREFERENCE_VERSION_CONFLICT';
+
+  /// 元数据刮削提供器在配置中心未开启或缺少必要凭据（API Key / Token）。
+  static const mediaProviderConfigInvalid = 'MEDIA_PROVIDER_CONFIG_INVALID';
 }

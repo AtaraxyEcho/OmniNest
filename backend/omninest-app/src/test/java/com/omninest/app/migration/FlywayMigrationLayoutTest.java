@@ -50,7 +50,8 @@ class FlywayMigrationLayoutTest {
                 "V011__audit_full_remediation_constraints_and_cleanup.sql",
                 "V012__rename_object_version_id.sql",
                 "V013__reader_annotation_style.sql",
-                "V014__reader_metadata_scrape_support.sql"
+                "V014__reader_metadata_scrape_support.sql",
+                "V015__music_metadata_scrape_support.sql"
         );
         Assertions.assertThat(scriptNames)
                 .allMatch(name -> MIGRATION_NAME.matcher(name).matches());

@@ -202,18 +202,77 @@ class DesktopMusicScanPage extends ConsumerWidget {
     WidgetRef ref,
   ) async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showDesktopConfirm(
+    var forceOverwrite = false;
+    final confirmed = await showDesktopDialog<bool>(
       context,
-      title: l10n.musicScrapeLibraryConfirmTitle,
-      message: l10n.musicScrapeLibraryConfirmMessage,
-      confirmLabel: l10n.musicScrapeLibrary,
-      cancelLabel: l10n.musicCancel,
+      builder:
+          (dialogContext) => StatefulBuilder(
+            builder: (ctx, setDialogState) {
+              final skin = DesktopSkin.of(ctx);
+              return DesktopDialog(
+                eyebrow: l10n.desktopNavMusic,
+                title: l10n.musicScrapeLibraryConfirmTitle,
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.musicScrapeLibraryConfirmIncremental,
+                      style: DesktopType.dense(skin.text2),
+                    ),
+                    const SizedBox(height: 14),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap:
+                          () => setDialogState(
+                            () => forceOverwrite = !forceOverwrite,
+                          ),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: Checkbox(
+                              value: forceOverwrite,
+                              onChanged:
+                                  (value) => setDialogState(
+                                    () => forceOverwrite = value ?? false,
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              l10n.musicScrapeLibraryForceLabel,
+                              style: DesktopType.caption(skin.text),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  DesktopButton(
+                    label: l10n.musicCancel,
+                    onPressed: () => closeDesktopModal(ctx, false),
+                  ),
+                  DesktopButton(
+                    label: l10n.musicScrapeLibrary,
+                    icon: DesktopIcons.sparkle,
+                    variant: DesktopButtonVariant.primary,
+                    onPressed: () => closeDesktopModal(ctx, true),
+                  ),
+                ],
+              );
+            },
+          ),
     );
-    if (!confirmed || !context.mounted) return;
+    if (confirmed != true || !context.mounted) return;
     try {
       await ref
           .read(musicCenterControllerProvider.notifier)
-          .scrapeLibrary(force: true);
+          .scrapeLibrary(force: forceOverwrite);
     } on Exception catch (error) {
       if (!context.mounted) return;
       showDesktopToast(

@@ -39,8 +39,8 @@ public final class ReaderMetadataSanitizer {
     private static final Pattern NUMERIC_ENTITY = Pattern.compile("&#(x?[0-9a-fA-F]+);");
     private static final Pattern MULTI_BLANK_LINES = Pattern.compile("\\n{3,}");
     private static final Pattern MULTI_SPACES = Pattern.compile("[ \\t\\u00A0]{2,}");
-    private static final Pattern GENRE_SPLIT = Pattern.compile("[,;，；、/|]+");
-    private static final Pattern PURE_CLASSIFICATION_CODE = Pattern.compile("^[A-Za-z]{0,3}\\d[\\d.\\-/]*$");
+    private static final Pattern GENRE_SPLIT = Pattern.compile("(?:--|[,;，；、/|]+)");
+    private static final Pattern PURE_CLASSIFICATION_CODE = Pattern.compile("^[A-Za-z]{0,3}\\d[\\d.\\-/\\s]*$");
     private static final Pattern ISBN_TOKEN = Pattern.compile("(?i)(?:urn:isbn:|isbn[:\\s-]*)?([0-9Xx\\-\\s]{10,20})");
     private static final Pattern DATE_YMD = Pattern.compile("^(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})");
     private static final Pattern DATE_YM = Pattern.compile("^(\\d{4})[-/.](\\d{1,2})(?:$|\\D)");
@@ -71,7 +71,11 @@ public final class ReaderMetadataSanitizer {
     private static final Set<String> NOISE_GENRE_TOKENS = Set.of(
             "epub", "epub下载", "kindle", "kindle推送", "mobi", "azw3", "pdf", "txt",
             "电子书", "电子书下载", "精校", "精校版", "完整版", "全本", "实体书", "中文", "简体", "繁体",
-            "unknown", "general", "fiction / general", "non-classifiable"
+            "unknown", "general", "fiction / general", "non-classifiable",
+            // 过滤常见众包非题材标签（产地、连载期刊、完结态等）
+            "国产", "中国", "日本", "欧美", "美国", "英国", "法国", "俄国", "苏联",
+            "周刊少年jump", "少年jump", "jump", "集英社", "讲谈社", "小学馆", "角川",
+            "已完结", "完结", "连载中", "单行本", "全集", "套装"
     );
 
     private ReaderMetadataSanitizer() {
@@ -111,9 +115,22 @@ public final class ReaderMetadataSanitizer {
      * 清洗并拆分分类/标签列表，过滤搬运站广告词、纯分类号与超长句子。
      */
     public static List<String> sanitizeGenres(Collection<String> rawSubjects) {
+        return sanitizeGenres(rawSubjects, null, null);
+    }
+
+    /**
+     * 清洗并拆分分类/标签列表，同时剔除与书名、作者名重复的众包噪声标签。
+     */
+    public static List<String> sanitizeGenres(
+            Collection<String> rawSubjects,
+            String bookTitle,
+            String authorName
+    ) {
         if (rawSubjects == null || rawSubjects.isEmpty()) {
             return List.of();
         }
+        String normTitle = normalizeIdentityToken(bookTitle);
+        Set<String> normAuthors = splitIdentityTokens(authorName);
         LinkedHashSet<String> result = new LinkedHashSet<>();
         for (String subject : rawSubjects) {
             if (subject == null || subject.isBlank()) {
@@ -126,10 +143,13 @@ public final class ReaderMetadataSanitizer {
                     continue;
                 }
                 String lower = cleaned.toLowerCase(Locale.ROOT);
+                String normToken = normalizeIdentityToken(cleaned);
                 if (NOISE_GENRE_TOKENS.contains(lower)
                         || lower.contains("epubw")
                         || lower.contains("下载")
-                        || PURE_CLASSIFICATION_CODE.matcher(cleaned).matches()) {
+                        || PURE_CLASSIFICATION_CODE.matcher(cleaned).matches()
+                        || (normTitle != null && normTitle.equals(normToken))
+                        || (!normAuthors.isEmpty() && normAuthors.contains(normToken))) {
                     continue;
                 }
                 result.add(cleaned);
@@ -139,6 +159,33 @@ public final class ReaderMetadataSanitizer {
             }
         }
         return List.copyOf(result);
+    }
+
+    private static String normalizeIdentityToken(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String stripped = raw.strip().toLowerCase(Locale.ROOT)
+                .replaceAll("[\\s·•・\\-_《》()（）\\[\\]【】]", "");
+        return stripped.isEmpty() ? null : stripped;
+    }
+
+    private static Set<String> splitIdentityTokens(String authorName) {
+        if (authorName == null || authorName.isBlank()) {
+            return Set.of();
+        }
+        LinkedHashSet<String> tokens = new LinkedHashSet<>();
+        String whole = normalizeIdentityToken(authorName);
+        if (whole != null) {
+            tokens.add(whole);
+        }
+        for (String part : authorName.split("[,;，；、/|]+")) {
+            String norm = normalizeIdentityToken(part);
+            if (norm != null) {
+                tokens.add(norm);
+            }
+        }
+        return tokens;
     }
 
     /**

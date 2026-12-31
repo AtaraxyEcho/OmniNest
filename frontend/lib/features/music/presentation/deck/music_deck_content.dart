@@ -665,17 +665,30 @@ class _LibraryContent extends ConsumerWidget {
               )
               : null,
     );
-    // 托管移动端曲库 → 歌曲视图（对齐原型 Music.tsx:135-144：搜索框 + 4 枚带计数来源/筛选芯片 + 计数排序条）。
+    // 托管移动端曲库 → 歌曲视图：向视图传递当前所有可用来源的全集，由视图内的来源切换直接同步全局
+    // `musicDeckSourceSelectionProvider`，避免顶栏筛选与曲目页筛选脱节。
     if (hosted && view == MusicDeckLibraryView.tracks) {
       final favoriteTracks =
           ref.watch(musicFavoriteTracksProvider).asData?.value ??
           const <MusicTrack>[];
+      final availableSources = <MusicPlatform>{
+        MusicPlatform.local,
+        for (final status in platform.connectedStatuses)
+          if (MusicPlatform.tryFromApiValue(status.platform) case final p?) p,
+        for (final entry in platform.likedTracksByPlatform.entries)
+          if (entry.value.items.isNotEmpty)
+            if (MusicPlatform.tryFromApiValue(entry.key) case final p?) p,
+      };
       return MusicHostedLibraryTracksView(
         header: header,
         view: view,
         onViewChanged: onViewChanged,
-        allItems: _libraryItems(center, platform, sources),
-        favoriteItems: _favoriteItems(platform, sources, favoriteTracks),
+        allItems: _libraryItems(center, platform, availableSources),
+        favoriteItems: _favoriteItems(
+          platform,
+          availableSources,
+          favoriteTracks,
+        ),
         center: center,
         selection: selection,
         onOpenCollection: onOpenCollection,
@@ -684,6 +697,7 @@ class _LibraryContent extends ConsumerWidget {
         onEnqueue: _enqueueTrackHandler(context, ref),
         onAddToPlaylist: _addToPlaylistHandler(context, ref),
         sources: sources,
+        availableSources: availableSources,
         onReachEnd: tracksList.onReachEnd,
         footer: tracksList.footer,
       );

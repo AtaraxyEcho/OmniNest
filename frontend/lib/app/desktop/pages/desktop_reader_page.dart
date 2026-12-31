@@ -15,6 +15,7 @@ import 'package:omninest/app/desktop/pages/desktop_book_metadata_dialog.dart';
 import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
+import 'package:omninest/app/desktop/widgets/desktop_detail_kit.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_view.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
@@ -80,10 +81,29 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
           ? _ReaderView.library
           : _ReaderView.overview;
   final TextEditingController _librarySearch = TextEditingController();
+  final ScrollController _scroll = ScrollController();
   _ReaderSort _librarySort = _ReaderSort.recent;
   _ReaderType _libraryType = _ReaderType.all;
-  String? _libraryGenre;
+  String? _libraryCategory;
   bool _libraryGrid = true;
+  bool _filtersExpanded = true;
+  bool _restoredStorage = false;
+
+  static const String _filtersExpandedStorageKey =
+      'desktop-reader-filters-open';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_restoredStorage) return;
+    _restoredStorage = true;
+    final saved = PageStorage.maybeOf(
+      context,
+    )?.readState(context, identifier: _filtersExpandedStorageKey);
+    if (saved is bool) {
+      _filtersExpanded = saved;
+    }
+  }
 
   @override
   void didUpdateWidget(covariant DesktopReaderPage oldWidget) {
@@ -102,7 +122,29 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
   @override
   void dispose() {
     _librarySearch.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  void _switchView(_ReaderView next) {
+    if (_view == next) {
+      if (_scroll.hasClients && _scroll.offset > 1.0) {
+        unawaited(
+          _scroll.animateTo(
+            0,
+            duration: DesktopMotion.fade,
+            curve: DesktopMotion.ease,
+          ),
+        );
+      }
+      return;
+    }
+    setState(() => _view = next);
+    // 切换「总览 / 书架 / 书库」视图时归零滚动位置，确保从总览底部点「查看全部」进入
+    // 书库后立即露出顶部的搜索与分类筛选面板。
+    if (_scroll.hasClients && _scroll.offset > 0) {
+      _scroll.jumpTo(0);
+    }
   }
 
   @override
@@ -189,9 +231,12 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
       searchText: _librarySearch.text,
       status: _filter,
       type: _libraryType,
-      genre: _libraryGenre,
+      categoryKey: _libraryCategory,
       sort: _librarySort,
     );
+    final activeFilterCount =
+        (_filter != DesktopReaderFilter.all ? 1 : 0) +
+        (_libraryCategory != null ? 1 : 0);
 
     final headerTitle = switch (_view) {
       _ReaderView.overview => l10n.desktopNavReader,
@@ -222,7 +267,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                 subtle: true,
                 topZone: true,
                 tooltip: l10n.desktopReaderOverview,
-                onPressed: () => setState(() => _view = _ReaderView.overview),
+                onPressed: () => _switchView(_ReaderView.overview),
               ),
       sticky: true,
       actions: [
@@ -236,7 +281,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                 _ReaderView.bookshelf => l10n.readerNavBookshelf,
                 _ReaderView.library => l10n.desktopReaderLibraryView,
               },
-          onChanged: (value) => setState(() => _view = value),
+          onChanged: _switchView,
         ),
       ],
       secondaryActions: [
@@ -283,56 +328,56 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
         return false;
       },
       child: DesktopSliverPage(
+        controller: _scroll,
         scrollStorageKey: const PageStorageKey<String>('desktop-reader-scroll'),
         topPadding: DesktopMetrics.pageTopPaddingCompact,
         slivers: [
-          // 始终保持固定 Column 结构，避免「总览 ↔ 书架/书库」切换时卸载重建
-          // DesktopPageHead / DesktopSeg 导致滑块跳变。
-          DesktopStickySliver(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                pageHead,
-                if (_view == _ReaderView.library ||
-                    _view == _ReaderView.bookshelf)
-                  _ReaderLibraryStickyBar(
-                    search: _librarySearch,
-                    type: _libraryType,
-                    sort: _librarySort,
-                    grid: _libraryGrid,
-                    status: _filter,
-                    genre: _libraryGenre,
-                    genres: libraryQuery.genres,
-                    visibleCount: libraryQuery.visible.length,
-                    hasActiveFilters:
-                        _librarySearch.text.trim().isNotEmpty ||
-                        _filter != DesktopReaderFilter.all ||
-                        _libraryType != _ReaderType.all ||
-                        _libraryGenre != null,
-                    onSearchChanged: () => setState(() {}),
-                    onTypeChanged:
-                        (value) => setState(() {
-                          _libraryType = value;
-                          _libraryGenre = null;
-                        }),
-                    onSortChanged:
-                        (value) => setState(() => _librarySort = value),
-                    onGridChanged:
-                        (grid) => setState(() => _libraryGrid = grid),
-                    onStatus: (value) => setState(() => _filter = value),
-                    onGenre: (value) => setState(() => _libraryGenre = value),
-                    onClearFilters:
-                        () => setState(() {
-                          _librarySearch.clear();
-                          _filter = DesktopReaderFilter.all;
-                          _libraryType = _ReaderType.all;
-                          _libraryGenre = null;
-                        }),
-                  ),
-              ],
+          // 仅页头吸顶，筛选面板随内容流滚动（与影视片库一致），避免大段筛选条冻结遮挡书架封面。
+          DesktopStickySliver(child: pageHead),
+          if (_view == _ReaderView.library || _view == _ReaderView.bookshelf)
+            SliverToBoxAdapter(
+              child: _ReaderLibraryIndexPanel(
+                search: _librarySearch,
+                type: _libraryType,
+                sort: _librarySort,
+                grid: _libraryGrid,
+                status: _filter,
+                categoryKey: _libraryCategory,
+                categories: libraryQuery.categories,
+                filtersExpanded: _filtersExpanded,
+                activeFilterCount: activeFilterCount,
+                hasAnyFilter:
+                    _librarySearch.text.trim().isNotEmpty ||
+                    _libraryType != _ReaderType.all ||
+                    activeFilterCount > 0,
+                onSearchChanged: () => setState(() {}),
+                onTypeChanged:
+                    (value) => setState(() {
+                      _libraryType = value;
+                      _libraryCategory = null;
+                    }),
+                onSortChanged: (value) => setState(() => _librarySort = value),
+                onGridChanged: (grid) => setState(() => _libraryGrid = grid),
+                onStatus: (value) => setState(() => _filter = value),
+                onCategory: (value) => setState(() => _libraryCategory = value),
+                onToggleFilters: () {
+                  final next = !_filtersExpanded;
+                  setState(() => _filtersExpanded = next);
+                  PageStorage.maybeOf(context)?.writeState(
+                    context,
+                    next,
+                    identifier: _filtersExpandedStorageKey,
+                  );
+                },
+                onClearFilters:
+                    () => setState(() {
+                      _librarySearch.clear();
+                      _filter = DesktopReaderFilter.all;
+                      _libraryType = _ReaderType.all;
+                      _libraryCategory = null;
+                    }),
+              ),
             ),
-          ),
           if (_view == _ReaderView.library ||
               _view == _ReaderView.bookshelf) ...[
             ..._buildReaderLibrarySlivers(
@@ -348,7 +393,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                   _view == _ReaderView.bookshelf &&
                   (bookshelfState?.totalElements ?? 0) == 0,
               foldSeries: _librarySearch.text.trim().isEmpty,
-              onBrowse: () => setState(() => _view = _ReaderView.library),
+              onBrowse: () => _switchView(_ReaderView.library),
               onOpen: _openBook,
               onRead: (item) => unawaited(_openContinueReading(item)),
             ),
@@ -447,8 +492,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                       items: recentItems,
                       onOpen: _openBook,
                       onRead: (item) => unawaited(_openContinueReading(item)),
-                      onSeeAll:
-                          () => setState(() => _view = _ReaderView.library),
+                      onSeeAll: () => _switchView(_ReaderView.library),
                       showAction: false,
                     ),
                   _ShelfSection(
@@ -456,8 +500,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                     items: shelfItems,
                     onOpen: _openBook,
                     onRead: (item) => unawaited(_openContinueReading(item)),
-                    onSeeAll:
-                        () => setState(() => _view = _ReaderView.bookshelf),
+                    onSeeAll: () => _switchView(_ReaderView.bookshelf),
                     emptyMessage: l10n.readerShelfEmpty,
                     foldSeries: true,
                     horizontal: true,
@@ -478,7 +521,7 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
                     items: unique,
                     onOpen: _openBook,
                     onRead: (item) => unawaited(_openContinueReading(item)),
-                    onSeeAll: () => setState(() => _view = _ReaderView.library),
+                    onSeeAll: () => _switchView(_ReaderView.library),
                     emptyMessage: l10n.desktopReaderEmpty,
                     foldSeries: true,
                     horizontal: true,
@@ -926,11 +969,11 @@ enum _ReaderType { all, books, comics }
 class _ReaderLibraryQueryResult {
   const _ReaderLibraryQueryResult({
     required this.visible,
-    required this.genres,
+    required this.categories,
   });
 
   final List<ReaderItem> visible;
-  final List<String> genres;
+  final List<ReaderBookCategory> categories;
 }
 
 _ReaderLibraryQueryResult _buildReaderLibraryQuery({
@@ -938,7 +981,7 @@ _ReaderLibraryQueryResult _buildReaderLibraryQuery({
   required String searchText,
   required DesktopReaderFilter status,
   required _ReaderType type,
-  required String? genre,
+  required String? categoryKey,
   required _ReaderSort sort,
 }) {
   final needle = searchText.trim().toLowerCase();
@@ -952,12 +995,12 @@ _ReaderLibraryQueryResult _buildReaderLibraryQuery({
         };
       })
       .toList(growable: false);
-  final genres =
-      <String>{
-          for (final item in typedItems)
-            ...?item.genres?.where((g) => g.trim().isNotEmpty),
-        }.toList()
-        ..sort();
+  // 顶层分类仅聚合为标准一级书目分类（屏蔽原始众包噪声词与图书馆复合主题号），
+  // 原始细节标签继续在搜索框内可检索、在详情页内完整展示。
+  final categories = collectReaderBookCategories(
+    typedItems,
+    excludeComicCategory: type == _ReaderType.comics,
+  );
 
   final visible =
       typedItems.where((item) {
@@ -971,7 +1014,7 @@ _ReaderLibraryQueryResult _buildReaderLibraryQuery({
         if (!matchesStatus) {
           return false;
         }
-        if (genre != null && !(item.genres ?? const []).contains(genre)) {
+        if (!matchesReaderCategoryFilter(item, categoryKey)) {
           return false;
         }
         if (needle.isEmpty) {
@@ -1002,27 +1045,31 @@ _ReaderLibraryQueryResult _buildReaderLibraryQuery({
     };
   });
 
-  return _ReaderLibraryQueryResult(visible: visible, genres: genres);
+  return _ReaderLibraryQueryResult(visible: visible, categories: categories);
 }
 
-/// 书库顶部吸顶筛选/排序/视图切换栏（样例 `Reader.tsx:153-165` 的 `<StickyBar>`）。
-class _ReaderLibraryStickyBar extends StatelessWidget {
-  const _ReaderLibraryStickyBar({
+/// 主流书库多维索引筛选面板（与桌面影视索引面板保持同一套玻璃卡片语言）：
+/// - 顶栏单行收敛「搜索 + 图书/漫画类型 + 重置 + 排序 + 视图切换 + 筛选折叠」；
+/// - 折叠区按「状态 / 分类」结构化左对齐矩阵排布，无边框轻交互，分类仅展示当前藏书命中的标准一级书目分类。
+class _ReaderLibraryIndexPanel extends StatelessWidget {
+  const _ReaderLibraryIndexPanel({
     required this.search,
     required this.type,
     required this.sort,
     required this.grid,
     required this.status,
-    required this.genre,
-    required this.genres,
-    required this.visibleCount,
-    required this.hasActiveFilters,
+    required this.categoryKey,
+    required this.categories,
+    required this.filtersExpanded,
+    required this.activeFilterCount,
+    required this.hasAnyFilter,
     required this.onSearchChanged,
     required this.onTypeChanged,
     required this.onSortChanged,
     required this.onGridChanged,
     required this.onStatus,
-    required this.onGenre,
+    required this.onCategory,
+    required this.onToggleFilters,
     required this.onClearFilters,
   });
 
@@ -1031,22 +1078,25 @@ class _ReaderLibraryStickyBar extends StatelessWidget {
   final _ReaderSort sort;
   final bool grid;
   final DesktopReaderFilter status;
-  final String? genre;
-  final List<String> genres;
-  final int visibleCount;
-  final bool hasActiveFilters;
+  final String? categoryKey;
+  final List<ReaderBookCategory> categories;
+  final bool filtersExpanded;
+  final int activeFilterCount;
+  final bool hasAnyFilter;
   final VoidCallback onSearchChanged;
   final ValueChanged<_ReaderType> onTypeChanged;
   final ValueChanged<_ReaderSort> onSortChanged;
   final ValueChanged<bool> onGridChanged;
   final ValueChanged<DesktopReaderFilter> onStatus;
-  final ValueChanged<String?> onGenre;
+  final ValueChanged<String?> onCategory;
+  final VoidCallback onToggleFilters;
   final VoidCallback onClearFilters;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
+    final preferZh = Localizations.localeOf(context).languageCode == 'zh';
     final sortLabels = <_ReaderSort, String>{
       _ReaderSort.recent: l10n.desktopReaderSortRecent,
       _ReaderSort.title: l10n.desktopSortTitle,
@@ -1054,137 +1104,342 @@ class _ReaderLibraryStickyBar extends StatelessWidget {
       _ReaderSort.progress: l10n.desktopSortProgress,
       _ReaderSort.added: l10n.desktopSortAdded,
     };
+    final statusOptions = <(DesktopReaderFilter, String)>[
+      (DesktopReaderFilter.all, l10n.desktopFilterAll),
+      (DesktopReaderFilter.inProgress, l10n.desktopFilterInProgress),
+      (DesktopReaderFilter.finished, l10n.desktopFilterFinished),
+      (DesktopReaderFilter.unread, l10n.desktopFilterUnread),
+    ];
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          LayoutBuilder(
-            builder: (context, barConstraints) {
-              final searchField = DesktopTextField(
-                keyName: 'desktop-reader-search',
-                controller: search,
-                hint: l10n.desktopReaderSearchHint,
-                prefixIcon: DesktopIcons.search,
-                clearable: true,
-                width: barConstraints.maxWidth < 920 ? 220 : 280,
-                height: DesktopMetrics.searchBoxHeight,
-                onChanged: (_) => onSearchChanged(),
-              );
-              final typeSeg = DesktopSeg<_ReaderType>(
-                options: _ReaderType.values,
-                value: type,
-                subtle: true,
-                topZone: true,
-                labelOf:
-                    (value) => switch (value) {
-                      _ReaderType.all => l10n.desktopFilterAll,
-                      _ReaderType.books => l10n.readerSegmentBooks,
-                      _ReaderType.comics => l10n.readerSegmentComics,
-                    },
-                onChanged: onTypeChanged,
-              );
-              final sortSelect = DesktopSelect<_ReaderSort>(
-                value: sort,
-                width: 154,
-                height: DesktopMetrics.searchBoxHeight,
-                icon: DesktopIcons.sort,
-                variant: DesktopSelectVariant.small,
-                align: DesktopSelectAlign.end,
-                options: [
-                  for (final value in _ReaderSort.values)
-                    DesktopSelectOption(
-                      value: value,
-                      label: sortLabels[value] ?? '',
-                    ),
-                ],
-                onChanged: onSortChanged,
-              );
-              final viewToggle = _LibraryViewToggle(
-                isGrid: grid,
-                gridTooltip: l10n.desktopFilesGridView,
-                listTooltip: l10n.desktopFilesListView,
-                onChanged: onGridChanged,
-              );
-              if (barConstraints.maxWidth < 920) {
-                return Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [searchField, typeSeg, sortSelect, viewToggle],
-                );
-              }
-              return Row(
-                children: [
-                  searchField,
-                  const SizedBox(width: 12),
-                  typeSeg,
-                  const Spacer(),
-                  sortSelect,
-                  const SizedBox(width: 10),
-                  viewToggle,
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    for (final filterStatus in DesktopReaderFilter.values)
-                      DesktopChipButton(
-                        soft: true,
-                        label: switch (filterStatus) {
-                          DesktopReaderFilter.all => l10n.desktopFilterAll,
-                          DesktopReaderFilter.inProgress =>
-                            l10n.desktopFilterInProgress,
-                          DesktopReaderFilter.finished =>
-                            l10n.desktopFilterFinished,
-                          DesktopReaderFilter.unread =>
-                            l10n.desktopFilterUnread,
+      child: DesktopDetailPanel(
+        padding: EdgeInsets.zero,
+        radius: DesktopMetrics.radiusCard,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 860;
+                  final searchField = DesktopTextField(
+                    keyName: 'desktop-reader-search',
+                    controller: search,
+                    hint: l10n.desktopReaderSearchHint,
+                    prefixIcon: DesktopIcons.search,
+                    clearable: true,
+                    width: compact ? 200 : 252,
+                    height: 34,
+                    onChanged: (_) => onSearchChanged(),
+                  );
+                  final typeSeg = DesktopSeg<_ReaderType>(
+                    options: _ReaderType.values,
+                    value: type,
+                    small: true,
+                    subtle: true,
+                    labelOf:
+                        (value) => switch (value) {
+                          _ReaderType.all => l10n.desktopFilterAll,
+                          _ReaderType.books => l10n.readerSegmentBooks,
+                          _ReaderType.comics => l10n.readerSegmentComics,
                         },
-                        selected: status == filterStatus,
-                        onTap: () => onStatus(filterStatus),
-                      ),
-                    if (genres.isNotEmpty) ...[
-                      Container(
-                        width: 1,
-                        height: 16,
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        color: skin.line,
-                      ),
-                      for (final itemGenre in genres.take(10))
-                        DesktopChipButton(
-                          label: itemGenre,
-                          selected: genre == itemGenre,
-                          onTap:
-                              () => onGenre(
-                                genre == itemGenre ? null : itemGenre,
-                              ),
+                    onChanged: onTypeChanged,
+                  );
+                  final sortSelect = DesktopSelect<_ReaderSort>(
+                    value: sort,
+                    width: 138,
+                    height: 34,
+                    icon: DesktopIcons.sort,
+                    variant: DesktopSelectVariant.small,
+                    align: DesktopSelectAlign.end,
+                    options: [
+                      for (final value in _ReaderSort.values)
+                        DesktopSelectOption(
+                          value: value,
+                          label: sortLabels[value] ?? '',
                         ),
                     ],
-                  ],
+                    onChanged: onSortChanged,
+                  );
+                  final viewToggle = _LibraryViewToggle(
+                    isGrid: grid,
+                    gridTooltip: l10n.desktopFilesGridView,
+                    listTooltip: l10n.desktopFilesListView,
+                    onChanged: onGridChanged,
+                  );
+                  final foldButton = _ReaderFilterFoldButton(
+                    expanded: filtersExpanded,
+                    activeCount: activeFilterCount,
+                    onTap: onToggleFilters,
+                  );
+                  if (compact) {
+                    return Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      alignment: WrapAlignment.spaceBetween,
+                      children: [
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            searchField,
+                            typeSeg,
+                            if (hasAnyFilter)
+                              DesktopLink(
+                                label: l10n.desktopReaderClearFilters,
+                                trailing: false,
+                                onPressed: onClearFilters,
+                              ),
+                          ],
+                        ),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [sortSelect, viewToggle, foldButton],
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      searchField,
+                      const SizedBox(width: 12),
+                      typeSeg,
+                      if (hasAnyFilter) ...[
+                        const SizedBox(width: 12),
+                        DesktopLink(
+                          label: l10n.desktopReaderClearFilters,
+                          trailing: false,
+                          onPressed: onClearFilters,
+                        ),
+                      ],
+                      const Spacer(),
+                      sortSelect,
+                      const SizedBox(width: 8),
+                      viewToggle,
+                      const SizedBox(width: 8),
+                      foldButton,
+                    ],
+                  );
+                },
+              ),
+            ),
+            AnimatedSize(
+              duration: DesktopMotion.of(context, DesktopMotion.fast),
+              curve: DesktopMotion.ease,
+              alignment: Alignment.topCenter,
+              child:
+                  filtersExpanded
+                      ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Divider(height: 1, color: skin.line),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(18, 11, 18, 13),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _ReaderFacetRow(
+                                  label: l10n.desktopMoviesFacetStatus,
+                                  children: [
+                                    for (final option in statusOptions)
+                                      _ReaderIndexFilterItem(
+                                        label: option.$2,
+                                        selected: status == option.$1,
+                                        onTap: () => onStatus(option.$1),
+                                      ),
+                                  ],
+                                ),
+                                if (categories.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  _ReaderFacetRow(
+                                    label: l10n.desktopReaderFacetCategory,
+                                    children: [
+                                      _ReaderIndexFilterItem(
+                                        label: l10n.desktopFilterAll,
+                                        selected: categoryKey == null,
+                                        onTap: () => onCategory(null),
+                                      ),
+                                      for (final category in categories)
+                                        _ReaderIndexFilterItem(
+                                          label: category.label(
+                                            preferZh: preferZh,
+                                          ),
+                                          selected: categoryKey == category.key,
+                                          onTap:
+                                              () => onCategory(
+                                                categoryKey == category.key
+                                                    ? null
+                                                    : category.key,
+                                              ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      )
+                      : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReaderFacetRow extends StatelessWidget {
+  const _ReaderFacetRow({required this.label, required this.children});
+
+  final String label;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 48,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DesktopType.caption(skin.text3),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(child: Wrap(spacing: 4, runSpacing: 4, children: children)),
+      ],
+    );
+  }
+}
+
+/// 无边框编辑级筛选选项（未选中保持通透文字态，悬停微亮、选中亮柔主题底，与影视索引一致）。
+class _ReaderIndexFilterItem extends StatelessWidget {
+  const _ReaderIndexFilterItem({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final skin = DesktopSkin.of(context);
+    return DesktopHover(
+      cursor: SystemMouseCursors.click,
+      builder:
+          (context, hovered) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: AnimatedContainer(
+              duration: DesktopMotion.of(context, DesktopMotion.fast),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color:
+                    selected
+                        ? skin.accentWash(skin.isDark ? 0.18 : 0.14)
+                        : (hovered ? skin.raise2 : Colors.transparent),
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Text(
+                label,
+                style: DesktopType.dense(
+                  selected ? skin.accent : (hovered ? skin.text : skin.text2),
+                ).copyWith(
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                 ),
               ),
-              if (hasActiveFilters) ...[
-                const SizedBox(width: 12),
-                DesktopLink(
-                  label: l10n.desktopReaderClearFilters,
-                  trailing: false,
-                  onPressed: onClearFilters,
-                ),
-              ],
-            ],
+            ),
           ),
-        ],
-      ),
+    );
+  }
+}
+
+class _ReaderFilterFoldButton extends StatelessWidget {
+  const _ReaderFilterFoldButton({
+    required this.expanded,
+    required this.activeCount,
+    required this.onTap,
+  });
+
+  final bool expanded;
+  final int activeCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final highlighted = activeCount > 0;
+    return DesktopHover(
+      cursor: SystemMouseCursors.click,
+      builder:
+          (context, hovered) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: AnimatedContainer(
+              duration: DesktopMotion.of(context, DesktopMotion.fast),
+              height: 34,
+              padding: const EdgeInsets.symmetric(horizontal: 11),
+              decoration: BoxDecoration(
+                color:
+                    highlighted
+                        ? skin.accentWash(skin.isDark ? 0.18 : 0.14)
+                        : (hovered ? skin.raise2 : skin.raise),
+                borderRadius: BorderRadius.circular(DesktopMetrics.radiusPill),
+                border: Border.all(
+                  color:
+                      highlighted
+                          ? skin.accent.withValues(alpha: 0.42)
+                          : (hovered ? skin.line2 : skin.line),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    DesktopIcons.filter,
+                    size: 14,
+                    color: highlighted ? skin.accent : skin.text2,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    activeCount > 0
+                        ? '${l10n.desktopMoviesToggleFilters} · $activeCount'
+                        : l10n.desktopMoviesToggleFilters,
+                    style: DesktopType.caption(
+                      highlighted ? skin.accent : skin.text2,
+                    ),
+                  ),
+                  const SizedBox(width: 3),
+                  Icon(
+                    expanded ? DesktopIcons.chevUp : DesktopIcons.chevDown,
+                    size: 15,
+                    color: highlighted ? skin.accent : skin.text3,
+                  ),
+                ],
+              ),
+            ),
+          ),
     );
   }
 }
@@ -1448,7 +1703,7 @@ class _ReaderRow extends ConsumerWidget {
   }
 }
 
-/// 1:1 样例 `.vtoggle`（desktop.css:454）：3px 内距、10px 圆角、两个 30×28 紧凑视图按钮。
+/// 网格/列表轻量双态切换（贴合玻璃索引卡内部 34px 胶囊高度，避免双重毛玻璃叠加）。
 class _LibraryViewToggle extends StatelessWidget {
   const _LibraryViewToggle({
     required this.isGrid,
@@ -1464,12 +1719,7 @@ class _LibraryViewToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = DesktopControlSurfaceStyle.resolve(
-      context,
-      topZone: true,
-      subtle: true,
-    );
-    final outerRadius = BorderRadius.circular(DesktopMetrics.radiusSeg);
+    final skin = DesktopSkin.of(context);
 
     Widget btn({
       required IconData icon,
@@ -1479,53 +1729,49 @@ class _LibraryViewToggle extends StatelessWidget {
     }) {
       return Tooltip(
         message: tooltip,
-        child: MouseRegion(
+        child: DesktopHover(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            onTap: onTap,
-            behavior: HitTestBehavior.opaque,
-            child: AnimatedContainer(
-              duration: MotionToken.reduced(
-                context,
-                const Duration(milliseconds: 200),
-              ),
-              curve: Curves.easeOutCubic,
-              width: 30,
-              height: 28,
-              decoration: BoxDecoration(
-                color:
-                    active
-                        ? style.segThumbFill
-                        : style.segThumbFill.withValues(alpha: 0),
-                borderRadius: BorderRadius.circular(
-                  DesktopMetrics.radiusSegThumb,
+          builder:
+              (context, hovered) => GestureDetector(
+                onTap: onTap,
+                behavior: HitTestBehavior.opaque,
+                child: AnimatedContainer(
+                  duration: DesktopMotion.of(context, DesktopMotion.fast),
+                  curve: DesktopMotion.ease,
+                  width: 30,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color:
+                        active
+                            ? skin.accentWash(skin.isDark ? 0.20 : 0.15)
+                            : (hovered ? skin.raise2 : Colors.transparent),
+                    borderRadius: BorderRadius.circular(
+                      DesktopMetrics.radiusPill,
+                    ),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      icon,
+                      size: 15,
+                      color:
+                          active
+                              ? skin.accent
+                              : (hovered ? skin.text : skin.text2),
+                    ),
+                  ),
                 ),
-                border:
-                    active && style.segThumbBorder != null
-                        ? Border.all(color: style.segThumbBorder!)
-                        : null,
               ),
-              child: Center(
-                child: Icon(
-                  icon,
-                  size: 16,
-                  color: active ? style.text : style.textMuted,
-                ),
-              ),
-            ),
-          ),
         ),
       );
     }
 
-    Widget shell = Container(
-      height: DesktopMetrics.searchBoxHeight,
+    return Container(
+      height: 34,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: style.segTrackFill,
-        borderRadius: outerRadius,
-        border: Border.all(color: style.border),
-        boxShadow: style.surfaceShadows,
+        color: skin.raise,
+        borderRadius: BorderRadius.circular(DesktopMetrics.radiusPill),
+        border: Border.all(color: skin.line),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1545,15 +1791,5 @@ class _LibraryViewToggle extends StatelessWidget {
         ],
       ),
     );
-
-    if (style.useGlassBlur) {
-      shell = DesktopGlassSurface(
-        borderRadius: outerRadius,
-        blur: style.blur,
-        saturation: style.saturation,
-        child: shell,
-      );
-    }
-    return shell;
   }
 }

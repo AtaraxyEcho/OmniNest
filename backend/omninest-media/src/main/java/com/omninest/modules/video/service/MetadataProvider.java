@@ -7,6 +7,16 @@ import java.util.Optional;
 public interface MetadataProvider {
     String providerName();
 
+    /** 该提供器在配置中心是否已开启。 */
+    default boolean isEnabled() {
+        return true;
+    }
+
+    /** 该提供器所需的鉴权凭据（如 API Key / Token）是否已就绪。 */
+    default boolean isConfigured() {
+        return true;
+    }
+
     List<ScrapeCandidateDto> search(FileNameGuess guess);
 
     /**
