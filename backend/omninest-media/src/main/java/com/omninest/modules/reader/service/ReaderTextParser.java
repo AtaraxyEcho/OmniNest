@@ -2,8 +2,10 @@ package com.omninest.modules.reader.service;
 
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
+import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.dto.FileDescriptor;
 import com.omninest.modules.file.service.FileMetadataQueryService;
+import com.omninest.modules.file.service.FileQueryService;
 import com.omninest.modules.reader.service.ComicEpubParser.EpubManifestItem;
 import com.omninest.modules.reader.service.ComicEpubParser.EpubParseResult;
 import com.omninest.modules.reader.service.ComicEpubParser.EpubSpineItem;
@@ -12,7 +14,11 @@ import com.omninest.modules.reader.service.ReaderEpubArchiveStager.StagedArchive
 import com.omninest.modules.reader.service.model.ReaderCoverDraft;
 import com.omninest.modules.reader.service.model.ReaderExtractedMetadata;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -80,6 +86,9 @@ public class ReaderTextParser {
     private final ReaderEpubArchiveStager epubArchiveStager;
     private final ReaderArchiveSafetyPolicy archiveSafetyPolicy;
     private final ReaderRuntimeConfigService runtimeConfigService;
+    private final FileQueryService fileQueryService;
+
+    private static final int MAX_MD_OR_MOBI_BYTES = 64 * 1024 * 1024;
 
     @Autowired
     public ReaderTextParser(
@@ -87,13 +96,27 @@ public class ReaderTextParser {
             TxtContentDecoder txtContentDecoder,
             ReaderEpubArchiveStager epubArchiveStager,
             ReaderArchiveSafetyPolicy archiveSafetyPolicy,
-            ReaderRuntimeConfigService runtimeConfigService
+            ReaderRuntimeConfigService runtimeConfigService,
+            FileQueryService fileQueryService
     ) {
         this.fileMetadataQueryService = fileMetadataQueryService;
         this.txtContentDecoder = txtContentDecoder;
         this.epubArchiveStager = epubArchiveStager;
         this.archiveSafetyPolicy = archiveSafetyPolicy;
         this.runtimeConfigService = runtimeConfigService;
+        this.fileQueryService = fileQueryService;
+    }
+
+    /** 兼容既有单测的五参构造。 */
+    public ReaderTextParser(
+            FileMetadataQueryService fileMetadataQueryService,
+            TxtContentDecoder txtContentDecoder,
+            ReaderEpubArchiveStager epubArchiveStager,
+            ReaderArchiveSafetyPolicy archiveSafetyPolicy,
+            ReaderRuntimeConfigService runtimeConfigService
+    ) {
+        this(fileMetadataQueryService, txtContentDecoder, epubArchiveStager, archiveSafetyPolicy,
+                runtimeConfigService, null);
     }
 
     /** 兼容既有单测的四参构造。 */
@@ -103,11 +126,11 @@ public class ReaderTextParser {
             ReaderEpubArchiveStager epubArchiveStager,
             ReaderArchiveSafetyPolicy archiveSafetyPolicy
     ) {
-        this(fileMetadataQueryService, txtContentDecoder, epubArchiveStager, archiveSafetyPolicy, null);
+        this(fileMetadataQueryService, txtContentDecoder, epubArchiveStager, archiveSafetyPolicy, null, null);
     }
 
     /**
-     * 解析文本书籍。
+     * 解析文本书籍（支持 EPUB / TXT / MD / MOBI / AZW3）。
      *
      * @param fileNodeId 文件节点 ID
      * @param fileFormat 文件格式
@@ -123,7 +146,104 @@ public class ReaderTextParser {
         if ("TXT".equalsIgnoreCase(fileFormat)) {
             return parseTxt(fileNode, progressReporter);
         }
+        if ("MD".equalsIgnoreCase(fileFormat)) {
+            return parseMarkdown(fileNode, progressReporter);
+        }
+        if ("MOBI".equalsIgnoreCase(fileFormat) || "AZW3".equalsIgnoreCase(fileFormat)) {
+            return parseMobi(fileNode, progressReporter);
+        }
         throw new BusinessException(ErrorCode.PARAM_ERROR, "不支持的文本书籍格式");
+    }
+
+    private ParsedTextBook parseMarkdown(FileDescriptor fileNode, IntConsumer progressReporter) {
+        byte[] bytes = readBoundedSourceBytes(fileNode);
+        String raw = decodeUtf8OrGb18030(bytes);
+        ReaderMarkdownParser.MarkdownParseResult parsed = ReaderMarkdownParser.parse(raw, fileNode.name());
+        List<TextChapterDraft> chapters = new ArrayList<>(parsed.chapters().size());
+        for (int i = 0; i < parsed.chapters().size(); i++) {
+            ReaderMarkdownParser.MarkdownChapter ch = parsed.chapters().get(i);
+            chapters.add(new TextChapterDraft(
+                    i,
+                    "chapter_" + i,
+                    clampTitle(ch.title()),
+                    null,
+                    null,
+                    null,
+                    ch.charCount(),
+                    ch.level(),
+                    0,
+                    ch.htmlContent()
+            ));
+        }
+        progressReporter.accept(80);
+        return new ParsedTextBook(
+                parsed.title(),
+                parsed.author(),
+                parsed.metadata().language(),
+                chapters,
+                null,
+                parsed.metadata()
+        );
+    }
+
+    private static String decodeUtf8OrGb18030(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) {
+            return "";
+        }
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes))
+                    .toString();
+        } catch (CharacterCodingException ignored) {
+            return new String(bytes, Charset.forName("GB18030"));
+        }
+    }
+
+    private ParsedTextBook parseMobi(FileDescriptor fileNode, IntConsumer progressReporter) {
+        byte[] bytes = readBoundedSourceBytes(fileNode);
+        ReaderMobiParser.MobiParseResult parsed = ReaderMobiParser.parse(bytes, fileNode.name());
+        List<TextChapterDraft> chapters = new ArrayList<>(parsed.chapters().size());
+        for (int i = 0; i < parsed.chapters().size(); i++) {
+            ReaderMobiParser.MobiChapter ch = parsed.chapters().get(i);
+            chapters.add(new TextChapterDraft(
+                    i,
+                    "chapter_" + i,
+                    clampTitle(ch.title()),
+                    null,
+                    null,
+                    null,
+                    ch.charCount(),
+                    0,
+                    0,
+                    ch.htmlContent()
+            ));
+        }
+        progressReporter.accept(80);
+        return new ParsedTextBook(
+                parsed.title(),
+                parsed.author(),
+                parsed.metadata().language(),
+                chapters,
+                parsed.cover(),
+                parsed.metadata()
+        );
+    }
+
+    private byte[] readBoundedSourceBytes(FileDescriptor fileNode) {
+        if (fileQueryService == null) {
+            throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "文件读取服务不可用");
+        }
+        if (fileNode.sizeBytes() > MAX_MD_OR_MOBI_BYTES) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "文本源文件体积超出解析安全上限");
+        }
+        try (FileContentStream stream = fileQueryService.openOwnedFileContent(
+                fileNode.ownerUserId(), fileNode.id())) {
+            return stream.inputStream().readNBytes(MAX_MD_OR_MOBI_BYTES);
+        } catch (IOException exception) {
+            throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "读取阅读源文件失败");
+        }
     }
 
     private ParsedTextBook parseEpub(FileDescriptor fileNode, IntConsumer progressReporter) {
@@ -936,8 +1056,23 @@ public class ReaderTextParser {
             Long sourceEndOffset,
             int charCount,
             int level,
-            Integer bodyStartOffset
+            Integer bodyStartOffset,
+            String derivedHtml
     ) {
+        public TextChapterDraft(
+                int chapterIndex,
+                String chapterKey,
+                String title,
+                String contentPath,
+                Long sourceStartOffset,
+                Long sourceEndOffset,
+                int charCount,
+                int level,
+                Integer bodyStartOffset
+        ) {
+            this(chapterIndex, chapterKey, title, contentPath, sourceStartOffset, sourceEndOffset,
+                    charCount, level, bodyStartOffset, null);
+        }
     }
 
     record TocMetadata(String title, int level) {

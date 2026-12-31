@@ -13,6 +13,7 @@ import com.omninest.common.sync.SyncAction;
 import com.omninest.common.sync.SyncScope;
 import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.dto.FileDescriptor;
+import com.omninest.modules.file.service.DerivedAssetStorageService;
 import com.omninest.modules.file.service.FileMetadataQueryService;
 import com.omninest.modules.file.service.FileQueryService;
 import com.omninest.modules.media.service.MediaSyncEventService;
@@ -20,11 +21,13 @@ import com.omninest.modules.reader.domain.ReaderBookshelf;
 import com.omninest.modules.reader.domain.ReaderItem;
 import com.omninest.modules.reader.domain.ReaderItemSource;
 import com.omninest.modules.reader.domain.ReaderSourceStatus;
+import com.omninest.modules.reader.domain.ReaderTextChapter;
 import com.omninest.modules.reader.dto.ReaderDtos;
 import com.omninest.modules.reader.event.ComicParseTaskEvent;
 import com.omninest.modules.reader.repository.ReaderBookshelfRepository;
 import com.omninest.modules.reader.repository.ReaderItemRepository;
 import com.omninest.modules.reader.repository.ReaderItemSourceRepository;
+import com.omninest.modules.reader.repository.ReaderTextChapterRepository;
 import com.omninest.modules.reader.service.model.ReaderCoverDraft;
 import com.omninest.modules.task.service.TaskRecordService;
 import com.omninest.modules.task.service.TaskDispatchService;
@@ -46,6 +49,7 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,7 +77,11 @@ public class ReaderImportService {
     private static final String CONTENT_KIND_TEXT = "TEXT";
     private static final String FILE_TYPE_EPUB = "EPUB";
     private static final String FILE_TYPE_TXT = "TXT";
+    private static final String FILE_TYPE_MD = "MD";
+    private static final String FILE_TYPE_MOBI = "MOBI";
+    private static final String FILE_TYPE_AZW3 = "AZW3";
     private static final String FILE_TYPE_CBZ = "CBZ";
+    private static final String FILE_TYPE_CB7 = "CB7";
     private static final String FILE_TYPE_ZIP = "ZIP";
     private static final String FILE_TYPE_PDF = "PDF";
     private static final Set<String> SUPPORTED_CONTENT_KINDS = Set.of(CONTENT_KIND_TEXT, CONTENT_KIND_COMIC);
@@ -101,6 +109,9 @@ public class ReaderImportService {
     private final TransactionTemplate transactionTemplate;
     private final SharedSpaceAccessQuery sharedSpaceAccessQuery;
     private final TempStagingPort tempStagingPort;
+    private final ReaderTextChapterRepository textChapterRepository;
+    private final DerivedAssetStorageService derivedAssetStorageService;
+    private final ReaderScrapeService readerScrapeService;
 
     /**
      * EPUB 自动归类时每文本条目平均正文字符阈值，低于该值判定为漫画。
@@ -159,9 +170,23 @@ public class ReaderImportService {
         ContentProbe effectiveProbe = probe;
         ReaderPdfMetadataService.PdfMetadata effectivePdfMetadata = pdfMetadata;
         String effectiveExistingComicHash = existingComicContentHash;
-        return transactionTemplate.execute(status -> importInTransaction(
+        ReaderItem result = transactionTemplate.execute(status -> importInTransaction(
                 ownerUserId, fileNodeId, fileNode, fileType, forceImport, contentKindOverride,
                 effectiveProbe, effectivePdfMetadata, effectiveExistingComicHash));
+        // 新导入的 PDF 在事务提交后即可触发自动在线刮削（与 EPUB/TXT/COMIC 对齐）。
+        if (result != null
+                && existingItem == null
+                && attachedComic == null
+                && FILE_TYPE_PDF.equals(fileType)
+                && readerScrapeService != null) {
+            try {
+                readerScrapeService.enqueueAutoScrapeIfNeeded(result.getOwnerUserId(), result.getId());
+            } catch (RuntimeException scrapeEx) {
+                log.debug("PDF 导入后自动排队在线刮削失败（忽略，不影响导入）: itemId={}, errorType={}",
+                        result.getId(), scrapeEx.getClass().getSimpleName());
+            }
+        }
+        return result;
     }
 
     /**
@@ -491,6 +516,16 @@ public class ReaderImportService {
                 List.of("QUEUED", "RUNNING", "RETRY_WAIT"),
                 "COMIC_PARSE"
         );
+        // 升级为漫画前先清理旧文本章节行及其派生正文文件，避免残留章节记录与对象存储孤儿。
+        if (textChapterRepository != null) {
+            List<UUID> itemIdList = List.of(saved.getId());
+            List<UUID> chapterAssetIds = textChapterRepository.findByReaderItemIdIn(itemIdList).stream()
+                    .map(ReaderTextChapter::getContentFileNodeId)
+                    .filter(Objects::nonNull)
+                    .toList();
+            textChapterRepository.deleteByReaderItemIdIn(itemIdList);
+            registerChapterAssetCleanupAfterCommit(chapterAssetIds);
+        }
 
         PendingComicSource pendingSource = findOrCreatePendingComicSource(
                 saved.getId(),
@@ -740,10 +775,16 @@ public class ReaderImportService {
         if (FILE_TYPE_EPUB.equals(fileType)) {
             return;
         }
-        if (FILE_TYPE_TXT.equals(fileType) && CONTENT_KIND_TEXT.equals(contentKindOverride)) {
+        if ((FILE_TYPE_TXT.equals(fileType)
+                || FILE_TYPE_MD.equals(fileType)
+                || FILE_TYPE_MOBI.equals(fileType)
+                || FILE_TYPE_AZW3.equals(fileType))
+                && CONTENT_KIND_TEXT.equals(contentKindOverride)) {
             return;
         }
-        if ((FILE_TYPE_CBZ.equals(fileType) || FILE_TYPE_ZIP.equals(fileType))
+        if ((FILE_TYPE_CBZ.equals(fileType)
+                || FILE_TYPE_CB7.equals(fileType)
+                || FILE_TYPE_ZIP.equals(fileType))
                 && CONTENT_KIND_COMIC.equals(contentKindOverride)) {
             return;
         }
@@ -899,15 +940,48 @@ public class ReaderImportService {
     }
 
     /**
-     * 确保阅读条目已经加入当前用户书架。
+     * 确保阅读条目已经加入当前用户书架；使用事务级咨询锁串行化同用户同条目的并发导入。
      */
     private void ensureOnBookshelf(UUID ownerUserId, UUID readerItemId) {
+        bookshelfRepository.lockBookshelfEntry(ownerUserId, readerItemId);
         if (!bookshelfRepository.existsByOwnerUserIdAndReaderItemId(ownerUserId, readerItemId)) {
             ReaderBookshelf bookshelf = new ReaderBookshelf();
             bookshelf.setOwnerUserId(ownerUserId);
             bookshelf.setReaderItemId(readerItemId);
-            bookshelfRepository.save(bookshelf);
+            try {
+                bookshelfRepository.save(bookshelf);
+            } catch (DataIntegrityViolationException exception) {
+                if (!bookshelfRepository.existsByOwnerUserIdAndReaderItemId(ownerUserId, readerItemId)) {
+                    throw exception;
+                }
+            }
         }
+    }
+
+    private void registerChapterAssetCleanupAfterCommit(List<UUID> chapterAssetIds) {
+        if (chapterAssetIds.isEmpty() || derivedAssetStorageService == null) {
+            return;
+        }
+        Runnable cleanup = () -> {
+            for (UUID assetId : chapterAssetIds) {
+                try {
+                    derivedAssetStorageService.deleteDerivedFileNode(assetId);
+                } catch (RuntimeException exception) {
+                    log.warn("升级漫画后旧文本章节派生对象清理失败: assetId={}, errorType={}",
+                            assetId, exception.getClass().getSimpleName());
+                }
+            }
+        };
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            cleanup.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                cleanup.run();
+            }
+        });
     }
 
     /**

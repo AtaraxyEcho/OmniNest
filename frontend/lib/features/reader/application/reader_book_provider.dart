@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/core/config/file_size_thresholds.dart';
 import 'package:omninest/core/errors/app_exception.dart';
 import 'package:omninest/features/reader/application/reader_cache_providers.dart';
 import 'package:omninest/features/reader/application/reader_chapter_load_coordinator.dart';
@@ -51,6 +52,8 @@ final pdfBookHandleProvider = FutureProvider.autoDispose
         itemId,
         webDownloader: () => api.downloadFileBytes(itemId, itemType: 'PDF'),
         nativeDownloader: (path) => api.downloadFileToPath(itemId, path),
+        maxInMemoryBytes: FileSizeThresholds.webPdfMaxBytes,
+        downloadTimeout: const Duration(minutes: 3),
       );
       ref.onDispose(() {
         unawaited(handle.close());
@@ -262,6 +265,7 @@ final parsedBookProvider = FutureProvider.autoDispose.family<
 
     if (detail.item.contentKind == 'COMIC' ||
         itemType == 'CBZ' ||
+        itemType == 'CB7' ||
         itemType == 'ZIP') {
       final book = const ParsedBook(chapters: []);
       memoryCache.write(itemId, book);
@@ -308,7 +312,12 @@ final parsedBookProvider = FutureProvider.autoDispose.family<
       _stylesheetPoolMemo.remove(itemId);
       cachedMeta = null;
     }
-    if (cachedMeta != null && (itemType == 'EPUB' || itemType == 'TXT')) {
+    if (cachedMeta != null &&
+        (itemType == 'EPUB' ||
+            itemType == 'TXT' ||
+            itemType == 'MD' ||
+            itemType == 'MOBI' ||
+            itemType == 'AZW3')) {
       if (kDebugMode) {
         readerDebugLog('parsedBookProvider: SQLite cache hit for $itemId');
       }
@@ -385,6 +394,11 @@ bool canReuseParsedBookMetadata(String itemType, ParsedBook book) {
     return book.chapters.every(
       (chapter) =>
           chapter.sourceStartOffset != null && chapter.sourceEndOffset != null,
+    );
+  }
+  if (itemType == 'MD' || itemType == 'MOBI' || itemType == 'AZW3') {
+    return book.chapters.every(
+      (chapter) => chapter.chapterKey?.trim().isNotEmpty == true,
     );
   }
   return false;
@@ -466,11 +480,15 @@ String? readerChapterCacheKey(ParsedChapter chapter) {
   }
   final start = chapter.sourceStartOffset;
   final end = chapter.sourceEndOffset;
-  if (start == null || end == null || start < 0 || end < start) {
-    return null;
+  if (start != null && end != null && start >= 0 && end >= start) {
+    // 正文起点参与键值：同一区间在剥掉标题行前后是不同的正文内容
+    return 'txt/$start-$end@${chapter.bodyStartOffset}.xhtml';
   }
-  // 正文起点参与键值：同一区间在剥掉标题行前后是不同的正文内容
-  return 'txt/$start-$end@${chapter.bodyStartOffset}.xhtml';
+  final chapterKey = chapter.chapterKey?.trim();
+  if (chapterKey != null && chapterKey.isNotEmpty) {
+    return 'derived/$chapterKey.xhtml';
+  }
+  return null;
 }
 
 /// 进程内章节正文 LRU：避免每次 build/预取都打 SQLite。
@@ -1022,6 +1040,21 @@ Future<EpubChapterPayload?> loadChapterContent(
     // 整章只有标题行时剥完标题会剩空串：保留完整切片，与服务端返回保持一致
     return _inlineChapterPayload(
       parser.textToXhtml(body.isEmpty ? rawSlice : body),
+    );
+  }
+  if (detail.item.itemType == 'MD' ||
+      detail.item.itemType == 'MOBI' ||
+      detail.item.itemType == 'AZW3') {
+    final result = await ref
+        .read(readerApiProvider)
+        .getChapterText(itemId, chapterIndex);
+    if (!ref.context.mounted) {
+      return null;
+    }
+    return _inlineChapterPayload(
+      result.text.isEmpty
+          ? '<p>${const HtmlEscape().convert(chapter.title)}</p>'
+          : result.text,
     );
   }
   if (detail.item.itemType != 'EPUB') {

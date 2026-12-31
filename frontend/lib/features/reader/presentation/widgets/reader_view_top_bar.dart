@@ -413,35 +413,58 @@ class _ReaderSampleTopBar extends StatelessWidget {
                   // （目录 / 笔记 / 排版），书名、章节与百分比全部下放到
                   // 底栏，彻底规避刘海与灵动岛遮挡。
                   const Spacer(),
-                  if (bar.onShowContents != null)
-                    _ReaderGlassCircleButton(
-                      icon: OmniIcons.list,
-                      tooltip: l10n.readerTableOfContents,
-                      settings: bar.settings,
-                      deskMode: deskMode,
-                      active: bar.activePanel == ReaderPanelType.contents,
-                      onTap: bar.onShowContents!,
-                    ),
+                  _ReaderGlassCircleButton(
+                    icon: OmniIcons.search,
+                    tooltip: l10n.readerSearchInBook,
+                    settings: bar.settings,
+                    deskMode: deskMode,
+                    compact: true,
+                    active: bar.activePanel == ReaderPanelType.search,
+                    onTap: bar.onSearch,
+                  ),
+                  const SizedBox(width: 6),
+                  _ReaderGlassCircleButton(
+                    icon: OmniIcons.list,
+                    tooltip: l10n.readerTableOfContents,
+                    settings: bar.settings,
+                    deskMode: deskMode,
+                    compact: true,
+                    active: bar.activePanel == ReaderPanelType.contents,
+                    onTap: bar.onShowContents,
+                  ),
                   if (bar.onShowAnnotations != null) ...[
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     _ReaderGlassCircleButton(
                       icon: OmniIcons.bookmark,
                       tooltip: l10n.readerAnnotations,
                       settings: bar.settings,
                       deskMode: deskMode,
+                      compact: true,
                       active: bar.activePanel == ReaderPanelType.annotations,
                       badgeCount: bar.annotationBadgeCount,
                       onTap: bar.onShowAnnotations!,
                     ),
                   ],
+                  if (bar.onToggleTts != null) ...[
+                    const SizedBox(width: 6),
+                    _ReaderGlassCircleButton(
+                      icon: OmniIcons.audio,
+                      tooltip: l10n.readerReadAloud,
+                      settings: bar.settings,
+                      deskMode: deskMode,
+                      compact: true,
+                      onTap: bar.onToggleTts!,
+                    ),
+                  ],
                   if (bar.onShowSettings != null) ...[
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     _ReaderGlassCircleButton(
                       icon: OmniIcons.settings,
                       labelText: 'Aa',
                       tooltip: l10n.readerSettingsTitle,
                       settings: bar.settings,
                       deskMode: deskMode,
+                      compact: true,
                       active: bar.activePanel == ReaderPanelType.settings,
                       onTap: bar.onShowSettings!,
                     ),
@@ -468,6 +491,7 @@ class _ReaderGlassCircleButton extends StatelessWidget {
     this.active = false,
     this.badgeCount = 0,
     this.deskMode = false,
+    this.compact = false,
   });
 
   final OmniIconsData icon;
@@ -482,6 +506,9 @@ class _ReaderGlassCircleButton extends StatelessWidget {
 
   /// 仿真书桌暗色背景模式：顶栏按钮同步切为暗透玻璃与高对比浅字。
   final bool deskMode;
+
+  /// 移动端工具组紧凑尺寸（42dp 视觉圆钮），保证 360dp 手机宽度下 5 钮不溢出。
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -503,6 +530,7 @@ class _ReaderGlassCircleButton extends StatelessWidget {
                 : settings.lineColor);
     final badgeFg =
         deskMode ? ReaderReadingPalette.onAccentInk : settings.elevatedColor;
+    final diameter = compact ? 42.0 : 48.0;
     return Tooltip(
       message: tooltip,
       child: Semantics(
@@ -512,8 +540,8 @@ class _ReaderGlassCircleButton extends StatelessWidget {
           onTap: onTap,
           customBorder: const CircleBorder(),
           child: Container(
-            width: 48,
-            height: 48,
+            width: diameter,
+            height: diameter,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               // 样例 `.icon-button` 的投影 0 5 18，着色取 --shadow 再打 48%。
@@ -532,8 +560,8 @@ class _ReaderGlassCircleButton extends StatelessWidget {
               child: MobileEnvBlur(
                 sigma: 22,
                 child: Container(
-                  width: 48,
-                  height: 48,
+                  width: diameter,
+                  height: diameter,
                   decoration: BoxDecoration(
                     // 稿子是 44 舱 + color-mix(--page-elevated 72%) + --line 描边；
                     // 舱体留在 48：返回与更多都是逃生/工具控件，触控下限不许压到 44。

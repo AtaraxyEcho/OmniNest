@@ -72,6 +72,17 @@ public class UserAccountQueryService implements UserAccountQuery {
                 .map(AuthUser::getUsername);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<UUID> findActiveUserIdByUsername(String username) {
+        if (username == null || username.isBlank()) {
+            return Optional.empty();
+        }
+        return authUserRepository.findByUsername(username.trim())
+                .filter(user -> UserStatus.ACTIVE.getValue().equals(user.getStatus()))
+                .map(AuthUser::getId);
+    }
+
     /**
      * 查询可用于外部投递的邮箱。
      *

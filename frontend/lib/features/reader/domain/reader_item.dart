@@ -78,6 +78,11 @@ class ReaderItem {
     this.coverImageUrl,
     this.hasManualMetadataOverride = false,
     this.manifestVersion = 0,
+    this.readingStatus,
+    this.statusManual = false,
+    this.completedAt,
+    this.lastReadAt,
+    this.collectionIds = const <String>[],
   });
 
   factory ReaderItem.fromJson(Map<String, dynamic> json) {
@@ -118,6 +123,11 @@ class ReaderItem {
       coverImageUrl: json['coverImageUrl']?.toString(),
       hasManualMetadataOverride: _asBool(json['hasManualMetadataOverride']),
       manifestVersion: (json['manifestVersion'] as num?)?.toInt() ?? 0,
+      readingStatus: json['readingStatus']?.toString(),
+      statusManual: _asBool(json['statusManual']),
+      completedAt: _parseDateTime(json['completedAt']),
+      lastReadAt: _parseDateTime(json['lastReadAt']),
+      collectionIds: _parseStringList(json['collectionIds']) ?? const <String>[],
     );
   }
 
@@ -190,6 +200,31 @@ class ReaderItem {
   /// 服务端清单版本号：章节偏移与目录的唯一版本标识，每次重解析递增。
   /// 本地元数据与章节切片缓存用它判失效，避免改标题等元数据操作误清缓存。
   final int manifestVersion;
+
+  /// 用户级阅读状态（UNREAD / READING / COMPLETED）；缺失时按进度比例推导。
+  final String? readingStatus;
+
+  /// 是否为用户手动锁定状态（防止回翻已读完书籍时被自动降回在读）。
+  final bool statusManual;
+
+  /// 当前用户最近完读时刻。
+  final DateTime? completedAt;
+
+  /// 当前用户最近阅读时刻。
+  final DateTime? lastReadAt;
+
+  /// 当前用户将该条目归入的自定义书单 ID 列表。
+  final List<String> collectionIds;
+
+  /// 对外一致的有效阅读状态（纯 3 态）。
+  String get effectiveReadingStatus => ReaderReadingStatus.normalize(
+    readingStatus,
+    progressPercent: progressPercent,
+  );
+
+  bool get isCompleted => effectiveReadingStatus == ReaderReadingStatus.completed;
+  bool get isReading => effectiveReadingStatus == ReaderReadingStatus.reading;
+  bool get isUnread => effectiveReadingStatus == ReaderReadingStatus.unread;
 
   /// 是否有封面图
   bool get hasCover => coverUrl != null && coverUrl!.isNotEmpty;

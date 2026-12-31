@@ -20,6 +20,7 @@ import 'package:omninest/app/providers.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_theme.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/storage/local_database.dart';
 import 'package:omninest/core/storage/local_database_provider.dart';
 import 'package:omninest/core/auth/auth_models.dart';
@@ -34,6 +35,10 @@ import 'package:omninest/features/photos/domain/photo_repository.dart';
 import 'package:omninest/features/portal/portal_weather.dart';
 import 'package:omninest/features/portal/application/weather_provider.dart';
 import 'package:omninest/features/reader/reader_dashboard.dart';
+import 'package:omninest/features/reader/application/reader_analytics_providers.dart'
+    show ReaderReadingGoalsController;
+import 'package:omninest/features/reader/application/reader_collections_controller.dart'
+    show ReaderCollectionsController;
 import 'package:omninest/features/reader/application/reader_controller.dart'
     show ReaderCenterController, ReaderCenterState;
 import 'package:omninest/features/tasks/application/task_controller.dart';
@@ -132,6 +137,23 @@ class _EmptyReaderCenter extends ReaderCenterController {
   Future<ReaderCenterState> build() async => ReaderCenterState.empty();
 }
 
+class _SeededReaderCollections extends ReaderCollectionsController {
+  @override
+  Future<List<ReaderCollection>> build() async => const <ReaderCollection>[];
+}
+
+class _SeededReaderReadingGoals extends ReaderReadingGoalsController {
+  @override
+  Future<ReaderReadingGoal> build() async => const ReaderReadingGoal(
+    dailyMinutesTarget: 30,
+    weeklyMinutesTarget: 210,
+    yearlyBooksTarget: 12,
+    todayMinutes: 25,
+    weekMinutes: 145,
+    yearCompletedBooks: 4,
+  );
+}
+
 class _SeededNotifications extends NotificationController {
   @override
   NotificationState build() => NotificationState(
@@ -194,6 +216,13 @@ class _SeededSession extends AuthSessionNotifier {
       displayName: 'Mira Han',
       role: 'SUPER_ADMIN',
       roles: const {'SUPER_ADMIN'},
+      permissions: const {
+        'media:read',
+        'media:write',
+        'media:library:manage',
+        'activity:read',
+        'activity:write',
+      },
     ),
   );
 }
@@ -551,6 +580,7 @@ List<Override> desktopSeedOverrides({
   AuthSessionNotifier Function()? session,
   MusicPortalActions? musicActions,
   ReaderDashboard? readerDashboard,
+  ReaderHeatmap Function(int year)? readerHeatmap,
 }) => [
   // 壁纸仓储会读本地库；测试进程没有 path_provider，改用内存库，
   // 否则长帧用例（视觉基线）会在打开连接时抛 MissingPluginException。
@@ -573,6 +603,16 @@ List<Override> desktopSeedOverrides({
   readerCenterControllerProvider.overrideWith(
     empty ? _EmptyReaderCenter.new : _SeededReaderCenter.new,
   ),
+  readerCollectionsProvider.overrideWith(_SeededReaderCollections.new),
+  readerReadingGoalsProvider.overrideWith(_SeededReaderReadingGoals.new),
+  readerHeatmapProvider.overrideWith(
+    (ref, year) async =>
+        readerHeatmap != null ? readerHeatmap(year) : ReaderHeatmap.empty(year),
+  ),
+  readerItemActivityProvider.overrideWith(
+    (ref, params) async => ReaderItemActivity.empty(params.itemId),
+  ),
+  mediaWriteCapabilityProvider.overrideWithValue(true),
   photoAlbumsProvider.overrideWith(
     (ref) async =>
         empty

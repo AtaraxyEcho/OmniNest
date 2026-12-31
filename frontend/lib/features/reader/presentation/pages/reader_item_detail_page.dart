@@ -13,13 +13,11 @@ import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
-import 'package:omninest/core/widgets/confirm_action_dialog.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_book_provider.dart';
 import 'package:omninest/features/reader/application/reader_comic_service.dart';
 import 'package:omninest/features/reader/application/reader_local_progress.dart';
 import 'package:omninest/features/reader/application/reader_progress_snapshot.dart';
-import 'package:omninest/features/reader/application/reader_read_status.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/pages/hosted_comic_detail.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_detail_text_content.dart';
@@ -31,6 +29,7 @@ import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/features/reader/presentation/widgets/book_detail_space.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_book_manage_sheet.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_collection_dialogs.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_detail_action_sheet.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_detail_header.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_metadata_scrape_dialog.dart';
@@ -275,7 +274,7 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
     }
   }
 
-  Future<void> _deleteItem() async {
+  Future<void> _deleteItem({bool cascade = false}) async {
     final itemTitle =
         ref
             .read(readerItemDetailProvider(widget.itemId))
@@ -287,7 +286,7 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
     try {
       await ref
           .read(readerCenterControllerProvider.notifier)
-          .deleteItem(widget.itemId);
+          .deleteItem(widget.itemId, cascade: cascade);
       if (!mounted) return;
       showReaderSnackBar(
         context,
@@ -326,17 +325,54 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
       itemProgress: item.progressPercent,
     );
     final chapters = _chaptersFor(item);
-    final completed = progress >= 0.90;
+    final completed = item.isCompleted || progress >= 0.90;
     final canManageLibrary =
         ref.read(userCapabilitiesProvider).canManageMediaLibrary;
     final rows = <ReaderActionRow>[
       ReaderActionRow(
         icon: completed ? OmniIcons.eye : OmniIcons.check,
         label:
-            completed
-                ? l10n.readerDetailMarkUnread
-                : l10n.readerDetailMarkFinished,
-        onTap: () => unawaited(_setReadStatus(item, chapters, !completed)),
+            '设置阅读状态（${item.isCompleted
+                ? '已读完'
+                : item.isReading
+                ? '在读'
+                : '未读'}）',
+        onTap: () {
+          unawaited(
+            showReaderStatusPickerDialog(
+              context,
+              ref,
+              item: item,
+              chapters: chapters,
+            ).then((ok) {
+              if (ok && mounted) {
+                showReaderSnackBar(context, '阅读状态已更新');
+              }
+            }),
+          );
+        },
+      ),
+      ReaderActionRow(
+        icon: OmniIcons.list,
+        label:
+            item.collectionIds.isEmpty
+                ? '加入自定义书单'
+                : '管理书单（已加入 ${item.collectionIds.length} 个）',
+        onTap: () {
+          unawaited(
+            showReaderCollectionPickerDialog(
+              context,
+              ref,
+              itemIds: <String>[item.id],
+              initialCollectionIds: item.collectionIds.toSet(),
+              singleItemToggleMode: true,
+            ).then((ok) {
+              if (ok && mounted) {
+                showReaderSnackBar(context, '书单归类已更新');
+              }
+            }),
+          );
+        },
       ),
       ReaderActionRow(
         icon: item.addedToBookshelf ? OmniIcons.close : OmniIcons.book,
@@ -400,39 +436,6 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
         .entries
         .map((entry) => ReaderChapter.fromParsed(entry.key, entry.value))
         .toList();
-  }
-
-  Future<void> _setReadStatus(
-    ReaderItem item,
-    List<ReaderChapter> chapters,
-    bool completed,
-  ) async {
-    final l10n = AppLocalizations.of(context);
-    try {
-      await setReaderItemReadStatus(
-        ref,
-        item: item,
-        chapters: chapters,
-        completed: completed,
-      );
-      if (!mounted) {
-        return;
-      }
-      showReaderSnackBar(
-        context,
-        completed
-            ? l10n.readerDetailMarkedFinished
-            : l10n.readerDetailResetToUnread,
-      );
-    } on Object catch (error) {
-      if (!mounted) {
-        return;
-      }
-      showReaderSnackBar(
-        context,
-        describeUserFacingError(error, l10n: l10n).displayMessage,
-      );
-    }
   }
 
   Future<void> _copyLink(ReaderItem item) async {
@@ -532,18 +535,84 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
         .fold<int>(0, (sum, value) => sum + value);
   }
 
-  /// 永久删除确认：与书库管理区同一套对话框件与文案。
+  /// 删除确认：默认仅移出阅读库，由用户显式勾选决定是否级联永久删除源文件（与桌面端口径一致）。
   Future<void> _confirmPermanentDelete(ReaderItem item) async {
     final l10n = AppLocalizations.of(context);
-    final confirmed = await confirmDestructiveAction(
-      context,
-      title: l10n.readerConfirmDelete,
-      message: l10n.readerConfirmDeleteMsg(item.title),
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    var deleteSourceFile = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (dialogContext) => StatefulBuilder(
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                title: Text(l10n.readerConfirmDelete),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(l10n.readerConfirmDeleteMsg(item.title)),
+                    const SizedBox(height: 12),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap:
+                          () => setDialogState(
+                            () => deleteSourceFile = !deleteSourceFile,
+                          ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Checkbox(
+                              value: deleteSourceFile,
+                              onChanged:
+                                  (v) => setDialogState(
+                                    () => deleteSourceFile = v ?? false,
+                                  ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                isZh
+                                    ? '同时永久删除源文件（不可恢复）'
+                                    : 'Also permanently delete source file',
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.bodySmall?.copyWith(
+                                  color:
+                                      deleteSourceFile
+                                          ? Theme.of(context).colorScheme.error
+                                          : null,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    child: Text(l10n.coreCancel),
+                  ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.error,
+                      foregroundColor: Theme.of(context).colorScheme.onError,
+                    ),
+                    onPressed: () => Navigator.of(dialogContext).pop(true),
+                    child: Text(l10n.coreDelete),
+                  ),
+                ],
+              );
+            },
+          ),
     );
-    if (!confirmed || !mounted) {
+    if (confirmed != true || !mounted) {
       return;
     }
-    await _deleteItem();
+    await _deleteItem(cascade: deleteSourceFile);
   }
 
   /// 使用解析的元数据覆盖 API 数据（如果 API 数据是临时文件名）
@@ -581,9 +650,15 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
       spaceType: apiItem.spaceType,
       currentChapterTitle: apiItem.currentChapterTitle,
       metadataStatus: apiItem.metadataStatus,
+      metadataSource: apiItem.metadataSource,
       releaseDate: apiItem.releaseDate,
       genres: apiItem.genres,
       serialStatus: apiItem.serialStatus,
+      readingStatus: apiItem.readingStatus,
+      statusManual: apiItem.statusManual,
+      completedAt: apiItem.completedAt,
+      lastReadAt: apiItem.lastReadAt,
+      collectionIds: apiItem.collectionIds,
       isbn: apiItem.isbn,
       contentKind: apiItem.contentKind,
       importStatus: apiItem.importStatus,

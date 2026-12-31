@@ -90,11 +90,10 @@ class ComicReaderSettingsPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final size = MediaQuery.sizeOf(context);
-    final shortSide = size.width < size.height ? size.width : size.height;
-    final isShortPhoneLandscape =
-        size.height <= 480 && size.width > size.height;
-    final supportsSpread =
-        !isShortPhoneLandscape && (shortSide >= 700 || size.width >= 900);
+    final supportsSpread = ComicReaderDisplaySettings.supportsSpreadViewport(
+      viewportWidth: size.width,
+      viewportHeight: size.height,
+    );
 
     final activePalette = palette ?? themeSettings.palette;
     final colors = ReaderPanelColors.resolve(context, activePalette);
@@ -243,6 +242,28 @@ class ComicReaderSettingsPanel extends ConsumerWidget {
                           ),
                         ),
                   ),
+                  if (effectiveDualPage) ...[
+                    const SizedBox(height: 6),
+                    _ToggleRow(
+                      icon: Icons.compare_arrows_rounded,
+                      title:
+                          Localizations.localeOf(context).languageCode == 'zh'
+                              ? '双页封面偏移 (+1)'
+                              : 'Shift spread (+1)',
+                      subtitle:
+                          Localizations.localeOf(context).languageCode == 'zh'
+                              ? '无封面或双扉页漫画对齐左右跨页'
+                              : 'Align pairs for coverless manga',
+                      value: displaySettings.coverOffset,
+                      colors: colors,
+                      settings: themeSettings,
+                      mobile: mobile,
+                      onChanged:
+                          (value) => onChanged(
+                            displaySettings.copyWith(coverOffset: value),
+                          ),
+                    ),
+                  ],
                 ],
               ],
             ),

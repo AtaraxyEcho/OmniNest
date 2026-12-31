@@ -208,11 +208,12 @@ extension _ComicReaderViewSections on ComicReaderViewState {
     }
 
     final slots = <_ComicSpreadSlot>[];
+    final shiftCover = _displaySettings.coverOffset;
     var i = 0;
     while (i < _totalPages) {
       final current = _pages[i];
       final currentWide = _isWideSpreadPage(current);
-      if (i == 0) {
+      if (i == 0 && !shiftCover) {
         slots.add(
           _ComicSpreadSlot([i], isCover: true, isWideSpread: currentWide),
         );
@@ -297,18 +298,27 @@ extension _ComicReaderViewSections on ComicReaderViewState {
     });
   }
 
-  Future<void> _saveDisplaySettings(ComicReaderDisplaySettings settings) async {
-    final current = await ref.read(readerPreferencesProvider.future);
-    if (!mounted) return;
-    await ref
-        .read(readerPreferencesProvider.notifier)
-        .save(
-          mergeComicReaderPreferences(
-            current: current,
-            appliedDisplaySettings: settings,
-            itemId: widget.itemId,
-          ),
+  Future<void> _saveDisplaySettings(
+    ComicReaderDisplaySettings settings, {
+    bool allowWhenUnmounted = false,
+  }) async {
+    // 在任何 await 之前同步取出 notifier 与已缓存偏好，避免 deactivate 卸载阶段
+    // 因 mounted 变为 false 或 ref 失效而静默丢弃用户最后一次设置。
+    final notifier = ref.read(readerPreferencesProvider.notifier);
+    final cachedCurrent = ref.read(readerPreferencesProvider).asData?.value;
+    final current =
+        cachedCurrent ??
+        await ref.read(readerPreferencesProvider.future).catchError(
+          (_) => const <String, dynamic>{},
         );
+    if (!allowWhenUnmounted && !mounted) return;
+    await notifier.save(
+      mergeComicReaderPreferences(
+        current: current,
+        appliedDisplaySettings: settings,
+        itemId: widget.itemId,
+      ),
+    );
   }
 
   /// 切换控件显示/隐藏。

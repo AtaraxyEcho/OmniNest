@@ -23,6 +23,21 @@ public interface ReaderMetadataProvider {
     /** 根据归一化查询检索候选列表。 */
     List<ReaderScrapeCandidate> search(NormalizedBookQuery query);
 
+    /**
+     * 带状态返回检索结果：用于区分「上游正常返回空结果」与「超时/429/5xx 等瞬时故障」，
+     * 避免批处理把因瞬时故障未命中的书籍永久标为 UNMATCHED。
+     */
+    default ProviderSearchResult searchWithStatus(NormalizedBookQuery query) {
+        return new ProviderSearchResult(search(query), false);
+    }
+
+    /** 提供方检索结果与瞬时故障标记。 */
+    record ProviderSearchResult(List<ReaderScrapeCandidate> candidates, boolean transientError) {
+        public ProviderSearchResult {
+            candidates = candidates == null ? List.of() : List.copyOf(candidates);
+        }
+    }
+
     /** 单个刮削候选模型。 */
     record ReaderScrapeCandidate(
             String provider,

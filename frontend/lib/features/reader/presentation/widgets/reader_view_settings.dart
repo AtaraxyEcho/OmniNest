@@ -2576,51 +2576,48 @@ class ReaderViewSettingsPanel extends StatelessWidget {
                   }),
                 ),
               ),
-              if (!mobile) ...[
-                _DesktopSettingRow(
+              _DesktopSettingRow(
+                colors: colors,
+                label: l10n.readerBrightness,
+                control: _DesktopSliderControl(
                   colors: colors,
-                  label: l10n.readerBrightness,
-                  control: _DesktopSliderControl(
-                    colors: colors,
-                    value: settings.brightness.toDouble(),
-                    min: 30,
-                    max: 100,
-                    divisions: 70,
-                    label: '${settings.brightness}%',
-                    onChanged:
-                        (v) => onSettingsChanged(
-                          settings.copyWith(brightness: v.round()),
-                        ),
-                  ),
+                  value: settings.brightness.toDouble(),
+                  min: 30,
+                  max: 100,
+                  divisions: 70,
+                  label: '${settings.brightness}%',
+                  onChanged:
+                      (v) => onSettingsChanged(
+                        settings.copyWith(brightness: v.round()),
+                      ),
                 ),
-                _DesktopSettingRow(
+              ),
+              _DesktopSettingRow(
+                colors: colors,
+                label: l10n.readerWarmth,
+                control: _DesktopSliderControl(
                   colors: colors,
-                  label: l10n.readerWarmth,
-                  control: _DesktopSliderControl(
-                    colors: colors,
-                    value: settings.warmth.toDouble(),
-                    min: 0,
-                    max: 60,
-                    divisions: 60,
-                    label: '${settings.warmth}%',
-                    onChanged:
-                        (v) => onSettingsChanged(
-                          settings.copyWith(warmth: v.round()),
-                        ),
-                  ),
+                  value: settings.warmth.toDouble(),
+                  min: 0,
+                  max: 60,
+                  divisions: 60,
+                  label: '${settings.warmth}%',
+                  onChanged:
+                      (v) => onSettingsChanged(
+                        settings.copyWith(warmth: v.round()),
+                      ),
                 ),
-                _DesktopSettingRow(
+              ),
+              _DesktopSettingRow(
+                colors: colors,
+                label: l10n.readerAutoNight,
+                control: _DesktopPillSwitch(
+                  value: settings.autoNight,
                   colors: colors,
-                  label: l10n.readerAutoNight,
-                  control: _DesktopPillSwitch(
-                    value: settings.autoNight,
-                    colors: colors,
-                    onChanged:
-                        (v) =>
-                            onSettingsChanged(settings.copyWith(autoNight: v)),
-                  ),
+                  onChanged:
+                      (v) => onSettingsChanged(settings.copyWith(autoNight: v)),
                 ),
-              ],
+              ),
             ],
           ),
           const SizedBox(height: 16),

@@ -13,16 +13,20 @@ import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:omninest/core/widgets/infinite_scroll.dart';
+import 'package:omninest/features/reader/application/reader_analytics_providers.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_import_queue_controller.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_goals_and_heatmap.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_import_queue_cards.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_import_section.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_metadata_section.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_opds_and_duplicates_section.dart';
 
 /// 桌面端阅读统计页（对齐 `/reader/stats`）。
 class DesktopReaderStatsPage extends ConsumerStatefulWidget {
@@ -101,6 +105,8 @@ class _DesktopReaderStatsPageState
                   onPressed: () {
                     ref.invalidate(readerStatsOverviewProvider);
                     ref.invalidate(readerStatsProvider);
+                    ref.invalidate(readerReadingGoalsProvider);
+                    ref.invalidate(readerHeatmapProvider);
                   },
                 ),
               ],
@@ -263,6 +269,10 @@ class _DesktopReaderStatsBody extends StatelessWidget {
             );
           },
         ),
+        const SizedBox(height: 18),
+        const ReaderReadingGoalsCard(isDesktop: true),
+        const SizedBox(height: 18),
+        const ReaderYearlyHeatmapCard(isDesktop: true),
         const SizedBox(height: 18),
         DesktopCard(
           padding: const EdgeInsets.all(20),
@@ -481,7 +491,10 @@ class _DesktopInProgressRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Text('$percent%', style: DesktopType.mono(skin.text2)),
+                Text(
+                  '${percent.round()}%',
+                  style: DesktopType.mono(skin.text2),
+                ),
               ],
             ),
           ),
@@ -499,6 +512,45 @@ class DesktopReaderAdminPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
+    final canManage = ref.watch(mediaWriteCapabilityProvider);
+    if (!canManage) {
+      return DesktopScrollTopFade(
+        child: SingleChildScrollView(
+          child: DesktopPage(
+            maxWidth: 980,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: DesktopLink(
+                    label: l10n.desktopNavReader,
+                    icon: DesktopIcons.left,
+                    trailing: false,
+                    onPressed:
+                        () => exitDetailRoute(
+                          context,
+                          fallbackRoute: DesktopRoutes.reader,
+                        ),
+                  ),
+                ),
+              ),
+              DesktopCard(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 48,
+                  horizontal: 24,
+                ),
+                child: DesktopEmpty(
+                  icon: DesktopIcons.lock,
+                  message: l10n.readerManageHint,
+                  actionLabel: null,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final stateAsync = ref.watch(readerCenterControllerProvider);
     final importJobs = ref.watch(readerImportQueueProvider);
     final items = stateAsync.asData?.value.items ?? const <ReaderItem>[];
@@ -509,53 +561,53 @@ class DesktopReaderAdminPage extends ConsumerWidget {
         }).toList();
 
     return DesktopScrollTopFade(
-      child: SingleChildScrollView(
-        child: DesktopPage(
-          maxWidth: 980,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: DesktopLink(
-                  label: l10n.desktopNavReader,
-                  icon: DesktopIcons.left,
-                  trailing: false,
-                  onPressed:
-                      () => exitDetailRoute(
-                        context,
-                        fallbackRoute: DesktopRoutes.reader,
-                      ),
+      child: InfiniteScrollTrigger(
+        enabled:
+            (stateAsync.asData?.value.itemsHasMore ?? false) &&
+            !(stateAsync.asData?.value.itemsLoadingMore ?? false),
+        onLoadMore:
+            () =>
+                ref
+                    .read(readerCenterControllerProvider.notifier)
+                    .loadMoreItems(),
+        child: SingleChildScrollView(
+          child: DesktopPage(
+            maxWidth: 980,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: DesktopLink(
+                    label: l10n.desktopNavReader,
+                    icon: DesktopIcons.left,
+                    trailing: false,
+                    onPressed:
+                        () => exitDetailRoute(
+                          context,
+                          fallbackRoute: DesktopRoutes.reader,
+                        ),
+                  ),
                 ),
               ),
-            ),
-            DesktopPageHead(
-              eyebrow: l10n.desktopNavReader,
-              title: l10n.readerAdminModuleTitle,
-              subtitle: l10n.readerAdminModuleSubtitle,
-              actions: [
-                DesktopButton(
-                  label: l10n.readerRefresh,
-                  icon: DesktopIcons.retry,
-                  variant: DesktopButtonVariant.ghost,
-                  onPressed:
-                      () =>
-                          ref
-                              .read(readerCenterControllerProvider.notifier)
-                              .refresh(),
-                ),
-              ],
-            ),
-            InfiniteScrollTrigger(
-              enabled:
-                  (stateAsync.asData?.value.itemsHasMore ?? false) &&
-                  !(stateAsync.asData?.value.itemsLoadingMore ?? false),
-              onLoadMore:
-                  () =>
-                      ref
-                          .read(readerCenterControllerProvider.notifier)
-                          .loadMoreItems(),
-              child: Column(
+              DesktopPageHead(
+                eyebrow: l10n.desktopNavReader,
+                title: l10n.readerAdminModuleTitle,
+                subtitle: l10n.readerAdminModuleSubtitle,
+                actions: [
+                  DesktopButton(
+                    label: l10n.readerRefresh,
+                    icon: DesktopIcons.retry,
+                    variant: DesktopButtonVariant.ghost,
+                    onPressed:
+                        () =>
+                            ref
+                                .read(readerCenterControllerProvider.notifier)
+                                .refresh(),
+                  ),
+                ],
+              ),
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   DesktopCard(
@@ -594,6 +646,16 @@ class DesktopReaderAdminPage extends ConsumerWidget {
                     child: MetadataSection(items: items),
                   ),
                   const SizedBox(height: 16),
+                  const DesktopCard(
+                    padding: EdgeInsets.all(20),
+                    child: ReaderOpdsTokensSection(isDesktop: true),
+                  ),
+                  const SizedBox(height: 16),
+                  const DesktopCard(
+                    padding: EdgeInsets.all(20),
+                    child: ReaderDuplicatesSection(isDesktop: true),
+                  ),
+                  const SizedBox(height: 16),
                   DesktopCard(
                     padding: const EdgeInsets.all(20),
                     child: Column(
@@ -622,8 +684,8 @@ class DesktopReaderAdminPage extends ConsumerWidget {
                   ),
                 ],
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

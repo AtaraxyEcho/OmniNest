@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:omninest/app/desktop/pages/desktop_reader_progress.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
@@ -18,6 +17,7 @@ import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/tablet_topbar.dart';
 import 'package:omninest/features/reader/application/reader_bookshelf_view_controller.dart';
+import 'package:omninest/features/reader/domain/reader_category_normalizer.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_detail_header.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_mobile_catalog_tiles.dart';
@@ -54,6 +54,7 @@ class ReaderMobileCatalogView extends ConsumerStatefulWidget {
     required this.onMarkUnreadSingle,
     required this.onMarkSelectedRead,
     required this.onBulkShelfAction,
+    this.onBulkAddToCollection,
     this.onBrowseLibrary,
     this.onOpenBookshelf,
     this.hasMore = false,
@@ -85,6 +86,7 @@ class ReaderMobileCatalogView extends ConsumerStatefulWidget {
   final Future<void> Function(ReaderItem item) onMarkUnreadSingle;
   final Future<void> Function(Set<String> itemIds) onMarkSelectedRead;
   final Future<void> Function(Set<String> itemIds) onBulkShelfAction;
+  final Future<void> Function(Set<String> itemIds)? onBulkAddToCollection;
   final VoidCallback? onBrowseLibrary;
   final VoidCallback? onOpenBookshelf;
   final bool hasMore;
@@ -225,10 +227,25 @@ class _ReaderMobileCatalogViewState
     }
   }
 
+  Future<void> _runBulkAddToCollection(Set<String> chosen) async {
+    final handler = widget.onBulkAddToCollection;
+    if (_batchBusy || chosen.isEmpty || handler == null) return;
+    setState(() => _batchBusy = true);
+    try {
+      await handler(chosen);
+      if (!mounted) return;
+      setState(() {
+        _selectedIds.clear();
+        _selecting = false;
+      });
+    } finally {
+      if (mounted) setState(() => _batchBusy = false);
+    }
+  }
+
   Future<void> _showItemMenu(ReaderItem item) async {
     final l10n = AppLocalizations.of(context);
-    final percent = normalizeReaderProgressPercent(item.progressPercent);
-    final isDone = percent >= 90;
+    final isDone = item.isCompleted;
     await showMobileActionSheet(
       context,
       title: item.title,
@@ -489,6 +506,11 @@ class _ReaderMobileCatalogViewState
                       onToggleSelectAll: () => _toggleSelectAll(filtered),
                       onMarkFinished: () => unawaited(_runBulkMarkRead(chosen)),
                       onBulkShelfAction: () => unawaited(_runBulkShelf(chosen)),
+                      onAddToCollection:
+                          widget.onBulkAddToCollection == null
+                              ? null
+                              : () =>
+                                  unawaited(_runBulkAddToCollection(chosen)),
                     ),
                   ),
               ],
@@ -507,34 +529,23 @@ class _ReaderMobileCatalogViewState
     required bool wrapPills,
   }) {
     final env = context.env;
-    final booksCount = allItems.where((b) => !b.isComic).length;
-    final comicsCount = allItems.where((b) => b.isComic).length;
-    final inProgressCount =
-        allItems.where((b) {
-          final p = normalizeReaderProgressPercent(b.progressPercent);
-          return p > 0 && p < 90;
-        }).length;
-    final finishedCount =
-        allItems.where((b) {
-          final p = normalizeReaderProgressPercent(b.progressPercent);
-          return p >= 90;
-        }).length;
-    final unreadCount =
-        allItems.where((b) {
-          final p = normalizeReaderProgressPercent(b.progressPercent);
-          return p <= 0;
-        }).length;
+    final preferZh = Localizations.localeOf(context).languageCode == 'zh';
+    final booksCount = allItems.where((b) => !b.isDisplayedAsComic).length;
+    final comicsCount = allItems.where((b) => b.isDisplayedAsComic).length;
+    final inProgressCount = allItems.where((b) => b.isReading).length;
+    final finishedCount = allItems.where((b) => b.isCompleted).length;
+    final unreadCount = allItems.where((b) => b.isUnread).length;
 
     final typeTab = _currentTypeTab();
-    final tags =
-        {
-            for (final item in allItems)
-              if (typeTab == _CatalogTypeTab.all ||
-                  (typeTab == _CatalogTypeTab.comics) == item.isComic)
-                for (final g in item.genres ?? const <String>[])
-                  if (g.trim().isNotEmpty) g.trim(),
-          }.toList()
-          ..sort();
+    final typedItems = allItems.where(
+      (item) =>
+          typeTab == _CatalogTypeTab.all ||
+          (typeTab == _CatalogTypeTab.comics) == item.isDisplayedAsComic,
+    );
+    final categories = collectReaderBookCategories(
+      typedItems,
+      excludeComicCategory: typeTab == _CatalogTypeTab.comics,
+    );
 
     final summary =
         '${l10n.desktopReaderTitleCount(filteredCount)} · '
@@ -704,24 +715,23 @@ class _ReaderMobileCatalogViewState
               ],
             ),
           ),
-        // 标签横向胶囊条（原型 .rl-tags）。
-        if (tags.isNotEmpty) ...[
+        // 规范化一级分类横向胶囊条（与桌面端共源，避免图书馆原始主题词泛滥）。
+        if (categories.isNotEmpty) ...[
           const SizedBox(height: 10),
           if (wrapPills)
             Wrap(
               spacing: 7,
               runSpacing: 7,
               children: [
-                for (final tag in tags)
+                for (final category in categories)
                   _TagFilterChip(
-                    label: tag,
-                    selected:
-                        widget.view.genre?.toLowerCase() == tag.toLowerCase(),
+                    label: category.label(preferZh: preferZh),
+                    selected: widget.view.genre == category.key,
                     onTap:
                         () => widget.onGenre(
-                          widget.view.genre?.toLowerCase() == tag.toLowerCase()
+                          widget.view.genre == category.key
                               ? null
-                              : tag,
+                              : category.key,
                         ),
                   ),
               ],
@@ -731,19 +741,16 @@ class _ReaderMobileCatalogViewState
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  for (var i = 0; i < tags.length; i++) ...[
+                  for (var i = 0; i < categories.length; i++) ...[
                     if (i > 0) const SizedBox(width: 7),
                     _TagFilterChip(
-                      label: tags[i],
-                      selected:
-                          widget.view.genre?.toLowerCase() ==
-                          tags[i].toLowerCase(),
+                      label: categories[i].label(preferZh: preferZh),
+                      selected: widget.view.genre == categories[i].key,
                       onTap:
                           () => widget.onGenre(
-                            widget.view.genre?.toLowerCase() ==
-                                    tags[i].toLowerCase()
+                            widget.view.genre == categories[i].key
                                 ? null
-                                : tags[i],
+                                : categories[i].key,
                           ),
                     ),
                   ],
@@ -1379,29 +1386,15 @@ extension _ReaderMobileCatalogTabletX on _ReaderMobileCatalogViewState {
         })
         .toList(growable: false);
 
-    final inProgressCount =
-        typedItems.where((b) {
-          final p = normalizeReaderProgressPercent(b.progressPercent);
-          return p > 0 && p < 90;
-        }).length;
-    final finishedCount =
-        typedItems.where((b) {
-          final p = normalizeReaderProgressPercent(b.progressPercent);
-          return p >= 90;
-        }).length;
-    final unreadCount =
-        typedItems.where((b) {
-          final p = normalizeReaderProgressPercent(b.progressPercent);
-          return p <= 0;
-        }).length;
+    final inProgressCount = typedItems.where((b) => b.isReading).length;
+    final finishedCount = typedItems.where((b) => b.isCompleted).length;
+    final unreadCount = typedItems.where((b) => b.isUnread).length;
 
-    final tags =
-        {
-            for (final item in typedItems)
-              for (final g in item.genres ?? const <String>[])
-                if (g.trim().isNotEmpty) g.trim(),
-          }.toList()
-          ..sort();
+    final preferZh = Localizations.localeOf(context).languageCode == 'zh';
+    final categories = collectReaderBookCategories(
+      typedItems,
+      excludeComicCategory: typeTab == _CatalogTypeTab.comics,
+    );
 
     final hasActiveFilters =
         widget.view.search.trim().isNotEmpty ||
@@ -1472,27 +1465,24 @@ extension _ReaderMobileCatalogTabletX on _ReaderMobileCatalogViewState {
                       ),
                     ],
                   ),
-                  if (tags.isNotEmpty) ...[
+                  if (categories.isNotEmpty) ...[
                     Container(
                       width: 1,
                       height: 18,
                       margin: const EdgeInsets.symmetric(horizontal: 12),
                       color: tb.canvasLine,
                     ),
-                    for (var i = 0; i < tags.length; i++) ...[
+                    for (var i = 0; i < categories.length; i++) ...[
                       if (i > 0) const SizedBox(width: 8),
                       TabletFilterChip(
-                        label: tags[i],
-                        selected:
-                            widget.view.genre?.toLowerCase() ==
-                            tags[i].toLowerCase(),
+                        label: categories[i].label(preferZh: preferZh),
+                        selected: widget.view.genre == categories[i].key,
                         onTap: () {
                           OmniHaptic.select();
                           widget.onGenre(
-                            widget.view.genre?.toLowerCase() ==
-                                    tags[i].toLowerCase()
+                            widget.view.genre == categories[i].key
                                 ? null
-                                : tags[i],
+                                : categories[i].key,
                           );
                         },
                       ),
@@ -1760,6 +1750,12 @@ extension _ReaderMobileCatalogTabletX on _ReaderMobileCatalogViewState {
                                 () => unawaited(_runBulkMarkRead(chosen)),
                             onBulkShelfAction:
                                 () => unawaited(_runBulkShelf(chosen)),
+                            onAddToCollection:
+                                widget.onBulkAddToCollection == null
+                                    ? null
+                                    : () => unawaited(
+                                      _runBulkAddToCollection(chosen),
+                                    ),
                           ),
                         ),
                       ),

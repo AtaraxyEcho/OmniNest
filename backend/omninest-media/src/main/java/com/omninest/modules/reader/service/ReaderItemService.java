@@ -26,11 +26,15 @@ import com.omninest.modules.file.service.FileQueryService;
 import com.omninest.modules.media.service.MediaSyncEventService;
 import com.omninest.modules.photos.service.PhotoInputGuard;
 import com.omninest.modules.reader.domain.ReaderBookshelf;
+import com.omninest.modules.reader.domain.ReaderCollectionItem;
 import com.omninest.modules.reader.domain.ReaderItem;
 import com.omninest.modules.reader.domain.ReaderItemSource;
 import com.omninest.modules.reader.domain.ReaderPageAsset;
 import com.omninest.modules.reader.domain.ReaderProgress;
+import com.omninest.modules.reader.domain.ReaderReadingStatus;
 import com.omninest.modules.reader.domain.ReaderTextChapter;
+import com.omninest.modules.reader.dto.ReaderDtos.ReaderFacetCountDto;
+import com.omninest.modules.reader.dto.ReaderDtos.ReaderFacetsDto;
 import com.omninest.modules.reader.dto.ReaderDtos.ReaderItemDetailDto;
 import com.omninest.modules.reader.dto.ReaderDtos.ReaderItemDto;
 import com.omninest.modules.reader.dto.ReaderDtos.ReaderProgressDto;
@@ -39,6 +43,8 @@ import com.omninest.modules.reader.dto.ReaderFileTicketDto;
 import com.omninest.modules.reader.repository.ReaderAnnotationRepository;
 import com.omninest.modules.reader.repository.ReaderBookmarkRepository;
 import com.omninest.modules.reader.repository.ReaderBookshelfRepository;
+import com.omninest.modules.reader.repository.ReaderCollectionItemRepository;
+import com.omninest.modules.reader.repository.ReaderItemQueryRepository;
 import com.omninest.modules.reader.repository.ReaderItemRepository;
 import com.omninest.modules.reader.repository.ReaderNoteRepository;
 import com.omninest.modules.reader.repository.ReaderCatalogNodeRepository;
@@ -69,6 +75,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -128,8 +135,22 @@ public class ReaderItemService {
     private final SharedSpaceAccessQuery sharedSpaceAccessQuery;
     private final TempStagingPort tempStagingPort;
     private final PlatformTransactionManager transactionManager;
+    private final ReaderCoverThumbnailService coverThumbnailService;
+
+    private ReaderItemQueryRepository itemQueryRepository;
+    private ReaderCollectionItemRepository collectionItemRepository;
 
     private TransactionTemplate transactionTemplate;
+
+    @Autowired(required = false)
+    void setItemQueryRepository(ReaderItemQueryRepository itemQueryRepository) {
+        this.itemQueryRepository = itemQueryRepository;
+    }
+
+    @Autowired(required = false)
+    void setCollectionItemRepository(ReaderCollectionItemRepository collectionItemRepository) {
+        this.collectionItemRepository = collectionItemRepository;
+    }
 
     /**
      * 初始化封面上传使用的短事务模板。
@@ -162,6 +183,32 @@ public class ReaderItemService {
     public Page<ReaderItemDto> listItemsPage(
             UUID ownerUserId, String itemType, String contentKind, String readerType, String query,
             boolean bookshelfOnly, int page, int size) {
+        return listItemsPage(
+                ownerUserId, itemType, contentKind, readerType, query, bookshelfOnly,
+                null, null, null, null, null, null, null, page, size);
+    }
+
+    /**
+     * 服务端多维筛选与白名单排序分页查询。
+     */
+    @Transactional(readOnly = true)
+    public Page<ReaderItemDto> listItemsPage(
+            UUID ownerUserId,
+            String itemType,
+            String contentKind,
+            String readerType,
+            String query,
+            boolean bookshelfOnly,
+            String readingStatus,
+            UUID collectionId,
+            String genre,
+            String seriesName,
+            String spaceType,
+            String sortBy,
+            String sortDir,
+            int page,
+            int size
+    ) {
         Pageable pageable = PageRequest.of(PageClamps.safePage(page), PageClamps.safeSize(size));
         String normalizedQuery = query == null || query.isBlank()
                 ? ""
@@ -171,24 +218,58 @@ public class ReaderItemService {
                 && !Set.of("BOOK", "COMIC", "MANGA", "COMICS").contains(normalizedReaderType)) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "readerType 过滤值不受支持");
         }
-        Page<ReaderItem> itemPage = normalizedReaderType.isEmpty()
-                ? itemRepository.findVisibleItemsPage(
-                        ownerUserId,
-                        sharedVisibility(ownerUserId),
-                        itemType == null ? "" : itemType.trim(),
-                        contentKind == null ? "" : contentKind.trim(),
-                        normalizedQuery,
-                        bookshelfOnly,
-                        pageable)
-                : itemRepository.findVisibleItemsPageByReaderType(
-                        ownerUserId,
-                        sharedVisibility(ownerUserId),
-                        itemType == null ? "" : itemType.trim(),
-                        contentKind == null ? "" : contentKind.trim(),
-                        normalizedReaderType,
-                        normalizedQuery,
-                        bookshelfOnly,
-                        pageable);
+        SpaceType shared = sharedVisibility(ownerUserId);
+        boolean hasAdvancedQuery = (readingStatus != null && !readingStatus.isBlank())
+                || collectionId != null
+                || (genre != null && !genre.isBlank())
+                || (seriesName != null && !seriesName.isBlank())
+                || (spaceType != null && !spaceType.isBlank())
+                || (sortBy != null && !sortBy.isBlank())
+                || (sortDir != null && !sortDir.isBlank());
+        Page<ReaderItem> itemPage;
+        if (itemQueryRepository != null) {
+            itemPage = itemQueryRepository.findFilteredPage(
+                    new ReaderItemQueryRepository.QueryCriteria(
+                            ownerUserId,
+                            shared != null,
+                            itemType == null ? "" : itemType.trim(),
+                            contentKind == null ? "" : contentKind.trim(),
+                            normalizedReaderType,
+                            normalizedQuery,
+                            bookshelfOnly,
+                            readingStatus,
+                            collectionId,
+                            genre,
+                            seriesName,
+                            spaceType,
+                            sortBy,
+                            sortDir
+                    ),
+                    pageable
+            );
+        } else {
+            if (hasAdvancedQuery) {
+                ReaderReadingStatus.normalizeFilterOrNull(readingStatus);
+            }
+            itemPage = normalizedReaderType.isEmpty()
+                    ? itemRepository.findVisibleItemsPage(
+                            ownerUserId,
+                            shared,
+                            itemType == null ? "" : itemType.trim(),
+                            contentKind == null ? "" : contentKind.trim(),
+                            normalizedQuery,
+                            bookshelfOnly,
+                            pageable)
+                    : itemRepository.findVisibleItemsPageByReaderType(
+                            ownerUserId,
+                            shared,
+                            itemType == null ? "" : itemType.trim(),
+                            contentKind == null ? "" : contentKind.trim(),
+                            normalizedReaderType,
+                            normalizedQuery,
+                            bookshelfOnly,
+                            pageable);
+        }
         if (itemPage.isEmpty()) {
             return new PageImpl<>(List.of(), itemPage.getPageable(), itemPage.getTotalElements());
         }
@@ -214,10 +295,65 @@ public class ReaderItemService {
                 .findByOwnerUserIdAndReaderItemIdIn(ownerUserId, itemIds)
                 .stream()
                 .collect(Collectors.toMap(ReaderProgress::getReaderItemId, progress -> progress));
+        Map<UUID, List<UUID>> collectionIdsMap = collectionIdsByItem(ownerUserId, itemIds);
         List<ReaderItemDto> dtos = pageItems.stream()
-                .map(item -> toDto(item, shelfIds.contains(item.getId()), spaceTypeMap, progressMap))
+                .map(item -> toDto(
+                        item,
+                        shelfIds.contains(item.getId()),
+                        spaceTypeMap,
+                        progressMap,
+                        collectionIdsMap))
                 .toList();
         return new PageImpl<>(dtos, itemPage.getPageable(), itemPage.getTotalElements());
+    }
+
+    /**
+     * 获取当前可见库的状态分面计数与 Top 24 高频标签。
+     */
+    @Transactional(readOnly = true)
+    public ReaderFacetsDto getFacets(
+            UUID ownerUserId,
+            String readerType,
+            boolean bookshelfOnly,
+            UUID collectionId,
+            String spaceType
+    ) {
+        String normalizedReaderType = readerType == null ? "" : readerType.trim().toUpperCase(Locale.ROOT);
+        if (!normalizedReaderType.isEmpty()
+                && !Set.of("BOOK", "COMIC", "MANGA", "COMICS").contains(normalizedReaderType)) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "readerType 过滤值不受支持");
+        }
+        if (itemQueryRepository == null) {
+            return new ReaderFacetsDto(0L, 0L, 0L, 0L, List.of());
+        }
+        ReaderItemQueryRepository.FacetsAggregate agg = itemQueryRepository.aggregateFacets(
+                ownerUserId,
+                sharedVisibility(ownerUserId) != null,
+                normalizedReaderType,
+                bookshelfOnly,
+                collectionId,
+                spaceType
+        );
+        return new ReaderFacetsDto(
+                agg.allCount(),
+                agg.unreadCount(),
+                agg.readingCount(),
+                agg.completedCount(),
+                agg.genres().stream().map(g -> new ReaderFacetCountDto(g.label(), g.count())).toList()
+        );
+    }
+
+    Map<UUID, List<UUID>> collectionIdsByItem(UUID ownerUserId, Collection<UUID> itemIds) {
+        if (collectionItemRepository == null || itemIds == null || itemIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, List<UUID>> map = new LinkedHashMap<>();
+        for (ReaderCollectionItem mapping
+                : collectionItemRepository.findByOwnerUserIdAndReaderItemIdIn(ownerUserId, itemIds)) {
+            map.computeIfAbsent(mapping.getReaderItemId(), ignored -> new ArrayList<>())
+                    .add(mapping.getCollectionId());
+        }
+        return map;
     }
 
     /**
@@ -233,11 +369,13 @@ public class ReaderItemService {
         ReaderProgress progress = progressRepository
                 .findByOwnerUserIdAndReaderItemId(ownerUserId, itemId)
                 .orElse(null);
+        Map<UUID, List<UUID>> collectionIdsMap = collectionIdsByItem(ownerUserId, List.of(itemId));
         ReaderItemDto itemDto = toDto(
                 item,
                 onBookshelf,
                 null,
-                progress == null ? Map.of() : Map.of(item.getId(), progress)
+                progress == null ? Map.of() : Map.of(item.getId(), progress),
+                collectionIdsMap
         );
         ReaderProgressDto progressDto = progress == null
                 ? null
@@ -254,7 +392,11 @@ public class ReaderItemService {
                         progress.getCatalogKey(),
                         progress.getManifestVersion(),
                         progress.getIntraPageOffset(),
-                        progress.getUpdatedAt()
+                        progress.getUpdatedAt(),
+                        ReaderReadingStatus.effectiveStatus(progress),
+                        progress.isStatusManual(),
+                        progress.getStartedAt(),
+                        progress.getCompletedAt()
                 );
         return new ReaderItemDetailDto(itemDto, progressDto);
     }
@@ -363,6 +505,9 @@ public class ReaderItemService {
                 .toList();
         progressRepository.deleteByReaderItemIdIn(itemIds);
         bookshelfRepository.deleteByReaderItemIdIn(itemIds);
+        if (collectionItemRepository != null) {
+            collectionItemRepository.deleteByReaderItemIdIn(itemIds);
+        }
         bookmarkRepository.deleteByReaderItemIdIn(itemIds);
         annotationRepository.deleteByReaderItemIdIn(itemIds);
         noteRepository.deleteByReaderItemIdIn(itemIds);
@@ -399,7 +544,7 @@ public class ReaderItemService {
         syncEventService.invalidate(ownerUserId, SyncScope.READER, "READER_LIBRARY", Map.of());
         registerPageAssetCleanupAfterCommit(pageAssets);
         registerChapterAssetCleanupAfterCommit(chapterAssetIds);
-        registerCoverCleanupAfterCommit(coverFileId, null);
+        registerCoverCleanupAfterCommit(item.getOwnerUserId(), coverFileId, null);
         log.info("阅读条目已删除并保留源文件: userId={}, itemId={}", ownerUserId, itemId);
         return taskId;
     }
@@ -437,12 +582,16 @@ public class ReaderItemService {
      * @param currentCoverFileId 条目现在指向的封面节点 ID；null 表示条目已删除
      */
     private void registerCoverCleanupAfterCommit(
+            UUID ownerUserId,
             UUID previousCoverFileId,
             UUID currentCoverFileId) {
         if (previousCoverFileId == null || previousCoverFileId.equals(currentCoverFileId)) {
             return;
         }
         Runnable cleanup = () -> {
+            if (coverThumbnailService != null) {
+                coverThumbnailService.deleteThumbnails(ownerUserId, previousCoverFileId);
+            }
             try {
                 derivedAssetStorageService.deleteDerivedFileNode(previousCoverFileId);
             } catch (RuntimeException exception) {
@@ -467,24 +616,29 @@ public class ReaderItemService {
             return;
         }
         Runnable cleanup = () -> {
-            boolean allDeleted = true;
+            List<UUID> deletedIds = new ArrayList<>();
+            int failedCount = 0;
             for (ReaderPageAsset asset : assets) {
                 try {
                     derivedAssetStorageService.deleteDerivedFileNode(asset.getFileNodeId());
+                    deletedIds.add(asset.getId());
                 } catch (RuntimeException exception) {
-                    allDeleted = false;
-                    log.warn("阅读旧页面对象清理失败，将保留资产记录: assetId={}, errorType={}",
+                    failedCount++;
+                    log.warn("阅读旧页面对象清理失败，将保留该资产记录: assetId={}, errorType={}",
                             asset.getId(), exception.getClass().getSimpleName());
                 }
             }
-            if (!allDeleted) {
-                return;
+            if (!deletedIds.isEmpty()) {
+                try {
+                    pageAssetRepository.deleteAllById(deletedIds);
+                } catch (RuntimeException exception) {
+                    log.warn("阅读页面资产元数据清理失败: assetCount={}, errorType={}",
+                            deletedIds.size(), exception.getClass().getSimpleName());
+                }
             }
-            try {
-                pageAssetRepository.deleteAllById(assets.stream().map(ReaderPageAsset::getId).toList());
-            } catch (RuntimeException exception) {
-                log.warn("阅读页面资产元数据清理失败: assetCount={}, errorType={}",
-                        assets.size(), exception.getClass().getSimpleName());
+            if (failedCount > 0) {
+                log.warn("阅读页面资产部分未完成清理: deletedCount={}, failedCount={}",
+                        deletedIds.size(), failedCount);
             }
         };
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -546,16 +700,22 @@ public class ReaderItemService {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "元数据更新请求参数不能为空");
         }
         ReaderItem item = requireOwnedItem(ownerUserId, itemId);
+        UUID previousCoverFileId = unreferencedCoverFileId(item);
         if (Boolean.TRUE.equals(request.restoreOriginal())) {
             if (ReaderMetadataService.restoreOriginal(item)) {
+                sanitizeRestoredCoverFileId(item);
                 itemRepository.save(item);
                 recordItemEvent(ownerUserId, item, SyncAction.UPDATED);
+                registerCoverCleanupAfterCommit(item.getOwnerUserId(), previousCoverFileId, item.getCoverFileId());
             }
             return;
         }
         ReaderMetadataService.apply(item, request);
         itemRepository.save(item);
         recordItemEvent(ownerUserId, item, SyncAction.UPDATED);
+        if (Boolean.TRUE.equals(request.clearCover())) {
+            registerCoverCleanupAfterCommit(item.getOwnerUserId(), previousCoverFileId, item.getCoverFileId());
+        }
         log.info("更新条目元数据: userId={}, itemId={}", ownerUserId, itemId);
     }
 
@@ -586,17 +746,36 @@ public class ReaderItemService {
                 throw new BusinessException(ErrorCode.BOOK_NOT_FOUND, "阅读条目不存在");
             }
         }
+        UUID previousCoverFileId = unreferencedCoverFileId(item);
         if (Boolean.TRUE.equals(request.restoreOriginal())) {
             if (ReaderMetadataService.restoreOriginal(item)) {
+                sanitizeRestoredCoverFileId(item);
                 itemRepository.save(item);
                 recordItemEvent(item.getOwnerUserId(), item, SyncAction.UPDATED);
+                registerCoverCleanupAfterCommit(item.getOwnerUserId(), previousCoverFileId, item.getCoverFileId());
             }
             return;
         }
         ReaderMetadataService.apply(item, request);
         itemRepository.save(item);
         recordItemEvent(item.getOwnerUserId(), item, SyncAction.UPDATED);
+        if (Boolean.TRUE.equals(request.clearCover())) {
+            registerCoverCleanupAfterCommit(item.getOwnerUserId(), previousCoverFileId, item.getCoverFileId());
+        }
         log.info("管理员更新条目元数据: operatorUserId={}, itemId={}", operatorUserId, itemId);
+    }
+
+    /**
+     * 恢复本地快照时复核旧封面节点是否仍存在，避免先前已清理的派生封面留下悬空指针导致 404。
+     */
+    private void sanitizeRestoredCoverFileId(ReaderItem item) {
+        UUID restoredCoverId = item.getCoverFileId();
+        if (restoredCoverId == null) {
+            return;
+        }
+        if (fileMetadataQueryService.findActiveById(restoredCoverId).isEmpty()) {
+            item.setCoverFileId(null);
+        }
     }
 
     /**
@@ -690,7 +869,7 @@ public class ReaderItemService {
             ReaderMetadataService.clearCoverImageUrl(item);
             itemRepository.save(item);
             recordItemEvent(ownerUserId, item, SyncAction.UPDATED);
-            registerCoverCleanupAfterCommit(previousCoverFileId, coverFileId);
+            registerCoverCleanupAfterCommit(ownerUserId, previousCoverFileId, coverFileId);
         });
     }
 
@@ -912,6 +1091,19 @@ public class ReaderItemService {
             Map<UUID, String> spaceTypeMap,
             Map<UUID, ? extends ReaderProgress> progressMap
     ) {
+        return toDto(item, addedToBookshelf, spaceTypeMap, progressMap, null);
+    }
+
+    /**
+     * 实体转 DTO（使用预加载的空间类型、进度与书单归属映射，避免逐条查询）。
+     */
+    public ReaderItemDto toDto(
+            ReaderItem item,
+            boolean addedToBookshelf,
+            Map<UUID, String> spaceTypeMap,
+            Map<UUID, ? extends ReaderProgress> progressMap,
+            Map<UUID, List<UUID>> collectionIdsMap
+    ) {
         // 原始封面仍走鉴权封面端点；用户覆盖 URL 作为元数据随条目同步给各客户端。
         String coverUrl = ReaderMetadataService.visibleCoverUrl(item);
         if (coverUrl != null && coverUrl.startsWith("/api/v1/reader/items/") && item.getCoverFileId() != null) {
@@ -931,6 +1123,15 @@ public class ReaderItemService {
         Double progressPercent = progress != null && progress.getProgressPercent() != null
                 ? progress.getProgressPercent().doubleValue()
                 : null;
+        String readingStatus = ReaderReadingStatus.effectiveStatus(progress);
+        boolean statusManual = progress != null && progress.isStatusManual();
+        Instant completedAt = progress != null ? progress.getCompletedAt() : null;
+        Instant lastReadAt = progress != null && !ReaderReadingStatus.UNREAD.equals(readingStatus)
+                ? progress.getUpdatedAt()
+                : null;
+        List<UUID> collectionIds = collectionIdsMap != null
+                ? collectionIdsMap.getOrDefault(item.getId(), List.of())
+                : List.of();
 
         return new ReaderItemDto(
                 item.getId(),
@@ -963,7 +1164,12 @@ public class ReaderItemService {
                 ReaderMetadataService.coverImageUrl(item),
                 ReaderMetadataService.hasManualOverride(item),
                 item.getMetadataStatus(),
-                item.getMetadataSource()
+                item.getMetadataSource(),
+                readingStatus,
+                statusManual,
+                completedAt,
+                lastReadAt,
+                collectionIds
         );
     }
 

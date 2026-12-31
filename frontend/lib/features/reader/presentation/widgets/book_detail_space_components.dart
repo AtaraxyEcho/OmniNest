@@ -715,8 +715,8 @@ class _BookFactsGrid extends StatelessWidget {
   }
 }
 
-/// 个人笔记与高亮（原型 `.rd-block` 笔记段；平板 14B 为 `.rd-notes-card` 圆角侧卡）。
-class _BookNotesPreview extends ConsumerWidget {
+/// 个人笔记、高亮与书签（原型 `.rd-block` 笔记段；平板 14B 为 `.rd-notes-card` 圆角侧卡）。
+class _BookNotesPreview extends ConsumerStatefulWidget {
   const _BookNotesPreview({
     required this.itemId,
     required this.item,
@@ -732,17 +732,39 @@ class _BookNotesPreview extends ConsumerWidget {
   final bool tabletCard;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_BookNotesPreview> createState() => _BookNotesPreviewState();
+}
+
+class _BookNotesPreviewState extends ConsumerState<_BookNotesPreview> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
     final annotations =
-        ref.watch(readerItemAnnotationsProvider(itemId)).asData?.value ??
+        ref.watch(readerItemAnnotationsProvider(widget.itemId)).asData?.value ??
         const <ReaderAnnotation>[];
+    final bookmarks =
+        ref.watch(readerItemBookmarksProvider(widget.itemId)).asData?.value ??
+        const <ReaderBookmark>[];
+    final totalCount = annotations.length + bookmarks.length;
     final l10n = AppLocalizations.of(context);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final env = context.env;
+    final tabletCard = widget.tabletCard;
     final tokens = tabletCard ? TabletV2Tokens.of(context) : null;
     final chapterTitles = <String, String>{
-      for (final chapter in chapters) chapter.id: chapter.title,
+      for (final chapter in widget.chapters) chapter.id: chapter.title,
     };
-    final preview = annotations.take(3).toList(growable: false);
+    final visibleAnnotations =
+        _expanded ? annotations : annotations.take(3).toList(growable: false);
+    final remainingPreviewSlots =
+        _expanded ? bookmarks.length : math.max(0, 3 - visibleAnnotations.length);
+    final visibleBookmarks =
+        _expanded
+            ? bookmarks
+            : bookmarks.take(remainingPreviewSlots).toList(growable: false);
+    final hasOverflow = totalCount > 3;
+
     final inner = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -789,7 +811,7 @@ class _BookNotesPreview extends ConsumerWidget {
                 ),
                 alignment: Alignment.center,
                 child: Text(
-                  '${annotations.length}',
+                  '$totalCount',
                   style: TextStyle(
                     color: tokens.panelInk2,
                     fontSize: AppTypography.labelSmall,
@@ -800,7 +822,7 @@ class _BookNotesPreview extends ConsumerWidget {
               )
             else
               Text(
-                '${annotations.length}',
+                '$totalCount',
                 style: TextStyle(
                   color: env.inkMuted,
                   fontSize: AppTypography.labelSmall,
@@ -810,7 +832,7 @@ class _BookNotesPreview extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 12),
-        if (annotations.isEmpty)
+        if (totalCount == 0)
           tabletCard && tokens != null
               ? Container(
                 width: double.infinity,
@@ -840,47 +862,137 @@ class _BookNotesPreview extends ConsumerWidget {
                   height: 1.5,
                 ),
               ),
-        for (final note in preview)
+        for (final note in visibleAnnotations)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _NoteRow(
               note: note,
               chapterTitle:
                   note.chapterId == null ? null : chapterTitles[note.chapterId],
-              onJump: onJump,
+              onJump: widget.onJump,
             ),
           ),
-        if (annotations.isNotEmpty)
-          MobilePressable(
-            semanticLabel: l10n.readerDetailExportNotes,
-            onTap:
-                () => _exportNotes(
-                  context,
-                  annotations: annotations,
-                  chapterTitles: chapterTitles,
+        for (final bm in visibleBookmarks)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: MobilePressable(
+              semanticLabel: bm.chapterTitle ?? l10n.desktopBookBookmark,
+              onTap:
+                  bm.chapterId == null
+                      ? null
+                      : () => widget.onJump(bm.chapterId!, bm.charOffset),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
                 ),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 44),
-              alignment: Alignment.centerLeft,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  OmniIcon(
-                    icon: OmniIcons.download,
-                    size: 16,
-                    color: env.accentInk,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    l10n.readerDetailExportNotes,
-                    style: TextStyle(
-                      color: tokens?.accText ?? env.accentInk,
-                      fontSize: AppTypography.bodySmall,
+                decoration: BoxDecoration(
+                  color: env.surfaceTint,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: env.line07),
+                ),
+                child: Row(
+                  children: [
+                    OmniIcon(
+                      icon: OmniIcons.bookmark,
+                      size: 14,
+                      filled: true,
+                      color: env.accentInk,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        bm.chapterTitle ??
+                            (bm.chapterId != null
+                                ? chapterTitles[bm.chapterId!]
+                                : null) ??
+                            l10n.desktopBookBookmark,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: env.ink,
+                          fontSize: AppTypography.bodySmall,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${normalizeReaderProgressPercent(bm.progressPercent).round()}%',
+                      style: TextStyle(
+                        color: env.inkMuted,
+                        fontSize: AppTypography.labelMicro,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
+          ),
+        if (totalCount > 0)
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (hasOverflow)
+                MobilePressable(
+                  semanticLabel:
+                      _expanded
+                          ? l10n.bookDetailShowLess
+                          : l10n.bookDetailShowMore,
+                  onTap: () => setState(() => _expanded = !_expanded),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 40),
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _expanded
+                          ? l10n.bookDetailShowLess
+                          : (isZh
+                              ? '展开全部 ($totalCount)'
+                              : 'Show all ($totalCount)'),
+                      style: TextStyle(
+                        color: tokens?.accText ?? env.accentInk,
+                        fontSize: AppTypography.bodySmall,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              MobilePressable(
+                semanticLabel: l10n.readerDetailExportNotes,
+                onTap:
+                    () => _exportNotes(
+                      context,
+                      annotations: annotations,
+                      bookmarks: bookmarks,
+                      chapterTitles: chapterTitles,
+                    ),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      OmniIcon(
+                        icon: OmniIcons.download,
+                        size: 16,
+                        color: tokens?.accText ?? env.accentInk,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        l10n.readerDetailExportNotes,
+                        style: TextStyle(
+                          color: tokens?.accText ?? env.accentInk,
+                          fontSize: AppTypography.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
       ],
     );
@@ -904,34 +1016,49 @@ class _BookNotesPreview extends ConsumerWidget {
   Future<void> _exportNotes(
     BuildContext context, {
     required List<ReaderAnnotation> annotations,
+    required List<ReaderBookmark> bookmarks,
     required Map<String, String> chapterTitles,
   }) async {
     final l10n = AppLocalizations.of(context);
-    final author = item.authorName?.trim();
+    final author = widget.item.authorName?.trim();
     final buffer =
-        StringBuffer()..writeln(
-          author == null || author.isEmpty
-              ? item.title
-              : '${item.title} — $author',
-        );
+        StringBuffer()
+          ..writeln(
+            author == null || author.isEmpty
+                ? '# ${widget.item.title}'
+                : '# ${widget.item.title} — $author',
+          )
+          ..writeln();
     for (final note in annotations) {
+      final chapter =
+          note.chapterId == null ? null : chapterTitles[note.chapterId];
+      if (chapter != null && chapter.isNotEmpty) {
+        buffer.writeln('## $chapter');
+      }
       final quote = note.highlightText?.trim();
       if (quote != null && quote.isNotEmpty) {
-        buffer.writeln('“$quote”');
+        buffer.writeln('> $quote');
       }
       final body = note.note?.trim();
       if (body != null && body.isNotEmpty) {
         buffer.writeln(body);
       }
-      final chapter =
-          note.chapterId == null ? null : chapterTitles[note.chapterId];
-      if (chapter != null && chapter.isNotEmpty) {
-        buffer.writeln('  — $chapter');
-      }
       buffer.writeln();
     }
-    final safeName = '${item.title} notes.txt'.replaceAll(
-      RegExp(r'[/\\:*?"<>|]'),
+    for (final bm in bookmarks) {
+      final title =
+          bm.chapterTitle ??
+          (bm.chapterId == null ? null : chapterTitles[bm.chapterId]) ??
+          l10n.desktopBookBookmark;
+      final pct = normalizeReaderProgressPercent(bm.progressPercent).round();
+      buffer.writeln('- $title ($pct%)');
+      final body = bm.note?.trim();
+      if (body != null && body.isNotEmpty) {
+        buffer.writeln('  $body');
+      }
+    }
+    final safeName = '${widget.item.title}-notes.md'.replaceAll(
+      RegExp(r'[<>:"/\\|?*\x00-\x1F]'),
       '_',
     );
     try {

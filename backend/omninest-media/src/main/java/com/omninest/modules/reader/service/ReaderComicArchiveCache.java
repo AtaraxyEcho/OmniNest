@@ -97,6 +97,37 @@ public class ReaderComicArchiveCache {
     }
 
     /**
+     * 获取带引用计数租约的本地归档文件路径（供 7-Zip / CB7 按需安全流式读取）。
+     */
+    public CachedFileLease acquireLease(UUID ownerUserId, UUID fileNodeId, long sizeBytes, long updatedAtMillis) {
+        CachedFileEntry entry = acquireEntry(ownerUserId, fileNodeId, sizeBytes, updatedAtMillis);
+        return new CachedFileLease(entry.path, entry::release);
+    }
+
+    public static final class CachedFileLease implements AutoCloseable {
+        private final Path path;
+        private final Runnable releaseHook;
+        private boolean released;
+
+        private CachedFileLease(Path path, Runnable releaseHook) {
+            this.path = path;
+            this.releaseHook = releaseHook;
+        }
+
+        public Path path() {
+            return path;
+        }
+
+        @Override
+        public void close() {
+            if (!released) {
+                released = true;
+                releaseHook.run();
+            }
+        }
+    }
+
+    /**
      * 打开缓存归档；调用方必须关闭返回对象，ZipFile 句柄不会跨请求复用。
      *
      * <p>通过引用计数租约阻止淘汰监听器在读取线程打开或使用 {@link ZipFile} 期间删除底层文件，

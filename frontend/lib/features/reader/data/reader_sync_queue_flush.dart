@@ -92,7 +92,10 @@ Future<void> _performReaderFlush(ReaderApi api) async {
         // 长期占表，并让本地删除一直显示"尚未同步"。
         await ReaderSyncQueue._markCompleted(current.id);
       } else {
-        await ReaderSyncQueue._markFailed(current);
+        await ReaderSyncQueue._markFailed(
+          current,
+          transient: ReaderSyncQueue._isTransientAppException(error),
+        );
       }
     } on _UnrecoverableSyncPayload {
       if (ReaderSyncQueue._userId != sessionUserId ||
@@ -106,14 +109,14 @@ Future<void> _performReaderFlush(ReaderApi api) async {
       } else {
         await ReaderSyncQueue._markFailed(current);
       }
-    } on Object {
+    } on Object catch (error) {
       if (ReaderSyncQueue._userId != sessionUserId ||
           ReaderSyncQueue._db == null) {
         return;
       }
-      // StateError 等 Error 也必须收敛：逃逸出去会让本次 flush 提前中断，
-      // 并让调用方误以为同步完成。
-      await ReaderSyncQueue._markFailed(current);
+      // StateError/TypeError 等逻辑错误不是瞬时网络故障，直接按非瞬时失败收敛；
+      // Exception（如 SocketException/TimeoutException）按瞬时网络故障退避重试。
+      await ReaderSyncQueue._markFailed(current, transient: error is Exception);
     }
   }
   // 末条操作在途时可能已经登出或切号：循环尾清理前必须复检归属与句柄，
@@ -136,18 +139,27 @@ Future<void> _performReaderFlush(ReaderApi api) async {
   if (ReaderSyncQueue._userId != sessionUserId || ReaderSyncQueue._db == null) {
     return;
   }
-  // 进度以本地 cached_reader_progress 为真值，重试耗尽的失败行只会
-  // 长期占表并在下次 retryFailed 里被反复捞起；笔记/批注失败行保留，
-  // 那些数据本地即唯一副本。
-  await (ReaderSyncQueue._database.delete(
-    ReaderSyncQueue._database.syncOperations,
-  )..where(
-    (table) =>
-        table.type.equals(ReaderSyncQueue.opProgress) &
-        table.status.equals('failed') &
-        table.retryCount.isBiggerOrEqualValue(
-          ReaderSyncQueue.maxOperationRetries,
-        ) &
-        ReaderSyncQueue._ownedByCurrentUser(table.userId),
-  )).go();
+  // 进度以本地 cached_reader_progress 为真值，仅清理真正耗尽重试上限的失败行：
+  // 瞬时网络/服务中断期间的进度行在 maxTransientRetries 内保留以便服务恢复后补传；
+  // 笔记/批注失败行始终保留，那些数据本地即唯一副本。
+  final failedProgressRows =
+      await (ReaderSyncQueue._database.select(
+        ReaderSyncQueue._database.syncOperations,
+      )..where(
+        (table) =>
+            table.type.equals(ReaderSyncQueue.opProgress) &
+            table.status.equals('failed') &
+            ReaderSyncQueue._ownedByCurrentUser(table.userId),
+      )).get();
+  final expiredProgressIds = <int>[];
+  for (final row in failedProgressRows) {
+    final limit =
+        ReaderSyncQueue._transientFailedOpIds.contains(row.id)
+            ? ReaderSyncQueue.maxTransientRetries
+            : ReaderSyncQueue.maxOperationRetries;
+    if (row.retryCount >= limit) {
+      expiredProgressIds.add(row.id);
+    }
+  }
+  await ReaderSyncQueue._deleteOwnedOperations(expiredProgressIds);
 }

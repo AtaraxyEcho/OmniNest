@@ -20,9 +20,11 @@ import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/tablet_topbar.dart';
+import 'package:omninest/features/reader/application/reader_analytics_providers.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_book_cover.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_goals_and_heatmap.dart';
 
 /// 平板端全新编辑化 Bento 阅读统计页：
 /// - 统一平板悬浮顶栏（`TabletFloatingTopbarViewport` + `TabletTopbar`）与 Glass/Solid 材质适配；
@@ -44,6 +46,8 @@ class _ReaderStatsTabletViewState extends ConsumerState<ReaderStatsTabletView> {
   Future<void> _refresh() async {
     ref.invalidate(readerStatsOverviewProvider);
     ref.invalidate(readerStatsProvider);
+    ref.invalidate(readerReadingGoalsProvider);
+    ref.invalidate(readerHeatmapProvider);
   }
 
   @override
@@ -255,6 +259,10 @@ class _ReaderStatsTabletViewState extends ConsumerState<ReaderStatsTabletView> {
                             const SizedBox(height: 16),
                             compositionCard,
                           ],
+                          const SizedBox(height: 20),
+                          ReaderReadingGoalsCard(tabletTokens: tb),
+                          const SizedBox(height: 20),
+                          ReaderYearlyHeatmapCard(tabletTokens: tb),
                           const SizedBox(height: 28),
                           _InProgressBooksGrid(
                             tb: tb,

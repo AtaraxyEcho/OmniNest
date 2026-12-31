@@ -611,7 +611,21 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
 
   TapGestureRecognizer _recognizerFor(int startOffset, String href) {
     final key = Object.hash(widget.chapterId, startOffset, href);
-    final recognizer = _recognizers.putIfAbsent(key, TapGestureRecognizer.new);
+    final existing = _recognizers[key];
+    final _LinkTapGestureRecognizer recognizer;
+    if (existing is _LinkTapGestureRecognizer) {
+      recognizer = existing;
+    } else {
+      existing?.dispose();
+      recognizer = _LinkTapGestureRecognizer(
+        onPointerClaimed: (pointer) {
+          if (mounted) {
+            ReaderPointerClaimScope.claimTap(context, pointer);
+          }
+        },
+      );
+      _recognizers[key] = recognizer;
+    }
     // 父组件重建会替换 onLinkTap 闭包，缓存命中时也必须刷新回调。
     recognizer.onTap = () => widget.onLinkTap?.call(href);
     return recognizer;
@@ -906,5 +920,19 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
       settings: widget.settings,
       spanBuilder: _listOrTableSpan,
     );
+  }
+}
+
+/// 仅在命中超链接文本片段时向 [ReaderPointerClaimScope] 登记指针，
+/// 防止翻页模式点击脚注/文内链接时穿透触发左右热区翻页。
+class _LinkTapGestureRecognizer extends TapGestureRecognizer {
+  _LinkTapGestureRecognizer({required this.onPointerClaimed});
+
+  final void Function(int pointer) onPointerClaimed;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    onPointerClaimed(event.pointer);
+    super.addAllowedPointer(event);
   }
 }

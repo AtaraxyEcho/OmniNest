@@ -57,6 +57,8 @@ class LocalBookCache {
     String itemId, {
     Future<Uint8List> Function()? webDownloader,
     Future<void> Function(String destinationPath)? nativeDownloader,
+    int? maxInMemoryBytes,
+    Duration downloadTimeout = const Duration(seconds: 30),
   }) async {
     final currentUserId = userId;
     if (currentUserId == null || currentUserId.isEmpty) {
@@ -66,9 +68,12 @@ class LocalBookCache {
       final bytes = await ensureCachedBytes(
         itemId,
         webDownloader: webDownloader,
+        downloadTimeout: downloadTimeout,
       );
-      if (bytes.length > maxInMemoryParseBytes) {
-        throw const FormatException('Web 阅读文件超过 32 MiB 解析上限');
+      final effectiveLimit = maxInMemoryBytes ?? maxInMemoryParseBytes;
+      if (bytes.length > effectiveLimit) {
+        final limitMiB = (effectiveLimit / (1024 * 1024)).round();
+        throw FormatException('Web 阅读文件超过 $limitMiB MiB 解析上限');
       }
       return CachedBookHandle.memory(bytes);
     }
@@ -103,6 +108,7 @@ class LocalBookCache {
     String itemId, {
     Future<Uint8List> Function()? webDownloader,
     Future<void> Function(String destinationPath)? nativeDownloader,
+    Duration downloadTimeout = const Duration(seconds: 30),
   }) async {
     final currentUserId = userId;
     if (currentUserId == null || currentUserId.isEmpty) {
@@ -127,7 +133,11 @@ class LocalBookCache {
       if (webDownloader == null) {
         return Uint8List(0);
       }
-      final bytes = await _downloadWithTimeout(webDownloader, itemId);
+      final bytes = await _downloadWithTimeout(
+        webDownloader,
+        itemId,
+        timeout: downloadTimeout,
+      );
       if (bytes.isNotEmpty) {
         OfflineMemoryCache.write(
           userId: currentUserId,
@@ -243,11 +253,12 @@ class LocalBookCache {
   /// 「该书没有正文」，章节页只剩空白且没有重试入口。
   Future<Uint8List> _downloadWithTimeout(
     Future<Uint8List> Function() downloader,
-    String itemId,
-  ) async {
+    String itemId, {
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
     try {
       final bytes = await downloader().timeout(
-        const Duration(seconds: 30),
+        timeout,
         onTimeout: () {
           throw const AppException(
             code: 'READER_BOOK_DOWNLOAD_TIMEOUT',
@@ -279,14 +290,16 @@ class LocalBookCache {
 
   /// 将网络响应直接写入临时文件，完成后再原子替换缓存文件。
   ///
-  /// 失败抛出 [AppException] 并携带原因，避免上层把「取不到」当成
-  /// 「该书没有正文」。
+  /// 瞬时网络中断或超时必须保留 `.plain.part` 与 `.resume.json`，让下次重试
+  /// 可以走 HTTP Range 断点续传；仅在校验/票据/Range/加密终态错误或空文件时清理。
   Future<void> _downloadToFile(
     File file,
     String itemId,
     Future<void> Function(String destinationPath) downloader,
   ) async {
     final partialFile = File('${file.path}.plain.part');
+    final resumeMetadataFile = File('${partialFile.path}.resume.json');
+    var encrypting = false;
     try {
       await file.parent.create(recursive: true);
       await downloader(partialFile.path).timeout(const Duration(minutes: 15));
@@ -296,26 +309,29 @@ class LocalBookCache {
           message: '书籍内容下载失败',
         );
       }
+      encrypting = true;
       await _vault.encryptFile(
         source: partialFile,
         destination: file,
         context: _context(itemId),
       );
       await partialFile.delete();
+      if (await resumeMetadataFile.exists()) {
+        await resumeMetadataFile.delete();
+      }
     } catch (error) {
       if (kDebugMode) {
         readerDebugLog('LocalBookCache: download failed for $itemId: $error');
       }
-      if (await partialFile.exists()) {
-        try {
-          await partialFile.delete();
-        } on Exception catch (deleteError) {
-          if (kDebugMode) {
-            readerDebugLog(
-              'LocalBookCache: partial cleanup failed for $itemId: $deleteError',
-            );
-          }
-        }
+      final shouldDiscardPartial =
+          encrypting || _isTerminalDownloadError(error);
+      if (shouldDiscardPartial) {
+        await _deletePartialFileQuietly(partialFile, itemId);
+        await _deletePartialFileQuietly(resumeMetadataFile, itemId);
+      } else if (await partialFile.exists() &&
+          await partialFile.length() == 0) {
+        await _deletePartialFileQuietly(partialFile, itemId);
+        await _deletePartialFileQuietly(resumeMetadataFile, itemId);
       }
       if (error is AppException) {
         rethrow;
@@ -325,6 +341,36 @@ class LocalBookCache {
         message: '书籍内容下载失败',
         details: {'itemId': itemId, 'cause': error.toString()},
       );
+    }
+  }
+
+  /// 判断下载错误是否为不可续传的终态错误（摘要/大小/Range/票据异常）。
+  static bool _isTerminalDownloadError(Object error) {
+    if (error is! AppException) {
+      return false;
+    }
+    final code = error.code.toUpperCase();
+    return code == 'DOWNLOAD_SIZE_EXCEEDED' ||
+        code.endsWith('_SIZE_MISMATCH') ||
+        code.endsWith('_DIGEST_MISMATCH') ||
+        code.endsWith('_TICKET_CHANGED') ||
+        code.endsWith('_TICKET_INVALID') ||
+        code.endsWith('_RANGE_INVALID') ||
+        code.endsWith('_EMPTY_RESPONSE');
+  }
+
+  Future<void> _deletePartialFileQuietly(File target, String itemId) async {
+    if (!await target.exists()) {
+      return;
+    }
+    try {
+      await target.delete();
+    } on Exception catch (deleteError) {
+      if (kDebugMode) {
+        readerDebugLog(
+          'LocalBookCache: partial cleanup failed for $itemId: $deleteError',
+        );
+      }
     }
   }
 

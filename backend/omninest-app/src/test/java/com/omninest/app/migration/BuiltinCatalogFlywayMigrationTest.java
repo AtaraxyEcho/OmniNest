@@ -180,7 +180,7 @@ class BuiltinCatalogFlywayMigrationTest {
 
     @Test
     void catalogContainsCompleteRuntimeConfigurationDirectory() throws SQLException {
-        Assertions.assertThat(countObjects("SELECT count(*) FROM omni.config_entries")).isEqualTo(91);
+        Assertions.assertThat(countObjects("SELECT count(*) FROM omni.config_entries")).isEqualTo(93);
         Assertions.assertThat(countObjects("""
                 SELECT count(*)
                 FROM (
@@ -209,6 +209,8 @@ class BuiltinCatalogFlywayMigrationTest {
                         ('reader.scrape.open-library.url'),
                         ('reader.scrape.custom.base-url'),
                         ('reader.scrape.custom.api-key'),
+                        ('reader.opds.enabled'),
+                        ('reader.opds.page-size'),
                         ('photo.geo.rate'),
                         ('photo.geo.offline'),
                         ('photo.geo.nominatim'),

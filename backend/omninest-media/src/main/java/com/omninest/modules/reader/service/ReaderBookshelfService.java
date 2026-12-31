@@ -110,6 +110,7 @@ public class ReaderBookshelfService {
                 transactionTemplate.getTransactionManager());
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         template.executeWithoutResult(status -> {
+            bookshelfRepository.lockBookshelfEntry(entry.getOwnerUserId(), entry.getReaderItemId());
             bookshelfRepository.saveAndFlush(entry);
             recordBookshelfEvent(entry.getOwnerUserId(), entry.getReaderItemId(), true);
         });

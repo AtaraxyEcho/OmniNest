@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_annotation_handler.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_content_models.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_find_panel.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 
 /// 将阅读批注投影到内容块并按批注边界切分行内文本。
@@ -14,7 +15,7 @@ abstract final class ReaderContentAnnotationProjector {
     Color searchHighlightColor = ReaderReadingPalette.searchHit,
   }) {
     final trimmedQuery = searchQuery?.trim() ?? '';
-    final hasSearch = trimmedQuery.length >= 2;
+    final hasSearch = isValidBookSearchQuery(trimmedQuery);
     if (annotations.isEmpty && !hasSearch) return blocks;
     final orderedAnnotations = [...annotations]
       ..sort((left, right) => left.startOffset.compareTo(right.startOffset));
@@ -209,37 +210,69 @@ abstract final class ReaderContentAnnotationProjector {
             .toList();
     if (overlapping.isEmpty) return [span];
 
-    final result = <ReaderInlineSpan>[];
-    var cursor = spanStart;
+    // 按所有重叠批注的起止边界切分基本区间，避免外层批注推进 cursor 后吞掉内层嵌套批注。
+    final boundaries = <int>{spanStart, spanEnd};
     for (final annotation in overlapping) {
-      final annotationStart = annotation.startOffset.clamp(cursor, spanEnd);
-      final annotationEnd = annotation.endOffset.clamp(cursor, spanEnd);
-      if (annotationStart >= annotationEnd) continue;
-      if (annotationStart > cursor) {
-        result.add(_copySpan(span, cursor, annotationStart - cursor));
-      }
-      final highlightText = span.text.substring(
-        annotationStart - spanStart,
-        annotationEnd - spanStart,
-      );
-      final color = ReaderAnnotationHandler.parseAnnotationColor(
-        annotation.color,
-      );
-      result.add(
-        _copySpan(
-          span,
-          annotationStart,
-          annotationEnd - annotationStart,
-          backgroundColor: color.withValues(alpha: 0.25),
-          annotationStyle: annotation.annotationStyle,
-          annotation: annotation,
-          textOverride: highlightText,
-        ),
-      );
-      cursor = annotationEnd;
+      boundaries.add(annotation.startOffset.clamp(spanStart, spanEnd));
+      boundaries.add(annotation.endOffset.clamp(spanStart, spanEnd));
     }
-    if (cursor < spanEnd) {
-      result.add(_copySpan(span, cursor, spanEnd - cursor));
+    final sortedPoints = boundaries.toList()..sort();
+
+    final result = <ReaderInlineSpan>[];
+    for (var i = 0; i < sortedPoints.length - 1; i++) {
+      final segStart = sortedPoints[i];
+      final segEnd = sortedPoints[i + 1];
+      if (segStart >= segEnd) continue;
+
+      ReaderAnnotation? winner;
+      for (final annotation in overlapping) {
+        if (annotation.startOffset <= segStart &&
+            annotation.endOffset >= segEnd) {
+          if (winner == null) {
+            winner = annotation;
+          } else {
+            // 嵌套/重叠区间优先渲染范围更紧凑的内层批注；同范围时带想法或更新者优先。
+            final curLen = annotation.endOffset - annotation.startOffset;
+            final winLen = winner.endOffset - winner.startOffset;
+            if (curLen < winLen ||
+                (curLen == winLen &&
+                    annotation.hasNote &&
+                    !winner.hasNote)) {
+              winner = annotation;
+            }
+          }
+        }
+      }
+
+      final segText = span.text.substring(
+        segStart - spanStart,
+        segEnd - spanStart,
+      );
+      if (winner == null) {
+        result.add(
+          _copySpan(
+            span,
+            segStart,
+            segEnd - segStart,
+            textOverride: segText,
+          ),
+        );
+      } else {
+        final color = ReaderAnnotationHandler.parseAnnotationColor(
+          winner.color,
+        );
+        result.add(
+          _copySpan(
+            span,
+            segStart,
+            segEnd - segStart,
+            backgroundColor: color.withValues(alpha: 0.25),
+            annotationStyle: winner.annotationStyle,
+            annotation: winner,
+            textOverride: segText,
+          ),
+        );
+      }
     }
     return result;
   }

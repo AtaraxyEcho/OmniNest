@@ -6,7 +6,11 @@ package com.omninest.modules.reader.domain;
 public enum ReaderItemType {
     EPUB("EPUB"),
     TXT("TXT"),
+    MD("MD"),
+    MOBI("MOBI"),
+    AZW3("AZW3"),
     CBZ("CBZ"),
+    CB7("CB7"),
     ZIP("ZIP"),
     PDF("PDF");
 

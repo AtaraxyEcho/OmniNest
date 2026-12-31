@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:omninest/features/music/application/music_media_session.dart';
+import 'package:omninest/core/media/omni_media_session.dart';
 import 'package:omninest/platform/platform_capabilities.dart';
 
 /// Desktop 全局快捷键服务。
@@ -35,8 +35,8 @@ class DesktopHotkeyService {
   /// 媒体键不经过 hotkey_manager 公开 API：其 Dart 侧 keyCode 由 uni_platform
   /// 反查派生，Windows 上 mediaPlay、mediaTrackNext、mediaTrackPrevious 均
   /// 映射为 null，原生层反序列化 null keyCode 会 fail-fast 终止整个进程。
-  /// 此处直连同一平台通道并改用显式 Windows VK 码，命令经 MusicMediaKeyBridge
-  /// 转接音乐播放会话层注入的命令。
+  /// 此处直连同一平台通道并改用显式 Windows VK 码，命令经 OmniMediaKeyBridge
+  /// 按当前活跃音频域路由到音乐播放或阅读器听书会话。
   ///
   /// 能力由 [PlatformCapabilities.supportsMediaKeys] 驱动（当前仅 Windows）。
   Future<void> registerMediaKeys() async {
@@ -50,21 +50,21 @@ class DesktopHotkeyService {
       identifier: 'omninest_media_play_pause',
       keyCode: _vkMediaPlayPause,
       onKeyDown: () {
-        unawaited(MusicMediaKeyBridge.dispatchPlayPauseToggle());
+        unawaited(OmniMediaKeyBridge.dispatchPlayPauseToggle());
       },
     );
     await _registerMediaHotKey(
       identifier: 'omninest_media_next',
       keyCode: _vkMediaNextTrack,
       onKeyDown: () {
-        unawaited(MusicMediaKeyBridge.dispatch(play: false, next: true));
+        unawaited(OmniMediaKeyBridge.dispatch(play: false, next: true));
       },
     );
     await _registerMediaHotKey(
       identifier: 'omninest_media_previous',
       keyCode: _vkMediaPrevTrack,
       onKeyDown: () {
-        unawaited(MusicMediaKeyBridge.dispatch(play: false, previous: true));
+        unawaited(OmniMediaKeyBridge.dispatch(play: false, previous: true));
       },
     );
   }

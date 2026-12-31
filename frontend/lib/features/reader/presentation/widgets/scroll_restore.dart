@@ -94,6 +94,21 @@ class ScrollRestore {
 
     // 布局等待阶段最大帧数（约 3 秒 @60fps），超时后放弃恢复
     const maxPendingFrames = 180;
+    // 短章/封面页等单屏内完整展示且无需滚动的内容，连续观察数帧仍为 max<=0 即视为已落位。
+    const maxZeroExtentFrames = 8;
+    int zeroExtentFrames = 0;
+
+    void scheduleNextTick(
+      void Function() callback, {
+      required bool requestFrame,
+    }) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => callback());
+      // 仅在主动恢复/短章落位阶段主动请求出帧，防止静止页面无限挂起恢复遮罩；
+      // 进入 5 秒监控期后不再强制出帧，避免空转 GPU 或阻塞 widget 测试 pumpAndSettle。
+      if (requestFrame) {
+        SchedulerBinding.instance.scheduleFrame();
+      }
+    }
 
     void tick() {
       // 检查是否应继续
@@ -123,12 +138,27 @@ class ScrollRestore {
           onSettled(false);
           return;
         }
-        SchedulerBinding.instance.addPostFrameCallback((_) => tick());
+        scheduleNextTick(tick, requestFrame: true);
         return;
       }
 
-      final max = scrollController.position.maxScrollExtent;
+      final position = scrollController.position;
+      final max = position.maxScrollExtent;
       if (max <= 0) {
+        if (position.hasContentDimensions) {
+          zeroExtentFrames++;
+          if (zeroExtentFrames >= maxZeroExtentFrames) {
+            _active = false;
+            _monitoring = false;
+            if (kDebugMode) {
+              readerDebugLog(
+                'ScrollRestore: settled immediately for short chapter (maxScrollExtent <= 0)',
+              );
+            }
+            onSettled(true);
+            return;
+          }
+        }
         pendingFrames++;
         if (pendingFrames >= maxPendingFrames) {
           _active = false;
@@ -138,9 +168,10 @@ class ScrollRestore {
           onSettled(false);
           return;
         }
-        SchedulerBinding.instance.addPostFrameCallback((_) => tick());
+        scheduleNextTick(tick, requestFrame: true);
         return;
       }
+      zeroExtentFrames = 0;
 
       final builtTarget = targetOffsetBuilder();
       if (builtTarget == null) {
@@ -149,7 +180,7 @@ class ScrollRestore {
         if (kDebugMode) {
           readerDebugLog('ScrollRestore: target not ready, holding position');
         }
-        SchedulerBinding.instance.addPostFrameCallback((_) => tick());
+        scheduleNextTick(tick, requestFrame: true);
         return;
       }
 
@@ -225,12 +256,12 @@ class ScrollRestore {
 
       // 调度下一帧（自循环）
       if (_active && myGeneration == _generation) {
-        SchedulerBinding.instance.addPostFrameCallback((_) => tick());
+        scheduleNextTick(tick, requestFrame: !settled);
       }
     }
 
     // 启动第一帧
-    SchedulerBinding.instance.addPostFrameCallback((_) => tick());
+    scheduleNextTick(tick, requestFrame: true);
 
     if (kDebugMode) {
       readerDebugLog('ScrollRestore: started (generation=$_generation)');

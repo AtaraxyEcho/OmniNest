@@ -11,6 +11,15 @@ double normalizeReaderProgressPercent(double? raw) {
   return percent.clamp(0.0, 100.0).toDouble();
 }
 
+/// 统一的「已读完」进度百分比阈值（0..100 口径，与桌面/移动端及后端 90% 约定对齐）。
+const double kReaderCompletedPercentThreshold = 90.0;
+
+/// 判断原始进度值是否已达到「已读完」口径。
+bool isReaderProgressCompleted(double? raw) {
+  return normalizeReaderProgressPercent(raw) >=
+      kReaderCompletedPercentThreshold;
+}
+
 /// 将阅读进度换算为 `0.0..1.0` 比例，供 `LinearProgressIndicator` 与 `DesktopProgress` 使用。
 double normalizeReaderProgressFraction(double? raw) {
   return (normalizeReaderProgressPercent(raw) / 100.0).clamp(0.0, 1.0);

@@ -184,7 +184,11 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
 
   void _closeReaderLayer() {
     if (_panelCoordinator.close()) {
-      _updateState(() => _activeSearchQuery = '');
+      _updateState(() {});
+      return;
+    }
+    if (_activeSearchQuery.isNotEmpty) {
+      _clearActiveSearch();
       return;
     }
     if (_showTts) {
@@ -228,24 +232,68 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
         );
     _updateState(() {
       _panelCoordinator.toggle(panel);
-      if (_panelCoordinator.active != ReaderPanelType.search) {
-        _activeSearchQuery = '';
-      }
       _showControls = isDesktopShell ? true : false;
       _showTts = false;
     });
   }
 
-  void _closeReaderPanel() {
+  void _closeReaderPanel({bool clearSearch = false}) {
     if (_panelCoordinator.close()) {
-      _updateState(() => _activeSearchQuery = '');
+      _updateState(() {
+        if (clearSearch) {
+          _activeSearchQuery = '';
+          _activeSearchMatches = const [];
+          _activeSearchMatchIndex = -1;
+        }
+      });
     }
+  }
+
+  void _clearActiveSearch() {
+    if (_activeSearchQuery.isEmpty && _activeSearchMatches.isEmpty) return;
+    _updateState(() {
+      _activeSearchQuery = '';
+      _activeSearchMatches = const [];
+      _activeSearchMatchIndex = -1;
+    });
   }
 
   void _onSearchQueryChanged(String query) {
     final trimmed = query.trim();
     if (trimmed == _activeSearchQuery) return;
-    _updateState(() => _activeSearchQuery = trimmed);
+    _updateState(() {
+      _activeSearchQuery = trimmed;
+      if (trimmed.isEmpty) {
+        _activeSearchMatches = const [];
+        _activeSearchMatchIndex = -1;
+      }
+    });
+  }
+
+  void _stepActiveSearchMatch(int delta) {
+    if (_activeSearchMatches.isEmpty) return;
+    final total = _activeSearchMatches.length;
+    final base = _activeSearchMatchIndex < 0 ? 0 : _activeSearchMatchIndex;
+    final nextIndex = (base + delta) % total;
+    final resolvedIndex = nextIndex < 0 ? nextIndex + total : nextIndex;
+    _updateState(() => _activeSearchMatchIndex = resolvedIndex);
+    _jumpToSearchMatch(_activeSearchMatches[resolvedIndex]);
+  }
+
+  void _jumpToSearchMatch(ReaderBookSearchMatch result) {
+    if (result.chapterId == _currentChapterId) {
+      _openReaderSearchResult(result.charOffset, keepSearchHighlight: true);
+      return;
+    }
+    unawaited(
+      switchToChapter(
+        result.chapterId,
+        intent: ReaderChapterNavigationIntent.offset(
+          result.charOffset,
+          offerReturn: true,
+        ),
+      ),
+    );
   }
 
   void _toggleReaderImmersive() {
@@ -407,8 +455,11 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
     );
   }
 
-  void _openReaderSearchResult(int offset) {
-    _closeReaderPanel();
+  void _openReaderSearchResult(
+    int offset, {
+    bool keepSearchHighlight = false,
+  }) {
+    _closeReaderPanel(clearSearch: !keepSearchHighlight);
     _pendingRestoreCharOffset = offset;
     _isRestoringProgress = true;
     if (_isPageMode) {
@@ -539,24 +590,25 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
       }
       await Future<void>.delayed(Duration.zero);
     }
+    if (!isCancelled() && mounted) {
+      _updateState(() {
+        _activeSearchMatches = List<ReaderBookSearchMatch>.unmodifiable(results);
+        _activeSearchMatchIndex = results.isEmpty ? -1 : 0;
+      });
+    }
     return (matches: results, truncated: truncated, incomplete: incomplete);
   }
 
   void _openReaderBookSearchResult(ReaderBookSearchMatch result) {
-    if (result.chapterId == _currentChapterId) {
-      _openReaderSearchResult(result.charOffset);
-      return;
-    }
-    _closeReaderPanel();
-    unawaited(
-      switchToChapter(
-        result.chapterId,
-        intent: ReaderChapterNavigationIntent.offset(
-          result.charOffset,
-          offerReturn: true,
-        ),
-      ),
+    final matchIdx = _activeSearchMatches.indexWhere(
+      (m) => m.chapterId == result.chapterId && m.charOffset == result.charOffset,
     );
+    if (matchIdx >= 0) {
+      _activeSearchMatchIndex = matchIdx;
+    }
+    // 跳转后保留正文命中高亮与悬浮上/下一处导航条，不再清空 _activeSearchQuery。
+    _closeReaderPanel(clearSearch: false);
+    _jumpToSearchMatch(result);
   }
 
   String? _extractPreviewExcerpt() {

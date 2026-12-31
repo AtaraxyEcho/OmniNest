@@ -101,15 +101,29 @@ public class ReaderTextParseTaskService {
                 throw new ReaderImportCancelledException();
             }
             fileLifecycleGuard.requireOwnedWritable(event.ownerUserId(), event.fileNodeId());
-            List<UUID> obsoleteChapterAssetIds = manifestService.replaceManifest(event.itemId(), parsedBook);
-            // TXT 在此把每章正文解码成 UTF-8 派生文件，读取端之后不再需要整本解码；
-            // 旧版本节点在新版本全部落盘后才清理，中途失败不会既丢新版又删旧版。
-            chapterTextService.materialize(
-                    event.itemId(),
-                    event.fileNodeId(),
-                    obsoleteChapterAssetIds,
-                    progress -> updateProgress(event, progress)
-            );
+            boolean preRenderedFormat = "MD".equalsIgnoreCase(event.fileFormat())
+                    || "MOBI".equalsIgnoreCase(event.fileFormat())
+                    || "AZW3".equalsIgnoreCase(event.fileFormat());
+            // MD/MOBI/AZW3 依赖服务端派生 HTML 章节，必须待 materializePreRendered 落盘完毕后再切 READY，
+            // 否则前端轮询看到 READY 立即打开会因章节派生节点尚未就绪返回 404。
+            List<UUID> obsoleteChapterAssetIds = manifestService.replaceManifest(
+                    event.itemId(), parsedBook, !preRenderedFormat);
+            if ("TXT".equalsIgnoreCase(event.fileFormat())) {
+                chapterTextService.materialize(
+                        event.itemId(),
+                        event.fileNodeId(),
+                        obsoleteChapterAssetIds,
+                        progress -> updateProgress(event, progress)
+                );
+            } else if (preRenderedFormat) {
+                chapterTextService.materializePreRendered(
+                        event.itemId(),
+                        parsedBook,
+                        obsoleteChapterAssetIds,
+                        progress -> updateProgress(event, progress)
+                );
+                manifestService.markReadyAfterMaterialization(event.itemId());
+            }
             taskRecordService.markCompleted(event.taskId(), Map.of(
                     "itemId", event.itemId().toString(),
                     "chapterCount", parsedBook.chapters().size(),

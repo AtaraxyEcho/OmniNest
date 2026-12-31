@@ -283,7 +283,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
                   ),
             ),
           ),
-        ..._buildOverlays(content),
+        ..._buildOverlays(detail, content),
         Positioned.fill(
           key: const ValueKey('readerChapterLoadingOverlay'),
           child: IgnorePointer(
@@ -357,18 +357,166 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
     );
   }
 
-  List<Widget> _buildOverlays(ReaderChapterContent content) => [
-    if (_showTts)
-      Positioned(
-        key: const ValueKey('readerTtsControlsOverlay'),
-        bottom: _showControls ? 82 : 0,
-        left: 0,
-        right: 0,
-        child: ReaderTtsControls(text: getPlainText(content.content)),
+  /// 独立于章节骨架分支之外的 TTS 悬浮控制栏：跨未预取章节加载时保持挂载与系统前台服务不断开。
+  Widget _buildTtsOverlay(
+    ReaderItemDetail detail,
+    ReaderChapterContent? content,
+  ) => Positioned(
+    key: const ValueKey('readerTtsControlsOverlay'),
+    bottom: _showControls ? 82 : 0,
+    left: 0,
+    right: 0,
+    child: SafeArea(
+      top: false,
+      child: ReaderTtsControls(
+        text: content != null ? getPlainText(content.content) : '',
+        itemId: detail.item.id,
+        bookTitle: detail.item.title,
+        chapterTitle: _currentChapterTitle,
+        authorName: detail.item.authorName,
+        chapterLoading: content == null,
+        settings: _settings,
+        onChapterComplete: () => tryNavigateChapter(1),
+        onPlaybackActiveChanged: (active) {
+          if (_ttsPlaybackActive != active) {
+            _ttsPlaybackActive = active;
+            syncVolumeKeyPaging();
+          }
+        },
+        onClose: () {
+          if (_ttsPlaybackActive) {
+            _ttsPlaybackActive = false;
+            syncVolumeKeyPaging();
+          }
+          _updateState(() => _showTts = false);
+        },
       ),
+    ),
+  );
+
+  List<Widget> _buildOverlays(
+    ReaderItemDetail detail,
+    ReaderChapterContent content,
+  ) => [
+    if (_activeSearchQuery.isNotEmpty &&
+        _panelCoordinator.active != ReaderPanelType.search)
+      _buildActiveSearchNavigatorOverlay(),
     if (_showReturnControl) buildReturnToProgressControl(),
     if (_showRemoteProgressCue) buildRemoteProgressCue(),
   ];
+
+  /// 搜索命中跳转后的紧凑悬浮导航胶囊：保留正文高亮并支持上一处/下一处切换与一键清除。
+  Widget _buildActiveSearchNavigatorOverlay() {
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final bottomOffset = (_showControls ? 96.0 : 20.0) + bottomInset;
+    final total = _activeSearchMatches.length;
+    final current =
+        total > 0 && _activeSearchMatchIndex >= 0
+            ? _activeSearchMatchIndex + 1
+            : 0;
+    final countText = total > 0 ? '$current/$total' : '';
+    final surface = _settings.elevatedColor.withValues(alpha: 0.94);
+    final border = _settings.lineColor;
+    final ink = _settings.onSurfaceColor;
+    final muted = _settings.onSurfaceVariantColor;
+    return Positioned(
+      key: const ValueKey('readerActiveSearchNavigator'),
+      bottom: bottomOffset,
+      left: 16,
+      right: 16,
+      child: Center(
+        child: Material(
+          color: surface,
+          elevation: 6,
+          shadowColor: _settings.shadowColor.withValues(alpha: 0.25),
+          shape: StadiumBorder(side: BorderSide(color: border)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.search_rounded,
+                  size: 15,
+                  color: _settings.accentColor,
+                ),
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 160),
+                  child: Text(
+                    _activeSearchQuery,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: AppTypography.bodySmall,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (countText.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    countText,
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: AppTypography.labelMicro,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+                if (total > 1) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 28,
+                      height: 28,
+                    ),
+                    padding: EdgeInsets.zero,
+                    tooltip: AppLocalizations.of(context).readerPreviousPage,
+                    icon: Icon(
+                      Icons.keyboard_arrow_up_rounded,
+                      size: 18,
+                      color: ink,
+                    ),
+                    onPressed: () => _stepActiveSearchMatch(-1),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 28,
+                      height: 28,
+                    ),
+                    padding: EdgeInsets.zero,
+                    tooltip: AppLocalizations.of(context).readerNextPage,
+                    icon: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: ink,
+                    ),
+                    onPressed: () => _stepActiveSearchMatch(1),
+                  ),
+                ],
+                const SizedBox(width: 2),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 28,
+                    height: 28,
+                  ),
+                  padding: EdgeInsets.zero,
+                  tooltip: AppLocalizations.of(context).coreClose,
+                  icon: Icon(Icons.close_rounded, size: 16, color: muted),
+                  onPressed: _clearActiveSearch,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   /// 底部浮动"返回原进度"控件（参考微信读书样式）。
   ///

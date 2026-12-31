@@ -90,6 +90,13 @@ class ReaderApi with _ReaderEnvelopeParsing {
     String? readerType,
     String? query,
     bool bookshelfOnly = false,
+    String? readingStatus,
+    String? collectionId,
+    String? genre,
+    String? seriesName,
+    String? spaceType,
+    String? sortBy,
+    String? sortDir,
     int page = 0,
     int size = 50,
   }) async {
@@ -101,11 +108,265 @@ class ReaderApi with _ReaderEnvelopeParsing {
         if (readerType != null) 'readerType': readerType,
         if (query != null) 'query': query,
         if (bookshelfOnly) 'bookshelfOnly': true,
+        if (readingStatus != null && readingStatus.isNotEmpty)
+          'readingStatus': readingStatus,
+        if (collectionId != null && collectionId.isNotEmpty)
+          'collectionId': collectionId,
+        if (genre != null && genre.isNotEmpty) 'genre': genre,
+        if (seriesName != null && seriesName.isNotEmpty)
+          'seriesName': seriesName,
+        if (spaceType != null && spaceType.isNotEmpty) 'spaceType': spaceType,
+        if (sortBy != null && sortBy.isNotEmpty) 'sortBy': sortBy,
+        if (sortDir != null && sortDir.isNotEmpty) 'sortDir': sortDir,
         'page': page,
         'size': size,
       },
     );
     return ReaderItemPage.fromJson(parseData(response.data));
+  }
+
+  // ─── 显式阅读状态 / 分面 / 书单 / 批量操作 ───────────────────
+
+  /// 显式设置当前用户的单书阅读状态（UNREAD / READING / COMPLETED）。
+  Future<ReaderProgress?> updateReadingStatus(
+    String itemId, {
+    required String readingStatus,
+    bool resetProgress = false,
+  }) async {
+    final response = await apiClient.dio.put<Map<String, dynamic>>(
+      '/reader/items/$itemId/status',
+      data: <String, dynamic>{
+        'readingStatus': readingStatus,
+        'resetProgress': resetProgress,
+      },
+    );
+    final data = parseEnvelope(response.data)['data'];
+    if (data is! Map) {
+      return null;
+    }
+    return ReaderProgress.fromJson(Map<String, dynamic>.from(data));
+  }
+
+  /// 获取书库/书架分面计数（各阅读状态数量 + Top 24 高频标签）。
+  Future<ReaderFacets> getFacets({
+    String? readerType,
+    bool bookshelfOnly = false,
+    String? collectionId,
+    String? spaceType,
+  }) async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/reader/facets',
+      queryParameters: {
+        if (readerType != null && readerType.isNotEmpty)
+          'readerType': readerType,
+        if (bookshelfOnly) 'bookshelfOnly': true,
+        if (collectionId != null && collectionId.isNotEmpty)
+          'collectionId': collectionId,
+        if (spaceType != null && spaceType.isNotEmpty) 'spaceType': spaceType,
+      },
+    );
+    return ReaderFacets.fromJson(parseData(response.data));
+  }
+
+  /// 列出当前用户的全部自定义书单。
+  Future<List<ReaderCollection>> listCollections() async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/reader/collections',
+    );
+    return _parseList(response.data, ReaderCollection.fromJson, '书单列表格式不正确');
+  }
+
+  /// 创建自定义书单。
+  Future<ReaderCollection> createCollection({
+    required String name,
+    String? description,
+    String? icon,
+    String? accentColor,
+    bool pinned = false,
+  }) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/reader/collections',
+      data: <String, dynamic>{
+        'name': name,
+        if (description != null) 'description': description,
+        if (icon != null) 'icon': icon,
+        if (accentColor != null) 'accentColor': accentColor,
+        'pinned': pinned,
+      },
+    );
+    return ReaderCollection.fromJson(parseData(response.data));
+  }
+
+  /// 更新自定义书单。
+  Future<ReaderCollection> updateCollection(
+    String collectionId, {
+    String? name,
+    String? description,
+    String? icon,
+    String? accentColor,
+    int? sortOrder,
+    bool? pinned,
+  }) async {
+    final response = await apiClient.dio.put<Map<String, dynamic>>(
+      '/reader/collections/$collectionId',
+      data: <String, dynamic>{
+        if (name != null) 'name': name,
+        if (description != null) 'description': description,
+        if (icon != null) 'icon': icon,
+        if (accentColor != null) 'accentColor': accentColor,
+        if (sortOrder != null) 'sortOrder': sortOrder,
+        if (pinned != null) 'pinned': pinned,
+      },
+    );
+    return ReaderCollection.fromJson(parseData(response.data));
+  }
+
+  /// 删除自定义书单（仅删映射，不删原书）。
+  Future<void> deleteCollection(String collectionId) async {
+    final response = await apiClient.dio.delete<Map<String, dynamic>>(
+      '/reader/collections/$collectionId',
+    );
+    parseEnvelope(response.data);
+  }
+
+  /// 批量将书目加入自定义书单。
+  Future<int> addItemsToCollection(
+    String collectionId,
+    List<String> itemIds,
+  ) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/reader/collections/$collectionId/items',
+      data: <String, dynamic>{'itemIds': itemIds},
+    );
+    final raw = parseEnvelope(response.data)['data'];
+    return (raw as num?)?.toInt() ?? 0;
+  }
+
+  /// 批量将书目移出自定义书单。
+  Future<void> removeItemsFromCollection(
+    String collectionId,
+    List<String> itemIds,
+  ) async {
+    final response = await apiClient.dio.delete<Map<String, dynamic>>(
+      '/reader/collections/$collectionId/items',
+      data: <String, dynamic>{'itemIds': itemIds},
+    );
+    parseEnvelope(response.data);
+  }
+
+  /// 重排自定义书单内条目顺序。
+  Future<void> reorderCollectionItems(
+    String collectionId,
+    List<String> orderedItemIds,
+  ) async {
+    final response = await apiClient.dio.put<Map<String, dynamic>>(
+      '/reader/collections/$collectionId/items/reorder',
+      data: <String, dynamic>{'orderedItemIds': orderedItemIds},
+    );
+    parseEnvelope(response.data);
+  }
+
+  /// 执行阅读库统一批量操作。
+  Future<ReaderBatchResult> batchExecute({
+    required ReaderBatchAction action,
+    required List<String> itemIds,
+    String? readingStatus,
+    bool? resetProgress,
+    String? collectionId,
+    bool? deleteSourceFiles,
+  }) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/reader/items/batch',
+      data: <String, dynamic>{
+        'action': action.apiValue,
+        'itemIds': itemIds,
+        if (readingStatus != null) 'readingStatus': readingStatus,
+        if (resetProgress != null) 'resetProgress': resetProgress,
+        if (collectionId != null) 'collectionId': collectionId,
+        if (deleteSourceFiles != null) 'deleteSourceFiles': deleteSourceFiles,
+      },
+    );
+    return ReaderBatchResult.fromJson(parseData(response.data));
+  }
+
+  // ─── Phase B: 单书活动 / 阅读目标 / 年度热力图 / 系列详情 ───
+
+  /// 获取单本书的专属阅读活动报告（累计时长、会话数、日分布与最近 20 条会话）。
+  Future<ReaderItemActivity> getItemActivity(
+    String itemId, {
+    int days = 30,
+  }) async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/reader/items/$itemId/activity',
+      queryParameters: {'days': days},
+    );
+    return ReaderItemActivity.fromJson(parseData(response.data));
+  }
+
+  /// 获取当前用户的阅读目标与实时达成数据。
+  Future<ReaderReadingGoal> getReadingGoals() async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/reader/stats/goals',
+    );
+    return ReaderReadingGoal.fromJson(parseData(response.data));
+  }
+
+  /// 更新当前用户的阅读目标（每日分钟 / 每周分钟 / 年度完本数）。
+  Future<ReaderReadingGoal> updateReadingGoals({
+    required int dailyMinutesTarget,
+    required int weeklyMinutesTarget,
+    required int yearlyBooksTarget,
+  }) async {
+    final response = await apiClient.dio.put<Map<String, dynamic>>(
+      '/reader/stats/goals',
+      data: <String, dynamic>{
+        'dailyMinutesTarget': dailyMinutesTarget,
+        'weeklyMinutesTarget': weeklyMinutesTarget,
+        'yearlyBooksTarget': yearlyBooksTarget,
+      },
+    );
+    return ReaderReadingGoal.fromJson(parseData(response.data));
+  }
+
+  /// 获取指定自然年的 365 天阅读热力图。
+  Future<ReaderHeatmap> getReadingHeatmap({int? year}) async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/reader/stats/heatmap',
+      queryParameters: {if (year != null) 'year': year},
+    );
+    return ReaderHeatmap.fromJson(parseData(response.data));
+  }
+
+  /// 分页获取书库系列列表。
+  Future<ReaderSeriesPage> listSeries({
+    String? query,
+    int page = 0,
+    int size = 50,
+  }) async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/reader/series',
+      queryParameters: {
+        if (query != null && query.trim().isNotEmpty) 'query': query.trim(),
+        'page': page,
+        'size': size,
+      },
+    );
+    return ReaderSeriesPage.fromJson(parseData(response.data));
+  }
+
+  /// 获取指定系列的完整详情与有序分卷列表。
+  Future<ReaderSeriesDetail> getSeriesDetail({
+    String? seriesKey,
+    String? name,
+  }) async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/reader/series/detail',
+      queryParameters: {
+        if (seriesKey != null && seriesKey.isNotEmpty) 'seriesKey': seriesKey,
+        if (name != null && name.isNotEmpty) 'name': name,
+      },
+    );
+    return ReaderSeriesDetail.fromJson(parseData(response.data));
   }
 
   /// 获取阅读条目详情（含进度）
@@ -917,6 +1178,68 @@ class ReaderApi with _ReaderEnvelopeParsing {
       data: formData,
     );
     ensureEnvelopeSuccess(response.data, fallbackMessage: '上传封面失败');
+  }
+
+  /// 查询当前用户的 OPDS 状态与独立应用令牌列表。
+  Future<ReaderOpdsOverview> getOpdsOverview() async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/reader/opds-tokens',
+    );
+    return ReaderOpdsOverview.fromJson(parseData(response.data));
+  }
+
+  /// 生成新的 OPDS 应用令牌（明文仅返回一次）。
+  Future<ReaderCreatedOpdsToken> createOpdsToken({
+    required String label,
+    int? expiresInDays,
+  }) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/reader/opds-tokens',
+      data: {
+        'label': label.trim(),
+        if (expiresInDays != null) 'expiresInDays': expiresInDays,
+      },
+    );
+    return ReaderCreatedOpdsToken.fromJson(parseData(response.data));
+  }
+
+  /// 吊销指定的 OPDS 应用令牌。
+  Future<void> revokeOpdsToken(String tokenId) async {
+    final response = await apiClient.dio.delete<Map<String, dynamic>>(
+      '/reader/opds-tokens/$tokenId',
+    );
+    ensureEnvelopeSuccess(response.data, fallbackMessage: '吊销 OPDS 令牌失败');
+  }
+
+  /// 扫描跨格式/语义疑似重复书组。
+  Future<List<ReaderDuplicateGroup>> scanDuplicates() async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/reader/admin/duplicates',
+    );
+    return _parseList(
+      response.data,
+      ReaderDuplicateGroup.fromJson,
+      '重复书扫描响应格式不正确',
+    );
+  }
+
+  /// 合并重复书并可选迁移批注/书签/书单。
+  Future<ReaderDuplicateMergeResult> mergeDuplicates({
+    required String keepItemId,
+    required List<String> removeItemIds,
+    bool migrateAnnotationsAndBookmarks = true,
+    bool deleteSourceFiles = false,
+  }) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/reader/admin/duplicates/merge',
+      data: {
+        'keepItemId': keepItemId,
+        'removeItemIds': removeItemIds,
+        'migrateAnnotationsAndBookmarks': migrateAnnotationsAndBookmarks,
+        'deleteSourceFiles': deleteSourceFiles,
+      },
+    );
+    return ReaderDuplicateMergeResult.fromJson(parseData(response.data));
   }
 
   Uint8List _asUint8List(List<int>? bytes) {

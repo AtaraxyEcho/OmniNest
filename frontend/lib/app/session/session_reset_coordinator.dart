@@ -6,6 +6,7 @@ import 'package:omninest/app/desktop/desktop_ambient_hints.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/session/session_epoch.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/core/media/omni_media_session.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_controller.dart';
 import 'package:omninest/features/admin/application/admin_console_controller.dart';
 import 'package:omninest/features/admin/application/admin_operations_controller.dart';
@@ -18,6 +19,7 @@ import 'package:omninest/features/music/application/music_history_controller.dar
 import 'package:omninest/features/music/application/music_sleep_timer_controller.dart';
 import 'package:omninest/features/music/application/music_platform_library_controller.dart';
 import 'package:omninest/features/music/application/music_platform_qr_session_controller.dart';
+import 'package:omninest/features/music/application/music_media_session.dart';
 import 'package:omninest/features/music/application/music_playback_session.dart';
 import 'package:omninest/features/notifications/application/notification_controller.dart';
 import 'package:omninest/features/photos/application/photo_controller.dart';
@@ -27,6 +29,7 @@ import 'package:omninest/features/reader/application/reader_book_provider.dart';
 import 'package:omninest/features/reader/data/local_book_cache.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_image_provider.dart';
+import 'package:omninest/features/reader/application/reader_tts_media_session.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_content_image.dart';
 import 'package:omninest/features/tasks/application/task_controller.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
@@ -116,6 +119,9 @@ final sessionResetCoordinatorProvider = Provider<void>((ref) {
     // 静态进程内缓存不随 provider 销毁，换号必须显式清掉。
     ReaderCoverByteCache.clear();
     clearReaderBookMemoryCaches();
+    resetMusicMediaSessionForAccountChange();
+    unawaited(OmniMediaSessionCoordinator.releaseAllForSessionReset());
+    unawaited(clearStagedReaderTtsCoverFiles());
     // 云端壁纸索引在 backdrop controller 重建时按账号归属清理，避免在
     // 同步会话监听里强行打开 drift 导致测试/冷启动竞态。
     // 会话级缓存只按文件/条目 ID 索引，不含账号归属：签名下载地址、文本预览、

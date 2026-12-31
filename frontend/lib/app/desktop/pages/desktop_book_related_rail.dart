@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop_smooth_scroll.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
+import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
@@ -50,14 +52,35 @@ class DesktopBookRelatedRail extends ConsumerWidget {
     if (items.isEmpty) {
       return const SizedBox.shrink();
     }
+    final seriesName = item.seriesName?.trim();
+    final hasSeries = seriesName != null && seriesName.isNotEmpty;
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          l10n.desktopBookRelated,
-          style: DesktopType.sectionTitle(
-            tone.text,
-          ).copyWith(shadows: tone.textShadows),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.desktopBookRelated,
+                style: DesktopType.sectionTitle(
+                  tone.text,
+                ).copyWith(shadows: tone.textShadows),
+              ),
+            ),
+            if (hasSeries)
+              DesktopLink(
+                label: isZh ? '查看完整系列' : 'View full series',
+                icon: DesktopIcons.chevron,
+                onPressed:
+                    () => desktopPush(
+                      context,
+                      DesktopRoutes.readerSeries(
+                        encodeReaderSeriesKey(seriesName),
+                      ),
+                    ),
+              ),
+          ],
         ),
         const SizedBox(height: 6),
         DesktopHorizontalDragScope(

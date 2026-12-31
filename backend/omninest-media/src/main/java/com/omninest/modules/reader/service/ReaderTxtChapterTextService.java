@@ -13,20 +13,28 @@ import com.omninest.modules.reader.domain.ReaderItem;
 import com.omninest.modules.reader.domain.ReaderTextChapter;
 import com.omninest.modules.reader.repository.ReaderItemRepository;
 import com.omninest.modules.reader.repository.ReaderTextChapterRepository;
+import com.omninest.modules.reader.service.ReaderTextParser.ParsedTextBook;
+import com.omninest.modules.reader.service.ReaderTextParser.TextChapterDraft;
 import com.omninest.modules.reader.service.TxtContentDecoder.TxtLine;
 import com.omninest.modules.reader.service.TxtContentDecoder.TxtLineCursor;
 import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntConsumer;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * TXT 每章 UTF-8 正文派生服务。
@@ -45,7 +53,6 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @Slf4j
-@RequiredArgsConstructor
 public class ReaderTxtChapterTextService {
 
     /** 派生资产资源类型，与阅读封面同一命名空间 */
@@ -73,6 +80,48 @@ public class ReaderTxtChapterTextService {
     private final TempStagingPort tempStagingPort;
     private final MediaProcessingLimitsProperties processingLimits;
     private final ReaderItemService readerItemService;
+    private final TransactionTemplate transactionTemplate;
+
+    ReaderTxtChapterTextService(
+            ReaderItemRepository itemRepository,
+            ReaderTextChapterRepository chapterRepository,
+            FileMetadataQueryService fileMetadataQueryService,
+            FileQueryService fileQueryService,
+            TxtContentDecoder txtContentDecoder,
+            DerivedAssetStorageService derivedAssetStorageService,
+            TempStagingPort tempStagingPort,
+            MediaProcessingLimitsProperties processingLimits,
+            ReaderItemService readerItemService
+    ) {
+        this(itemRepository, chapterRepository, fileMetadataQueryService, fileQueryService,
+                txtContentDecoder, derivedAssetStorageService, tempStagingPort, processingLimits,
+                readerItemService, null);
+    }
+
+    @Autowired
+    public ReaderTxtChapterTextService(
+            ReaderItemRepository itemRepository,
+            ReaderTextChapterRepository chapterRepository,
+            FileMetadataQueryService fileMetadataQueryService,
+            FileQueryService fileQueryService,
+            TxtContentDecoder txtContentDecoder,
+            DerivedAssetStorageService derivedAssetStorageService,
+            TempStagingPort tempStagingPort,
+            MediaProcessingLimitsProperties processingLimits,
+            ReaderItemService readerItemService,
+            TransactionTemplate transactionTemplate
+    ) {
+        this.itemRepository = itemRepository;
+        this.chapterRepository = chapterRepository;
+        this.fileMetadataQueryService = fileMetadataQueryService;
+        this.fileQueryService = fileQueryService;
+        this.txtContentDecoder = txtContentDecoder;
+        this.derivedAssetStorageService = derivedAssetStorageService;
+        this.tempStagingPort = tempStagingPort;
+        this.processingLimits = processingLimits;
+        this.readerItemService = readerItemService;
+        this.transactionTemplate = transactionTemplate;
+    }
 
     /**
      * 读取一章服务端解码后的 UTF-8 正文。
@@ -86,10 +135,13 @@ public class ReaderTxtChapterTextService {
      * @param chapterIndex 章节顺序
      * @return 单章正文
      */
+    private static final Set<String> SERVER_CHAPTER_FORMATS = Set.of("TXT", "MD", "MOBI", "AZW3");
+
     public ChapterTextDto readChapterText(UUID ownerUserId, UUID itemId, int chapterIndex) {
         ReaderItem item = readerItemService.requireItem(ownerUserId, itemId);
-        if (!"TXT".equalsIgnoreCase(item.getItemType())) {
-            throw new BusinessException(ErrorCode.PARAM_ERROR, "当前条目不是 TXT 书籍");
+        String type = item.getItemType() == null ? "" : item.getItemType().toUpperCase(Locale.ROOT);
+        if (!SERVER_CHAPTER_FORMATS.contains(type)) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "当前条目不支持服务端章节正文读取");
         }
         ReaderTextChapter chapter = chapterRepository.findByReaderItemIdAndChapterIndex(itemId, chapterIndex)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "章节不存在"));
@@ -153,6 +205,71 @@ public class ReaderTxtChapterTextService {
      * @param obsoleteFileNodeIds 待清理的旧版本派生节点 ID
      * @param progressReporter 进度回调，同时作为取消检查点
      */
+    /**
+     * 为 MD / MOBI / AZW3 等服务端预渲染 HTML 章节物化 UTF-8 派生资产。
+     */
+    public void materializePreRendered(
+            UUID itemId,
+            ParsedTextBook parsedBook,
+            List<UUID> obsoleteFileNodeIds,
+            IntConsumer progressReporter
+    ) {
+        if (parsedBook == null || parsedBook.chapters().isEmpty()) {
+            return;
+        }
+        boolean hasDerived = parsedBook.chapters().stream()
+                .anyMatch(draft -> draft.derivedHtml() != null && !draft.derivedHtml().isEmpty());
+        if (!hasDerived) {
+            return;
+        }
+        ReaderItem item = itemRepository.findById(itemId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.BOOK_NOT_FOUND, "阅读条目不存在"));
+        List<ReaderTextChapter> chapters = chapterRepository.findByReaderItemIdOrderByChapterIndex(itemId);
+        Map<Integer, TextChapterDraft> draftsByIndex = new HashMap<>();
+        for (TextChapterDraft draft : parsedBook.chapters()) {
+            draftsByIndex.put(draft.chapterIndex(), draft);
+        }
+        long maxBytes = processingLimits.getMaxReaderChapterTextBytes();
+        int lastReported = reportBodyProgress(progressReporter, PROGRESS_BODY_START, PROGRESS_BODY_START);
+        for (int i = 0; i < chapters.size(); i++) {
+            ReaderTextChapter chapter = chapters.get(i);
+            TextChapterDraft draft = draftsByIndex.get(chapter.getChapterIndex());
+            if (draft == null || draft.derivedHtml() == null || draft.derivedHtml().isEmpty()) {
+                continue;
+            }
+            byte[] bytes = draft.derivedHtml().getBytes(StandardCharsets.UTF_8);
+            if (bytes.length == 0 || bytes.length > maxBytes) {
+                continue;
+            }
+            String fileName = "v" + item.getManifestVersion() + "_chapter_" + chapter.getChapterIndex() + ".html";
+            UUID fileNodeId = derivedAssetStorageService.store(
+                    item.getOwnerUserId(),
+                    RESOURCE_TYPE,
+                    item.getId(),
+                    ASSET_TYPE,
+                    fileName,
+                    "text/html",
+                    new ByteArrayInputStream(bytes)
+            );
+            chapter.setContentFileNodeId(fileNodeId);
+            Integer updatedRows = transactionTemplate != null
+                    ? transactionTemplate.execute(status ->
+                            chapterRepository.updateContentFileNode(
+                                    chapter.getId(), fileNodeId, chapter.getVersion()))
+                    : chapterRepository.updateContentFileNode(
+                            chapter.getId(), fileNodeId, chapter.getVersion());
+            if (updatedRows == null || updatedRows == 0) {
+                derivedAssetStorageService.deleteDerivedFileNode(fileNodeId);
+                throw new BusinessException(ErrorCode.CONFLICT, "章节清单已被并发重建");
+            }
+            lastReported = reportBodyProgress(
+                    progressReporter, bodyProgress(i + 1, chapters.size()), lastReported);
+        }
+        sweepObsoleteFileNodes(itemId, obsoleteFileNodeIds);
+        log.info("预渲染文本章节派生完成: itemId={}, format={}, chapterCount={}",
+                itemId, item.getItemType(), chapters.size());
+    }
+
     public void materialize(
             UUID itemId, UUID fileNodeId, List<UUID> obsoleteFileNodeIds, IntConsumer progressReporter) {
         ReaderItem item = itemRepository.findById(itemId)
@@ -262,8 +379,15 @@ public class ReaderTxtChapterTextService {
                     tempFile
             );
             chapter.setContentFileNodeId(fileNodeId);
-            if (chapterRepository.updateContentFileNode(
-                    chapter.getId(), fileNodeId, chapter.getVersion()) == 0) {
+            // @Modifying @Query 必须在活跃 JPA 事务内执行；仅将短 DB CAS 回写放进短事务，
+            // 对象存储上传严格留在事务外避免占用数据库连接池。
+            Integer updatedRows = transactionTemplate != null
+                    ? transactionTemplate.execute(status ->
+                            chapterRepository.updateContentFileNode(
+                                    chapter.getId(), fileNodeId, chapter.getVersion()))
+                    : chapterRepository.updateContentFileNode(
+                            chapter.getId(), fileNodeId, chapter.getVersion());
+            if (updatedRows == null || updatedRows == 0) {
                 // 清单已被并发重建：丢弃刚写入的对象并让任务失败，
                 // 不能让新版本的行指向另一版本的正文文件
                 derivedAssetStorageService.deleteDerivedFileNode(fileNodeId);

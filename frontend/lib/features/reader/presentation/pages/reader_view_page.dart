@@ -98,6 +98,7 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
   );
   VoidCallback? _volumeKeyEventCancel;
   bool _volumeKeyPagingPushed = false;
+  bool _ttsPlaybackActive = false;
   final ReaderChapterLoadCoordinator _chapterLoadCoordinator =
       ReaderChapterLoadCoordinator();
   final ReaderPageLocator _pageLocator = ReaderPageLocator();
@@ -183,6 +184,8 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
   ReaderViewSettings _settings = ReaderViewSettings();
   late String _currentChapterId = widget.chapterId;
   String _activeSearchQuery = '';
+  List<ReaderBookSearchMatch> _activeSearchMatches = const [];
+  int _activeSearchMatchIndex = -1;
   ReaderChapterContent? _cachedContent;
   // 图片降级提示的关闭状态只属于当前这一章：切章后必须重新出现，
   // 否则一次关闭会把后续章节的缺图数一起静音。
@@ -852,10 +855,11 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
     super.dispose();
   }
 
-  /// 将音量键拦截开关同步到原生层（仅 Android 实际生效）。
+  /// 将音量键拦截开关同步到原生层（仅 Android 实际生效；TTS 朗读发声期间自动释放音量键）。
   @override
   void syncVolumeKeyPaging() {
-    final shouldEnable = isAndroidPlatform && _settings.volumeKeyPaging;
+    final shouldEnable =
+        isAndroidPlatform && _settings.volumeKeyPaging && !_ttsPlaybackActive;
     if (_volumeKeyPagingPushed == shouldEnable) {
       return;
     }
@@ -1415,20 +1419,34 @@ extension _ReaderViewPageRootBuild on _ReaderViewPageState {
                   'ReaderView build: content=${content != null}, _contentLoader=${_contentLoader != null}, _isLoadingChapter=$_isLoadingChapter, chapters=${chapters.length}',
                 );
               }
+              Widget wrapWithTtsOverlay(Widget stage) {
+                if (!_showTts) {
+                  return stage;
+                }
+                return Stack(
+                  children: [
+                    Positioned.fill(child: stage),
+                    _buildTtsOverlay(detail, content),
+                  ],
+                );
+              }
+
               if (content == null || _contentLoader == null) {
                 if (parsedBook != null &&
                     _chapterLoadCoordinator.hasFailed(_currentChapterId)) {
-                  return AppErrorView(
-                    message: chapterLoadErrorMessage(
-                      AppLocalizations.of(context),
-                      _chapterLoadCoordinator.failureReason,
+                  return wrapWithTtsOverlay(
+                    AppErrorView(
+                      message: chapterLoadErrorMessage(
+                        AppLocalizations.of(context),
+                        _chapterLoadCoordinator.failureReason,
+                      ),
+                      onBack: handleReaderExit,
+                      onRetry: () {
+                        _chapterLoadCoordinator.clearFailure(_currentChapterId);
+                        _updateState(() {});
+                        unawaited(loadChapterContentIfNeeded(parsedBook));
+                      },
                     ),
-                    onBack: handleReaderExit,
-                    onRetry: () {
-                      _chapterLoadCoordinator.clearFailure(_currentChapterId);
-                      _updateState(() {});
-                      unawaited(loadChapterContentIfNeeded(parsedBook));
-                    },
                   );
                 }
                 if (kDebugMode) {
@@ -1437,9 +1455,9 @@ extension _ReaderViewPageRootBuild on _ReaderViewPageState {
                   );
                 }
                 if (_isSwitchingChapter && !_showChapterLoadingOverlay) {
-                  return ColoredBox(color: canvasColor);
+                  return wrapWithTtsOverlay(ColoredBox(color: canvasColor));
                 }
-                return _buildReaderSkeleton();
+                return wrapWithTtsOverlay(_buildReaderSkeleton());
               }
 
               // Provider 数据更新检测：仅在章节加载完成后检查
@@ -1460,7 +1478,7 @@ extension _ReaderViewPageRootBuild on _ReaderViewPageState {
                 }
               }
 
-              return _buildReader(detail, content);
+              return wrapWithTtsOverlay(_buildReader(detail, content));
             },
             error:
                 (e, _) => AppErrorView(

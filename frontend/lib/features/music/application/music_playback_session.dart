@@ -118,8 +118,13 @@ class MusicPlaybackSessionController extends Notifier<MusicPlaybackSession> {
       _webMediaBinder?.dispose();
       _webMediaBinder = null;
       final commands = _mediaCommands;
+      final handler = _mediaHandler;
+      _mediaHandler = null;
       if (commands != null) {
         MusicMediaKeyBridge.unregister(commands);
+        if (handler != null) {
+          unawaited(handler.release(commands));
+        }
         _mediaCommands = null;
       }
       _lifecycleListener?.dispose();
@@ -240,8 +245,17 @@ class MusicPlaybackSessionController extends Notifier<MusicPlaybackSession> {
   }
 
   Future<void> _runMediaCommand(Future<void> Function() command) async {
+    if (!ref.mounted) {
+      return;
+    }
     await command();
+    if (!ref.mounted) {
+      return;
+    }
     await syncFromCenterState();
+    if (ref.mounted) {
+      _syncSystemMediaState(force: true);
+    }
   }
 
   /// 把当前曲目与播放状态同步给系统媒体控件（通知栏/锁屏/浏览器面板）。
@@ -260,6 +274,10 @@ class MusicPlaybackSessionController extends Notifier<MusicPlaybackSession> {
       final playing = _player.state.playing && (center?.isPlaying ?? false);
       final position = _player.state.position;
       final duration = _player.state.duration;
+      if (playing && _mediaCommands != null) {
+        // 桌面/Web 端音乐真实开播时抢回硬件媒体键归属并平滑暂停正在朗读的听书。
+        MusicMediaKeyBridge.notifyPlaying(_mediaCommands!);
+      }
       _mediaHandler?.updateNowPlaying(
         track: track,
         playing: playing,

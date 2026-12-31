@@ -15,8 +15,10 @@ import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/app_loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:omninest/features/reader/application/reader_analytics_providers.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_goals_and_heatmap.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_scaffold.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_stats_tablet_view.dart';
 
@@ -45,6 +47,8 @@ class ReaderStatsPage extends ConsumerWidget {
       onRefresh: () async {
         ref.invalidate(readerStatsOverviewProvider);
         ref.invalidate(readerStatsProvider);
+        ref.invalidate(readerReadingGoalsProvider);
+        ref.invalidate(readerHeatmapProvider);
       },
       header:
           hosted
@@ -278,6 +282,10 @@ class _StatsOverview extends StatelessWidget {
                 );
               },
             ),
+            SizedBox(height: hosted ? 22 : 32),
+            const ReaderReadingGoalsCard(),
+            SizedBox(height: hosted ? 22 : 32),
+            const ReaderYearlyHeatmapCard(),
             SizedBox(height: hosted ? 28 : 40),
             _ActivityChart(overview: overview),
             if (!hosted) ...[

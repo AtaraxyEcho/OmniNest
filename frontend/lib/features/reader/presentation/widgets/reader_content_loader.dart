@@ -1199,6 +1199,8 @@ class ChapterData {
         _navigatorColumnMode != settings.columnMode ||
         _navigatorInterlinearSignature != interlinearSignature;
     if (_pageNavigator != null && layoutChanged) {
+      // 置空前先取消旧导航器的后台全量分页任务，避免残留后台逐帧继续计算。
+      _pageNavigator!.cancelFullPagination();
       _pageNavigator = null;
     }
     if (_pageNavigator == null) {
@@ -1211,7 +1213,6 @@ class ChapterData {
         annotations: annotations,
         useInterlinear: effectiveInterlinear,
       );
-      _pageNavigator?.cancelFullPagination();
       _pageNavigator = PageNavigator(
         blocks: blocks,
         computeFn: pageLayout.computeNextPage,
@@ -1230,6 +1231,15 @@ class ChapterData {
     _navigatorColumnMode = settings.columnMode;
     _navigatorInterlinearSignature = interlinearSignature;
     return _pageNavigator!;
+  }
+
+  /// 返回当前翻页导航器已缓存的页切片（含懒分页路径），避免未完成全章分页时漏判页内书签。
+  PageSlice? cachedPageSlice(int pageIndex) {
+    if (pageIndex < 0) return null;
+    final navSlice = _pageNavigator?.getSlice(pageIndex);
+    if (navSlice != null) return navSlice;
+    if (pageIndex < _slices.length) return _slices[pageIndex];
+    return null;
   }
 
   /// 清除翻页导航器缓存（设置变更或窗口变化时调用）。

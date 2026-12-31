@@ -1,3 +1,5 @@
+import 'dart:ui' show TextAlign;
+
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:omninest/features/reader/presentation/widgets/reader_book_stylesheet.dart';
@@ -601,7 +603,7 @@ void _walkNode(
       );
     } else if (child is dom.Element) {
       final tag = child.localName;
-      if (_isNonContentTag(tag)) {
+      if (_isNonContentTag(tag) || _isHiddenElement(child, ctx)) {
         continue;
       }
       if (_isBlockTag(tag)) {
@@ -631,6 +633,21 @@ void _walkNode(
   flushBufferAsParagraph();
 }
 
+/// 判断元素是否被原书 CSS (`display: none`) 或 HTML `hidden` 属性隐藏。
+bool _isHiddenElement(dom.Element element, _ParseContext? ctx) {
+  if (element.attributes.containsKey('hidden')) return true;
+  if (ctx != null && (ctx.styles.styleFor(element)?.displayNone ?? false)) {
+    return true;
+  }
+  final rawStyle = element.attributes['style'];
+  if (rawStyle != null &&
+      RegExp(r'(?:^|;)\s*display\s*:\s*none\b', caseSensitive: false)
+          .hasMatch(rawStyle)) {
+    return true;
+  }
+  return false;
+}
+
 // ── 块级元素处理分发 ──
 
 /// 处理单个块级元素，生成对应的 [ContentBlock]。
@@ -642,7 +659,7 @@ void _processBlock(
   int depth = 0,
 ]) {
   final tag = element.localName ?? '';
-  if (_isNonContentTag(tag)) {
+  if (_isNonContentTag(tag) || _isHiddenElement(element, ctx)) {
     return;
   }
   ctx.noteAnchor(element);
@@ -1341,10 +1358,10 @@ void _processPre(
         lines: [
           LineData(
             spans: [span],
-            // 代码块顶格是它自己的版式：预格式化文本的行首空白属于内容，
-            // 再由阅读器补一遍首行缩进就凭空多出一截。
+            // 代码块顶格左对齐，避免被正文两端对齐拉伸代码空格，并阻止与相邻普通段落合并。
             style: ParagraphStyleSpec(
               firstLineIndentChars: 0,
+              textAlign: TextAlign.left,
               lineHeightScale: bookStyle?.lineHeightScale,
             ),
           ),
@@ -1768,7 +1785,7 @@ void _collectInlineSpans(
 
   if (node is! dom.Element) return;
   final tag = node.localName ?? '';
-  if (_isNonContentTag(tag)) return;
+  if (_isNonContentTag(tag) || _isHiddenElement(node, ctx)) return;
   final elemStyle = ctx.styles.styleFor(node);
   final nextStyle =
       elemStyle == null
@@ -1923,6 +1940,31 @@ void _collectInlineSpans(
         );
       }
 
+    case 'rp':
+      // `<ruby>` 内的回退括号不单独渲染，避免与 `<rt>` 括号重复。
+      break;
+
+    case 'rt':
+      // `<ruby>` 旁注音以紧凑小号括号注音呈现，避免与基准汉字直接粘连。
+      final rtText = _sanitizeText(_collectText(node)).trim();
+      if (rtText.isNotEmpty) {
+        final formatted = '($rtText)';
+        spans.add(
+          ReaderInlineSpan(
+            text: formatted,
+            isBold: nextStyle.isBold,
+            isItalic: nextStyle.isItalic,
+            href: nextStyle.href,
+            startOffset: ctx.offset,
+            bookBold: nextStyle.bookBold,
+            bookItalic: nextStyle.bookItalic,
+            bookFontSizeScale: 0.72,
+          ),
+        );
+        ctx.offset += formatted.length;
+      }
+      break;
+
     case 'u':
       for (final child in node.nodes) {
         _collectInlineSpans(
@@ -1968,7 +2010,11 @@ void _collectTextRecursive(dom.Node node, StringBuffer buffer) {
   if (node is dom.Text) {
     buffer.write(_sanitizeText(node.text));
   } else if (node is dom.Element) {
-    if (_isNonContentTag(node.localName)) return;
+    if (_isNonContentTag(node.localName) ||
+        node.localName == 'rp' ||
+        _isHiddenElement(node, null)) {
+      return;
+    }
     if (node.localName == 'br') {
       buffer.write('\n');
     }

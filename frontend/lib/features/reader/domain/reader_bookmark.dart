@@ -53,6 +53,32 @@ bool bookmarkAtChapter(
   return bookmark.chapterId == chapter;
 }
 
+/// 书签是否落在当前页或当前阅读位置（支持同章多页书签）。
+///
+/// 翻页模式传入当前页切片区间 `[rangeStartOffset, rangeEndOffset)` 时，
+/// 严格按页内区间判定，保证缎带只亮在真正打过书签的那一页；
+/// 滚动模式或区间未知时按 `charOffset` 容差窗口判定。
+bool bookmarkAtPosition(
+  ReaderBookmark bookmark, {
+  required String? chapterId,
+  required int charOffset,
+  int? rangeStartOffset,
+  int? rangeEndOffset,
+  int scrollTolerance = 200,
+}) {
+  final chapter = chapterId?.trim() ?? '';
+  if (chapter.isNotEmpty && bookmark.chapterId != chapter) {
+    return false;
+  }
+  if (rangeStartOffset != null &&
+      rangeEndOffset != null &&
+      rangeEndOffset > rangeStartOffset) {
+    return bookmark.charOffset >= rangeStartOffset &&
+        bookmark.charOffset < rangeEndOffset;
+  }
+  return (bookmark.charOffset - charOffset).abs() <= scrollTolerance;
+}
+
 int _asInt(dynamic value) => switch (value) {
   int() => value,
   num() => value.toInt(),

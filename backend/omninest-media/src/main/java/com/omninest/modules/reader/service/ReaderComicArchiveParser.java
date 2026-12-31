@@ -164,6 +164,9 @@ public class ReaderComicArchiveParser {
                 ));
                 entryIndex++;
             }
+        } catch (IllegalArgumentException exception) {
+            // JDK ZipInputStream 以 UTF-8 读取 Windows GBK/CP936 条目名时会直接抛 IllegalArgumentException("MALFORMED")。
+            throw new ArchiveNameEncodingException(exception);
         } catch (ZipException exception) {
             if (isEntryNameEncodingFailure(exception)) {
                 throw new ArchiveNameEncodingException(exception);
@@ -282,19 +285,53 @@ public class ReaderComicArchiveParser {
         for (int index = 0; index < Math.min(leftParts.size(), rightParts.size()); index++) {
             String leftPart = leftParts.get(index);
             String rightPart = rightParts.get(index);
-            try {
-                int compared = Integer.compare(Integer.parseInt(leftPart), Integer.parseInt(rightPart));
-                if (compared != 0) {
-                    return compared;
-                }
-            } catch (NumberFormatException exception) {
-                int compared = leftPart.compareToIgnoreCase(rightPart);
-                if (compared != 0) {
-                    return compared;
-                }
+            int compared = compareNaturalPart(leftPart, rightPart);
+            if (compared != 0) {
+                return compared;
             }
         }
         return Integer.compare(leftParts.size(), rightParts.size());
+    }
+
+    /**
+     * 比较自然排序分段：纯数字段按无前导零位数与字典序比较，避免超长时间戳/编号触发 {@code Integer.parseInt} 溢出。
+     */
+    private static int compareNaturalPart(String left, String right) {
+        if (isAsciiDigits(left) && isAsciiDigits(right)) {
+            String leftNormalized = stripLeadingZeros(left);
+            String rightNormalized = stripLeadingZeros(right);
+            int lengthCompare = Integer.compare(leftNormalized.length(), rightNormalized.length());
+            if (lengthCompare != 0) {
+                return lengthCompare;
+            }
+            int valueCompare = leftNormalized.compareTo(rightNormalized);
+            if (valueCompare != 0) {
+                return valueCompare;
+            }
+            return Integer.compare(left.length(), right.length());
+        }
+        return left.compareToIgnoreCase(right);
+    }
+
+    private static boolean isAsciiDigits(String value) {
+        if (value.isEmpty()) {
+            return false;
+        }
+        for (int index = 0; index < value.length(); index++) {
+            char ch = value.charAt(index);
+            if (ch < '0' || ch > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String stripLeadingZeros(String digits) {
+        int index = 0;
+        while (index < digits.length() - 1 && digits.charAt(index) == '0') {
+            index++;
+        }
+        return digits.substring(index);
     }
 
     private int readHeaderAndDrain(

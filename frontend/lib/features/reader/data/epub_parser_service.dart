@@ -245,7 +245,10 @@ class EpubParserService {
         _cachedArchiveHash == hash) {
       return _cachedArchive;
     }
-    releaseArchive();
+    // 调用方已持有互斥租约：此处直接清理旧归档即可，不得调用 releaseArchive()，
+    // 否则在 _leaseHolders > 0 时会置位 _releaseRequested=true，导致本章节租约归还后
+    // 立刻销毁刚刚缓存的新归档，使每章切页都退化为全包重解。
+    _doReleaseArchive();
     final archive =
         kIsWeb
             ? ZipDecoder().decodeBytes(archiveBytes)
@@ -265,7 +268,8 @@ class EpubParserService {
     if (_cachedArchive != null && _cachedArchivePath == path) {
       return _cachedArchive;
     }
-    releaseArchive();
+    // 租约互斥保证同一时刻无并发读取者，直接关闭旧文件源而不触发延迟自毁标志。
+    _doReleaseArchive();
     final source = openEpubArchiveFile(path);
     try {
       _validateArchive(source.archive, source.compressedBytes);

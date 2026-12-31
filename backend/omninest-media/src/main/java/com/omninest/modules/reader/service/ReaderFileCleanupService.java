@@ -20,6 +20,7 @@ import com.omninest.modules.reader.repository.ReaderAnnotationRepository;
 import com.omninest.modules.reader.repository.ReaderBookmarkRepository;
 import com.omninest.modules.reader.repository.ReaderBookshelfRepository;
 import com.omninest.modules.reader.repository.ReaderCatalogNodeRepository;
+import com.omninest.modules.reader.repository.ReaderCollectionItemRepository;
 import com.omninest.modules.reader.repository.ReaderItemRepository;
 import com.omninest.modules.reader.repository.ReaderItemSourceRepository;
 import com.omninest.modules.reader.repository.ReaderNoteRepository;
@@ -31,6 +32,7 @@ import com.omninest.modules.reader.repository.ReaderTextChapterRepository;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -38,8 +40,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,7 +53,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ReaderFileCleanupService implements
         FilePurgeParticipant,
         MediaFileVisibilitySyncParticipant {
@@ -72,6 +73,88 @@ public class ReaderFileCleanupService implements
     private final MediaSyncEventService syncEventService;
     private final ReaderComicManifestService comicManifestService;
     private final FileMetadataQueryService fileMetadataQueryService;
+    private final ReaderCoverThumbnailService coverThumbnailService;
+    private ReaderCollectionItemRepository collectionItemRepository;
+
+    @Autowired(required = false)
+    void setCollectionItemRepository(ReaderCollectionItemRepository collectionItemRepository) {
+        this.collectionItemRepository = collectionItemRepository;
+    }
+
+    @Autowired
+    public ReaderFileCleanupService(
+            ReaderItemRepository itemRepository,
+            ReaderItemSourceRepository itemSourceRepository,
+            ReaderPageAssetRepository pageAssetRepository,
+            ReaderPageRepository pageRepository,
+            ReaderCatalogNodeRepository catalogRepository,
+            ReaderTextChapterRepository textChapterRepository,
+            ReaderProgressRepository progressRepository,
+            ReaderBookmarkRepository bookmarkRepository,
+            ReaderAnnotationRepository annotationRepository,
+            ReaderNoteRepository noteRepository,
+            ReaderBookshelfRepository bookshelfRepository,
+            ReaderReadingSessionRepository readingSessionRepository,
+            MediaSyncEventService syncEventService,
+            ReaderComicManifestService comicManifestService,
+            FileMetadataQueryService fileMetadataQueryService,
+            ReaderCoverThumbnailService coverThumbnailService
+    ) {
+        this.itemRepository = itemRepository;
+        this.itemSourceRepository = itemSourceRepository;
+        this.pageAssetRepository = pageAssetRepository;
+        this.pageRepository = pageRepository;
+        this.catalogRepository = catalogRepository;
+        this.textChapterRepository = textChapterRepository;
+        this.progressRepository = progressRepository;
+        this.bookmarkRepository = bookmarkRepository;
+        this.annotationRepository = annotationRepository;
+        this.noteRepository = noteRepository;
+        this.bookshelfRepository = bookshelfRepository;
+        this.readingSessionRepository = readingSessionRepository;
+        this.syncEventService = syncEventService;
+        this.comicManifestService = comicManifestService;
+        this.fileMetadataQueryService = fileMetadataQueryService;
+        this.coverThumbnailService = coverThumbnailService;
+    }
+
+    /** 兼容既有单测的 15 参构造。 */
+    ReaderFileCleanupService(
+            ReaderItemRepository itemRepository,
+            ReaderItemSourceRepository itemSourceRepository,
+            ReaderPageAssetRepository pageAssetRepository,
+            ReaderPageRepository pageRepository,
+            ReaderCatalogNodeRepository catalogRepository,
+            ReaderTextChapterRepository textChapterRepository,
+            ReaderProgressRepository progressRepository,
+            ReaderBookmarkRepository bookmarkRepository,
+            ReaderAnnotationRepository annotationRepository,
+            ReaderNoteRepository noteRepository,
+            ReaderBookshelfRepository bookshelfRepository,
+            ReaderReadingSessionRepository readingSessionRepository,
+            MediaSyncEventService syncEventService,
+            ReaderComicManifestService comicManifestService,
+            FileMetadataQueryService fileMetadataQueryService
+    ) {
+        this(
+                itemRepository,
+                itemSourceRepository,
+                pageAssetRepository,
+                pageRepository,
+                catalogRepository,
+                textChapterRepository,
+                progressRepository,
+                bookmarkRepository,
+                annotationRepository,
+                noteRepository,
+                bookshelfRepository,
+                readingSessionRepository,
+                syncEventService,
+                comicManifestService,
+                fileMetadataQueryService,
+                null
+        );
+    }
 
     /**
      * 查询目标文件作为阅读主来源或附加来源的业务引用。
@@ -136,7 +219,22 @@ public class ReaderFileCleanupService implements
                 .map(ReaderItem::getFileNodeId)
                 .filter(Objects::nonNull)
                 .toList());
-        writer.addFileNodeIds(safeCoversToPurge(fullPurgeItems));
+        List<UUID> coversToPurge = safeCoversToPurge(fullPurgeItems);
+        writer.addFileNodeIds(coversToPurge);
+        if (coverThumbnailService != null && !coversToPurge.isEmpty()) {
+            Set<UUID> coverSet = Set.copyOf(coversToPurge);
+            Map<UUID, UUID> ownerByCover = new LinkedHashMap<>();
+            for (ReaderItem item : fullPurgeItems) {
+                UUID coverId = item.getCoverFileId();
+                if (coverId != null && coverSet.contains(coverId) && item.getOwnerUserId() != null) {
+                    ownerByCover.putIfAbsent(coverId, item.getOwnerUserId());
+                }
+            }
+            List<UUID> thumbnailIds = new ArrayList<>();
+            ownerByCover.forEach((coverId, ownerId) ->
+                    thumbnailIds.addAll(coverThumbnailService.findThumbnailFileNodeIds(ownerId, coverId)));
+            writer.addFileNodeIds(thumbnailIds);
+        }
         if (!fullPurgeItemIds.isEmpty()) {
             writer.addFileNodeIds(itemSourceRepository.findByReaderItemIdIn(fullPurgeItemIds).stream()
                     .map(ReaderItemSource::getFileNodeId)
@@ -347,6 +445,9 @@ public class ReaderFileCleanupService implements
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         progressRepository.deleteByReaderItemIdIn(itemIds);
         bookshelfRepository.deleteByReaderItemIdIn(itemIds);
+        if (collectionItemRepository != null) {
+            collectionItemRepository.deleteByReaderItemIdIn(itemIds);
+        }
         bookmarkRepository.deleteByReaderItemIdIn(itemIds);
         annotationRepository.deleteByReaderItemIdIn(itemIds);
         noteRepository.deleteByReaderItemIdIn(itemIds);

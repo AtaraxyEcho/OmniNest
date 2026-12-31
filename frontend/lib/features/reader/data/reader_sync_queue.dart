@@ -22,8 +22,15 @@ class ReaderSyncQueue {
   static OfflineTextCipher? _textCipher;
   static String? _userId;
 
-  /// 操作重试上限，超过后进度行按过期数据清理。
+  /// 操作重试上限，超过后非瞬时失败的进度行按过期数据清理。
   static const int maxOperationRetries = 3;
+
+  /// 瞬时网络/服务不可用故障的最大退避重试次数（指数退避，可跨越数小时宕机）。
+  static const int maxTransientRetries = 20;
+
+  /// 瞬时故障操作 ID 集合与下次允许重试时间（进程内退避，避免 30s 定时轮询 90s 内打满上限）。
+  static final Set<int> _transientFailedOpIds = <int>{};
+  static final Map<int, DateTime> _nextRetryAtByOpId = <int, DateTime>{};
 
   /// 单批重放的 reader 操作数上限。
   static const int maxOperationBatch = 50;
@@ -102,6 +109,8 @@ class ReaderSyncQueue {
     _db = database;
     _textCipher = textCipher;
     _userId = userId;
+    _transientFailedOpIds.clear();
+    _nextRetryAtByOpId.clear();
   }
 
   static LocalDatabase get _database {
@@ -123,6 +132,10 @@ class ReaderSyncQueue {
   static Future<void> _deleteOwnedOperations(Iterable<int> ids) async {
     if (ids.isEmpty) {
       return;
+    }
+    for (final id in ids) {
+      _transientFailedOpIds.remove(id);
+      _nextRetryAtByOpId.remove(id);
     }
     await (_database.delete(_database.syncOperations)
       ..where((table) => table.id.isIn(ids))).go();
@@ -695,15 +708,97 @@ class ReaderSyncQueue {
     }
   }
 
+  /// 判断异常是否属于瞬时网络/服务端不可用故障（应走指数退避而非 90 秒后永久丢弃）。
+  static bool _isTransientAppException(AppException error) {
+    final code = error.code.toUpperCase();
+    if (code == AppErrorCodes.networkError ||
+        code == AppErrorCodes.networkTimeout ||
+        code == 'RATE_LIMITED' ||
+        code == 'DEPENDENCY_UNAVAILABLE' ||
+        code == 'SERVICE_UNAVAILABLE' ||
+        code == 'INTERNAL_ERROR' ||
+        code == 'SERVER_ERROR' ||
+        code == '408' ||
+        code == '429' ||
+        code.startsWith('5')) {
+      return true;
+    }
+    final statusCode = error.details['statusCode'];
+    if (statusCode is int) {
+      return statusCode == 408 || statusCode == 429 || statusCode >= 500;
+    }
+    return false;
+  }
+
+  /// 计算第 [attempt] 次（1-indexed）瞬时失败后的指数退避间隔：30s -> 60s -> 120s -> ... -> 上限 15m。
+  static Duration _backoffDurationFor(int attempt) {
+    final shift = (attempt - 1).clamp(0, 5);
+    final seconds = (30 * (1 << shift)).clamp(30, 900);
+    return Duration(seconds: seconds);
+  }
+
   /// 将可重试失败项重新放回待同步状态。
-  static Future<void> retryFailed({int maxRetries = maxOperationRetries}) {
-    return (_database.update(_database.syncOperations)..where(
-      (table) =>
-          table.status.equals('failed') &
-          table.type.isIn(_readerOperationTypes) &
-          table.retryCount.isSmallerThanValue(maxRetries) &
-          _ownedByCurrentUser(table.userId),
-    )).write(SyncOperationsCompanion(status: const Value('pending')));
+  ///
+  /// [respectBackoff] 为 true 时（由后台定时重放传入），瞬时网络/服务故障遵循指数退避窗口，
+  /// 避免 30s 周期定时器在 90s 服务重启期间耗尽重试次数并丢弃进度或卡死笔记；
+  /// [maxRetries] 控制瞬时项重试上限（非瞬时/损坏载荷始终受 [maxOperationRetries] 约束）。
+  static Future<void> retryFailed({
+    int maxRetries = maxOperationRetries,
+    bool respectBackoff = false,
+    DateTime? now,
+  }) async {
+    final currentTime = now ?? DateTime.now();
+    final failedRows =
+        await (_database.select(_database.syncOperations)..where(
+          (table) =>
+              table.status.equals('failed') &
+              table.type.isIn(_readerOperationTypes) &
+              _ownedByCurrentUser(table.userId),
+        )).get();
+    final eligibleIds = <int>[];
+    for (final row in failedRows) {
+      final isTransient = _transientFailedOpIds.contains(row.id);
+      final limit =
+          isTransient
+              ? maxRetries
+              : (maxRetries < maxOperationRetries
+                  ? maxRetries
+                  : maxOperationRetries);
+      if (row.retryCount >= limit) {
+        continue;
+      }
+      if (isTransient && respectBackoff) {
+        final nextRetryAt = _nextRetryAtByOpId[row.id];
+        if (nextRetryAt != null && currentTime.isBefore(nextRetryAt)) {
+          continue;
+        }
+      }
+      eligibleIds.add(row.id);
+    }
+    if (eligibleIds.isEmpty) {
+      return;
+    }
+    await (_database.update(_database.syncOperations)..where(
+      (table) => table.id.isIn(eligibleIds),
+    )).write(const SyncOperationsCompanion(status: Value('pending')));
+  }
+
+  /// 当前账号处于失败态的阅读同步项数量（供连接监听器上报用户可见提示）。
+  static Future<int> failedCount() async {
+    if (_db == null) {
+      return 0;
+    }
+    final count = _database.syncOperations.id.count();
+    final query =
+        _database.selectOnly(_database.syncOperations)
+          ..addColumns([count])
+          ..where(
+            _database.syncOperations.status.equals('failed') &
+                _database.syncOperations.type.isIn(_readerOperationTypes) &
+                _ownedByCurrentUser(_database.syncOperations.userId),
+          );
+    final result = await query.getSingle();
+    return result.read(count) ?? 0;
   }
 
   /// 队列中待处理的同步项数量。
@@ -722,6 +817,8 @@ class ReaderSyncQueue {
   }
 
   static Future<void> _markCompleted(int id) {
+    _transientFailedOpIds.remove(id);
+    _nextRetryAtByOpId.remove(id);
     return (_database.update(_database.syncOperations)
       ..where((table) => table.id.equals(id))).write(
       SyncOperationsCompanion(
@@ -731,12 +828,25 @@ class ReaderSyncQueue {
     );
   }
 
-  static Future<void> _markFailed(SyncOperation operation) {
+  static Future<void> _markFailed(
+    SyncOperation operation, {
+    bool transient = false,
+  }) {
+    final nextRetryCount = operation.retryCount + 1;
+    if (transient) {
+      _transientFailedOpIds.add(operation.id);
+      _nextRetryAtByOpId[operation.id] = DateTime.now().add(
+        _backoffDurationFor(nextRetryCount),
+      );
+    } else {
+      _transientFailedOpIds.remove(operation.id);
+      _nextRetryAtByOpId.remove(operation.id);
+    }
     return (_database.update(_database.syncOperations)
       ..where((table) => table.id.equals(operation.id))).write(
       SyncOperationsCompanion(
         status: const Value('failed'),
-        retryCount: Value(operation.retryCount + 1),
+        retryCount: Value(nextRetryCount),
       ),
     );
   }
@@ -818,7 +928,7 @@ class ReaderSyncReplacements {
       }
       return;
     }
-    final note = local.note ?? annotation.note;
+    final note = local.note;
     final color = local.color;
     final style = local.style;
     if (note != annotation.note ||

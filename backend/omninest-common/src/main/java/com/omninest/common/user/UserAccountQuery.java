@@ -39,6 +39,16 @@ public interface UserAccountQuery {
     Optional<String> findUsername(UUID userId);
 
     /**
+     * 按用户名查询已启用账户的用户 ID（供 OPDS 独立令牌认证使用，不暴露密码与敏感字段）。
+     *
+     * @param username 用户名
+     * @return 处于启用状态的用户 ID；不存在或非启用时返回空
+     */
+    default Optional<UUID> findActiveUserIdByUsername(String username) {
+        return Optional.empty();
+    }
+
+    /**
      * 查询可用于外部投递的邮箱：仅当账户处于启用状态且邮箱非空时返回。
      *
      * <p>账户状态归认证模块所有，外部通道不应为了判断"这个账户还能不能用"而反向依赖它，

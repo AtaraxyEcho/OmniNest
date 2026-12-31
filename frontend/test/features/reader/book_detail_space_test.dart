@@ -13,6 +13,7 @@ import 'package:omninest/features/reader/application/reader_book_provider.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_local_progress.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
+import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
 import 'package:omninest/features/reader/presentation/widgets/book_detail_comic_section.dart';
 import 'package:omninest/features/reader/presentation/widgets/book_detail_space.dart';
@@ -167,6 +168,7 @@ void main() {
     VoidCallback? onReadOverride,
     bool? hasProgressOverride,
     ComicManifest? comicManifest,
+    bool canWriteMedia = true,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
@@ -215,6 +217,7 @@ void main() {
             'book-1',
           ).overrideWith((ref) async => detail()),
           parsedBookProvider('book-1').overrideWith((ref) => manifest()),
+          mediaWriteCapabilityProvider.overrideWithValue(canWriteMedia),
         ],
         child: MaterialApp.router(
           routerConfig: router,

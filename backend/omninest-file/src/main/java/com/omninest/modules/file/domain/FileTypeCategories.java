@@ -29,7 +29,7 @@ public final class FileTypeCategories {
     private static final Set<String> AUDIO_EXTENSIONS = Set.of(
             "mp3", "flac", "aac", "m4a", "ogg", "opus", "wav", "aiff", "aif", "alac", "wma");
     private static final Set<String> DOCUMENT_EXTENSIONS = Set.of(
-            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "md", "rtf", "csv");
+            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "md", "markdown", "rtf", "csv");
     private static final Set<String> ARCHIVE_EXTENSIONS = Set.of("zip", "rar", "7z", "tar", "gz", "bz2", "xz");
 
     private FileTypeCategories() {

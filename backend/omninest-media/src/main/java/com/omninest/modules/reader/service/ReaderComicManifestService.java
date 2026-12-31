@@ -56,8 +56,8 @@ import java.util.zip.ZipEntry;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -65,13 +65,12 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * 漫画清单生成服务：解析 CBZ/ZIP 文件，生成来源、目录树、页面记录。
+ * 漫画清单生成服务：解析 CBZ/CB7/ZIP/EPUB 文件，生成来源、目录树、页面记录。
  *
  * @author OmniNest
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ReaderComicManifestService {
 
     private final ReaderItemRepository itemRepository;
@@ -89,6 +88,68 @@ public class ReaderComicManifestService {
     private final MediaSyncEventService syncEventService;
     private final ReaderCoverExtractionService coverExtractionService;
     private final TransactionTemplate transactionTemplate;
+    private final ReaderCb7ArchiveSupport cb7ArchiveSupport;
+
+    @Autowired
+    public ReaderComicManifestService(
+            ReaderItemRepository itemRepository,
+            ReaderItemSourceRepository sourceRepository,
+            ReaderCatalogNodeRepository catalogRepository,
+            ReaderPageRepository pageRepository,
+            FileMetadataQueryService fileMetadataQueryService,
+            ReaderComicArchiveParser archiveParser,
+            ComicManifestBuilder manifestBuilder,
+            ComicPageAssetService pageAssetService,
+            ReaderArchiveSafetyPolicy archiveSafetyPolicy,
+            ReaderEpubArchiveStager epubArchiveStager,
+            TaskDispatchService taskDispatchService,
+            TaskRecordService taskRecordService,
+            MediaSyncEventService syncEventService,
+            ReaderCoverExtractionService coverExtractionService,
+            TransactionTemplate transactionTemplate,
+            ReaderCb7ArchiveSupport cb7ArchiveSupport
+    ) {
+        this.itemRepository = itemRepository;
+        this.sourceRepository = sourceRepository;
+        this.catalogRepository = catalogRepository;
+        this.pageRepository = pageRepository;
+        this.fileMetadataQueryService = fileMetadataQueryService;
+        this.archiveParser = archiveParser;
+        this.manifestBuilder = manifestBuilder;
+        this.pageAssetService = pageAssetService;
+        this.archiveSafetyPolicy = archiveSafetyPolicy;
+        this.epubArchiveStager = epubArchiveStager;
+        this.taskDispatchService = taskDispatchService;
+        this.taskRecordService = taskRecordService;
+        this.syncEventService = syncEventService;
+        this.coverExtractionService = coverExtractionService;
+        this.transactionTemplate = transactionTemplate;
+        this.cb7ArchiveSupport = cb7ArchiveSupport;
+    }
+
+    /** 兼容既有单测的 15 参构造。 */
+    public ReaderComicManifestService(
+            ReaderItemRepository itemRepository,
+            ReaderItemSourceRepository sourceRepository,
+            ReaderCatalogNodeRepository catalogRepository,
+            ReaderPageRepository pageRepository,
+            FileMetadataQueryService fileMetadataQueryService,
+            ReaderComicArchiveParser archiveParser,
+            ComicManifestBuilder manifestBuilder,
+            ComicPageAssetService pageAssetService,
+            ReaderArchiveSafetyPolicy archiveSafetyPolicy,
+            ReaderEpubArchiveStager epubArchiveStager,
+            TaskDispatchService taskDispatchService,
+            TaskRecordService taskRecordService,
+            MediaSyncEventService syncEventService,
+            ReaderCoverExtractionService coverExtractionService,
+            TransactionTemplate transactionTemplate
+    ) {
+        this(itemRepository, sourceRepository, catalogRepository, pageRepository, fileMetadataQueryService,
+                archiveParser, manifestBuilder, pageAssetService, archiveSafetyPolicy, epubArchiveStager,
+                taskDispatchService, taskRecordService, syncEventService, coverExtractionService,
+                transactionTemplate, null);
+    }
 
     /**
      * 为已导入的漫画条目生成清单。
@@ -314,6 +375,19 @@ public class ReaderComicManifestService {
                 progressReporter.accept(90);
                 transactionTemplate.executeWithoutResult(status ->
                         persistEpubSource(itemId, sourceId, prepared));
+                progressReporter.accept(95);
+            } else if ("CB7".equalsIgnoreCase(source.getFileFormat())
+                    || (cb7ArchiveSupport != null && ReaderCb7ArchiveSupport.isSevenZipFile(staged.path()))) {
+                ZipPreparedParse prepared = extractCb7Source(
+                        itemId, sourceId, progressReporter, staged, fileNode.sizeBytes());
+                if (prepared.pages().isEmpty()) {
+                    transactionTemplate.executeWithoutResult(status ->
+                            persistEmptyZipSource(itemId, sourceId));
+                    return;
+                }
+                progressReporter.accept(90);
+                transactionTemplate.executeWithoutResult(status ->
+                        persistZipSource(itemId, sourceId, prepared));
                 progressReporter.accept(95);
             } else {
                 ZipPreparedParse prepared = extractZipSource(
@@ -905,6 +979,49 @@ public class ReaderComicManifestService {
         } catch (Exception e) {
             throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "EPUB 解析失败: " + e.getMessage());
         }
+    }
+
+    /**
+     * 在事务外扫描 CB7（7-Zip）来源的图片条目、ComicInfo.xml 与封面。
+     */
+    private ZipPreparedParse extractCb7Source(
+            UUID itemId,
+            UUID sourceId,
+            IntConsumer progressReporter,
+            StagedArchive stagedArchive,
+            long archiveSizeBytes
+    ) {
+        if (cb7ArchiveSupport == null) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "CB7 解析服务未启用");
+        }
+        ReaderCb7ArchiveSupport.Cb7ScanResult scan = cb7ArchiveSupport.scanArchive(stagedArchive.path(), archiveSizeBytes);
+        List<ImageEntry> imageEntries = scan.images();
+        progressReporter.accept(70);
+        if (imageEntries.isEmpty()) {
+            return new ZipPreparedParse(List.of(), null, null, null);
+        }
+        List<ReaderPage> newPages = new ArrayList<>(imageEntries.size());
+        int sourcePageIndex = 0;
+        for (ImageEntry img : imageEntries) {
+            ReaderPage page = new ReaderPage();
+            page.setReaderItemId(itemId);
+            page.setSourceId(sourceId);
+            page.setPageIndex(sourcePageIndex);
+            page.setSourcePageIndex(sourcePageIndex);
+            page.setSourcePath(img.name());
+            page.setWidth(img.width() > 0 ? img.width() : null);
+            page.setHeight(img.height() > 0 ? img.height() : null);
+            page.setFingerprint(computeFingerprint(img.name(), (int) img.size()));
+            page.setEntryIndex(img.entryIndex());
+            page.setMimeType(ComicPageAssetService.detectMimeType(img.name()));
+            page.setByteSize(img.size());
+            newPages.add(page);
+            sourcePageIndex++;
+        }
+        ReaderExtractedMetadata comicInfo = scan.comicInfo();
+        String comicInfoDirection = comicInfo == null ? null : comicInfo.readingDirection();
+        ReaderCoverDraft cover = scan.cover();
+        return new ZipPreparedParse(newPages, comicInfoDirection, cover, comicInfo);
     }
 
     /**

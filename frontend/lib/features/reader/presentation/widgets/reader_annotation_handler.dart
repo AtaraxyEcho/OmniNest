@@ -14,6 +14,55 @@ import 'package:omninest/features/reader/presentation/widgets/reader_snack_bar.d
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 import 'package:omninest/features/reader/reader_debug_log.dart';
 
+/// 计算新增/扩展高亮与已有重叠批注的智能合并区间与摘录文本。
+///
+/// 仅当新选区与重叠批注同色同样式时自动并集扩展，避免用户划选延伸时
+/// 截断原有高亮前后文；换色或换样式则以用户新选区为准覆盖。
+({int startOffset, int endOffset, String highlightText})
+mergeOverlappingHighlightSpan({
+  required String selectedText,
+  required int startOffset,
+  required int endOffset,
+  required String color,
+  required String style,
+  required Iterable<ReaderAnnotation> overlapping,
+}) {
+  var mergedStart = startOffset;
+  var mergedEnd = endOffset;
+  var mergedText = selectedText;
+  final normalizedColor = color.trim().toUpperCase();
+  final normalizedStyle = ReaderAnnotationStyle.fromWire(style).wireValue;
+
+  for (final existing in overlapping) {
+    final sameColor = existing.color.trim().toUpperCase() == normalizedColor;
+    final sameStyle = existing.annotationStyle.wireValue == normalizedStyle;
+    if (!sameColor || !sameStyle) continue;
+
+    final existingText = existing.highlightText;
+    if (existing.startOffset < mergedStart && existingText != null) {
+      final prefixLen = mergedStart - existing.startOffset;
+      if (prefixLen > 0 && prefixLen <= existingText.length) {
+        mergedText = existingText.substring(0, prefixLen) + mergedText;
+        mergedStart = existing.startOffset;
+      }
+    }
+    if (existing.endOffset > mergedEnd && existingText != null) {
+      final suffixLen = existing.endOffset - mergedEnd;
+      if (suffixLen > 0 && suffixLen <= existingText.length) {
+        mergedText =
+            mergedText +
+            existingText.substring(existingText.length - suffixLen);
+        mergedEnd = existing.endOffset;
+      }
+    }
+  }
+  return (
+    startOffset: mergedStart,
+    endOffset: mergedEnd,
+    highlightText: mergedText,
+  );
+}
+
 /// 阅读器批注操作辅助类。
 ///
 /// 封装批注的加载、创建、编辑、删除和面板展示逻辑，
@@ -194,14 +243,22 @@ class ReaderAnnotationHandler {
     }
     final chapter = chapterId;
     final overlapping = _findOverlapping(chapter, startOffset, endOffset);
+    final mergedSpan = mergeOverlappingHighlightSpan(
+      selectedText: selectedText,
+      startOffset: startOffset,
+      endOffset: endOffset,
+      color: effectiveColor,
+      style: effectiveStyle,
+      overlapping: overlapping,
+    );
     final preservedNote = _mergedNote(overlapping);
     try {
       final created = await dataManager.createAnnotation(
         itemId: itemId,
         chapterId: chapter,
-        startOffset: startOffset,
-        endOffset: endOffset,
-        highlightText: selectedText,
+        startOffset: mergedSpan.startOffset,
+        endOffset: mergedSpan.endOffset,
+        highlightText: mergedSpan.highlightText,
         note: preservedNote,
         color: effectiveColor,
         style: effectiveStyle,
@@ -281,14 +338,22 @@ class ReaderAnnotationHandler {
       _preferredHighlightStyle = effectiveStyle;
     }
     final overlapping = _findOverlapping(chapter, startOffset, endOffset);
+    final mergedSpan = mergeOverlappingHighlightSpan(
+      selectedText: selectedText,
+      startOffset: startOffset,
+      endOffset: endOffset,
+      color: effectiveColor,
+      style: effectiveStyle,
+      overlapping: overlapping,
+    );
     final mergedNote = _mergedNote(overlapping, primary: trimmedNote);
     try {
       final created = await dataManager.createAnnotation(
         itemId: itemId,
         chapterId: chapter,
-        startOffset: startOffset,
-        endOffset: endOffset,
-        highlightText: selectedText,
+        startOffset: mergedSpan.startOffset,
+        endOffset: mergedSpan.endOffset,
+        highlightText: mergedSpan.highlightText,
         note: mergedNote,
         color: effectiveColor,
         style: effectiveStyle,

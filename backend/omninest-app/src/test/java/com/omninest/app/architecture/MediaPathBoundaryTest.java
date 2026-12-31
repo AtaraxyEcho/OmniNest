@@ -60,6 +60,7 @@ class MediaPathBoundaryTest {
             "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderArchiveSafetyPolicy.java",
             "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderFileDetector.java",
             "omninest-media/src/main/java/com/omninest/modules/reader/service/EpubArchive.java",
+            "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderCb7ArchiveSupport.java",
             "omninest-media/src/main/java/com/omninest/modules/backdrop/service/BackdropAssetService.java",
             "omninest-media/src/main/java/com/omninest/modules/backdrop/service/BackdropVideoThumbnailExtractor.java"
     );

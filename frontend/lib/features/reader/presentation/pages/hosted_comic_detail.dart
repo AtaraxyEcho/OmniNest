@@ -15,6 +15,7 @@ import 'package:omninest/features/reader/domain/comic_navigation.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/domain/reader_status_constants.dart';
 import 'package:omninest/features/reader/presentation/widgets/book_detail_space.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_detail_header.dart';
 
 /// 托管漫画详情：清单监听与来源重试仍由原控制器负责，展示统一到书籍空间。
 class HostedComicDetail extends ConsumerStatefulWidget {
@@ -110,13 +111,40 @@ class _HostedComicDetailState extends ConsumerState<HostedComicDetail> {
       if (terminal && widget.item.isParsing) _scheduleReconcile();
     });
     final manifest = monitor.asData?.value.manifest;
-    if (manifest == null && monitor.asData?.value.refreshError == null) {
-      return const AppLoading();
+    final hasError =
+        monitor.hasError || monitor.asData?.value.refreshError != null;
+    Widget wrapFallback(Widget child) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SafeArea(
+            bottom: false,
+            child: ReaderDetailHeader(
+              title: widget.item.title,
+              onBack: widget.onBack,
+            ),
+          ),
+          Expanded(child: child),
+        ],
+      );
+    }
+    if (manifest == null && !hasError) {
+      return wrapFallback(const Center(child: AppLoading()));
     }
     if (manifest == null) {
-      return AppErrorView(
-        message: AppLocalizations.of(context).readerRefreshFailed,
-        onRetry: () => ref.invalidate(provider),
+      final l10n = AppLocalizations.of(context);
+      final errorMessage =
+          monitor.hasError
+              ? describeUserFacingError(
+                monitor.error!,
+                l10n: l10n,
+              ).displayMessage
+              : l10n.readerRefreshFailed;
+      return wrapFallback(
+        AppErrorView(
+          message: errorMessage,
+          onRetry: () => ref.invalidate(provider),
+        ),
       );
     }
     final terminal =

@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -17,6 +18,78 @@ import org.springframework.data.repository.query.Param;
 public interface ReaderReadingSessionRepository extends JpaRepository<ReaderReadingSession, UUID> {
 
     boolean existsByOwnerUserIdAndClientSessionId(UUID ownerUserId, String clientSessionId);
+
+    List<ReaderReadingSession> findByOwnerUserIdAndReaderItemIdOrderByStartedAtDesc(
+            UUID ownerUserId,
+            UUID readerItemId,
+            Pageable pageable);
+
+    /**
+     * 汇总单本书的累计阅读时长、会话次数与首末阅读时间。
+     */
+    @Query(value = """
+            SELECT COUNT(*) AS "sessionCount",
+                   COALESCE(SUM(duration_seconds), 0) AS "totalSeconds",
+                   MIN(started_at) AS "firstReadAt",
+                   MAX(started_at) AS "lastReadAt"
+            FROM omni.reader_reading_sessions
+            WHERE owner_user_id = :ownerUserId
+              AND reader_item_id = :readerItemId
+            """, nativeQuery = true)
+    ItemSessionSummaryView summarizeByItem(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("readerItemId") UUID readerItemId);
+
+    /**
+     * 按本地日聚合单本书最近 N 天的每日阅读分钟数。
+     */
+    @Query(value = """
+            SELECT (started_at AT TIME ZONE :zoneId)::date AS day,
+                   COALESCE(SUM(duration_seconds), 0) / 60 AS minutes
+            FROM omni.reader_reading_sessions
+            WHERE owner_user_id = :ownerUserId
+              AND reader_item_id = :readerItemId
+              AND started_at >= :since
+            GROUP BY 1
+            ORDER BY 1
+            """, nativeQuery = true)
+    List<DailyMinutesView> sumDailyMinutesByItemSince(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("readerItemId") UUID readerItemId,
+            @Param("since") Instant since,
+            @Param("zoneId") String zoneId);
+
+    /**
+     * 按本地日聚合指定时间区间内的每日阅读分钟数（用于年度 365 天热力图）。
+     */
+    @Query(value = """
+            SELECT (started_at AT TIME ZONE :zoneId)::date AS day,
+                   COALESCE(SUM(duration_seconds), 0) / 60 AS minutes
+            FROM omni.reader_reading_sessions
+            WHERE owner_user_id = :ownerUserId
+              AND started_at >= :startInclusive
+              AND started_at < :endExclusive
+            GROUP BY 1
+            ORDER BY 1
+            """, nativeQuery = true)
+    List<DailyMinutesView> sumDailyMinutesBetween(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("startInclusive") Instant startInclusive,
+            @Param("endExclusive") Instant endExclusive,
+            @Param("zoneId") String zoneId);
+
+    /**
+     * 单书会话汇总视图。
+     */
+    interface ItemSessionSummaryView {
+        Long getSessionCount();
+
+        Long getTotalSeconds();
+
+        Instant getFirstReadAt();
+
+        Instant getLastReadAt();
+    }
 
     @Query(value = """
             SELECT COALESCE(SUM(duration_seconds), 0)

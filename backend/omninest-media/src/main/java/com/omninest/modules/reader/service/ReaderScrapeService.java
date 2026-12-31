@@ -6,6 +6,7 @@ import com.omninest.common.error.BusinessException;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.common.sync.SyncScope;
 import com.omninest.modules.file.domain.SpaceType;
+import com.omninest.modules.file.service.FileMetadataQueryService;
 import com.omninest.modules.media.service.MediaSyncEventService;
 import com.omninest.modules.reader.domain.ReaderItem;
 import com.omninest.modules.reader.dto.ReaderDtos.ReaderItemDto;
@@ -73,6 +74,27 @@ public class ReaderScrapeService {
     private final MediaSyncEventService syncEventService;
     private final SharedSpaceAccessQuery sharedSpaceAccessQuery;
     private final TransactionTemplate transactionTemplate;
+    private final FileMetadataQueryService fileMetadataQueryService;
+
+    ReaderScrapeService(
+            ReaderItemRepository itemRepository,
+            ReaderItemService readerItemService,
+            ReaderLocalMetadataExtractorService localExtractor,
+            ReaderRuntimeConfigService configService,
+            ReaderOutboundHttpClient httpClient,
+            ReaderCoverExtractionService coverExtractionService,
+            List<ReaderMetadataProvider> metadataProviders,
+            TaskRecordService taskRecordService,
+            TaskDispatchService taskDispatchService,
+            TaskHeartbeatRunner taskHeartbeatRunner,
+            MediaSyncEventService syncEventService,
+            SharedSpaceAccessQuery sharedSpaceAccessQuery,
+            TransactionTemplate transactionTemplate
+    ) {
+        this(itemRepository, readerItemService, localExtractor, configService, httpClient,
+                coverExtractionService, metadataProviders, taskRecordService, taskDispatchService,
+                taskHeartbeatRunner, syncEventService, sharedSpaceAccessQuery, transactionTemplate, null);
+    }
 
     @Autowired
     public ReaderScrapeService(
@@ -88,7 +110,8 @@ public class ReaderScrapeService {
             TaskHeartbeatRunner taskHeartbeatRunner,
             MediaSyncEventService syncEventService,
             SharedSpaceAccessQuery sharedSpaceAccessQuery,
-            TransactionTemplate transactionTemplate
+            TransactionTemplate transactionTemplate,
+            FileMetadataQueryService fileMetadataQueryService
     ) {
         this.itemRepository = itemRepository;
         this.readerItemService = readerItemService;
@@ -103,6 +126,7 @@ public class ReaderScrapeService {
         this.syncEventService = syncEventService;
         this.sharedSpaceAccessQuery = sharedSpaceAccessQuery;
         this.transactionTemplate = transactionTemplate;
+        this.fileMetadataQueryService = fileMetadataQueryService;
     }
 
     /**
@@ -142,6 +166,12 @@ public class ReaderScrapeService {
                     .orElseThrow(() -> new BusinessException(ErrorCode.BOOK_NOT_FOUND, "阅读条目不存在"));
             if (!ReaderMetadataService.restoreOriginal(locked)) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "当前条目没有可恢复的原始元数据快照");
+            }
+            if (locked.getCoverFileId() != null
+                    && fileMetadataQueryService != null
+                    && fileMetadataQueryService.findById(locked.getCoverFileId()).isEmpty()) {
+                // 快照里记录的旧派生封面已在后续替换封面时物理清理，清空失效引用避免 /cover 404。
+                locked.setCoverFileId(null);
             }
             itemRepository.save(locked);
             recordSyncInvalidation(locked.getOwnerUserId());
@@ -407,6 +437,51 @@ public class ReaderScrapeService {
     }
 
     /**
+     * 为指定单个条目提交在线补全刮削任务（批量管理场景调用）。
+     */
+    public void enqueueSingleScrape(UUID requesterUserId, UUID itemId, boolean isAdmin) {
+        if (!configService.scrapeEnabled()) {
+            throw new BusinessException(ErrorCode.CONFLICT, "在线元数据刮削功能未启用");
+        }
+        ReaderItem item = requireMutableItem(requesterUserId, itemId, isAdmin);
+        UUID effectiveOwner = item.getOwnerUserId() != null ? item.getOwnerUserId() : requesterUserId;
+        transactionTemplate.executeWithoutResult(status -> {
+            if (taskRecordService.findActiveResourceTask(
+                    effectiveOwner,
+                    TASK_TYPE,
+                    "READER_ITEM",
+                    itemId,
+                    ACTIVE_STATUSES
+            ).isPresent()) {
+                return;
+            }
+            UUID taskId = UUID.randomUUID();
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("ownerUserId", effectiveOwner.toString());
+            payload.put("itemId", itemId.toString());
+            payload.put("mode", ReaderScrapeEvent.MODE_ONLINE_FILL_MISSING);
+            payload.put("includeShared", isAdmin);
+            taskRecordService.createQueuedTask(
+                    taskId,
+                    effectiveOwner,
+                    TASK_TYPE,
+                    QueueNames.READER_SCRAPE_ROUTING_KEY,
+                    TaskStatus.QUEUED.getValue(),
+                    "READER_ITEM",
+                    itemId,
+                    payload
+            );
+            taskDispatchService.enqueue(
+                    taskId,
+                    QueueNames.TASK_EXCHANGE,
+                    QueueNames.READER_SCRAPE_ROUTING_KEY,
+                    new ReaderScrapeEvent(taskId, effectiveOwner, itemId,
+                            ReaderScrapeEvent.MODE_ONLINE_FILL_MISSING, isAdmin)
+            );
+        });
+    }
+
+    /**
      * Worker 侧异步执行批量本地回填或在线刮削任务。
      */
     public void executeTask(ReaderScrapeEvent event) {
@@ -547,7 +622,7 @@ public class ReaderScrapeService {
         return Boolean.TRUE.equals(changed);
     }
 
-    private Boolean processOnlineOne(ReaderItem item, boolean force) {
+    Boolean processOnlineOne(ReaderItem item, boolean force) {
         if (ReaderMetadataService.hasManualOverride(item)
                 || "MANUAL".equalsIgnoreCase(item.getMetadataStatus())) {
             return false;
@@ -559,19 +634,25 @@ public class ReaderScrapeService {
             return false;
         }
         // 在线刮削前先免费补一次本地提取（可能直接拿到 ISBN 或简介）。
-        if (!hasText(item.getDescription())) {
-            processLocalOne(item);
-        }
+        boolean localUpdated = !hasText(item.getDescription()) && processLocalOne(item);
         ReaderItem fresh = itemRepository.findById(item.getId()).orElse(item);
         if (!force && hasText(fresh.getDescription())) {
-            return true;
+            return localUpdated;
         }
 
         NormalizedBookQuery query = ReaderQueryNormalizer.fromItem(fresh, null, null);
         List<ReaderMetadataProvider> activeProviders = resolveProviders(query.contentKind(), null);
         List<ReaderScrapeCandidate> candidates = new ArrayList<>();
+        boolean anySucceeded = false;
+        boolean anyTransientError = false;
         for (ReaderMetadataProvider provider : activeProviders) {
-            List<ReaderScrapeCandidate> hits = provider.search(query);
+            ReaderMetadataProvider.ProviderSearchResult result = provider.searchWithStatus(query);
+            if (result.transientError()) {
+                anyTransientError = true;
+            } else {
+                anySucceeded = true;
+            }
+            List<ReaderScrapeCandidate> hits = result.candidates();
             if (hits != null && !hits.isEmpty()) {
                 candidates.addAll(hits);
             }
@@ -584,16 +665,20 @@ public class ReaderScrapeService {
         List<ReaderScrapeCandidate> sorted = deduplicateAndSort(candidates);
         ReaderScrapeCandidate best = sorted.isEmpty() ? null : sorted.getFirst();
         if (best == null || best.matchScore() < ReaderQueryNormalizer.AUTO_APPLY_THRESHOLD) {
-            transactionTemplate.executeWithoutResult(status -> itemRepository.findByIdForUpdate(fresh.getId())
-                    .ifPresent(locked -> {
-                        if (!"MATCHED".equalsIgnoreCase(locked.getMetadataStatus())
-                                && !"MANUAL".equalsIgnoreCase(locked.getMetadataStatus())) {
-                            locked.setMetadataStatus("UNMATCHED");
-                            locked.setMetadataScrapedAt(Instant.now());
-                            itemRepository.save(locked);
-                        }
-                    }));
-            return false;
+            // 仅当全部启用的源均正常响应且无瞬时故障（429/超时/5xx）时才标 UNMATCHED，
+            // 避免因网络抖动或上游限流导致条目被永久跳过。
+            if (anySucceeded && !anyTransientError) {
+                transactionTemplate.executeWithoutResult(status -> itemRepository.findByIdForUpdate(fresh.getId())
+                        .ifPresent(locked -> {
+                            if (!"MATCHED".equalsIgnoreCase(locked.getMetadataStatus())
+                                    && !"MANUAL".equalsIgnoreCase(locked.getMetadataStatus())) {
+                                locked.setMetadataStatus("UNMATCHED");
+                                locked.setMetadataScrapedAt(Instant.now());
+                                itemRepository.save(locked);
+                            }
+                        }));
+            }
+            return localUpdated;
         }
 
         ReaderCoverDraft cover = fresh.getCoverFileId() == null && hasText(best.coverUrl())
@@ -649,8 +734,14 @@ public class ReaderScrapeService {
 
     private ReaderItem requireMutableItem(UUID userId, UUID itemId, boolean isAdmin) {
         if (isAdmin) {
-            return itemRepository.findById(itemId)
+            ReaderItem item = itemRepository.findById(itemId)
                     .orElseThrow(() -> new BusinessException(ErrorCode.BOOK_NOT_FOUND, "阅读条目不存在"));
+            // 管理员权限仅覆盖本人条目与公共共享空间（SHARED），严禁读取或篡改他人私有空间（PERSONAL）书籍。
+            if (!userId.equals(item.getOwnerUserId())
+                    && !itemRepository.existsActiveInSpace(itemId, SpaceType.SHARED)) {
+                throw new BusinessException(ErrorCode.BOOK_NOT_FOUND, "阅读条目不存在");
+            }
+            return item;
         }
         SpaceType shared = sharedSpaceAccessQuery != null && sharedSpaceAccessQuery.canBrowse(userId)
                 ? SpaceType.SHARED

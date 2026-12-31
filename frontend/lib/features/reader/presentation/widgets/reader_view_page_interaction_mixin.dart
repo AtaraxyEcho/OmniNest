@@ -312,7 +312,7 @@ mixin ReaderViewPageInteractionMixin
   }
 
   /// 应用阅读设置变更。
-  void applySettings(ReaderViewSettings newSettings) {
+  void applySettings(ReaderViewSettings newSettings, {bool persist = true}) {
     if (!supportsPageMode && newSettings.readingMode != 'scroll') {
       newSettings = newSettings.copyWith(readingMode: 'scroll');
     }
@@ -377,6 +377,10 @@ mixin ReaderViewPageInteractionMixin
     if (layoutChanged) {
       if (sliderTypographyOnly && _sliderDragAnchorCharOffset != null) {
         savedCharOffset = _sliderDragAnchorCharOffset!;
+      } else if (isRestoringProgress &&
+          (pendingRestoreCharOffset != null || restoreTargetCharOffset > 0)) {
+        // 冷启动恢复尚未落位时优先沿用目标锚点，防止未就绪的 offset=0 覆盖已保存位置。
+        savedCharOffset = pendingRestoreCharOffset ?? restoreTargetCharOffset;
       } else if (!isPageMode &&
           scrollController.hasClients &&
           scrollController.position.maxScrollExtent > 0) {
@@ -414,7 +418,9 @@ mixin ReaderViewPageInteractionMixin
       }
     }
     settings = newSettings;
-    persistSettings(newSettings);
+    if (persist) {
+      persistSettings(newSettings);
+    }
     syncVolumeKeyPaging();
 
     if (layoutChanged) {

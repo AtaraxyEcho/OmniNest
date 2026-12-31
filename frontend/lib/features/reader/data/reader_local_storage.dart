@@ -321,8 +321,23 @@ class ReaderLocalStorage {
       if (local == null) {
         return null;
       }
+      // 创建请求在途期间用户可能已就地编辑本地批注：写回服务端真实 ID 与版本时
+      // 必须保留本地最新备注/颜色/样式，避免在补发更新完成前把 SQLite 倒退回 v1。
+      final merged = ReaderAnnotation(
+        id: serverAnnotation.id,
+        readerItemId: serverAnnotation.readerItemId,
+        chapterId: serverAnnotation.chapterId ?? local.chapterId,
+        startOffset: serverAnnotation.startOffset,
+        endOffset: serverAnnotation.endOffset,
+        highlightText: serverAnnotation.highlightText ?? local.highlightText,
+        note: local.note,
+        color: local.color,
+        style: local.style,
+        createdAt: serverAnnotation.createdAt ?? local.createdAt,
+        version: serverAnnotation.version,
+      );
       await deleteAnnotation(localId);
-      await saveAnnotation(serverAnnotation);
+      await saveAnnotation(merged);
       return local;
     });
   }
@@ -430,8 +445,18 @@ class ReaderLocalStorage {
       if (local == null) {
         return null;
       }
+      // 保留创建在途期间用户对本地笔记的最新编辑，同时落入服务端真实 ID 与版本。
+      final merged = ReaderNote(
+        id: serverNote.id,
+        readerItemId: serverNote.readerItemId,
+        charOffset: serverNote.charOffset ?? local.charOffset,
+        title: local.title,
+        content: local.content,
+        createdAt: serverNote.createdAt ?? local.createdAt,
+        version: serverNote.version,
+      );
       await deleteNote(localId);
-      await saveNote(serverNote);
+      await saveNote(merged);
       return local;
     });
   }

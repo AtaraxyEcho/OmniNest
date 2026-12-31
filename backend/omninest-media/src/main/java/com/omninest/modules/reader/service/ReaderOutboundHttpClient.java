@@ -292,14 +292,34 @@ public class ReaderOutboundHttpClient {
         return OutboundEndpointRules.requireConfiguredEndpoint(configuredBaseUrl, target, safeUrlValidator);
     }
 
+    /** 上游返回 429 或 5xx 等瞬时异常，调用方不得据此将条目标记为永久 UNMATCHED。 */
+    public static final class TransientUpstreamException extends IOException {
+        private final int statusCode;
+
+        public TransientUpstreamException(int statusCode, String message) {
+            super(message);
+            this.statusCode = statusCode;
+        }
+
+        public int statusCode() {
+            return statusCode;
+        }
+    }
+
     private JsonNode sendAndReadJson(HttpRequest request, Optional<URI> configuredProxy)
             throws IOException, InterruptedException {
         HttpResponse<InputStream> response = sendRequest(request, configuredProxy);
         try (InputStream body = response.body()) {
             String payload = BoundedHttpResponses.readUtf8(body, MAX_JSON_BYTES);
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            int status = response.statusCode();
+            if (status == 429 || status >= 500) {
+                log.debug("图书元数据接口返回瞬时错误: status={}, host={}",
+                        status, request.uri().getHost());
+                throw new TransientUpstreamException(status, "upstream status " + status);
+            }
+            if (status < 200 || status >= 300) {
                 log.debug("图书元数据接口返回非 2xx: status={}, host={}",
-                        response.statusCode(), request.uri().getHost());
+                        status, request.uri().getHost());
                 return null;
             }
             if (payload.isEmpty()) {

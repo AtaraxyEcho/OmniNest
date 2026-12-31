@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -26,6 +27,7 @@ public class OpenLibraryMetadataProvider implements ReaderMetadataProvider {
     private static final int MAX_RESULTS = 5;
     private static final int MAX_WORK_ENRICH = 2;
     private static final long MIN_REQUEST_INTERVAL_MS = 600L;
+    private static final Pattern SAFE_WORK_KEY = Pattern.compile("^/works/[A-Za-z0-9_-]+$");
 
     private final ReaderRuntimeConfigService configService;
     private final ReaderOutboundHttpClient httpClient;
@@ -48,8 +50,13 @@ public class OpenLibraryMetadataProvider implements ReaderMetadataProvider {
 
     @Override
     public List<ReaderScrapeCandidate> search(NormalizedBookQuery query) {
+        return searchWithStatus(query).candidates();
+    }
+
+    @Override
+    public ProviderSearchResult searchWithStatus(NormalizedBookQuery query) {
         if (!isEnabled()) {
-            return List.of();
+            return new ProviderSearchResult(List.of(), false);
         }
         String baseUrl = trimTrailingSlash(configService.openLibraryUrl());
         StringBuilder uriStr = new StringBuilder(baseUrl).append("/search.json?limit=").append(MAX_RESULTS);
@@ -61,14 +68,14 @@ public class OpenLibraryMetadataProvider implements ReaderMetadataProvider {
                 uriStr.append("&author=").append(URLEncoder.encode(query.author(), StandardCharsets.UTF_8));
             }
         } else {
-            return List.of();
+            return new ProviderSearchResult(List.of(), false);
         }
 
         try {
             throttleSlot();
             JsonNode root = httpClient.getJson(baseUrl, URI.create(uriStr.toString()), Map.of(), true);
             if (root == null || !root.path("docs").isArray()) {
-                return List.of();
+                return new ProviderSearchResult(List.of(), false);
             }
             List<ReaderScrapeCandidate> candidates = new ArrayList<>();
             int enriched = 0;
@@ -79,7 +86,7 @@ public class OpenLibraryMetadataProvider implements ReaderMetadataProvider {
                 }
                 String workKey = textOrNull(doc.path("key"));
                 String description = null;
-                if (workKey != null && workKey.startsWith("/works/") && enriched < MAX_WORK_ENRICH) {
+                if (workKey != null && SAFE_WORK_KEY.matcher(workKey).matches() && enriched < MAX_WORK_ENRICH) {
                     description = fetchWorkDescription(baseUrl, workKey);
                     enriched++;
                 }
@@ -120,13 +127,13 @@ public class OpenLibraryMetadataProvider implements ReaderMetadataProvider {
                         score
                 ));
             }
-            return candidates;
+            return new ProviderSearchResult(candidates, false);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            return List.of();
+            return new ProviderSearchResult(List.of(), true);
         } catch (IOException | RuntimeException exception) {
             log.debug("Open Library 检索失败: title={}, err={}", query.cleanTitle(), exception.getMessage());
-            return List.of();
+            return new ProviderSearchResult(List.of(), true);
         }
     }
 

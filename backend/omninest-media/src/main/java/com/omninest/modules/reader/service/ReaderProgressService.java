@@ -10,6 +10,7 @@ import com.omninest.modules.reader.domain.ReaderItem;
 import com.omninest.modules.reader.domain.ReaderItemSource;
 import com.omninest.modules.reader.domain.ReaderPage;
 import com.omninest.modules.reader.domain.ReaderProgress;
+import com.omninest.modules.reader.domain.ReaderReadingStatus;
 import com.omninest.modules.reader.dto.ReaderDtos.ReaderProgressDto;
 import com.omninest.modules.reader.dto.ReaderDtos.UpdateProgressRequest;
 import com.omninest.modules.reader.repository.ReaderItemRepository;
@@ -123,6 +124,38 @@ public class ReaderProgressService {
     }
 
     /**
+     * 显式设置当前用户在指定条目上的阅读状态（UNREAD / READING / COMPLETED）。
+     *
+     * <p>状态写入用户级 {@code omni.reader_progress}，共享空间内不同家庭成员彼此隔离。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public ReaderProgressDto setReadingStatus(
+            UUID ownerUserId,
+            UUID readerItemId,
+            String readingStatus,
+            boolean resetProgress
+    ) {
+        String normalized = ReaderReadingStatus.requireValid(readingStatus);
+        readerItemService.requireItem(ownerUserId, readerItemId);
+        progressRepository.upsertManualStatus(ownerUserId, readerItemId, normalized, resetProgress);
+        ReaderProgress saved = progressRepository.findByOwnerUserIdAndReaderItemId(ownerUserId, readerItemId)
+                .orElse(null);
+        syncEventService.record(
+                ownerUserId,
+                SyncScope.READER,
+                "READER_PROGRESS",
+                readerItemId.toString(),
+                SyncAction.PROGRESS,
+                null,
+                Map.of("readingStatus", normalized, "resetProgress", resetProgress)
+        );
+        syncEventService.invalidate(ownerUserId, SyncScope.READER, "READER_LIBRARY", Map.of());
+        log.info("显式更新阅读状态: userId={}, itemId={}, status={}, resetProgress={}",
+                ownerUserId, readerItemId, normalized, resetProgress);
+        return saved != null ? toDto(saved) : null;
+    }
+
+    /**
      * 规范化阅读模式，仅允许数据库约束支持的模式。
      */
     private String normalizeReadingMode(String readingMode) {
@@ -194,7 +227,11 @@ public class ReaderProgressService {
                 progress.getCatalogKey(),
                 progress.getManifestVersion(),
                 progress.getIntraPageOffset(),
-                progress.getUpdatedAt()
+                progress.getUpdatedAt(),
+                ReaderReadingStatus.effectiveStatus(progress),
+                progress.isStatusManual(),
+                progress.getStartedAt(),
+                progress.getCompletedAt()
         );
     }
 }

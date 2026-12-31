@@ -22,7 +22,11 @@ public class ReaderFileDetector {
 
     private static final String EPUB = "EPUB";
     private static final String TXT = "TXT";
+    private static final String MD = "MD";
+    private static final String MOBI = "MOBI";
+    private static final String AZW3 = "AZW3";
     private static final String CBZ = "CBZ";
+    private static final String CB7 = "CB7";
     private static final String ZIP = "ZIP";
     private static final String PDF = "PDF";
     private static final String CONTENT_KIND_COMIC = "COMIC";
@@ -47,15 +51,17 @@ public class ReaderFileDetector {
         }
         String lower = fileName.toLowerCase(Locale.ROOT);
         return lower.endsWith(".epub") || lower.endsWith(".txt")
-                || lower.endsWith(".cbz") || lower.endsWith(".zip")
-                || lower.endsWith(".pdf");
+                || lower.endsWith(".md") || lower.endsWith(".markdown")
+                || lower.endsWith(".mobi") || lower.endsWith(".azw3")
+                || lower.endsWith(".cbz") || lower.endsWith(".cb7")
+                || lower.endsWith(".zip") || lower.endsWith(".pdf");
     }
 
     /**
      * 检测文件类型。
      *
      * @param fileName 文件名
-     * @return 文件类型（EPUB / TXT / CBZ / ZIP / PDF），不支持时返回 null
+     * @return 文件类型（EPUB / TXT / MD / MOBI / AZW3 / CBZ / CB7 / ZIP / PDF），不支持时返回 null
      */
     public String detectType(String fileName) {
         if (fileName == null || fileName.isBlank()) {
@@ -68,8 +74,20 @@ public class ReaderFileDetector {
         if (lower.endsWith(".txt")) {
             return TXT;
         }
+        if (lower.endsWith(".md") || lower.endsWith(".markdown")) {
+            return MD;
+        }
+        if (lower.endsWith(".mobi")) {
+            return MOBI;
+        }
+        if (lower.endsWith(".azw3")) {
+            return AZW3;
+        }
         if (lower.endsWith(".cbz")) {
             return CBZ;
+        }
+        if (lower.endsWith(".cb7")) {
+            return CB7;
         }
         if (lower.endsWith(".zip")) {
             return ZIP;
@@ -83,11 +101,11 @@ public class ReaderFileDetector {
     /**
      * 根据文件类型推断 contentKind。
      *
-     * @param fileType 文件类型（EPUB / TXT / CBZ / ZIP / PDF）
+     * @param fileType 文件类型（EPUB / TXT / MD / MOBI / AZW3 / CBZ / CB7 / ZIP / PDF）
      * @return 内容类型（TEXT 或 COMIC）
      */
     public String detectContentKind(String fileType) {
-        if (CBZ.equals(fileType) || ZIP.equals(fileType)) {
+        if (CBZ.equals(fileType) || CB7.equals(fileType) || ZIP.equals(fileType)) {
             return "COMIC";
         }
         return "TEXT";

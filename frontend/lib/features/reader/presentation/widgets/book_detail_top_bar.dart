@@ -32,7 +32,7 @@ class BookDetailTopBar extends StatelessWidget {
   /// 居中书名淡入上移连续进度（`0..1`）；缺省时按 [solid] 驱动。
   final double? titleProgress;
   final VoidCallback onBack;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
   final String? backTooltip;
 
   @override
@@ -106,18 +106,21 @@ class BookDetailTopBar extends StatelessWidget {
                 child: titleWidget,
               ),
             ),
-            if (wide)
-              TabletTopbarActionButton(
-                tooltip: AppLocalizations.of(context).readerDetailEditMeta,
-                icon: OmniIcons.edit,
-                onTap: onEdit,
-              )
+            if (onEdit != null)
+              if (wide)
+                TabletTopbarActionButton(
+                  tooltip: AppLocalizations.of(context).readerDetailEditMeta,
+                  icon: OmniIcons.edit,
+                  onTap: onEdit!,
+                )
+              else
+                MobileGlassIconButton(
+                  tooltip: AppLocalizations.of(context).readerDetailEditMeta,
+                  vector: OmniIcons.edit,
+                  onPressed: onEdit!,
+                )
             else
-              MobileGlassIconButton(
-                tooltip: AppLocalizations.of(context).readerDetailEditMeta,
-                vector: OmniIcons.edit,
-                onPressed: onEdit,
-              ),
+              SizedBox(width: wide ? 42 : 40),
           ],
         ),
       ),

@@ -75,6 +75,8 @@ mixin ReaderViewPageBuilders on ConsumerState<ReaderViewPage> {
 
   /// 当前页是否已加书签（由 library actions mixin 维护），页角缎带用它。
   bool get isBookmarked;
+  set isBookmarked(bool value);
+  List<ReaderBookmark> get bookmarks;
   ValueNotifier<int> get pageCountNotifier;
   bool get isRestoringProgress;
   set isRestoringProgress(bool value);
@@ -199,6 +201,28 @@ mixin ReaderViewPageBuilders on ConsumerState<ReaderViewPage> {
   double get viewportAnchorY {
     final metrics = resolveViewportMetrics();
     return metrics.viewportSize.height * 0.25;
+  }
+
+  PageSlice? _cachedSliceAt(int pageIndex) {
+    if (pageIndex < 0) return null;
+    return contentLoader?.get(currentChapterId, settings)?.cachedPageSlice(
+      pageIndex,
+    );
+  }
+
+  /// 返回当前翻页切片（双栏含右页）覆盖的字符区间 `[start, end)`，供页级多书签判定。
+  (int, int)? currentPageCharRange() {
+    if (!isPageMode) return null;
+    final slice = _cachedSliceAt(pageModePage);
+    if (slice == null) return null;
+    var endOffset = slice.endCharOffset;
+    if (lastViewportMetrics?.isSpread == true) {
+      final rightSlice = _cachedSliceAt(pageModePage + 1);
+      if (rightSlice != null && rightSlice.endCharOffset > endOffset) {
+        endOffset = rightSlice.endCharOffset;
+      }
+    }
+    return (slice.startCharOffset, endOffset);
   }
 
   int computePageCharOffset(int pageIndex) {
@@ -698,12 +722,23 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
                 itemId: itemId,
               );
             }
+            final pageBookmarked =
+                !spread &&
+                bookmarks.any(
+                  (bookmark) => bookmarkAtPosition(
+                    bookmark,
+                    chapterId: currentChapterId,
+                    charOffset: slice.startCharOffset,
+                    rangeStartOffset: slice.startCharOffset,
+                    rangeEndOffset: slice.endCharOffset,
+                  ),
+                );
             return _PageWithFolio(
               number: index + 1,
               folioBottom: folioBottom,
               folioColor: settings.onSurfaceColor.withValues(alpha: 0.56),
-              // 样例缎带只挂在「当前这一页」；相邻预构建页不能一起挂。
-              bookmarked: !spread && isBookmarked && index == alignedPageIndex,
+              // 书签缎带严格按页内字符区间点亮，支持同章多页独立打标。
+              bookmarked: pageBookmarked,
               ribbonRight: (spread ? halfWidth : frame.width) * 0.08,
               child: buildPageContent(
                 pageData,
@@ -740,8 +775,26 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
                 landedPageIndex: pageModePage,
               );
               final normalizedIndex = metrics.alignPageIndex(index);
-              if (pageModePage != normalizedIndex) {
+              final pageChanged = pageModePage != normalizedIndex;
+              if (pageChanged) {
                 pageModePage = normalizedIndex;
+              }
+              final nextSlice = _cachedSliceAt(normalizedIndex);
+              final nextBookmarked =
+                  nextSlice != null &&
+                  bookmarks.any(
+                    (bookmark) => bookmarkAtPosition(
+                      bookmark,
+                      chapterId: currentChapterId,
+                      charOffset: nextSlice.startCharOffset,
+                      rangeStartOffset: nextSlice.startCharOffset,
+                      rangeEndOffset: nextSlice.endCharOffset,
+                    ),
+                  );
+              if (isBookmarked != nextBookmarked) {
+                isBookmarked = nextBookmarked;
+                _requestReaderRebuild();
+              } else if (pageChanged) {
                 _requestReaderRebuild();
               }
               if (landingEcho) {

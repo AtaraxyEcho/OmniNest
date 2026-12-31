@@ -73,7 +73,7 @@ class ReaderAnnotationServiceTest {
         UUID annotationId = UUID.randomUUID();
         ReaderAnnotation annotation = existingAnnotation(ownerUserId, annotationId);
         Mockito.when(repository.findById(annotationId)).thenReturn(Optional.of(annotation));
-        Mockito.when(repository.save(annotation)).thenReturn(annotation);
+        Mockito.when(repository.saveAndFlush(annotation)).thenReturn(annotation);
 
         ReaderAnnotationDto result = createService(repository).updateAnnotation(
                 ownerUserId,
@@ -82,6 +82,7 @@ class ReaderAnnotationServiceTest {
 
         Assertions.assertThat(result.note()).isNull();
         Assertions.assertThat(result.color()).isEqualTo("#2196F3");
+        Mockito.verify(repository).saveAndFlush(annotation);
     }
 
     @Test
@@ -100,7 +101,7 @@ class ReaderAnnotationServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("已被其他设备修改");
 
-        Mockito.verify(repository, Mockito.never()).save(Mockito.any());
+        Mockito.verify(repository, Mockito.never()).saveAndFlush(Mockito.any());
     }
 
     @Test
@@ -111,7 +112,7 @@ class ReaderAnnotationServiceTest {
         ReaderAnnotation annotation = existingAnnotation(ownerUserId, annotationId);
         annotation.setVersion(4L);
         Mockito.when(repository.findById(annotationId)).thenReturn(Optional.of(annotation));
-        Mockito.when(repository.save(annotation)).thenReturn(annotation);
+        Mockito.when(repository.saveAndFlush(annotation)).thenReturn(annotation);
 
         ReaderAnnotationDto result = createService(repository).updateAnnotation(
                 ownerUserId,
@@ -119,6 +120,7 @@ class ReaderAnnotationServiceTest {
                 new UpdateAnnotationRequest("新备注", null, 4L));
 
         Assertions.assertThat(result.version()).isEqualTo(4L);
+        Mockito.verify(repository).saveAndFlush(annotation);
     }
 
     @Test
@@ -128,7 +130,7 @@ class ReaderAnnotationServiceTest {
         UUID annotationId = UUID.randomUUID();
         ReaderAnnotation annotation = existingAnnotation(ownerUserId, annotationId);
         Mockito.when(repository.findById(annotationId)).thenReturn(Optional.of(annotation));
-        Mockito.when(repository.save(annotation)).thenReturn(annotation);
+        Mockito.when(repository.saveAndFlush(annotation)).thenReturn(annotation);
 
         ReaderAnnotationDto result = createService(repository).updateAnnotation(
                 ownerUserId,
@@ -146,7 +148,7 @@ class ReaderAnnotationServiceTest {
         UUID annotationId = UUID.randomUUID();
         ReaderAnnotation annotation = existingAnnotation(ownerUserId, annotationId);
         Mockito.when(repository.findById(annotationId)).thenReturn(Optional.of(annotation));
-        Mockito.when(repository.save(annotation)).thenReturn(annotation);
+        Mockito.when(repository.saveAndFlush(annotation)).thenReturn(annotation);
 
         ReaderAnnotationDto result = createService(repository).updateAnnotation(
                 ownerUserId,
@@ -165,7 +167,7 @@ class ReaderAnnotationServiceTest {
         UUID annotationId = UUID.randomUUID();
         ReaderAnnotation annotation = existingAnnotation(ownerUserId, annotationId);
         Mockito.when(repository.findById(annotationId)).thenReturn(Optional.of(annotation));
-        Mockito.when(repository.save(annotation)).thenReturn(annotation);
+        Mockito.when(repository.saveAndFlush(annotation)).thenReturn(annotation);
 
         ReaderAnnotationDto result = createService(repository).updateAnnotation(
                 ownerUserId,

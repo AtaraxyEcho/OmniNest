@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/desktop/desktop_ambient_hints.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
+import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/desktop/pages/desktop_book_detail_comic.dart';
 import 'package:omninest/app/desktop/pages/desktop_book_detail_sections.dart';
@@ -24,6 +25,7 @@ import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/route_exit.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_collection_dialogs.dart';
 import 'package:omninest/features/reader/reader_dashboard.dart';
 
 /// 桌面阅读详情页（完整区分漫画 `COMIC`/`MANGA`、PDF 与文本书籍）。
@@ -331,8 +333,12 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
                               DesktopChip(
                                 '★ ${item.rating!.toStringAsFixed(1)}',
                               ),
-                            if (percent >= 90)
-                              DesktopChip(l10n.readerStatusCompleted),
+                            if (item.isCompleted || percent >= 90)
+                              DesktopChip(
+                                item.statusManual
+                                    ? '${l10n.readerStatusCompleted} · 已锁定'
+                                    : l10n.readerStatusCompleted,
+                              ),
                           ],
                         ),
                         const SizedBox(height: 12),
@@ -348,16 +354,39 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
                         if ((item.authorName ?? '').trim().isNotEmpty ||
                             (item.seriesName ?? '').trim().isNotEmpty) ...[
                           const SizedBox(height: 6),
-                          Text(
-                            [
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
                               if ((item.authorName ?? '').trim().isNotEmpty)
-                                item.authorName!.trim(),
+                                Text(
+                                  item.authorName!.trim(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: DesktopType.medium(skin.text2),
+                                ),
+                              if ((item.authorName ?? '').trim().isNotEmpty &&
+                                  (item.seriesName ?? '').trim().isNotEmpty)
+                                Text(
+                                  '·',
+                                  style: DesktopType.medium(skin.text3),
+                                ),
                               if ((item.seriesName ?? '').trim().isNotEmpty)
-                                item.seriesName!.trim(),
-                            ].join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.medium(skin.text2),
+                                DesktopLink(
+                                  label: item.seriesName!.trim(),
+                                  icon: DesktopIcons.chevron,
+                                  onPressed:
+                                      () => desktopPush(
+                                        context,
+                                        DesktopRoutes.readerSeries(
+                                          encodeReaderSeriesKey(
+                                            item.seriesName!.trim(),
+                                          ),
+                                        ),
+                                      ),
+                                ),
+                            ],
                           ),
                         ],
                         const SizedBox(height: 18),
@@ -424,9 +453,10 @@ class _DesktopBookDetailPageState extends ConsumerState<DesktopBookDetailPage> {
                             _DesktopBookShelfButton(item: item),
                             _DesktopBookReadToggleButton(
                               item: item,
-                              isCompleted: percent >= 90,
+                              isCompleted: item.isCompleted,
                               chapters: chapters,
                             ),
+                            _DesktopBookCollectionButton(item: item),
                             if (item.fileNodeId != null &&
                                 item.fileNodeId!.isNotEmpty)
                               _DesktopBookFavoriteButton(item: item),
@@ -924,51 +954,76 @@ class _DesktopBookReadToggleButton extends ConsumerStatefulWidget {
 
 class _DesktopBookReadToggleButtonState
     extends ConsumerState<_DesktopBookReadToggleButton> {
-  bool _busy = false;
-
-  Future<void> _toggleReadStatus() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    final l10n = AppLocalizations.of(context);
-    final markAsRead = !widget.isCompleted;
-    try {
-      await setReaderItemReadStatus(
-        ref,
-        item: widget.item,
-        chapters: widget.chapters,
-        completed: markAsRead,
-      );
-      if (!mounted) return;
+  Future<void> _pickStatus() async {
+    final changed = await showReaderStatusPickerDialog(
+      context,
+      ref,
+      item: widget.item,
+      chapters: widget.chapters,
+    );
+    if (changed && mounted) {
       showDesktopToast(
         context,
-        markAsRead ? l10n.desktopBookMarkedRead : l10n.desktopBookMarkedUnread,
+        '阅读状态已更新',
         kind: DesktopToastKind.success,
         icon: DesktopIcons.check,
       );
-    } on Object catch (error) {
-      if (mounted) {
-        showDesktopToast(
-          context,
-          errorReason(error, l10n),
-          kind: DesktopToastKind.error,
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final completed = widget.isCompleted;
+    final status = widget.item.effectiveReadingStatus;
+    final label = switch (status) {
+      ReaderReadingStatus.completed => '已读完',
+      ReaderReadingStatus.reading => '在读',
+      _ => '未读',
+    };
     return DesktopButton(
-      label: completed ? l10n.desktopBookMarkUnread : l10n.desktopBookMarkRead,
-      icon: completed ? DesktopIcons.undo : DesktopIcons.check,
+      label: label,
+      icon:
+          status == ReaderReadingStatus.completed
+              ? DesktopIcons.check
+              : DesktopIcons.book,
       variant: DesktopButtonVariant.soft,
+      active: status == ReaderReadingStatus.completed,
       large: true,
-      busy: _busy,
-      onPressed: _busy ? null : _toggleReadStatus,
+      onPressed: _pickStatus,
+    );
+  }
+}
+
+class _DesktopBookCollectionButton extends ConsumerWidget {
+  const _DesktopBookCollectionButton({required this.item});
+
+  final ReaderItem item;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = item.collectionIds.length;
+    return DesktopButton(
+      label: count > 0 ? '书单 ($count)' : '书单',
+      icon: DesktopIcons.list,
+      variant: DesktopButtonVariant.soft,
+      active: count > 0,
+      large: true,
+      onPressed: () async {
+        final changed = await showReaderCollectionPickerDialog(
+          context,
+          ref,
+          itemIds: <String>[item.id],
+          initialCollectionIds: item.collectionIds.toSet(),
+          singleItemToggleMode: true,
+        );
+        if (changed && context.mounted) {
+          showDesktopToast(
+            context,
+            '书单归类已更新',
+            kind: DesktopToastKind.success,
+            icon: DesktopIcons.check,
+          );
+        }
+      },
     );
   }
 }

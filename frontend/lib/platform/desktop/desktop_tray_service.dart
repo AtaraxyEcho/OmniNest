@@ -12,12 +12,12 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/locale/application/locale_controller.dart';
 import 'package:omninest/app/preferences/app_bootstrap_data.dart';
 import 'package:omninest/core/media/active_media_players.dart';
+import 'package:omninest/core/media/omni_media_session.dart';
 import 'package:omninest/core/widgets/brand_logo.dart';
 import 'package:omninest/core/window/desktop_close_flow.dart';
 import 'package:omninest/core/window/window_geometry_service.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_video_session.dart';
 import 'package:omninest/features/music/application/music_audio_playback.dart';
-import 'package:omninest/features/music/application/music_media_session.dart';
 import 'package:omninest/platform/desktop/desktop_hotkey_service.dart';
 import 'package:omninest/platform/desktop/desktop_shell_bootstrap.dart';
 import 'package:omninest/platform/desktop/desktop_single_instance.dart';
@@ -311,7 +311,7 @@ class DesktopTrayService with TrayListener, WindowListener {
       }(),
       () async {
         try {
-          await MusicMediaKeyBridge.dispatch(play: false, pause: true);
+          await OmniMediaKeyBridge.pauseAll();
         } on Object catch (error) {
           devLog('退出前暂停音频会话失败（忽略继续退出）: $error');
         }

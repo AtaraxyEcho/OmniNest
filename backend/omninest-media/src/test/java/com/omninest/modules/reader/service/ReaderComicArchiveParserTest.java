@@ -81,6 +81,16 @@ class ReaderComicArchiveParserTest {
         assertThat(extracted).isEqualTo(imageBytes);
     }
 
+    @Test
+    void naturalCompareHandlesLargeNumericSequencesWithoutOverflow() {
+        assertThat(ReaderComicArchiveParser.naturalCompare(
+                "20261230120001.jpg", "20261230120002.jpg")).isNegative();
+        assertThat(ReaderComicArchiveParser.naturalCompare(
+                "page_99999999999999999999.jpg", "page_100000000000000000000.jpg")).isNegative();
+        assertThat(ReaderComicArchiveParser.naturalCompare("01.jpg", "2.jpg")).isNegative();
+        assertThat(ReaderComicArchiveParser.naturalCompare("10.jpg", "2.jpg")).isPositive();
+    }
+
     private FileDescriptor fileDescriptor(long sizeBytes) {
         return new FileDescriptor(
                 FILE_NODE_ID,

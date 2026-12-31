@@ -95,6 +95,7 @@ class PdfDesktopPanelOverlay extends StatelessWidget {
         key: const ValueKey('pdf-panel-shortcuts'),
         settings: settings,
         isComic: false,
+        isPdf: true,
       ),
     };
 
@@ -248,6 +249,7 @@ class _PdfSearchPanelState extends State<_PdfSearchPanel> {
             : '',
   );
   final FocusNode _inputFocus = FocusNode();
+  Timer? _searchDebounce;
 
   @override
   void initState() {
@@ -259,6 +261,7 @@ class _PdfSearchPanelState extends State<_PdfSearchPanel> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _controller.dispose();
     _inputFocus.dispose();
     super.dispose();
@@ -267,12 +270,20 @@ class _PdfSearchPanelState extends State<_PdfSearchPanel> {
   void _onQueryChanged(String value) {
     final searcher = widget.searcher;
     if (searcher == null) return;
+    _searchDebounce?.cancel();
     final trimmed = value.trim();
-    searcher.startTextSearch(
-      trimmed,
-      caseInsensitive: true,
-      goToFirstMatch: true,
-    );
+    if (trimmed.isEmpty) {
+      searcher.resetTextSearch();
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
+      searcher.startTextSearch(
+        trimmed,
+        caseInsensitive: true,
+        goToFirstMatch: true,
+      );
+    });
   }
 
   String _snippetFor(PdfPageTextRange match) {

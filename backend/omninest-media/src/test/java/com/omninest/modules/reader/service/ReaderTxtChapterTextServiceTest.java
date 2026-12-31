@@ -41,8 +41,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * TXT 每章正文派生测试。
@@ -544,6 +547,35 @@ class ReaderTxtChapterTextServiceTest {
         // 只回收刚写出的孤儿对象；旧版本正文留给重试，不能顺手删掉
         verify(derivedAssetStorageService).deleteDerivedFileNode(any());
         verify(derivedAssetStorageService, never()).deleteDerivedFileNode(OLD_CHAPTER_NODE_ID);
+    }
+
+    @Test
+    void executesChapterContentNodeUpdateInsideTransactionTemplate() {
+        TransactionTemplate transactionTemplate = Mockito.mock(TransactionTemplate.class);
+        when(transactionTemplate.execute(any())).thenAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(null);
+        });
+        ReaderTxtChapterTextService txService = new ReaderTxtChapterTextService(
+                itemRepository,
+                chapterRepository,
+                fileMetadataQueryService,
+                fileQueryService,
+                new TxtContentDecoder(fileQueryService),
+                derivedAssetStorageService,
+                tempStagingPort,
+                processingLimits,
+                readerItemService,
+                transactionTemplate
+        );
+        List<String> stored = new ArrayList<>();
+        prepare("第一章 甲\n正文", List.of(chapter(0, 0L, 8L)), 1, stored);
+
+        txService.materialize(ITEM_ID, FILE_NODE_ID, List.of(), progress -> {
+        });
+
+        verify(transactionTemplate).execute(any());
+        verify(chapterRepository).updateContentFileNode(any(), any(), eq(0L));
     }
 
     private void stubChapterAssetRead(ReaderTextChapter chapter, byte[] body) {

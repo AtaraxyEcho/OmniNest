@@ -208,6 +208,9 @@ class ReaderReadingPalette {
   /// 护眼暖色滤镜的暖色基色；强度由 `warmth` 调制。
   static const comfortWarmTint = Color(0xFFFF9628);
 
+  /// PDF 护眼羊皮纸调制基色（保持黑色墨迹清晰，柔和暖化白纸底）。
+  static const pdfSepiaPaperTint = Color(0xFFF5EFE0);
+
   /// 仿真硬壳书封的哑光深炭灰外框与书脊阴影（中性色，不发棕）。
   static const bookShellLeather = Color(0xFF2A2D32);
   static const bookSpineShadow = Color(0xFF0E1013);

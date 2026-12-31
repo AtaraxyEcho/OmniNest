@@ -156,7 +156,7 @@ public class ReaderAnnotationService {
         if (normalizedStyle != null) {
             annotation.setStyle(normalizedStyle);
         }
-        ReaderAnnotation saved = annotationRepository.save(annotation);
+        ReaderAnnotation saved = annotationRepository.saveAndFlush(annotation);
         recordAnnotationEvent(ownerUserId, saved, SyncAction.UPDATED);
         log.info("更新批注: userId={}, annotationId={}", ownerUserId, annotationId);
         return toDto(saved);

@@ -267,6 +267,12 @@ public final class ConfigDefinitionCatalog {
                 "config.integration.reader.customBaseUrl", "自定义图书元数据聚合网关基础地址（可选）", false, 512));
         add(values, sensitive("reader.scrape.custom.api-key", "", "reader", ConfigSurface.INTEGRATION,
                 "config.integration.reader.customApiKey", "自定义图书元数据聚合网关鉴权密钥（可选）", 512));
+        add(values, bool("reader.opds.enabled", false, "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.opdsEnabled",
+                "是否启用 OPDS 1.2 / 2.0 外部电子书目录服务（默认关闭，强制使用独立 OPDS 令牌）"));
+        add(values, number("reader.opds.page-size", "50", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.opdsPageSize",
+                "OPDS 目录单页返回条目数上限（10-200）", 10, 200));
 
         // 背景库（大小限制 -> 数量与频次限制）。视频上界低于 spring.servlet.multipart 的 512MB，留出信封开销余量。
         add(values, number("backdrop.max-image-bytes", "20971520", "backdrop", ConfigSurface.GENERAL,

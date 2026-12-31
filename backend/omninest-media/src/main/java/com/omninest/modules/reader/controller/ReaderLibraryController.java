@@ -249,7 +249,7 @@ public class ReaderLibraryController {
         return ApiResponse.success(page.getContent());
     }
 
-    @Operation(summary = "分页获取阅读条目列表", description = "按文件类型、解析类型、展示类型、关键词与书架状态过滤后分页返回")
+    @Operation(summary = "分页获取阅读条目列表", description = "按文件类型、解析类型、展示类型、阅读状态、书单、标签、系列、空间、关键词与白名单排序过滤后分页返回")
     @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
     @GetMapping("/api/v1/reader/items/page")
     ApiResponse<PageResponse<ReaderItemDto>> listItemsPage(
@@ -258,12 +258,31 @@ public class ReaderLibraryController {
             @RequestParam(required = false) String readerType,
             @RequestParam(required = false) String query,
             @RequestParam(defaultValue = "false") boolean bookshelfOnly,
+            @RequestParam(required = false) String readingStatus,
+            @RequestParam(required = false) UUID collectionId,
+            @RequestParam(required = false) String genre,
+            @RequestParam(required = false) String seriesName,
+            @RequestParam(required = false) String spaceType,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDir,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size
     ) {
-        var result = readerItemService.listItemsPage(
-                currentUserContext.requireCurrentUserId(), itemType, contentKind, readerType, query,
-                bookshelfOnly, page, size);
+        boolean hasExtendedFilters = (readingStatus != null && !readingStatus.isBlank())
+                || collectionId != null
+                || (genre != null && !genre.isBlank())
+                || (seriesName != null && !seriesName.isBlank())
+                || (spaceType != null && !spaceType.isBlank())
+                || (sortBy != null && !sortBy.isBlank())
+                || (sortDir != null && !sortDir.isBlank());
+        var result = hasExtendedFilters
+                ? readerItemService.listItemsPage(
+                        currentUserContext.requireCurrentUserId(), itemType, contentKind, readerType, query,
+                        bookshelfOnly, readingStatus, collectionId, genre, seriesName, spaceType, sortBy, sortDir,
+                        page, size)
+                : readerItemService.listItemsPage(
+                        currentUserContext.requireCurrentUserId(), itemType, contentKind, readerType, query,
+                        bookshelfOnly, page, size);
         return ApiResponse.success(PageResponse.of(
                 result.getContent(), result.getNumber(), result.getSize(), result.getTotalElements()));
     }
@@ -568,7 +587,9 @@ public class ReaderLibraryController {
         CurrentUser user = currentUserContext.requireCurrentUser();
         enforceScrapeRateLimit(user.userId(), "extract-local", 30, Duration.ofMinutes(1));
         boolean isAdmin = resolveFreshLibraryManager(user);
-        return ApiResponse.success(readerScrapeService.extractLocalForItem(user.userId(), itemId, isAdmin));
+        ReaderItemDto result = readerScrapeService.extractLocalForItem(user.userId(), itemId, isAdmin);
+        recordAdminScrapeAudit(user.userId(), isAdmin, "ADMIN_READER_METADATA_EXTRACT_LOCAL", itemId);
+        return ApiResponse.success(result);
     }
 
     /**
@@ -581,7 +602,9 @@ public class ReaderLibraryController {
         CurrentUser user = currentUserContext.requireCurrentUser();
         enforceScrapeRateLimit(user.userId(), "restore", 30, Duration.ofMinutes(1));
         boolean isAdmin = resolveFreshLibraryManager(user);
-        return ApiResponse.success(readerScrapeService.restoreOriginalMetadata(user.userId(), itemId, isAdmin));
+        ReaderItemDto result = readerScrapeService.restoreOriginalMetadata(user.userId(), itemId, isAdmin);
+        recordAdminScrapeAudit(user.userId(), isAdmin, "ADMIN_READER_METADATA_RESTORE", itemId);
+        return ApiResponse.success(result);
     }
 
     /**
@@ -665,7 +688,9 @@ public class ReaderLibraryController {
         CurrentUser user = currentUserContext.requireCurrentUser();
         enforceScrapeRateLimit(user.userId(), "apply", 30, Duration.ofMinutes(1));
         boolean isAdmin = resolveFreshLibraryManager(user);
-        return ApiResponse.success(readerScrapeService.applyCandidate(user.userId(), itemId, isAdmin, request));
+        ReaderItemDto result = readerScrapeService.applyCandidate(user.userId(), itemId, isAdmin, request);
+        recordAdminScrapeAudit(user.userId(), isAdmin, "ADMIN_READER_SCRAPE_APPLY", itemId);
+        return ApiResponse.success(result);
     }
 
     /**
@@ -721,6 +746,19 @@ public class ReaderLibraryController {
         return user != null
                 && user.permissions() != null
                 && user.permissions().contains(Permissions.MEDIA_LIBRARY_MANAGE);
+    }
+
+    private void recordAdminScrapeAudit(UUID actorUserId, boolean isAdmin, String action, UUID itemId) {
+        if (!isAdmin || adminAuditRecorder == null) {
+            return;
+        }
+        adminAuditRecorder.recordWithMetadata(
+                actorUserId,
+                action,
+                "reader_items",
+                itemId,
+                Map.of()
+        );
     }
 
     /**
@@ -986,10 +1024,12 @@ public class ReaderLibraryController {
                         force,
                         request.contentKindOverride());
                 imported.add(readerItemService.toDto(item, true));
-            } catch (RuntimeException exception) {
+            } catch (BusinessException exception) {
                 skipped.add(new BatchImportSkippedItem(
                         fileNodeId,
                         exception.getMessage() == null ? "导入失败" : exception.getMessage()));
+            } catch (RuntimeException exception) {
+                skipped.add(new BatchImportSkippedItem(fileNodeId, "导入失败"));
             }
         }
         return ApiResponse.success(new BatchImportFromFilesResponse(imported.size(), imported, skipped));

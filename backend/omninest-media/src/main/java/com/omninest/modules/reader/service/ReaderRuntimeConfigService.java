@@ -28,6 +28,8 @@ public class ReaderRuntimeConfigService extends BaseRuntimeConfigService {
     public static final String OPEN_LIBRARY_URL = "reader.scrape.open-library.url";
     public static final String CUSTOM_BASE_URL = "reader.scrape.custom.base-url";
     public static final String CUSTOM_API_KEY = "reader.scrape.custom.api-key";
+    public static final String OPDS_ENABLED = "reader.opds.enabled";
+    public static final String OPDS_PAGE_SIZE = "reader.opds.page-size";
 
     public static final String DEFAULT_BANGUMI_URL = "https://api.bgm.tv";
     public static final String DEFAULT_GOOGLE_BOOKS_URL = "https://www.googleapis.com/books/v1";
@@ -126,5 +128,24 @@ public class ReaderRuntimeConfigService extends BaseRuntimeConfigService {
         return cachedConfigValue(CUSTOM_API_KEY)
                 .map(String::trim)
                 .orElse("");
+    }
+
+    public boolean opdsEnabled() {
+        return cachedConfigValue(OPDS_ENABLED)
+                .map(value -> parseBoolean(value, false))
+                .orElse(false);
+    }
+
+    public int opdsPageSize() {
+        return cachedConfigValue(OPDS_PAGE_SIZE)
+                .map(value -> {
+                    try {
+                        int parsed = Integer.parseInt(value.trim());
+                        return Math.max(10, Math.min(200, parsed));
+                    } catch (NumberFormatException ignored) {
+                        return 50;
+                    }
+                })
+                .orElse(50);
     }
 }

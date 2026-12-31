@@ -9,11 +9,13 @@ class ReaderShortcutPanel extends StatelessWidget {
   const ReaderShortcutPanel({
     required this.settings,
     required this.isComic,
+    this.isPdf = false,
     super.key,
   });
 
   final ReaderViewSettings settings;
   final bool isComic;
+  final bool isPdf;
 
   @override
   Widget build(BuildContext context) {
@@ -25,11 +27,13 @@ class ReaderShortcutPanel extends StatelessWidget {
       ('T', l10n.readerShortcutContents),
       if (!isComic) ('B', l10n.readerShortcutBookmark),
       if (!isComic) ('Ctrl / Cmd + F', l10n.readerShortcutSearch),
-      if (!isComic) ('N', l10n.readerShortcutAnnotations),
-      if (!isComic) ('1–5 / N', l10n.readerShortcutSelectionHighlight),
-      ('F', l10n.readerShortcutImmersive),
-      ('F11', l10n.readerShortcutFullscreen),
-      if (!isComic) ('+ / - / 0', l10n.readerShortcutTypography),
+      if (!isComic)
+        ('N', isPdf ? l10n.readerShortcutBookmark : l10n.readerShortcutAnnotations),
+      if (!isComic && !isPdf) ('1–5 / N', l10n.readerShortcutSelectionHighlight),
+      (isPdf ? 'F / M' : 'F', l10n.readerShortcutImmersive),
+      if (!isPdf) ('F11', l10n.readerShortcutFullscreen),
+      if (!isComic)
+        ('+ / - / 0', isPdf ? l10n.readerPdfResetZoom : l10n.readerShortcutTypography),
       if (isComic) ('M', l10n.readerShortcutMode),
       ('Esc', l10n.readerShortcutClose),
       ('?', l10n.readerShortcutsTitle),

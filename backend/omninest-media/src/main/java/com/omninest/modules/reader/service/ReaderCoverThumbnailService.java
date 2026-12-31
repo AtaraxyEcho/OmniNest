@@ -14,7 +14,9 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -293,6 +295,52 @@ public class ReaderCoverThumbnailService {
     public void invalidateResolution(UUID coverFileId, int tier) {
         if (coverFileId != null) {
             resolvedCache.remove(new CacheKey(coverFileId, normalizeTier(tier)));
+        }
+    }
+
+    /**
+     * 查询指定封面已登记的全部缩略图派生节点 ID，供彻底删除流程合并回收。
+     *
+     * @param ownerUserId 封面所有者用户 ID
+     * @param coverFileId 封面原图文件节点 ID
+     * @return 已登记的缩略图文件节点 ID 列表
+     */
+    public List<UUID> findThumbnailFileNodeIds(UUID ownerUserId, UUID coverFileId) {
+        if (ownerUserId == null || coverFileId == null) {
+            return List.of();
+        }
+        List<UUID> result = new ArrayList<>(2);
+        for (int tier : List.of(TIER_SMALL, TIER_LARGE)) {
+            derivedAssetStorageService.findRegisteredFileNodeId(
+                    ownerUserId,
+                    RESOURCE_TYPE,
+                    coverFileId,
+                    ASSET_TYPE,
+                    thumbnailFileName(tier)
+            ).ifPresent(result::add);
+        }
+        return List.copyOf(result);
+    }
+
+    /**
+     * 删除指定封面关联的 300/600 档位派生缩略图并清理进程内解析缓存。
+     *
+     * @param ownerUserId 封面所有者用户 ID
+     * @param coverFileId 封面原图文件节点 ID
+     */
+    public void deleteThumbnails(UUID ownerUserId, UUID coverFileId) {
+        if (coverFileId == null) {
+            return;
+        }
+        invalidateResolution(coverFileId, TIER_SMALL);
+        invalidateResolution(coverFileId, TIER_LARGE);
+        for (UUID thumbnailNodeId : findThumbnailFileNodeIds(ownerUserId, coverFileId)) {
+            try {
+                derivedAssetStorageService.deleteDerivedFileNode(thumbnailNodeId);
+            } catch (RuntimeException exception) {
+                log.warn("阅读封面缩略图清理失败: coverFileId={}, thumbnailNodeId={}, errorType={}",
+                        coverFileId, thumbnailNodeId, exception.getClass().getSimpleName());
+            }
         }
     }
 

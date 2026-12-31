@@ -18,6 +18,8 @@ class ReaderPreferencesController extends AsyncNotifier<Map<String, dynamic>> {
   static const _legacyLocalKey = 'reader_view_settings';
   static const _syncDebounce = Duration(milliseconds: 250);
 
+  static String _scopedLocalKey(String userId) => '${_legacyLocalKey}_$userId';
+
   String? _userId;
   Timer? _syncDebounceTimer;
   final Map<String, dynamic> _pendingRemoteChanges = <String, dynamic>{};
@@ -43,31 +45,48 @@ class ReaderPreferencesController extends AsyncNotifier<Map<String, dynamic>> {
     } on Object {
       sessionFuture = null;
     }
-    final local = await _readLocal();
-    if (!ref.mounted) {
-      return local;
-    }
     if (sessionFuture == null) {
       _userId = null;
-      return local;
+      return const {};
     }
     AuthSessionState session;
     try {
       session = await sessionFuture;
     } on Object {
       _userId = null;
-      return local;
+      return const {};
     }
     if (!ref.mounted) {
-      return local;
+      return const {};
     }
     _userId = session.user?.id;
     final userId = _userId;
-    if (userId == null) {
+    if (userId == null || userId.isEmpty) {
+      return const {};
+    }
+    var local = await _readLocalForUser(userId);
+    if (!ref.mounted) {
       return local;
+    }
+    // 兼容升级：旧版未分账号键仅在当前账号首次登录且尚无本地副本时一次性迁移并移除，
+    // 杜绝退出登录后把上一个账号的阅读设置泄露给同设备下一个账号。
+    var migratedFromLegacy = false;
+    if (local.isEmpty) {
+      final legacy = await _readKey(_legacyLocalKey);
+      if (!ref.mounted) {
+        return local;
+      }
+      if (legacy.isNotEmpty) {
+        local = legacy;
+        migratedFromLegacy = true;
+      }
     }
     final service = _tryReadSyncService();
     if (service == null) {
+      if (migratedFromLegacy) {
+        await _writeLocalForUser(userId, local);
+        await _removeLegacyKey();
+      }
       return local;
     }
     try {
@@ -91,10 +110,17 @@ class ReaderPreferencesController extends AsyncNotifier<Map<String, dynamic>> {
       final resolved =
           snapshot.preferences.isEmpty ? local : snapshot.preferences;
       if (resolved.isNotEmpty) {
-        await _writeLocal(resolved);
+        await _writeLocalForUser(userId, resolved);
+      }
+      if (migratedFromLegacy) {
+        await _removeLegacyKey();
       }
       return resolved;
     } on Object {
+      if (migratedFromLegacy) {
+        await _writeLocalForUser(userId, local);
+        await _removeLegacyKey();
+      }
       return local;
     }
   }
@@ -105,12 +131,12 @@ class ReaderPreferencesController extends AsyncNotifier<Map<String, dynamic>> {
     }
     final merged = <String, dynamic>{...?state.asData?.value, ...preferences};
     state = AsyncData(merged);
-    await _writeLocal(merged);
-    if (!ref.mounted) {
+    final userId = _userId;
+    if (userId == null || userId.isEmpty) {
       return;
     }
-    final userId = _userId;
-    if (userId == null) {
+    await _writeLocalForUser(userId, merged);
+    if (!ref.mounted) {
       return;
     }
     _pendingRemoteChanges.addAll(preferences);
@@ -130,7 +156,7 @@ class ReaderPreferencesController extends AsyncNotifier<Map<String, dynamic>> {
     }
     final userId = _userId;
     final service = _tryReadSyncService();
-    if (userId == null || service == null) return;
+    if (userId == null || userId.isEmpty || service == null) return;
     try {
       final snapshot = await service.synchronize(
         userId: userId,
@@ -138,7 +164,7 @@ class ReaderPreferencesController extends AsyncNotifier<Map<String, dynamic>> {
       );
       if (!ref.mounted || _userId != userId) return;
       state = AsyncData(snapshot.preferences);
-      await _writeLocal(snapshot.preferences);
+      await _writeLocalForUser(userId, snapshot.preferences);
     } on Object {
       // 离线或远端不可用时静默保留本地偏好。
     }
@@ -170,7 +196,7 @@ class ReaderPreferencesController extends AsyncNotifier<Map<String, dynamic>> {
         ...snapshot.preferences,
       };
       state = AsyncData(merged);
-      await _writeLocal(merged);
+      await _writeLocalForUser(userId, merged);
     } on Object {
       // 离线或远端不可用时静默保留本地偏好，由 pending 与下次同步收敛。
     }
@@ -187,9 +213,13 @@ class ReaderPreferencesController extends AsyncNotifier<Map<String, dynamic>> {
     }
   }
 
-  Future<Map<String, dynamic>> _readLocal() async {
+  Future<Map<String, dynamic>> _readLocalForUser(String userId) {
+    return _readKey(_scopedLocalKey(userId));
+  }
+
+  Future<Map<String, dynamic>> _readKey(String key) async {
     final preferences = await SharedPreferences.getInstance();
-    final raw = preferences.getString(_legacyLocalKey);
+    final raw = preferences.getString(key);
     if (raw == null || raw.isEmpty) {
       return const {};
     }
@@ -201,8 +231,16 @@ class ReaderPreferencesController extends AsyncNotifier<Map<String, dynamic>> {
     }
   }
 
-  Future<void> _writeLocal(Map<String, dynamic> preferences) async {
+  Future<void> _writeLocalForUser(
+    String userId,
+    Map<String, dynamic> preferences,
+  ) async {
     final store = await SharedPreferences.getInstance();
-    await store.setString(_legacyLocalKey, jsonEncode(preferences));
+    await store.setString(_scopedLocalKey(userId), jsonEncode(preferences));
+  }
+
+  Future<void> _removeLegacyKey() async {
+    final store = await SharedPreferences.getInstance();
+    await store.remove(_legacyLocalKey);
   }
 }

@@ -598,6 +598,7 @@ class _ReaderSampleBottomBar extends StatelessWidget {
                               settings: settings,
                               progress: bar.progress,
                               trackColor: trackBg,
+                              onSeek: bar.onProgressSeek,
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -656,6 +657,7 @@ class _ReaderSampleBottomBar extends StatelessWidget {
                                 deskMode
                                     ? ReaderReadingPalette.dark.accent
                                     : null,
+                            onSeek: bar.onProgressSeek,
                           ),
                           // `.mr-sub`：书名，10px、60% 不透明、紧贴进度轨。
                           if (bar.bookTitle != null &&
@@ -690,41 +692,83 @@ String l10nChapterLabel(BuildContext context, int index, int total) {
   return AppLocalizations.of(context).readerChapterPosition(index, total);
 }
 
-/// 样例 `.progress-track`：3px 轨道（前景 13% 铺底）+ 强调色填充。
-class _ReaderSampleProgressTrack extends StatelessWidget {
+/// 样例 `.progress-track`：3px 纤细轨道，传入 [onSeek] 时升级为可拖拽/点按跳转滑条。
+class _ReaderSampleProgressTrack extends StatefulWidget {
   const _ReaderSampleProgressTrack({
     required this.settings,
     required this.progress,
     this.trackColor,
     this.fillColor,
+    this.onSeek,
   });
 
   final ReaderViewSettings settings;
   final double progress;
   final Color? trackColor;
   final Color? fillColor;
+  final ValueChanged<double>? onSeek;
+
+  @override
+  State<_ReaderSampleProgressTrack> createState() =>
+      _ReaderSampleProgressTrackState();
+}
+
+class _ReaderSampleProgressTrackState
+    extends State<_ReaderSampleProgressTrack> {
+  double? _draggingValue;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 3,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: trackColor ?? settings.onSurfaceColor.withValues(alpha: 0.13),
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                width: constraints.maxWidth * progress.clamp(0.0, 1.0),
-                decoration: BoxDecoration(
-                  color: fillColor ?? settings.accentColor,
-                  borderRadius: BorderRadius.circular(4),
+    final effectiveFill = widget.fillColor ?? widget.settings.accentColor;
+    final effectiveTrack =
+        widget.trackColor ??
+        widget.settings.onSurfaceColor.withValues(alpha: 0.13);
+    final value = (_draggingValue ?? widget.progress).clamp(0.0, 1.0);
+
+    if (widget.onSeek == null) {
+      return SizedBox(
+        height: 3,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: effectiveTrack,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  width: constraints.maxWidth * value,
+                  decoration: BoxDecoration(
+                    color: effectiveFill,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
-              ),
-            );
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    return SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        trackHeight: 3,
+        activeTrackColor: effectiveFill,
+        inactiveTrackColor: effectiveTrack,
+        thumbColor: effectiveFill,
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+        trackShape: const RoundedRectSliderTrackShape(),
+      ),
+      child: SizedBox(
+        height: 22,
+        child: Slider(
+          value: value,
+          onChanged: (next) => setState(() => _draggingValue = next),
+          onChangeEnd: (next) {
+            setState(() => _draggingValue = null);
+            widget.onSeek?.call(next.clamp(0.0, 1.0));
           },
         ),
       ),

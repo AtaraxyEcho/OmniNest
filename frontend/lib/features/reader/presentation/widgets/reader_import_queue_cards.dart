@@ -32,7 +32,18 @@ class _ImportFromDeviceButtonState
     setState(() => _busy = true);
     try {
       final picked = await FilePick.pickFiles(
-        allowedExtensions: const ['epub', 'txt', 'cbz', 'zip', 'pdf'],
+        allowedExtensions: const [
+          'epub',
+          'txt',
+          'md',
+          'markdown',
+          'mobi',
+          'azw3',
+          'cbz',
+          'cb7',
+          'zip',
+          'pdf',
+        ],
       );
       if (picked.isEmpty) return;
       if (!mounted) return;
@@ -101,6 +112,18 @@ class _ImportFromDeviceButtonState
     }
     if (lower.endsWith('.cbz') || lower.endsWith('.zip')) {
       return 'application/zip';
+    }
+    if (lower.endsWith('.cb7')) {
+      return 'application/x-7z-compressed';
+    }
+    if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
+      return 'text/markdown';
+    }
+    if (lower.endsWith('.mobi')) {
+      return 'application/x-mobipocket-ebook';
+    }
+    if (lower.endsWith('.azw3')) {
+      return 'application/vnd.amazon.ebook';
     }
     return 'text/plain';
   }

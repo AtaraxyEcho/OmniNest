@@ -86,6 +86,13 @@ class _PagedReaderApi implements ReaderApi {
     String? readerType,
     String? query,
     bool bookshelfOnly = false,
+    String? readingStatus,
+    String? collectionId,
+    String? genre,
+    String? seriesName,
+    String? spaceType,
+    String? sortBy,
+    String? sortDir,
     int page = 0,
     int size = 50,
   }) async {

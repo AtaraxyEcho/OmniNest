@@ -148,6 +148,7 @@ public class ReaderDashboardService {
         }
         List<UUID> itemIds = items.stream().map(ReaderItem::getId).toList();
         Set<UUID> bookshelfItemIds = itemService.bookshelfItemIds(ownerUserId, itemIds);
+        Map<UUID, List<UUID>> collectionIdsMap = itemService.collectionIdsByItem(ownerUserId, itemIds);
         List<UUID> fileNodeIds = items.stream()
                 .map(ReaderItem::getFileNodeId)
                 .filter(Objects::nonNull)
@@ -165,7 +166,8 @@ public class ReaderDashboardService {
                         item,
                         bookshelfItemIds.contains(item.getId()),
                         spaceTypeMap,
-                        progressMap
+                        progressMap,
+                        collectionIdsMap
                 ))
                 .toList();
     }

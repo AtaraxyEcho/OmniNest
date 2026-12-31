@@ -19,6 +19,7 @@ import 'package:omninest/features/reader/application/reader_book_provider.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_local_progress.dart';
 import 'package:omninest/features/reader/application/reader_preferences_controller.dart';
+import 'package:omninest/features/reader/application/reader_progress_backup_port.dart';
 import 'package:omninest/features/reader/application/reader_progress_sync_service.dart';
 import 'package:omninest/features/reader/application/reader_session_recorder.dart';
 import 'package:omninest/features/reader/domain/reader_bookmark.dart';
@@ -26,6 +27,7 @@ import 'package:omninest/features/reader/domain/reader_progress.dart';
 import 'package:omninest/features/reader/presentation/widgets/pdf_reader_desktop_chrome.dart';
 import 'package:omninest/features/reader/presentation/widgets/pdf_reader_mobile_chrome.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_panel_coordinator.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_shortcuts.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 import 'package:omninest/platform/android/reader_volume_key_service.dart';
@@ -80,6 +82,8 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
   bool _volumeKeyPagingPreference = true;
   bool _viewerReady = false;
   bool _chromeVisible = true;
+  int _quarterTurns = 0;
+  Timer? _heartbeatTimer;
   final FocusNode _desktopFocusNode = FocusNode();
 
   /// 会话记账：只累计前台活跃时长，切后台挂机不计入阅读统计。
@@ -107,6 +111,11 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
     _volumeKeyEventCancel = ReaderVolumeKeyService.instance().addListener(
       _handleVolumeKeyEvent,
     );
+    _heartbeatTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted && _viewerReady && _totalPages > 0) {
+        unawaited(_syncProgress());
+      }
+    });
     unawaited(_loadVolumeKeyPagingPreference());
     unawaited(_load());
   }
@@ -122,6 +131,8 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
       // 页面已卸载：上报失败不能变成未捕获异步异常，本地落盘机会已经用掉。
       unawaited(_syncProgress(force: true).onError<Object>((_, _) {}));
     }
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     _volumeKeyEventCancel?.call();
     _textSearcher?.dispose();
     _desktopFocusNode.dispose();
@@ -205,7 +216,10 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
 
   Future<void> _load() async {
     _viewerReady = false;
+    _textSearcher?.dispose();
+    _textSearcher = null;
     setState(() {
+      _outline = const <PdfOutlineNode>[];
       _loading = true;
       _error = null;
     });
@@ -347,6 +361,9 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
     });
     if (currentPage > 1) {
       await controller.goToPage(pageNumber: currentPage);
+      if (!mounted) {
+        return;
+      }
     }
     try {
       final outline = await document.loadOutline();
@@ -355,6 +372,9 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
       }
     } on Object {
       // 无目录或目录损坏不影响阅读正文。
+    }
+    if (!mounted) {
+      return;
     }
     await _syncProgress(force: true);
   }
@@ -377,6 +397,13 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
     // 服务在 initState 已取好，这里不再触碰 ref（dispose 兜底同样走本方法）。
     final syncService = _progressSyncService;
     try {
+      ReaderProgressBackupWeb.save(
+        itemId: widget.itemId,
+        chapterId: 'pdf',
+        charOffset: _currentPage,
+        chapterProgress: bookProgress,
+        savedAt: now,
+      );
       await ReaderLocalProgress.save(
         itemId: widget.itemId,
         chapterProgress: bookProgress,
@@ -586,15 +613,29 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
     unawaited(_viewerController.setZoom(_viewerController.centerPosition, 1.0));
   }
 
+  void _rotatePages() {
+    setState(() => _quarterTurns = (_quarterTurns + 1) % 4);
+  }
+
   void _togglePanel(ReaderPanelType panel) {
+    final closingSearch =
+        _panelCoordinator.active == ReaderPanelType.search &&
+        panel == ReaderPanelType.search;
     setState(() {
       _panelCoordinator.toggle(panel);
       if (_panelCoordinator.isOpen) _chromeVisible = true;
     });
+    if (closingSearch) {
+      _textSearcher?.resetTextSearch();
+    }
   }
 
   void _closePanel() {
+    final wasSearch = _panelCoordinator.active == ReaderPanelType.search;
     if (_panelCoordinator.close()) {
+      if (wasSearch) {
+        _textSearcher?.resetTextSearch();
+      }
       setState(() {});
       _desktopFocusNode.requestFocus();
     }
@@ -669,7 +710,7 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
       totalPages: _totalPages,
       chromeVisible: _chromeVisible,
       viewerReady: _viewerReady,
-      viewer: _buildViewerBody(),
+      viewer: _buildViewerBody(readerSettings),
       activePanel: _panelCoordinator.active,
       outline: _outline,
       textSearcher: _textSearcher,
@@ -680,6 +721,7 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
       onZoomOut: () => _zoomBy(false),
       onZoomReset: _resetZoom,
       onZoomIn: () => _zoomBy(true),
+      onRotate: _rotatePages,
       onTogglePanel: _togglePanel,
       onClosePanel: _closePanel,
       onToggleBookmark: () => unawaited(_toggleCurrentPageBookmark(bookmarks)),
@@ -715,7 +757,7 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
       totalPages: _totalPages,
       chromeVisible: _chromeVisible,
       viewerReady: _viewerReady,
-      viewer: _buildViewerBody(),
+      viewer: _buildViewerBody(readerSettings),
       outline: _outline,
       textSearcher: _textSearcher,
       bookmarks: bookmarks,
@@ -724,6 +766,7 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
       onToggleChrome: () => setState(() => _chromeVisible = !_chromeVisible),
       onJumpToPage: _jumpToPage,
       onZoomReset: _resetZoom,
+      onRotate: _rotatePages,
       onToggleBookmark: () => unawaited(_toggleCurrentPageBookmark(bookmarks)),
       onDeleteBookmark: (bm) => unawaited(_deleteBookmark(bm)),
       onSelectOutlineNode: _jumpToOutlineNode,
@@ -734,9 +777,33 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
     );
   }
 
-  /// 渲染主体：原生端按页映射会话文件，Web 端回退到内存字节。
-  Widget _buildViewerBody() {
+  /// 暗色阅读滤镜：将白底黑字 PDF 柔和反色至深炭纸面 (#1D1C1A) 与暖灰白字 (#DFDDD8)，
+  /// 避免纯黑纯白高反差刺眼。
+  static const ColorFilter _pdfDarkModeFilter = ColorFilter.matrix(<double>[
+    -0.761, 0, 0, 0, 223,
+    0, -0.757, 0, 0, 221,
+    0, 0, -0.745, 0, 216,
+    0, 0, 0, 1, 0,
+  ]);
+
+  /// 护眼羊皮纸调制滤镜：保持黑色墨迹锐利，仅将白纸背景柔和暖化。
+  static const ColorFilter _pdfSepiaFilter = ColorFilter.mode(
+    ReaderReadingPalette.pdfSepiaPaperTint,
+    BlendMode.modulate,
+  );
+
+  /// 渲染主体：原生端按页映射会话文件，Web 端回退到内存字节；
+  /// 并根据当前主题施加夜间柔和反色或护眼暖纸滤镜。
+  Widget _buildViewerBody(ReaderViewSettings readerSettings) {
+    final isDark = readerSettings.isDark;
+    final isEyeCare =
+        !isDark && readerSettings.paletteId == ReaderReadingPalette.eyeCare.id;
+    // 在应用反色或暖纸调制滤镜时，PdfViewer 自身背景使用白色基准，经滤镜后自然落到目标纸面色，
+    // 防止画布底色被二次反色发灰。
+    final viewerBgColor =
+        (isDark || isEyeCare) ? Colors.white : readerSettings.surfaceColor;
     final params = PdfViewerParams(
+      backgroundColor: viewerBgColor,
       pagePaintCallbacks: [
         (canvas, pageRect, page) =>
             _textSearcher?.pageTextMatchPaintCallback(canvas, pageRect, page),
@@ -752,28 +819,41 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage>
         unawaited(_syncProgress());
       },
     );
+    final Widget viewer;
     final filePath = _sessionFilePath;
     if (filePath != null) {
-      return PdfViewer.file(
+      viewer = PdfViewer.file(
         filePath,
         controller: _viewerController,
         initialPageNumber: _currentPage,
         params: params,
       );
-    }
-    final bytes = _bytes;
-    if (bytes == null) {
-      return AppErrorView(
-        message: AppLocalizations.of(context).readerPdfDataNotReady,
+    } else {
+      final bytes = _bytes;
+      if (bytes == null) {
+        return AppErrorView(
+          message: AppLocalizations.of(context).readerPdfDataNotReady,
+        );
+      }
+      viewer = PdfViewer.data(
+        bytes,
+        sourceName: 'reader-${widget.itemId}',
+        controller: _viewerController,
+        initialPageNumber: _currentPage,
+        params: params,
       );
     }
-    return PdfViewer.data(
-      bytes,
-      sourceName: 'reader-${widget.itemId}',
-      controller: _viewerController,
-      initialPageNumber: _currentPage,
-      params: params,
-    );
+    Widget result = viewer;
+    if (_quarterTurns != 0) {
+      result = RotatedBox(quarterTurns: _quarterTurns, child: result);
+    }
+    if (isDark) {
+      return ColorFiltered(colorFilter: _pdfDarkModeFilter, child: result);
+    }
+    if (isEyeCare) {
+      return ColorFiltered(colorFilter: _pdfSepiaFilter, child: result);
+    }
+    return result;
   }
 }
 

@@ -200,38 +200,32 @@ String plainTextFromBlocks(List<ContentBlock> blocks) {
   final (compactText, compactToPlain) = corpus.compactView();
   if (compactText.isEmpty) return null;
 
-  (int, int)? pickClosest(List<(int, int)> spans) {
-    if (spans.isEmpty) return null;
-    var best = spans.first;
-    final anchor = anchorCharOffset;
-    if (anchor != null && spans.length > 1) {
-      var bestDist = (corpus.toCharOffset(best.$1) - anchor).abs();
-      for (final s in spans.skip(1)) {
-        final d = (corpus.toCharOffset(s.$1) - anchor).abs();
-        if (d < bestDist) {
-          bestDist = d;
-          best = s;
-        }
-      }
-    }
-    return (corpus.toCharOffset(best.$1), corpus.toCharOffsetEnd(best.$2));
-  }
-
-  // L1+L2: 直接在紧凑语料中收集全部精确命中区间
-  final exactHits = <(int, int)>[];
+  // L1+L2: 全章扫描精确命中，按 anchorCharOffset 流式维护最近命中，移除 24 次硬上限。
+  final anchor = anchorCharOffset;
+  (int, int)? bestSpan;
+  int? bestDist;
   var searchFrom = 0;
   while (searchFrom <= compactText.length - compactNeedle.length) {
     final idx = compactText.indexOf(compactNeedle, searchFrom);
     if (idx < 0) break;
-    exactHits.add((
-      compactToPlain[idx],
-      compactToPlain[idx + compactNeedle.length - 1],
-    ));
+    final startPlain = compactToPlain[idx];
+    final endPlain = compactToPlain[idx + compactNeedle.length - 1];
+    if (anchor == null) {
+      return (corpus.toCharOffset(startPlain), corpus.toCharOffsetEnd(endPlain));
+    }
+    final dist = (corpus.toCharOffset(startPlain) - anchor).abs();
+    if (bestDist == null || dist < bestDist) {
+      bestDist = dist;
+      bestSpan = (startPlain, endPlain);
+    }
     searchFrom = idx + 1;
-    if (exactHits.length >= 24) break;
   }
-  final exact = pickClosest(exactHits);
-  if (exact != null) return exact;
+  if (bestSpan != null) {
+    return (
+      corpus.toCharOffset(bestSpan.$1),
+      corpus.toCharOffsetEnd(bestSpan.$2),
+    );
+  }
 
   // L3: 超长跨段选区首尾 12 字锚点闭合匹配（容错中间插入页码或特殊排版符）
   if (compactNeedle.length >= 24) {

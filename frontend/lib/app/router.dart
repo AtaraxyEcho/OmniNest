@@ -16,6 +16,7 @@ import 'package:omninest/app/desktop/pages/desktop_login_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_music_scan_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_photo_secondary_pages.dart';
 import 'package:omninest/app/desktop/pages/desktop_reader_secondary_pages.dart';
+import 'package:omninest/app/desktop/pages/desktop_reader_series_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_server_setup_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_shared_photo_pages.dart';
 import 'package:omninest/app/desktop/pages/desktop_tools_page.dart';
@@ -85,6 +86,7 @@ import 'package:omninest/features/reader/presentation/pages/reader_center_page.d
 import 'package:omninest/features/reader/presentation/pages/reader_bookshelf_page.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_stats_page.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_admin_page.dart';
+import 'package:omninest/features/reader/presentation/pages/reader_series_detail_page.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_item_detail_page.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_view_page.dart';
 import 'package:omninest/features/reader/presentation/pages/comic_reader_page.dart';
@@ -624,6 +626,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               desktop: DesktopReaderStatsPage(),
               mobile: MobileHostedRoute(child: ReaderStatsPage()),
             ),
+            mobileKind: _MobileRouteTransitionKind.push,
+          ),
+          _desktopDetailRoute(
+            '/reader/series/:seriesKey',
+            (state) {
+              final seriesKey = state.pathParameters['seriesKey'] ?? '';
+              return DesktopFormSwitch(
+                desktop: DesktopReaderSeriesPage(seriesKey: seriesKey),
+                mobile: MobileHostedRoute(
+                  child: ReaderSeriesDetailPage(seriesKey: seriesKey),
+                ),
+              );
+            },
             mobileKind: _MobileRouteTransitionKind.push,
           ),
           _desktopDetailRoute(

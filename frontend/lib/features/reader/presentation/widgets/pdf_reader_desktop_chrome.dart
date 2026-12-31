@@ -39,6 +39,7 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
     required this.onZoomOut,
     required this.onZoomReset,
     required this.onZoomIn,
+    this.onRotate,
     required this.onTogglePanel,
     required this.onClosePanel,
     required this.onToggleBookmark,
@@ -67,6 +68,7 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
   final VoidCallback onZoomOut;
   final VoidCallback onZoomReset;
   final VoidCallback onZoomIn;
+  final VoidCallback? onRotate;
   final ValueChanged<ReaderPanelType> onTogglePanel;
   final VoidCallback onClosePanel;
   final VoidCallback onToggleBookmark;
@@ -115,9 +117,13 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
       onJumpToPage(currentPage - 1);
       return KeyEventResult.handled;
     }
+    if (key == LogicalKeyboardKey.space) {
+      final shiftPressed = HardwareKeyboard.instance.isShiftPressed;
+      onJumpToPage(shiftPressed ? currentPage - 1 : currentPage + 1);
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.arrowRight ||
-        key == LogicalKeyboardKey.pageDown ||
-        key == LogicalKeyboardKey.space) {
+        key == LogicalKeyboardKey.pageDown) {
       onJumpToPage(currentPage + 1);
       return KeyEventResult.handled;
     }
@@ -136,6 +142,10 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
     }
     if (key == LogicalKeyboardKey.digit0 || key == LogicalKeyboardKey.numpad0) {
       onZoomReset();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyR && onRotate != null) {
+      onRotate!.call();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyT) {
@@ -259,6 +269,7 @@ class PdfDesktopReaderScaffold extends StatelessWidget {
                       onZoomOut: onZoomOut,
                       onZoomReset: onZoomReset,
                       onZoomIn: onZoomIn,
+                      onRotate: onRotate,
                       onTogglePanel: onTogglePanel,
                       onToggleBookmark: onToggleBookmark,
                       onToggleImmersive: onToggleChrome,
@@ -313,6 +324,7 @@ class PdfDesktopTopBar extends StatelessWidget {
     required this.onZoomOut,
     required this.onZoomReset,
     required this.onZoomIn,
+    this.onRotate,
     required this.onTogglePanel,
     required this.onToggleBookmark,
     required this.onToggleImmersive,
@@ -332,6 +344,7 @@ class PdfDesktopTopBar extends StatelessWidget {
   final VoidCallback onZoomOut;
   final VoidCallback onZoomReset;
   final VoidCallback onZoomIn;
+  final VoidCallback? onRotate;
   final ValueChanged<ReaderPanelType> onTogglePanel;
   final VoidCallback onToggleBookmark;
   final VoidCallback onToggleImmersive;
@@ -431,6 +444,15 @@ class PdfDesktopTopBar extends StatelessWidget {
                     foreground: foreground,
                     onPressed: viewerReady ? onZoomIn : null,
                   ),
+                  if (onRotate != null) ...[
+                    const SizedBox(width: 2),
+                    _PdfChromeIconButton(
+                      icon: Icons.rotate_right_rounded,
+                      tooltip: '${l10n.readerComicRotatePage} (R)',
+                      foreground: foreground,
+                      onPressed: viewerReady ? onRotate : null,
+                    ),
+                  ],
                   const SizedBox(width: 8),
                   Container(
                     width: 1,
@@ -624,16 +646,37 @@ class PdfDesktopBottomBar extends StatelessWidget {
                       : null,
             ),
             const SizedBox(width: 6),
-            Text(
-              '$currentPage / $totalPages · $percent%',
-              style: TextStyle(
-                color: muted,
-                fontSize: AppTypography.bodySmall,
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            Tooltip(
+              message: AppLocalizations.of(context).readerPdfJumpToPage,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap:
+                    viewerReady
+                        ? () => showPdfJumpPageDialog(
+                          context: context,
+                          currentPage: currentPage,
+                          totalPages: totalPages,
+                          onJumpToPage: onJumpToPage,
+                        )
+                        : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    '$currentPage / $totalPages · $percent%',
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: AppTypography.bodySmall,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 4),
           ],
         ),
       ),
@@ -653,6 +696,55 @@ class PdfDesktopBottomBar extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// PDF 页码直达跳转弹窗：供桌面与移动底栏点击页码计数时快速定位任意页。
+Future<void> showPdfJumpPageDialog({
+  required BuildContext context,
+  required int currentPage,
+  required int totalPages,
+  required ValueChanged<int> onJumpToPage,
+}) async {
+  if (totalPages <= 1) return;
+  final l10n = AppLocalizations.of(context);
+  final controller = TextEditingController(text: '$currentPage');
+  final target = await showDialog<int>(
+    context: context,
+    builder: (dialogContext) {
+      void submit() {
+        final parsed = int.tryParse(controller.text.trim());
+        if (parsed != null && parsed >= 1 && parsed <= totalPages) {
+          Navigator.of(dialogContext).pop(parsed);
+        }
+      }
+
+      return AlertDialog(
+        title: Text(l10n.readerPdfJumpToPage),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: InputDecoration(
+            hintText: '1 – $totalPages',
+            suffixText: '/ $totalPages',
+          ),
+          onSubmitted: (_) => submit(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(l10n.coreCancel),
+          ),
+          FilledButton(onPressed: submit, child: Text(l10n.coreConfirm)),
+        ],
+      );
+    },
+  );
+  controller.dispose();
+  if (target != null) {
+    onJumpToPage(target);
   }
 }
 

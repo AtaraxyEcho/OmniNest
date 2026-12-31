@@ -306,10 +306,10 @@ void main() {
       expect(find.text('故事新编'), findsOneWidget);
       expect(find.text('阅读设置'), findsOneWidget);
 
-      // 桌面专属软件亮度/暖色/夜间自动切换/全屏键在平板隐藏，避免与系统控制冲突。
-      expect(find.text('亮度'), findsNothing);
-      expect(find.text('暖色'), findsNothing);
-      expect(find.text('夜间自动切换'), findsNothing);
+      // 移动端与平板开放护眼亮度/暖色/夜间自动切换，同时隐藏桌面专属 F11 全屏键。
+      expect(find.text('亮度'), findsOneWidget);
+      expect(find.text('护眼暖色'), findsOneWidget);
+      expect(find.text('自动夜间 (20:00–06:00)'), findsOneWidget);
       expect(find.text('F11'), findsNothing);
 
       // 平板宽屏保留单/双栏切换与跟随原书排版。

@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -36,6 +37,7 @@ import org.springframework.security.oauth2.server.resource.web.BearerTokenResolv
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
  * 配置 JWT、密码编码和 API 角色的 HTTP 安全链。
@@ -110,8 +112,54 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /**
+     * OPDS 外部阅读器专用过滤链：仅匹配 {@code /api/v1/reader/opds/**}，
+     * 强制使用独立作用域 OPDS 令牌的 HTTP Basic Auth，绝不放行主账号密码，
+     * 亦不挂载 JWT ResourceServer 以防外部阅读器携带的 Basic 头被错误拒收。
+     */
     @Bean
     @Order(1)
+    @ConditionalOnProperty(
+            prefix = "omninest.runtime",
+            name = "role",
+            havingValue = "api",
+            matchIfMissing = true
+    )
+    SecurityFilterChain opdsFilterChain(
+            HttpSecurity http,
+            OpdsBasicTokenAuthFilter opdsBasicTokenAuthFilter
+    ) throws Exception {
+        http.securityMatchers(matchers -> matchers.requestMatchers("/api/v1/reader/opds/**"))
+                .csrf(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(authorize -> authorize
+                        .anyRequest().hasAuthority(OpdsBasicTokenAuthFilter.OPDS_READ_AUTHORITY)
+                )
+                .addFilterBefore(opdsBasicTokenAuthFilter, UsernamePasswordAuthenticationFilter.class);
+        return http.build();
+    }
+
+    @Bean
+    OpdsBasicTokenAuthFilter opdsBasicTokenAuthFilter(
+            ObjectProvider<OpdsTokenAuthenticator> authenticatorProvider
+    ) {
+        return new OpdsBasicTokenAuthFilter(authenticatorProvider);
+    }
+
+    @Bean
+    FilterRegistrationBean<OpdsBasicTokenAuthFilter> opdsBasicTokenAuthFilterRegistration(
+            OpdsBasicTokenAuthFilter opdsBasicTokenAuthFilter
+    ) {
+        FilterRegistrationBean<OpdsBasicTokenAuthFilter> registration =
+                new FilterRegistrationBean<>(opdsBasicTokenAuthFilter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
+    @Order(2)
     @ConditionalOnProperty(
             prefix = "omninest.runtime",
             name = "role",

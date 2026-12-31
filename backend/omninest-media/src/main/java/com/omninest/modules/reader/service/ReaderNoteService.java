@@ -127,7 +127,7 @@ public class ReaderNoteService {
             note.setTitle(request.title());
         }
         note.setContent(request.content());
-        ReaderNote saved = noteRepository.save(note);
+        ReaderNote saved = noteRepository.saveAndFlush(note);
         recordNoteEvent(ownerUserId, saved, SyncAction.UPDATED);
         log.info("更新笔记: userId={}, noteId={}", ownerUserId, noteId);
         return toDto(saved);

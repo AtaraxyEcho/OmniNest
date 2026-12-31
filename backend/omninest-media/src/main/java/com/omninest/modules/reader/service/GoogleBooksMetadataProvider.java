@@ -46,15 +46,22 @@ public class GoogleBooksMetadataProvider implements ReaderMetadataProvider {
 
     @Override
     public List<ReaderScrapeCandidate> search(NormalizedBookQuery query) {
+        return searchWithStatus(query).candidates();
+    }
+
+    @Override
+    public ProviderSearchResult searchWithStatus(NormalizedBookQuery query) {
         if (!isEnabled()) {
-            return List.of();
+            return new ProviderSearchResult(List.of(), false);
         }
         List<String> queries = buildQuerySequence(query);
         if (queries.isEmpty()) {
-            return List.of();
+            return new ProviderSearchResult(List.of(), false);
         }
         String baseUrl = trimTrailingSlash(configService.googleBooksUrl());
         String apiKey = configService.googleBooksApiKey();
+        boolean anySucceeded = false;
+        boolean anyTransientError = false;
 
         for (String q : queries) {
             try {
@@ -67,6 +74,7 @@ public class GoogleBooksMetadataProvider implements ReaderMetadataProvider {
                     uriStr.append("&key=").append(URLEncoder.encode(apiKey, StandardCharsets.UTF_8));
                 }
                 JsonNode root = httpClient.getJson(baseUrl, URI.create(uriStr.toString()), Map.of(), true);
+                anySucceeded = true;
                 if (root == null || !root.path("items").isArray() || root.path("items").isEmpty()) {
                     continue;
                 }
@@ -78,16 +86,17 @@ public class GoogleBooksMetadataProvider implements ReaderMetadataProvider {
                     }
                 }
                 if (!candidates.isEmpty()) {
-                    return candidates;
+                    return new ProviderSearchResult(candidates, false);
                 }
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
-                return List.of();
+                return new ProviderSearchResult(List.of(), true);
             } catch (IOException | RuntimeException exception) {
+                anyTransientError = true;
                 log.debug("Google Books 检索失败: q={}, err={}", q, exception.getMessage());
             }
         }
-        return List.of();
+        return new ProviderSearchResult(List.of(), anyTransientError && !anySucceeded);
     }
 
     private List<String> buildQuerySequence(NormalizedBookQuery query) {
@@ -97,7 +106,8 @@ public class GoogleBooksMetadataProvider implements ReaderMetadataProvider {
         }
         if (query.cleanTitle() != null && !query.cleanTitle().isBlank()) {
             if (query.author() != null && !query.author().isBlank()) {
-                list.add("intitle:" + query.cleanTitle() + "+inauthor:" + query.author());
+                // 使用空格分隔查询词，URLEncoder 会将其正确编码为 '+'，避免 "+inauthor:" 被双重编码成 "%2Binauthor:"。
+                list.add("intitle:" + query.cleanTitle() + " inauthor:" + query.author());
             }
             list.add(query.cleanTitle());
         }

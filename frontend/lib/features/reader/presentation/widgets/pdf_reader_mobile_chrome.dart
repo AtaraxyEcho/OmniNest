@@ -37,6 +37,7 @@ class PdfMobileReaderScaffold extends StatelessWidget {
     required this.onToggleChrome,
     required this.onJumpToPage,
     required this.onZoomReset,
+    this.onRotate,
     required this.onToggleBookmark,
     required this.onDeleteBookmark,
     required this.onSelectOutlineNode,
@@ -59,6 +60,7 @@ class PdfMobileReaderScaffold extends StatelessWidget {
   final VoidCallback onToggleChrome;
   final ValueChanged<int> onJumpToPage;
   final VoidCallback onZoomReset;
+  final VoidCallback? onRotate;
   final VoidCallback onToggleBookmark;
   final ValueChanged<ReaderBookmark> onDeleteBookmark;
   final ValueChanged<PdfOutlineNode> onSelectOutlineNode;
@@ -126,6 +128,7 @@ class PdfMobileReaderScaffold extends StatelessWidget {
                           : null,
                   onToggleBookmark: viewerReady ? onToggleBookmark : null,
                   onZoomReset: viewerReady ? onZoomReset : null,
+                  onRotate: viewerReady ? onRotate : null,
                 ),
               ),
             ),
@@ -264,6 +267,7 @@ class _PdfMobileTopBar extends StatelessWidget {
     required this.onSearch,
     required this.onToggleBookmark,
     required this.onZoomReset,
+    this.onRotate,
   });
 
   final ReaderViewSettings settings;
@@ -276,6 +280,7 @@ class _PdfMobileTopBar extends StatelessWidget {
   final VoidCallback? onSearch;
   final VoidCallback? onToggleBookmark;
   final VoidCallback? onZoomReset;
+  final VoidCallback? onRotate;
 
   @override
   Widget build(BuildContext context) {
@@ -372,6 +377,16 @@ class _PdfMobileTopBar extends StatelessWidget {
                         ),
                         onPressed: onToggleBookmark,
                       ),
+                      if (onRotate != null)
+                        IconButton(
+                          tooltip: l10n.readerComicRotatePage,
+                          icon: OmniIcon(
+                            icon: OmniIcons.rotate,
+                            size: 19,
+                            color: foreground,
+                          ),
+                          onPressed: viewerReady ? onRotate : null,
+                        ),
                       IconButton(
                         tooltip: l10n.readerPdfResetZoom,
                         icon: OmniIcon(
@@ -534,16 +549,34 @@ class _PdfMobileBottomBarState extends State<_PdfMobileBottomBar> {
                           ),
                           ConstrainedBox(
                             constraints: const BoxConstraints(minWidth: 64),
-                            child: Text(
-                              '$displayPage / $total',
-                              textAlign: TextAlign.right,
-                              style: TextStyle(
-                                color: muted,
-                                fontSize: AppTypography.labelSmall,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap:
+                                  widget.viewerReady
+                                      ? () => showPdfJumpPageDialog(
+                                        context: context,
+                                        currentPage: widget.currentPage,
+                                        totalPages: total,
+                                        onJumpToPage: widget.onJumpToPage,
+                                      )
+                                      : null,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                  horizontal: 2,
+                                ),
+                                child: Text(
+                                  '$displayPage / $total',
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(
+                                    color: muted,
+                                    fontSize: AppTypography.labelSmall,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -931,19 +964,30 @@ class _PdfMobileSearchSheetState extends State<_PdfMobileSearchSheet> {
             ? widget.searcher.pattern as String
             : '',
   );
+  Timer? _searchDebounce;
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
   void _onQueryChanged(String value) {
-    widget.searcher.startTextSearch(
-      value.trim(),
-      caseInsensitive: true,
-      goToFirstMatch: true,
-    );
+    _searchDebounce?.cancel();
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) {
+      widget.searcher.resetTextSearch();
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
+      widget.searcher.startTextSearch(
+        trimmed,
+        caseInsensitive: true,
+        goToFirstMatch: true,
+      );
+    });
   }
 
   String _snippetFor(PdfPageTextRange match) {

@@ -135,6 +135,19 @@ public class FileMetadataQueryService {
     }
 
     /**
+     * 查询指定空间下同一父目录中的未删除子节点（供共享空间 Calibre 旁挂元数据/封面读取）。
+     *
+     * @param spaceType 空间类型
+     * @param parentId 父目录 ID
+     * @return 同目录子节点列表
+     */
+    @Transactional(readOnly = true)
+    public List<FileDescriptor> listActiveChildrenInSpace(SpaceType spaceType, UUID parentId) {
+        return fileNodeRepository.findBySpaceTypeAndParentIdAndDeletedFalse(spaceType, parentId)
+                .stream().map(this::toDescriptor).toList();
+    }
+
+    /**
      * 查询标记为共享且不属于当前用户的未删除文件候选。
      *
      * @param userId 当前用户 ID

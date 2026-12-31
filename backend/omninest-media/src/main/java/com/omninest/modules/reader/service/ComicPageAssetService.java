@@ -23,13 +23,14 @@ import com.omninest.modules.reader.service.ReaderArchiveSafetyPolicy.EntryReadGu
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -39,7 +40,6 @@ import org.springframework.stereotype.Service;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ComicPageAssetService {
 
 
@@ -54,6 +54,55 @@ public class ComicPageAssetService {
     private final DerivedAssetStorageService derivedAssetStorageService;
     private final ReaderArchiveSafetyPolicy archiveSafetyPolicy;
     private final ReaderComicArchiveCache archiveCache;
+    private final ReaderCb7ArchiveSupport cb7ArchiveSupport;
+
+    @Autowired
+    public ComicPageAssetService(
+            MediaProcessingLimitsProperties processingLimits,
+            ReaderItemRepository itemRepository,
+            ReaderItemSourceRepository sourceRepository,
+            ReaderPageRepository pageRepository,
+            ReaderPageAssetRepository pageAssetRepository,
+            FileLifecycleGuard fileLifecycleGuard,
+            FileMetadataQueryService fileMetadataQueryService,
+            FileQueryService fileQueryService,
+            DerivedAssetStorageService derivedAssetStorageService,
+            ReaderArchiveSafetyPolicy archiveSafetyPolicy,
+            ReaderComicArchiveCache archiveCache,
+            ReaderCb7ArchiveSupport cb7ArchiveSupport
+    ) {
+        this.processingLimits = processingLimits;
+        this.itemRepository = itemRepository;
+        this.sourceRepository = sourceRepository;
+        this.pageRepository = pageRepository;
+        this.pageAssetRepository = pageAssetRepository;
+        this.fileLifecycleGuard = fileLifecycleGuard;
+        this.fileMetadataQueryService = fileMetadataQueryService;
+        this.fileQueryService = fileQueryService;
+        this.derivedAssetStorageService = derivedAssetStorageService;
+        this.archiveSafetyPolicy = archiveSafetyPolicy;
+        this.archiveCache = archiveCache;
+        this.cb7ArchiveSupport = cb7ArchiveSupport;
+    }
+
+    /** 兼容既有单测的 11 参构造。 */
+    public ComicPageAssetService(
+            MediaProcessingLimitsProperties processingLimits,
+            ReaderItemRepository itemRepository,
+            ReaderItemSourceRepository sourceRepository,
+            ReaderPageRepository pageRepository,
+            ReaderPageAssetRepository pageAssetRepository,
+            FileLifecycleGuard fileLifecycleGuard,
+            FileMetadataQueryService fileMetadataQueryService,
+            FileQueryService fileQueryService,
+            DerivedAssetStorageService derivedAssetStorageService,
+            ReaderArchiveSafetyPolicy archiveSafetyPolicy,
+            ReaderComicArchiveCache archiveCache
+    ) {
+        this(processingLimits, itemRepository, sourceRepository, pageRepository, pageAssetRepository,
+                fileLifecycleGuard, fileMetadataQueryService, fileQueryService, derivedAssetStorageService,
+                archiveSafetyPolicy, archiveCache, null);
+    }
 
     PageDownloadDescriptor preparePageImageDownload(UUID ownerUserId, UUID pageId) {
         ReaderPage page = pageRepository.findById(pageId)
@@ -202,23 +251,24 @@ public class ComicPageAssetService {
         if (assets == null || assets.isEmpty()) {
             return;
         }
-        RuntimeException firstFailure = null;
+        List<UUID> deletedIds = new ArrayList<>();
+        int failedCount = 0;
         for (ReaderPageAsset asset : assets) {
             try {
                 derivedAssetStorageService.deleteDerivedFileNode(asset.getFileNodeId());
+                deletedIds.add(asset.getId());
             } catch (RuntimeException exception) {
-                if (firstFailure == null) {
-                    firstFailure = exception;
-                }
-                log.warn("漫画旧页面对象清理失败，将保留资产记录: assetId={}, errorType={}",
+                failedCount++;
+                log.warn("漫画旧页面对象清理失败，将保留该资产记录: assetId={}, errorType={}",
                         asset.getId(), exception.getClass().getSimpleName());
             }
         }
-        if (firstFailure == null) {
-            pageAssetRepository.deleteAllById(assets.stream().map(ReaderPageAsset::getId).toList());
-        } else {
-            log.warn("漫画旧页面资产未完成清理: assetCount={}, errorType={}",
-                    assets.size(), firstFailure.getClass().getSimpleName());
+        if (!deletedIds.isEmpty()) {
+            pageAssetRepository.deleteAllById(deletedIds);
+        }
+        if (failedCount > 0) {
+            log.warn("漫画旧页面资产部分未完成清理: deletedCount={}, failedCount={}",
+                    deletedIds.size(), failedCount);
         }
     }
 
@@ -371,12 +421,30 @@ public class ComicPageAssetService {
     }
 
     /**
-     * 从本地缓存归档按中央目录直接定位目标页，避免每次请求顺序解压前序条目。
+     * 从本地缓存归档直接定位目标页：自动识别 7-Zip (CB7) 与 ZIP/CBZ/EPUB。
      */
     private void streamPageImageFromSourceArchive(
             PageDownloadDescriptor descriptor,
             OutputStream outputStream
     ) throws IOException {
+        if (cb7ArchiveSupport != null) {
+            try (ReaderComicArchiveCache.CachedFileLease lease = archiveCache.acquireLease(
+                    descriptor.ownerUserId(),
+                    descriptor.sourceFileNodeId(),
+                    descriptor.sourceSizeBytes(),
+                    descriptor.sourceUpdatedAtMillis()
+            )) {
+                if (ReaderCb7ArchiveSupport.isSevenZipFile(lease.path())) {
+                    cb7ArchiveSupport.streamEntry(
+                            lease.path(),
+                            descriptor.sourcePath(),
+                            outputStream,
+                            processingLimits.getMaxComicPageImageBytes()
+                    );
+                    return;
+                }
+            }
+        }
         try (ReaderComicArchiveCache.CachedArchive archive = archiveCache.open(
                 descriptor.ownerUserId(),
                 descriptor.sourceFileNodeId(),

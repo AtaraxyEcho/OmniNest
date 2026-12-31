@@ -21,12 +21,14 @@ import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/tablet_topbar.dart';
 import 'package:omninest/features/reader/application/reader_bookshelf_controller.dart';
+import 'package:omninest/features/reader/application/reader_collections_controller.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
-import 'package:omninest/features/reader/application/reader_progress_sync_service.dart';
+import 'package:omninest/features/reader/application/reader_read_status.dart';
 import 'package:omninest/features/reader/application/reader_bookshelf_view_controller.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_book_cover.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_bookshelf_controls.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_collection_dialogs.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_empty_state.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_library_import_action.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_mobile_catalog_view.dart';
@@ -78,17 +80,15 @@ class _ReaderBookshelfPageState extends ConsumerState<ReaderBookshelfPage> {
   Future<void> _markSelectedRead(List<ReaderItem> items) async {
     if (_batchBusy || _selectedIds.isEmpty) return;
     setState(() => _batchBusy = true);
-    final selected = items.where((item) => _selectedIds.contains(item.id));
     try {
-      final progressSync = ref.read(readerProgressSyncServiceProvider);
-      for (final item in selected) {
-        await progressSync.markRead(item);
-      }
+      await ref
+          .read(readerOrganizationActionsProvider)
+          .executeBatch(
+            action: ReaderBatchAction.setStatus,
+            itemIds: _selectedIds.toList(growable: false),
+            readingStatus: ReaderReadingStatus.completed,
+          );
       if (!mounted) return;
-      ref.invalidate(readerBookshelfControllerProvider);
-      ref.invalidate(readerCenterControllerProvider);
-      ref.invalidate(readerDashboardProvider);
-      ref.invalidate(readerStatsProvider);
       setState(() {
         _selectedIds.clear();
         _selecting = false;
@@ -108,13 +108,44 @@ class _ReaderBookshelfPageState extends ConsumerState<ReaderBookshelfPage> {
     }
   }
 
+  Future<void> _addSelectedToCollection(Set<String> itemIds) async {
+    if (itemIds.isEmpty) return;
+    final ok = await showReaderCollectionPickerDialog(
+      context,
+      ref,
+      itemIds: itemIds.toList(growable: false),
+    );
+    if (ok && mounted) {
+      setState(() {
+        _selectedIds.clear();
+        _selecting = false;
+      });
+      showReaderSnackBar(context, '已加入自定义书单');
+    }
+  }
+
   Future<void> _removeSelected() async {
     if (_batchBusy || _selectedIds.isEmpty) return;
     setState(() => _batchBusy = true);
+    final activeCollectionId =
+        ref.read(readerBookshelfControllerProvider).asData?.value.collectionId;
     try {
-      await ref
-          .read(readerCenterControllerProvider.notifier)
-          .removeManyFromBookshelf(_selectedIds);
+      if (activeCollectionId != null) {
+        await ref
+            .read(readerOrganizationActionsProvider)
+            .executeBatch(
+              action: ReaderBatchAction.removeFromCollection,
+              itemIds: _selectedIds.toList(growable: false),
+              collectionId: activeCollectionId,
+            );
+      } else {
+        await ref
+            .read(readerOrganizationActionsProvider)
+            .executeBatch(
+              action: ReaderBatchAction.removeFromBookshelf,
+              itemIds: _selectedIds.toList(growable: false),
+            );
+      }
       if (!mounted) return;
       setState(() {
         _selectedIds.clear();
@@ -122,7 +153,9 @@ class _ReaderBookshelfPageState extends ConsumerState<ReaderBookshelfPage> {
       });
       showReaderSnackBar(
         context,
-        AppLocalizations.of(context).readerRemovedFromBookshelf,
+        activeCollectionId != null
+            ? '已移出当前书单'
+            : AppLocalizations.of(context).readerRemovedFromBookshelf,
       );
     } on Exception {
       if (!mounted) return;
@@ -133,6 +166,120 @@ class _ReaderBookshelfPageState extends ConsumerState<ReaderBookshelfPage> {
     } finally {
       if (mounted) setState(() => _batchBusy = false);
     }
+  }
+
+  Widget _buildCollectionsStrip(ReaderBookshelfState? shelf, bool hosted) {
+    final collections =
+        ref.watch(readerCollectionsProvider).asData?.value ??
+        const <ReaderCollection>[];
+    final selectedId = shelf?.collectionId;
+    final env = hosted ? context.env : null;
+    final scheme = Theme.of(context).colorScheme;
+
+    Widget chip({
+      required String label,
+      required bool active,
+      required VoidCallback onTap,
+      VoidCallback? onLongPress,
+    }) {
+      return GestureDetector(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color:
+                active
+                    ? (hosted ? env!.accent : scheme.primary)
+                    : (hosted ? env!.segmentBg : scheme.surfaceContainerHighest),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color:
+                  active
+                      ? (hosted ? env!.accent : scheme.primary)
+                      : (hosted ? env!.line13 : scheme.outlineVariant),
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: AppTypography.labelMedium,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+              color:
+                  active
+                      ? (hosted ? env!.onAccent : scheme.onPrimary)
+                      : (hosted ? env!.ink : scheme.onSurface),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.only(bottom: hosted ? 4 : 12),
+      child: Row(
+        children: [
+          chip(
+            label: '全部书架',
+            active: selectedId == null,
+            onTap:
+                () => ref
+                    .read(readerBookshelfControllerProvider.notifier)
+                    .selectCollection(null),
+          ),
+          for (final col in collections) ...[
+            const SizedBox(width: 8),
+            chip(
+              label: '${col.pinned ? '★ ' : ''}${col.name} (${col.itemCount})',
+              active: selectedId == col.id,
+              onTap:
+                  () => ref
+                      .read(readerBookshelfControllerProvider.notifier)
+                      .selectCollection(selectedId == col.id ? null : col.id),
+              onLongPress:
+                  () => unawaited(
+                    showReaderCollectionEditorDialog(
+                      context,
+                      ref,
+                      existing: col,
+                    ).then((_) {
+                      if (!mounted) return;
+                      if (selectedId == col.id) {
+                        final exists =
+                            ref
+                                .read(readerCollectionsProvider)
+                                .asData
+                                ?.value
+                                .any((c) => c.id == col.id) ??
+                            false;
+                        if (!exists) {
+                          ref
+                              .read(readerBookshelfControllerProvider.notifier)
+                              .selectCollection(null);
+                        }
+                      }
+                    }),
+                  ),
+            ),
+          ],
+          const SizedBox(width: 8),
+          chip(
+            label: '+ 新建书单',
+            active: false,
+            onTap: () {
+              unawaited(
+                showReaderCollectionEditorDialog(context, ref).then((created) {
+                  if (created != null && mounted) {
+                    showReaderSnackBar(context, '已创建书单「${created.name}」');
+                  }
+                }),
+              );
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -281,18 +428,24 @@ class _ReaderBookshelfPageState extends ConsumerState<ReaderBookshelfPage> {
                           right: contentPadding.right,
                           bottom: 16,
                         ),
-                        child: ReaderBookshelfControls(
-                          view: displayView,
-                          items: shelved,
-                          onSearch: viewController.setSearch,
-                          onStatus: viewController.setStatus,
-                          onType: viewController.setType,
-                          onGenre: viewController.setGenre,
-                          onSort: viewController.setSort,
-                          onToggleLayout:
-                              () => viewController.toggleLayout(layout),
-                          isSelecting: _selecting,
-                          onToggleSelection: _toggleSelectionMode,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildCollectionsStrip(shelf, false),
+                            ReaderBookshelfControls(
+                              view: displayView,
+                              items: shelved,
+                              onSearch: viewController.setSearch,
+                              onStatus: viewController.setStatus,
+                              onType: viewController.setType,
+                              onGenre: viewController.setGenre,
+                              onSort: viewController.setSort,
+                              onToggleLayout:
+                                  () => viewController.toggleLayout(layout),
+                              isSelecting: _selecting,
+                              onToggleSelection: _toggleSelectionMode,
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -501,6 +654,8 @@ class _ReaderBookshelfPageState extends ConsumerState<ReaderBookshelfPage> {
                   count: _selectedIds.length,
                   busy: _batchBusy,
                   onMarkRead: () => _markSelectedRead(shelved),
+                  onAddToCollection:
+                      () => unawaited(_addSelectedToCollection(_selectedIds)),
                   onRemove: _removeSelected,
                 ),
               ),
@@ -530,17 +685,14 @@ class _ReaderBookshelfPageState extends ConsumerState<ReaderBookshelfPage> {
 
     Future<void> markItemStatus(ReaderItem item, {required bool read}) async {
       try {
-        final progressSync = ref.read(readerProgressSyncServiceProvider);
-        if (read) {
-          await progressSync.markRead(item);
-        } else {
-          await progressSync.markUnread(item);
-        }
+        await setReaderItemReadingStatus(
+          ref,
+          item: item,
+          readingStatus:
+              read ? ReaderReadingStatus.completed : ReaderReadingStatus.unread,
+          resetProgress: !read,
+        );
         if (!mounted) return;
-        ref.invalidate(readerBookshelfControllerProvider);
-        ref.invalidate(readerCenterControllerProvider);
-        ref.invalidate(readerDashboardProvider);
-        ref.invalidate(readerStatsProvider);
         showReaderSnackBar(
           context,
           read ? l10n.desktopBookMarkedRead : l10n.desktopBookMarkedUnread,
@@ -557,6 +709,7 @@ class _ReaderBookshelfPageState extends ConsumerState<ReaderBookshelfPage> {
       allItems: shelved,
       filteredItems: filtered,
       view: displayView,
+      topBanner: _buildCollectionsStrip(shelf, true),
       headerAction:
           MediaQuery.sizeOf(context).shortestSide >= 700
               ? TabletTopbarActionButton(
@@ -620,6 +773,7 @@ class _ReaderBookshelfPageState extends ConsumerState<ReaderBookshelfPage> {
           ..addAll(ids);
         await _removeSelected();
       },
+      onBulkAddToCollection: _addSelectedToCollection,
       onBrowseLibrary: goLibrary,
       hasMore: (shelf?.hasMore ?? false) && shelf?.errorMessage == null,
       loadingMore: shelf?.loadingMore ?? false,
@@ -796,12 +950,14 @@ class _BookshelfBulkBar extends StatelessWidget {
     required this.count,
     required this.busy,
     required this.onMarkRead,
+    required this.onAddToCollection,
     required this.onRemove,
   });
 
   final int count;
   final bool busy;
   final VoidCallback onMarkRead;
+  final VoidCallback onAddToCollection;
   final VoidCallback onRemove;
 
   @override
@@ -856,6 +1012,11 @@ class _BookshelfBulkBar extends StatelessWidget {
                       )
                       : const Icon(Icons.done_all_rounded, size: 17),
               label: Text(l10n.desktopBookMarkRead),
+            ),
+            TextButton.icon(
+              onPressed: busy || count == 0 ? null : onAddToCollection,
+              icon: const Icon(Icons.playlist_add_rounded, size: 17),
+              label: const Text('加入书单'),
             ),
             TextButton.icon(
               onPressed: busy || count == 0 ? null : onRemove,

@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/core/realtime/realtime_models.dart';
 import 'package:omninest/core/realtime/realtime_scope_handler.dart';
+import 'package:omninest/features/reader/application/reader_analytics_providers.dart';
+import 'package:omninest/features/reader/application/reader_collections_controller.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart';
 
 /// 阅读作用域实时失效刷新处理器。
@@ -20,6 +22,13 @@ class ReaderSyncHandler implements RealtimeScopeHandler {
   Future<bool> refresh(List<RealtimeInvalidation> invalidations) async {
     final auxiliary = _auxiliaryRevisions.pending(invalidations);
     final refreshes = <Future<Object?>>[];
+    if (auxiliary.isNotEmpty) {
+      ref.read(readerCollectionsRevisionProvider.notifier).bump();
+      ref.read(readerBookshelfRevisionProvider.notifier).bump();
+      if (ref.exists(readerCollectionsProvider)) {
+        refreshes.add(ref.refresh(readerCollectionsProvider.future));
+      }
+    }
     if (auxiliary.isNotEmpty && ref.exists(readerDashboardProvider)) {
       refreshes.add(ref.refresh(readerDashboardProvider.future));
     }
@@ -28,6 +37,14 @@ class ReaderSyncHandler implements RealtimeScopeHandler {
     }
     if (auxiliary.isNotEmpty && ref.exists(readerStatsOverviewProvider)) {
       refreshes.add(ref.refresh(readerStatsOverviewProvider.future));
+    }
+    if (auxiliary.isNotEmpty) {
+      if (ref.exists(readerReadingGoalsProvider)) {
+        refreshes.add(ref.refresh(readerReadingGoalsProvider.future));
+      }
+      ref.invalidate(readerHeatmapProvider);
+      ref.invalidate(readerSeriesListProvider);
+      ref.invalidate(readerSeriesDetailProvider);
     }
     for (final invalidation in auxiliary) {
       final resourceId = invalidation.resourceId;

@@ -8,6 +8,7 @@ class ComicReaderDisplaySettings {
     this.pageGapCustomized = false,
     this.dualPage = false,
     this.dualPageOverride,
+    this.coverOffset = false,
     this.rtlOverride,
     this.imageFit = 'contain',
     this.canvasTheme = 'dark',
@@ -59,6 +60,13 @@ class ComicReaderDisplaySettings {
     if (itemId != null && rawRtlMap is Map && rawRtlMap[itemId] is bool) {
       rtlOverride = rawRtlMap[itemId] as bool;
     }
+    var coverOffset = false;
+    final rawCoverOffsetMap = preferences['comicCoverOffsetByItem'];
+    if (itemId != null &&
+        rawCoverOffsetMap is Map &&
+        rawCoverOffsetMap[itemId] is bool) {
+      coverOffset = rawCoverOffsetMap[itemId] as bool;
+    }
     return ComicReaderDisplaySettings(
       readingMode: normalizedMode,
       fullWidth: preferences['comicFullWidth'] as bool? ?? false,
@@ -67,6 +75,7 @@ class ComicReaderDisplaySettings {
       pageGapCustomized: pageGapCustomized,
       dualPage: dualPageOverride ?? rawDualPage,
       dualPageOverride: dualPageOverride,
+      coverOffset: coverOffset,
       rtlOverride: rtlOverride,
       imageFit: normalizedFit,
       canvasTheme: normalizedCanvasTheme,
@@ -88,6 +97,10 @@ class ComicReaderDisplaySettings {
   /// - 为空时按模式感知默认（桌面宽屏 `>= 960` 在 Book 模式默认开启双页仿真，Swipe 默认单页）。
   final bool? dualPageOverride;
 
+  /// 双页封面偏移（`Shift Spread +1`）：为 true 时不将第 1 页单独拆作封面，
+  /// 直接从第 1–2 页开始两两配对，解决无封面或双扉页漫画的跨页错位。
+  final bool coverOffset;
+
   /// 单本漫画阅读方向覆写（true = RTL 日漫右翻左，null = 跟随清单默认）。
   final bool? rtlOverride;
 
@@ -106,6 +119,25 @@ class ComicReaderDisplaySettings {
     };
   }
 
+  /// 统一判断当前视口是否允许启用跨页（双页 / Book 3D 仿真翻页）。
+  ///
+  /// 手机横屏（高度 <= 480 且宽 > 高）即使宽度超过 700dp 也保持单页，
+  /// 600dp+ 平板与 >= 900dp 桌面窗口统一允许 Book 与双页跨页。
+  static bool supportsSpreadViewport({
+    required double viewportWidth,
+    double? viewportHeight,
+  }) {
+    final shortSide =
+        viewportHeight == null
+            ? viewportWidth
+            : (viewportWidth < viewportHeight ? viewportWidth : viewportHeight);
+    final isShortPhoneLandscape =
+        viewportHeight != null &&
+        viewportHeight <= 480 &&
+        viewportWidth > viewportHeight;
+    return !isShortPhoneLandscape && (shortSide >= 600 || viewportWidth >= 900);
+  }
+
   /// 解析当前模式与视口宽度下是否实际启用双页跨页显示。
   bool resolveDualPage({
     required double viewportWidth,
@@ -117,12 +149,10 @@ class ComicReaderDisplaySettings {
         viewportHeight == null
             ? viewportWidth
             : (viewportWidth < viewportHeight ? viewportWidth : viewportHeight);
-    final isShortPhoneLandscape =
-        viewportHeight != null &&
-        viewportHeight <= 480 &&
-        viewportWidth > viewportHeight;
-    final supportsDual =
-        !isShortPhoneLandscape && (shortSide >= 600 || viewportWidth >= 900);
+    final supportsDual = supportsSpreadViewport(
+      viewportWidth: viewportWidth,
+      viewportHeight: viewportHeight,
+    );
     if (effectiveMode == 'scroll' || !supportsDual) {
       return false;
     }
@@ -149,6 +179,7 @@ class ComicReaderDisplaySettings {
     bool? dualPage,
     bool? dualPageOverride,
     bool clearDualPageOverride = false,
+    bool? coverOffset,
     bool? rtlOverride,
     bool clearRtlOverride = false,
     String? imageFit,
@@ -166,6 +197,7 @@ class ComicReaderDisplaySettings {
       pageGapCustomized: pageGap != null ? true : pageGapCustomized,
       dualPage: dualPage ?? dualPageOverride ?? this.dualPage,
       dualPageOverride: nextDualOverride,
+      coverOffset: coverOffset ?? this.coverOffset,
       rtlOverride: clearRtlOverride ? null : (rtlOverride ?? this.rtlOverride),
       imageFit: imageFit ?? this.imageFit,
       canvasTheme: canvasTheme ?? this.canvasTheme,
@@ -175,10 +207,19 @@ class ComicReaderDisplaySettings {
   Map<String, dynamic> toPreferences({
     String? itemId,
     Map<String, dynamic>? existingRtlMap,
+    Map<String, dynamic>? existingCoverOffsetMap,
   }) {
     final nextRtlMap = <String, dynamic>{...?existingRtlMap};
     if (itemId != null && rtlOverride != null) {
       nextRtlMap[itemId] = rtlOverride;
+    }
+    final nextCoverOffsetMap = <String, dynamic>{...?existingCoverOffsetMap};
+    if (itemId != null) {
+      if (coverOffset) {
+        nextCoverOffsetMap[itemId] = true;
+      } else {
+        nextCoverOffsetMap.remove(itemId);
+      }
     }
     return {
       'comicReadingMode': readingMode,
@@ -191,6 +232,8 @@ class ComicReaderDisplaySettings {
       'comicImageFit': imageFit,
       'comicCanvasTheme': canvasTheme,
       if (nextRtlMap.isNotEmpty) 'comicRtlByItem': nextRtlMap,
+      if (nextCoverOffsetMap.isNotEmpty)
+        'comicCoverOffsetByItem': nextCoverOffsetMap,
     };
   }
 }
@@ -216,11 +259,19 @@ Map<String, dynamic> mergeComicReaderPreferences({
       mergedRtl[entry.key.toString()] = entry.value;
     }
   }
+  final mergedCoverOffset = <String, dynamic>{};
+  final rawCurrentCoverOffset = current['comicCoverOffsetByItem'];
+  if (rawCurrentCoverOffset is Map) {
+    for (final entry in rawCurrentCoverOffset.entries) {
+      mergedCoverOffset[entry.key.toString()] = entry.value;
+    }
+  }
 
   Map<String, dynamic> serialize(ComicReaderDisplaySettings settings) {
     final prefs = settings.toPreferences(
       itemId: itemId,
       existingRtlMap: mergedRtl,
+      existingCoverOffsetMap: mergedCoverOffset,
     );
     final updatedRtl = prefs['comicRtlByItem'];
     if (updatedRtl is Map) {
@@ -230,6 +281,14 @@ Map<String, dynamic> mergeComicReaderPreferences({
           for (final entry in updatedRtl.entries)
             entry.key.toString(): entry.value,
         });
+    }
+    final updatedCoverOffset = prefs['comicCoverOffsetByItem'];
+    mergedCoverOffset.clear();
+    if (updatedCoverOffset is Map) {
+      mergedCoverOffset.addAll({
+        for (final entry in updatedCoverOffset.entries)
+          entry.key.toString(): entry.value,
+      });
     }
     return prefs;
   }
@@ -245,6 +304,12 @@ Map<String, dynamic> mergeComicReaderPreferences({
       mergedRtl[entry.key.toString()] = entry.value;
     }
   }
+  final patchCoverOffset = patch['comicCoverOffsetByItem'];
+  if (patchCoverOffset is Map) {
+    for (final entry in patchCoverOffset.entries) {
+      mergedCoverOffset[entry.key.toString()] = entry.value;
+    }
+  }
 
   return {
     ...current,
@@ -252,5 +317,7 @@ Map<String, dynamic> mergeComicReaderPreferences({
     if (pendingPrefs != null) ...pendingPrefs,
     ...patch,
     if (mergedRtl.isNotEmpty) 'comicRtlByItem': mergedRtl,
+    if (mergedCoverOffset.isNotEmpty)
+      'comicCoverOffsetByItem': mergedCoverOffset,
   };
 }

@@ -53,6 +53,8 @@ abstract final class DesktopRoutes {
   static String photoDetail(String id) => '/photos/$id';
   static String photoAlbumDetail(String id) => '/photos/albums/$id';
   static String bookDetail(String id) => '/reader/items/$id';
+  static String readerSeries(String seriesKey) =>
+      '/reader/series/${Uri.encodeComponent(seriesKey)}';
   static String filePreview(String id) => '/files/preview/$id';
   static String filesFolder(String id, {String? name}) =>
       Uri(

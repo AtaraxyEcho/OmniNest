@@ -2,8 +2,22 @@
 /// 漫画清单、批注/书签/统计与控制器入口。
 library;
 
+export 'package:omninest/features/reader/application/reader_analytics_providers.dart'
+    show
+        readerHeatmapProvider,
+        readerItemActivityProvider,
+        readerReadingGoalsProvider,
+        readerSeriesDetailProvider,
+        readerSeriesListProvider;
 export 'package:omninest/features/reader/application/reader_bookshelf_controller.dart'
     show readerBookshelfControllerProvider;
+export 'package:omninest/features/reader/application/reader_collections_controller.dart'
+    show
+        ReaderFacetsQuery,
+        readerCollectionsProvider,
+        readerCollectionsRevisionProvider,
+        readerFacetsProvider,
+        readerOrganizationActionsProvider;
 export 'package:omninest/features/reader/application/reader_comic_image_provider.dart'
     show comicImageLoaderProvider;
 export 'package:omninest/features/reader/application/reader_comic_service.dart'
@@ -25,8 +39,14 @@ export 'package:omninest/features/reader/application/reader_favorite_provider.da
     show readerItemFavoriteProvider, setReaderItemFavorited;
 export 'package:omninest/features/reader/application/reader_notes_exporter.dart'
     show saveReaderNotesText;
+export 'package:omninest/features/reader/application/reader_opds_providers.dart'
+    show
+        ReaderDuplicatesController,
+        ReaderOpdsOverviewController,
+        readerDuplicatesProvider,
+        readerOpdsOverviewProvider;
 export 'package:omninest/features/reader/application/reader_read_status.dart'
-    show setReaderItemReadStatus;
+    show setReaderItemReadStatus, setReaderItemReadingStatus;
 // 后端 `ReaderItemDetailDto` 只有 item + progress，文本章节来自文本清单，
 // 漫画目录与画页来自漫画清单。
 export 'package:omninest/features/reader/application/reader_book_provider.dart'
@@ -55,14 +75,38 @@ export 'package:omninest/features/reader/domain/reader_category_normalizer.dart'
         resolveReaderCategoryKeysFromGenres;
 export 'package:omninest/features/reader/domain/reader_models.dart'
     show
+        ReaderBatchAction,
+        ReaderBatchFailedItem,
+        ReaderBatchResult,
         ReaderChapter,
+        ReaderCollection,
+        ReaderCreatedOpdsToken,
         ReaderDailyReading,
         ReaderDashboard,
+        ReaderDuplicateCandidate,
+        ReaderDuplicateGroup,
+        ReaderDuplicateMergeResult,
+        ReaderFacetCount,
+        ReaderFacets,
+        ReaderHeatmap,
+        ReaderHeatmapDay,
         ReaderItem,
+        ReaderItemActivity,
         ReaderItemDetail,
+        ReaderOpdsOverview,
+        ReaderOpdsToken,
         ReaderProgress,
+        ReaderReadingGoal,
+        ReaderReadingStatus,
         ReaderScrapeBatchResult,
-        ReaderScrapeCandidate;
+        ReaderScrapeCandidate,
+        ReaderSeriesDetail,
+        ReaderSeriesPage,
+        ReaderSeriesSummary,
+        ReaderServerSortBy,
+        ReaderSessionRecord,
+        decodeReaderSeriesKey,
+        encodeReaderSeriesKey;
 export 'package:omninest/features/reader/presentation/widgets/reader_metadata_scrape_dialog.dart'
     show showReaderMetadataScrapeDialog;
 export 'package:omninest/features/reader/domain/reader_stats.dart'

@@ -66,8 +66,65 @@ public final class ReaderDtos {
             String coverImageUrl,
             boolean hasManualMetadataOverride,
             String metadataStatus,
-            String metadataSource
+            String metadataSource,
+            /** 当前用户阅读状态：UNREAD / READING / COMPLETED */
+            String readingStatus,
+            /** 是否为用户手动锁定状态 */
+            boolean statusManual,
+            /** 当前用户最近完读时间 */
+            Instant completedAt,
+            /** 当前用户最近阅读时间 */
+            Instant lastReadAt,
+            /** 当前用户将该条目加入的自定义书单 ID 列表 */
+            List<UUID> collectionIds
     ) {
+        public ReaderItemDto(
+                UUID id,
+                UUID fileNodeId,
+                String itemType,
+                String contentKind,
+                String title,
+                String authorName,
+                String coverUrl,
+                String description,
+                String publisher,
+                String language,
+                BigDecimal rating,
+                LocalDate releaseDate,
+                List<String> genres,
+                String serialStatus,
+                String isbn,
+                Instant createdAt,
+                Instant updatedAt,
+                boolean addedToBookshelf,
+                Double progressPercent,
+                String spaceType,
+                int manifestVersion,
+                String importStatus,
+                String parseErrorCode,
+                String parseErrorMessage,
+                String readerType,
+                String seriesName,
+                Integer volumeNumber,
+                String coverImageUrl,
+                boolean hasManualMetadataOverride,
+                String metadataStatus,
+                String metadataSource
+        ) {
+            this(id, fileNodeId, itemType, contentKind, title, authorName, coverUrl, description,
+                    publisher, language, rating, releaseDate, genres, serialStatus, isbn, createdAt, updatedAt,
+                    addedToBookshelf, progressPercent, spaceType, manifestVersion, importStatus, parseErrorCode,
+                    parseErrorMessage, readerType, seriesName, volumeNumber, coverImageUrl,
+                    hasManualMetadataOverride, metadataStatus, metadataSource,
+                    inferDefaultStatus(progressPercent), false, null, null, List.of());
+        }
+
+        private static String inferDefaultStatus(Double progressPercent) {
+            if (progressPercent == null || progressPercent <= 0.0) {
+                return "UNREAD";
+            }
+            return progressPercent >= 0.90 ? "COMPLETED" : "READING";
+        }
         public ReaderItemDto(
                 UUID id,
                 UUID fileNodeId,
@@ -163,8 +220,32 @@ public final class ReaderDtos {
             @DecimalMin(value = "0.0", message = "intraPageOffset 不能小于 0")
             @DecimalMax(value = "1.0", message = "intraPageOffset 不能大于 1")
             Double intraPageOffset,
-            Instant updatedAt
+            Instant updatedAt,
+            /** 用户级阅读状态：UNREAD / READING / COMPLETED */
+            String readingStatus,
+            boolean statusManual,
+            Instant startedAt,
+            Instant completedAt
     ) {
+        public ReaderProgressDto(
+                long charOffset,
+                BigDecimal progressPercent,
+                String readingMode,
+                String chapterId,
+                UUID pageId,
+                Integer pageIndex,
+                String pageFingerprint,
+                UUID sourceId,
+                Integer sourcePageIndex,
+                String catalogKey,
+                Integer manifestVersion,
+                Double intraPageOffset,
+                Instant updatedAt
+        ) {
+            this(charOffset, progressPercent, readingMode, chapterId, pageId, pageIndex,
+                    pageFingerprint, sourceId, sourcePageIndex, catalogKey, manifestVersion,
+                    intraPageOffset, updatedAt, "UNREAD", false, null, null);
+        }
     }
 
     /** 书签。 */
@@ -608,6 +689,225 @@ public final class ReaderDtos {
     /** 从文件节点设置封面请求。 */
     public record SetCoverFromFileRequest(
             @NotNull UUID fileNodeId
+    ) {
+    }
+
+    // ==================== Phase A: 状态 / 书单 / 分面 / 批量操作 ====================
+
+    /** 显式设置阅读状态请求。 */
+    public record UpdateReadingStatusRequest(
+            @NotBlank(message = "阅读状态不能为空")
+            @Pattern(regexp = "^(UNREAD|READING|COMPLETED)$", message = "阅读状态仅支持 UNREAD / READING / COMPLETED")
+            String readingStatus,
+            boolean resetProgress
+    ) {
+    }
+
+    /** 自定义书单 DTO。 */
+    public record ReaderCollectionDto(
+            UUID id,
+            String name,
+            String description,
+            String icon,
+            String accentColor,
+            int sortOrder,
+            boolean pinned,
+            long itemCount,
+            List<String> previewCoverUrls,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+    }
+
+    /** 新建自定义书单请求。 */
+    public record CreateCollectionRequest(
+            @NotBlank(message = "书单名称不能为空")
+            @Size(max = 120, message = "书单名称长度不能超过 120")
+            String name,
+            @Size(max = 500, message = "书单简介长度不能超过 500")
+            String description,
+            @Size(max = 40, message = "图标标识长度不能超过 40")
+            String icon,
+            @Size(max = 16, message = "主题色长度不能超过 16")
+            String accentColor,
+            Boolean pinned
+    ) {
+    }
+
+    /** 更新自定义书单请求。 */
+    public record UpdateCollectionRequest(
+            @Size(max = 120, message = "书单名称长度不能超过 120")
+            String name,
+            @Size(max = 500, message = "书单简介长度不能超过 500")
+            String description,
+            @Size(max = 40, message = "图标标识长度不能超过 40")
+            String icon,
+            @Size(max = 16, message = "主题色长度不能超过 16")
+            String accentColor,
+            Integer sortOrder,
+            Boolean pinned
+    ) {
+    }
+
+    /** 书单条目增删请求。 */
+    public record CollectionItemsRequest(
+            @NotNull(message = "itemIds 不能为空")
+            @Size(min = 1, max = 200, message = "单次操作条目数必须在 1 到 200 之间")
+            List<UUID> itemIds
+    ) {
+    }
+
+    /** 书单条目重排请求。 */
+    public record ReorderCollectionItemsRequest(
+            @NotNull(message = "orderedItemIds 不能为空")
+            @Size(min = 1, max = 500, message = "单次重排条目数必须在 1 到 500 之间")
+            List<UUID> orderedItemIds
+    ) {
+    }
+
+    /** 分面标签计数。 */
+    public record ReaderFacetCountDto(
+            String label,
+            long count
+    ) {
+    }
+
+    /** 书库/书架分面统计响应。 */
+    public record ReaderFacetsDto(
+            long allCount,
+            long unreadCount,
+            long readingCount,
+            long completedCount,
+            List<ReaderFacetCountDto> genres
+    ) {
+    }
+
+    /** 批量操作请求。 */
+    public record ReaderBatchRequest(
+            @NotBlank(message = "批量操作类型不能为空")
+            @Pattern(
+                    regexp = "^(ADD_TO_BOOKSHELF|REMOVE_FROM_BOOKSHELF|SET_STATUS|ADD_TO_COLLECTION|REMOVE_FROM_COLLECTION|QUEUE_SCRAPE|DELETE)$",
+                    message = "不支持的批量操作类型"
+            )
+            String action,
+            @NotNull(message = "itemIds 不能为空")
+            @Size(min = 1, max = 100, message = "单次批量操作最多支持 100 个条目")
+            List<UUID> itemIds,
+            String readingStatus,
+            Boolean resetProgress,
+            UUID collectionId,
+            Boolean deleteSourceFiles
+    ) {
+    }
+
+    /** 批量操作单项失败明细。 */
+    public record ReaderBatchFailedItem(
+            UUID itemId,
+            String reason
+    ) {
+    }
+
+    /** 批量操作响应。 */
+    public record ReaderBatchResponse(
+            String action,
+            List<UUID> succeededIds,
+            List<ReaderBatchFailedItem> failedItems
+    ) {
+    }
+
+    // ==================== Phase B: 单书活动 / 阅读目标 / 年度热力图 / 系列详情 ====================
+
+    /** 单条阅读会话记录。 */
+    public record ReaderSessionRecordDto(
+            UUID id,
+            Instant startedAt,
+            Instant endedAt,
+            int durationSeconds
+    ) {
+    }
+
+    /** 单书阅读活动报告。 */
+    public record ReaderItemActivityDto(
+            UUID itemId,
+            long totalDurationSeconds,
+            long sessionCount,
+            long avgSessionSeconds,
+            Instant firstReadAt,
+            Instant lastReadAt,
+            List<ReaderDailyMinutesDto> dailyMinutes,
+            List<ReaderSessionRecordDto> recentSessions
+    ) {
+    }
+
+    /** 个人阅读目标与当前达成情况。 */
+    public record ReaderReadingGoalDto(
+            int dailyMinutesTarget,
+            int weeklyMinutesTarget,
+            int yearlyBooksTarget,
+            int todayMinutes,
+            int weekMinutes,
+            int yearCompletedBooks,
+            Instant updatedAt
+    ) {
+    }
+
+    /** 更新个人阅读目标请求。 */
+    public record UpdateReadingGoalRequest(
+            @Min(value = 5, message = "每日目标需在 5 到 720 分钟之间")
+            @Max(value = 720, message = "每日目标需在 5 到 720 分钟之间")
+            int dailyMinutesTarget,
+            @Min(value = 15, message = "每周目标需在 15 到 5040 分钟之间")
+            @Max(value = 5040, message = "每周目标需在 15 到 5040 分钟之间")
+            int weeklyMinutesTarget,
+            @Min(value = 1, message = "年度完本目标需在 1 到 1000 本之间")
+            @Max(value = 1000, message = "年度完本目标需在 1 到 1000 本之间")
+            int yearlyBooksTarget
+    ) {
+    }
+
+    /** 年度热力图单日数据。 */
+    public record ReaderHeatmapDayDto(
+            LocalDate date,
+            int minutes,
+            int level
+    ) {
+    }
+
+    /** 年度阅读热力图报告。 */
+    public record ReaderHeatmapDto(
+            int year,
+            long totalMinutes,
+            int activeDays,
+            int completedBooksInYear,
+            List<ReaderHeatmapDayDto> days
+    ) {
+    }
+
+    /** 书库系列聚合摘要卡片。 */
+    public record ReaderSeriesSummaryDto(
+            String seriesKey,
+            String seriesName,
+            String authorName,
+            String contentKind,
+            int volumeCount,
+            int completedVolumeCount,
+            double aggregateProgress,
+            List<String> previewCoverUrls,
+            Instant lastReadAt
+    ) {
+    }
+
+    /** 统一系列详情（含按卷排序列表与一键续读下一卷 ID）。 */
+    public record ReaderSeriesDetailDto(
+            String seriesKey,
+            String seriesName,
+            String authorName,
+            String contentKind,
+            int volumeCount,
+            int completedVolumeCount,
+            double aggregateProgress,
+            UUID nextVolumeItemId,
+            List<ReaderItemDto> volumes
     ) {
     }
 }

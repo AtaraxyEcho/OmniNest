@@ -51,6 +51,14 @@ public class ReaderTextManifestService {
      */
     @Transactional(rollbackFor = Exception.class)
     public List<UUID> replaceManifest(UUID itemId, ParsedTextBook parsedBook) {
+        return replaceManifest(itemId, parsedBook, true);
+    }
+
+    /**
+     * 原子替换文本书籍解析结果，并允许由调用方决定是否暂保持 PARSING 直至派生章节正文落盘完毕。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public List<UUID> replaceManifest(UUID itemId, ParsedTextBook parsedBook, boolean markReadyImmediately) {
         ReaderItem item = itemRepository.findByIdForUpdate(itemId)
                 .or(() -> itemRepository.findById(itemId))
                 .orElseThrow(() -> new BusinessException(ErrorCode.BOOK_NOT_FOUND, "阅读条目不存在"));
@@ -69,17 +77,41 @@ public class ReaderTextManifestService {
                 .map(draft -> toEntity(itemId, draft))
                 .toList());
         applyParsedMetadata(item, parsedBook);
-        item.setImportStatus("READY");
+        item.setImportStatus(markReadyImmediately ? "READY" : "PARSING");
         item.setParseErrorCode(null);
         item.setParseErrorMessage(null);
-        item.setParsedAt(Instant.now());
+        if (markReadyImmediately) {
+            item.setParsedAt(Instant.now());
+        }
         // 每章正文派生资产按 (itemId, manifestVersion) 定位，清单替换必须推进版本号，
         // 否则重解析后旧版本正文仍会被继续命中。
         item.setManifestVersion(item.getManifestVersion() + 1);
         itemRepository.save(item);
-        syncEventService.invalidate(item.getOwnerUserId(), SyncScope.READER, "READER_LIBRARY", Map.of());
+        if (markReadyImmediately) {
+            syncEventService.invalidate(item.getOwnerUserId(), SyncScope.READER, "READER_LIBRARY", Map.of());
+        }
         persistCoverAfterCommit(itemId, parsedBook.cover());
         return obsoleteChapterAssetIds;
+    }
+
+    /**
+     * 在预渲染派生章节正文全部落盘后将条目置为 READY，防止前端过早打开读取到 404。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void markReadyAfterMaterialization(UUID itemId) {
+        itemRepository.findByIdForUpdate(itemId)
+                .or(() -> itemRepository.findById(itemId))
+                .ifPresent(item -> {
+                    if (!"TEXT".equalsIgnoreCase(item.getContentKind())) {
+                        return;
+                    }
+                    item.setImportStatus("READY");
+                    item.setParseErrorCode(null);
+                    item.setParseErrorMessage(null);
+                    item.setParsedAt(Instant.now());
+                    itemRepository.save(item);
+                    syncEventService.invalidate(item.getOwnerUserId(), SyncScope.READER, "READER_LIBRARY", Map.of());
+                });
     }
 
     /**

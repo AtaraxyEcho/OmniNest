@@ -102,34 +102,11 @@ Future<void> _markBookFinished(
 ) async {
   final l10n = AppLocalizations.of(context);
   try {
-    final detail = await ref.read(readerItemDetailProvider(item.id).future);
-    final progress = detail.progress;
-    await ref
-        .read(readerProgressSyncServiceProvider)
-        .sync(
-          itemId: item.id,
-          charOffset: progress?.charOffset ?? 0,
-          progressPercent: 1,
-          readingMode:
-              progress?.readingMode ??
-              (item.isComic || item.itemType.toUpperCase() == 'PDF'
-                  ? 'page'
-                  : 'scroll'),
-          chapterId: progress?.chapterId,
-          pageId: progress?.pageId,
-          pageIndex: progress?.pageIndex,
-          pageFingerprint: progress?.pageFingerprint,
-          sourceId: progress?.sourceId,
-          sourcePageIndex: progress?.sourcePageIndex,
-          catalogKey: progress?.catalogKey,
-          manifestVersion: progress?.manifestVersion,
-          intraPageOffset: progress?.intraPageOffset,
-          clientUpdatedAt: DateTime.now(),
-        );
-    if (!context.mounted) return;
-    ref.invalidate(readerItemDetailProvider(item.id));
-    ref.invalidate(readerStatsProvider);
-    await ref.read(readerCenterControllerProvider.notifier).refresh();
+    await setReaderItemReadingStatus(
+      ref,
+      item: item,
+      readingStatus: ReaderReadingStatus.completed,
+    );
     if (!context.mounted) return;
     showDesktopToast(
       context,
@@ -169,6 +146,28 @@ void _openBookContextMenu({
       onPressed: onRead,
     ),
     DesktopMenuItem(
+      label: '加入书单...',
+      icon: DesktopIcons.bookmark,
+      onPressed: () {
+        unawaited(
+          showReaderCollectionPickerDialog(
+            context,
+            ref,
+            itemIds: <String>[item.id],
+            initialCollectionIds: item.collectionIds.toSet(),
+            singleItemToggleMode: true,
+          ),
+        );
+      },
+    ),
+    DesktopMenuItem(
+      label: '设置阅读状态...',
+      icon: DesktopIcons.check,
+      onPressed: () {
+        unawaited(showReaderStatusPickerDialog(context, ref, item: item));
+      },
+    ),
+    DesktopMenuItem(
       label: l10n.readerDetailEditMeta,
       icon: DesktopIcons.edit,
       onPressed: () {
@@ -206,12 +205,18 @@ class _BookCard extends ConsumerWidget {
     required this.volumeCount,
     required this.onTap,
     required this.onRead,
+    this.selectionMode = false,
+    this.selected = false,
+    this.onToggleSelect,
   });
 
   final ReaderItem item;
   final int volumeCount;
   final VoidCallback onTap;
   final VoidCallback onRead;
+  final bool selectionMode;
+  final bool selected;
+  final VoidCallback? onToggleSelect;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -246,7 +251,10 @@ class _BookCard extends ConsumerWidget {
                 button: true,
                 label: item.title,
                 child: GestureDetector(
-                  onTap: onTap,
+                  onTap:
+                      selectionMode && onToggleSelect != null
+                          ? onToggleSelect
+                          : onTap,
                   onSecondaryTapDown:
                       (details) => _openBookContextMenu(
                         context: context,
@@ -262,6 +270,47 @@ class _BookCard extends ConsumerWidget {
                       fit: StackFit.expand,
                       children: [
                         _BookCover(item: item, hoveredOverride: hovered),
+                        if (selectionMode || selected || (hovered && onToggleSelect != null))
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: GestureDetector(
+                              onTap: onToggleSelect,
+                              behavior: HitTestBehavior.opaque,
+                              child: AnimatedContainer(
+                                duration: DesktopMotion.of(
+                                  context,
+                                  DesktopMotion.fast,
+                                ),
+                                width: 24,
+                                height: 24,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color:
+                                      selected
+                                          ? skin.accent
+                                          : Colors.black.withValues(alpha: 0.56),
+                                  border: Border.all(
+                                    color:
+                                        selected
+                                            ? skin.accent
+                                            : Colors.white.withValues(
+                                              alpha: 0.85,
+                                            ),
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child:
+                                    selected
+                                        ? Icon(
+                                          DesktopIcons.check,
+                                          size: 14,
+                                          color: skin.accentInk,
+                                        )
+                                        : null,
+                              ),
+                            ),
+                          ),
                         if (volumeCount > 1)
                           Positioned(
                             left: 8,

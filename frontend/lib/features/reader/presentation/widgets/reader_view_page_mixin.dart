@@ -610,8 +610,8 @@ mixin ReaderViewPageMixin on ConsumerState<ReaderViewPage> {
   // 章节切换
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-  /// 尝试按偏移量切换章节。
-  void tryNavigateChapter(int offset) {
+  /// 尝试按偏移量切换章节，返回是否实际发起了章节切换（首/末章边界返回 false）。
+  bool tryNavigateChapter(int offset) {
     final chapters = contentLoader?.allChapters ?? [];
     final idx = chapters.indexWhere((c) => c.id == currentChapterId) + offset;
     if (idx < 0 || idx >= chapters.length) {
@@ -621,7 +621,7 @@ mixin ReaderViewPageMixin on ConsumerState<ReaderViewPage> {
               ? l10n.readerAlreadyFirstChapter
               : l10n.readerAlreadyLastChapter;
       showReaderSnackBar(context, msg);
-      return;
+      return false;
     }
     // 回退整章是跳转行为，提供"回到原进度"浮层；顺序前进保持干净
     final intent =
@@ -629,6 +629,7 @@ mixin ReaderViewPageMixin on ConsumerState<ReaderViewPage> {
             ? const ReaderChapterNavigationIntent.end(offerReturn: true)
             : const ReaderChapterNavigationIntent.start();
     unawaited(switchToChapter(chapters[idx].id, intent: intent));
+    return true;
   }
 
   /// 使用明确的进入位置切换章节。

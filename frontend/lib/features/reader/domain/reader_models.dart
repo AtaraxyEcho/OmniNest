@@ -2,12 +2,15 @@ import 'package:omninest/features/reader/domain/parsed_book.dart';
 
 export 'package:omninest/features/reader/domain/comic_models.dart';
 export 'package:omninest/features/reader/domain/parsed_book.dart';
+export 'package:omninest/features/reader/domain/reader_analytics_models.dart';
 export 'package:omninest/features/reader/domain/reader_annotation.dart';
 export 'package:omninest/features/reader/domain/reader_bookmark.dart';
 export 'package:omninest/features/reader/domain/reader_dashboard.dart';
 export 'package:omninest/features/reader/domain/reader_file_ticket.dart';
 export 'package:omninest/features/reader/domain/reader_item.dart';
 export 'package:omninest/features/reader/domain/reader_note.dart';
+export 'package:omninest/features/reader/domain/reader_opds_models.dart';
+export 'package:omninest/features/reader/domain/reader_organization_models.dart';
 export 'package:omninest/features/reader/domain/reader_progress.dart';
 export 'package:omninest/features/reader/domain/reader_stats.dart';
 

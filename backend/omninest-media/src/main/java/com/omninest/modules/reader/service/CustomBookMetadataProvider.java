@@ -48,8 +48,13 @@ public class CustomBookMetadataProvider implements ReaderMetadataProvider {
 
     @Override
     public List<ReaderScrapeCandidate> search(NormalizedBookQuery query) {
+        return searchWithStatus(query).candidates();
+    }
+
+    @Override
+    public ProviderSearchResult searchWithStatus(NormalizedBookQuery query) {
         if (!isEnabled()) {
-            return List.of();
+            return new ProviderSearchResult(List.of(), false);
         }
         String baseUrl = trimTrailingSlash(configService.customBaseUrl());
         StringBuilder uriStr = new StringBuilder(baseUrl).append("/search?");
@@ -75,13 +80,13 @@ public class CustomBookMetadataProvider implements ReaderMetadataProvider {
         try {
             JsonNode root = httpClient.getJson(baseUrl, URI.create(uriStr.toString()), headers, false);
             if (root == null) {
-                return List.of();
+                return new ProviderSearchResult(List.of(), false);
             }
             JsonNode array = root.isArray()
                     ? root
                     : (root.path("items").isArray() ? root.path("items") : root.path("data"));
             if (!array.isArray()) {
-                return List.of();
+                return new ProviderSearchResult(List.of(), false);
             }
             List<ReaderScrapeCandidate> results = new ArrayList<>();
             for (JsonNode item : array) {
@@ -138,13 +143,13 @@ public class CustomBookMetadataProvider implements ReaderMetadataProvider {
                         score
                 ));
             }
-            return results;
+            return new ProviderSearchResult(results, false);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            return List.of();
+            return new ProviderSearchResult(List.of(), true);
         } catch (IOException | RuntimeException exception) {
             log.debug("自定义图书元数据网关检索失败: title={}, err={}", query.cleanTitle(), exception.getMessage());
-            return List.of();
+            return new ProviderSearchResult(List.of(), true);
         }
     }
 

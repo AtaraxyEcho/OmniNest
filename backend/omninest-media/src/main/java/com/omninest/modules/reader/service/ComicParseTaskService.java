@@ -32,6 +32,7 @@ public class ComicParseTaskService {
     private final TaskRecordService taskRecordService;
     private final FileLifecycleGuard fileLifecycleGuard;
     private final TaskHeartbeatRunner taskHeartbeatRunner;
+    private final ReaderScrapeService readerScrapeService;
 
     @Autowired
     public ComicParseTaskService(
@@ -39,13 +40,26 @@ public class ComicParseTaskService {
             ReaderItemSourceRepository sourceRepository,
             TaskRecordService taskRecordService,
             FileLifecycleGuard fileLifecycleGuard,
-            TaskHeartbeatRunner taskHeartbeatRunner
+            TaskHeartbeatRunner taskHeartbeatRunner,
+            ReaderScrapeService readerScrapeService
     ) {
         this.comicManifestService = comicManifestService;
         this.sourceRepository = sourceRepository;
         this.taskRecordService = taskRecordService;
         this.fileLifecycleGuard = fileLifecycleGuard;
         this.taskHeartbeatRunner = taskHeartbeatRunner;
+        this.readerScrapeService = readerScrapeService;
+    }
+
+    /** 兼容既有单测的五参构造。 */
+    ComicParseTaskService(
+            ReaderComicManifestService comicManifestService,
+            ReaderItemSourceRepository sourceRepository,
+            TaskRecordService taskRecordService,
+            FileLifecycleGuard fileLifecycleGuard,
+            TaskHeartbeatRunner taskHeartbeatRunner
+    ) {
+        this(comicManifestService, sourceRepository, taskRecordService, fileLifecycleGuard, taskHeartbeatRunner, null);
     }
 
     /** 兼容旧单测的四参构造。 */
@@ -55,7 +69,7 @@ public class ComicParseTaskService {
             TaskRecordService taskRecordService,
             FileLifecycleGuard fileLifecycleGuard
     ) {
-        this(comicManifestService, sourceRepository, taskRecordService, fileLifecycleGuard, null);
+        this(comicManifestService, sourceRepository, taskRecordService, fileLifecycleGuard, null, null);
     }
 
     /**
@@ -114,6 +128,14 @@ public class ComicParseTaskService {
             }
             log.info("漫画解析完成: itemId={}, sourceId={}", event.itemId(), event.sourceId());
             markCompleted(event, "漫画解析完成");
+            if (readerScrapeService != null) {
+                try {
+                    readerScrapeService.enqueueAutoScrapeIfNeeded(event.ownerUserId(), event.itemId());
+                } catch (RuntimeException scrapeEx) {
+                    log.debug("漫画解析完成后自动排队在线刮削失败（忽略，不影响解析）: itemId={}, errorType={}",
+                            event.itemId(), scrapeEx.getClass().getSimpleName());
+                }
+            }
         } catch (ReaderImportCancelledException exception) {
             markSourceCancelled(event);
             markCancelled(event);

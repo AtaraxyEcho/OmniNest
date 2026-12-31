@@ -16,6 +16,7 @@ import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_import_section.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_import_queue_cards.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_metadata_section.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_opds_and_duplicates_section.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_scaffold.dart';
 
 /// 内容管理页（仅管理员）：导入、待导入文件、元数据管理与历史。
@@ -40,6 +41,7 @@ class ReaderAdminPage extends ConsumerWidget {
       target: ReaderPageTarget.admin,
       hostedSurface: true,
       enablePopGuard: false,
+      childOwnScroll: true,
       // 托管态已拆为独立二级页，仅留一层模块头，无壳层顶/底栏叠加。
       header:
           hosted
@@ -63,44 +65,54 @@ class ReaderAdminPage extends ConsumerWidget {
                 ref
                     .read(readerCenterControllerProvider.notifier)
                     .loadMoreItems(),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 768),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _AdminSectionHeader(labelKey: 'readerImports'),
-                const SizedBox(height: 16),
-                const ImportFromDeviceButton(),
-                if (importJobs.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  for (final job in importJobs)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: ImportJobRow(job: job),
-                    ),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          padding: ReaderPageScaffold.contentPaddingOf(context),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 768),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _AdminSectionHeader(labelKey: 'readerImports'),
+                  const SizedBox(height: 16),
+                  const ImportFromDeviceButton(),
+                  if (importJobs.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    for (final job in importJobs)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: ImportJobRow(job: job),
+                      ),
+                  ],
+                  const _AdminDivider(),
+                  // ImportSection 自带「待导入文件」标题，此处不再重复
+                  ImportSection(
+                    onImported:
+                        () =>
+                            ref
+                                .read(readerCenterControllerProvider.notifier)
+                                .refresh(),
+                  ),
+                  const _AdminDivider(),
+                  // MetadataSection 自带「元数据管理」标题与搜索，此处不再重复
+                  MetadataSection(items: items),
+                  const _AdminDivider(),
+                  const ReaderOpdsTokensSection(),
+                  const _AdminDivider(),
+                  const ReaderDuplicatesSection(),
+                  const _AdminDivider(),
+                  _AdminSectionHeader(
+                    labelKey: 'readerHistory',
+                    count: inProgressCount,
+                  ),
+                  const SizedBox(height: 16),
+                  const _RecentReading(),
+                  const SizedBox(height: 40),
                 ],
-                const _AdminDivider(),
-                // ImportSection 自带「待导入文件」标题，此处不再重复
-                ImportSection(
-                  onImported:
-                      () =>
-                          ref
-                              .read(readerCenterControllerProvider.notifier)
-                              .refresh(),
-                ),
-                const _AdminDivider(),
-                // MetadataSection 自带「元数据管理」标题与搜索，此处不再重复
-                MetadataSection(items: items),
-                const _AdminDivider(),
-                _AdminSectionHeader(
-                  labelKey: 'readerHistory',
-                  count: inProgressCount,
-                ),
-                const SizedBox(height: 16),
-                const _RecentReading(),
-                const SizedBox(height: 40),
-              ],
+              ),
             ),
           ),
         ),

@@ -79,6 +79,26 @@ public class ReaderProgress {
     @Column(name = "client_updated_at")
     private Instant clientUpdatedAt;
 
+    /** 用户级显式阅读状态：UNREAD / READING / COMPLETED */
+    @Column(name = "reading_status", nullable = false, length = 24)
+    private String readingStatus = ReaderReadingStatus.UNREAD;
+
+    /** 是否由用户手动锁定状态（避免回翻已读完书籍时被自动降回在读） */
+    @Column(name = "status_manual", nullable = false)
+    private boolean statusManual = false;
+
+    /** 首次开始阅读时刻 */
+    @Column(name = "started_at")
+    private Instant startedAt;
+
+    /** 标记或达到已读完的时刻 */
+    @Column(name = "completed_at")
+    private Instant completedAt;
+
+    /** 阅读状态最近一次变更时刻 */
+    @Column(name = "status_updated_at")
+    private Instant statusUpdatedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

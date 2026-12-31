@@ -46,6 +46,9 @@ class _ReaderTableBlockViewState extends State<ReaderTableBlockView> {
   List<double> _tailHeights = const [0.0];
   List<TableRowData>? _measuredRows;
   double _measuredTextScale = 0.0;
+  double _measuredFontSize = 0.0;
+  double _measuredLineHeight = 0.0;
+  String _measuredFontFamily = '';
   int _builtRows = 0;
   bool _fillScheduled = false;
 
@@ -90,12 +93,32 @@ class _ReaderTableBlockViewState extends State<ReaderTableBlockView> {
   }
 
   Widget _rows(int built, double tail) {
+    final visibleRows = widget.rows.take(built).toList(growable: false);
+    var columnCount = 0;
+    for (final row in visibleRows) {
+      if (row.cells.length > columnCount) {
+        columnCount = row.cells.length;
+      }
+    }
+    if (columnCount == 0) {
+      return const SizedBox.shrink();
+    }
+    final borderColor = widget.settings.onSurfaceVariantColor.withValues(
+      alpha: 0.15,
+    );
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (var index = 0; index < built; index++) _row(widget.rows[index]),
+          Table(
+            defaultColumnWidth: const IntrinsicColumnWidth(),
+            defaultVerticalAlignment: TableCellVerticalAlignment.top,
+            children: [
+              for (final row in visibleRows)
+                _tableRow(row, columnCount, borderColor),
+            ],
+          ),
           if (tail > 0.0) SizedBox(height: tail),
         ],
       ),
@@ -125,7 +148,10 @@ class _ReaderTableBlockViewState extends State<ReaderTableBlockView> {
   void _ensureRowHeights() {
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     if (identical(_measuredRows, widget.rows) &&
-        _measuredTextScale == textScale) {
+        _measuredTextScale == textScale &&
+        _measuredFontSize == widget.settings.fontSize &&
+        _measuredLineHeight == widget.settings.lineHeight &&
+        _measuredFontFamily == widget.settings.fontFamily) {
       return;
     }
     final heights = ReaderPaginationEngine.tableRowHeights(
@@ -139,6 +165,9 @@ class _ReaderTableBlockViewState extends State<ReaderTableBlockView> {
     }
     _measuredRows = widget.rows;
     _measuredTextScale = textScale;
+    _measuredFontSize = widget.settings.fontSize;
+    _measuredLineHeight = widget.settings.lineHeight;
+    _measuredFontFamily = widget.settings.fontFamily;
     _tailHeights = tails;
   }
 
@@ -162,57 +191,57 @@ class _ReaderTableBlockViewState extends State<ReaderTableBlockView> {
     });
   }
 
-  Widget _row(TableRowData row) {
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: widget.settings.onSurfaceVariantColor.withValues(
-              alpha: 0.15,
-            ),
-            width: ReaderContentBlockItem.tableRowBorderWidth,
-          ),
+  TableRow _tableRow(TableRowData row, int columnCount, Color borderColor) {
+    final headerBg =
+        row.isHeader
+            ? widget.settings.onSurfaceVariantColor.withValues(alpha: 0.08)
+            : null;
+    // 行底边绘制在单元格 Container 内（计入行高），确保整表布局高度与
+    // ReaderPaginationEngine.tableRowHeights 的逐行测量完全等高，同时保留
+    // Table(IntrinsicColumnWidth) 跨行列宽对齐。
+    final cellDecoration = BoxDecoration(
+      color: headerBg,
+      border: Border(
+        bottom: BorderSide(
+          color: borderColor,
+          width: ReaderContentBlockItem.tableRowBorderWidth,
         ),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final cell in row.cells)
-            Container(
-              constraints: const BoxConstraints(minWidth: 60),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 8,
-                vertical: ReaderContentBlockItem.tableCellVerticalPadding,
-              ),
-              decoration: BoxDecoration(
-                color:
-                    row.isHeader
-                        ? widget.settings.onSurfaceVariantColor.withValues(
-                          alpha: 0.08,
-                        )
-                        : null,
-              ),
-              child: Text.rich(
-                TextSpan(
-                  style: widget.settings.bodyStyle,
-                  children: [
-                    for (final span in cell)
-                      widget.spanBuilder(
-                        span,
-                        weight:
-                            row.isHeader
-                                ? FontWeight.w700
-                                : span.isBold
-                                ? FontWeight.w700
-                                : FontWeight.w400,
-                      ),
-                  ],
-                ),
-                strutStyle: widget.settings.bodyStrutStyle(),
-              ),
+    );
+    return TableRow(
+      children: [
+        for (var col = 0; col < columnCount; col++)
+          Container(
+            constraints: const BoxConstraints(minWidth: 60),
+            decoration: cellDecoration,
+            padding: const EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: ReaderContentBlockItem.tableCellVerticalPadding,
             ),
-        ],
-      ),
+            child:
+                col < row.cells.length
+                    ? Text.rich(
+                      TextSpan(
+                        style: widget.settings.bodyStyle,
+                        children: [
+                          for (final span in row.cells[col])
+                            widget.spanBuilder(
+                              span,
+                              weight:
+                                  row.isHeader
+                                      ? FontWeight.w700
+                                      : span.isBold
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                            ),
+                        ],
+                      ),
+                      softWrap: false,
+                      strutStyle: widget.settings.bodyStrutStyle(),
+                    )
+                    : const SizedBox.shrink(),
+          ),
+      ],
     );
   }
 }

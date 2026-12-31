@@ -81,6 +81,18 @@ const readerSearchMatchLimit = 60;
 /// 原生端达到此长度后改用后台 isolate 扫描。
 const readerSearchIsolateThreshold = 12000;
 
+final RegExp _cjkSearchPattern = RegExp(
+  r'[\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u30FF\uAC00-\uD7AF]',
+);
+
+/// 全书检索最小查询门槛：允许单字中日韩表意字符（如「剑」「雪」「爱」），
+/// 拉丁/数字仍需至少 2 字符以免单字母命中全书噪声。
+bool isValidBookSearchQuery(String query) {
+  final trimmed = query.trim();
+  if (trimmed.isEmpty) return false;
+  return trimmed.length >= 2 || _cjkSearchPattern.hasMatch(trimmed);
+}
+
 /// 扫描纯文本并返回原字符串码元偏移。
 ReaderSearchScanResult scanReaderSearchChunk(
   (String plainText, String query, int limit) args,
@@ -169,7 +181,8 @@ class _ReaderFindPanelState extends State<ReaderFindPanel> {
     final trimmed = query.trim();
     final generation = ++_searchGeneration;
     _searchTimer?.cancel();
-    if (trimmed.isEmpty || (widget.searchBook != null && trimmed.length < 2)) {
+    if (trimmed.isEmpty ||
+        (widget.searchBook != null && !isValidBookSearchQuery(trimmed))) {
       setState(() {
         _matches = const [];
         _bookMatches = null;
@@ -355,7 +368,7 @@ class _ReaderFindPanelState extends State<ReaderFindPanel> {
                   _isSearching ||
                           _controller.text.trim().isEmpty ||
                           (widget.searchBook != null &&
-                              _controller.text.trim().length < 2)
+                              !isValidBookSearchQuery(_controller.text.trim()))
                       ? null
                       : l10n.readerSearchResultCount(
                         _bookMatches?.length ?? _matches.length,
@@ -415,8 +428,11 @@ class _ReaderFindPanelState extends State<ReaderFindPanel> {
           child:
               _isSearching
                   ? const Center(child: CircularProgressIndicator())
-                  : _controller.text.trim().length >=
-                          (widget.searchBook == null ? 1 : 2) &&
+                  : (widget.searchBook == null
+                              ? _controller.text.trim().isNotEmpty
+                              : isValidBookSearchQuery(
+                                _controller.text.trim(),
+                              )) &&
                       _matches.isEmpty &&
                       (_bookMatches?.isEmpty ?? true)
                   ? Center(

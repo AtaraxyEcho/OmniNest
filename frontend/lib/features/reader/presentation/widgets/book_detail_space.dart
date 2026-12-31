@@ -14,6 +14,7 @@ import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/core/widgets/omni_icons.dart';
 import 'package:omninest/core/widgets/responsive_breakpoints.dart';
 import 'package:omninest/core/widgets/app_error_view.dart';
+import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
@@ -276,7 +277,8 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
         );
         final isComic = item.isComic;
         final isPdf = item.itemType.toUpperCase() == 'PDF';
-        final isCompleted = progress >= 0.995;
+        final isCompleted = isReaderProgressCompleted(progress);
+        final canEditMetadata = ref.watch(mediaWriteCapabilityProvider);
         final viewport = MediaQuery.sizeOf(context);
         final landscape = viewport.width > viewport.height;
         final tablet = ResponsiveBreakpoints.isTabletViewport(viewport);
@@ -302,15 +304,12 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
             candidate.id: candidate,
         };
         final seriesName = item.seriesName?.trim();
+        final seriesMap = <String, ReaderItem>{...pool, item.id: item};
         final seriesItems =
             seriesName == null || seriesName.isEmpty
                 ? const <ReaderItem>[]
-                : (<ReaderItem>[item, ...pool.values]
-                    .where(
-                      (volume) =>
-                          volume.isDisplayedAsComic &&
-                          volume.seriesName?.trim() == seriesName,
-                    )
+                : (seriesMap.values
+                    .where((volume) => volume.seriesName?.trim() == seriesName)
                     .toList()
                   ..sort((a, b) {
                     final aVolume = a.volumeNumber;
@@ -348,6 +347,20 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
           ),
         );
         final readingStarted = widget.hasProgressOverride ?? progress > 0;
+        // 已读完时主按钮语义为「重读」，必须从头开启而非按 resume=true 落回末页。
+        final VoidCallback? primaryReadAction =
+            isCompleted
+                ? (widget.onStartFromBeginning ??
+                    (chapters.isEmpty
+                        ? widget.onReadOverride
+                        : () => widget.onReadChapter(
+                          chapters.first.id,
+                          resume: false,
+                        )))
+                : (widget.onReadOverride ??
+                    (chapters.isEmpty
+                        ? null
+                        : () => _startReading(chapters, detail.progress)));
         final actions = BookDetailActionsBar(
           primaryLabel: _primaryLabel(
             item: item,
@@ -355,11 +368,7 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
             isCompleted: isCompleted,
             pageId: detail.progress?.pageId,
           ),
-          onRead:
-              widget.onReadOverride ??
-              (chapters.isEmpty
-                  ? null
-                  : () => _startReading(chapters, detail.progress)),
+          onRead: primaryReadAction,
           bookshelfAdded: widget.bookshelfAdded,
           bookshelfBusy: widget.bookshelfBusy,
           onToggleBookshelf: () => unawaited(widget.onToggleBookshelf()),
@@ -519,7 +528,10 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
               barProgress: barProgress,
               titleProgress: titleProgress,
               onBack: widget.onBack,
-              onEdit: () => showReaderMetadataSheet(context, item.id),
+              onEdit:
+                  canEditMetadata
+                      ? () => showReaderMetadataSheet(context, item.id)
+                      : null,
             );
           },
         );
@@ -553,11 +565,7 @@ class _BookDetailSpaceState extends ConsumerState<BookDetailSpace> {
               isCompleted: isCompleted,
               pageId: detail.progress?.pageId,
             ),
-            onRead:
-                widget.onReadOverride ??
-                (chapters.isEmpty
-                    ? null
-                    : () => _startReading(chapters, detail.progress)),
+            onRead: primaryReadAction,
             bookshelfAdded: widget.bookshelfAdded,
             bookshelfBusy: widget.bookshelfBusy,
             onToggleBookshelf: () => unawaited(widget.onToggleBookshelf()),
@@ -1190,23 +1198,53 @@ class _BookRelatedRail extends StatelessWidget {
     }
     final l10n = AppLocalizations.of(context);
     final env = context.env;
-    final hasSeries = item.seriesName?.trim().isNotEmpty == true;
+    final seriesName = item.seriesName?.trim();
+    final hasSeries = seriesName != null && seriesName.isNotEmpty;
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     return Padding(
       padding: const EdgeInsets.only(bottom: 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            (hasSeries
-                    ? l10n.readerDetailRelatedSameSeries
-                    : l10n.readerDetailRelatedSameAuthor)
-                .toUpperCase(),
-            style: TextStyle(
-              color: env.inkMuted,
-              fontSize: AppTypography.labelMicro,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.5,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  (hasSeries
+                          ? l10n.readerDetailRelatedSameSeries
+                          : l10n.readerDetailRelatedSameAuthor)
+                      .toUpperCase(),
+                  style: TextStyle(
+                    color: env.inkMuted,
+                    fontSize: AppTypography.labelMicro,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+              ),
+              if (hasSeries)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: env.accentInk,
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                  ),
+                  onPressed:
+                      () => context.push(
+                        '/reader/series/${Uri.encodeComponent(encodeReaderSeriesKey(seriesName))}',
+                      ),
+                  child: Text(
+                    isZh ? '查看完整系列 ›' : 'View series ›',
+                    style: TextStyle(
+                      fontSize: AppTypography.labelSmall,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 3),
           Text(

@@ -264,7 +264,11 @@ void main() {
     // 面板与动作排同屏：书架胶囊也写着「加入书架」，断言必须收在面板子树里。
     final sheet = find.byType(ReaderDetailActionSheet);
     expect(
-      find.descendant(of: sheet, matching: find.text('标为已读完')),
+      find.descendant(of: sheet, matching: find.text('设置阅读状态（在读）')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.text('加入自定义书单')),
       findsOneWidget,
     );
     expect(

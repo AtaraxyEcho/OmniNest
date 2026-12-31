@@ -24,6 +24,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/features/reader/reader_dashboard.dart';
@@ -236,6 +237,9 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
   Widget _overview(AppLocalizations l10n, DesktopSkin skin) {
     final item = widget.item;
     final isComic = item.isComic;
+    final canEdit = ref.watch(mediaWriteCapabilityProvider);
+    final canManageLibrary =
+        ref.watch(userCapabilitiesProvider).canManageMediaLibrary;
     final genres = item.genres ?? const <String>[];
     final description = (item.description ?? '').trim();
     final sourceLabel = _localizeMetadataSource(l10n, item.metadataSource);
@@ -290,46 +294,54 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
         painter.dispose();
       }
 
-      final actionBar = Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                DesktopButton(
-                  label: l10n.desktopBookEditMetadata,
-                  icon: DesktopIcons.edit,
-                  variant: DesktopButtonVariant.soft,
-                  onPressed: _busy ? null : _editMetadata,
-                ),
-                if (description.isNotEmpty)
-                  DesktopButton(
-                    label: l10n.readerMatchMetadata,
-                    icon: DesktopIcons.sparkle,
-                    variant: DesktopButtonVariant.soft,
-                    onPressed: _busy ? null : _matchMetadata,
+      final hasManageActions = canEdit || canManageLibrary;
+      final actionBar =
+          !hasManageActions
+              ? const SizedBox.shrink()
+              : Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (canEdit)
+                          DesktopButton(
+                            label: l10n.desktopBookEditMetadata,
+                            icon: DesktopIcons.edit,
+                            variant: DesktopButtonVariant.soft,
+                            onPressed: _busy ? null : _editMetadata,
+                          ),
+                        if (canEdit && description.isNotEmpty)
+                          DesktopButton(
+                            label: l10n.readerMatchMetadata,
+                            icon: DesktopIcons.sparkle,
+                            variant: DesktopButtonVariant.soft,
+                            onPressed: _busy ? null : _matchMetadata,
+                          ),
+                        if (canManageLibrary)
+                          DesktopButton(
+                            label: l10n.desktopBookReparse,
+                            icon: DesktopIcons.restore,
+                            variant: DesktopButtonVariant.ghost,
+                            busy: _busy,
+                            onPressed: _busy ? null : _reparse,
+                          ),
+                      ],
+                    ),
                   ),
-                DesktopButton(
-                  label: l10n.desktopBookReparse,
-                  icon: DesktopIcons.restore,
-                  variant: DesktopButtonVariant.ghost,
-                  busy: _busy,
-                  onPressed: _busy ? null : _reparse,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          DesktopButton(
-            label: l10n.desktopBookRemove,
-            icon: DesktopIcons.trash,
-            variant: DesktopButtonVariant.dangerGhost,
-            onPressed: _busy ? null : _remove,
-          ),
-        ],
-      );
+                  if (canManageLibrary) ...[
+                    const SizedBox(width: 8),
+                    DesktopButton(
+                      label: l10n.desktopBookRemove,
+                      icon: DesktopIcons.trash,
+                      variant: DesktopButtonVariant.dangerGhost,
+                      onPressed: _busy ? null : _remove,
+                    ),
+                  ],
+                ],
+              );
 
       return DesktopDetailPanel(
         padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
@@ -400,26 +412,28 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  DesktopButton(
-                    label: l10n.readerMatchMetadata,
-                    icon: DesktopIcons.sparkle,
-                    variant: DesktopButtonVariant.soft,
-                    onPressed: _busy ? null : _matchMetadata,
-                  ),
-                  DesktopButton(
-                    label: l10n.readerExtractLocalMetadata,
-                    icon: DesktopIcons.retry,
-                    variant: DesktopButtonVariant.ghost,
-                    busy: _busy,
-                    onPressed: _busy ? null : _extractLocalMetadata,
-                  ),
-                ],
-              ),
+              if (canEdit) ...[
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    DesktopButton(
+                      label: l10n.readerMatchMetadata,
+                      icon: DesktopIcons.sparkle,
+                      variant: DesktopButtonVariant.soft,
+                      onPressed: _busy ? null : _matchMetadata,
+                    ),
+                    DesktopButton(
+                      label: l10n.readerExtractLocalMetadata,
+                      icon: DesktopIcons.retry,
+                      variant: DesktopButtonVariant.ghost,
+                      busy: _busy,
+                      onPressed: _busy ? null : _extractLocalMetadata,
+                    ),
+                  ],
+                ),
+              ],
             ],
             if (genres.isNotEmpty) ...[
               const SizedBox(height: 16),
@@ -429,11 +443,13 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
                 children: [for (final genre in genres) DesktopChip(genre)],
               ),
             ],
-            if (equalHeight) const Spacer() else const SizedBox(height: 20),
-            const SizedBox(height: 18),
-            Divider(height: 1, color: skin.line),
-            const SizedBox(height: 14),
-            actionBar,
+            if (hasManageActions) ...[
+              if (equalHeight) const Spacer() else const SizedBox(height: 20),
+              const SizedBox(height: 18),
+              Divider(height: 1, color: skin.line),
+              const SizedBox(height: 14),
+              actionBar,
+            ],
           ],
         ),
       );
@@ -970,25 +986,23 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
   Future<void> _remove() async {
     final l10n = AppLocalizations.of(context);
     final phrase = widget.item.title;
-    final confirmed =
-        await showDesktopDialog<bool>(
-          context,
-          builder:
-              (dialogContext) => _DesktopPhraseConfirmDialog(
-                title: l10n.desktopBookRemove,
-                message: l10n.desktopBookRemoveMessage,
-                confirmPhrase: phrase,
-                confirmLabel: l10n.desktopBookRemove,
-                cancelLabel: l10n.desktopCancel,
-              ),
-        ) ??
-        false;
-    if (!confirmed || !mounted) return;
+    final result = await showDesktopDialog<({bool confirmed, bool cascade})>(
+      context,
+      builder:
+          (dialogContext) => _DesktopPhraseConfirmDialog(
+            title: l10n.desktopBookRemove,
+            message: l10n.desktopBookRemoveMessage,
+            confirmPhrase: phrase,
+            confirmLabel: l10n.desktopBookRemove,
+            cancelLabel: l10n.desktopCancel,
+          ),
+    );
+    if (result == null || !result.confirmed || !mounted) return;
     setState(() => _busy = true);
     try {
       await ref
           .read(readerCenterControllerProvider.notifier)
-          .deleteItem(widget.item.id, cascade: false);
+          .deleteItem(widget.item.id, cascade: result.cascade);
       if (!mounted) return;
       showDesktopToast(
         context,
@@ -1160,6 +1174,7 @@ class _DesktopPhraseConfirmDialog extends StatefulWidget {
 class _DesktopPhraseConfirmDialogState
     extends State<_DesktopPhraseConfirmDialog> {
   final TextEditingController _controller = TextEditingController();
+  bool _deleteSourceFile = false;
 
   @override
   void dispose() {
@@ -1170,6 +1185,7 @@ class _DesktopPhraseConfirmDialogState
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final matched = _controller.text.trim() == widget.confirmPhrase.trim();
     return DesktopDialog(
       title: widget.title,
@@ -1188,18 +1204,62 @@ class _DesktopPhraseConfirmDialogState
             hint: widget.confirmPhrase,
             onChanged: (_) => setState(() {}),
           ),
+          const SizedBox(height: 12),
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() => _deleteSourceFile = !_deleteSourceFile),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: Checkbox(
+                      value: _deleteSourceFile,
+                      onChanged:
+                          (v) => setState(() => _deleteSourceFile = v ?? false),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      isZh
+                          ? '同时永久删除源文件（不可恢复）'
+                          : 'Also permanently delete source file',
+                      style: DesktopType.dense(
+                        _deleteSourceFile
+                            ? Theme.of(context).colorScheme.error
+                            : skin.text2,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
       actions: [
         DesktopButton(
           label: widget.cancelLabel,
           variant: DesktopButtonVariant.ghost,
-          onPressed: () => closeDesktopModal(context, false),
+          onPressed:
+              () => closeDesktopModal(context, (
+                confirmed: false,
+                cascade: false,
+              )),
         ),
         DesktopButton(
           label: widget.confirmLabel,
           variant: DesktopButtonVariant.danger,
-          onPressed: matched ? () => closeDesktopModal(context, true) : null,
+          onPressed:
+              matched
+                  ? () => closeDesktopModal(context, (
+                    confirmed: true,
+                    cascade: _deleteSourceFile,
+                  ))
+                  : null,
         ),
       ],
     );

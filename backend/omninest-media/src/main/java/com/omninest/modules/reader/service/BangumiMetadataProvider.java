@@ -47,12 +47,17 @@ public class BangumiMetadataProvider implements ReaderMetadataProvider {
 
     @Override
     public List<ReaderScrapeCandidate> search(NormalizedBookQuery query) {
+        return searchWithStatus(query).candidates();
+    }
+
+    @Override
+    public ProviderSearchResult searchWithStatus(NormalizedBookQuery query) {
         if (!isEnabled()) {
-            return List.of();
+            return new ProviderSearchResult(List.of(), false);
         }
         String keyword = query.cleanTitle();
         if (keyword == null || keyword.isBlank()) {
-            return List.of();
+            return new ProviderSearchResult(List.of(), false);
         }
         String baseUrl = trimTrailingSlash(configService.bangumiUrl());
         try {
@@ -64,7 +69,7 @@ public class BangumiMetadataProvider implements ReaderMetadataProvider {
             // 解决部分国内宽带直连 api.bgm.tv 出现 TCP connect timeout 的问题。
             JsonNode root = httpClient.postJson(baseUrl, searchUri, JsonSupport.toJson(payload), Map.of(), true);
             if (root == null || !root.path("data").isArray()) {
-                return List.of();
+                return new ProviderSearchResult(List.of(), false);
             }
             List<ReaderScrapeCandidate> candidates = new ArrayList<>();
             int enriched = 0;
@@ -86,13 +91,13 @@ public class BangumiMetadataProvider implements ReaderMetadataProvider {
                     candidates.add(candidate);
                 }
             }
-            return candidates;
+            return new ProviderSearchResult(candidates, false);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            return List.of();
+            return new ProviderSearchResult(List.of(), true);
         } catch (IOException | RuntimeException exception) {
             log.debug("Bangumi 检索失败: title={}, err={}", keyword, exception.getMessage());
-            return List.of();
+            return new ProviderSearchResult(List.of(), true);
         }
     }
 

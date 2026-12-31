@@ -14,6 +14,10 @@ class ReaderProgress {
     this.catalogKey,
     this.manifestVersion,
     this.intraPageOffset,
+    this.readingStatus,
+    this.statusManual = false,
+    this.startedAt,
+    this.completedAt,
   });
 
   factory ReaderProgress.fromJson(Map<String, dynamic> json) {
@@ -32,6 +36,10 @@ class ReaderProgress {
       catalogKey: json['catalogKey']?.toString(),
       manifestVersion: json['manifestVersion'] as int?,
       intraPageOffset: _asDoubleNullable(json['intraPageOffset']),
+      readingStatus: json['readingStatus']?.toString(),
+      statusManual: json['statusManual'] == true,
+      startedAt: _parseDateTime(json['startedAt']),
+      completedAt: _parseDateTime(json['completedAt']),
     );
   }
 
@@ -69,6 +77,12 @@ class ReaderProgress {
 
   /// 漫画：页内偏移（滚动模式，0.0-1.0）
   final double? intraPageOffset;
+
+  /// 用户级显式阅读状态（UNREAD / READING / COMPLETED）。
+  final String? readingStatus;
+  final bool statusManual;
+  final DateTime? startedAt;
+  final DateTime? completedAt;
 
   /// 阅读模式别名
   String get mode => readingMode;

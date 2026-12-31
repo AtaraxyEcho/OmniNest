@@ -97,6 +97,7 @@ class ConnectivityListener {
     final connected =
         results.isNotEmpty &&
         results.any((result) => result != ConnectivityResult.none);
+    final wasOffline = _connectivityInitialized && !_hasConnection;
     final changed = !_connectivityInitialized || connected != _hasConnection;
     _connectivityInitialized = true;
     _hasConnection = connected;
@@ -104,7 +105,7 @@ class ConnectivityListener {
       _onlineController.add(connected);
     }
     if (_hasConnection && !_stopped) {
-      unawaited(replaySyncQueue());
+      unawaited(replaySyncQueue(ignoreReaderBackoff: wasOffline));
     }
   }
 
@@ -124,7 +125,7 @@ class ConnectivityListener {
 
   /// 重放同步队列中的待处理操作。
   @visibleForTesting
-  Future<void> replaySyncQueue() async {
+  Future<void> replaySyncQueue({bool ignoreReaderBackoff = false}) async {
     if (_stopped || _replaying) {
       return;
     }
@@ -137,7 +138,9 @@ class ConnectivityListener {
     _replaying = true;
     var failures = 0;
     try {
-      await _replayReaderSyncQueue();
+      failures += await _replayReaderSyncQueue(
+        ignoreBackoff: ignoreReaderBackoff,
+      );
       if (_stopped) {
         return;
       }
@@ -187,18 +190,23 @@ class ConnectivityListener {
     }
   }
 
-  Future<void> _replayReaderSyncQueue() async {
+  Future<int> _replayReaderSyncQueue({bool ignoreBackoff = false}) async {
     final api = _readerApi;
-    if (api == null) return;
+    if (api == null) return 0;
     try {
-      await ReaderSyncQueue.retryFailed();
+      await ReaderSyncQueue.retryFailed(
+        maxRetries: ReaderSyncQueue.maxTransientRetries,
+        respectBackoff: !ignoreBackoff,
+      );
       await ReaderSyncQueue.flush(api: api);
+      return await ReaderSyncQueue.failedCount();
     } on Object catch (e) {
       // StateError 等 Error 也要吞住：否则阅读队列一处状态异常会中断
       // 后续音乐与文件队列重放。
       if (kDebugMode) {
         devLog('阅读同步队列重放失败: $e');
       }
+      return 1;
     }
   }
 

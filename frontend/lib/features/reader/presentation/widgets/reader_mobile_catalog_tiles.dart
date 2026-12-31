@@ -126,7 +126,7 @@ class ReaderMobileCoverTile extends StatelessWidget {
                             left: 6,
                             child: _StatusCornerBadge(
                               percent: percent,
-                              isFinished: percent >= 90,
+                              isFinished: item.isCompleted,
                             ),
                           ),
                         // 左下：多卷系列折叠角标。
@@ -241,11 +241,11 @@ class ReaderMobileListRow extends StatelessWidget {
     final env = context.env;
     final l10n = AppLocalizations.of(context);
     final percent = normalizeReaderProgressPercent(item.progressPercent);
-    final finished = percent >= 90;
+    final finished = item.isCompleted;
     final statusLabel =
         finished
             ? l10n.desktopBookFinished
-            : percent > 0
+            : item.isReading
             ? '${percent.round()}%'
             : l10n.notificationFilterUnreadLabel;
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
@@ -393,6 +393,7 @@ class ReaderMobileBulkBar extends StatelessWidget {
     required this.onToggleSelectAll,
     required this.onMarkFinished,
     required this.onBulkShelfAction,
+    this.onAddToCollection,
     super.key,
   });
 
@@ -403,6 +404,7 @@ class ReaderMobileBulkBar extends StatelessWidget {
   final VoidCallback onToggleSelectAll;
   final VoidCallback onMarkFinished;
   final VoidCallback onBulkShelfAction;
+  final VoidCallback? onAddToCollection;
 
   @override
   Widget build(BuildContext context) {
@@ -474,6 +476,18 @@ class ReaderMobileBulkBar extends StatelessWidget {
                   onTap: onMarkFinished,
                 ),
               ),
+              if (onAddToCollection != null) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _BulkActionButton(
+                    icon: OmniIcons.list,
+                    label: '加入书单',
+                    primary: false,
+                    disabled: disabled,
+                    onTap: onAddToCollection!,
+                  ),
+                ),
+              ],
               const SizedBox(width: 8),
               Expanded(
                 child: _BulkActionButton(

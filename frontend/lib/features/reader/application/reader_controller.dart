@@ -175,6 +175,13 @@ class ReaderCenterState {
     required this.searchQuery,
     this.sortBy = ReaderSortBy.recent,
     this.librarySegment = ReaderLibrarySegment.all,
+    this.readingStatus,
+    this.collectionId,
+    this.genre,
+    this.spaceType,
+    this.serverSortBy,
+    this.serverSortDir,
+    this.totalElements = 0,
     this.errorMessage,
     this.itemsPage = -1,
     this.itemsHasMore = false,
@@ -198,14 +205,21 @@ class ReaderCenterState {
   final String searchQuery;
   final ReaderSortBy sortBy;
   final ReaderLibrarySegment librarySegment;
+  final String? readingStatus;
+  final String? collectionId;
+  final String? genre;
+  final String? spaceType;
+  final ReaderServerSortBy? serverSortBy;
+  final String? serverSortDir;
+  final int totalElements;
   final String? errorMessage;
 
   /// 继续阅读列表（来自仪表盘）
   List<ReaderItem> get continueItems => dashboard.continueReading;
 
-  /// 书库页条目：服务端已按分段与关键词过滤，这里只做客户端排序。
+  /// 书库页条目：服务端已完成分页、筛选与排序；未指定服务端排序且旧入口切到按标题时保留兼容排序。
   List<ReaderItem> get visibleItems {
-    if (sortBy == ReaderSortBy.title) {
+    if (serverSortBy == null && sortBy == ReaderSortBy.title) {
       return [...items]..sort((a, b) => a.title.compareTo(b.title));
     }
     return items;
@@ -221,6 +235,19 @@ class ReaderCenterState {
     String? searchQuery,
     ReaderSortBy? sortBy,
     ReaderLibrarySegment? librarySegment,
+    String? readingStatus,
+    bool clearReadingStatus = false,
+    String? collectionId,
+    bool clearCollectionId = false,
+    String? genre,
+    bool clearGenre = false,
+    String? spaceType,
+    bool clearSpaceType = false,
+    ReaderServerSortBy? serverSortBy,
+    bool clearServerSortBy = false,
+    String? serverSortDir,
+    bool clearServerSortDir = false,
+    int? totalElements,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -233,6 +260,17 @@ class ReaderCenterState {
       searchQuery: searchQuery ?? this.searchQuery,
       sortBy: sortBy ?? this.sortBy,
       librarySegment: librarySegment ?? this.librarySegment,
+      readingStatus:
+          clearReadingStatus ? null : (readingStatus ?? this.readingStatus),
+      collectionId:
+          clearCollectionId ? null : (collectionId ?? this.collectionId),
+      genre: clearGenre ? null : (genre ?? this.genre),
+      spaceType: clearSpaceType ? null : (spaceType ?? this.spaceType),
+      serverSortBy:
+          clearServerSortBy ? null : (serverSortBy ?? this.serverSortBy),
+      serverSortDir:
+          clearServerSortDir ? null : (serverSortDir ?? this.serverSortDir),
+      totalElements: totalElements ?? this.totalElements,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -268,10 +306,18 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
   /// 搜索去抖时长：比一次输入停顿短，比逐字符请求长。
   static const _searchDebounceDelay = Duration(milliseconds: 300);
 
-  /// 分段与关键词对应的服务端查询参数。
-  static ({String? readerType, String? query}) _serverFilters(
-    ReaderCenterState from,
-  ) {
+  /// 分段、关键词与 Phase A 多维筛选对应的服务端查询参数。
+  static ({
+    String? readerType,
+    String? query,
+    String? readingStatus,
+    String? collectionId,
+    String? genre,
+    String? spaceType,
+    String? sortBy,
+    String? sortDir,
+  })
+  _serverFilters(ReaderCenterState from) {
     return (
       readerType: switch (from.librarySegment) {
         ReaderLibrarySegment.all => null,
@@ -279,6 +325,12 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
         ReaderLibrarySegment.comics => 'COMICS',
       },
       query: from.searchQuery.trim().isEmpty ? null : from.searchQuery.trim(),
+      readingStatus: from.readingStatus,
+      collectionId: from.collectionId,
+      genre: from.genre,
+      spaceType: from.spaceType,
+      sortBy: from.serverSortBy?.apiValue,
+      sortDir: from.serverSortDir,
     );
   }
 
@@ -297,14 +349,33 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
     // 错误随本次加载局部收集，实例字段会被并发 refresh 互相污染
     final partialErrors = <String>[];
     final filters = _serverFilters(from);
+    final fallbackPage =
+        from.items.isEmpty
+            ? _emptyItemsPage
+            : ReaderItemPage(
+              items: from.items,
+              page: from.itemsPage < 0 ? 0 : from.itemsPage,
+              size: 50,
+              totalElements: from.totalElements,
+              totalPages:
+                  from.itemsHasMore
+                      ? (from.itemsPage < 0 ? 2 : from.itemsPage + 2)
+                      : (from.itemsPage < 0 ? 1 : from.itemsPage + 1),
+            );
     final results = await Future.wait([
-      _safe(_api.dashboard, ReaderDashboard.empty(), partialErrors),
+      _safe(_api.dashboard, from.dashboard, partialErrors),
       _safe(
         () => _api.itemsPage(
           readerType: filters.readerType,
           query: filters.query,
+          readingStatus: filters.readingStatus,
+          collectionId: filters.collectionId,
+          genre: filters.genre,
+          spaceType: filters.spaceType,
+          sortBy: filters.sortBy,
+          sortDir: filters.sortDir,
         ),
-        _emptyItemsPage,
+        fallbackPage,
         partialErrors,
       ),
     ]);
@@ -316,9 +387,16 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
       items: itemPage.items,
       itemsPage: itemPage.page,
       itemsHasMore: itemPage.hasMore,
+      totalElements: itemPage.totalElements,
       searchQuery: from.searchQuery,
       sortBy: from.sortBy,
       librarySegment: from.librarySegment,
+      readingStatus: from.readingStatus,
+      collectionId: from.collectionId,
+      genre: from.genre,
+      spaceType: from.spaceType,
+      serverSortBy: from.serverSortBy,
+      serverSortDir: from.serverSortDir,
       errorMessage:
           partialErrors.isEmpty ? null : partialErrors.toSet().join('；'),
     );
@@ -337,6 +415,12 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
       final next = await _api.itemsPage(
         readerType: filters.readerType,
         query: filters.query,
+        readingStatus: filters.readingStatus,
+        collectionId: filters.collectionId,
+        genre: filters.genre,
+        spaceType: filters.spaceType,
+        sortBy: filters.sortBy,
+        sortDir: filters.sortDir,
         page: current.itemsPage + 1,
       );
       final latest = state.asData?.value;
@@ -354,6 +438,7 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
           ],
           itemsPage: next.page,
           itemsHasMore: next.hasMore,
+          totalElements: next.totalElements,
           itemsLoadingMore: false,
         ),
       );
@@ -452,8 +537,62 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
       current.copyWith(
         searchQuery: '',
         librarySegment: ReaderLibrarySegment.all,
+        clearReadingStatus: true,
+        clearCollectionId: true,
+        clearGenre: true,
+        clearSpaceType: true,
+        clearServerSortBy: true,
+        clearServerSortDir: true,
       ),
     );
+  }
+
+  /// 一次性同步全套服务端筛选与排序参数（Desktop/Tablet/Mobile 共用）。
+  void applyServerQuery({
+    ReaderLibrarySegment? librarySegment,
+    String? searchQuery,
+    String? readingStatus,
+    bool updateReadingStatus = false,
+    String? collectionId,
+    bool updateCollectionId = false,
+    String? genre,
+    bool updateGenre = false,
+    String? spaceType,
+    bool updateSpaceType = false,
+    ReaderServerSortBy? serverSortBy,
+    bool updateServerSortBy = false,
+    String? serverSortDir,
+    bool updateServerSortDir = false,
+  }) {
+    final current = state.asData?.value;
+    if (current == null) return;
+    final next = current.copyWith(
+      librarySegment: librarySegment ?? current.librarySegment,
+      searchQuery: searchQuery ?? current.searchQuery,
+      readingStatus: updateReadingStatus ? readingStatus : current.readingStatus,
+      clearReadingStatus: updateReadingStatus && readingStatus == null,
+      collectionId: updateCollectionId ? collectionId : current.collectionId,
+      clearCollectionId: updateCollectionId && collectionId == null,
+      genre: updateGenre ? genre : current.genre,
+      clearGenre: updateGenre && genre == null,
+      spaceType: updateSpaceType ? spaceType : current.spaceType,
+      clearSpaceType: updateSpaceType && spaceType == null,
+      serverSortBy: updateServerSortBy ? serverSortBy : current.serverSortBy,
+      clearServerSortBy: updateServerSortBy && serverSortBy == null,
+      serverSortDir: updateServerSortDir ? serverSortDir : current.serverSortDir,
+      clearServerSortDir: updateServerSortDir && serverSortDir == null,
+    );
+    if (next.librarySegment == current.librarySegment &&
+        next.searchQuery == current.searchQuery &&
+        next.readingStatus == current.readingStatus &&
+        next.collectionId == current.collectionId &&
+        next.genre == current.genre &&
+        next.spaceType == current.spaceType &&
+        next.serverSortBy == current.serverSortBy &&
+        next.serverSortDir == current.serverSortDir) {
+      return;
+    }
+    _applyItemFilters(next);
   }
 
   /// 切换书库分段（全部/图书/漫画）：按新条件重取服务端第一页。
@@ -542,6 +681,9 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
           ),
         );
       }
+      ref.read(readerBookshelfRevisionProvider.notifier).bump();
+      ref.invalidate(readerDashboardProvider);
+      ref.invalidate(readerStatsProvider);
       ref.invalidate(activeTaskSummaryProvider);
       unawaited(ref.read(taskListProvider.notifier).load());
       unawaited(_cleanupDeletedItemAfterCompletion(itemId, submission.taskId));
@@ -562,6 +704,9 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
       if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
         return;
       }
+      ref.read(readerBookshelfRevisionProvider.notifier).bump();
+      ref.invalidate(readerDashboardProvider);
+      ref.invalidate(readerStatsProvider);
       ref.invalidate(activeTaskSummaryProvider);
       unawaited(ref.read(taskListProvider.notifier).load());
       if (!task.isCompleted) {
@@ -587,8 +732,12 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
         return;
       }
       ReaderCoverByteCache.remove(itemId);
+      ref.invalidate(coverBytesProvider(itemId));
       ReaderProgressBackupWeb.clear(itemId);
       ref.invalidate(readerItemDetailProvider(itemId));
+      ref.read(readerBookshelfRevisionProvider.notifier).bump();
+      ref.invalidate(readerDashboardProvider);
+      ref.invalidate(readerStatsProvider);
     } on Exception catch (error) {
       if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
         return;
@@ -631,8 +780,10 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
           state.asData?.value.items
               .where((item) => item.id == itemId)
               .firstOrNull;
+      // 条目可能落在第 2 页及以后（不在首屏 50 条窗口内），此时以本次已成功写入的
+      // 目标状态 onBookshelf 作为权威结果，避免把第 51+ 本加架误报为移出书架。
       return BookshelfToggleResult(
-        addedToBookshelf: item?.addedToBookshelf ?? false,
+        addedToBookshelf: item?.addedToBookshelf ?? onBookshelf,
       );
     } on Exception catch (e) {
       if (ref.mounted && ref.read(sessionEpochProvider) == epoch) {
@@ -728,6 +879,17 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
   }) async {
     try {
       await _api.updateItemMetadata(itemId: itemId, fields: fields);
+      if (!ref.mounted) return;
+      final touchesCover =
+          fields.containsKey('clearCover') ||
+          fields.containsKey('coverImageUrl') ||
+          fields.containsKey('restoreOriginal');
+      if (touchesCover) {
+        ReaderCoverByteCache.remove(itemId);
+        ref.invalidate(coverBytesProvider(itemId));
+      }
+      ref.invalidate(readerItemDetailProvider(itemId));
+      ref.read(readerBookshelfRevisionProvider.notifier).bump();
       await refresh();
     } on Exception catch (e) {
       _setError(userFacingErrorDisplayText(e));
@@ -740,7 +902,10 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
     try {
       final item = await _api.extractLocalMetadata(itemId);
       if (!ref.mounted) return item;
+      ReaderCoverByteCache.remove(itemId);
+      ref.invalidate(coverBytesProvider(itemId));
       ref.invalidate(readerItemDetailProvider(itemId));
+      ref.read(readerBookshelfRevisionProvider.notifier).bump();
       await refresh();
       return item;
     } on Exception catch (e) {
@@ -754,7 +919,10 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
     try {
       final item = await _api.restoreOriginalMetadata(itemId);
       if (!ref.mounted) return item;
+      ReaderCoverByteCache.remove(itemId);
+      ref.invalidate(coverBytesProvider(itemId));
       ref.invalidate(readerItemDetailProvider(itemId));
+      ref.read(readerBookshelfRevisionProvider.notifier).bump();
       await refresh();
       return item;
     } on Exception catch (e) {
@@ -772,6 +940,9 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
         includeShared: includeShared,
       );
       if (!ref.mounted) return result;
+      ref.read(readerBookshelfRevisionProvider.notifier).bump();
+      ref.invalidate(readerDashboardProvider);
+      ref.invalidate(readerStatsProvider);
       ref.invalidate(activeTaskSummaryProvider);
       unawaited(ref.read(taskListProvider.notifier).load());
       return result;
@@ -858,8 +1029,10 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
       if (!ref.mounted) return item;
       if (applyCover) {
         ReaderCoverByteCache.remove(itemId);
+        ref.invalidate(coverBytesProvider(itemId));
       }
       ref.invalidate(readerItemDetailProvider(itemId));
+      ref.read(readerBookshelfRevisionProvider.notifier).bump();
       await refresh();
       return item;
     } on Exception catch (e) {
@@ -879,6 +1052,9 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
         includeShared: includeShared,
       );
       if (!ref.mounted) return result;
+      ref.read(readerBookshelfRevisionProvider.notifier).bump();
+      ref.invalidate(readerDashboardProvider);
+      ref.invalidate(readerStatsProvider);
       ref.invalidate(activeTaskSummaryProvider);
       unawaited(ref.read(taskListProvider.notifier).load());
       return result;
@@ -920,8 +1096,14 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
   Future<void> setCoverFromFile({
     required String itemId,
     required String fileNodeId,
-  }) {
-    return _api.setCoverFromFile(itemId: itemId, fileNodeId: fileNodeId);
+  }) async {
+    await _api.setCoverFromFile(itemId: itemId, fileNodeId: fileNodeId);
+    if (!ref.mounted) return;
+    ReaderCoverByteCache.remove(itemId);
+    ref.invalidate(coverBytesProvider(itemId));
+    ref.invalidate(readerItemDetailProvider(itemId));
+    ref.read(readerBookshelfRevisionProvider.notifier).bump();
+    await refresh();
   }
 
   /// 上传条目封面。
@@ -929,11 +1111,17 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
     required String itemId,
     required Uint8List imageBytes,
     required String fileName,
-  }) {
-    return _api.uploadCover(
+  }) async {
+    await _api.uploadCover(
       itemId: itemId,
       imageBytes: imageBytes,
       fileName: fileName,
     );
+    if (!ref.mounted) return;
+    ReaderCoverByteCache.remove(itemId);
+    ref.invalidate(coverBytesProvider(itemId));
+    ref.invalidate(readerItemDetailProvider(itemId));
+    ref.read(readerBookshelfRevisionProvider.notifier).bump();
+    await refresh();
   }
 }

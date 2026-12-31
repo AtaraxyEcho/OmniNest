@@ -167,21 +167,23 @@ List<ReaderItem> filterReaderBookshelf(
   final query = view.search.trim().toLowerCase();
   final filtered =
       items.where((item) {
-        final percent = normalizeReaderProgressPercent(item.progressPercent);
         if (query.isNotEmpty &&
             !'${item.title} ${item.authorName ?? ''} ${item.seriesName ?? ''} ${(item.genres ?? const <String>[]).join(' ')}'
                 .toLowerCase()
                 .contains(query)) {
           return false;
         }
+        final status = item.effectiveReadingStatus;
         if (view.status == ReaderShelfStatus.inProgress &&
-            (percent <= 0 || percent >= 90)) {
+            status != ReaderReadingStatus.reading) {
           return false;
         }
-        if (view.status == ReaderShelfStatus.completed && percent < 90) {
+        if (view.status == ReaderShelfStatus.completed &&
+            status != ReaderReadingStatus.completed) {
           return false;
         }
-        if (view.status == ReaderShelfStatus.unread && percent > 0) {
+        if (view.status == ReaderShelfStatus.unread &&
+            status != ReaderReadingStatus.unread) {
           return false;
         }
         if ((view.type == 'BOOKS' && item.isDisplayedAsComic) ||

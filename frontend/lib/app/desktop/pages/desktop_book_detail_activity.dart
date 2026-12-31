@@ -47,6 +47,7 @@ class DesktopBookDetailActivitySection extends ConsumerStatefulWidget {
 class _DesktopBookDetailActivitySectionState
     extends ConsumerState<DesktopBookDetailActivitySection> {
   int _windowDays = 14;
+  bool? _userSelectedBookScope;
   int? _hoveredIndex;
   int? _selectedIndex;
 
@@ -54,6 +55,7 @@ class _DesktopBookDetailActivitySectionState
   void didUpdateWidget(covariant DesktopBookDetailActivitySection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.item.id != widget.item.id) {
+      _userSelectedBookScope = null;
       _hoveredIndex = null;
       _selectedIndex = null;
     }
@@ -64,6 +66,16 @@ class _DesktopBookDetailActivitySectionState
     final l10n = AppLocalizations.of(context);
     final overviewAsync = ref.watch(readerStatsOverviewProvider);
     final readingStats = ref.watch(readerStatsProvider).asData?.value;
+    final itemActivity =
+        ref
+            .watch(
+              readerItemActivityProvider((
+                itemId: widget.item.id,
+                days: _windowDays,
+              )),
+            )
+            .asData
+            ?.value;
 
     final overview = overviewAsync.asData?.value;
     if (overview == null && overviewAsync.isLoading) {
@@ -85,12 +97,21 @@ class _DesktopBookDetailActivitySectionState
           onAction: () {
             ref.invalidate(readerStatsOverviewProvider);
             ref.invalidate(readerStatsProvider);
+            ref.invalidate(
+              readerItemActivityProvider((
+                itemId: widget.item.id,
+                days: _windowDays,
+              )),
+            );
           },
         ),
       );
     }
 
     final resolvedOverview = overview!;
+    final showThisBook =
+        _userSelectedBookScope ??
+        (itemActivity != null && itemActivity.sessionCount > 0);
     final otherInProgress = resolvedOverview.inProgressItems
         .where((candidate) => candidate.id != widget.item.id)
         .take(6)
@@ -109,10 +130,18 @@ class _DesktopBookDetailActivitySectionState
             final wide = constraints.maxWidth >= 840;
             final chartPanel = _ActivityChartPanel(
               overview: resolvedOverview,
+              itemActivity: itemActivity,
+              showThisBook: showThisBook,
               windowDays: _windowDays,
               hoveredIndex: _hoveredIndex,
               selectedIndex: _selectedIndex,
               fillHeight: wide,
+              onScopeChanged:
+                  (bookScope) => setState(() {
+                    _userSelectedBookScope = bookScope;
+                    _hoveredIndex = null;
+                    _selectedIndex = null;
+                  }),
               onWindowChanged:
                   (days) => setState(() {
                     _windowDays = days;
@@ -133,6 +162,7 @@ class _DesktopBookDetailActivitySectionState
               item: widget.item,
               chapters: widget.chapters,
               progress: widget.progress,
+              itemActivity: itemActivity,
               comicManifest: widget.comicManifest,
               currentComicPageId: widget.currentComicPageId,
               onSwitchTab: widget.onSwitchTab,
@@ -159,6 +189,10 @@ class _DesktopBookDetailActivitySectionState
             );
           },
         ),
+        if (itemActivity != null && itemActivity.recentSessions.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          _RecentSessionsPanel(sessions: itemActivity.recentSessions),
+        ],
         if (otherInProgress.isNotEmpty) ...[
           const SizedBox(height: 16),
           _AlsoReadingPanel(items: otherInProgress),
@@ -236,20 +270,26 @@ class _ActivitySummaryStrip extends StatelessWidget {
 class _ActivityChartPanel extends StatelessWidget {
   const _ActivityChartPanel({
     required this.overview,
+    required this.itemActivity,
+    required this.showThisBook,
     required this.windowDays,
     required this.hoveredIndex,
     required this.selectedIndex,
     required this.fillHeight,
+    required this.onScopeChanged,
     required this.onWindowChanged,
     required this.onHoverChanged,
     required this.onSelectChanged,
   });
 
   final ReaderStatsOverview overview;
+  final ReaderItemActivity? itemActivity;
+  final bool showThisBook;
   final int windowDays;
   final int? hoveredIndex;
   final int? selectedIndex;
   final bool fillHeight;
+  final ValueChanged<bool> onScopeChanged;
   final ValueChanged<int> onWindowChanged;
   final ValueChanged<int?> onHoverChanged;
   final ValueChanged<int> onSelectChanged;
@@ -258,7 +298,12 @@ class _ActivityChartPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final days = _normalizeDays(overview.dailyMinutes, windowDays);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final sourceDays =
+        showThisBook
+            ? (itemActivity?.dailyMinutes ?? const <ReaderDailyMinutes>[])
+            : overview.dailyMinutes;
+    final days = _normalizeDays(sourceDays, windowDays);
     final totalMinutes = days.fold<int>(0, (sum, day) => sum + day.minutes);
     final activeDays = days.where((day) => day.minutes > 0).length;
     final maxMinutes = days.fold<int>(0, (m, day) => math.max(m, day.minutes));
@@ -305,15 +350,32 @@ class _ActivityChartPanel extends StatelessWidget {
                   ),
                 ],
               ),
-              DesktopSeg<int>(
-                options: const [7, 14],
-                value: windowDays,
-                labelOf:
-                    (days) =>
-                        days == 7
-                            ? l10n.desktopBookActivityLast7
-                            : l10n.desktopBookActivityLast14,
-                onChanged: onWindowChanged,
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  DesktopSeg<bool>(
+                    options: const [true, false],
+                    value: showThisBook,
+                    labelOf:
+                        (bookScope) =>
+                            bookScope
+                                ? (isZh ? '本作' : 'This book')
+                                : (isZh ? '全库' : 'Library'),
+                    onChanged: onScopeChanged,
+                  ),
+                  DesktopSeg<int>(
+                    options: const [7, 14],
+                    value: windowDays,
+                    labelOf:
+                        (days) =>
+                            days == 7
+                                ? l10n.desktopBookActivityLast7
+                                : l10n.desktopBookActivityLast14,
+                    onChanged: onWindowChanged,
+                  ),
+                ],
               ),
             ],
           ),
@@ -376,19 +438,36 @@ class _ActivityChartPanel extends StatelessWidget {
             spacing: 14,
             runSpacing: 6,
             children: [
-              _FooterStatPill(
-                icon: DesktopIcons.clock,
-                label: l10n.desktopBookActivityDailyAvg(
-                  _formatMinutes(l10n, avgMinutes),
+              if (showThisBook && itemActivity != null) ...[
+                _FooterStatPill(
+                  icon: DesktopIcons.clock,
+                  label:
+                      isZh
+                          ? '本作累计 ${_formatDurationSeconds(l10n, itemActivity!.totalDurationSeconds)}'
+                          : 'Book total ${_formatDurationSeconds(l10n, itemActivity!.totalDurationSeconds)}',
                 ),
-              ),
-              _FooterStatPill(
-                icon: DesktopIcons.book,
-                label: l10n.desktopBookActivitySummary(
-                  overview.completedCount,
-                  overview.inProgressCount,
+                _FooterStatPill(
+                  icon: DesktopIcons.history,
+                  label:
+                      isZh
+                          ? '${itemActivity!.sessionCount} 次会话 · 均次 ${_formatDurationSeconds(l10n, itemActivity!.avgSessionSeconds)}'
+                          : '${itemActivity!.sessionCount} sessions · avg ${_formatDurationSeconds(l10n, itemActivity!.avgSessionSeconds)}',
                 ),
-              ),
+              ] else ...[
+                _FooterStatPill(
+                  icon: DesktopIcons.clock,
+                  label: l10n.desktopBookActivityDailyAvg(
+                    _formatMinutes(l10n, avgMinutes),
+                  ),
+                ),
+                _FooterStatPill(
+                  icon: DesktopIcons.book,
+                  label: l10n.desktopBookActivitySummary(
+                    overview.completedCount,
+                    overview.inProgressCount,
+                  ),
+                ),
+              ],
             ],
           ),
         ],
@@ -663,6 +742,7 @@ class _CurrentTitleActivityPanel extends ConsumerWidget {
     required this.item,
     required this.chapters,
     required this.progress,
+    required this.itemActivity,
     required this.comicManifest,
     required this.currentComicPageId,
     required this.onSwitchTab,
@@ -671,6 +751,7 @@ class _CurrentTitleActivityPanel extends ConsumerWidget {
   final ReaderItem item;
   final List<ReaderChapter> chapters;
   final ReaderProgress? progress;
+  final ReaderItemActivity? itemActivity;
   final ComicManifest? comicManifest;
   final String? currentComicPageId;
   final ValueChanged<int> onSwitchTab;
@@ -683,8 +764,9 @@ class _CurrentTitleActivityPanel extends ConsumerWidget {
     final percent = normalizeReaderProgressPercent(
       progress?.progressPercent ?? item.progressPercent,
     );
+    final isCompleted = isReaderProgressCompleted(percent);
     final statusLabel =
-        percent >= 99.5
+        isCompleted
             ? l10n.desktopBookFinished
             : percent > 0
             ? '${l10n.readerStatsInProgress} · ${percent.round()}%'
@@ -728,7 +810,7 @@ class _CurrentTitleActivityPanel extends ConsumerWidget {
               ),
               DesktopChip(
                 statusLabel,
-                tone: percent >= 99.5 ? skin.ok : skin.accent,
+                tone: isCompleted ? skin.ok : skin.accent,
               ),
             ],
           ),
@@ -746,8 +828,21 @@ class _CurrentTitleActivityPanel extends ConsumerWidget {
           _TitleFactRow(
             icon: DesktopIcons.clock,
             label: l10n.readerDetailLastRead,
-            value: lastReadAt != null ? _formatDateTime(lastReadAt) : '—',
+            value:
+                (itemActivity?.lastReadAt ?? lastReadAt) != null
+                    ? _formatDateTime(itemActivity?.lastReadAt ?? lastReadAt!)
+                    : '—',
           ),
+          if (itemActivity != null && itemActivity!.sessionCount > 0)
+            _TitleFactRow(
+              icon: DesktopIcons.history,
+              label:
+                  Localizations.localeOf(context).languageCode == 'zh'
+                      ? '本作累计'
+                      : 'Book total',
+              value:
+                  '${_formatDurationSeconds(l10n, itemActivity!.totalDurationSeconds)} · ${itemActivity!.sessionCount}${Localizations.localeOf(context).languageCode == 'zh' ? ' 次' : 'x'}',
+            ),
           _TitleFactRow(
             icon: DesktopIcons.history,
             label: l10n.readerDetailAdded,
@@ -906,6 +1001,81 @@ class _TitleFactRow extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: row,
+      ),
+    );
+  }
+}
+
+class _RecentSessionsPanel extends StatefulWidget {
+  const _RecentSessionsPanel({required this.sessions});
+
+  final List<ReaderSessionRecord> sessions;
+
+  @override
+  State<_RecentSessionsPanel> createState() => _RecentSessionsPanelState();
+}
+
+class _RecentSessionsPanelState extends State<_RecentSessionsPanel> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final skin = DesktopSkin.of(context);
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final visible =
+        _expanded ? widget.sessions : widget.sessions.take(5).toList();
+    return DesktopDetailPanel(
+      padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                isZh ? '本作最近阅读会话' : 'Recent Sessions',
+                style: DesktopType.panelTitle(skin.text),
+              ),
+              const SizedBox(width: 8),
+              DesktopChip('${widget.sessions.length}'),
+              const Spacer(),
+              if (widget.sessions.length > 5)
+                DesktopButton(
+                  label:
+                      _expanded
+                          ? (isZh ? '收起' : 'Show less')
+                          : (isZh
+                              ? '展开全部 (${widget.sessions.length})'
+                              : 'Show all (${widget.sessions.length})'),
+                  variant: DesktopButtonVariant.ghost,
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (var i = 0; i < visible.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: skin.line),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              child: Row(
+                children: [
+                  Icon(DesktopIcons.clock, size: 13, color: skin.text3),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _formatDateTime(visible[i].startedAt),
+                      style: DesktopType.numeric(skin.text2),
+                    ),
+                  ),
+                  Text(
+                    _formatDurationSeconds(l10n, visible[i].durationSeconds),
+                    style: DesktopType.numeric(skin.accent),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -1070,6 +1240,14 @@ List<ReaderDailyMinutes> _normalizeDays(
       ),
     ...source,
   ];
+}
+
+String _formatDurationSeconds(AppLocalizations l10n, int seconds) {
+  if (seconds <= 0) return l10n.desktopBookMinutesOnly(0);
+  if (seconds < 60) {
+    return '${seconds}s';
+  }
+  return _formatMinutes(l10n, (seconds / 60).round());
 }
 
 String _formatMinutes(AppLocalizations l10n, int minutes) {

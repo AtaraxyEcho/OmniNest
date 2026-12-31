@@ -254,6 +254,66 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
     );
   }
 
+  @override
+  void didUpdateWidget(covariant ComicReaderView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final manifestChanged =
+        oldWidget.itemId != widget.itemId ||
+        oldWidget.manifest.manifestVersion != widget.manifest.manifestVersion ||
+        oldWidget.manifest.pages.length != widget.manifest.pages.length ||
+        !identical(oldWidget.manifest.pages, widget.manifest.pages);
+    if (!manifestChanged) {
+      return;
+    }
+    _layoutIndex = ComicLayoutIndex(
+      _pages,
+      contentWidth: _layoutIndex.contentWidth,
+    );
+    _resolvedPageSizes.removeWhere(
+      (pageId, _) => !_pages.any((page) => page.id == pageId),
+    );
+    if (_pages.isEmpty) {
+      _anchor = ComicAnchor(
+        pageId: '',
+        pageIndex: 0,
+        manifestVersion: _manifest.manifestVersion,
+      );
+      return;
+    }
+    // 优先按稳定 pageId / fingerprint 重新锚定，避免重解析或补页后索引漂移或越界。
+    var resolvedIndex = -1;
+    if (_anchor.pageId.isNotEmpty) {
+      resolvedIndex = _pages.indexWhere((page) => page.id == _anchor.pageId);
+    }
+    if (resolvedIndex < 0 && _anchor.pageFingerprint != null) {
+      resolvedIndex = _pages.indexWhere(
+        (page) => page.fingerprint == _anchor.pageFingerprint,
+      );
+    }
+    if (resolvedIndex < 0) {
+      resolvedIndex = _anchor.pageIndex.clamp(0, _pages.length - 1).toInt();
+    }
+    final targetPage = _pages[resolvedIndex];
+    _anchor = ComicAnchor(
+      pageId: targetPage.id,
+      pageIndex: resolvedIndex,
+      pageFingerprint: targetPage.fingerprint,
+      sourceId: targetPage.sourceId,
+      sourcePageIndex: targetPage.sourcePageIndex,
+      catalogKey: targetPage.catalogKey,
+      intraPageOffset: _anchor.intraPageOffset,
+      manifestVersion: _manifest.manifestVersion,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_readingMode == ComicReadingMode.scroll) {
+        _startScrollRestore(_anchor);
+      } else {
+        _preloadAdjacent();
+      }
+    });
+  }
+
   /// 退出前等待进度落库与服务端同步完成，彻底消除详情页刷新竞态。
   Future<void> flushReadingProgress() async {
     if (_progressFlushedForExit) {
@@ -272,7 +332,7 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
     final pending = _pendingDisplaySettings;
     if (pending != null) {
       _pendingDisplaySettings = null;
-      unawaited(_saveDisplaySettings(pending));
+      unawaited(_saveDisplaySettings(pending, allowWhenUnmounted: true));
     }
     super.deactivate();
   }
@@ -776,10 +836,13 @@ class ComicReaderViewState extends ConsumerState<ComicReaderView>
       fontSize: AppTypography.titleMedium,
       textScale: MediaQuery.textScalerOf(context).scale(1),
     );
-    final isTabletViewport = viewport.shortestSide >= 600;
-    // 手机横屏的宽度可能超过 700dp，仍应保持单页翻页与手机手势。
+    final supportsSpread = ComicReaderDisplaySettings.supportsSpreadViewport(
+      viewportWidth: viewport.width,
+      viewportHeight: viewport.height,
+    );
+    // 手机竖屏/矮屏横屏仍应保持单页翻页与手机手势，600dp+ 平板与宽屏桌面统一支持 Book 与双页。
     final effectiveReadingMode =
-        (!isTabletViewport && _readingMode == ComicReadingMode.book)
+        (!supportsSpread && _readingMode == ComicReadingMode.book)
             ? ComicReadingMode.page
             : _readingMode;
     final isBookMode = effectiveReadingMode == ComicReadingMode.book;

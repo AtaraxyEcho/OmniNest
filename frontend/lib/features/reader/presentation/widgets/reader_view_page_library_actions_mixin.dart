@@ -24,6 +24,7 @@ mixin ReaderViewPageLibraryActionsMixin on ConsumerState<ReaderViewPage> {
   double? get bookProgress;
 
   ReaderProgressSnapshot? buildProgressSnapshot({double? progressOverride});
+  (int, int)? currentPageCharRange();
   Future<void> checkBookmarkState();
 
   /// 切换当前章节的书签状态。
@@ -43,6 +44,7 @@ mixin ReaderViewPageLibraryActionsMixin on ConsumerState<ReaderViewPage> {
     final snapshot = buildProgressSnapshot();
     final chapterId = (snapshot?.chapterId ?? currentChapterId).trim();
     final charOffset = snapshot?.charOffset ?? 0;
+    final pageRange = currentPageCharRange();
     String msg;
     try {
       final bookmarks = await dataManager.loadBookmarks(itemId);
@@ -51,10 +53,12 @@ mixin ReaderViewPageLibraryActionsMixin on ConsumerState<ReaderViewPage> {
               .where(
                 (b) =>
                     b.readerItemId == itemId &&
-                    bookmarkAtChapter(
+                    bookmarkAtPosition(
                       b,
                       chapterId: chapterId.isEmpty ? null : chapterId,
                       charOffset: charOffset,
+                      rangeStartOffset: pageRange?.$1,
+                      rangeEndOffset: pageRange?.$2,
                     ),
               )
               .toList();

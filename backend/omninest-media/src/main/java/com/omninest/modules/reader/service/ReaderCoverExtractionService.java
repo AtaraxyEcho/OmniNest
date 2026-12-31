@@ -16,8 +16,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -37,18 +37,44 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ReaderCoverExtractionService {
-
-
 
     private final MediaProcessingLimitsProperties processingLimits;
     private final ReaderItemRepository itemRepository;
     private final DerivedAssetStorageService derivedAssetStorageService;
     private final MediaSyncEventService syncEventService;
     private final PlatformTransactionManager transactionManager;
+    private final ReaderCoverThumbnailService coverThumbnailService;
 
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    public ReaderCoverExtractionService(
+            MediaProcessingLimitsProperties processingLimits,
+            ReaderItemRepository itemRepository,
+            DerivedAssetStorageService derivedAssetStorageService,
+            MediaSyncEventService syncEventService,
+            PlatformTransactionManager transactionManager,
+            ReaderCoverThumbnailService coverThumbnailService
+    ) {
+        this.processingLimits = processingLimits;
+        this.itemRepository = itemRepository;
+        this.derivedAssetStorageService = derivedAssetStorageService;
+        this.syncEventService = syncEventService;
+        this.transactionManager = transactionManager;
+        this.coverThumbnailService = coverThumbnailService;
+    }
+
+    /** 兼容既有单测的 5 参构造。 */
+    ReaderCoverExtractionService(
+            MediaProcessingLimitsProperties processingLimits,
+            ReaderItemRepository itemRepository,
+            DerivedAssetStorageService derivedAssetStorageService,
+            MediaSyncEventService syncEventService,
+            PlatformTransactionManager transactionManager
+    ) {
+        this(processingLimits, itemRepository, derivedAssetStorageService, syncEventService, transactionManager, null);
+    }
 
     /**
      * 初始化封面持久化用的短事务模板。
@@ -190,7 +216,11 @@ public class ReaderCoverExtractionService {
                     previousCoverFileId, referencingOthers);
             return;
         }
+        UUID ownerUserId = item.getOwnerUserId();
         Runnable cleanup = () -> {
+            if (coverThumbnailService != null) {
+                coverThumbnailService.deleteThumbnails(ownerUserId, previousCoverFileId);
+            }
             try {
                 derivedAssetStorageService.deleteDerivedFileNode(previousCoverFileId);
             } catch (RuntimeException exception) {

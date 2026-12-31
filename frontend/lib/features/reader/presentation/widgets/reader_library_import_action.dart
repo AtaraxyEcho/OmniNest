@@ -47,7 +47,18 @@ class ReaderLibraryImportAction extends ConsumerWidget {
     };
     final button = MediaImportButton(
       subsystemDirectory: 'Reader',
-      acceptedExtensions: const ['epub', 'txt', 'cbz', 'zip', 'pdf'],
+      acceptedExtensions: const [
+        'epub',
+        'txt',
+        'md',
+        'markdown',
+        'mobi',
+        'azw3',
+        'cbz',
+        'cb7',
+        'zip',
+        'pdf',
+      ],
       reuseExistingFiles: true,
       onFilesPicked: (files, spaceType) {
         ref
