@@ -275,6 +275,11 @@ class DesktopTrayService with TrayListener, WindowListener {
         devLog('解除关闭拦截失败: $error');
       }
       try {
+        await _tray.destroy().timeout(_windowManagerCallTimeout);
+      } on Object catch (error) {
+        devLog('Windows 退出前销毁托盘图标失败（忽略继续退出）: $error');
+      }
+      try {
         await _windowFrameChannel
             .invokeMethod<void>('requestAppExit')
             .timeout(_windowManagerCallTimeout);

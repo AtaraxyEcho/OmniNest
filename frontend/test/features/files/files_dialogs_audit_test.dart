@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,6 +76,7 @@ void main() {
   Future<void> pumpDesktop(
     WidgetTester tester, {
     FileManagerSection section = FileManagerSection.allFiles,
+    FileBrowserViewMode viewMode = FileBrowserViewMode.list,
     Size surface = const Size(1440, 900),
   }) async {
     tester.view.devicePixelRatio = 1;
@@ -85,6 +87,7 @@ void main() {
     stubRepository();
     final state = FileBrowserState(
       section: section,
+      viewMode: viewMode,
       files: const <FileNode>[_seedFile],
       recycleBin:
           section == FileManagerSection.recycleBin
@@ -190,10 +193,32 @@ void main() {
     expect(size.height, lessThan(860));
   }
 
-  Future<void> invokeRowMenu(WidgetTester tester, String label) async {
-    await tester.tap(find.byTooltip('Open file menu').first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 320));
+  Future<void> invokeRowMenu(
+    WidgetTester tester,
+    String label, {
+    String rowName = 'notes.txt',
+  }) async {
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    try {
+      final rowTarget = find.text(rowName);
+      await gesture.moveTo(tester.getCenter(rowTarget));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      final menuBtn = find.byTooltip('Open file menu');
+      if (menuBtn.evaluate().isNotEmpty) {
+        await tester.tap(menuBtn.first);
+      } else {
+        await tester.tapAt(
+          tester.getCenter(rowTarget),
+          buttons: kSecondaryButton,
+        );
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 320));
+    } finally {
+      await gesture.removePointer();
+    }
     final menu = container.read(desktopShellProvider).menu;
     expect(menu, isNotNull);
     final item = menu!.items.firstWhere((item) => item.label == label);
@@ -204,7 +229,8 @@ void main() {
   }
 
   testWidgets('重命名：460 有界弹窗，提交与 Esc 关闭后退场无异常', (tester) async {
-    await pumpDesktop(tester);
+    // 列表态重命名已升级为就地行内编辑，网格态保留 460 有界弹窗。
+    await pumpDesktop(tester, viewMode: FileBrowserViewMode.grid);
 
     await invokeRowMenu(tester, 'Rename');
     expectDialogBounded(tester);
@@ -225,7 +251,7 @@ void main() {
       () => repository.renameFile(fileId: 'file-1', name: 'renamed.txt'),
     ).called(1);
 
-    await invokeRowMenu(tester, 'Rename');
+    await invokeRowMenu(tester, 'Rename', rowName: 'renamed.txt');
     expectDialogBounded(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
@@ -235,7 +261,7 @@ void main() {
   });
 
   testWidgets('点击遮罩可关闭桌面弹窗', (tester) async {
-    await pumpDesktop(tester);
+    await pumpDesktop(tester, viewMode: FileBrowserViewMode.grid);
     await invokeRowMenu(tester, 'Rename');
     expect(find.byType(DesktopDialog), findsOneWidget);
     await tester.tapAt(const Offset(20, 20));

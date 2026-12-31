@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,7 +16,9 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/utils/clipboard_writer.dart';
 import 'package:omninest/core/utils/download_url_opener.dart';
+import 'package:omninest/core/utils/file_saver.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/utils/route_exit.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
@@ -47,15 +50,37 @@ class _DesktopFilePreviewPageState
           .read(fileBrowserControllerProvider.notifier)
           .downloadUrl(file);
       if (!mounted) return;
-      final opened = openDownloadUrl(url);
-      if (!opened) {
+      if (kIsWeb) {
+        if (openDownloadUrl(url)) {
+          showDesktopToast(
+            context,
+            l10n.filesDownloadOpened,
+            icon: DesktopIcons.download,
+          );
+          return;
+        }
+        final copied = await copyTextToClipboard(url);
+        if (!mounted) return;
         showDesktopToast(
           context,
-          l10n.filesDownloadFailed,
-          kind: DesktopToastKind.error,
+          copied ? l10n.filesDownloadLinkCopied : l10n.clipboardCopyFailed,
+          kind: copied ? DesktopToastKind.info : DesktopToastKind.error,
           icon: DesktopIcons.info,
         );
+        return;
       }
+      final result = await saveDownloadUrlToLocalFile(
+        url: url,
+        fileName: file.name,
+        sizeBytes: file.sizeBytes,
+      );
+      if (!mounted || result is LocalFileSaveCancelled) return;
+      showDesktopToast(
+        context,
+        l10n.filesDownloadSaved,
+        kind: DesktopToastKind.success,
+        icon: DesktopIcons.check,
+      );
     } on Object catch (error) {
       if (mounted) {
         showDesktopToast(

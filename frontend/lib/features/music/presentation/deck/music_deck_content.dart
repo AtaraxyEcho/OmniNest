@@ -1466,6 +1466,7 @@ class _LocalManagementContent extends ConsumerWidget {
                         fileNodeIds: fileNodeIds,
                         mediaType: 'MUSIC',
                       );
+                  if (!context.mounted) return null;
                   final waiter = ref.read(mediaImportTaskWaiterProvider);
                   for (final task in tasks) {
                     await waiter.waitForTerminal(task.taskId);

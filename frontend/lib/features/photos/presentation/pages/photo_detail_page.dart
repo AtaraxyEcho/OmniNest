@@ -252,9 +252,14 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
   void Function()? _restoreImageCacheBudget;
   late final PhotoInfoPanelVisibleNotifier _infoPanelNotifier;
 
+  /// 查看器实例代数：若旧查看器退出后的 post-frame 回调晚于新查看器挂载，跳过复位以免误关新页信息面板。
+  static int _activeViewerEpoch = 0;
+  late final int _viewerEpoch;
+
   @override
   void initState() {
     super.initState();
+    _viewerEpoch = ++_activeViewerEpoch;
     _infoPanelNotifier = ref.read(photoInfoPanelVisibleProvider.notifier);
     _pages = _resolveInitialPages();
     final entryIndex = _pages.indexWhere((p) => p.id == widget.photo.id);
@@ -274,10 +279,17 @@ class _PhotoDetailBodyState extends ConsumerState<_PhotoDetailBody> {
   void dispose() {
     _restoreImageCacheBudget?.call();
     _restoreImageCacheBudget = null;
-    // 退出查看器时异步复位信息面板状态，避免下次打开任意照片直接弹出遮挡画面。
+    _stageKeys.clear();
+    _decodedAspects.clear();
+    _lockedFlightAspects.clear();
+    // 退出查看器时异步复位信息面板状态，避免下次打开任意照片直接弹出遮挡画面；
+    // 若期间已进入新的查看器实例则跳过，避免误关新实例的面板。
     final infoNotifier = _infoPanelNotifier;
+    final epoch = _viewerEpoch;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      infoNotifier.close();
+      if (_activeViewerEpoch == epoch) {
+        infoNotifier.close();
+      }
     });
     _pageController.dispose();
     super.dispose();

@@ -210,7 +210,7 @@ class _EpisodesTabState extends ConsumerState<_EpisodesTab> {
     final l10n = AppLocalizations.of(context);
     setState(() => _busyEpisodeId = episode.id);
     try {
-      await ref.read(movieApiProvider).probeItem(episode.id);
+      await ref.read(movieDetailBackendActionsProvider).reprobe(episode.id);
       if (!mounted) return;
       ref.invalidate(movieSeriesEpisodesProvider(widget.detail.series.id));
       ref.invalidate(
@@ -245,7 +245,9 @@ class _EpisodesTabState extends ConsumerState<_EpisodesTab> {
     final l10n = AppLocalizations.of(context);
     setState(() => _busyEpisodeId = episode.id);
     try {
-      final result = await ref.read(movieApiProvider).exportNfo(episode.id);
+      final result = await ref
+          .read(movieDetailBackendActionsProvider)
+          .exportNfo(episode.id);
       if (!mounted) return;
       showDesktopToast(
         context,
@@ -1055,7 +1057,9 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     final l10n = AppLocalizations.of(context);
     setState(() => _busyEpisodeId = episode.id);
     try {
-      await ref.read(movieApiProvider).setDefaultVersion(episode.id);
+      await ref
+          .read(movieMediaPresentationActionsProvider)
+          .setDefaultVersion(episode.id);
       if (!mounted) return;
       ref.invalidate(movieSeriesEpisodesProvider(widget.seriesId));
       showDesktopToast(
@@ -1082,7 +1086,7 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     final l10n = AppLocalizations.of(context);
     setState(() => _busyEpisodeId = episode.id);
     try {
-      await ref.read(movieApiProvider).probeItem(episode.id);
+      await ref.read(movieDetailBackendActionsProvider).reprobe(episode.id);
       if (!mounted) return;
       ref.invalidate(movieSeriesEpisodesProvider(widget.seriesId));
       showDesktopToast(
@@ -1109,7 +1113,9 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
     final l10n = AppLocalizations.of(context);
     setState(() => _busyEpisodeId = episode.id);
     try {
-      final result = await ref.read(movieApiProvider).exportNfo(episode.id);
+      final result = await ref
+          .read(movieDetailBackendActionsProvider)
+          .exportNfo(episode.id);
       if (!mounted) return;
       showDesktopToast(
         context,

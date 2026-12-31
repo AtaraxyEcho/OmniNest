@@ -48,6 +48,11 @@ public class PhotoMotionConsumer {
     @RabbitListener(queues = QueueNames.PHOTO_MOTION_QUEUE)
     public void handle(FileUploadedEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.fileNodeId() == null) {
+            log.error("收到空或缺少 fileNodeId 的动态视频提取消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         FilePostProcessingTaskTracker.TrackedTask tracked = null;
         try {
             // 领取也在 try 内：手动 ACK 模式没有容器兜底，领取异常逃逸会让消息永久 Unacked。

@@ -494,6 +494,7 @@ class _ReaderPageViewState extends State<ReaderPageView>
       deskColor: widget.deskColor,
       showPaperGrain: widget.showPaperGrain,
       seamlessSpine: widget.seamlessSpine,
+      bookmarked: widget.bookmarked,
       bookmarkOnLeft: widget.bookmarkOnLeft,
       progress: widget.reverse ? (1.0 - rawProgress) : rawProgress,
     );

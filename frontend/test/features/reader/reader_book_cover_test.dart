@@ -146,7 +146,7 @@ void main() {
     expect(find.text('测试作者'), findsNothing);
   });
 
-  testWidgets('无封面走生成式封面：书脊字标与标题作者齐备', (tester) async {
+  testWidgets('无封面走生成式封面：书脊光影与标题齐备', (tester) async {
     await pumpCover(
       tester,
       item: item(coverUrl: null),
@@ -156,7 +156,6 @@ void main() {
 
     expect(find.byType(AuthCoverImage), findsNothing);
     expect(find.text('测试书'), findsOneWidget);
-    expect(find.text('测试作者'), findsOneWidget);
   });
 
   testWidgets('封面拉取失败退化为生成式封面观感', (tester) async {

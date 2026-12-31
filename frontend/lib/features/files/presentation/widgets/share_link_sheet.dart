@@ -416,7 +416,11 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
                   IconButton(
                     tooltip: AppLocalizations.of(context).coreClear,
                     icon: const Icon(Icons.clear, size: 18),
-                    onPressed: () => setState(() => _expiresAt = null),
+                    onPressed:
+                        () => setState(() {
+                          _expiryPreset = null;
+                          _expiresAt = null;
+                        }),
                   ),
                 IconButton(
                   tooltip: AppLocalizations.of(context).coreChooseDate,
@@ -622,10 +626,9 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
             ? int.tryParse(_maxAccessController.text)
             : null;
 
+    final hosted = !widget.embedded && MobileShellScope.isHosted(context);
     final passwordEnabled =
-        MobileShellScope.isHosted(context)
-            ? _access == _ShareAccess.passcode
-            : _enablePassword;
+        hosted ? _access == _ShareAccess.passcode : _enablePassword;
     String? password;
     bool generatePassword = false;
     if (passwordEnabled) {
@@ -647,7 +650,7 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
           resourceType: widget.file.isFolder ? 'FOLDER' : 'FILE',
           password: password,
           generatePassword: generatePassword,
-          expiresAt: _resolvedExpiresAt(),
+          expiresAt: _resolvedExpiresAt(hosted: hosted),
           maxAccessCount: maxAccess,
           allowDownloads: _allowDownloads,
           originalQuality: _originalQuality,
@@ -656,7 +659,10 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
   }
 
   /// 有效期取值：移动托管态由预设分段决定，桌面态沿用日期选择器。
-  DateTime? _resolvedExpiresAt() {
+  DateTime? _resolvedExpiresAt({required bool hosted}) {
+    if (!hosted) {
+      return _expiresAt;
+    }
     final preset = _expiryPreset;
     if (preset == null) {
       return _expiresAt;
@@ -709,6 +715,7 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
       );
       if (time != null && mounted) {
         setState(() {
+          _expiryPreset = null;
           _expiresAt = DateTime(
             date.year,
             date.month,
@@ -718,6 +725,43 @@ class _ShareLinkSheetState extends ConsumerState<ShareLinkSheet> {
           );
         });
       }
+    }
+  }
+
+  Future<void> _revokeShare(FileShareLink share) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showFilesConfirmDialog(
+      context,
+      title: l10n.filesRevokeShareConfirm,
+      message: l10n.filesRevokeShareMessage(share.resourceName),
+      confirmLabel: l10n.filesOpRevoke,
+      destructive: true,
+    );
+    if (!confirmed || !mounted) {
+      return;
+    }
+    try {
+      await ref
+          .read(shareLinkControllerProvider.notifier)
+          .revokeShare(share.id);
+      if (!mounted) {
+        return;
+      }
+      showOmniFeedback(
+        context,
+        l10n.filesShareRevoked,
+        severity: OmniFeedbackSeverity.success,
+      );
+      Navigator.of(context).pop();
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showOmniFeedback(
+        context,
+        userFacingErrorText(error, l10n: l10n),
+        severity: OmniFeedbackSeverity.error,
+      );
     }
   }
 
@@ -1135,6 +1179,36 @@ extension _ShareLinkSheetSections on _ShareLinkSheetState {
             label: Text(l10n.filesShareSaveSettings),
           ),
         ),
+        if (share.status.toUpperCase() == 'ACTIVE') ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: busy ? null : () => unawaited(_revokeShare(share)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor:
+                    hosted
+                        ? context.env.statusDanger
+                        : context.filesColors.error,
+                side: BorderSide(
+                  color: (hosted
+                          ? context.env.statusDanger
+                          : context.filesColors.error)
+                      .withValues(alpha: 0.45),
+                ),
+                minimumSize: hosted ? const Size.fromHeight(44) : null,
+                shape:
+                    hosted
+                        ? RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        )
+                        : null,
+              ),
+              icon: const Icon(Icons.link_off_rounded, size: 18),
+              label: Text(l10n.filesRevokeShare),
+            ),
+          ),
+        ],
       ],
     );
   }

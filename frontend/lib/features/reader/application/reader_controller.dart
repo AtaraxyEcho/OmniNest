@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/app/providers.dart';
+import 'package:omninest/core/errors/app_exception.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/storage/local_database_provider.dart';
 import 'package:omninest/features/files/file_dashboard.dart'
@@ -42,8 +43,8 @@ final readerLocalStorageProvider = Provider<ReaderLocalStorage>((ref) {
 /// 阅读器数据管理器（离线优先写入）
 final readerDataManagerProvider = Provider<ReaderDataManager>((ref) {
   return ReaderDataManager(
-    api: ref.read(readerApiProvider),
-    localStorage: ref.read(readerLocalStorageProvider),
+    api: ref.watch(readerApiProvider),
+    localStorage: ref.watch(readerLocalStorageProvider),
   );
 });
 
@@ -555,23 +556,43 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
     String itemId,
     String taskId,
   ) async {
+    final epoch = ref.read(sessionEpochProvider);
     try {
       final task = await ref.read(taskApiProvider).waitForTerminal(taskId);
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+        return;
+      }
       ref.invalidate(activeTaskSummaryProvider);
       unawaited(ref.read(taskListProvider.notifier).load());
       if (!task.isCompleted) {
-        _setError(task.errorMessage ?? '阅读条目删除任务未完成');
+        final rawMessage = task.errorMessage?.trim();
+        _setError(
+          rawMessage != null && rawMessage.isNotEmpty
+              ? rawMessage
+              : userFacingErrorText(
+                const AppException(code: 'OPERATION_FAILED', message: ''),
+              ),
+        );
         await _restoreItemAfterFailedDelete();
         return;
       }
       await ref.read(readerLocalStorageProvider).deleteAllForItem(itemId);
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+        return;
+      }
       // 进程内解析缓存、书级样式表池、章节正文备忘和归档句柄都挂在 itemId 上；
       // 只清 SQLite 会让同一进程里重新导入同名的书读到旧正文。
       await invalidateBookCache(ref, itemId);
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+        return;
+      }
       ReaderCoverByteCache.remove(itemId);
       ReaderProgressBackupWeb.clear(itemId);
       ref.invalidate(readerItemDetailProvider(itemId));
     } on Exception catch (error) {
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+        return;
+      }
       _setError(userFacingErrorText(error));
       await _restoreItemAfterFailedDelete();
     }
@@ -595,9 +616,16 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
     String itemId, {
     required bool onBookshelf,
   }) async {
+    final epoch = ref.read(sessionEpochProvider);
     try {
       await _api.setBookshelf(itemId, onBookshelf: onBookshelf);
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+        return BookshelfToggleResult(addedToBookshelf: onBookshelf);
+      }
       await refresh();
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+        return BookshelfToggleResult(addedToBookshelf: onBookshelf);
+      }
       ref.read(readerBookshelfRevisionProvider.notifier).bump();
       final item =
           state.asData?.value.items
@@ -607,7 +635,9 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
         addedToBookshelf: item?.addedToBookshelf ?? false,
       );
     } on Exception catch (e) {
-      _setError(userFacingErrorText(e));
+      if (ref.mounted && ref.read(sessionEpochProvider) == epoch) {
+        _setError(userFacingErrorText(e));
+      }
       rethrow;
     }
   }

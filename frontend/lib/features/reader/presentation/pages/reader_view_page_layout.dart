@@ -129,6 +129,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
         // Book 模式左右悬浮圆形翻页箭头（对齐样例 `.bk-arrow.l / .r`，>760px 启用）
         if (useBookDesk && viewport.width > 760) ...[
           Positioned(
+            key: const ValueKey('readerBookPrevArrow'),
             left: 20,
             top: 0,
             bottom: 0,
@@ -144,6 +145,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
             ),
           ),
           Positioned(
+            key: const ValueKey('readerBookNextArrow'),
             right: 20,
             top: 0,
             bottom: 0,
@@ -164,6 +166,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
             _dismissedImageBudgetChapterId != _currentChapterId &&
             shouldShowImageBudgetNotice(content.droppedImageCount))
           Positioned(
+            key: const ValueKey('readerImageBudgetNotice'),
             top: MediaQuery.viewPaddingOf(context).top + 8,
             left: offset,
             right: offset,
@@ -184,6 +187,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
         // 进度恢复加载遮罩：常驻并在定位完成后 160ms 柔和淡出，消除硬切卸载闪烁
         // 内容未加载时 skeleton 已有加载指示器，不重复显示
         Positioned.fill(
+          key: const ValueKey('readerDeferredRestoreOverlay'),
           child: ReaderDeferredRestoreOverlay(
             settings: _settings,
             visible: _isRestoringProgress && _cachedContent != null,
@@ -203,6 +207,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
             !_isPageMode &&
             MediaQuery.viewPaddingOf(context).top > 0)
           Positioned(
+            key: const ValueKey('readerMobileStatusBarFade'),
             top: 0,
             left: 0,
             right: 0,
@@ -236,6 +241,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
         // 再挂一条就是同一条信息的两种密度叠在一起。
         if (chromeLayout.showPersistentProgress && !sampleChrome)
           Positioned(
+            key: const ValueKey('readerPersistentProgressSlot'),
             left: sampleChrome ? 20 : null,
             right: sampleChrome ? 20 : 16,
             bottom:
@@ -279,6 +285,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
           ),
         ..._buildOverlays(content),
         Positioned.fill(
+          key: const ValueKey('readerChapterLoadingOverlay'),
           child: IgnorePointer(
             ignoring: !_showChapterLoadingOverlay,
             child: AnimatedOpacity(
@@ -353,6 +360,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
   List<Widget> _buildOverlays(ReaderChapterContent content) => [
     if (_showTts)
       Positioned(
+        key: const ValueKey('readerTtsControlsOverlay'),
         bottom: _showControls ? 82 : 0,
         left: 0,
         right: 0,
@@ -381,6 +389,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
         _showControls || (!sampleChrome && _panelCoordinator.isOpen);
     final isMacOS = Theme.of(context).platform == TargetPlatform.macOS;
     return Positioned(
+      key: const ValueKey('readerTopBarSlot'),
       top: 0,
       left: 0,
       right: 0,
@@ -388,6 +397,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
         children: [
           if (isDesktopPlatform && !topBarVisible)
             Positioned(
+              key: const ValueKey('readerTopBarDragFallback'),
               top: 0,
               left: isMacOS ? 80 : 0,
               right: 0,
@@ -398,6 +408,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
               ),
             ),
           AnimatedSlide(
+            key: const ValueKey('readerTopBarAnimatedSlide'),
             offset: topBarVisible ? Offset.zero : const Offset(0, -0.15),
             duration: dur,
             curve: MotionToken.curve,
@@ -419,10 +430,9 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
                     onSearch: () => _toggleReaderPanel(ReaderPanelType.search),
                     onShowShortcuts:
                         () => _toggleReaderPanel(ReaderPanelType.shortcuts),
-                    onAddBookmark:
-                        _bookmarkBusy
-                            ? null
-                            : () => toggleBookmark(detail, content),
+                    // 重入保护由 toggleBookmark 内部 _bookmarkBusy 承担，
+                    // 不置 null 避免书签按钮在保存间隙闪灰失活。
+                    onAddBookmark: () => toggleBookmark(detail, content),
                     onToggleBookshelf: () => toggleBookshelf(detail),
                     onToggleTts: () {
                       _hideTimer?.cancel();
@@ -467,6 +477,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
             ? Duration.zero
             : const Duration(milliseconds: 240);
     return Positioned(
+      key: const ValueKey('readerBottomBarSlot'),
       bottom: 0,
       left: 0,
       right: 0,
@@ -521,9 +532,7 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
                                 ),
                             onToggleImmersive: _toggleReaderImmersive,
                             onAddBookmark:
-                                _bookmarkBusy
-                                    ? null
-                                    : () => toggleBookmark(detail, content),
+                                () => toggleBookmark(detail, content),
                             onProgressSeek: (value) => _seekBookProgress(value),
                           ),
                     ),

@@ -133,7 +133,10 @@ class BackdropApi {
     } else {
       final readStreamFactory = file.readStreamFactory;
       if (readStreamFactory == null) {
-        throw const AppException(code: '8002', message: '所选文件不可读');
+        throw const AppException(
+          code: 'BACKDROP_UNSUPPORTED_FORMAT',
+          message: '所选文件不可读',
+        );
       }
       formData.files.add(
         MapEntry(
@@ -182,8 +185,13 @@ class BackdropApi {
     final envelope = body is Map ? body : const <String, dynamic>{};
     final code = envelope['code'];
     if (code is num && code.toInt() >= 400) {
+      final rawErrorName = envelope['errorName']?.toString().trim();
+      final resolvedCode =
+          (rawErrorName != null && rawErrorName.isNotEmpty)
+              ? rawErrorName
+              : code.toInt().toString();
       throw AppException(
-        code: code.toInt().toString(),
+        code: resolvedCode,
         message: envelope['message']?.toString() ?? '背景库请求失败',
         details:
             envelope['details'] is Map

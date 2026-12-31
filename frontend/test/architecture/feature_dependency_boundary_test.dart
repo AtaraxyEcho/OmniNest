@@ -135,5 +135,27 @@ Set<String> _scanViolations() {
     }
   }
 
+  for (final entity in Directory('lib/app/desktop').listSync(recursive: true)) {
+    if (entity is! File || !entity.path.endsWith('.dart')) {
+      continue;
+    }
+    final path = entity.path.replaceAll('\\', '/');
+    final content = entity.readAsStringSync();
+    for (final match in importPattern.allMatches(content)) {
+      final uri = match.group(1)!;
+      if (RegExp(r'^package:omninest/features/[^/]+/data/').hasMatch(uri)) {
+        violations.add('DESKTOP_FEATURE_DATA $path -> $uri');
+      }
+    }
+    if (RegExp(
+      r'\b[A-Za-z][A-Za-z0-9]*ApiProvider\b'
+      r'|\bapiClientProvider\b'
+      r'|\bAuthClient\s*\('
+      r'|\bDio\s*\(',
+    ).hasMatch(content)) {
+      violations.add('DESKTOP_IMPLEMENTATION_PROVIDER $path');
+    }
+  }
+
   return violations;
 }

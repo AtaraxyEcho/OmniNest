@@ -17,6 +17,11 @@ export 'package:file_selector/file_selector.dart' show XFile, XTypeGroup;
 /// presentation 层只消费 [PickedFile]，不再直接依赖 file_picker、`dart:io` 或 `kIsWeb` 分支；
 /// 本地路径与 Web 内存字节的差异全部收在这里。
 abstract final class FilePick {
+  /// 选择目录路径（桌面端文件夹导入用），用户取消时返回 null。
+  static Future<String?> pickDirectoryPath({String? confirmButtonText}) {
+    return selector.getDirectoryPath(confirmButtonText: confirmButtonText);
+  }
+
   /// 调用平台相机拍照，用户放弃时返回 null。
   ///
   /// 这里返回 [XFile] 而不是 [PickedFile]：相机产物只有「立刻上传」这一个用途，

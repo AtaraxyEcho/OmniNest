@@ -35,6 +35,7 @@ public interface FileNodeFolderQueries {
     @Query("""
             SELECT n FROM FileNode n
             WHERE n.ownerUserId = :ownerUserId
+              AND n.spaceType = com.omninest.modules.file.domain.SpaceType.PERSONAL
               AND n.parentId = :parentId
               AND n.deleted = false
               AND n.nodeType = 'FOLDER'

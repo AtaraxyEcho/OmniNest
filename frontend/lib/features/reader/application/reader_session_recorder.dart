@@ -91,3 +91,64 @@ class ReaderSessionRecorder {
     }
   }
 }
+
+/// 阅读会话心跳控制器：将 15s 活跃阅读时长定时切片上报收敛在 application 层，
+/// 避免在 Widget State 内直接维护周期性同步定时器。
+class ReaderHeartbeatController {
+  ReaderHeartbeatController({
+    required this.itemId,
+    required this.sessionStart,
+    required this.readActiveDuration,
+    required this.isReadingActive,
+    this.interval = defaultInterval,
+  });
+
+  static const Duration defaultInterval = Duration(seconds: 15);
+
+  final String itemId;
+  final DateTime sessionStart;
+  final Duration Function() readActiveDuration;
+  final bool Function() isReadingActive;
+  final Duration interval;
+
+  Timer? _timer;
+  int _reportedSeconds = 0;
+  int _segmentIndex = 0;
+  bool _disposed = false;
+
+  /// 启动或重启周期心跳；重复调用会先取消旧定时器。
+  void start() {
+    if (_disposed) {
+      return;
+    }
+    _timer?.cancel();
+    _timer = Timer.periodic(interval, (_) => flush());
+  }
+
+  /// 结算自上次上报以来新增的前台活跃秒数。
+  void flush() {
+    if (_disposed || !isReadingActive()) {
+      return;
+    }
+    final elapsed = readActiveDuration().inSeconds;
+    final delta = elapsed - _reportedSeconds;
+    if (delta < 1) {
+      return;
+    }
+    _reportedSeconds = elapsed;
+    ReaderSessionRecorder.recordHeartbeat(
+      itemId: itemId,
+      sessionStart: sessionStart,
+      segmentIndex: _segmentIndex++,
+      segmentReading: Duration(seconds: delta),
+    );
+  }
+
+  /// 冲刷尾段并释放定时器。
+  void dispose() {
+    flush();
+    _disposed = true;
+    _timer?.cancel();
+    _timer = null;
+  }
+}

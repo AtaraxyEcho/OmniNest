@@ -56,10 +56,6 @@ import 'package:omninest/features/profile/presentation/widgets/profile_two_facto
 import 'package:omninest/features/music/application/music_scan_job_controller.dart';
 import 'package:omninest/features/music/music_portal.dart';
 import 'package:omninest/features/portal/portal_weather.dart';
-import 'package:omninest/features/portal/application/weather_provider.dart'
-    show weatherApiProvider;
-import 'package:omninest/features/portal/data/weather_api.dart'
-    show WeatherCitySuggestion;
 import 'package:omninest/platform/browser_file_drop_target.dart';
 import 'package:omninest/platform/file_pick.dart';
 

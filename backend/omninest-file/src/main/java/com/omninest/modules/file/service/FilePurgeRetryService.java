@@ -4,10 +4,10 @@ import com.omninest.common.error.StackSummaries;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.file.domain.FilePurgeState;
 import com.omninest.modules.file.event.FilePurgeRequestedEvent;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
 import com.omninest.modules.task.service.StaleTaskRecovery;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -24,8 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class FilePurgeRetryService {
-    private static final int MAX_RETRIES = 3;
-
     private final TaskRecordService taskRecordService;
     private final TaskDispatchService taskDispatchService;
     private final FilePurgeStateService stateService;
@@ -38,27 +36,29 @@ public class FilePurgeRetryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void handleFailure(FilePurgeRequestedEvent event, Throwable exception) {
-        int currentRetries = taskRecordService.retryCount(event.taskId());
         String errorSummary = exception.getClass().getSimpleName();
-        if (currentRetries >= MAX_RETRIES) {
-            taskRecordService.markDeadLetter(event.taskId(), errorSummary, StackSummaries.summarize(exception));
-            stateService.updateNodeState(event.taskId(), FilePurgeState.FAILED);
-            log.error("文件永久删除任务进入死信终态: taskId={}, retryCount={}, errorType={}",
-                    event.taskId(), currentRetries, errorSummary);
+        FailureResolution resolution = taskRecordService.resolveFailure(
+                event.taskId(), errorSummary, StackSummaries.summarize(exception), Instant.now());
+        if (!resolution.resolved()) {
+            log.info("文件永久删除任务已处于终态，忽略重复失败回调: taskId={}", event.taskId());
             return;
         }
-        Instant nextRetryAt = Instant.now().plus(retryDelay(currentRetries + 1));
-        int retryCount = taskRecordService.markRetryWait(event.taskId(), errorSummary, nextRetryAt);
+        if (resolution.deadLetter()) {
+            stateService.updateNodeState(event.taskId(), FilePurgeState.FAILED);
+            log.error("文件永久删除任务进入死信终态: taskId={}, retryCount={}, errorType={}",
+                    event.taskId(), resolution.retryCount(), errorSummary);
+            return;
+        }
         stateService.updateNodeState(event.taskId(), FilePurgeState.RETRY_WAIT);
         taskDispatchService.enqueueAt(
                 event.taskId(),
                 QueueNames.TASK_EXCHANGE,
                 QueueNames.FILE_PURGE_ROUTING_KEY,
                 event,
-                nextRetryAt
+                resolution.nextRetryAt()
         );
         log.warn("文件永久删除任务等待重试: taskId={}, retryCount={}, nextRetryAt={}, errorType={}",
-                event.taskId(), retryCount, nextRetryAt, errorSummary);
+                event.taskId(), resolution.retryCount(), resolution.nextRetryAt(), errorSummary);
     }
 
     /**
@@ -101,13 +101,5 @@ public class FilePurgeRetryService {
         );
         log.warn("心跳超时的文件永久删除任务已重新排队: taskId={}, retryCount={}, nextRetryAt={}",
                 taskId, recovery.retryCount(), recovery.nextRetryAt());
-    }
-
-    private Duration retryDelay(int retryCount) {
-        return switch (retryCount) {
-            case 1 -> Duration.ofMinutes(1);
-            case 2 -> Duration.ofMinutes(5);
-            default -> Duration.ofMinutes(15);
-        };
     }
 }

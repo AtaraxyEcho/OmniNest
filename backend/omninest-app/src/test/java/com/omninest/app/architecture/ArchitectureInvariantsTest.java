@@ -217,7 +217,8 @@ class ArchitectureInvariantsTest {
                 "omninest-worker/src/main/java/com/omninest/worker/file/FilePostProcessingTaskTracker.java",
                 "omninest-media/src/main/java/com/omninest/modules/video/service/MovieScrapeExecutionService.java",
                 "omninest-media/src/main/java/com/omninest/modules/video/service/MediaLibraryApplyExecutor.java",
-                "omninest-media/src/main/java/com/omninest/modules/video/service/ExternalMediaPromotionService.java");
+                "omninest-media/src/main/java/com/omninest/modules/video/service/ExternalMediaPromotionService.java",
+                "omninest-media/src/main/java/com/omninest/modules/photos/service/PhotoGeoBackfillService.java");
         List<String> violations = new ArrayList<>();
         for (String owner : owners) {
             String content = Files.readString(backendRoot().resolve(owner));
@@ -392,28 +393,60 @@ class ArchitectureInvariantsTest {
                 .isEmpty();
     }
 
+    @Test
+    @DisplayName("RabbitMQ 消费者必须对空毒丸消息显式 NACK 转死信")
+    void rabbitConsumersMustGuardAgainstNullPoisonMessages() throws IOException {
+        List<String> violations = new ArrayList<>();
+        for (Path file : mainJavaFiles()) {
+            String relativePath = relative(file);
+            if (!relativePath.startsWith("omninest-worker/")
+                    || !relativePath.endsWith("Consumer.java")) {
+                continue;
+            }
+            String content = Files.readString(file);
+            if (!content.contains("@RabbitListener")) {
+                continue;
+            }
+            if (!content.contains("== null") || !content.contains("basicNack(")) {
+                violations.add(relativePath);
+            }
+        }
+        assertThat(violations)
+                .as("手动 ACK 的 RabbitMQ 消费者必须在入口拦截 null/缺关键 ID 的毒丸消息并 basicNack(..., false, false)")
+                .isEmpty();
+    }
+
     /**
      * 会真的走网络的接收者类型与其远程方法。
      *
-     * <p>只收“发出网络请求”的方法：MinIO 预签名是本地计算，不在其中；{@code getObject}、
-     * {@code putObject}、{@code copyObject}、{@code removeObject} 这类才算。</p>
+     * <p>只收“发出网络请求”的方法：S3 预签名是本地计算，不在其中；{@code getObject}、
+     * {@code putObject}、{@code copyObject}、{@code removeObject}、Rclone RPC、AI Sidecar 与
+     * 刮削出站 HTTP 均属于网络 IO，必须落在数据库事务之外。</p>
      */
-    private static final Map<String, List<String>> REMOTE_IO_METHODS_BY_RECEIVER_TYPE = Map.of(
-            "ObjectStorageClient", List.of(
+    private static final Map<String, List<String>> REMOTE_IO_METHODS_BY_RECEIVER_TYPE = Map.ofEntries(
+            Map.entry("ObjectStorageClient", List.of(
                     "getObject", "putObject", "copyObject", "removeObject", "objectExists", "listObjects",
-                    "objectSize", "abortMultipartUpload", "completeMultipartUpload"),
-            "DerivedAssetStorageService", List.of(
-                    "store", "storeRemote", "deleteOwned", "deleteOwnedBatch", "deleteDerivedFileNode"),
-            "FileContentAccessService", List.of(
-                    "open", "openRange", "openAuthorizedMediaStream", "openAuthorizedMediaResource"),
-            "FileQueryService", List.of(
+                    "objectSize", "abortMultipartUpload", "completeMultipartUpload")),
+            Map.entry("DerivedAssetStorageService", List.of(
+                    "store", "storeRemote", "deleteOwned", "deleteOwnedBatch", "deleteDerivedFileNode")),
+            Map.entry("FileContentAccessService", List.of(
+                    "open", "openRange", "openAuthorizedMediaStream", "openAuthorizedMediaResource")),
+            Map.entry("FileQueryService", List.of(
                     "openOwnedFileContent", "openReadableFileContent", "openDownloadableFileContent",
-                    "openDownloadableFileRange"),
-            "FilePlaybackContentService", List.of("openFileContent", "openFileRange"),
-            "FileDownloadContentService", List.of(
+                    "openDownloadableFileRange")),
+            Map.entry("FilePlaybackContentService", List.of("openFileContent", "openFileRange")),
+            Map.entry("FileDownloadContentService", List.of(
                     "openOwnedFileContent", "openReadableFileContent", "openDownloadableFileContent",
-                    "openDownloadableFileRange"),
-            "ExternalStorageService", List.of("deactivateRemote", "activateRemote"));
+                    "openDownloadableFileRange")),
+            Map.entry("ExternalStorageService", List.of("deactivateRemote", "activateRemote")),
+            Map.entry("RcloneGateway", List.of(
+                    "createRemote", "deleteRemote", "listRemoteNames", "listDirectory",
+                    "querySpaceUsage", "createDirectory", "deleteFile", "moveFile",
+                    "startDirectoryCopy", "startFileCopy", "queryJobStatus", "stopJob",
+                    "queryTransferStats", "openServeRange")),
+            Map.entry("AiSidecarClient", List.of("fetchRemotePipelineVersion", "analyzeContent")),
+            Map.entry("ReaderOutboundHttpClient", List.of("getJson", "postJson", "downloadCoverImage")),
+            Map.entry("MusicOutboundHttpClient", List.of("getJson", "downloadCoverImage")));
 
     private static final Pattern TRANSACTIONAL_FIELD =
             Pattern.compile("private final ([A-Za-z0-9_]+)(?:<[^>]*>)?\\s+([a-z][A-Za-z0-9_]*)\\s*;");

@@ -24,6 +24,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -191,19 +193,32 @@ public class MusicPlatformAccountService {
         MusicPlatformProvider provider = provider(MusicPlatform.fromApiValue(platformValue));
         MusicPlatform platform = provider.platform();
         provider.clearLogin(ownerUserId);
-        loginSessionService.markDisconnected(ownerUserId, platform);
-        musicPlatformService.invalidateDailyRecommendations(ownerUserId, platform.apiValue());
-        int removedQueueItems = musicPlaybackQueueService.removePlatformTracks(
-                ownerUserId,
-                platform.apiValue()
-        );
         publishPlatformChanged(ownerUserId);
-        log.info(
-                "音乐平台连接已删除: userId={}, platform={}, removedQueueItems={}",
-                ownerUserId,
-                platform.apiValue(),
-                removedQueueItems
-        );
+        // Redis 状态变更与队列清理严格在数据库事务提交后执行，避免事务回滚留下脏缓存或并发回填旧凭据。
+        Runnable cleanupRedis = () -> {
+            loginSessionService.markDisconnected(ownerUserId, platform);
+            musicPlatformService.invalidateDailyRecommendations(ownerUserId, platform.apiValue());
+            int removedQueueItems = musicPlaybackQueueService.removePlatformTracks(
+                    ownerUserId,
+                    platform.apiValue()
+            );
+            log.info(
+                    "音乐平台连接已删除: userId={}, platform={}, removedQueueItems={}",
+                    ownerUserId,
+                    platform.apiValue(),
+                    removedQueueItems
+            );
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    cleanupRedis.run();
+                }
+            });
+        } else {
+            cleanupRedis.run();
+        }
     }
 
     /**

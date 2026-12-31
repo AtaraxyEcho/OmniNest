@@ -349,6 +349,7 @@ class _FileManagerShell extends ConsumerStatefulWidget {
 class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
   /// 窄屏贴底抽屉是否在场（防止 listen 重复弹层）。
   bool _inspectorSheetOpen = false;
+  ModalRoute<dynamic>? _inspectorSheetRoute;
 
   @override
   Widget build(BuildContext context) {
@@ -576,6 +577,7 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
       useSafeArea: false,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
+        _inspectorSheetRoute = ModalRoute.of(sheetContext);
         final sideDrawer = isMobileSideDrawer(sheetContext);
         return MobileSheetSemantics(
           child: ambience.wrap(
@@ -647,6 +649,7 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
         return;
       }
       _inspectorSheetOpen = false;
+      _inspectorSheetRoute = null;
       final current = ref.read(fileBrowserControllerProvider).asData?.value;
       if (current?.inspectedFileId != null) {
         ref.read(fileBrowserControllerProvider.notifier).clearInspection();
@@ -659,7 +662,15 @@ class _FileManagerShellState extends ConsumerState<_FileManagerShell> {
       return;
     }
     _inspectorSheetOpen = false;
-    Navigator.of(context, rootNavigator: true).pop();
+    final route = _inspectorSheetRoute;
+    _inspectorSheetRoute = null;
+    if (route != null && route.isActive) {
+      if (route.isCurrent) {
+        route.navigator?.pop();
+      } else {
+        route.navigator?.removeRoute(route);
+      }
+    }
   }
 }
 

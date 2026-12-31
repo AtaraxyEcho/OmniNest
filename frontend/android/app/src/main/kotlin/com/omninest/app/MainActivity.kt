@@ -1,6 +1,7 @@
 package com.omninest.app
 
 import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
@@ -74,10 +75,11 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(
+        val pip = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "omninest/pip"
-        ).setMethodCallHandler { call, result ->
+        )
+        pip.setMethodCallHandler { call, result ->
             when (call.method) {
                 "setVideoPlaybackActive" -> {
                     val active = call.argument<Boolean>("active") ?: false
@@ -89,16 +91,15 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
-        // 供 onUserLeaveHint 之外的生命周期回调向 Flutter 通知 PiP 状态。
-        pipChannel = MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            "omninest/pip"
-        )
+        // 复用同一通道实例，便于在引擎卸载时统一注销回调。
+        pipChannel = pip
+
         // 阅读器音量键翻页：开启后拦截音量键并转发方向，关闭后恢复系统音量。
-        MethodChannel(
+        val volume = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "omninest/reader_volume"
-        ).setMethodCallHandler { call, result ->
+        )
+        volume.setMethodCallHandler { call, result ->
             when (call.method) {
                 "setEnabled" -> {
                     volumeKeyPagingEnabled = call.argument<Boolean>("enabled") ?: false
@@ -107,10 +108,23 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
-        readerVolumeChannel = MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            "omninest/reader_volume"
-        )
+        readerVolumeChannel = volume
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        pipChannel?.setMethodCallHandler(null)
+        pipChannel = null
+        readerVolumeChannel?.setMethodCallHandler(null)
+        readerVolumeChannel = null
+        pipEligible = false
+        volumeKeyPagingEnabled = false
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onDestroy() {
+        pipEligible = false
+        volumeKeyPagingEnabled = false
+        super.onDestroy()
     }
 
     // 构建 PiP 参数；Android 12+ 支持 auto-enter。
@@ -157,12 +171,21 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // Android 12+ 靠 auto-enter；更早版本在此手动进入。
-        if (!pipEligible || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // Android 12+ 靠 auto-enter；更早版本在此手动进入，必须先检查系统特性并捕获状态异常防止崩溃。
+        if (!pipEligible || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return
+        }
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
             return
         }
         val params = buildPipParams(autoEnter = false) ?: return
-        enterPictureInPictureMode(params)
+        try {
+            enterPictureInPictureMode(params)
+        } catch (_: IllegalStateException) {
+            // 系统设置禁用了 PiP 或 Activity 处于不可切换态时忽略。
+        } catch (_: UnsupportedOperationException) {
+            // 低内存/Android Go 设备不支持 PiP 时忽略。
+        }
     }
 
     override fun onPictureInPictureModeChanged(

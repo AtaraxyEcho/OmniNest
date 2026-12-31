@@ -256,23 +256,25 @@ Timer? _scheduleExpiredCacheCleanup(
   ReaderLocalStorage localStorage,
   ReaderImageRepository imageRepository,
 ) {
-  if (!_cleanedCacheScopes.add(scopeKey)) {
+  if (_cleanedCacheScopes.contains(scopeKey)) {
     return null;
   }
   final timer = Timer(_cacheCleanupDelay, () {
-    unawaited(_autoCleanExpiredCache(localStorage, imageRepository));
+    unawaited(_autoCleanExpiredCache(scopeKey, localStorage, imageRepository));
   });
   return timer;
 }
 
-/// 启动后静默清理超过 30 天未访问的章节和图片缓存。
+/// 启动后静默清理超过 30 天未访问的章节和图片缓存；仅在实际清理完成后才登记已清理作用域。
 Future<void> _autoCleanExpiredCache(
+  String scopeKey,
   ReaderLocalStorage localStorage,
   ReaderImageRepository imageRepository,
 ) async {
   try {
     await localStorage.cleanOldChapters(maxAgeDays: 30);
     await imageRepository.cleanOld(maxAgeDays: 30);
+    _cleanedCacheScopes.add(scopeKey);
     if (kDebugMode) {
       devLog('CacheCleanup: expired cache cleaned');
     }

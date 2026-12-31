@@ -72,15 +72,18 @@ class ExternalStorageControllerTest {
     }
 
     @Test
-    @DisplayName("发起授权时向当前浏览器下发与 state 绑定的 HttpOnly Cookie")
+    @DisplayName("发起授权时向当前浏览器下发与 state 绑定的 HttpOnly Cookie 且路径覆盖子路径反代")
     void oauthStartWritesBindingCookie() {
         UUID accountId = UUID.randomUUID();
         when(currentUserContext.requireCurrentUserId()).thenReturn(UUID.randomUUID());
         when(oauthService.start(any(), eq(CALLBACK_PROVIDER), eq(accountId)))
                 .thenReturn(new ExternalStorageOAuthService.StartedAuthorization(
-                        "https://provider.example/authorize?state=issued", "issued", "binding-nonce"));
+                        "https://provider.example/authorize?state=issued",
+                        "issued",
+                        "binding-nonce",
+                        "launch-ticket"));
 
-        controller.oauthStart(CALLBACK_PROVIDER, accountId, servletResponse);
+        var response = controller.oauthStart(CALLBACK_PROVIDER, accountId, servletResponse);
 
         ArgumentCaptor<String> cookie = ArgumentCaptor.forClass(String.class);
         verify(servletResponse).addHeader(eq(HttpHeaders.SET_COOKIE), cookie.capture());
@@ -88,7 +91,32 @@ class ExternalStorageControllerTest {
                 .contains("omninest_oauth_binding=binding-nonce")
                 .contains("HttpOnly")
                 .contains("SameSite=Lax")
-                .contains("Path=/api/v1/external-connectors");
+                .contains("Path=/");
+        assertThat(response.getData().launchUrl())
+                .isEqualTo("/api/v1/external-connectors/ONEDRIVE/oauth/launch?ticket=launch-ticket");
+    }
+
+    @Test
+    @DisplayName("一次性 OAuth 启动交接端点在承接浏览器种下绑定 Cookie 后 302 到三方授权页")
+    void oauthLaunchSetsBindingCookieAndRedirectsToProvider() {
+        when(oauthService.consumeLaunchTicket(CALLBACK_PROVIDER, "launch-ticket"))
+                .thenReturn(new ExternalStorageOAuthService.LaunchRedirect(
+                        "https://provider.example/authorize?state=issued",
+                        "fresh-binding-nonce"));
+
+        ResponseEntity<String> response = controller.oauthLaunch(
+                CALLBACK_PROVIDER, "launch-ticket", request, servletResponse);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(response.getHeaders().getLocation())
+                .hasToString("https://provider.example/authorize?state=issued");
+        ArgumentCaptor<String> cookie = ArgumentCaptor.forClass(String.class);
+        verify(servletResponse).addHeader(eq(HttpHeaders.SET_COOKIE), cookie.capture());
+        assertThat(cookie.getValue())
+                .contains("omninest_oauth_binding=fresh-binding-nonce")
+                .contains("HttpOnly")
+                .contains("SameSite=Lax")
+                .contains("Path=/");
     }
 
     @Test

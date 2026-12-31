@@ -58,6 +58,8 @@ public class ProductionSecretsValidator implements ApplicationRunner {
      * 口令类凭据的最小长度；访问密钥类用户名不受此约束。
      */
     private static final int MIN_SECRET_LENGTH = 16;
+    /** Vision Sidecar 启动强校验 HMAC 共享密钥至少 32 字符，后端需与其保持一致。 */
+    private static final int MIN_AI_SIDECAR_SECRET_LENGTH = 32;
 
     static {
         REQUIRED_SECRETS.put("spring.datasource.password", "OMNINEST_DB_PASSWORD");
@@ -91,11 +93,11 @@ public class ProductionSecretsValidator implements ApplicationRunner {
         );
         requireNotPublishedDefault("omninest.security.jwt-secret", "OMNINEST_SECURITY_JWT_SECRET");
         requireNotWeakSecret("omninest.security.jwt-secret", "OMNINEST_SECURITY_JWT_SECRET");
-        // 图像分析侧车是可选组件：未配置密钥表示不启用，只有显式配置后才校验质量。
+        // 图像分析侧车是可选组件：未配置密钥表示不启用，只有显式配置后才校验质量与 32 字符下限。
         String aiSidecarSecret = environment.getProperty("photo.ai.secret");
         if (aiSidecarSecret != null && !aiSidecarSecret.isBlank()) {
             requireNotPublishedDefault("photo.ai.secret", "OMNINEST_AI_SIDECAR_SECRET");
-            requireNotWeakSecret("photo.ai.secret", "OMNINEST_AI_SIDECAR_SECRET");
+            requireNotWeakSecret("photo.ai.secret", "OMNINEST_AI_SIDECAR_SECRET", MIN_AI_SIDECAR_SECRET_LENGTH);
         }
         if (environment.getProperty("omninest.setup.enabled", Boolean.class, Boolean.FALSE)) {
             requireConfigured("omninest.setup.token", "OMNINEST_SETUP_TOKEN");
@@ -117,6 +119,10 @@ public class ProductionSecretsValidator implements ApplicationRunner {
      * 访问密钥类用户名（对象存储 access-key）只做黑名单不做长度要求。
      */
     private void requireNotWeakSecret(String propertyKey, String envName) {
+        requireNotWeakSecret(propertyKey, envName, MIN_SECRET_LENGTH);
+    }
+
+    private void requireNotWeakSecret(String propertyKey, String envName, int minLength) {
         String value = environment.getProperty(propertyKey);
         if (value == null) {
             return;
@@ -130,10 +136,10 @@ public class ProductionSecretsValidator implements ApplicationRunner {
         if ("omninest.object-storage.access-key".equals(propertyKey)) {
             return;
         }
-        if (value.trim().length() < MIN_SECRET_LENGTH) {
+        if (value.trim().length() < minLength) {
             throw new IllegalStateException(
                     "生产环境凭据长度不足：%s（%s）至少 %d 个字符，请用 openssl rand -base64 32 生成"
-                            .formatted(envName, propertyKey, MIN_SECRET_LENGTH));
+                            .formatted(envName, propertyKey, minLength));
         }
     }
 

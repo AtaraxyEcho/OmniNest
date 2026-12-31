@@ -328,7 +328,7 @@ public class FileUploadSessionService {
             Instant newExpiresAt = now.plus(uploadSettings.sessionTtl());
             int extended = fileUploadSessionRepository.extendExpiresAtIfNeeded(
                     session.getId(), now.plus(Duration.ofHours(1)), newExpiresAt, now);
-            if (extended > 0) {
+            if (extended > 0 && session.getQuotaReservationId() != null) {
                 // 配额预留必须跟着会话一起延期：预留先到期会被回收成 EXPIRED 并释放额度，
                 // 之后的结算遇 EXPIRED 直接空转，这笔上传量要等对账兜底才回到用量。
                 storageQuotaService.extendReservation("UPLOAD", session.getId(), newExpiresAt);
@@ -380,17 +380,14 @@ public class FileUploadSessionService {
             }
             throw exception;
         }
-        try {
-            FileUploadCompleteResultDto result = transactionTemplate.execute(
-                    status -> finalizeCompletion(ownerUserId, uploadId));
-            if (result == null) {
-                throw new IllegalStateException("上传完成事务未返回结果");
-            }
-            return result;
-        } catch (RuntimeException exception) {
-            resetFinalizing(ownerUserId, uploadId);
-            throw exception;
+        // S3 分片合并已成功完成（S3 侧上传会话已销毁）；后续数据库收尾异常严禁把会话回退为 UPLOADING，
+        // 否则客户端会尝试复用已销毁的 S3 分片会话导致失败；保持 FINALIZING 即可由重试幂等收尾。
+        FileUploadCompleteResultDto result = transactionTemplate.execute(
+                status -> finalizeCompletion(ownerUserId, uploadId));
+        if (result == null) {
+            throw new IllegalStateException("上传完成事务未返回结果");
         }
+        return result;
     }
 
     private MultipartCompletion prepareCompletion(

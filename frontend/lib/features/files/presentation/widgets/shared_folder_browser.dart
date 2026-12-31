@@ -157,7 +157,8 @@ class _SharedFolderBrowserState extends ConsumerState<SharedFolderBrowser> {
         ),
       );
     }
-    final items = state.asData?.value?.page.items ?? const <ShareChild>[];
+    final browse = state.asData?.value;
+    final items = browse?.page.items ?? const <ShareChild>[];
     if (items.isEmpty) {
       return Center(
         child: Text(
@@ -169,9 +170,36 @@ class _SharedFolderBrowserState extends ConsumerState<SharedFolderBrowser> {
         ),
       );
     }
+    final hasMore = browse?.hasMore ?? false;
+    final loadingMore = browse?.isLoadingMore ?? false;
     return ListView.builder(
-      itemCount: items.length,
-      itemBuilder: (context, index) => _buildRow(context, items[index]),
+      itemCount: items.length + (hasMore ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == items.length) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Center(
+              child: TextButton(
+                onPressed:
+                    loadingMore
+                        ? null
+                        : () => unawaited(
+                          ref
+                              .read(sharedFolderBrowseProvider.notifier)
+                              .loadMore(),
+                        ),
+                child: Text(
+                  l10n.desktopFilesLoadMore(
+                    items.length,
+                    browse?.page.totalElements ?? items.length,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+        return _buildRow(context, items[index]);
+      },
     );
   }
 

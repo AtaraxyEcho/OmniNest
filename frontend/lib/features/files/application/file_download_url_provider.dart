@@ -14,6 +14,12 @@ final Map<String, DateTime> _downloadUrlCacheAt = {};
 /// 下载地址签名失败登记（负缓存时间戳），30 秒内抑制重试。
 final Map<String, DateTime> _downloadUrlFailedAt = {};
 
+/// 缓存世代号：登出或换号清空缓存时递增，丢弃清空前发起、清空后才回包的在途写入。
+int _cacheGeneration = 0;
+
+/// 当前下载地址缓存世代号，供异步预热在发起前捕获。
+int currentFileDownloadCacheGeneration() => _cacheGeneration;
+
 /// 进程级缓存上限：长会话翻阅数十万文件时，无上限 Map 会把每个
 /// 文件 ID 与其签名 URL 一直留在内存里，直到进程退出。
 const int _downloadUrlCacheLimit = 256;
@@ -49,7 +55,17 @@ void _rememberFailure(String fileId, DateTime at) {
 }
 
 /// 会话级 URL 缓存写入口（批量预热回填）；同时清除该 ID 的失败登记。
-void prewarmDownloadUrl(String fileId, String url, DateTime at) {
+///
+/// 传入 [expectedGeneration] 时若期间发生登出/换号清空，跳过写入避免跨账号串味。
+void prewarmDownloadUrl(
+  String fileId,
+  String url,
+  DateTime at, {
+  int? expectedGeneration,
+}) {
+  if (expectedGeneration != null && expectedGeneration != _cacheGeneration) {
+    return;
+  }
   _putCapped(
     _downloadUrlCache,
     _downloadUrlCacheAt,
@@ -66,6 +82,7 @@ void prewarmDownloadUrl(String fileId, String url, DateTime at) {
 /// 这些缓存都以文件 ID 为键、不含账号归属：登出或换号后必须显式清空，
 /// 否则上一个账号的签名下载地址与纯文本预览仍会命中同一个 ID。
 void clearFileDownloadUrlCaches() {
+  _cacheGeneration++;
   _downloadUrlCache.clear();
   _downloadUrlCacheAt.clear();
   _downloadUrlFailedAt.clear();
@@ -142,20 +159,25 @@ final fileDownloadUrlProvider = FutureProvider.autoDispose
         return null;
       }
       final repository = ref.read(fileRepositoryProvider);
+      final generation = _cacheGeneration;
       try {
         final url = await repository.downloadUrl(fileId);
-        _putCapped(
-          _downloadUrlCache,
-          _downloadUrlCacheAt,
-          fileId,
-          url,
-          DateTime.now(),
-          _downloadUrlCacheLimit,
-        );
-        _downloadUrlFailedAt.remove(fileId);
+        if (generation == _cacheGeneration) {
+          _putCapped(
+            _downloadUrlCache,
+            _downloadUrlCacheAt,
+            fileId,
+            url,
+            DateTime.now(),
+            _downloadUrlCacheLimit,
+          );
+          _downloadUrlFailedAt.remove(fileId);
+        }
         return url;
       } catch (_) {
-        _rememberFailure(fileId, DateTime.now());
+        if (generation == _cacheGeneration) {
+          _rememberFailure(fileId, DateTime.now());
+        }
         return null;
       }
     });
@@ -186,16 +208,19 @@ final fileTextPreviewProvider = FutureProvider.autoDispose
       if (cached != null) {
         return cached;
       }
+      final generation = _cacheGeneration;
       final preview = await ref
           .read(fileRepositoryProvider)
           .loadTextPreview(fileId);
-      _putCapped(
-        _textPreviewCache,
-        _textPreviewCacheAt,
-        fileId,
-        preview,
-        DateTime.now(),
-        _textPreviewCacheLimit,
-      );
+      if (generation == _cacheGeneration) {
+        _putCapped(
+          _textPreviewCache,
+          _textPreviewCacheAt,
+          fileId,
+          preview,
+          DateTime.now(),
+          _textPreviewCacheLimit,
+        );
+      }
       return preview;
     });

@@ -27,7 +27,7 @@ void main() {
       'lib/app/desktop/pages/desktop_files_page.dart',
     ].map((path) => File(path).readAsStringSync()).join('\n');
 
-    expect(pageSource, contains('Icons.upload_file_rounded'));
+    expect(pageSource, contains('OmniIcons.upload'));
     expect(RegExp('FileDropUploadSurface\\(').allMatches(pageSource).length, 1);
     // 选择器已收进 FilePick 平台层（内部才调 file_selector 的 openFiles），
     // 页面只认这个入口：绕开它自己拉插件、或入口被删掉，都该让本断言失败。

@@ -275,41 +275,63 @@ class _ReaderPageSpreadState extends State<ReaderPageSpread> {
                         child: widget.curlOverlay ?? const SizedBox.shrink(),
                       ),
                     ),
-                    if (widget.bookmarked)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: LayoutBuilder(
-                            builder:
-                                (context, c) => Stack(
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                    Positioned(
-                                      top: -2,
-                                      left:
-                                          widget.bookmarkOnLeft
-                                              ? c.maxWidth * 0.08
-                                              : null,
-                                      right:
-                                          widget.bookmarkOnLeft
-                                              ? null
-                                              : c.maxWidth * 0.08,
-                                      child: ClipPath(
-                                        clipper: const _SpreadRibbonClipper(),
-                                        child: Container(
-                                          width: 16,
-                                          height: 40,
-                                          color:
-                                              Theme.of(
-                                                context,
-                                              ).colorScheme.primary,
+                    // 固定书签缎带槽：书签已勾选时常驻不重挂载，切换其他控件或重绘时不闪烁。
+                    Positioned.fill(
+                      key: const ValueKey('readerSpreadBookmarkRibbonSlot'),
+                      child: IgnorePointer(
+                        child: LayoutBuilder(
+                          builder: (context, c) {
+                            final ribbonDuration =
+                                MediaQuery.disableAnimationsOf(context)
+                                    ? Duration.zero
+                                    : DesktopMotion.readerSlide;
+                            return Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Positioned(
+                                  top: -2,
+                                  left:
+                                      widget.bookmarkOnLeft
+                                          ? c.maxWidth * 0.08
+                                          : null,
+                                  right:
+                                      widget.bookmarkOnLeft
+                                          ? null
+                                          : c.maxWidth * 0.08,
+                                  child: ClipRect(
+                                    child: AnimatedSlide(
+                                      offset:
+                                          widget.bookmarked
+                                              ? Offset.zero
+                                              : const Offset(0, -1),
+                                      duration: ribbonDuration,
+                                      curve: Curves.easeOutCubic,
+                                      child: AnimatedOpacity(
+                                        opacity: widget.bookmarked ? 1.0 : 0.0,
+                                        duration: ribbonDuration,
+                                        curve: Curves.easeOutCubic,
+                                        alwaysIncludeSemantics: true,
+                                        child: ClipPath(
+                                          clipper: const _SpreadRibbonClipper(),
+                                          child: Container(
+                                            width: 16,
+                                            height: 40,
+                                            color:
+                                                Theme.of(
+                                                  context,
+                                                ).colorScheme.primary,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ],
+                                  ),
                                 ),
-                          ),
+                              ],
+                            );
+                          },
                         ),
                       ),
+                    ),
                   ],
                 ),
               ),

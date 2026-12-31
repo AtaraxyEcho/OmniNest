@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/features/video/application/movie_providers.dart';
 import 'package:omninest/features/video/data/movie_api.dart';
 import 'package:omninest/features/video/domain/movie_management_models.dart';
+import 'package:omninest/features/video/domain/movie_playback_models.dart';
 
 /// 详情页的元数据后端动作（重新探测 / 导出 NFO / 候选检索与预览 / 按选中候选刮削）。
 ///
@@ -178,4 +179,29 @@ final class ApiMovieSeriesBackendActions implements MovieSeriesBackendActions {
       externalId: externalId,
     );
   }
+}
+
+/// 视频版本切换与悬停预览帧拉取应用层门面，隔离表现层对 `MovieApi` 的直接依赖。
+final movieMediaPresentationActionsProvider =
+    Provider<MovieMediaPresentationActions>((ref) {
+      return MovieMediaPresentationActions(ref.watch(movieApiProvider));
+    });
+
+class MovieMediaPresentationActions {
+  const MovieMediaPresentationActions(this._api);
+
+  final MovieApi _api;
+
+  Future<void> setDefaultVersion(String versionId) =>
+      _api.setDefaultVersion(versionId);
+
+  Future<VideoPreviewFrames> itemPreviewFrames(
+    String videoItemId, {
+    int count = 6,
+  }) => _api.itemPreviewFrames(videoItemId, count: count);
+
+  Future<VideoPreviewFrames> seriesPreviewFrames(
+    String seriesId, {
+    int count = 6,
+  }) => _api.seriesPreviewFrames(seriesId, count: count);
 }

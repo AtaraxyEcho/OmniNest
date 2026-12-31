@@ -485,25 +485,25 @@ public class VideoProbeService {
         try {
             // 一次暂存覆盖所有轨道，避免 N 条字幕把整部影片重复下载 N 次。
             Map<Integer, Path> extractedByIndex = new HashMap<>();
-            for (VideoTranscodeService.ExtractedSubtitle extracted : videoTranscodeService
-                    .extractSubtitlesToWebVtt(
-                            ownerUserId,
-                            item.getFileNodeId(),
-                            videoItemId,
-                            pending.stream().map(MediaSubtitleTrack::getStreamIndex).toList()
-                    )) {
-                extractedByIndex.put(extracted.streamIndex(), extracted.file());
-            }
-            for (MediaSubtitleTrack track : pending) {
-                Path vttFile = extractedByIndex.get(track.getStreamIndex());
-                if (vttFile == null) {
-                    continue;
+            try {
+                for (VideoTranscodeService.ExtractedSubtitle extracted : videoTranscodeService
+                        .extractSubtitlesToWebVtt(
+                                ownerUserId,
+                                item.getFileNodeId(),
+                                videoItemId,
+                                pending.stream().map(MediaSubtitleTrack::getStreamIndex).toList()
+                        )) {
+                    extractedByIndex.put(extracted.streamIndex(), extracted.file());
                 }
-                try {
+                for (MediaSubtitleTrack track : pending) {
+                    Path vttFile = extractedByIndex.get(track.getStreamIndex());
+                    if (vttFile == null) {
+                        continue;
+                    }
                     storeExtractedSubtitle(item, track, vttFile);
-                } finally {
-                    deleteQuietly(vttFile);
                 }
+            } finally {
+                extractedByIndex.values().forEach(this::deleteQuietly);
             }
         } finally {
             subtitleExtractSlots().release();

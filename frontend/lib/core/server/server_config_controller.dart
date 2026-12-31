@@ -66,9 +66,15 @@ class ServerConfigController extends AsyncNotifier<ServerConfig?> {
   /// 避免把仍然有效的 30 天登录态误吊销。
   Future<void> apply(ServerConfig config) async {
     final current = await _resolveExistingConfigForComparison();
+    if (!ref.mounted) {
+      return;
+    }
     final sameServer = current != null && _isSameServer(current, config);
     if (current != null && !sameServer) {
       await _clearSessionBeforeSwitchingServer();
+      if (!ref.mounted) {
+        return;
+      }
     }
     try {
       await boundedAsyncStep(
@@ -81,7 +87,13 @@ class ServerConfigController extends AsyncNotifier<ServerConfig?> {
         devLog('服务器配置写入安全存储失败，保留镜像与运行态: ${error.runtimeType}');
       }
     }
+    if (!ref.mounted) {
+      return;
+    }
     await _writeMirror(config);
+    if (!ref.mounted) {
+      return;
+    }
     state = AsyncData(config);
     if (sameServer) {
       unawaited(ref.read(authSessionProvider.notifier).tryRecoverSession());
@@ -91,6 +103,9 @@ class ServerConfigController extends AsyncNotifier<ServerConfig?> {
   /// 清除自定义配置并回落构建期预置。
   Future<void> clear() async {
     await _clearSessionBeforeSwitchingServer();
+    if (!ref.mounted) {
+      return;
+    }
     try {
       await boundedAsyncStep(
         ref,
@@ -102,7 +117,13 @@ class ServerConfigController extends AsyncNotifier<ServerConfig?> {
         devLog('清除安全存储中的服务器配置失败: ${error.runtimeType}');
       }
     }
+    if (!ref.mounted) {
+      return;
+    }
     await _clearMirror();
+    if (!ref.mounted) {
+      return;
+    }
     state = const AsyncData(null);
   }
 

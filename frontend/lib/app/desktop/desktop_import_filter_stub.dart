@@ -1,4 +1,4 @@
-import 'package:file_selector/file_selector.dart';
+import 'package:omninest/platform/file_pick.dart' show XFile;
 
 /// Web 等无本机文件系统的平台：目录遍历按空结果降级，浏览器不会暴露目录内容。
 Future<List<XFile>> listFilesUnderDirectory(

@@ -12,6 +12,7 @@ extension ReaderViewPageBuildersReturn on ReaderViewPageBuilders {
     final bottomOffset =
         showControls ? 216.0 + bottomPadding : 16.0 + bottomPadding;
     return AnimatedPositioned(
+      key: const ValueKey('readerReturnToProgressOverlay'),
       left: 0,
       right: 0,
       bottom: bottomOffset,
@@ -51,6 +52,7 @@ extension ReaderViewPageBuildersReturn on ReaderViewPageBuilders {
     }
     final percent = (chapterRatio * 100).round();
     return AnimatedPositioned(
+      key: const ValueKey('readerRemoteProgressCueOverlay'),
       left: 0,
       right: 0,
       bottom: bottomOffset,

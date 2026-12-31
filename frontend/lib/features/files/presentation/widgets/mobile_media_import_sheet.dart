@@ -127,7 +127,10 @@ class _MobileMediaImportSheetState
   void initState() {
     super.initState();
     _listController.addListener(_onScroll);
-    _loadFiles(reset: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_loadFiles(reset: true));
+    });
   }
 
   @override
@@ -150,13 +153,32 @@ class _MobileMediaImportSheetState
     };
   }
 
+  bool _matchesAcceptedExtension(String extension) {
+    if (widget.acceptedExtensions.isEmpty) {
+      return true;
+    }
+    final normalized = extension.trim().toLowerCase().replaceFirst(
+      RegExp(r'^\.'),
+      '',
+    );
+    if (normalized.isEmpty) return false;
+    for (final raw in widget.acceptedExtensions) {
+      final allowed = raw.trim().toLowerCase().replaceFirst(RegExp(r'^\.'), '');
+      if (allowed == normalized) return true;
+    }
+    return false;
+  }
+
   bool _isImportable(FileNode node) {
     if (node.isFolder || node.sizeBytes <= 0 || _isJunk(node.name)) {
       return false;
     }
+    if (widget.acceptedExtensions.isEmpty) {
+      return true;
+    }
     final extension = _extension(node.name);
     if (extension.isNotEmpty) {
-      return widget.acceptedExtensions.contains(extension);
+      return _matchesAcceptedExtension(extension);
     }
     final mimeType =
         (node.mimeType ?? '').split(';').first.trim().toLowerCase();
@@ -228,6 +250,7 @@ class _MobileMediaImportSheetState
             requestedParent,
             page: requestedPage,
             size: _pageSize,
+            onlyFolders: false,
           );
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
@@ -294,7 +317,7 @@ class _MobileMediaImportSheetState
       final known = _deviceFiles.map(_deviceKey).toSet();
       for (final file in incoming) {
         if (_isJunk(file.name)) continue;
-        if (!widget.acceptedExtensions.contains(_extension(file.name))) {
+        if (!_matchesAcceptedExtension(_extension(file.name))) {
           unsupported++;
           _deviceRejectedNames.add(file.name);
           continue;

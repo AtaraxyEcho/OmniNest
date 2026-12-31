@@ -146,14 +146,15 @@ void main() {
     }
     expect(find.text('Spring trip'), findsOneWidget);
 
-    // 点目录：原地展开，不出现工作区模块横幅，出现内联返回上级栏。
+    // 点目录：原地展开，不出现工作区模块横幅，出现内联面包屑栏。
     await tester.tap(find.text('Spring trip'));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
     expect(tester.takeException(), isNull);
     expect(find.byType(MobileModuleHeader), findsNothing);
-    expect(find.text('返回上一级'), findsOneWidget);
+    expect(find.text('我的文件'), findsWidgets);
+    expect(find.text('Spring trip'), findsOneWidget);
     expect(find.text('Poster.png'), findsOneWidget);
   });
 }

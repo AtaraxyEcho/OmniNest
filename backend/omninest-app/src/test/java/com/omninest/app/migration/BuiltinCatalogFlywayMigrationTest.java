@@ -180,7 +180,7 @@ class BuiltinCatalogFlywayMigrationTest {
 
     @Test
     void catalogContainsCompleteRuntimeConfigurationDirectory() throws SQLException {
-        Assertions.assertThat(countObjects("SELECT count(*) FROM omni.config_entries")).isEqualTo(84);
+        Assertions.assertThat(countObjects("SELECT count(*) FROM omni.config_entries")).isEqualTo(91);
         Assertions.assertThat(countObjects("""
                 SELECT count(*)
                 FROM (
@@ -244,6 +244,13 @@ class BuiltinCatalogFlywayMigrationTest {
                         ('music.netease.enabled'),
                         ('music.netease.url'),
                         ('music.netease.hosts'),
+                        ('music.scrape.proxy-url'),
+                        ('music.itunes.enabled'),
+                        ('music.itunes.url'),
+                        ('music.itunes.country'),
+                        ('music.lrclib.enabled'),
+                        ('music.lrclib.url'),
+                        ('music.lrclib.auto-fetch'),
                         ('photo.ai.enabled'),
                         ('photo.ai.url'),
                         ('photo.ai.timeout'),

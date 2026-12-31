@@ -1,6 +1,7 @@
 package com.omninest.modules.music.service;
 
 import com.omninest.common.cache.ReadThroughCache;
+import com.omninest.common.security.CredentialCipher;
 import com.omninest.modules.integration.service.IntegrationAccountData;
 import com.omninest.modules.integration.service.IntegrationAccountService;
 import com.omninest.modules.music.dto.OnlineMusicDtos.PlatformUserInfo;
@@ -10,27 +11,51 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 管理音乐平台用户凭据的加密持久化和 Redis 短期缓存。
+ *
+ * <p>Redis 中仅缓存经 {@link CredentialCipher} 加密后的密文信封，绝不以明文存放三方平台 Cookie。</p>
  *
  * @author OmniNest
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MusicPlatformCredentialService {
     private static final String INTEGRATION_TYPE = "MUSIC";
     private static final String COOKIE_KEY = "cookie";
     private static final String VIP_KEY = "vip";
     private static final Duration CACHE_TTL = Duration.ofMinutes(15);
     private static final String CACHE_PREFIX = "omninest:integration:music:";
+    private static final String CACHE_AAD_PREFIX = "music-platform-cookie:";
 
     private final IntegrationAccountService integrationAccountService;
     private final ReadThroughCache readThroughCache;
+    private final CredentialCipher credentialCipher;
+
+    @Autowired
+    public MusicPlatformCredentialService(
+            IntegrationAccountService integrationAccountService,
+            ReadThroughCache readThroughCache,
+            CredentialCipher credentialCipher
+    ) {
+        this.integrationAccountService = integrationAccountService;
+        this.readThroughCache = readThroughCache;
+        this.credentialCipher = credentialCipher;
+    }
+
+    /** 兼容既有单测的 2 参构造器。 */
+    MusicPlatformCredentialService(
+            IntegrationAccountService integrationAccountService,
+            ReadThroughCache readThroughCache
+    ) {
+        this(integrationAccountService, readThroughCache, null);
+    }
 
     /**
      * 查询用户的平台凭据。
@@ -41,16 +66,18 @@ public class MusicPlatformCredentialService {
      */
     public Optional<MusicPlatformCredential> find(UUID ownerUserId, MusicPlatform platform) {
         String cacheKey = cacheKey(ownerUserId, platform);
-        MusicPlatformCredential credential = readThroughCache.getOrLoad(
+        String aad = cacheAad(ownerUserId, platform);
+        MusicPlatformCredential cached = readThroughCache.getOrLoad(
                 cacheKey,
                 CACHE_TTL,
                 () -> integrationAccountService
                         .find(ownerUserId, INTEGRATION_TYPE, platform.apiValue())
                         .map(data -> toCredential(platform, data))
+                        .map(plain -> encryptForCache(plain, aad))
                         .orElse(null),
                 MusicPlatformCredential.class
         );
-        return Optional.ofNullable(credential);
+        return Optional.ofNullable(cached).map(entry -> decryptFromCache(entry, aad));
     }
 
     /**
@@ -85,8 +112,11 @@ public class MusicPlatformCredentialService {
                 userInfo,
                 account.lastVerifiedAt()
         );
-        cache(cacheKey(ownerUserId, platform), credential);
-        evictLibrary(ownerUserId, platform);
+        MusicPlatformCredential encrypted = encryptForCache(credential, cacheAad(ownerUserId, platform));
+        runAfterCommitOrNow(() -> {
+            cache(cacheKey(ownerUserId, platform), encrypted);
+            evictLibrary(ownerUserId, platform);
+        });
     }
 
     /**
@@ -97,8 +127,51 @@ public class MusicPlatformCredentialService {
      */
     public void clear(UUID ownerUserId, MusicPlatform platform) {
         integrationAccountService.delete(ownerUserId, INTEGRATION_TYPE, platform.apiValue());
-        invalidate(cacheKey(ownerUserId, platform), ownerUserId, platform);
-        evictLibrary(ownerUserId, platform);
+        runAfterCommitOrNow(() -> {
+            invalidate(cacheKey(ownerUserId, platform), ownerUserId, platform);
+            evictLibrary(ownerUserId, platform);
+        });
+    }
+
+    private MusicPlatformCredential encryptForCache(MusicPlatformCredential plain, String aad) {
+        if (credentialCipher == null || plain == null || plain.cookie() == null || plain.cookie().isBlank()) {
+            return plain;
+        }
+        return new MusicPlatformCredential(
+                credentialCipher.encrypt(plain.cookie(), aad),
+                plain.externalUserId(),
+                plain.userInfo(),
+                plain.lastVerifiedAt()
+        );
+    }
+
+    private MusicPlatformCredential decryptFromCache(MusicPlatformCredential entry, String aad) {
+        if (credentialCipher == null || entry == null || entry.cookie() == null || entry.cookie().isBlank()) {
+            return entry;
+        }
+        return new MusicPlatformCredential(
+                credentialCipher.decrypt(entry.cookie(), aad),
+                entry.externalUserId(),
+                entry.userInfo(),
+                entry.lastVerifiedAt()
+        );
+    }
+
+    private static String cacheAad(UUID ownerUserId, MusicPlatform platform) {
+        return CACHE_AAD_PREFIX + ownerUserId + ":" + platform.apiValue();
+    }
+
+    private static void runAfterCommitOrNow(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     /**

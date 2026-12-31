@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -73,8 +74,10 @@ public class FileIngressPromotionService {
                     event.taskId(), event.ingressItemId());
             return PromotionOutcome.skipped();
         }
-        if (item.getStatus() == FileIngressStatus.AVAILABLE) {
-            log.info("入库记录已晋升，跳过重复扫描: ingressItemId={}", item.getId());
+        if (item.getStatus() == FileIngressStatus.AVAILABLE
+                || item.getStatus() == FileIngressStatus.REJECTED) {
+            log.info("入库记录已处于终态，跳过重复扫描: ingressItemId={}, status={}",
+                    item.getId(), item.getStatus());
             return PromotionOutcome.skipped();
         }
         String sha256;
@@ -184,6 +187,11 @@ public class FileIngressPromotionService {
     ) {
         try {
             return copyAndPromote(item, sha256, pinnedSourceETag, event);
+        } catch (DataIntegrityViolationException exception) {
+            // 并发同名落库命中活动路径唯一索引属确定性冲突，按终态收敛并释放配额，防止无意义重试。
+            settleTerminalFailure(item, false, ErrorCode.CONFLICT.name(), "晋升时目标目录已存在同名文件",
+                    "文件入库失败", terminalFailureMessage(item, ErrorCode.CONFLICT), "TASK_FAILED");
+            throw new FileIngressRejectedException("晋升时目标目录已存在同名文件", exception);
         } catch (BusinessException exception) {
             if (exception.errorCode() == ErrorCode.FILE_QUOTA_EXCEEDED) {
                 // 容量在晋升阶段才失败时，事务已回滚；上传会话必须落到明确终态，
@@ -230,20 +238,43 @@ public class FileIngressPromotionService {
             FileIngressItem item, String sha256, String pinnedSourceETag, FileSecurityScanRequestedEvent event) {
         ObjectStorageKey quarantineKey = quarantineKey(item);
         ObjectStorageKey targetKey = new ObjectStorageKey(item.getTargetBucket(), item.getTargetObjectKey());
+        // CLEAN 续跑时若隔离对象已缺失，先探测目标对象是否已由上一轮复制完成：
+        // 已存在则直接进入元数据晋升，源与目标均丢失则立即终态收敛并释放配额，避免无意义重试。
+        boolean skipCopy = false;
+        if (item.getStatus() == FileIngressStatus.CLEAN
+                && (pinnedSourceETag == null || pinnedSourceETag.isBlank())
+                && objectStorageClient.objectETag(quarantineKey).isEmpty()) {
+            if (objectStorageClient.objectExists(targetKey)) {
+                skipCopy = true;
+            } else {
+                settleTerminalFailure(
+                        item,
+                        false,
+                        ErrorCode.FILE_UPLOAD_FAILED.name(),
+                        "上传临时内容已失效，请重新上传",
+                        "上传内容已失效",
+                        "文件「" + item.getTargetName() + "」临时内容已丢失，请重新上传",
+                        "SECURITY_SCAN_FAILED"
+                );
+                throw new FileIngressRejectedException("隔离对象与目标对象均已不存在: ingressItemId=" + item.getId());
+            }
+        }
         // 对象复制是外部网络 I/O，必须在数据库事务之外执行；事务只承担元数据落库。
         // 以服务端核实的魔数类型重写对象元数据，同时通过 CopySourceIfMatch 锁定扫描时的源对象 ETag，
         // 阻断直传 4h 预签名 PUT URL 在扫描完成与复制之间覆写隔离对象绕过 ClamAV 与配额校验。
-        try {
-            if (pinnedSourceETag != null && !pinnedSourceETag.isBlank()) {
-                objectStorageClient.copyObject(quarantineKey, targetKey, item.getMimeType(), pinnedSourceETag);
-            } else {
-                objectStorageClient.copyObject(quarantineKey, targetKey, item.getMimeType());
+        if (!skipCopy) {
+            try {
+                if (pinnedSourceETag != null && !pinnedSourceETag.isBlank()) {
+                    objectStorageClient.copyObject(quarantineKey, targetKey, item.getMimeType(), pinnedSourceETag);
+                } else {
+                    objectStorageClient.copyObject(quarantineKey, targetKey, item.getMimeType());
+                }
+            } catch (RuntimeException exception) {
+                // 隔离对象是这次上传的唯一源文件：清理它会让重试永久 NoSuchKey；
+                // 若并发 Worker 已提交目标元数据，则不得删除目标对象，避免误删活文件。
+                removeTargetIfUncommitted(item.getId(), targetKey, "清理文件晋升失败对象失败");
+                throw exception;
             }
-        } catch (RuntimeException exception) {
-            // 隔离对象是这次上传的唯一源文件：清理它会让重试永久 NoSuchKey；
-            // 若并发 Worker 已提交目标元数据，则不得删除目标对象，避免误删活文件。
-            removeTargetIfUncommitted(item.getId(), targetKey, "清理文件晋升失败对象失败");
-            throw exception;
         }
         try {
             PromotionOutcome outcome = transactionTemplate.execute(
@@ -322,6 +353,11 @@ public class FileIngressPromotionService {
 
     private FileNode promoteAsVersion(
             FileIngressItem item, UUID asVersionOfFileId, FileObject savedObject, FileUploadSession session) {
+        SpaceType lockSpace = session != null ? session.getSpaceType() : SpaceType.PERSONAL;
+        fileNodeRepository.lockDirectoryTree(
+                lockSpace == SpaceType.SHARED ? null : item.getOwnerUserId(),
+                lockSpace
+        );
         FileNode target = fileNodeRepository
                 .findByIdAndOwnerUserIdAndDeletedFalse(asVersionOfFileId, item.getOwnerUserId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "版本目标文件不存在"));
@@ -342,6 +378,11 @@ public class FileIngressPromotionService {
 
     private FileNode promoteAsNewNode(FileIngressItem item, FileObject savedObject, FileUploadSession session) {
         SpaceType spaceType = session != null ? session.getSpaceType() : SpaceType.PERSONAL;
+        // 与目录变更/重命名/移动共用目录树咨询锁，避免晋升时父目录并发改名或删除导致路径分裂或孤儿节点。
+        fileNodeRepository.lockDirectoryTree(
+                spaceType == SpaceType.SHARED ? null : item.getOwnerUserId(),
+                spaceType
+        );
         FileNode parent = resolveParent(item.getOwnerUserId(), item.getTargetParentId(), spaceType);
         if (sameNameExists(item.getOwnerUserId(), spaceType, item.getTargetParentId(), item.getTargetName())) {
             // 终态结算不能在这里执行：本方法运行在晋升事务内，随后的异常会回滚

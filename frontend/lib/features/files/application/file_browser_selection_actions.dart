@@ -299,14 +299,22 @@ extension FileBrowserSelectionActions on FileBrowserController {
     String? parentId, {
     int page = 0,
     int size = 100,
+    bool shared = false,
     bool onlyFolders = true,
   }) {
-    return _repository.listFilesPage(
-      parentId: parentId,
-      onlyFolders: onlyFolders,
-      page: page,
-      size: size,
-    );
+    return shared
+        ? _repository.listSharedSpaceFilesPage(
+          parentId: parentId,
+          onlyFolders: onlyFolders,
+          page: page,
+          size: size,
+        )
+        : _repository.listFilesPage(
+          parentId: parentId,
+          onlyFolders: onlyFolders,
+          page: page,
+          size: size,
+        );
   }
 
   /// 拉取外部存储可用连接器列表（展示层不直连仓储）。
@@ -315,11 +323,18 @@ extension FileBrowserSelectionActions on FileBrowserController {
   }
 
   /// 在指定父目录下建夹，供文件夹选择器跨层级使用。
-  Future<FileNode> createFolderInParent(String? parentId, String name) async {
-    final created = await _repository.createFolder(
-      parentId: parentId,
-      name: name,
-    );
+  Future<FileNode> createFolderInParent(
+    String? parentId,
+    String name, {
+    bool shared = false,
+  }) async {
+    final created =
+        shared
+            ? await _repository.createSharedFolder(
+              parentId: parentId,
+              name: name,
+            )
+            : await _repository.createFolder(parentId: parentId, name: name);
     registerFileEcho([created.id]);
     _insertCreatedFolderLocally(created);
     await refreshFileNodesForCurrentSection();
@@ -345,68 +360,87 @@ extension FileBrowserSelectionActions on FileBrowserController {
     );
   }
 
-  Future<void> createFolder(String name) async {
-    // 回声登记放行内（新节点 ID 在响应后才知道，用父目录宽登记：
-    // 建夹事件的 resourceId 是新 ID，须在 repository 响应里拿到再补记）。
-    await _runAction(FileOperation.createFolder, () async {
-      final current = _currentState;
-      if (current?.spaceType == 'SHARED') {
-        final created = await _repository.createSharedFolder(
-          parentId: current?.parentId,
-          name: name,
-        );
-        registerFileEcho([created.id]);
-        _insertCreatedFolderLocally(created);
-      } else {
-        final created = await _repository.createFolder(
-          parentId: current?.parentId,
-          name: name,
-        );
-        registerFileEcho([created.id]);
-        _insertCreatedFolderLocally(created);
-      }
-      await refreshFileNodesForCurrentSection();
+  Future<void> createFolder(String name) {
+    final parentId = _currentState?.parentId ?? '';
+    return _runLockedMutation('createFolder:$parentId:$name', () async {
+      // 回声登记放行内（新节点 ID 在响应后才知道，用父目录宽登记：
+      // 建夹事件的 resourceId 是新 ID，须在 repository 响应里拿到再补记）。
+      await _runAction(FileOperation.createFolder, () async {
+        final current = _currentState;
+        if (current?.spaceType == 'SHARED') {
+          final created = await _repository.createSharedFolder(
+            parentId: current?.parentId,
+            name: name,
+          );
+          registerFileEcho([created.id]);
+          _insertCreatedFolderLocally(created);
+        } else {
+          final created = await _repository.createFolder(
+            parentId: current?.parentId,
+            name: name,
+          );
+          registerFileEcho([created.id]);
+          _insertCreatedFolderLocally(created);
+        }
+        await refreshFileNodesForCurrentSection();
+      });
     });
   }
 
-  Future<void> renameFile(FileNode file, String name) async {
-    registerFileEcho([file.id]);
-    await _runAction(FileOperation.rename, () async {
-      // 先改名再等网络：列表立刻显示新名字。
-      _renameNodeLocally(file.id, name);
-      final current = _currentState;
-      try {
-        if (current?.spaceType == 'SHARED') {
-          await _repository.renameSharedFile(fileId: file.id, name: name);
-        } else {
-          await _repository.renameFile(fileId: file.id, name: name);
+  Future<void> renameFile(FileNode file, String name) {
+    return _runLockedMutation('rename:${file.id}', () async {
+      registerFileEcho([file.id]);
+      await _runAction(FileOperation.rename, () async {
+        // 先改名再等网络：列表立刻显示新名字。
+        _renameNodeLocally(file.id, name);
+        final current = _currentState;
+        try {
+          if (current?.spaceType == 'SHARED') {
+            await _repository.renameSharedFile(fileId: file.id, name: name);
+          } else {
+            await _repository.renameFile(fileId: file.id, name: name);
+          }
+        } on Object {
+          // 回滚：重新取当前分区，把失败的名字换回服务端值。
+          await refreshFileNodesForCurrentSection();
+          rethrow;
         }
-      } on Object {
-        // 回滚：重新取当前分区，把失败的名字换回服务端值。
         await refreshFileNodesForCurrentSection();
-        rethrow;
-      }
-      await refreshFileNodesForCurrentSection();
+      });
     });
   }
 
   /// 恢复历史版本为当前内容。
-  Future<void> restoreFileVersion(FileNode file, String versionId) async {
-    await _runAction(FileOperation.restoreVersion, () async {
-      await _repository.restoreFileVersion(
-        fileId: file.id,
-        versionId: versionId,
-      );
-      await refreshFileNodesForCurrentSection();
+  Future<void> restoreFileVersion(FileNode file, String versionId) {
+    return _runLockedMutation('restoreVersion:${file.id}:$versionId', () async {
+      await _runAction(FileOperation.restoreVersion, () async {
+        await _repository.restoreFileVersion(
+          fileId: file.id,
+          versionId: versionId,
+        );
+        await refreshFileNodesForCurrentSection();
+      });
     });
   }
 
-  Future<void> moveFile(FileNode file, String targetParentId) async {
-    registerFileEcho([file.id]);
-    await _runAction(FileOperation.move, () async {
-      await _repository.moveFile(fileId: file.id, parentId: targetParentId);
-      _clearSelection();
-      await refreshFileNodesForCurrentSection();
+  Future<void> moveFile(FileNode file, String targetParentId) {
+    return _runLockedMutation('move:${file.id}', () async {
+      registerFileEcho([file.id]);
+      await _runAction(FileOperation.move, () async {
+        final isShared =
+            _currentState?.spaceType == 'SHARED' ||
+            file.spaceType == SpaceType.shared;
+        if (isShared) {
+          await _repository.moveSharedFile(
+            fileId: file.id,
+            parentId: targetParentId,
+          );
+        } else {
+          await _repository.moveFile(fileId: file.id, parentId: targetParentId);
+        }
+        _clearSelection();
+        await refreshFileNodesForCurrentSection();
+      });
     });
   }
 
@@ -414,26 +448,30 @@ extension FileBrowserSelectionActions on FileBrowserController {
     return _repository.downloadUrl(file.id);
   }
 
-  Future<void> deleteFile(FileNode file) async {
-    registerFileEcho([file.id]);
-    await _runAction(FileOperation.moveToRecycleBin, () async {
-      final current = _currentState;
-      if (current?.spaceType == 'SHARED') {
-        await _repository.deleteSharedFile(file.id);
-      } else {
-        await _repository.deleteFile(file.id);
-      }
-      _clearSelection();
-      _clearInspection();
-      await refreshFileNodesForCurrentSection();
+  Future<void> deleteFile(FileNode file) {
+    return _runLockedMutation('delete:${file.id}', () async {
+      registerFileEcho([file.id]);
+      await _runAction(FileOperation.moveToRecycleBin, () async {
+        final current = _currentState;
+        if (current?.spaceType == 'SHARED') {
+          await _repository.deleteSharedFile(file.id);
+        } else {
+          await _repository.deleteFile(file.id);
+        }
+        _clearSelection();
+        _clearInspection();
+        await refreshFileNodesForCurrentSection();
+      });
     });
   }
 
-  Future<void> restoreFile(FileNode file) async {
-    registerFileEcho([file.id]);
-    await _runAction(FileOperation.restore, () async {
-      await _repository.restoreFile(file.id);
-      await showRecycleBin();
+  Future<void> restoreFile(FileNode file) {
+    return _runLockedMutation('restore:${file.id}', () async {
+      registerFileEcho([file.id]);
+      await _runAction(FileOperation.restore, () async {
+        await _repository.restoreFile(file.id);
+        await showRecycleBin();
+      });
     });
   }
 
@@ -456,11 +494,15 @@ extension FileBrowserSelectionActions on FileBrowserController {
     );
   }
 
-  Future<void> purgeFile(FileNode file) async {
-    await _runAction(FileOperation.purge, () async {
-      await _repository.purgeFile(file.id);
-      _removeFromRecycleBin({file.id});
-      notifyTaskSubmitted();
+  Future<void> purgeFile(FileNode file) {
+    return _runLockedMutation('purge:${file.id}', () async {
+      await _runAction(FileOperation.purge, () async {
+        await _repository.purgeFile(file.id);
+        _removeFromRecycleBin({file.id});
+        _clearSelection();
+        _clearInspection();
+        notifyTaskSubmitted();
+      });
     });
   }
 
@@ -545,26 +587,63 @@ extension FileBrowserSelectionActions on FileBrowserController {
     _emitState(current.copyWith(favoriteFiles: favoriteFiles));
   }
 
-  Future<void> batchDeleteFiles() async {
+  /// 校验批量操作逐项结果：有任意失败项时抛 [AppException] 暴露服务端失败原因，
+  /// 避免把部分或全部失败伪装成“操作成功”。返回实际成功的节点 ID 列表。
+  List<String> _assertBatchSucceeded(
+    List<FileBatchItemResult> results,
+    List<String> requestedIds,
+  ) {
+    if (results.isEmpty) {
+      return requestedIds;
+    }
+    final failed = results.where((item) => item.isFailed).toList();
+    final succeededIds = results
+        .where((item) => item.isSuccess && item.id.isNotEmpty)
+        .map((item) => item.id)
+        .toList(growable: false);
+    if (failed.isEmpty) {
+      return succeededIds.isEmpty ? requestedIds : succeededIds;
+    }
+    final first = failed.first;
+    final detail = first.message?.trim() ?? '';
+    final summary =
+        succeededIds.isEmpty
+            ? (detail.isNotEmpty ? detail : AppErrorCodes.operationFailed)
+            : '${succeededIds.length} 项成功，${failed.length} 项失败'
+                '${detail.isNotEmpty ? '：$detail' : ''}';
+    throw AppException(
+      code: first.errorCode ?? AppErrorCodes.operationFailed,
+      message: summary,
+      details: <String, Object?>{
+        'succeededCount': succeededIds.length,
+        'failedCount': failed.length,
+        'succeededIds': succeededIds,
+      },
+    );
+  }
+
+  Future<List<String>> batchDeleteFiles() async {
     final current = _currentState;
     final echoIds = current?.selectedFileIds.toList() ?? const <String>[];
     registerFileEcho(echoIds);
     final ids = current?.selectedFileIds;
     if (ids == null || ids.isEmpty) {
-      return;
+      return const <String>[];
     }
     final idList = ids.toList();
     final isShared = current?.spaceType == 'SHARED';
-    await _runAction(FileOperation.batchMoveToRecycleBin, () async {
+    return _runAction(FileOperation.batchMoveToRecycleBin, () async {
       // 行先消失、选中栏先收起，再等回收站接口。
       _removeNodesLocally(idList);
+      List<String> deletedIds = idList;
       try {
         if (isShared) {
           for (final id in idList) {
             await _repository.deleteSharedFile(id);
           }
         } else {
-          await _repository.batchDeleteFiles(idList);
+          final results = await _repository.batchDeleteFiles(idList);
+          deletedIds = _assertBatchSucceeded(results, idList);
         }
       } on Object {
         // 失败回滚：重新拉当前分区，被移掉的行会回来。
@@ -574,6 +653,7 @@ extension FileBrowserSelectionActions on FileBrowserController {
       _clearSelection();
       _clearInspection();
       await refreshFileNodesForCurrentSection();
+      return deletedIds;
     });
   }
 
@@ -584,8 +664,15 @@ extension FileBrowserSelectionActions on FileBrowserController {
     if (ids == null || ids.isEmpty) {
       return;
     }
+    final idList = ids.toList();
     await _runAction(FileOperation.batchRestore, () async {
-      await _repository.batchRestoreFiles(ids.toList());
+      try {
+        final results = await _repository.batchRestoreFiles(idList);
+        _assertBatchSucceeded(results, idList);
+      } on Object {
+        await showRecycleBin();
+        rethrow;
+      }
       _clearSelection();
       await showRecycleBin();
     });
@@ -600,8 +687,12 @@ extension FileBrowserSelectionActions on FileBrowserController {
     }
     registerFileEcho(fileIds);
     await _runAction(FileOperation.batchRestore, () async {
-      await _repository.batchRestoreFiles(fileIds);
-      await refreshFileNodesForCurrentSection();
+      try {
+        final results = await _repository.batchRestoreFiles(fileIds);
+        _assertBatchSucceeded(results, fileIds);
+      } finally {
+        await refreshFileNodesForCurrentSection();
+      }
     });
   }
 
@@ -630,15 +721,24 @@ extension FileBrowserSelectionActions on FileBrowserController {
     final idList = ids.toList();
     final isShared = current?.spaceType == 'SHARED';
     await _runAction(FileOperation.batchMove, () async {
-      if (isShared) {
-        for (final id in idList) {
-          await _repository.moveSharedFile(
-            fileId: id,
-            parentId: targetParentId,
+      try {
+        if (isShared) {
+          for (final id in idList) {
+            await _repository.moveSharedFile(
+              fileId: id,
+              parentId: targetParentId,
+            );
+          }
+        } else {
+          final results = await _repository.batchMoveFiles(
+            idList,
+            targetParentId,
           );
+          _assertBatchSucceeded(results, idList);
         }
-      } else {
-        await _repository.batchMoveFiles(idList, targetParentId);
+      } on Object {
+        await refreshFileNodesForCurrentSection();
+        rethrow;
       }
       _clearSelection();
       await refreshFileNodesForCurrentSection();
@@ -676,7 +776,8 @@ extension FileBrowserSelectionActions on FileBrowserController {
             );
           }
         } else {
-          await _repository.batchMoveFiles(ids, targetParentId);
+          final results = await _repository.batchMoveFiles(ids, targetParentId);
+          _assertBatchSucceeded(results, ids);
         }
       } on Object {
         await refreshFileNodesForCurrentSection();
@@ -761,6 +862,17 @@ extension FileBrowserSelectionActions on FileBrowserController {
   Future<List<FileShareRecipient>> searchShareRecipients(String query) =>
       _repository.searchShareRecipients(query);
 
+  Future<Uint8List> batchDownloadBytes(List<String> fileIds) {
+    final repo = _repository;
+    if (repo is FileBatchDownloadRepository) {
+      return (repo as FileBatchDownloadRepository).batchDownloadBytes(fileIds);
+    }
+    throw const AppException(
+      code: AppErrorCodes.operationFailed,
+      message: AppErrorCodes.operationFailed,
+    );
+  }
+
   Future<List<FileShareLink>> listShareLinksForResource(FileNode file) async =>
       (await _repository.listMyShares())
           .where(
@@ -768,13 +880,63 @@ extension FileBrowserSelectionActions on FileBrowserController {
           )
           .toList(growable: false);
 
+  Future<FileShareLink> updateShareLink({
+    required String shareId,
+    String? password,
+    bool clearPassword = false,
+    DateTime? expiresAt,
+    bool clearExpiry = false,
+    int? maxAccessCount,
+    bool clearMaxAccessCount = false,
+    bool? allowDownloads,
+    bool? originalQuality,
+    bool? includeLocation,
+  }) async {
+    return _runAction(FileOperation.createShareLink, () async {
+      final updated = await _repository.updateShareLink(
+        shareId: shareId,
+        password: clearPassword ? '' : password,
+        expiresAt: clearExpiry ? '' : expiresAt?.toUtc().toIso8601String(),
+        maxAccessCount: clearMaxAccessCount ? 0 : maxAccessCount,
+        allowDownloads: allowDownloads,
+        originalQuality: originalQuality,
+        includeLocation: includeLocation,
+      );
+      final current = _currentState;
+      if (current != null) {
+        final myShares = await _repository.listMyShares();
+        if (uploadRef.mounted) {
+          _emitState(_liveOr(current).copyWith(myShares: myShares));
+        }
+      }
+      return updated;
+    });
+  }
+
   Future<void> revokeShare(FileShareLink share) async {
     await _runAction(FileOperation.revokeShare, () async {
       await _repository.revokeShare(share.id);
-      if (_currentState?.section == FileManagerSection.shareManagement) {
+      final activeSection = _currentState?.section;
+      if (activeSection == FileManagerSection.shareManagement) {
         await showShareLinks();
-      } else {
+      } else if (activeSection == FileManagerSection.myShares) {
         await showMyShares();
+      } else {
+        // 在文件列表弹窗内撤销分享时不得把背景页面强切到「我的分享」，仅静默同步分享缓存。
+        final current = _currentState;
+        if (current != null) {
+          final updatedShares = current.myShares
+              .where((item) => item.id != share.id)
+              .toList(growable: false);
+          final updatedLinks = current.shareLinks
+              .where((item) => item.id != share.id)
+              .toList(growable: false);
+          _emitState(
+            _liveOr(
+              current,
+            ).copyWith(myShares: updatedShares, shareLinks: updatedLinks),
+          );
+        }
       }
     });
   }

@@ -51,12 +51,10 @@ Future<void> _pump(
       home: MobileShellScope(
         hosted: true,
         child: Scaffold(
-          body: SingleChildScrollView(
-            child: HostedHistorySection(
-              items: items,
-              onDelete: canManageActivity ? (_) {} : null,
-              onClearAll: canManageActivity ? () {} : null,
-            ),
+          body: HostedHistorySection(
+            items: items,
+            onDelete: canManageActivity ? (_) {} : null,
+            onClearAll: canManageActivity ? () {} : null,
           ),
         ),
       ),

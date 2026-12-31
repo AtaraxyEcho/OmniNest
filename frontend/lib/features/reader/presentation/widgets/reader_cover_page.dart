@@ -85,15 +85,12 @@ class ReaderCoverPage extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               for (final image in images) ...[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: ReaderContentImage(
-                    block: image,
-                    settings: settings,
-                    retryCount: 0,
-                    onRetry: () {},
-                    itemId: itemId,
-                  ),
+                ReaderContentImage(
+                  block: image,
+                  settings: settings,
+                  retryCount: 0,
+                  onRetry: () {},
+                  itemId: itemId,
                 ),
                 const SizedBox(height: 28),
               ],

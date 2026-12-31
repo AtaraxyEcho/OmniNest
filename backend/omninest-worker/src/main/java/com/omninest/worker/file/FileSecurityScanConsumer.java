@@ -5,31 +5,53 @@ import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.file.event.FileSecurityScanRequestedEvent;
 import com.omninest.modules.file.service.FileIngressPromotionService;
 import com.omninest.modules.file.service.FileIngressScanRetryService;
+import com.omninest.modules.task.service.TaskHeartbeatRunner;
 import com.omninest.modules.task.service.TaskRecordService;
 import com.omninest.worker.runtime.ConditionalOnWorkerRuntime;
 import com.rabbitmq.client.Channel;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * 文件安全扫描队列消费者：认领任务后执行扫描晋升，失败交由重试服务协调。
+ * 文件安全扫描队列消费者：认领任务后带心跳续租执行扫描晋升，失败交由重试服务协调。
  *
  * @author OmniNest
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 @ConditionalOnWorkerRuntime
 public class FileSecurityScanConsumer {
     private final TaskRecordService taskRecordService;
     private final FileIngressPromotionService promotionService;
     private final FileIngressScanRetryService retryService;
+    private final TaskHeartbeatRunner taskHeartbeatRunner;
+
+    @Autowired
+    public FileSecurityScanConsumer(
+            TaskRecordService taskRecordService,
+            FileIngressPromotionService promotionService,
+            FileIngressScanRetryService retryService,
+            TaskHeartbeatRunner taskHeartbeatRunner
+    ) {
+        this.taskRecordService = taskRecordService;
+        this.promotionService = promotionService;
+        this.retryService = retryService;
+        this.taskHeartbeatRunner = taskHeartbeatRunner;
+    }
+
+    FileSecurityScanConsumer(
+            TaskRecordService taskRecordService,
+            FileIngressPromotionService promotionService,
+            FileIngressScanRetryService retryService
+    ) {
+        this(taskRecordService, promotionService, retryService, null);
+    }
 
     /**
      * 执行安全扫描与晋升并在数据库状态落盘后确认消息。
@@ -42,15 +64,24 @@ public class FileSecurityScanConsumer {
     @RabbitListener(queues = QueueNames.FILE_SECURITY_SCAN_QUEUE)
     public void handle(FileSecurityScanRequestedEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的文件安全扫描消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             if (!taskRecordService.claimForExecution(event.taskId(), "SCANNING")) {
                 log.info("安全扫描任务已被其他执行者领取或到达终态，跳过: taskId={}", event.taskId());
                 ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "FileSecurityScanConsumer");
                 return;
             }
-            // claimForExecution 已置 RUNNING、写入阶段并补发过一次同步事件，
-            // 再调 markRunning 只会产生第二条事务与重复事件。
-            FileIngressPromotionService.PromotionOutcome outcome = promotionService.process(event);
+            // 超大文件扫描与对象复制可能超过静态失联窗口，执行期间持续刷新心跳租约。
+            FileIngressPromotionService.PromotionOutcome outcome;
+            try (TaskHeartbeatRunner.Heartbeat ignored = taskHeartbeatRunner == null
+                    ? null
+                    : taskHeartbeatRunner.start(event.taskId())) {
+                outcome = promotionService.process(event);
+            }
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("ingressItemId", event.ingressItemId().toString());
             if (outcome.fileNodeId() != null) {

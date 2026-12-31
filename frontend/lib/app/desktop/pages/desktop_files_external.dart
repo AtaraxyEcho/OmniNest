@@ -177,6 +177,19 @@ class _ExternalSection extends ConsumerWidget {
                       ),
                     ),
               ),
+              DesktopButton(
+                label: l10n.filesDelete,
+                icon: DesktopIcons.trash,
+                variant: DesktopButtonVariant.danger,
+                onPressed:
+                    () => unawaited(
+                      _confirmDeleteExternalAccount(
+                        context,
+                        controller,
+                        account,
+                      ),
+                    ),
+              ),
             ],
           ),
         ],
@@ -636,7 +649,8 @@ Future<void> _showExternalAccountDialog(
       saved = account;
     }
     if (!context.mounted) return;
-    if (_isOAuthAccount(saved)) {
+    // 仅新建 OAuth 外部存储账号时自动拉起授权流程；编辑名称等属性不强迫重复授权。
+    if (account == null && _isOAuthAccount(saved)) {
       await _authorizeExternalAccount(context, saved);
     }
   } on Object catch (error) {
@@ -648,6 +662,47 @@ Future<void> _showExternalAccountDialog(
       icon: DesktopIcons.info,
     );
   }
+}
+
+Future<void> _confirmDeleteExternalAccount(
+  BuildContext context,
+  FileBrowserController controller,
+  ExternalStorageAccount account,
+) async {
+  final l10n = AppLocalizations.of(context);
+  final confirmed = await showDesktopDialog<bool>(
+    context,
+    builder:
+        (dialogContext) => DesktopDialog(
+          eyebrow: l10n.filesExternalStorage,
+          title: account.displayName,
+          lead: Icon(DesktopIcons.trash, size: 20, color: DesktopPalette.bad),
+          content: Text(
+            l10n.filesDeleteConfirmMessage(account.displayName),
+            style: DesktopType.dense(DesktopSkin.of(context).text2),
+          ),
+          actions: [
+            DesktopButton(
+              label: l10n.filesCancel,
+              onPressed: () => closeDesktopModal(dialogContext, false),
+            ),
+            DesktopButton(
+              label: l10n.filesDelete,
+              icon: DesktopIcons.trash,
+              variant: DesktopButtonVariant.danger,
+              onPressed: () => closeDesktopModal(dialogContext, true),
+            ),
+          ],
+        ),
+  );
+  if (confirmed != true || !context.mounted) {
+    return;
+  }
+  await _runExternalAction(
+    context,
+    l10n.filesDelete,
+    () => controller.deleteExternalStorage(account),
+  );
 }
 
 Future<void> _authorizeExternalAccount(

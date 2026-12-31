@@ -46,6 +46,11 @@ public class LocalVideoLibraryScanConsumer {
             Channel channel
     ) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的本地影视库扫描消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到本地影视库扫描任务: taskId={}, sourceId={}", event.taskId(), event.sourceId());
             sourceService.executeScan(event);

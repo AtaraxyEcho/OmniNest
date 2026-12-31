@@ -66,7 +66,8 @@ x-backend-environment: &backend-environment
   OMNINEST_RCLONE_LOCAL_HOST_PATH: /mnt/local
   OMNINEST_RCLONE_IMPORT_HOST_PATH: /mnt/imports
   OMNINEST_RCLONE_IMPORT_CONTAINER_PATH: /mnt/imports
-  OMNINEST_AI_SIDECAR_SECRET: ${OMNINEST_AI_SIDECAR_SECRET:?OMNINEST_AI_SIDECAR_SECRET 必须显式配置}
+  # 图像分析侧车默认关闭（profile=photo-ai）；仅启用该 profile 时要求配置 32+ 字节密钥。
+  OMNINEST_AI_SIDECAR_SECRET: ${OMNINEST_AI_SIDECAR_SECRET:-}
   # GeoNames 离线逆地理编码数据集目录（omninest-geonames 卷；放入 dump 文件并重启即可自动导入）。
   OMNINEST_GEO_IMPORT_DIR: ${OMNINEST_GEO_IMPORT_DIR:-/var/lib/omninest/geonames}
   OMNINEST_NETEASE_API_BASE_URL: http://netease-music-api:3000

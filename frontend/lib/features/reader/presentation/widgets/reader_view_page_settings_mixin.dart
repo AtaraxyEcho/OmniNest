@@ -125,16 +125,24 @@ mixin ReaderViewPageSettingsMixin on ConsumerState<ReaderViewPage> {
           .read(readerDataManagerProvider)
           .loadBookmarks(itemId);
       if (mounted) {
-        setState(() {
-          bookmarks = loadedBookmarks;
-          isBookmarked = loadedBookmarks.any(
-            (bookmark) => bookmarkAtChapter(
-              bookmark,
-              chapterId: chapterId,
-              charOffset: charOffset,
-            ),
-          );
-        });
+        final nextBookmarked = loadedBookmarks.any(
+          (bookmark) => bookmarkAtChapter(
+            bookmark,
+            chapterId: chapterId,
+            charOffset: charOffset,
+          ),
+        );
+        final listChanged =
+            bookmarks.length != loadedBookmarks.length ||
+            !bookmarks.asMap().entries.every(
+              (entry) => entry.value.id == loadedBookmarks[entry.key].id,
+            );
+        if (isBookmarked != nextBookmarked || listChanged) {
+          setState(() {
+            bookmarks = loadedBookmarks;
+            isBookmarked = nextBookmarked;
+          });
+        }
       }
     } on Exception catch (e) {
       if (kDebugMode) {

@@ -35,6 +35,11 @@ public class LocalVideoLibraryApplyConsumer {
             Channel channel
     ) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的本地媒体入库消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到本地媒体入库任务: taskId={}, scanRunId={}", event.taskId(), event.scanRunId());
             applyExecutor.execute(event);

@@ -26,6 +26,11 @@ class TaskListNotifier extends Notifier<List<TaskRecord>> {
   @override
   List<TaskRecord> build() {
     ref.watch(sessionEpochProvider);
+    _page = 0;
+    _hasMore = true;
+    _reloadRequested = false;
+    _activeOperation = null;
+    _inFlightTaskActions.clear();
     return [];
   }
 
@@ -33,6 +38,7 @@ class TaskListNotifier extends Notifier<List<TaskRecord>> {
   bool _hasMore = true;
   bool _reloadRequested = false;
   Future<void>? _activeOperation;
+  final Set<String> _inFlightTaskActions = <String>{};
 
   TaskApi get _api => ref.read(taskApiProvider);
 
@@ -84,10 +90,11 @@ class TaskListNotifier extends Notifier<List<TaskRecord>> {
   }
 
   Future<void> _loadFirstPage() async {
+    final epoch = ref.read(sessionEpochProvider);
     _page = 0;
     _hasMore = true;
     final items = await _api.list(page: 0);
-    if (!ref.mounted) {
+    if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
       return;
     }
     state = items;
@@ -96,8 +103,9 @@ class TaskListNotifier extends Notifier<List<TaskRecord>> {
   }
 
   Future<void> _loadNextPage() async {
+    final epoch = ref.read(sessionEpochProvider);
     final items = await _api.list(page: _page);
-    if (!ref.mounted) {
+    if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
       return;
     }
     // 后台任务随时入队，分页偏移会整体后移；按 id 去重避免同一任务
@@ -115,64 +123,82 @@ class TaskListNotifier extends Notifier<List<TaskRecord>> {
   }
 
   Future<void> retry(String taskId) async {
-    await _api.retry(taskId);
-    if (!ref.mounted) {
+    final lockKey = 'retry:$taskId';
+    if (!_inFlightTaskActions.add(lockKey)) {
       return;
     }
-    state = [
-      for (final t in state)
-        if (t.id == taskId)
-          TaskRecord(
-            id: t.id,
-            taskType: t.taskType,
-            status: 'PENDING',
-            phase: t.phase,
-            progress: t.progress,
-            resourceType: t.resourceType,
-            resourceId: t.resourceId,
-            routingKey: t.routingKey,
-            result: t.result,
-            errorMessage: t.errorMessage,
-            retryCount: t.retryCount + 1,
-            maxRetries: t.maxRetries,
-            startedAt: t.startedAt,
-            completedAt: t.completedAt,
-            createdAt: t.createdAt,
-          )
-        else
-          t,
-    ];
-    ref.invalidate(activeTaskSummaryProvider);
+    final epoch = ref.read(sessionEpochProvider);
+    try {
+      await _api.retry(taskId);
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+        return;
+      }
+      state = [
+        for (final t in state)
+          if (t.id == taskId)
+            TaskRecord(
+              id: t.id,
+              taskType: t.taskType,
+              status: 'PENDING',
+              phase: t.phase,
+              progress: t.progress,
+              resourceType: t.resourceType,
+              resourceId: t.resourceId,
+              routingKey: t.routingKey,
+              result: t.result,
+              errorMessage: t.errorMessage,
+              retryCount: t.retryCount + 1,
+              maxRetries: t.maxRetries,
+              startedAt: t.startedAt,
+              completedAt: t.completedAt,
+              createdAt: t.createdAt,
+            )
+          else
+            t,
+      ];
+      ref.invalidate(activeTaskSummaryProvider);
+    } finally {
+      _inFlightTaskActions.remove(lockKey);
+    }
   }
 
   Future<void> cancelTask(String taskId) async {
-    await _api.cancelTask(taskId);
-    if (!ref.mounted) {
+    final lockKey = 'cancel:$taskId';
+    if (!_inFlightTaskActions.add(lockKey)) {
       return;
     }
-    state = [
-      for (final t in state)
-        if (t.id == taskId)
-          TaskRecord(
-            id: t.id,
-            taskType: t.taskType,
-            status: 'CANCELLED',
-            phase: t.phase,
-            progress: t.progress,
-            resourceType: t.resourceType,
-            resourceId: t.resourceId,
-            routingKey: t.routingKey,
-            result: t.result,
-            errorMessage: t.errorMessage,
-            retryCount: t.retryCount,
-            maxRetries: t.maxRetries,
-            startedAt: t.startedAt,
-            completedAt: t.completedAt,
-            createdAt: t.createdAt,
-          )
-        else
-          t,
-    ];
-    ref.invalidate(activeTaskSummaryProvider);
+    final epoch = ref.read(sessionEpochProvider);
+    try {
+      await _api.cancelTask(taskId);
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+        return;
+      }
+      state = [
+        for (final t in state)
+          if (t.id == taskId)
+            TaskRecord(
+              id: t.id,
+              taskType: t.taskType,
+              status: 'CANCELLED',
+              phase: t.phase,
+              progress: t.progress,
+              resourceType: t.resourceType,
+              resourceId: t.resourceId,
+              routingKey: t.routingKey,
+              result: t.result,
+              errorMessage: t.errorMessage,
+              retryCount: t.retryCount,
+              maxRetries: t.maxRetries,
+              startedAt: t.startedAt,
+              completedAt: t.completedAt,
+              createdAt: t.createdAt,
+            )
+          else
+            t,
+      ];
+      ref.invalidate(activeTaskSummaryProvider);
+    } finally {
+      _inFlightTaskActions.remove(lockKey);
+    }
   }
 }

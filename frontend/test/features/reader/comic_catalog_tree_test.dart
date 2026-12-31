@@ -6,6 +6,7 @@ import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/features/reader/domain/comic_models.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/book_detail_comic_section.dart';
+import 'package:omninest/features/reader/presentation/widgets/book_detail_fold.dart';
 import 'package:omninest/features/reader/presentation/widgets/comic_catalog_tree.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
@@ -206,14 +207,25 @@ void main() {
 
   testWidgets('目录支持展开与收起全部', (tester) async {
     await _pumpCatalog(tester, _thousandChapterFixture());
+    expect(
+      tester.widget<BookDetailFold>(find.byType(BookDetailFold)).open,
+      isTrue,
+    );
     expect(find.text('Chapter 0'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.unfold_less_rounded));
+    await tester.tap(find.text('Plates'));
     await tester.pumpAndSettle();
-    expect(find.text('Chapter 0'), findsNothing);
+    expect(
+      tester.widget<BookDetailFold>(find.byType(BookDetailFold)).open,
+      isFalse,
+    );
 
-    await tester.tap(find.byIcon(Icons.unfold_more_rounded));
+    await tester.tap(find.text('Plates'));
     await tester.pumpAndSettle();
+    expect(
+      tester.widget<BookDetailFold>(find.byType(BookDetailFold)).open,
+      isTrue,
+    );
     expect(find.text('Chapter 0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

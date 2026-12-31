@@ -117,7 +117,7 @@ LIGHTWEIGHT_TEXT_EMBEDS_PATH = os.environ.get(
     os.path.join(MODEL_DIR, "policy_text_embeds.npz"),
 )
 LIGHTWEIGHT_LOGIT_SCALE = float(os.environ.get("AI_LIGHTWEIGHT_LOGIT_SCALE", "14.28"))
-# 实测 MobileCLIP2-S0 与 41 条受控 prompt 的余弦分布：无意义图像的上沿是 0.12-0.16，
+# 实测 MobileCLIP2-S0 与 40 条受控 prompt 的余弦分布：无意义图像的上沿是 0.12-0.16，
 # 命中的标签落在 0.23-0.29。0.18 取在两者之间，作为相似度到置信度的映射中点。
 LIGHTWEIGHT_SIMILARITY_MIDPOINT = 0.18
 LIGHTWEIGHT_SUBJECT_MIN_SIMILARITY = float(
@@ -725,6 +725,7 @@ def _run_ram_plus_inference(
 
     input_name = session.get_inputs()[0].name
     logits = session.run(None, {input_name: input_tensor})[0][0]
+    logits = np.clip(logits, -88.0, 88.0)
     probabilities = 1.0 / (1.0 + np.exp(-logits))
     top_indices = np.where(probabilities >= 0.68)[0]
     ranked_indices = top_indices[np.argsort(-probabilities[top_indices])][:15]

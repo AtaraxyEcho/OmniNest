@@ -1,4 +1,5 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:omninest/core/errors/user_facing_error_locale.dart';
 import 'package:omninest/platform/platform_capabilities.dart';
 
 /// 系统通知点击后的路由处理回调。
@@ -37,6 +38,7 @@ class SystemNotifier {
   /// 只靠 `_initialized` 无法区分“初始化成功”与“失败后不再重试”，
   /// Linux 桌面会因此对每条通知都抛一次插件异常（被 catch 静默吞掉）。
   bool _available = false;
+  Future<void>? _initializing;
 
   bool get isSupported =>
       PlatformCapabilities.current().supportsSystemNotifications;
@@ -45,11 +47,28 @@ class SystemNotifier {
     if (_initialized || !isSupported) {
       return;
     }
-    const settings = InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/launcher_icon'),
-      iOS: DarwinInitializationSettings(),
-      macOS: DarwinInitializationSettings(),
-      linux: LinuxInitializationSettings(defaultActionName: '确定'),
+    final inFlight = _initializing;
+    if (inFlight != null) {
+      return inFlight;
+    }
+    final future = _doInitialize();
+    _initializing = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_initializing, future)) {
+        _initializing = null;
+      }
+    }
+  }
+
+  Future<void> _doInitialize() async {
+    final l10n = UserFacingErrorLocale.resolve();
+    final settings = InitializationSettings(
+      android: const AndroidInitializationSettings('@mipmap/launcher_icon'),
+      iOS: const DarwinInitializationSettings(),
+      macOS: const DarwinInitializationSettings(),
+      linux: LinuxInitializationSettings(defaultActionName: l10n.coreConfirm),
     );
     try {
       await _plugin.initialize(
@@ -94,15 +113,16 @@ class SystemNotifier {
     if (!_available) {
       return;
     }
-    const details = NotificationDetails(
+    final l10n = UserFacingErrorLocale.resolve();
+    final details = NotificationDetails(
       android: AndroidNotificationDetails(
         'omninest_tasks',
-        '后台任务',
-        channelDescription: '上传、下载、扫描等后台任务的完成与失败提醒',
+        l10n.desktopBackgroundTasks,
+        channelDescription: l10n.tasksBackgroundNotificationChannelDesc,
         importance: Importance.defaultImportance,
         priority: Priority.defaultPriority,
       ),
-      iOS: DarwinNotificationDetails(),
+      iOS: const DarwinNotificationDetails(),
       macOS: DarwinNotificationDetails(),
       // Linux 的 supportsSystemNotifications 为 true，缺少该分组时插件
       // 每次 show 都会失败并被下面的 catch 静默吞掉，通知永远不出现。

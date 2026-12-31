@@ -111,7 +111,8 @@ class FileShareTransferServiceTest {
                 .thenReturn(true);
         when(shareRepository.findByIdForUpdate(SHARE_ID)).thenReturn(Optional.of(share(NodeType.FILE)));
         when(shareRepository.consumeAccess(eq(SHARE_ID), any(Instant.class))).thenReturn(1);
-        when(nodeRepository.findOwnedForUpdate(SOURCE_ID, OWNER)).thenReturn(Optional.of(source(NodeType.FILE)));
+        when(nodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(SOURCE_ID, OWNER))
+                .thenReturn(Optional.of(source(NodeType.FILE)));
         when(nodeRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
         when(objectRepository.findAllById(anyCollection())).thenAnswer(invocation -> {
             Collection<UUID> ids = invocation.getArgument(0);
@@ -140,6 +141,7 @@ class FileShareTransferServiceTest {
             assertThat(copy.getNormalizedPath()).isEqualTo("/report.pdf");
         });
         verify(shareRepository).consumeAccess(eq(SHARE_ID), any(Instant.class));
+        verify(nodeRepository, never()).findOwnedForUpdate(any(), any());
         verify(quotaService).chargeUsage(RECIPIENT, 2048L);
         verify(syncEventRecorder).record(any());
 
@@ -181,7 +183,8 @@ class FileShareTransferServiceTest {
         root.setNormalizedPath("/docs");
         root.setSizeBytes(0L);
         root.setCurrentObjectId(null);
-        when(nodeRepository.findOwnedForUpdate(SOURCE_ID, OWNER)).thenReturn(Optional.of(root));
+        when(nodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(SOURCE_ID, OWNER))
+                .thenReturn(Optional.of(root));
         UUID subId = UUID.randomUUID();
         UUID childId = UUID.randomUUID();
         UUID childObjectId = UUID.randomUUID();
@@ -308,12 +311,14 @@ class FileShareTransferServiceTest {
     void rejectsDeletedOrNonPersonalSource() {
         FileNode deleted = source(NodeType.FILE);
         deleted.setDeleted(true);
-        when(nodeRepository.findOwnedForUpdate(SOURCE_ID, OWNER)).thenReturn(Optional.of(deleted));
+        when(nodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(SOURCE_ID, OWNER))
+                .thenReturn(Optional.of(deleted));
         assertFailure(ErrorCode.FILE_NOT_FOUND, "分享源文件不存在");
 
         FileNode shared = source(NodeType.FILE);
         shared.setSpaceType(SpaceType.SHARED);
-        when(nodeRepository.findOwnedForUpdate(SOURCE_ID, OWNER)).thenReturn(Optional.of(shared));
+        when(nodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(SOURCE_ID, OWNER))
+                .thenReturn(Optional.of(shared));
         assertFailure(ErrorCode.FILE_NOT_FOUND, "分享源文件不存在");
 
         verify(nodeRepository, never()).saveAll(anyList());
@@ -322,7 +327,7 @@ class FileShareTransferServiceTest {
 
     @Test
     void rejectsSourceWhoseTypeNoLongerMatchesShare() {
-        when(nodeRepository.findOwnedForUpdate(SOURCE_ID, OWNER))
+        when(nodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(SOURCE_ID, OWNER))
                 .thenReturn(Optional.of(source(NodeType.FOLDER)));
 
         assertFailure(ErrorCode.FILE_NOT_FOUND, "分享源文件不存在");

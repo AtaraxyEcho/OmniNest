@@ -98,7 +98,8 @@ public class SecurityConfig {
                         )
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/v1/external-connectors/*/oauth/callback"
+                                "/api/v1/external-connectors/*/oauth/callback",
+                                "/api/v1/external-connectors/*/oauth/launch"
                         )
                 )
                 .csrf(AbstractHttpConfigurer::disable)
@@ -174,11 +175,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/setup/super-admin").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/setup/2fa/secret").permitAll()
                         .requestMatchers(HttpMethod.GET, "/setup").permitAll()
-                        // 外部存储 OAuth 回调由浏览器从三方站点匿名回跳，带不上 Bearer 令牌；
-                        // 该端点靠一次性 state 关联授权会话并定位账户，不暴露任何账户数据。
+                        // 外部存储 OAuth 回调与一次性启动交接端点由浏览器直接访问，带不上 Bearer 令牌；
+                        // 两端点分别靠一次性 state 与一次性启动票据关联授权会话，不暴露任何账户数据。
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/v1/external-connectors/*/oauth/callback"
+                                "/api/v1/external-connectors/*/oauth/callback",
+                                "/api/v1/external-connectors/*/oauth/launch"
                         ).permitAll()
                         .requestMatchers("/ws/**").permitAll();
                     if (apiDocsEnabled) {

@@ -103,6 +103,8 @@ class FileIngressPromotionServiceTest {
                 notificationPublisher,
                 transactionTemplate
         );
+        when(objectStorageClient.objectETag(any(ObjectStorageKey.class)))
+                .thenReturn(Optional.of("quarantine-etag"));
     }
 
     @Test
@@ -159,6 +161,8 @@ class FileIngressPromotionServiceTest {
         when(ingressItemRepository.findById(INGRESS_ID)).thenReturn(Optional.of(item));
         when(ingressItemRepository.findByIdForUpdate(INGRESS_ID)).thenReturn(Optional.of(item));
         when(uploadSessionRepository.findForUpdateById(SESSION_ID)).thenReturn(Optional.of(session));
+        when(objectStorageClient.objectETag(any(ObjectStorageKey.class))).thenReturn(Optional.empty());
+        when(objectStorageClient.objectExists(any(ObjectStorageKey.class))).thenReturn(true);
         when(fileObjectRepository.save(any())).thenAnswer(invocation -> {
             FileObject object = invocation.getArgument(0);
             object.setId(UUID.randomUUID());
@@ -435,6 +439,8 @@ class FileIngressPromotionServiceTest {
         when(ingressItemRepository.findById(INGRESS_ID)).thenReturn(Optional.of(item));
         when(ingressItemRepository.findByIdForUpdate(INGRESS_ID)).thenReturn(Optional.of(item));
         when(uploadSessionRepository.findForUpdateById(SESSION_ID)).thenReturn(Optional.of(session));
+        when(objectStorageClient.objectETag(any(ObjectStorageKey.class))).thenReturn(Optional.empty());
+        when(objectStorageClient.objectExists(any(ObjectStorageKey.class))).thenReturn(true);
 
         FileIngressPromotionService.PromotionOutcome outcome = service.process(event(null));
 
@@ -449,6 +455,8 @@ class FileIngressPromotionServiceTest {
     void processDoesNotDeleteCommittedTargetObjectWhenCopyFailsOnConcurrentRedelivery() {
         FileIngressItem item = ingressItem(FileIngressStatus.CLEAN, SHA256);
         when(ingressItemRepository.findById(INGRESS_ID)).thenReturn(Optional.of(item));
+        when(ingressSafetyService.inspect(any(ObjectStorageKey.class), anyLong(), any(), anyString(), any(UUID.class)))
+                .thenReturn(new InspectionResult(Status.CLEAN, "文件安全", SHA256));
         Mockito.doThrow(new IllegalStateException("NoSuchKey"))
                 .when(objectStorageClient).copyObject(any(), any(), any());
         when(fileObjectRepository.existsByBucketNameAndObjectKey("user-files", "users/1/files/demo.pdf"))

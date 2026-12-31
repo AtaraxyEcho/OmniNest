@@ -56,11 +56,21 @@ Future<void> _pumpPage(WidgetTester tester, ReaderItemDetail detail) async {
   await tester.pumpAndSettle();
 }
 
+Finder _fieldByLabel(String label) {
+  return find.descendant(
+    of:
+        find
+            .ancestor(
+              of: find.text(label.toUpperCase()),
+              matching: find.byType(Column),
+            )
+            .first,
+    matching: find.byType(TextFormField),
+  );
+}
+
 String _fieldText(WidgetTester tester, String label) {
-  return tester
-      .widget<TextFormField>(find.widgetWithText(TextFormField, label))
-      .controller!
-      .text;
+  return tester.widget<TextFormField>(_fieldByLabel(label)).controller!.text;
 }
 
 /// 元数据编辑页：表单只在首次拿到详情时回填一次。
@@ -87,13 +97,14 @@ void main() {
     await _pumpPage(tester, _detail());
     expect(_fieldText(tester, '作者'), '托尔斯泰');
 
-    await tester.enterText(find.widgetWithText(TextFormField, '作者'), '');
+    await tester.enterText(_fieldByLabel('作者'), '');
     // 切换连载状态触发 setState：以前 build 里无条件回填会把旧作者名顶回来。
-    await tester.tap(
-      find.byWidgetPredicate(
-        (widget) => widget is AppDropdown<String> && widget.label == '连载状态',
-      ),
+    final statusDropdown = find.byWidgetPredicate(
+      (widget) => widget is AppDropdown<String> && widget.label == '连载状态',
     );
+    await tester.ensureVisible(statusDropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(statusDropdown);
     await tester.pumpAndSettle();
     await tester.tap(find.text('已完结'));
     await tester.pumpAndSettle();

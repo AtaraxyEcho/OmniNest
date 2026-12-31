@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:omninest/features/files/domain/file_duplicate_models.dart';
 import 'package:omninest/features/files/domain/file_manager_models.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
@@ -86,14 +88,17 @@ abstract interface class FileRepository {
 
   Future<void> removeFavorite(String fileId);
 
-  Future<List<FileNode>> batchDeleteFiles(List<String> fileIds);
+  Future<List<FileBatchItemResult>> batchDeleteFiles(List<String> fileIds);
 
-  Future<List<FileNode>> batchRestoreFiles(List<String> fileIds);
+  Future<List<FileBatchItemResult>> batchRestoreFiles(List<String> fileIds);
 
   /// 批量永久删除回收站文件，返回后端异步任务提交结果。
   Future<TaskSubmission> batchPurgeFiles(List<String> fileIds);
 
-  Future<List<FileNode>> batchMoveFiles(List<String> fileIds, String parentId);
+  Future<List<FileBatchItemResult>> batchMoveFiles(
+    List<String> fileIds,
+    String parentId,
+  );
 
   Future<List<FileNode>> batchAddFavorites(List<String> fileIds);
 
@@ -345,4 +350,9 @@ abstract interface class FileDuplicateCleanupRepository {
   Future<List<FileDuplicateTrashItemResult>> trashDuplicateFiles(
     List<String> fileIds,
   );
+}
+
+/// 多文件打包 ZIP 批量下载能力独立声明，避免既有浏览仓储替身被迫实现归档接口。
+abstract interface class FileBatchDownloadRepository {
+  Future<Uint8List> batchDownloadBytes(List<String> fileIds);
 }

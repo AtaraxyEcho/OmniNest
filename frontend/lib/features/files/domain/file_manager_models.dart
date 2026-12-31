@@ -1,5 +1,23 @@
 import 'package:omninest/features/files/domain/file_node.dart';
 
+/// 批量文件操作（删除/恢复/移动）单项结果，对应后端 `BatchItemResult`。
+class FileBatchItemResult {
+  const FileBatchItemResult({
+    required this.id,
+    required this.status,
+    this.errorCode,
+    this.message,
+  });
+
+  final String id;
+  final String status;
+  final String? errorCode;
+  final String? message;
+
+  bool get isSuccess => status.toUpperCase() == 'SUCCESS';
+  bool get isFailed => !isSuccess;
+}
+
 class FileTypeStats {
   const FileTypeStats({
     required this.category,

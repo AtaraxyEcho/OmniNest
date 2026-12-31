@@ -7,6 +7,7 @@ import 'package:omninest/app/locale/application/locale_controller.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/realtime/realtime_models.dart';
 import 'package:omninest/core/realtime/realtime_scope_handler.dart';
+import 'package:omninest/features/backdrop/application/app_backdrop_preferences.dart';
 import 'package:omninest/features/music/application/music_visualizer_preset_controller.dart';
 import 'package:omninest/features/notifications/application/notification_preferences_controller.dart';
 import 'package:omninest/features/portal/application/weather_preferences_controller.dart';
@@ -27,6 +28,7 @@ class PreferenceSyncHandler implements RealtimeScopeHandler {
     weatherPreferenceScope,
     readerPreferenceScope,
     notificationPreferenceScope,
+    backdropPreferenceScope,
     musicVisualizerPreferenceScope,
     userProfileSyncTarget,
   };
@@ -111,6 +113,14 @@ class PreferenceSyncHandler implements RealtimeScopeHandler {
           return true;
         case localePreferenceScope:
           await ref.read(localeControllerProvider.notifier).refreshFromRemote();
+          return true;
+        case backdropPreferenceScope:
+          if (!ref.exists(backdropPreferencesProvider)) return true;
+          await ref.read(backdropPreferencesProvider.future);
+          if (!ref.mounted) return false;
+          await ref
+              .read(backdropPreferencesProvider.notifier)
+              .refreshFromRemote();
           return true;
         // 目标 Provider 未挂载时没有本地状态可刷，按已消费确认：页面首次打开
         // 会自取最新偏好，不能因为那一页从未打开就永久重试（全作用域事件要求

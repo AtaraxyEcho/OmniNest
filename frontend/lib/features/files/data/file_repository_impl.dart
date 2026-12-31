@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:omninest/features/files/data/file_api.dart';
 import 'package:omninest/features/files/domain/file_duplicate_models.dart';
 import 'package:omninest/features/files/domain/file_manager_models.dart';
@@ -14,7 +16,8 @@ class FileRepositoryImpl
         FileRepository,
         FileReprocessRepository,
         FileShareTransferRepository,
-        FileDuplicateCleanupRepository {
+        FileDuplicateCleanupRepository,
+        FileBatchDownloadRepository {
   const FileRepositoryImpl(this.fileApi);
 
   final FileApi fileApi;
@@ -199,12 +202,18 @@ class FileRepositoryImpl
   }
 
   @override
-  Future<List<FileNode>> batchDeleteFiles(List<String> fileIds) {
+  Future<List<FileBatchItemResult>> batchDeleteFiles(List<String> fileIds) {
     return fileApi.batchDeleteFiles(fileIds);
   }
 
   @override
-  Future<List<FileNode>> batchRestoreFiles(List<String> fileIds) {
+  Future<Uint8List> batchDownloadBytes(List<String> fileIds) async {
+    final response = await fileApi.batchDownload(fileIds);
+    return Uint8List.fromList(response.data ?? const <int>[]);
+  }
+
+  @override
+  Future<List<FileBatchItemResult>> batchRestoreFiles(List<String> fileIds) {
     return fileApi.batchRestoreFiles(fileIds);
   }
 
@@ -214,7 +223,10 @@ class FileRepositoryImpl
   }
 
   @override
-  Future<List<FileNode>> batchMoveFiles(List<String> fileIds, String parentId) {
+  Future<List<FileBatchItemResult>> batchMoveFiles(
+    List<String> fileIds,
+    String parentId,
+  ) {
     return fileApi.batchMoveFiles(fileIds, parentId);
   }
 

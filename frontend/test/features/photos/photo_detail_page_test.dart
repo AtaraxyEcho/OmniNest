@@ -25,6 +25,7 @@ import 'package:omninest/features/photos/presentation/pages/photo_detail_page.da
 import 'package:omninest/features/photos/presentation/pages/photos_page.dart';
 import 'package:omninest/features/photos/presentation/pages/photo_slideshow_page.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_info_panel.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_panel_host.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_share_panel.dart';
 import 'package:omninest/features/photos/presentation/widgets/photo_viewer_chrome.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
@@ -544,7 +545,7 @@ void main() {
     // 点击播放：沉浸页打开，顶栏计数可见并自动推进。
     // Bootstrap 依次等三次 endOfFrame（封面绘制 → 租约全屏 → surface 对齐）
     // 后加载首图；进度条 ticker 从下一帧的帧时间戳才开始计时。
-    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+    await tester.tap(find.byTooltip('幻灯片'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 50));
@@ -666,18 +667,28 @@ void main() {
 
     // 信息入口在底部动作行；紧凑宽度为底部滑入面板。
     expect(find.byType(AnimatedSize), findsNothing);
-    await tester.tap(find.byIcon(Icons.info_outline_rounded));
+    await tester.tap(find.byTooltip('Show Info'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Photo Info'), findsOneWidget);
-    expect(find.byType(AnimatedSize), findsNothing);
-
-    await tester.tapAt(const Offset(20, 400));
-    await tester.pumpAndSettle();
-    final slide = tester.widget<AnimatedSlide>(
+    expect(find.byType(PhotoInfoPanel), findsOneWidget);
+    final openedSlide = tester.widget<AnimatedSlide>(
       find
           .ancestor(
             of: find.byType(PhotoInfoPanel),
+            matching: find.byType(AnimatedSlide),
+          )
+          .first,
+    );
+    expect(openedSlide.offset, Offset.zero);
+    expect(find.byType(AnimatedSize), findsNothing);
+
+    await tester.tapAt(const Offset(20, 200));
+    await tester.pumpAndSettle();
+    expect(find.byType(PhotoInfoPanel), findsNothing);
+    final slide = tester.widget<AnimatedSlide>(
+      find
+          .descendant(
+            of: find.byType(PhotoPanelHost),
             matching: find.byType(AnimatedSlide),
           )
           .first,

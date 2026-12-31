@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert' as convert;
 import 'dart:math' as math;
 
@@ -11,6 +12,7 @@ import 'package:omninest/features/files/domain/file_upload_complete_result.dart'
 import 'package:omninest/features/files/domain/file_upload_session.dart';
 import 'package:omninest/features/files/domain/upload_part_size.dart';
 import 'package:omninest/features/tasks/data/task_api.dart';
+import 'package:omninest/features/tasks/domain/task_record.dart';
 import 'package:omninest/core/log/dev_log.dart';
 
 /// 媒体导入进度回调。
@@ -292,6 +294,7 @@ class MediaImportService {
     final uploadCancellation = FileUploadCancellationToken();
     final cancelUpload = uploadCancellation.cancel;
     cancellationToken?.addListener(cancelUpload);
+    var uploadCompleted = false;
     try {
       cancellationToken?.throwIfCancelled();
       final result =
@@ -312,11 +315,13 @@ class MediaImportService {
                 uploadCancellation,
                 cancellationToken,
               );
+      uploadCompleted = true;
       final promoted = await _waitForPromotion(
         result,
         fileName: fileName,
         parentId: parentId,
         spaceType: spaceType,
+        cancellationToken: cancellationToken,
       );
       return ImportedMediaFile(
         fileName: fileName,
@@ -325,7 +330,9 @@ class MediaImportService {
       );
     } on Object {
       if (cancellationToken?.isCancelled ?? false) {
-        await _cancelUploadSession(uploadSession.uploadId);
+        if (!uploadCompleted) {
+          await _cancelUploadSession(uploadSession.uploadId);
+        }
         throw const MediaImportCancelledException();
       }
       rethrow;
@@ -492,18 +499,21 @@ class MediaImportService {
     required String fileName,
     required String? parentId,
     required String? spaceType,
+    MediaImportCancellationToken? cancellationToken,
   }) async {
     if (!result.isScanning) {
       final fileNodeId = result.fileNodeId;
       if (fileNodeId != null && fileNodeId.isNotEmpty) {
         return (fileNodeId: fileNodeId, mediaAutoImportTaskId: null);
       }
+      cancellationToken?.throwIfCancelled();
       // 后端可能已完成晋升但未回传节点，按目录名回退查找，避免把成功导入报成扫描失败。
       final recovered = await _resolvePromotedNode(
         fileName: fileName,
         parentId: parentId,
         spaceType: spaceType,
         timeout: const Duration(seconds: 15),
+        cancellationToken: cancellationToken,
       );
       if (recovered != null) {
         return (fileNodeId: recovered, mediaAutoImportTaskId: null);
@@ -520,6 +530,7 @@ class MediaImportService {
         parentId: parentId,
         spaceType: spaceType,
         timeout: const Duration(seconds: 15),
+        cancellationToken: cancellationToken,
       );
       if (recovered != null) {
         return (fileNodeId: recovered, mediaAutoImportTaskId: null);
@@ -530,11 +541,28 @@ class MediaImportService {
       );
     }
     // 扫描时限护栏（securityScanWaitTimeout，90 分钟）+ 重试窗口，超时按扫描失败处理。
-    final task = await _taskApi.waitForTerminal(
-      taskId,
-      timeout: securityScanWaitTimeout,
-      interval: const Duration(seconds: 3),
-    );
+    final cancelCompleter =
+        cancellationToken == null ? null : Completer<void>();
+    void onCancel() {
+      if (cancelCompleter != null && !cancelCompleter.isCompleted) {
+        cancelCompleter.complete();
+      }
+    }
+
+    cancellationToken?.addListener(onCancel);
+    final TaskRecord task;
+    try {
+      task = await _taskApi.waitForTerminal(
+        taskId,
+        timeout: securityScanWaitTimeout,
+        interval: const Duration(seconds: 3),
+        checkCancelled: cancellationToken?.throwIfCancelled,
+        cancelSignal: cancelCompleter?.future,
+      );
+    } finally {
+      cancellationToken?.removeListener(onCancel);
+    }
+    cancellationToken?.throwIfCancelled();
     if (kDebugMode) {
       devLog(
         'MediaImport: scan task terminal — taskId=$taskId, '
@@ -548,6 +576,7 @@ class MediaImportService {
         parentId: parentId,
         spaceType: spaceType,
         timeout: Duration.zero,
+        cancellationToken: cancellationToken,
       );
       if (recovered != null) {
         return (fileNodeId: recovered, mediaAutoImportTaskId: null);
@@ -583,6 +612,7 @@ class MediaImportService {
       fileName: fileName,
       spaceType: spaceType,
       timeout: const Duration(minutes: 2),
+      cancellationToken: cancellationToken,
     );
     if (resolved == null) {
       if (kDebugMode) {
@@ -605,6 +635,7 @@ class MediaImportService {
     required String? parentId,
     required String? spaceType,
     required Duration timeout,
+    MediaImportCancellationToken? cancellationToken,
   }) async {
     if (kDebugMode) {
       devLog(
@@ -617,6 +648,7 @@ class MediaImportService {
       fileName: fileName,
       spaceType: spaceType,
       timeout: timeout,
+      cancellationToken: cancellationToken,
     );
   }
 
@@ -631,31 +663,55 @@ class MediaImportService {
     required String fileName,
     String? spaceType,
     Duration timeout = const Duration(minutes: 5),
+    MediaImportCancellationToken? cancellationToken,
   }) async {
     final shared = (spaceType ?? 'PERSONAL').toUpperCase() == 'SHARED';
     final deadline = DateTime.now().add(timeout);
-    var attempted = false;
-    while (!attempted || DateTime.now().isBefore(deadline)) {
-      attempted = true;
-      try {
-        final nodes =
-            shared
-                ? await _fileApi.listSharedSpaceFiles(parentId: parentId)
-                : await _fileApi.listFiles(parentId: parentId);
-        for (final node in nodes) {
-          if (!node.isFolder && node.name == fileName) {
-            return node.id;
-          }
-        }
-      } on AppException {
-        // 列表查询失败按未找到处理，继续下一轮。
+    final cancelCompleter =
+        cancellationToken == null ? null : Completer<void>();
+    void onCancel() {
+      if (cancelCompleter != null && !cancelCompleter.isCompleted) {
+        cancelCompleter.complete();
       }
-      if (!DateTime.now().isBefore(deadline)) {
-        break;
-      }
-      await Future<void>.delayed(const Duration(seconds: 3));
     }
-    return null;
+
+    cancellationToken?.addListener(onCancel);
+    var attempted = false;
+    try {
+      while (!attempted || DateTime.now().isBefore(deadline)) {
+        cancellationToken?.throwIfCancelled();
+        attempted = true;
+        try {
+          final nodes =
+              shared
+                  ? await _fileApi.listSharedSpaceFiles(parentId: parentId)
+                  : await _fileApi.listFiles(parentId: parentId);
+          cancellationToken?.throwIfCancelled();
+          for (final node in nodes) {
+            if (!node.isFolder && node.name == fileName) {
+              return node.id;
+            }
+          }
+        } on AppException {
+          // 列表查询失败按未找到处理，继续下一轮。
+        }
+        if (!DateTime.now().isBefore(deadline)) {
+          break;
+        }
+        if (cancelCompleter != null) {
+          await Future.any<void>([
+            Future<void>.delayed(const Duration(seconds: 3)),
+            cancelCompleter.future,
+          ]);
+        } else {
+          await Future<void>.delayed(const Duration(seconds: 3));
+        }
+        cancellationToken?.throwIfCancelled();
+      }
+      return null;
+    } finally {
+      cancellationToken?.removeListener(onCancel);
+    }
   }
 
   Future<void> _cancelUploadSession(String uploadId) async {

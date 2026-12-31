@@ -64,15 +64,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('字号'), findsOneWidget);
-    expect(find.text('跟随系统'), findsWidgets);
-    await tester.ensureVisible(find.text('舒适'));
+    expect(find.text('默认'), findsOneWidget);
+    await tester.ensureVisible(find.text('大'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('舒适'));
+    await tester.tap(find.text('大'));
     await tester.pumpAndSettle();
 
     expect(
       container.read(fontScaleControllerProvider),
-      FontScalePreset.comfortable,
+      FontScalePreset.scale110,
     );
     expect(tester.takeException(), isNull);
   });

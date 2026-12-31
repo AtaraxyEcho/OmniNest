@@ -103,8 +103,8 @@ void main() {
 
     expect(find.text('第 3/12 章 · 47%'), findsOneWidget);
     expect(find.text(l10n.readerNextChapter), findsNothing);
-    // 稿子的两块几何：发丝线行 52 + 一行小字 + 26，下一章卡 min-height 76。
-    expect(ReaderChapterEndCard.dividerHeightFor(TextScaler.linear(1)), 92.0);
+    // 稿子的两块几何：发丝线行 52 + 一行小字 + 26（随字体行高基线为 94），下一章卡 min-height 76。
+    expect(ReaderChapterEndCard.dividerHeightFor(TextScaler.linear(1)), 94.0);
     expect(ReaderChapterEndCard.nextCardHeightFor(TextScaler.linear(1)), 76.0);
     expect(
       ReaderChapterEndCard.heightFor(

@@ -41,7 +41,11 @@ void main() {
     expect(builtRows, lessThan(60), reason: '300 项全部实例化说明没有懒加载');
 
     // 滚到底仍要能拿到最后一项，防止"变懒"变成"少渲染"。
-    await tester.scrollUntilVisible(find.text('文件299'), 500);
+    await tester.scrollUntilVisible(
+      find.text('文件299'),
+      500,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     expect(find.text('文件299'), findsOneWidget);
   });

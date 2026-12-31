@@ -170,8 +170,8 @@ void main() {
         await handler.load();
         await handler.delete(annotation, context);
         await tester.pump();
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
-        await tester.pumpAndSettle();
         expect(handler.annotations, isEmpty);
         expect(find.text('撤销'), findsOneWidget);
 

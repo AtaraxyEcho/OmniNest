@@ -66,7 +66,9 @@ void main() {
         ),
       ),
     );
-    expect(find.text('阅读模式'), findsNothing);
+    expect(find.text('左右滑动'), findsNothing);
+    expect(find.text('上下滚动'), findsNothing);
+    expect(find.text('双页书本'), findsNothing);
   });
 
   testWidgets('漫画设置在原生显示翻页分段', (tester) async {

@@ -147,6 +147,10 @@ fi
 RESTORE_INTO_VOLUME_SCRIPT='set -e
 owner="$1"
 staging=/data/.omninest-restore
+cleanup() {
+  rm -rf "$staging"
+}
+trap cleanup EXIT INT TERM
 rm -rf "$staging"
 mkdir -p "$staging"
 tar xzf - -C "$staging"

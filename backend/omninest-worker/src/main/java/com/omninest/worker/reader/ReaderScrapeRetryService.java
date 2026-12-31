@@ -1,5 +1,7 @@
 package com.omninest.worker.reader;
 
+import com.omninest.common.enums.ErrorCode;
+import com.omninest.common.error.BusinessException;
 import com.omninest.common.error.StackSummaries;
 import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.reader.event.ReaderScrapeEvent;
@@ -30,6 +32,16 @@ public class ReaderScrapeRetryService {
     @Transactional(rollbackFor = Exception.class)
     public void handleFailure(ReaderScrapeEvent event, Throwable exception) {
         String errorSummary = exception.getClass().getSimpleName();
+        if (isNonRetryable(exception)) {
+            taskRecordService.markDeadLetter(
+                    event.taskId(),
+                    errorSummary,
+                    StackSummaries.summarize(exception)
+            );
+            log.warn("阅读元数据任务命中不可重试业务异常，直接收敛至终态: taskId={}, errorType={}",
+                    event.taskId(), errorSummary);
+            return;
+        }
         FailureResolution resolution = taskRecordService.resolveFailure(
                 event.taskId(),
                 errorSummary,
@@ -48,6 +60,17 @@ public class ReaderScrapeRetryService {
         );
         log.warn("阅读元数据任务等待重试: taskId={}, retryCount={}, nextRetryAt={}",
                 event.taskId(), resolution.retryCount(), resolution.nextRetryAt());
+    }
+
+    private boolean isNonRetryable(Throwable exception) {
+        if (!(exception instanceof BusinessException businessException)) {
+            return false;
+        }
+        return switch (businessException.errorCode()) {
+            case PARAM_ERROR, BAD_REQUEST, VALIDATION_FAILED, NOT_FOUND,
+                    TASK_NOT_FOUND, FORBIDDEN, FILE_NOT_FOUND, BOOK_NOT_FOUND -> true;
+            default -> false;
+        };
     }
 
     @Transactional(rollbackFor = Exception.class)

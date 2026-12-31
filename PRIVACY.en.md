@@ -17,7 +17,7 @@ It is distributed as source code, and **your data stays on the server and storag
 ## 2. Where data is stored
 
 - All business data (accounts, file metadata, tasks, configuration, etc.) is stored in the **PostgreSQL** database of your own instance.
-- File and media bytes are stored in the content provider you configure (MinIO by default, or a local filesystem source you register).
+- File and media bytes are stored in the content provider you configure (SeaweedFS S3 by default, or a local filesystem source you register).
 - Client-side caches, playback history, etc. on Web / Android / Windows stay on your device.
 
 All of this lives **within your own infrastructure**, and never passes through the OmniNest project developers.
@@ -30,7 +30,7 @@ All of this lives **within your own infrastructure**, and never passes through t
 |---|---|---|
 | Account credentials (username, password hash, JWT) | Your PostgreSQL | Passwords are stored as one-way hashes; sign-in state is verified via JWT |
 | Library metadata (filenames, covers, tags, playback history, etc.) | Your PostgreSQL / local cache | Used only to provide features within your instance |
-| File and media content | Your MinIO / local source | Uploaded or registered by you; developers never touch it |
+| File and media content | Your SeaweedFS / S3 or local source | Uploaded or registered by you; developers never touch it |
 | **Third-party music platform credentials (Cookie / Token)** | Your PostgreSQL | **Encrypted with AES-256-GCM before being stored**, see section 4 |
 | Music platform user info (nickname, avatar, VIP status) | Your PostgreSQL | Used only to display account status within your instance |
 

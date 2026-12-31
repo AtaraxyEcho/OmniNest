@@ -192,7 +192,10 @@ class FileListQueryService {
             List<FileNode> nodes = parentId == null
                     ? fileNodeRepository.findByOwnerUserIdAndSpaceTypeAndParentIdIsNullAndDeletedFalse(
                             ownerUserId, SpaceType.PERSONAL)
-                    : fileNodeRepository.findByOwnerUserIdAndParentIdAndDeletedFalse(ownerUserId, parentId);
+                    : fileNodeRepository.findByOwnerUserIdAndParentIdAndDeletedFalse(ownerUserId, parentId)
+                            .stream()
+                            .filter(node -> node.getSpaceType() == SpaceType.PERSONAL)
+                            .toList();
             return visibleNodes(nodes);
         }
         if (parentId == null) {

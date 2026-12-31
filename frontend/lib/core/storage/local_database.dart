@@ -103,9 +103,15 @@ class LocalDatabase extends _$LocalDatabase {
         }
         // Schema v8: cached_reader_progress 重新添加 chapter_id 列
         if (from < 8) {
-          await migrator.database.customStatement(
-            'ALTER TABLE cached_reader_progress ADD COLUMN chapter_id TEXT NOT NULL DEFAULT \'\'',
-          );
+          if (!await _columnExists(
+            migrator,
+            'cached_reader_progress',
+            'chapter_id',
+          )) {
+            await migrator.database.customStatement(
+              'ALTER TABLE cached_reader_progress ADD COLUMN chapter_id TEXT NOT NULL DEFAULT \'\'',
+            );
+          }
         }
         // Schema v9: 主键改为 (itemId, chapterId)，支持多章节进度存储
         if (from < 9) {
@@ -117,33 +123,41 @@ class LocalDatabase extends _$LocalDatabase {
         }
         // Schema v10: 为漫画阅读补充稳定页面锚点字段
         if (from < 10) {
-          await migrator.database.customStatement(
-            'ALTER TABLE cached_reader_progress ADD COLUMN page_id TEXT',
-          );
-          await migrator.database.customStatement(
-            'ALTER TABLE cached_reader_progress ADD COLUMN page_index INTEGER',
-          );
-          await migrator.database.customStatement(
-            'ALTER TABLE cached_reader_progress ADD COLUMN page_fingerprint TEXT',
-          );
-          await migrator.database.customStatement(
-            'ALTER TABLE cached_reader_progress ADD COLUMN source_id TEXT',
-          );
-          await migrator.database.customStatement(
-            'ALTER TABLE cached_reader_progress ADD COLUMN manifest_version INTEGER',
-          );
-          await migrator.database.customStatement(
-            'ALTER TABLE cached_reader_progress ADD COLUMN intra_page_offset REAL',
-          );
+          for (final column in const [
+            ('page_id', 'TEXT'),
+            ('page_index', 'INTEGER'),
+            ('page_fingerprint', 'TEXT'),
+            ('source_id', 'TEXT'),
+            ('manifest_version', 'INTEGER'),
+            ('intra_page_offset', 'REAL'),
+          ]) {
+            if (!await _columnExists(
+              migrator,
+              'cached_reader_progress',
+              column.$1,
+            )) {
+              await migrator.database.customStatement(
+                'ALTER TABLE cached_reader_progress ADD COLUMN ${column.$1} ${column.$2}',
+              );
+            }
+          }
         }
         // Schema v11: 为漫画进度补充跨 manifest 恢复锚点
         if (from < 11) {
-          await migrator.database.customStatement(
-            'ALTER TABLE cached_reader_progress ADD COLUMN source_page_index INTEGER',
-          );
-          await migrator.database.customStatement(
-            'ALTER TABLE cached_reader_progress ADD COLUMN catalog_key TEXT',
-          );
+          for (final column in const [
+            ('source_page_index', 'INTEGER'),
+            ('catalog_key', 'TEXT'),
+          ]) {
+            if (!await _columnExists(
+              migrator,
+              'cached_reader_progress',
+              column.$1,
+            )) {
+              await migrator.database.customStatement(
+                'ALTER TABLE cached_reader_progress ADD COLUMN ${column.$1} ${column.$2}',
+              );
+            }
+          }
         }
         // Schema v12：新增桌面端本机背景库。
         if (from < 12) {

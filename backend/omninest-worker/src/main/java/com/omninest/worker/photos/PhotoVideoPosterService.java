@@ -1,12 +1,15 @@
 package com.omninest.worker.photos;
 
+import com.omninest.common.error.BusinessException;
 import com.omninest.common.processing.TempStagingPort;
 import com.omninest.modules.file.service.FileProbeSourceService;
 import com.omninest.modules.file.service.MediaProbeSourceStager;
 import com.omninest.modules.photos.service.PhotoThumbnailService;
 import com.omninest.modules.video.service.VideoFfmpegRuntime;
+import com.omninest.modules.video.service.VideoLiveInputFormats;
 import com.omninest.modules.video.service.VideoProcessExecutor;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -63,11 +66,16 @@ public class PhotoVideoPosterService {
         }
         Path poster = null;
         try (var source = staged.get()) {
-            Dimensions dimensions = probeDimensions(source.path());
+            String demuxer = validateSafeLocalInput(source.path());
+            if (demuxer == null) {
+                log.warn("视频封面提取拒绝不安全输入头或不支持的容器: fileNodeId={}", fileNodeId);
+                return null;
+            }
+            Dimensions dimensions = probeDimensions(source.path(), demuxer);
             poster = tempStagingPort.createTempFile(
                     "photo-video-poster", "omninest-photo-video-poster-", ".jpg");
-            if (!extractFrame(source.path(), poster, "00:00:01.000")
-                    && !extractFrame(source.path(), poster, "00:00:00.000")) {
+            if (!extractFrame(source.path(), demuxer, poster, "00:00:01.000")
+                    && !extractFrame(source.path(), demuxer, poster, "00:00:00.000")) {
                 log.info("视频封面帧不可用: fileNodeId={}", fileNodeId);
                 return null;
             }
@@ -90,11 +98,34 @@ public class PhotoVideoPosterService {
         }
     }
 
-    private Dimensions probeDimensions(Path source) {
+    /**
+     * 先校验真实文件头部拒绝 #EXTM3U / ffconcat 等播放列表伪装，再按扩展名反推安全解封装器，
+     * 防止攻击者上传伪装成 .mp4 的本地引用脚本读取宿主机/容器内其他暂存文件。
+     */
+    private String validateSafeLocalInput(Path source) throws IOException {
+        byte[] head = new byte[VideoLiveInputFormats.HEADER_SNIFF_BYTES];
+        int read;
+        try (InputStream input = Files.newInputStream(source)) {
+            read = input.read(head);
+        }
+        try {
+            VideoLiveInputFormats.rejectPlaylistHeader(head, Math.max(0, read));
+            Path fileName = source.getFileName();
+            return VideoLiveInputFormats.requireDemuxerFromFileHint(
+                    fileName == null ? null : fileName.toString(),
+                    null
+            );
+        } catch (BusinessException rejected) {
+            return null;
+        }
+    }
+
+    private Dimensions probeDimensions(Path source, String demuxer) {
         List<String> command = List.of(
                 "ffprobe",
                 "-v", "error",
                 "-protocol_whitelist", "file,crypto,data",
+                "-f", demuxer,
                 "-select_streams", "v:0",
                 "-show_entries", "stream=width,height",
                 "-of", "csv=s=x:p=0",
@@ -120,7 +151,7 @@ public class PhotoVideoPosterService {
         }
     }
 
-    private boolean extractFrame(Path source, Path poster, String timestamp)
+    private boolean extractFrame(Path source, String demuxer, Path poster, String timestamp)
             throws IOException, InterruptedException {
         List<String> args = List.of(
                 "-ss", timestamp,
@@ -130,7 +161,7 @@ public class PhotoVideoPosterService {
                 poster.toAbsolutePath().toString()
         );
         VideoProcessExecutor.Result result = processExecutor.execute(
-                ffmpegRuntime.localCommand(source.toAbsolutePath().toString(), args),
+                ffmpegRuntime.localCommandWithDemuxer(source.toAbsolutePath().toString(), demuxer, args),
                 FRAME_TIMEOUT
         );
         return result.succeeded() && Files.isRegularFile(poster) && Files.size(poster) > 0;

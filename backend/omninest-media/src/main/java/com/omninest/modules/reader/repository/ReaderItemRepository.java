@@ -249,6 +249,53 @@ public interface ReaderItemRepository extends JpaRepository<ReaderItem, UUID> {
             @Param("sharedType") SpaceType sharedType);
 
     /**
+     * 按主键游标分页读取批量回填/刮削目标条目，严格限定为当前用户个人条目或共享空间活动条目，
+     * 严禁跨租户扫描其他用户的私密书籍。
+     */
+    @Query("""
+            SELECT ri FROM ReaderItem ri
+            JOIN FileNode f ON ri.fileNodeId = f.id
+            WHERE f.deleted = false
+              AND ri.id > :cursor
+              AND (ri.ownerUserId = :ownerUserId
+                   OR (:sharedType IS NOT NULL AND f.spaceType = :sharedType))
+            ORDER BY ri.id ASC
+            """)
+    List<ReaderItem> findScrapeTargetsPageAfter(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("sharedType") SpaceType sharedType,
+            @Param("cursor") UUID cursor,
+            Pageable pageable);
+
+    /**
+     * 统计批量回填/刮削目标条目总数（用于任务进度计算）。
+     */
+    @Query("""
+            SELECT COUNT(ri) FROM ReaderItem ri
+            JOIN FileNode f ON ri.fileNodeId = f.id
+            WHERE f.deleted = false
+              AND (ri.ownerUserId = :ownerUserId
+                   OR (:sharedType IS NOT NULL AND f.spaceType = :sharedType))
+            """)
+    long countScrapeTargets(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("sharedType") SpaceType sharedType);
+
+    /**
+     * 判断条目是否存在于共享空间活动文件中，用于区分“他人私密书（返回 404）”与“他人上传的共享书（返回 403）”。
+     */
+    @Query("""
+            SELECT COUNT(ri) > 0 FROM ReaderItem ri
+            JOIN FileNode f ON ri.fileNodeId = f.id
+            WHERE ri.id = :itemId
+              AND f.deleted = false
+              AND f.spaceType = :sharedType
+            """)
+    boolean existsActiveInSpace(
+            @Param("itemId") UUID itemId,
+            @Param("sharedType") SpaceType sharedType);
+
+    /**
      * 查询共享空间漫画条目作为分卷合并候选。
      *
      * <p>共享漫画的成员来自不同用户，候选不能按条目创建者过滤；空间归属由主文件节点决定。

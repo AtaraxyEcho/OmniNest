@@ -28,6 +28,18 @@ class _FileTabletV2WorkbenchState
   _TabletFileKindFilter _kindFilter = _TabletFileKindFilter.all;
   bool _gridView = false;
 
+  @override
+  void didUpdateWidget(covariant _FileTabletV2Workbench oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 切换分区、空间或目录时自动清空陈旧搜索词与类型筛选，避免新目录呈现假空状态。
+    if (oldWidget.state.section != widget.state.section ||
+        oldWidget.state.spaceType != widget.state.spaceType ||
+        oldWidget.state.parentId != widget.state.parentId) {
+      _searchQuery = '';
+      _kindFilter = _TabletFileKindFilter.all;
+    }
+  }
+
   static bool _isImageNode(FileNode node) {
     if (node.isFolder) return false;
     final mime = (node.mimeType ?? '').toLowerCase();
@@ -154,10 +166,10 @@ class _FileTabletV2WorkbenchState
         (!tb.isSolid || BackdropVisualScope.of(context).isCustomBackdrop);
     final noBlur = tb.isSolid || LowPerfScope.disablesBlur(context);
 
-    final canWrite = state.section == FileManagerSection.allFiles;
-    final canUpload =
+    final canWrite =
         state.section == FileManagerSection.allFiles ||
         state.section == FileManagerSection.sharedSpace;
+    final canUpload = canWrite;
     final spaceSubtitle =
         state.section == FileManagerSection.sharedSpace
             ? 'OmniCloud · ${l10n.filesSharedSpace}'
@@ -406,6 +418,9 @@ class _FileTabletV2WorkbenchState
     required FileBrowserController controller,
     required double leftPad,
   }) {
+    final user = ref.watch(authSessionProvider).value?.user;
+    final canManageSystemConfig =
+        user?.permissions.contains('system:config:manage') ?? false;
     final sources =
         <({FileManagerSection section, String label, OmniIconsData icon})>[
           (
@@ -437,6 +452,23 @@ class _FileTabletV2WorkbenchState
             section: FileManagerSection.sharedWithMe,
             label: l10n.filesSharedWithMe,
             icon: OmniIcons.users,
+          ),
+          if (canManageSystemConfig) ...[
+            (
+              section: FileManagerSection.externalStorage,
+              label: l10n.filesExternalStorage,
+              icon: OmniIcons.cloud,
+            ),
+            (
+              section: FileManagerSection.importTasks,
+              label: l10n.filesImportTasks,
+              icon: OmniIcons.download,
+            ),
+          ],
+          (
+            section: FileManagerSection.uploadQueue,
+            label: l10n.filesUploadQueue,
+            icon: OmniIcons.upload,
           ),
           (
             section: FileManagerSection.recycleBin,
@@ -544,14 +576,37 @@ class _FileTabletV2WorkbenchState
                   count: _countForKind(state.visibleNodes, k.kind),
                   selected: _kindFilter == k.kind,
                   tokens: tokens,
-                  onTap:
-                      () => setState(
-                        () =>
-                            _kindFilter =
-                                _kindFilter == k.kind
-                                    ? _TabletFileKindFilter.all
-                                    : k.kind,
-                      ),
+                  onTap: () {
+                    final nextKind =
+                        _kindFilter == k.kind
+                            ? _TabletFileKindFilter.all
+                            : k.kind;
+                    setState(() => _kindFilter = nextKind);
+                    // 个人空间主列表下同步调用服务端分类过滤，避免仅过滤已加载首屏 10 条。
+                    if (state.section == FileManagerSection.allFiles &&
+                        state.spaceType != 'SHARED') {
+                      final serverCategory = switch (nextKind) {
+                        _TabletFileKindFilter.all =>
+                          FileBrowserFileCategory.all,
+                        _TabletFileKindFilter.images =>
+                          FileBrowserFileCategory.image,
+                        _TabletFileKindFilter.videos =>
+                          FileBrowserFileCategory.video,
+                        _TabletFileKindFilter.audio =>
+                          FileBrowserFileCategory.audio,
+                        _TabletFileKindFilter.docs =>
+                          FileBrowserFileCategory.document,
+                        _TabletFileKindFilter.folders =>
+                          FileBrowserFileCategory.folders,
+                      };
+                      unawaited(
+                        _runFileAction(
+                          context,
+                          () => controller.setFileCategory(serverCategory),
+                        ),
+                      );
+                    }
+                  },
                 ),
             ],
           ),
@@ -807,26 +862,44 @@ class _FileTabletV2WorkbenchState
                             background: true,
                           ),
                         ),
-                    child:
-                        _gridView
-                            ? _buildGridBody(
-                              context,
-                              tokens: tokens,
-                              state: state,
-                              controller: controller,
-                              nodes: visibleNodes,
-                              showRightInspector: showRightInspector,
-                            )
-                            : _buildTableBody(
-                              context,
-                              l10n: l10n,
-                              tokens: tokens,
-                              state: state,
-                              controller: controller,
-                              nodes: visibleNodes,
-                              showRightInspector: showRightInspector,
-                              narrowTable: narrowTable,
-                            ),
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (notification) {
+                        if (notification.depth != 0 ||
+                            notification.metrics.axis != Axis.vertical ||
+                            notification is! ScrollUpdateNotification) {
+                          return false;
+                        }
+                        if (notification.metrics.extentAfter < 240 &&
+                            !state.isBusy) {
+                          _triggerLoadMoreForSection(
+                            context,
+                            state,
+                            controller,
+                          );
+                        }
+                        return false;
+                      },
+                      child:
+                          _gridView
+                              ? _buildGridBody(
+                                context,
+                                tokens: tokens,
+                                state: state,
+                                controller: controller,
+                                nodes: visibleNodes,
+                                showRightInspector: showRightInspector,
+                              )
+                              : _buildTableBody(
+                                context,
+                                l10n: l10n,
+                                tokens: tokens,
+                                state: state,
+                                controller: controller,
+                                nodes: visibleNodes,
+                                showRightInspector: showRightInspector,
+                                narrowTable: narrowTable,
+                              ),
+                    ),
                   ),
         ),
       ],
@@ -850,6 +923,26 @@ class _FileTabletV2WorkbenchState
     return child;
   }
 
+  void _triggerLoadMoreForSection(
+    BuildContext context,
+    FileBrowserState state,
+    FileBrowserController controller,
+  ) {
+    switch (state.section) {
+      case FileManagerSection.allFiles:
+      case FileManagerSection.sharedSpace:
+        unawaited(_runFileAction(context, controller.loadMoreFiles));
+      case FileManagerSection.recent:
+        unawaited(_runFileAction(context, controller.loadMoreRecentFiles));
+      case FileManagerSection.favorites:
+        unawaited(_runFileAction(context, controller.loadMoreFavoriteFiles));
+      case FileManagerSection.recycleBin:
+        unawaited(_runFileAction(context, controller.loadMoreRecycleBin));
+      default:
+        break;
+    }
+  }
+
   void _handleNodeTap(
     BuildContext context, {
     required FileBrowserState state,
@@ -859,6 +952,11 @@ class _FileTabletV2WorkbenchState
   }) {
     if (state.hasSelection) {
       controller.toggleSelection(node.id);
+      return;
+    }
+    // 回收站节点已软删除：仅在右侧检视器选中供还原/永久删除，不允许进入目录或打开预览。
+    if (state.section == FileManagerSection.recycleBin) {
+      controller.inspectNode(node.id);
       return;
     }
     // 原型 Files.tsx：单击文件夹先在右栏选中检查属性，再次点击进入目录。
@@ -989,7 +1087,9 @@ class _FileTabletV2WorkbenchState
                             showRightInspector: showRightInspector,
                           ),
                       onDoubleTap:
-                          node.isFolder
+                          (node.isFolder ||
+                                  state.section ==
+                                      FileManagerSection.recycleBin)
                               ? null
                               : () => _openFilePreview(context, node),
                       onLongPress: () => controller.toggleSelection(node.id),
@@ -1165,7 +1265,10 @@ class _FileTabletV2WorkbenchState
                     showRightInspector: showRightInspector,
                   ),
               onDoubleTap:
-                  node.isFolder ? null : () => _openFilePreview(context, node),
+                  (node.isFolder ||
+                          state.section == FileManagerSection.recycleBin)
+                      ? null
+                      : () => _openFilePreview(context, node),
               onLongPress: () => controller.toggleSelection(node.id),
               child: Padding(
                 padding: const EdgeInsets.all(14),

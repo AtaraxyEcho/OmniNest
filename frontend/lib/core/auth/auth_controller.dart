@@ -574,18 +574,25 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
       );
       if (refreshToken == null || refreshToken.isEmpty) {
         if (kIsWeb) {
-          // Web 端内存中无 token 时（如页面刷新），尝试用 HttpOnly cookie
-          // 兜底。超时只包网络调用本身：存储读取在测试的 fake async 环境
-          // 可能永不返回，包整体会留下悬挂 Timer。
-          final session = await ref
-              .read(authClientProvider)
-              .refresh(refreshToken: null)
-              .timeout(_restoreTimeout);
-          await boundedAsyncStep(
-            ref,
-            _saveSession(session, expectedGeneration: generation),
-            _storageStepTimeout,
-          );
+          // Web 端内存中无 token 时（如页面刷新），复用统一环境就绪逻辑以
+          // HttpOnly cookie 兜底，避免跳过 serverConfigProvider 等待直接读 client。
+          final session = await _refreshOnReadyEnvironment(
+            refreshToken: null,
+          ).timeout(_restoreTimeout);
+          if (session == null) {
+            return const SessionRefreshResult.transient();
+          }
+          try {
+            await boundedAsyncStep(
+              ref,
+              _saveSession(session, expectedGeneration: generation),
+              _storageStepTimeout,
+            );
+          } on Object catch (error) {
+            if (kDebugMode) {
+              devLog('Web 刷新后持久化令牌失败，已保留内存新令牌等待下次续约回写: ${error.runtimeType}');
+            }
+          }
           return SessionRefreshResult.ok(_toState(session));
         }
         // 无凭据且非 Web：确定无会话，不视为故障。
@@ -669,7 +676,7 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSessionState> {
   /// 若服务器配置仍未就绪（null），温和返回 null 交由上层按 transient 保留令牌，
   /// 避免直接读取 authClientProvider 抛出未捕获的 ProviderException。
   Future<AuthTokenResponse?> _refreshOnReadyEnvironment({
-    required String refreshToken,
+    required String? refreshToken,
   }) async {
     try {
       await ref.read(serverConfigProvider.future);

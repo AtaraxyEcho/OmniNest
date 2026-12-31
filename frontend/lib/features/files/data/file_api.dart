@@ -76,6 +76,10 @@ abstract class FileApiBase {
     return _responseParser.parseBatchFileNodeResponse(body);
   }
 
+  List<FileBatchItemResult> parseBatchItemResults(Map<String, dynamic>? body) {
+    return _responseParser.parseBatchItemResults(body);
+  }
+
   FileUploadSession parseUploadSessionResponse(Map<String, dynamic>? body) {
     return _responseParser.parseUploadSessionResponse(body);
   }
@@ -266,6 +270,7 @@ mixin FileApiBrowse on FileApiBase {
   }
 
   Future<void> _prewarmCoverRequest(List<String> fileIds) async {
+    final cacheGeneration = currentFileDownloadCacheGeneration();
     final response = await apiClient.dio.post<Map<String, dynamic>>(
       '/files/download-urls',
       data: {'fileIds': fileIds},
@@ -293,7 +298,12 @@ mixin FileApiBrowse on FileApiBase {
           fileId.isNotEmpty &&
           url != null &&
           url.isNotEmpty) {
-        prewarmDownloadUrl(fileId, apiClient.resolveUrl(url), now);
+        prewarmDownloadUrl(
+          fileId,
+          apiClient.resolveUrl(url),
+          now,
+          expectedGeneration: cacheGeneration,
+        );
       }
     }
   }
@@ -515,9 +525,22 @@ mixin FileApiBrowse on FileApiBase {
       options: Options(
         responseType: ResponseType.stream,
         headers: {'Range': 'bytes=0-${FileApiBase._textPreviewMaxBytes - 1}'},
-        validateStatus: (status) => status == 200 || status == 206,
+        validateStatus:
+            (status) => status == 200 || status == 206 || status == 416,
       ),
     );
+    if (response.statusCode == 416) {
+      final contentRange =
+          (response.headers.value('content-range') ?? '').trim();
+      if (contentRange.endsWith('/0')) {
+        return '';
+      }
+      throw DioException.badResponse(
+        statusCode: 416,
+        requestOptions: response.requestOptions,
+        response: response,
+      );
+    }
     final body = response.data;
     if (body == null) {
       return '';
@@ -593,20 +616,24 @@ mixin FileApiBrowse on FileApiBase {
     parseEmptyResponse(response.data);
   }
 
-  Future<List<FileNode>> batchDeleteFiles(List<String> fileIds) async {
+  Future<List<FileBatchItemResult>> batchDeleteFiles(
+    List<String> fileIds,
+  ) async {
     final response = await apiClient.dio.post<Map<String, dynamic>>(
       '/files/batch/delete',
       data: {'fileIds': fileIds},
     );
-    return parseBatchFileNodeResponse(response.data);
+    return parseBatchItemResults(response.data);
   }
 
-  Future<List<FileNode>> batchRestoreFiles(List<String> fileIds) async {
+  Future<List<FileBatchItemResult>> batchRestoreFiles(
+    List<String> fileIds,
+  ) async {
     final response = await apiClient.dio.post<Map<String, dynamic>>(
       '/files/batch/restore',
       data: {'fileIds': fileIds},
     );
-    return parseBatchFileNodeResponse(response.data);
+    return parseBatchItemResults(response.data);
   }
 
   Future<TaskSubmission> batchPurgeFiles(
@@ -635,7 +662,7 @@ mixin FileApiBrowse on FileApiBase {
     );
   }
 
-  Future<List<FileNode>> batchMoveFiles(
+  Future<List<FileBatchItemResult>> batchMoveFiles(
     List<String> fileIds,
     String parentId,
   ) async {
@@ -646,7 +673,7 @@ mixin FileApiBrowse on FileApiBase {
         'parentId': parentId.isEmpty ? null : parentId,
       },
     );
-    return parseBatchFileNodeResponse(response.data);
+    return parseBatchItemResults(response.data);
   }
 
   /// 批量收藏（用户主动写）：无能力时抛 FORBIDDEN，禁止假成功。
@@ -728,7 +755,22 @@ mixin FileApiShares on FileApiBase {
         'size': size,
       },
     );
-    return FilesSubPage.fromJson(parseData(response.data), ShareChild.fromJson);
+    return FilesSubPage.fromJson(parseData(response.data), (json) {
+      final child = ShareChild.fromJson(json);
+      final rawUrl = child.downloadUrl;
+      if (rawUrl == null || rawUrl.isEmpty) {
+        return child;
+      }
+      return ShareChild(
+        id: child.id,
+        name: child.name,
+        nodeType: child.nodeType,
+        sizeBytes: child.sizeBytes,
+        parentId: child.parentId,
+        mimeType: child.mimeType,
+        downloadUrl: resolveRelativeContentUrl(rawUrl),
+      );
+    });
   }
 
   /// 转存定向给当前用户的分享；只传分享标识与可选目标目录，不涉及公开令牌。
@@ -1116,9 +1158,10 @@ mixin FileApiUpload on FileApiBase {
     final dioCancelToken = CancelToken();
     void forwardCancel() => dioCancelToken.cancel('file-upload-cancelled');
     cancellationToken?.addListener(forwardCancel);
+    final resolvedUploadUrl = resolveRelativeContentUrl(uploadUrl);
     try {
       final response = await _uploadDio.put<dynamic>(
-        uploadUrl,
+        resolvedUploadUrl,
         data: data,
         cancelToken: dioCancelToken,
         onSendProgress: onProgress,
@@ -1344,7 +1387,7 @@ mixin FileApiExternal on FileApiBase {
     );
   }
 
-  /// 读取外部纯文本文件预览（按 1 MiB 截断，兼容 0 字节空文件与小文件零预检读取）。
+  /// 读取外部纯文本文件预览（流式读取并按 1 MiB 硬截断，防止上游忽略 Range 返回大文件引发 OOM）。
   Future<String> loadExternalTextPreview(
     String contentUrl, {
     int? sizeBytes,
@@ -1352,12 +1395,17 @@ mixin FileApiExternal on FileApiBase {
     if (sizeBytes == 0) {
       return '';
     }
-    final useRange = sizeBytes == null || sizeBytes > 1048576;
-    final response = await _uploadDio.get<List<int>>(
-      contentUrl,
+    final resolvedUrl = resolveRelativeContentUrl(contentUrl);
+    final useRange =
+        sizeBytes == null || sizeBytes > FileApiBase._textPreviewMaxBytes;
+    final response = await _uploadDio.get<ResponseBody>(
+      resolvedUrl,
       options: Options(
-        responseType: ResponseType.bytes,
-        headers: useRange ? const {'Range': 'bytes=0-1048575'} : null,
+        responseType: ResponseType.stream,
+        headers:
+            useRange
+                ? {'Range': 'bytes=0-${FileApiBase._textPreviewMaxBytes - 1}'}
+                : null,
         validateStatus: (status) => status != null && status < 500,
       ),
     );
@@ -1374,8 +1422,25 @@ mixin FileApiExternal on FileApiBase {
         message: 'HTTP $status',
       );
     }
-    final bytes = Uint8List.fromList(response.data ?? const <int>[]);
-    return decodeTextFileBytes(bytes);
+    final body = response.data;
+    if (body == null) {
+      return '';
+    }
+    final bytes = BytesBuilder(copy: false);
+    var remaining = FileApiBase._textPreviewMaxBytes;
+    await for (final chunk in body.stream) {
+      if (remaining <= 0) {
+        break;
+      }
+      if (chunk.length <= remaining) {
+        bytes.add(chunk);
+        remaining -= chunk.length;
+      } else {
+        bytes.add(chunk.sublist(0, remaining));
+        remaining = 0;
+      }
+    }
+    return decodeTextFileBytes(bytes.takeBytes());
   }
 
   Future<List<ImportTask>> listImportTasks() async {
@@ -1427,7 +1492,10 @@ mixin FileApiExternal on FileApiBase {
     );
     final data = parseData(response.data);
     if (data['success'] != true) {
-      throw Exception(data['message']?.toString() ?? '连接测试失败');
+      throw AppException(
+        code: AppErrorCodes.operationFailed,
+        message: data['message']?.toString() ?? AppErrorCodes.operationFailed,
+      );
     }
   }
 
@@ -1441,9 +1509,18 @@ mixin FileApiExternal on FileApiBase {
       queryParameters: {'accountId': accountId},
     );
     final data = parseData(response.data);
+    // 优先使用后端下发的一次性浏览器交接启动 URL：它让实际承接授权的浏览器（原生外部浏览器或
+    // 子路径 Web 新标签页）先命中后端种下 HttpOnly 绑定 Cookie，再 302 跳转至三方授权页。
+    final launchUrl = data['launchUrl']?.toString() ?? '';
+    if (launchUrl.isNotEmpty) {
+      return apiClient.resolveUrl(launchUrl);
+    }
     final url = data['authorizationUrl']?.toString() ?? '';
     if (url.isEmpty) {
-      throw Exception('未返回授权地址，请检查 OAuth 应用配置');
+      throw const AppException(
+        code: AppErrorCodes.operationFailed,
+        message: AppErrorCodes.operationFailed,
+      );
     }
     return url;
   }

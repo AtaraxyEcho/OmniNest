@@ -38,18 +38,30 @@ class TaskApi {
   }
 
   /// 轮询任务直到进入终态，供需要完成后清理本地缓存的流程使用。
+  ///
+  /// 传入 [checkCancelled] / [cancelSignal] 时，取消信号会立刻中断轮询休眠，
+  /// 避免用户取消或登出后后台长轮询泄漏。
   Future<TaskRecord> waitForTerminal(
     String taskId, {
     Duration timeout = const Duration(minutes: 30),
     Duration interval = const Duration(seconds: 1),
+    void Function()? checkCancelled,
+    Future<void>? cancelSignal,
   }) async {
     final deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {
+      checkCancelled?.call();
       final task = await get(taskId);
+      checkCancelled?.call();
       if (task.isTerminal) {
         return task;
       }
-      await Future<void>.delayed(interval);
+      if (cancelSignal != null) {
+        await Future.any<void>([Future<void>.delayed(interval), cancelSignal]);
+      } else {
+        await Future<void>.delayed(interval);
+      }
+      checkCancelled?.call();
     }
     throw TimeoutException('等待任务完成超时');
   }

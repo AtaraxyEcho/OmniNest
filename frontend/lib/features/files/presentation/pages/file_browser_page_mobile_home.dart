@@ -234,8 +234,8 @@ class _FileMobileHomeState extends ConsumerState<_FileMobileHome> {
   }
 }
 
-/// 文件工具栏：个人/共享空间切换、个人分区页签与 `.mf-tools`（搜索+视图切换+新建目录+上传）。
-class _HomeToolbar extends StatelessWidget {
+/// 文件工具栏：个人/共享空间切换、个人分区页签与 `.mf-tools`（搜索+视图切换+新建目录+上传+更多分区）。
+class _HomeToolbar extends ConsumerWidget {
   const _HomeToolbar({
     required this.state,
     required this.controller,
@@ -257,7 +257,7 @@ class _HomeToolbar extends StatelessWidget {
   final VoidCallback onEnterWorkspace;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final env = context.env;
     final shared = state.spaceType == 'SHARED';
@@ -500,7 +500,7 @@ class _HomeToolbar extends StatelessWidget {
                         color: toolsInk,
                       ),
                     ),
-                    if (!shared &&
+                    if (shared ||
                         state.section == FileManagerSection.allFiles) ...[
                       const SizedBox(width: 6),
                       _FilesToolSquareButton(
@@ -540,6 +540,21 @@ class _HomeToolbar extends StatelessWidget {
                         ),
                       ),
                     ],
+                    const SizedBox(width: 6),
+                    _FilesToolSquareButton(
+                      tooltip: l10n.filesMoreSections,
+                      onTap:
+                          () => showFileMoreSectionsSheet(
+                            context,
+                            ref,
+                            onOpenSection,
+                          ),
+                      child: OmniIcon(
+                        icon: OmniIcons.more,
+                        size: 17,
+                        color: toolsInk,
+                      ),
+                    ),
                   ],
                 ),
               );
@@ -849,7 +864,12 @@ class _HomeInlineList {
                     onPressed:
                         state.isBusy
                             ? null
-                            : () => unawaited(controller.undoDelete(allIds)),
+                            : () => unawaited(
+                              _runFileAction(
+                                context,
+                                () => controller.undoDelete(allIds),
+                              ),
+                            ),
                     style: TextButton.styleFrom(
                       foregroundColor: env.accentInk,
                       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1224,7 +1244,7 @@ class _HomeInlineList {
       return;
     }
     if (file.isFolder) {
-      unawaited(controller.openFolder(file));
+      unawaited(_runFileAction(context, () => controller.openFolder(file)));
       return;
     }
     _openFilePreview(context, file);

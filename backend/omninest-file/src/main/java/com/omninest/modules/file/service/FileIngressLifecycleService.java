@@ -77,6 +77,10 @@ public class FileIngressLifecycleService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markScanning(UUID ingressId) {
         FileIngressItem item = requireItem(ingressId);
+        // 终态（已入库或已安全拒绝）禁止在消息重投下回退为 SCANNING，避免复活隔离项。
+        if (item.getStatus() == FileIngressStatus.AVAILABLE || item.getStatus() == FileIngressStatus.REJECTED) {
+            return;
+        }
         item.setStatus(FileIngressStatus.SCANNING);
         item.setScanAttemptCount(item.getScanAttemptCount() + 1);
         ingressItemRepository.save(item);
@@ -104,6 +108,10 @@ public class FileIngressLifecycleService {
             String detectedMimeType
     ) {
         FileIngressItem item = requireItem(ingressId);
+        // 终态记录禁止被迟到扫描结果改写回 CLEAN。
+        if (item.getStatus() == FileIngressStatus.AVAILABLE || item.getStatus() == FileIngressStatus.REJECTED) {
+            return item;
+        }
         item.setStatus(FileIngressStatus.CLEAN);
         item.setSha256(sha256);
         item.setErrorCode(null);

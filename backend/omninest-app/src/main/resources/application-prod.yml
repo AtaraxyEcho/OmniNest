@@ -78,7 +78,7 @@ omninest:
     token: ${OMNINEST_SETUP_TOKEN:}
     persistent-state-enabled: ${OMNINEST_SETUP_PERSISTENT_STATE_ENABLED:true}
     web-base-url: ${OMNINEST_SETUP_WEB_BASE_URL:}
-    two-factor-required: ${OMNINEST_SETUP_TWOFACTORREQUIRED:true}
+    two-factor-required: ${OMNINEST_SETUP_TWOFACTORREQUIRED:false}
   runtime:
     # 默认三角色拆分；4C4G 单实例可用 OMNINEST_RUNTIME_EMBEDDED_WORKER_ENABLED=true 在 API 进程内嵌 worker
     embedded-worker-enabled: ${OMNINEST_RUNTIME_EMBEDDED_WORKER_ENABLED:false}

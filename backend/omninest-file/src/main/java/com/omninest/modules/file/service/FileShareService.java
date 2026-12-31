@@ -448,7 +448,7 @@ public class FileShareService {
             share.setIncludeLocation(request.includeLocation());
         }
         ShareLink saved = shareLinkRepository.save(share);
-        readThroughCache.invalidate("omninest:share:link:" + saved.getTokenHash());
+        invalidateShareLinkCacheAfterCommit("omninest:share:link:" + saved.getTokenHash());
         syncEventWriter.recordShareEvent(ownerUserId, saved.getId());
         log.info("更新分享链接设置: shareId={}, ownerUserId={}, 密码变更={}, expiresAt={}, maxAccessCount={}",
                 saved.getId(), ownerUserId, request.password() != null,

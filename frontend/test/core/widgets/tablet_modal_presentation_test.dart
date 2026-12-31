@@ -63,7 +63,8 @@ void main() {
     expect(find.text('bottom-sheet-body'), findsOneWidget);
     expect(capturedBottomTabletModal, isFalse);
     final bottomRect = tester.getRect(find.text('bottom-sheet-body'));
-    expect(bottomRect.bottom, closeTo(800, 4));
+    // 平板 bottomSheet 形态以离地浮岛呈现（safeBottom 12 + 10 = 22dp 底边距）。
+    expect(bottomRect.bottom, closeTo(778, 4));
     Navigator.of(hostContext, rootNavigator: true).pop();
     await tester.pumpAndSettle();
   });

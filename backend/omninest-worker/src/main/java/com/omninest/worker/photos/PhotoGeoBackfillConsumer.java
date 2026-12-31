@@ -39,6 +39,11 @@ public class PhotoGeoBackfillConsumer {
     @RabbitListener(queues = QueueNames.PHOTO_GEO_BACKFILL_QUEUE)
     public void handle(PhotoGeoBackfillEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的照片位置回填消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到照片位置回填任务: taskId={}, batchSize={}, datasetVersion={}",
                     event.taskId(), event.batchSize(), event.datasetVersion());

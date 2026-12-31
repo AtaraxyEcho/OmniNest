@@ -2,7 +2,6 @@ import 'dart:developer';
 import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
-import 'package:omninest/core/errors/error_message.dart';
 
 /// CanvasKit 引擎层 JS 报错的白名单由 `web/js/omninest-engine-noise.js` 在
 /// 文档解析阶段接管；后端 CSP 禁止内联脚本，Dart 侧不再注入 `<script>`。
@@ -19,8 +18,8 @@ Future<void> waitForFonts() async {
 
 /// 判断是否为 Flutter Web engine 层的运行时噪音（无需处理）
 bool isEngineNoise(Object error) {
-  // 这里按 engine 原始文本做关键字判定，不能本地化：映射后这些英文特征串就没了。
-  final message = describeUserFacingError(error).message;
+  // 这里按 engine 原始文本做关键字判定，不能经 describeUserFacingError 映射。
+  final message = error.toString();
   if (message.contains('Non-error') && message.contains('null')) return true;
   if (message.contains('LateInitializationError') &&
       message.contains('_handledContextLostEvent')) {

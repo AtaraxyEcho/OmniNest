@@ -8,6 +8,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -33,12 +35,15 @@ class SecurityHeaderPolicyConsistencyTest {
     void cspCopiesMustStayIdenticalAndAllowBlobWorkers() throws IOException {
         String javaDefault = normalize(new SecurityProperties().getContentSecurityPolicy());
         String applicationYml = normalize(extract(YML_POLICY, readClasspath("application.yml")));
-        String httpTemplate = normalize(extract(NGINX_POLICY, readTemplate("http.conf.template")));
-        String httpsTemplate = normalize(extract(NGINX_POLICY, readTemplate("https.conf.template")));
+        List<String> httpTemplates = extractAll(NGINX_POLICY, readTemplate("http.conf.template"));
+        List<String> httpsTemplates = extractAll(NGINX_POLICY, readTemplate("https.conf.template"));
 
         assertThat(applicationYml).isEqualTo(javaDefault);
-        assertThat(httpTemplate).isEqualTo(javaDefault);
-        assertThat(httpsTemplate).isEqualTo(javaDefault);
+        // 每个 Nginx 模板在多个 location 块重复声明 CSP，必须逐一校验全部副本防止漂移。
+        assertThat(httpTemplates).hasSizeGreaterThanOrEqualTo(4);
+        assertThat(httpTemplates).allSatisfy(policy -> assertThat(normalize(policy)).isEqualTo(javaDefault));
+        assertThat(httpsTemplates).hasSizeGreaterThanOrEqualTo(4);
+        assertThat(httpsTemplates).allSatisfy(policy -> assertThat(normalize(policy)).isEqualTo(javaDefault));
         // pdfrx 的 pdfium 客户端从 blob URL 创建 Worker：worker-src 缺失会回落 script-src 并拦截，
         // 表现为 PDF 预览区空白且加载不报错，因此这条是功能必需项而非可选放宽。
         assertThat(javaDefault).contains("worker-src 'self' blob:");
@@ -71,6 +76,18 @@ class SecurityHeaderPolicyConsistencyTest {
             throw new IllegalStateException("未找到 Content-Security-Policy 定义");
         }
         return matcher.group(1);
+    }
+
+    private List<String> extractAll(Pattern pattern, String text) {
+        Matcher matcher = pattern.matcher(text);
+        List<String> matches = new ArrayList<>();
+        while (matcher.find()) {
+            matches.add(matcher.group(1));
+        }
+        if (matches.isEmpty()) {
+            throw new IllegalStateException("未找到 Content-Security-Policy 定义");
+        }
+        return matches;
     }
 
     private String normalize(String policy) {

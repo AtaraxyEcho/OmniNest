@@ -29,6 +29,11 @@ public class MusicScanConsumer {
     @RabbitListener(queues = QueueNames.MUSIC_SCAN_QUEUE)
     public void handle(MusicScanEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.jobId() == null) {
+            log.error("收到空或缺少 jobId 的音乐扫描消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到音乐扫描任务: jobId={}, ownerUserId={}", event.jobId(), event.ownerUserId());
             musicAdminService.executeScanJob(event.jobId(), event.ownerUserId());

@@ -310,20 +310,19 @@ class _MusicDeckQueueSheetState extends ConsumerState<MusicDeckQueueSheet> {
               buildDefaultDragHandles: false,
               onReorderStart: (_) => OmniHaptic.select(),
               proxyDecorator: (child, _, _) {
+                // 直接由 Material 承载底色与描边，避免 ListTile 被带底色 DecoratedBox 包裹导致水波纹被遮挡触发框架断言。
                 return Material(
-                  color: Colors.transparent,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color:
-                          hosted ? env.sheetSolid : colors.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: (hosted ? env.accent : colors.primary)
-                            .withValues(alpha: 0.45),
+                  color: hosted ? env.sheetSolid : colors.surfaceContainerHigh,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: (hosted ? env.accent : colors.primary).withValues(
+                        alpha: 0.45,
                       ),
                     ),
-                    child: child,
                   ),
+                  clipBehavior: Clip.antiAlias,
+                  child: child,
                 );
               },
               onReorderItem: (oldIndex, adjustedIndex) {

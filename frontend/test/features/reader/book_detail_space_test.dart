@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:omninest/app/environment.dart';
+import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
@@ -12,6 +14,7 @@ import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/application/reader_local_progress.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
+import 'package:omninest/features/reader/presentation/widgets/book_detail_comic_section.dart';
 import 'package:omninest/features/reader/presentation/widgets/book_detail_space.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
@@ -202,6 +205,12 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          presetAppEnvironmentProvider.overrideWithValue(
+            const AppEnvironment(
+              apiBaseUrl: 'http://localhost:8080/api/v1',
+              wsBaseUrl: 'ws://localhost:8080/ws',
+            ),
+          ),
           readerItemDetailProvider(
             'book-1',
           ).overrideWith((ref) async => detail()),
@@ -401,7 +410,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsOneWidget);
     expect(find.byType(MobileSheetSemantics), findsOneWidget);
-    expect(find.widgetWithText(TextFormField, '作者'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(BottomSheet), matching: find.text('作者')),
+      findsOneWidget,
+    );
+    expect(find.byType(TextFormField), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -457,7 +470,7 @@ void main() {
     expect(find.text('Chapter 299'), findsNothing);
 
     final innerList = find.descendant(
-      of: find.byType(ListView),
+      of: find.byType(BookDetailComicCatalog),
       matching: find.byType(Scrollable),
     );
     await tester.dragUntilVisible(

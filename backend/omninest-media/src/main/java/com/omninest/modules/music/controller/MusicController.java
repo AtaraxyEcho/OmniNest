@@ -631,6 +631,7 @@ public class MusicController {
                     .contentType(mediaType)
                     .contentLength(draft.bytes().length)
                     .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate())
+                    .header("X-Content-Type-Options", "nosniff")
                     .body(draft.bytes());
         });
     }

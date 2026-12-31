@@ -69,10 +69,15 @@ class FileDownloadContentService {
             throw new BusinessException(ErrorCode.FILE_PATH_INVALID, "文件夹不能直接下载");
         }
         // 受控在线预览（openReadableFileContent）只需要浏览权限；签发原始文件下载地址
-        // 还必须具备共享空间的 CAN_DOWNLOAD，否则浏览权限等于无条件下载。
+        // 还必须具备共享空间的 CAN_DOWNLOAD 或定向分享的允许下载+无密码授权，避免绕过下载限制。
         if (node.getSpaceType() == SpaceType.SHARED
                 && !node.getOwnerUserId().equals(userId)
                 && !sharedSpaceService.canDownload(userId)) {
+            throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无权下载该文件");
+        }
+        if (node.getSpaceType() == SpaceType.PERSONAL
+                && !node.getOwnerUserId().equals(userId)
+                && !shareRecipientAccessService.canDownloadRecipientNode(userId, node)) {
             throw new BusinessException(ErrorCode.DOWNLOAD_PERMISSION_REQUIRED, "无权下载该文件");
         }
         return fileContentAccessService.createDownloadUrl(node, userId);

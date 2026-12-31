@@ -70,25 +70,20 @@ void main() {
     addTearDown(() => container.dispose());
   });
 
-  testWidgets('首页：存储条 + 分类格 + 空间页签 + 内联根列表', (tester) async {
+  testWidgets('首页：存储条 + 空间切换 + 个人分区页签 + 内联根列表', (tester) async {
     await pumpHost(tester);
 
-    // 原型 Files 首页结构：存储条、三分类格、我的文件/共享页签、内联列表。
+    // 原型 Files 首页结构：存储条、个人/共享切换、个人分区胶囊页签、内联列表。
     expect(find.text('存储用量'), findsOneWidget);
+    expect(find.text('个人'), findsOneWidget);
+    expect(find.text('共享空间'), findsOneWidget);
+    expect(find.text('我的文件'), findsOneWidget);
     expect(find.text('最近使用'), findsOneWidget);
     expect(find.text('我的收藏'), findsOneWidget);
-    expect(find.text('共享给我'), findsOneWidget);
-    expect(find.text('我的文件'), findsOneWidget);
-    expect(find.text('共享空间'), findsOneWidget);
 
     // 内联根列表直接呈现当前空间根条目；首页态无 FAB。
     expect(find.text('Documents'), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsNothing);
-
-    // 「更多分区」经工具栏溢出钮打开，小屏大字号不溢出（滚动兜底）。
-    await tester.tap(find.byTooltip('更多分区'));
-    await tester.pumpAndSettle();
-    expect(find.byType(SingleChildScrollView), findsAtLeastNWidgets(1));
     expect(tester.takeException(), isNull);
   });
 
@@ -107,26 +102,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('共享空间显示最近更新与我上传的快捷筛选', (tester) async {
+  testWidgets('共享空间原地切换展示共享空间信息头且隐藏个人分区页签', (tester) async {
     await pumpHost(tester);
-    expect(find.text('最近更新'), findsNothing);
-    expect(find.text('我上传的'), findsNothing);
+    expect(find.text('我的文件'), findsOneWidget);
 
     await tester.tap(find.text('共享空间'));
-    await tester.pumpAndSettle();
-    expect(find.text('最近更新'), findsOneWidget);
-    expect(find.text('我上传的'), findsOneWidget);
-
-    await tester.tap(find.text('最近更新'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('我上传的'));
     await tester.pumpAndSettle();
 
     final controller =
         container.read(fileBrowserControllerProvider.notifier)
             as _FakeFileBrowserController;
-    expect(repository.requests, ['recent', 'uploaded']);
-    expect(controller.currentState?.sharedUploadedByMe, isTrue);
+    expect(controller.currentState?.spaceType, 'SHARED');
+    expect(find.text('我的文件'), findsNothing);
+    expect(find.text('共享空间'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -149,20 +137,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('首页工作区工具三行入口进入列表态', (tester) async {
+  testWidgets('首页内联分区页签切换不离开首页且可切回我的文件', (tester) async {
     await pumpHost(tester);
 
-    // 原型 `.tool-shortcuts`：外部存储 / 导入任务 / 上传队列。
-    expect(find.text('工作区工具'), findsOneWidget);
-    expect(find.text('外部存储'), findsOneWidget);
-    expect(find.text('导入任务'), findsOneWidget);
-    expect(find.text('上传队列'), findsOneWidget);
-    // 分区数据未加载时副题回退到分区说明文案，不编造计数。
-    expect(find.text('管理 OneDrive、WebDAV 等第三方存储挂载。'), findsOneWidget);
-
-    await tester.tap(find.text('上传队列'));
+    await tester.tap(find.text('最近使用'));
     await tester.pumpAndSettle();
-    expect(find.text('存储用量'), findsNothing, reason: '已离开首页态');
+    expect(find.text('存储用量'), findsOneWidget, reason: '胶囊页签原地切换不离开首页');
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('我的文件'));
+    await tester.pumpAndSettle();
+    expect(find.text('Documents'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -185,29 +170,30 @@ void main() {
       findsNothing,
       reason: '托管平板不复用桌面侧栏',
     );
-    // 托管平板内容按壳层 chrome 同宽（720）封顶居中：左缘 = (1280-720)/2 + 16。
+    // 托管平板内容按 1120dp 封顶居中 + 4% 边距（44dp）+ 存储卡内边距，左侧明显留白居中。
     final labelRect = tester.getRect(find.text('存储用量'));
-    expect(labelRect.left, closeTo(82, 2));
+    expect(labelRect.left, greaterThan(120));
+    expect(labelRect.left, lessThan(220));
   });
 
-  testWidgets('点分类卡进入列表态，返回行与系统返回都回首页', (tester) async {
+  testWidgets('点存储条进入子页，返回钮与系统返回都回首页', (tester) async {
     await pumpHost(tester);
 
-    await tester.tap(find.text('最近使用'));
+    await tester.tap(find.text('存储用量'));
     await tester.pumpAndSettle();
 
-    // 列表态：返回行出现，首页卸载。
+    // 子页态：返回钮出现，首页卸载。
     expect(find.byTooltip('返回'), findsOneWidget);
-    expect(find.text('存储用量'), findsNothing, reason: '列表态不再显示首页');
+    expect(find.text('个人'), findsNothing, reason: '子页态不再显示首页空间切换');
 
-    // 返回行回首页。
+    // 返回钮回首页。
     await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
     expect(find.text('存储用量'), findsOneWidget);
     expect(find.text('Documents'), findsOneWidget);
 
-    // 再次进入列表态，系统返回手势也回首页而非直接跳门户。
-    await tester.tap(find.text('我的收藏'));
+    // 再次进入子页，系统返回手势也回首页而非直接跳门户。
+    await tester.tap(find.text('存储用量'));
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

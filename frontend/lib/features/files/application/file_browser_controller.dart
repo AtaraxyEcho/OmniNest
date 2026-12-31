@@ -1,6 +1,7 @@
 import 'dart:async';
-import 'package:omninest/app/session/session_epoch.dart';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'package:omninest/app/session/session_epoch.dart';
 
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
@@ -81,7 +82,7 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
     _beginNavigation();
     // 分区切换等于换上下文：搜索词与分类筛选一起归零，否则会带着上个分区的
     // 分类条件进入新分区，列表莫名只剩一类文件。
-    state = AsyncData(
+    _emitState(
       live.copyWith(
         section: section,
         searchQuery: '',
@@ -94,9 +95,32 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
   int _navigationGeneration = 0;
   final Map<String, _UploadRuntime> _uploadRuntimes = {};
   final Map<String, _PendingConflict> _pendingConflicts = {};
+  final Map<String, Future<Object?>> _inFlightMutations = {};
+  bool _importPollInFlight = false;
   Timer? _uploadQueuePollTimer;
   Timer? _importTaskPollTimer;
   int _externalBrowseRequestGeneration = 0;
+
+  /// 同键文件写操作去重，防止双击或连点并发提交同一建夹/重命名/移动/删除/导入请求。
+  Future<T> _runLockedMutation<T>(String key, Future<T> Function() action) {
+    final existing = _inFlightMutations[key];
+    if (existing != null) {
+      return existing.then((value) => value as T);
+    }
+    late final Future<T> future;
+    future =
+        (() async {
+          try {
+            return await action();
+          } finally {
+            if (identical(_inFlightMutations[key], future)) {
+              _inFlightMutations.remove(key);
+            }
+          }
+        })();
+    _inFlightMutations[key] = future;
+    return future;
+  }
 
   @override
   Future<FileBrowserState> build() async {
@@ -135,20 +159,20 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
   }
 
   void clearActionError() {
-    final current = state.asData?.value;
+    final current = _currentState;
     if (current == null) {
       return;
     }
-    state = AsyncData(current.copyWith(clearLastActionError: true));
+    _emitState(current.copyWith(clearLastActionError: true));
   }
 
   /// 切换移动端子页态：由壳层读取，决定收起还是露出顶栏与底部 tab。
   void setMobileSubpage(bool subpage) {
-    final current = state.asData?.value;
+    final current = _currentState;
     if (current == null || current.mobileSubpage == subpage) {
       return;
     }
-    state = AsyncData(current.copyWith(mobileSubpage: subpage));
+    _emitState(current.copyWith(mobileSubpage: subpage));
   }
 
   /// 异步任务提交成功后刷新全局任务摘要徽标。
@@ -270,7 +294,10 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
         size: pageSize,
       );
 
-      final latest = state.asData?.value;
+      if (!ref.mounted) {
+        return;
+      }
+      final latest = _currentState;
       if (latest != null &&
           (latest.parentId != parentId ||
               latest.spaceType != current?.spaceType ||
@@ -278,7 +305,7 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
         return;
       }
 
-      state = AsyncData(
+      _emitState(
         _liveOr(current).copyWith(
           files: result.items,
           fileCategory: category,
@@ -448,6 +475,9 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
         page: page ?? 0,
         size: size ?? meta.size,
       );
+      if (!ref.mounted) {
+        return;
+      }
       _emitState(
         _liveOr(current).copyWith(
           recentFiles: result.items,
@@ -526,6 +556,9 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
         page: page ?? 0,
         size: size ?? meta.size,
       );
+      if (!ref.mounted) {
+        return;
+      }
       _emitState(
         _liveOr(current).copyWith(
           sharedWithMe: result.items,
@@ -549,6 +582,9 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
         page: page ?? 0,
         size: size ?? meta.size,
       );
+      if (!ref.mounted) {
+        return;
+      }
       _emitState(
         _liveOr(current).copyWith(
           uploadQueue: result.items,
@@ -585,12 +621,16 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
       if (_isStaleNavigation(navigation) || !ref.mounted) {
         return;
       }
+      final preservedSection =
+          current?.section == FileManagerSection.sharedSpace
+              ? FileManagerSection.sharedSpace
+              : FileManagerSection.allFiles;
       _emitState(
         _liveOr(current).copyWith(
           files: filesPage.items,
           parentId: folder.id,
           breadcrumbs: breadcrumbs ?? [...?current?.breadcrumbs, folder],
-          section: FileManagerSection.allFiles,
+          section: preservedSection,
           searchQuery: '',
           fileCategory: category,
           filePage: filesPage.page,
@@ -617,12 +657,16 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
       if (_isStaleNavigation(navigation) || !ref.mounted) {
         return;
       }
+      final preservedSection =
+          current?.section == FileManagerSection.sharedSpace
+              ? FileManagerSection.sharedSpace
+              : FileManagerSection.allFiles;
       _emitState(
         _liveOr(current).copyWith(
           files: filesPage.items,
           parentId: null,
           breadcrumbs: const [],
-          section: FileManagerSection.allFiles,
+          section: preservedSection,
           searchQuery: '',
           fileCategory: category,
           filePage: filesPage.page,
@@ -668,15 +712,19 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
         category: currentState.fileCategory,
         size: currentState.filePageSize,
       );
-      if (_isStaleNavigation(navigation)) {
+      if (_isStaleNavigation(navigation) || !ref.mounted) {
         return;
       }
-      state = AsyncData(
+      final preservedSection =
+          currentState.section == FileManagerSection.sharedSpace
+              ? FileManagerSection.sharedSpace
+              : FileManagerSection.allFiles;
+      _emitState(
         _liveOr(currentState).copyWith(
           files: filesPage.items,
           parentId: target.id,
           breadcrumbs: currentState.breadcrumbs.take(index + 1).toList(),
-          section: FileManagerSection.allFiles,
+          section: preservedSection,
           searchQuery: '',
           filePage: filesPage.page,
           filePageSize: filesPage.size,
@@ -696,13 +744,13 @@ class FileBrowserController extends AsyncNotifier<FileBrowserState>
             current.spaceType == 'SHARED')) {
       // 最近/收藏/回收站与共享空间的分类条件没有服务端参数，列表又已在内存里：
       // 只改过滤条件，既不发请求，也不把用户踢回全部文件。
-      state = AsyncData(current.copyWith(fileCategory: category));
+      _emitState(current.copyWith(fileCategory: category));
       return;
     }
     if (current != null && current.fileCategory.apiValue == category.apiValue) {
       // 只在前端生效的分类之间切换（全部 ↔ 文件夹）时服务端参数没变，
       // 手上的整页数据仍然有效，再发一次请求只会白闪一下加载态。
-      state = AsyncData(current.copyWith(fileCategory: category));
+      _emitState(current.copyWith(fileCategory: category));
       return;
     }
     final navigation = _beginNavigation();
@@ -1334,31 +1382,36 @@ extension FileBrowserIntegrationActions on FileBrowserController {
     String sourcePath, {
     required String sourceKind,
     String? spaceType,
-  }) async {
-    await _runAction(FileOperation.createImportTask, () async {
-      final current = _currentState;
-      final targetSpace = spaceType ?? 'PERSONAL';
-      // 目标父目录只在“导入到当前空间”时有效：跨空间导入必须落到目标空间根目录，
-      // 否则会把另一空间的文件夹 ID 传给后端。
-      final sameSpace = targetSpace == (current?.spaceType ?? 'PERSONAL');
-      final task = await _repository.createImportTask(
-        accountId,
-        sourcePath: sourcePath,
-        sourceKind: sourceKind,
-        targetParentId: sameSpace ? current?.parentId : null,
-        spaceType: targetSpace,
-      );
-      final live = _liveOr(current);
-      _emitState(
-        live.copyWith(
-          importTasks: [
-            task,
-            ...live.importTasks.where((item) => item.id != task.id),
-          ],
-        ),
-      );
-    });
-    await showImportTasks();
+  }) {
+    final targetSpace = spaceType ?? 'PERSONAL';
+    return _runLockedMutation(
+      'createImport:$accountId:$sourcePath:$sourceKind:$targetSpace',
+      () async {
+        await _runAction(FileOperation.createImportTask, () async {
+          final current = _currentState;
+          // 目标父目录只在“导入到当前空间”时有效：跨空间导入必须落到目标空间根目录，
+          // 否则会把另一空间的文件夹 ID 传给后端。
+          final sameSpace = targetSpace == (current?.spaceType ?? 'PERSONAL');
+          final task = await _repository.createImportTask(
+            accountId,
+            sourcePath: sourcePath,
+            sourceKind: sourceKind,
+            targetParentId: sameSpace ? current?.parentId : null,
+            spaceType: targetSpace,
+          );
+          final live = _liveOr(current);
+          _emitState(
+            live.copyWith(
+              importTasks: [
+                task,
+                ...live.importTasks.where((item) => item.id != task.id),
+              ],
+            ),
+          );
+        });
+        await showImportTasks();
+      },
+    );
   }
 
   Future<void> showImportTasks({int? page, int? size}) async {
@@ -1370,6 +1423,9 @@ extension FileBrowserIntegrationActions on FileBrowserController {
         page: page ?? 0,
         size: size ?? meta.size,
       );
+      if (!uploadRef.mounted) {
+        return;
+      }
       _emitState(
         _liveOr(current).copyWith(
           importTasks: result.items,
@@ -1428,10 +1484,9 @@ extension FileBrowserIntegrationActions on FileBrowserController {
     if (current == null || current.section != FileManagerSection.importTasks) {
       return false;
     }
-    final tasks = await _repository.listImportTasks();
-    _emitState(_liveOr(current).copyWith(importTasks: tasks));
+    final updated = await _mergeFirstPageImportTasks();
     _startImportTaskPolling();
-    return true;
+    return updated;
   }
 
   void _startImportTaskPolling() {
@@ -1456,23 +1511,60 @@ extension FileBrowserIntegrationActions on FileBrowserController {
   }
 
   Future<void> _refreshImportTasksForPolling() async {
+    if (_importPollInFlight) {
+      return;
+    }
     final current = _currentState;
     if (current == null || current.section != FileManagerSection.importTasks) {
       _stopImportTaskPolling();
       return;
     }
+    _importPollInFlight = true;
     try {
-      final tasks = await _repository.listImportTasks();
-      final latest = _currentState;
-      if (latest == null || latest.section != FileManagerSection.importTasks) {
-        _stopImportTaskPolling();
-        return;
-      }
-      _emitState(latest.copyWith(importTasks: tasks));
+      await _mergeFirstPageImportTasks();
     } on Exception {
       // 实时通道仍可继续推送状态，轮询失败不覆盖当前任务数据。
+    } finally {
+      _importPollInFlight = false;
     }
     _startImportTaskPolling();
+  }
+
+  /// 拉取首页最新导入任务并按 id 合并到当前已翻页列表，防止轮询或实时刷新擦除已加载的后续页。
+  Future<bool> _mergeFirstPageImportTasks() async {
+    final current = _currentState;
+    if (current == null || current.section != FileManagerSection.importTasks) {
+      return false;
+    }
+    final pageSize = current.importMeta.size > 0 ? current.importMeta.size : 20;
+    final result = await _repository.listImportTasksPage(
+      page: 0,
+      size: pageSize,
+    );
+    final latest = _currentState;
+    if (!uploadRef.mounted ||
+        latest == null ||
+        latest.section != FileManagerSection.importTasks) {
+      return false;
+    }
+    final freshById = <String, ImportTask>{
+      for (final task in result.items) task.id: task,
+    };
+    final seen = <String>{};
+    final merged = <ImportTask>[
+      for (final task in result.items)
+        if (seen.add(task.id)) task,
+      for (final existing in latest.importTasks)
+        if (seen.add(existing.id)) freshById[existing.id] ?? existing,
+    ];
+    final nextMeta = FilesSubPageMeta(
+      page: latest.importMeta.page,
+      size: result.size,
+      totalElements: result.totalElements,
+      totalPages: result.totalPages,
+    );
+    _emitState(latest.copyWith(importTasks: merged, importMeta: nextMeta));
+    return true;
   }
 
   void _startUploadQueuePolling() {

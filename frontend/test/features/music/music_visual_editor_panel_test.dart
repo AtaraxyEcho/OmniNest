@@ -67,8 +67,8 @@ void main() {
     expect(find.text('18 px'), findsNWidgets(2));
     // 行距滑杆在桌面组与移动端组各一个，均为 1.00×。
     expect(find.text('1.00×'), findsNWidgets(2));
-    // 非当前句透明度在桌面组与移动端组共用同一设置值，默认 80%。
-    expect(find.text('80%'), findsNWidgets(2));
+    // 非当前句透明度在桌面组与移动端组共用同一设置值，默认 32%。
+    expect(find.text('32%'), findsNWidgets(2));
     // 堆叠卡片开关在桌面组可见（默认开启）。
     expect(find.text('显示堆叠卡片'), findsOneWidget);
     // 在读/未读字号滑杆（桌面组专属）。

@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/desktop/widgets/desktop_hover_preview.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/features/video/data/movie_api.dart';
-import 'package:omninest/features/video/domain/movie_playback_models.dart';
 import 'package:omninest/features/video/video_dashboard.dart';
 
 import 'desktop_test_harness.dart';

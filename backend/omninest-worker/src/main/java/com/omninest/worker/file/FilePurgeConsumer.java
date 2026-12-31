@@ -39,6 +39,11 @@ public class FilePurgeConsumer {
     @RabbitListener(queues = QueueNames.FILE_PURGE_QUEUE)
     public void handle(FilePurgeRequestedEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的文件永久删除消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             executionService.execute(event);
             ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "FilePurgeConsumer");

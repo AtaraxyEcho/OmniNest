@@ -824,21 +824,24 @@ class _PaperCover extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              title,
-              maxLines: 5,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: context.env.readerCoverFg,
-                fontFamily: AppTypography.serifFamily,
-                fontFamilyFallback: AppTypography.serifFamilyFallback,
-                // ignore: font_size_whitelist
-                fontSize: 20,
-                height: 1.05,
+            // 用 Expanded 兜底可用高度，避免 156px 封面内长书名折行或大字号下将底部作者行挤出 5px。
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: context.env.readerCoverFg,
+                  fontFamily: AppTypography.serifFamily,
+                  fontFamilyFallback: AppTypography.serifFamilyFallback,
+                  // ignore: font_size_whitelist
+                  fontSize: 20,
+                  height: 1.05,
+                ),
               ),
             ),
-            const Spacer(),
-            if (author?.isNotEmpty == true)
+            if (author?.isNotEmpty == true) ...[
+              const SizedBox(height: 6),
               Text(
                 '— $author',
                 maxLines: 1,
@@ -848,6 +851,7 @@ class _PaperCover extends StatelessWidget {
                   fontSize: AppTypography.labelMicro,
                 ),
               ),
+            ],
           ],
         ),
       ),

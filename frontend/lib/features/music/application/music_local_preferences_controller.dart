@@ -34,6 +34,9 @@ class MusicLocalPreferencesController extends AsyncNotifier<String> {
     await ref
         .read(musicLocalPreferenceStoreProvider)
         .saveOnlineQuality(quality);
+    if (!ref.mounted) {
+      return;
+    }
     state = AsyncData(quality);
   }
 
@@ -44,6 +47,9 @@ class MusicLocalPreferencesController extends AsyncNotifier<String> {
 
   Future<void> setPlaybackSpeed(double speed) async {
     await ref.read(musicLocalPreferenceStoreProvider).savePlaybackSpeed(speed);
+    if (!ref.mounted) {
+      return;
+    }
     ref.read(musicPlaybackSessionProvider).player.setRelativePlaySpeed(speed);
   }
 }
@@ -65,6 +71,9 @@ class MusicLyricScrollModeController extends AsyncNotifier<bool> {
     await ref
         .read(musicLocalPreferenceStoreProvider)
         .saveLyricScrollMode(enabled);
+    if (!ref.mounted) {
+      return;
+    }
     state = AsyncData(enabled);
   }
 }

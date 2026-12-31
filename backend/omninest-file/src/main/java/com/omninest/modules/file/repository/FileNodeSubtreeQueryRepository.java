@@ -107,4 +107,59 @@ public interface FileNodeSubtreeQueryRepository extends JpaRepository<FileNode, 
             @Param("spaceType") SpaceType spaceType,
             @Param("parentIds") Collection<UUID> parentIds
     );
+
+    /**
+     * 按 {@code parent_id} 批量读取指定空间下的直接子节点（含软删节点），供跨空间迁移与共享目录子树权限校验使用。
+     *
+     * <p>不得用 {@code normalized_path LIKE} 遍历包含软删节点的子树：已软删目录与重建的同名活跃目录
+     * 在同空间合法共存，路径前缀会把另一棵树的节点混入迁移或粉碎范围。</p>
+     */
+    @Query("select node from FileNode node where node.spaceType = :spaceType "
+            + "and node.parentId in :parentIds order by node.id asc")
+    List<FileNode> findChildrenByParentIdsInSpace(
+            @Param("spaceType") SpaceType spaceType,
+            @Param("parentIds") Collection<UUID> parentIds
+    );
+
+    /**
+     * 按 {@code parent_id} 批量读取个人空间下的直接子节点（含软删节点）。
+     */
+    @Query("select node from FileNode node where node.ownerUserId = :ownerUserId "
+            + "and node.spaceType = :spaceType "
+            + "and node.parentId in :parentIds order by node.id asc")
+    List<FileNode> findPersonalChildrenByParentIds(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("spaceType") SpaceType spaceType,
+            @Param("parentIds") Collection<UUID> parentIds
+    );
+
+    /**
+     * 按 {@code parent_id} 批量读取指定空间下尚未挂载清理任务的已软删除直接子节点。
+     */
+    @Query("select node from FileNode node where node.spaceType = :spaceType "
+            + "and node.parentId in :parentIds "
+            + "and node.deleted = true "
+            + "and node.purgeTaskId is null "
+            + "and node.purgeState = com.omninest.modules.file.domain.FilePurgeState.NONE "
+            + "order by node.id asc")
+    List<FileNode> findDeletedUnpurgedChildrenByParentIdsInSpace(
+            @Param("spaceType") SpaceType spaceType,
+            @Param("parentIds") Collection<UUID> parentIds
+    );
+
+    /**
+     * 按 {@code parent_id} 批量读取个人空间下尚未挂载清理任务的已软删除直接子节点。
+     */
+    @Query("select node from FileNode node where node.ownerUserId = :ownerUserId "
+            + "and node.spaceType = :spaceType "
+            + "and node.parentId in :parentIds "
+            + "and node.deleted = true "
+            + "and node.purgeTaskId is null "
+            + "and node.purgeState = com.omninest.modules.file.domain.FilePurgeState.NONE "
+            + "order by node.id asc")
+    List<FileNode> findDeletedUnpurgedPersonalChildrenByParentIds(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("spaceType") SpaceType spaceType,
+            @Param("parentIds") Collection<UUID> parentIds
+    );
 }

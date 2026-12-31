@@ -109,6 +109,7 @@ public interface FileShareRecipientRepository extends JpaRepository<FileShareRec
               AND s.resourceType = 'FILE'
               AND s.resourceId IN :resourceIds
               AND s.disabledAt IS NULL
+              AND (s.passwordHash IS NULL OR s.passwordHash = '')
               AND (s.expiresAt IS NULL OR s.expiresAt > CURRENT_TIMESTAMP)
               AND (s.maxAccessCount IS NULL OR s.accessCount < s.maxAccessCount)
             """)
@@ -156,6 +157,7 @@ public interface FileShareRecipientRepository extends JpaRepository<FileShareRec
             WHERE r.recipientUserId = :recipientUserId
               AND s.resourceType = 'FOLDER'
               AND s.disabledAt IS NULL
+              AND (s.passwordHash IS NULL OR s.passwordHash = '')
               AND (s.expiresAt IS NULL OR s.expiresAt > CURRENT_TIMESTAMP)
               AND (s.maxAccessCount IS NULL OR s.accessCount < s.maxAccessCount)
               AND root.id = s.resourceId

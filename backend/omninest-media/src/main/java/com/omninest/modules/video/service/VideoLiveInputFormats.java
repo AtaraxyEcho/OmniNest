@@ -17,7 +17,7 @@ import java.util.Set;
  *
  * @author OmniNest
  */
-final class VideoLiveInputFormats {
+public final class VideoLiveInputFormats {
 
     private static final Map<String, String> DEMUXERS = Map.ofEntries(
             Map.entry("mov", "mov"),
@@ -107,7 +107,7 @@ final class VideoLiveInputFormats {
             "m3u", "m3u8", "mpd", "txt", "xml", "ffconcat", "concat", "pls", "xspf", "asx", "smil", "html", "htm", "json"
     );
 
-    static final int HEADER_SNIFF_BYTES = 512;
+    public static final int HEADER_SNIFF_BYTES = 512;
 
     /**
      * 文本播放列表与拼接脚本魔数特征：禁止送入本地 ffprobe/ffmpeg 自动探测，
@@ -133,7 +133,7 @@ final class VideoLiveInputFormats {
      * @param buffer 文件头部字节缓冲
      * @param read 实际读取字节数
      */
-    static void rejectPlaylistHeader(byte[] buffer, int read) {
+    public static void rejectPlaylistHeader(byte[] buffer, int read) {
         if (buffer == null || read <= 0) {
             return;
         }
@@ -195,7 +195,7 @@ final class VideoLiveInputFormats {
      * @param mimeType 文件节点记录的 MIME 类型
      * @return 可显式传给 ffmpeg {@code -f} 的安全 demuxer
      */
-    static String requireDemuxerFromFileHint(String fileName, String mimeType) {
+    public static String requireDemuxerFromFileHint(String fileName, String mimeType) {
         String normalizedMime = normalizeMimeType(mimeType);
         if (isForbiddenMime(normalizedMime)) {
             throw unsupported();

@@ -37,6 +37,23 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
   GlobalKey _keyFor(String id) =>
       _tileKeys.putIfAbsent(id, () => GlobalKey(debugLabel: 'mph-$id'));
 
+  @override
+  void didUpdateWidget(covariant _HostedDayPhotoGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.photos, widget.photos)) {
+      // 随列表增删及时回收离开视图的 GlobalKey，避免长会话翻页后映射表无限膨胀。
+      final activeIds = <String>{for (final photo in widget.photos) photo.id};
+      _tileKeys.removeWhere((id, _) => !activeIds.contains(id));
+    }
+  }
+
+  @override
+  void dispose() {
+    _tileKeys.clear();
+    _dragVisitedIds.clear();
+    super.dispose();
+  }
+
   List<({DateTime day, List<PhotoItem> items})> _groupByDay(
     List<PhotoItem> photos,
   ) {

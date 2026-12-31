@@ -58,7 +58,7 @@ docker exec omninest-postgres psql -U omninest -d omninest -c 'DROP SCHEMA omni 
 `repair` 对齐校验和。
 **repair 不能单独使用**：它只改历史表校验和，不补结构；只在结构已经补齐后执行。
 
-重建只清数据库，MinIO 卷里的对象字节仍在：新库没有任何 `file_objects` 行，桶内**全部**对象
+重建只清数据库，SeaweedFS 卷里的对象字节仍在：新库没有任何 `file_objects` 行，桶内**全部**对象
 都会被原件桶孤儿审计判成无主字节。重设基线之后不得开启
 `omninest.storage.user-file-orphan-scan.delete-enabled`，否则等价于清空用户文件。
 
@@ -84,7 +84,7 @@ ClamAV 是可选服务，通过 `.env` 的 `COMPOSE_PROFILES=clamav` 控制：
 ## 生产环境
 
 生产编排使用同一 backend 镜像启动 API、Worker 和 Scheduler。Nginx 构建并
-托管 Flutter Web，统一代理 API、WebSocket 和 MinIO。网易云 API 与图片分析侧车
+托管 Flutter Web，统一代理 API、WebSocket 和 SeaweedFS (S3)。网易云 API 与图片分析侧车
 只在 Compose 内部网络提供服务，不直接暴露宿主机端口。
 
 `prod/nginx/`、`prod/certbot/` 包含生产专属的镜像定义与脚本；backend、netease-api
@@ -140,7 +140,7 @@ UPDATE omni.config_entries SET config_value = 'false' WHERE config_key = 'clamav
 
 **4C4G 建议内存边界（约，Spring Boot 4 + Hibernate 7 实测）**：Postgres 768M、
 API/Worker 各 768M（堆 ≤384M，**不要设置 MaxMetaspaceSize**）、Scheduler 512M
-（堆 ≤256M）、Rabbit/MinIO 各约 320M、Redis ≤192M、Nginx/Certbot 各 ≤128M、其余辅件合计约 400M。
+（堆 ≤256M）、RabbitMQ 约 320M / SeaweedFS 约 512M、Redis ≤192M、Nginx/Certbot 各 ≤128M、其余辅件合计约 400M。
 不要同时开启 ClamAV（约 1.5G）或图像分析侧车（lightweight 约 200M，RAM++ 需 2.5G+）。
 
 **首次启动建议串行**：先 `docker compose up -d backend-api`，待
@@ -182,8 +182,8 @@ docker compose build
 docker compose up -d
 ```
 
-生产部署前必须重点修改 `.env` 中的数据库、RabbitMQ、MinIO、Rclone、JWT、
-图片分析侧车凭据，以及公开地址。模板保留默认值用于单机 HTTP 验证，不会通过
+生产部署前必须重点修改 `.env` 中的数据库、RabbitMQ、SeaweedFS (S3)、Rclone、JWT、
+图片分析侧车凭据（启用 `photo-ai` 时），以及公开地址。模板保留默认值用于单机 HTTP 验证，不会通过
 Compose 的 required 语法阻止启动。
 
 **Profile 服务必须显式选中**：`certbot`、`clamav`、`photo-ai` 挂在 Compose profile 下。
@@ -277,7 +277,7 @@ VM 实测（仅 OmniNest、关闭 ClamAV）：三角色 available 约 1.2Gi；�
    sh scripts/ship-images.sh root@<目标机> --dry-run
    ```
 
-3. **目标机只需从镜像加速源拉基础镜像**（postgres / redis / rabbitmq / minio /
+3. **目标机只需从镜像加速源拉基础镜像**（postgres / redis / rabbitmq / seaweedfs /
    certbot），并在 `deploy/prod` 目标机侧执行 `up -d`。
    目标机 Docker 需配置 `registry-mirrors`（daemon.json）。
 
@@ -354,7 +354,7 @@ UPDATE omni.config_entries SET config_value = 'clamav' WHERE config_key = 'clama
      Full (strict) 更安全；Flexible 仅适合临时/内网演示。
 
 3. **应用侧公开地址**  
-   - `OMNINEST_MINIO_PUBLIC_ENDPOINT`：客户端可达的 MinIO 地址（常用 `https://<域名或 CDN>:9000` 或经 CF 代理的域名）  
+   - `OMNINEST_S3_PUBLIC_ENDPOINT`：客户端可达的 S3 预签名地址（常用 `https://<域名或 CDN>:9000` 或经 CF 代理的域名）  
    - `OMNINEST_SECURITY_ALLOWED_ORIGINS`：`https://<域名>`  
    - 需要分享/外链时同步核对 `OMNINEST_SETUP_WEB_BASE_URL`  
 
@@ -379,7 +379,7 @@ services:
 ### 公开入口和 HTTPS
 
 `OMNINEST_HTTPS_ENABLED=false` 时，Nginx 在配置的 HTTP 端口提供 Web/API，在 9000
-端口代理 MinIO。Spring Boot 和 MinIO 只通过 Docker 内部网络通信；后端调试端口
+端口代理 SeaweedFS S3。Spring Boot 和 SeaweedFS 只通过 Docker 内部网络通信；后端调试端口
 仅绑定 `127.0.0.1`。
 
 启用当前 Certbot Webroot/HTTP-01 方案时，宿主机 HTTP 入口必须使用 TCP 80，不能将
@@ -397,7 +397,7 @@ CERTBOT_CERT_NAME=omninest-domain
 CERTBOT_EMAIL=admin@example.com
 OMNINEST_SECURITY_ALLOWED_ORIGINS=https://omni.example.com
 OMNINEST_SETUP_WEB_BASE_URL=https://omni.example.com
-OMNINEST_MINIO_PUBLIC_ENDPOINT=https://omni.example.com:9000
+OMNINEST_S3_PUBLIC_ENDPOINT=https://omni.example.com:9000
 ```
 
 域名的 A 记录必须指向部署服务器，80、443 和 9000 端口必须可达。Nginx 在证书
@@ -413,7 +413,7 @@ CERTBOT_IDENTIFIER_TYPE=ipv4
 CERTBOT_CERT_NAME=omninest-ip
 OMNINEST_SECURITY_ALLOWED_ORIGINS=https://203.0.113.10
 OMNINEST_SETUP_WEB_BASE_URL=https://203.0.113.10
-OMNINEST_MINIO_PUBLIC_ENDPOINT=https://203.0.113.10:9000
+OMNINEST_S3_PUBLIC_ENDPOINT=https://203.0.113.10:9000
 ```
 
 IPv4 模式使用 Certbot 5.4 的 `shortlived` Profile，证书有效期很短，因此 Certbot
@@ -442,7 +442,7 @@ docker compose run --rm \
 ```
 
 确认 `omninest-domain` 已签发后，再更新 `.env` 中的公开主机、证书名、CORS、Setup
-URL 和 MinIO 公开地址，并执行：
+URL 和 S3 公开地址，并执行：
 
 ```bash
 docker compose up -d --force-recreate nginx certbot backend-api backend-worker backend-scheduler
@@ -454,7 +454,7 @@ docker compose up -d --force-recreate nginx certbot backend-api backend-worker b
 ### 数据卷与网络
 
 本地影视目录以只读方式同时挂载给 backend 三种运行角色。Rclone 使用命名卷在容器间
-共享所需内容；PostgreSQL、Redis、RabbitMQ 和 MinIO 数据分别使用独立命名卷。文件搜索
+共享所需内容；PostgreSQL、Redis、RabbitMQ 和 SeaweedFS 数据分别使用独立命名卷。文件搜索
 完全落在 PostgreSQL，不再有共享索引卷。
 
 Nginx 使用固定内部地址作为后端可信代理身份。`OMNINEST_DOCKER_DYNAMIC_IP_RANGE`
@@ -466,7 +466,7 @@ Nginx 使用固定内部地址作为后端可信代理身份。`OMNINEST_DOCKER_
 生产数据的备份恢复由脚本承载（在 `deploy/prod` 目录执行）：
 
 ```bash
-# 备份：PostgreSQL 逻辑备份（custom 格式）+ MinIO 数据卷打包
+# 备份：PostgreSQL 逻辑备份（custom 格式）+ SeaweedFS 数据卷打包
 sh scripts/backup.sh              # 产物在 ./backups/omninest-<时间戳>/
 # 恢复：先 docker compose down 停止全部服务，再执行
 sh scripts/restore.sh ./backups/omninest-<时间戳>
@@ -477,7 +477,7 @@ sh scripts/restore.sh ./backups/omninest-<时间戳>
 - `backup.sh` 产物附带 `SHA256SUMS` 校验和；`restore.sh` 恢复前自动校验，不匹配
   直接中止，无校验文件的旧版本备份在告警后继续。
 - 建议宿主 crontab 每日执行 `backup.sh`，并将备份目录同步到异地存储。
-- MinIO 卷为运行中快照（crash-consistent）；恢复后以数据库记录为准核对
+- SeaweedFS 卷为运行中快照（crash-consistent）；恢复后以数据库记录为准核对
   派生资产，缺失的缩略图等可重建资产会由系统自动补齐。
 - Redis、RabbitMQ 均为可重建数据，不在备份范围；文件搜索无需索引卷。
 - 跨版本恢复前先阅读根仓库发布说明，确认 Flyway 基线兼容。
@@ -496,7 +496,7 @@ sh scripts/restore.sh ./backups/omninest-<时间戳>
 | PostgreSQL | `POSTGRES_PASSWORD` | 在 PG 内 `ALTER USER` 后更新 `.env` 与应用连接串，重启后端与 postgres。 |
 | RabbitMQ | `RABBITMQ_DEFAULT_PASS` | 管理台或 `rabbitmqctl change_password` 后更新 `.env`，重启 rabbitmq 与后端。 |
 | Redis | `REDIS_PASSWORD` | 更新 redis 配置与 `.env`，重启 redis 与后端。 |
-| MinIO | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | 更新 MinIO 凭据与 `.env`，重启 minio 与后端。 |
+| SeaweedFS (S3) | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | 更新 `.env` 中 S3 根凭据，重启 seaweedfs 与后端。 |
 | Rclone RC | `RCLONE_RC_PASS` | 更新 `.env` 后重启 rclone、nginx 与后端（nginx 会在启动时重渲染 `/run/omninest-nginx/rclone-auth.conf`）；口令仅经环境注入，不写入 command 行。 |
 | Vision Sidecar | `OMNINEST_AI_SIDECAR_SECRET` | 更新 `.env` 后重启 vision-sidecar 与后端（启用 photo-ai 时）。 |
 
@@ -519,8 +519,8 @@ sh scripts/restore.sh ./backups/omninest-<时间戳>
   只删这一条队列，不要按前缀批量清理，避免误删 DLX 邻居。
 - **入口协议**：公网部署**必须**设置 `OMNINEST_HTTPS_ENABLED=true`（compose 已强制显式设置）；
   保持 false 时登录密码、JWT 与刷新 Cookie 全部明文传输。
-- **MinIO 发布面**：托管桶保持私有，下载只签发短期签名 URL；经 Nginx 发布时不开放
-  桶的匿名读，客户端仅通过 `OMNINEST_MINIO_PUBLIC_ENDPOINT` 访问。
+- **SeaweedFS (S3) 发布面**：托管桶保持私有，下载只签发短期签名 URL；经 Nginx 发布时不开放
+  桶的匿名读，客户端仅通过 `OMNINEST_S3_PUBLIC_ENDPOINT` 访问。
 - **对象存储孤儿审计**：派生桶与原件桶各有一个扫描器（`DerivedAssetOrphanScanner`、
   `UserFileOrphanScanner`），只在 Scheduler 角色跑，判据都是"对象键没有 `file_objects` 行"，
   原件桶额外排除在途入库记录持有的目标键。年龄宽限不同：派生桶 24h（可重建），原件桶 30d

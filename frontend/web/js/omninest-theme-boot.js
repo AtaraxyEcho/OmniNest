@@ -11,7 +11,7 @@
 (function () {
   var LIGHT = '#f4f5f1';
   var DARK = '#0b1110';
-  var mode = 'system';
+  var mode = 'dark';
   try {
     // SharedPreferences 的 Web 实现用 json.encode 落盘，字符串带引号。
     var stored =

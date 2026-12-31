@@ -663,12 +663,17 @@ class AuthPrimaryButton extends StatelessWidget {
               : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: AppTypography.mobileFontFamily,
-                      fontSize: fontSize,
-                      fontWeight: FontWeight.w700,
+                  // 英文或大字号长按钮文案需由 Flexible 承接约束，避免撑破登录/引导卡片横向边界。
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTypography.mobileFontFamily,
+                        fontSize: fontSize,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   if (icon != null) ...[

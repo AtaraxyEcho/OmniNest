@@ -118,7 +118,7 @@ class ShareLinkController extends AsyncNotifier<FileShareLink?> {
     if (ref.exists(myShareLinksProvider)) {
       await ref.read(myShareLinksProvider.notifier).load();
     }
-    if (!ref.exists(fileBrowserControllerProvider)) {
+    if (!ref.mounted || !ref.exists(fileBrowserControllerProvider)) {
       return;
     }
     final browser = ref.read(fileBrowserControllerProvider.notifier);
@@ -167,8 +167,11 @@ class MyShareLinksNotifier extends AsyncNotifier<List<FileShareLink>> {
   Future<void> revokeShare(String shareId) async {
     final repository = ref.read(fileRepositoryProvider);
     await repository.revokeShare(shareId);
+    if (!ref.mounted) {
+      return;
+    }
     await load();
-    if (!ref.exists(fileBrowserControllerProvider)) {
+    if (!ref.mounted || !ref.exists(fileBrowserControllerProvider)) {
       return;
     }
     final browser = ref.read(fileBrowserControllerProvider.notifier);

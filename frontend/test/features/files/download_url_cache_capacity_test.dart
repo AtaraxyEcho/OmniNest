@@ -26,4 +26,18 @@ void main() {
 
     expect(debugHasCachedDownloadUrl('file-a'), isFalse);
   });
+
+  test('清空缓存后携带旧世代号的在途预热不得回写新会话缓存', () {
+    final beforeLogoutGen = currentFileDownloadCacheGeneration();
+    clearFileDownloadUrlCaches();
+
+    prewarmDownloadUrl(
+      'stale-file',
+      'https://example.test/stale',
+      DateTime.now(),
+      expectedGeneration: beforeLogoutGen,
+    );
+
+    expect(debugHasCachedDownloadUrl('stale-file'), isFalse);
+  });
 }

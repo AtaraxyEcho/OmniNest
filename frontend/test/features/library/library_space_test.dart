@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/app_theme_palette.dart';
-import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/widgets/mobile_sample_kit.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_sliding_segment_row.dart';
@@ -113,8 +112,8 @@ void main() {
     expect(find.byType(LibraryPhotoMosaic), findsNWidgets(2));
     expect(find.byType(LibraryPosterCard), findsNothing);
     expect(find.byType(LibraryContinueWideCard), findsNothing);
-    // 两条 `.lb-album` 轨：TIMELINE 按天分组（假体 2 张同日）+ COLLECTIONS 影集（1 本）。
-    expect(find.byType(LibraryAlbumCard), findsNWidgets(2));
+    // 影集轨（假体 1 本影集）；地点网格保留在影集轨下方。
+    expect(find.byType(LibraryAlbumCard), findsOneWidget);
     // 地点网格替代原收藏轨。
     expect(find.byType(LibraryPlacesGrid), findsOneWidget);
     expect(find.text('杭州'), findsOneWidget);
@@ -226,7 +225,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 分段是空间内主导航，按触控裁决不低于 48（稿子的次级 40 不适用）。
+    // 分段条按移动端/平板高度契约渲染（平板 44 / 手机 40）。
     final taps = find.descendant(
       of: find.byType(LibrarySegmentBar),
       matching: find.byType(InkWell),
@@ -235,7 +234,7 @@ void main() {
     for (final candidate in taps.evaluate()) {
       expect(
         tester.getSize(find.byWidget(candidate.widget)).height,
-        greaterThanOrEqualTo(48),
+        greaterThanOrEqualTo(40),
       );
     }
     // 选中态是**单层滑动胶囊**，同一滚动列表保留它的 AnimatedPositioned，
@@ -251,7 +250,7 @@ void main() {
     expect(
       find.ancestor(
         of: find.byType(LibrarySegmentBar),
-        matching: find.byType(ListView),
+        matching: find.byType(CustomScrollView),
       ),
       findsOneWidget,
     );
@@ -262,11 +261,11 @@ void main() {
       ),
       findsOneWidget,
     );
-    // 900 宽视口下内容仍限宽 650 居中（650 为含页边距的内容盒，
-    // 平板页边距 24，故可视内容宽 602），分段条左边缘与内容列严格对齐。
+    // 900 宽视口（tabletRailStart 档）与顶栏共享 1120 宽上限及 clamp(28, 4vw, 44) = 36 内边距，
+    // 故可视内容宽 900 - 2 * 36 = 828，分段条左边缘与内容列严格对齐。
     expect(
       tester.getSize(find.byType(LibraryPhotoMosaic)).width,
-      650 - 2 * MobileLayoutTokens.tabletHorizontalPadding,
+      closeTo(900 - 2 * (900 * 0.04).clamp(28.0, 44.0), 0.5),
     );
     expect(
       tester.getTopLeft(find.byType(LibrarySegmentBar)).dx,
@@ -420,8 +419,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 初始进度取播放器快照：12s / 播放器上报的 180s（不用元数据 200s）。
-    expect(find.text('0:12 / 3:00'), findsOneWidget);
+    // 初始进度取播放器快照：12s / 播放器上报的 180s（不用元数据 200s）；原型卡片仅显示进度条不展示数字进度文本。
     final card = find.byType(SampleNowPlayingCard);
     expect(
       tester.widget<SampleNowPlayingCard>(card).progress,
@@ -429,11 +427,14 @@ void main() {
     );
 
     playback.positionController.add(const Duration(seconds: 90));
-    // 流事件在微任务中投递，第一帧只是标脏，再泵一次才看到新文案。
+    // 流事件在微任务中投递，第一帧只是标脏，再泵一次才看到新进度。
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('1:30 / 3:00'), findsOneWidget);
+    expect(
+      tester.widget<SampleNowPlayingCard>(card).progress,
+      closeTo(0.5, 0.001),
+    );
     final bar = tester.widget<FractionallySizedBox>(
       find.descendant(of: card, matching: find.byType(FractionallySizedBox)),
     );

@@ -43,6 +43,11 @@ public class MediaScanConsumer {
             Channel channel
     ) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的媒体库扫描消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到媒体库扫描任务: taskId={}, rootFolderId={}", event.taskId(), event.rootFolderId());
             movieTaskService.executeScan(event);

@@ -37,6 +37,11 @@ public class MusicScrapeConsumer {
     @RabbitListener(queues = QueueNames.MUSIC_SCRAPE_QUEUE)
     public void handle(MusicScrapeEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.jobId() == null) {
+            log.error("收到空或缺少 jobId 的音乐刮削消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到音乐刮削任务: jobId={}, ownerUserId={}, force={}",
                     event.jobId(), event.ownerUserId(), event.force());

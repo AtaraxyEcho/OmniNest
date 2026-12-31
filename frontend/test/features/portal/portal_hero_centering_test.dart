@@ -195,14 +195,11 @@ void main() {
   testWidgets('首页随外观设置翻极性：暗态浅字配深玻璃，浅态遵循 light.css 深墨白纸', (tester) async {
     Color clockInk() =>
         tester.renderObject<RenderParagraph>(_clock).text.style!.color!;
-    Color clockGlow() =>
-        tester
-            .renderObject<RenderParagraph>(_clock)
-            .text
-            .style!
-            .shadows!
-            .first
-            .color;
+    Color? clockGlow() {
+      final shadows =
+          tester.renderObject<RenderParagraph>(_clock).text.style!.shadows;
+      return shadows == null || shadows.isEmpty ? null : shadows.first.color;
+    }
 
     await _pumpHome(tester, width: 390, home: const PortalPage());
     expect(clockInk(), MobileEnvPalette.dark.ink, reason: '深色外观下照片上使用浅字');
@@ -219,7 +216,7 @@ void main() {
       MobileEnvPalette.light.ink,
       reason: '浅态首页跟随 light.css 全局主墨色 #121814',
     );
-    expect(clockGlow(), MobileEnvPalette.light.heroGlow);
+    expect(clockGlow(), isNull, reason: '浅态无壁纸白纸面上大时钟不叠投影');
   });
 
   testWidgets('浅态首页卡片使用 light.css 纸面近白与微描边，不落暗态深玻璃', (tester) async {

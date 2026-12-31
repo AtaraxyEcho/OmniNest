@@ -23,6 +23,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -430,7 +432,7 @@ public class ResourceShareLinkService {
             share.setPasswordHash(passwordHash);
         }
         ShareLink saved = shareLinkRepository.save(share);
-        readThroughCache.invalidate("omninest:share:link:" + saved.getTokenHash());
+        invalidateCacheAfterCommit(List.of("omninest:share:link:" + saved.getTokenHash()));
         return toDto(saved, revealToken(saved));
     }
 
@@ -458,8 +460,8 @@ public class ResourceShareLinkService {
         }
         share.setDisabledAt(Instant.now());
         shareLinkRepository.save(share);
-        // 单条撤销同样必须失效读缓存，否则访客在 5 分钟内仍能命中旧链接对象。
-        readThroughCache.invalidate("omninest:share:link:" + share.getTokenHash());
+        // 单条撤销同样必须在事务提交后失效读缓存，避免并发读把未提交前的旧链接回填 Redis。
+        invalidateCacheAfterCommit(List.of("omninest:share:link:" + share.getTokenHash()));
     }
 
     /**
@@ -478,10 +480,10 @@ public class ResourceShareLinkService {
             return 0;
         }
         shareLinkRepository.disableByResourceId(resourceId, Instant.now());
-        // 批量撤销同步失效访问缓存，否则持有 token 者最长 5 分钟仍可读取
-        for (ShareLink link : active) {
-            readThroughCache.invalidate("omninest:share:link:" + link.getTokenHash());
-        }
+        // 批量撤销延后至事务提交后失效访问缓存，防止提交窗口内脏回填。
+        invalidateCacheAfterCommit(active.stream()
+                .map(link -> "omninest:share:link:" + link.getTokenHash())
+                .toList());
         return active.size();
     }
 
@@ -501,9 +503,9 @@ public class ResourceShareLinkService {
             return 0;
         }
         shareLinkRepository.disableByResourceIdIn(resourceIds, Instant.now());
-        for (ShareLink link : active) {
-            readThroughCache.invalidate("omninest:share:link:" + link.getTokenHash());
-        }
+        invalidateCacheAfterCommit(active.stream()
+                .map(link -> "omninest:share:link:" + link.getTokenHash())
+                .toList());
         return active.size();
     }
 
@@ -648,9 +650,24 @@ public class ResourceShareLinkService {
         if (shareLinkRepository.consumeAccess(link.getId(), now) == 0) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "分享链接访问次数已达上限");
         }
-        // 文件分享的只读路径走同一枚 Redis 元数据缓存；不淘汰会让缓存期内
-        // 继续展示旧的剩余次数，预检也可能误判链接仍可访问。
-        readThroughCache.invalidate("omninest:share:link:" + link.getTokenHash());
+        // 文件分享的只读路径走同一枚 Redis 元数据缓存；在事务提交后淘汰，防止提交窗口脏回填。
+        invalidateCacheAfterCommit(List.of("omninest:share:link:" + link.getTokenHash()));
+    }
+
+    private void invalidateCacheAfterCommit(List<String> keys) {
+        if (keys.isEmpty()) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    keys.forEach(readThroughCache::invalidate);
+                }
+            });
+            return;
+        }
+        keys.forEach(readThroughCache::invalidate);
     }
 
     private ResourceShareLinkDto toDto(ShareLink share, String rawToken) {

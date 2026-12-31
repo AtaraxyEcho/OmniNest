@@ -442,7 +442,9 @@ class _DesktopMovieDetailPageState
     final l10n = AppLocalizations.of(context);
     setState(() => _transcoding = true);
     try {
-      await ref.read(movieApiProvider).createTranscodeTask(item.id);
+      await ref
+          .read(movieSeriesBackendActionsProvider)
+          .createTranscodeTask(item.id);
       if (!mounted) return;
       ref.invalidate(movieItemFilesProvider(item.id));
       ref.invalidate(activeTaskSummaryProvider);
@@ -477,7 +479,9 @@ class _DesktopMovieDetailPageState
     final l10n = AppLocalizations.of(context);
     setState(() => _settingDefaultVersionId = versionId);
     try {
-      await ref.read(movieApiProvider).setDefaultVersion(versionId);
+      await ref
+          .read(movieMediaPresentationActionsProvider)
+          .setDefaultVersion(versionId);
       if (!mounted) return;
       setState(() => _selectedVersionId = versionId);
       ref.invalidate(movieItemFilesProvider(item.id));

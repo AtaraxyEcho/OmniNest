@@ -26,9 +26,29 @@ constexpr wchar_t kSingleInstanceMutexName[] = L"Local\\OmniNestSingleInstance";
 // lib/platform/desktop/desktop_single_instance.dart. Change both together.
 constexpr int kActivatePort = 47683;
 
+bool StartsWithCaseInsensitive(const std::string& value, const char* prefix) {
+  size_t i = 0;
+  for (; prefix[i] != '\0'; ++i) {
+    if (i >= value.size()) {
+      return false;
+    }
+    const unsigned char a = static_cast<unsigned char>(value[i]);
+    const unsigned char b = static_cast<unsigned char>(prefix[i]);
+    const unsigned char la = (a >= 'A' && a <= 'Z') ? static_cast<unsigned char>(a - 'A' + 'a') : a;
+    const unsigned char lb = (b >= 'A' && b <= 'Z') ? static_cast<unsigned char>(b - 'A' + 'a') : b;
+    if (la != lb) {
+      return false;
+    }
+  }
+  return true;
+}
+
 bool ContainsDeepLink(const std::vector<std::string>& args, std::string* out_uri) {
   for (const auto& arg : args) {
-    if (arg.rfind("omninest://", 0) == 0) {
+    if (arg.find('\r') != std::string::npos || arg.find('\n') != std::string::npos) {
+      continue;
+    }
+    if (StartsWithCaseInsensitive(arg, "omninest://")) {
       if (out_uri != nullptr) {
         *out_uri = arg;
       }

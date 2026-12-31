@@ -708,35 +708,38 @@ class _FileSharePreviewPageState extends ConsumerState<FileSharePreviewPage> {
   }
 
   Widget _buildChildRow(BuildContext context, ShareChild child) {
-    return ListTile(
-      onTap: () {
-        if (child.isFolder) {
-          unawaited(_descend(child));
-          return;
-        }
-        unawaited(_openChild(child));
-      },
-      leading: Icon(
-        child.isFolder
-            ? Icons.folder_rounded
-            : Icons.insert_drive_file_outlined,
-        size: 22,
-        color: context.filesColors.primary,
-      ),
-      title: Text(
-        child.name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: AppTypography.bodyLarge,
-          color: context.filesColors.onSurface,
+    return Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        onTap: () {
+          if (child.isFolder) {
+            unawaited(_descend(child));
+            return;
+          }
+          unawaited(_openChild(child));
+        },
+        leading: Icon(
+          child.isFolder
+              ? Icons.folder_rounded
+              : Icons.insert_drive_file_outlined,
+          size: 22,
+          color: context.filesColors.primary,
         ),
-      ),
-      trailing: Text(
-        child.isFolder ? '' : formatFileSize(child.sizeBytes),
-        style: TextStyle(
-          fontSize: AppTypography.labelMedium,
-          color: context.filesColors.onSurfaceVariant,
+        title: Text(
+          child.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: AppTypography.bodyLarge,
+            color: context.filesColors.onSurface,
+          ),
+        ),
+        trailing: Text(
+          child.isFolder ? '' : formatFileSize(child.sizeBytes),
+          style: TextStyle(
+            fontSize: AppTypography.labelMedium,
+            color: context.filesColors.onSurfaceVariant,
+          ),
         ),
       ),
     );

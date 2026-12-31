@@ -16,6 +16,8 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_session_store_base.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
+import 'package:omninest/core/feedback/omni_feedback.dart';
+import 'package:toastification/toastification.dart';
 import 'package:omninest/core/widgets/env_empty_state.dart';
 import 'package:omninest/core/widgets/mobile_sample_kit.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
@@ -193,6 +195,10 @@ Future<_SectionsController> _pump(
     ],
   );
   addTearDown(router.dispose);
+  if (oauthStatus != null) {
+    toastification.managers.clear();
+    resetOmniFeedbackClearanceForTest();
+  }
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -202,15 +208,26 @@ Future<_SectionsController> _pump(
         if (repository != null)
           fileRepositoryProvider.overrideWithValue(repository),
       ],
-      child: MaterialApp.router(
-        localizationsDelegates: kOmniNestLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('zh'),
-        routerConfig: router,
+      child: ToastificationWrapper(
+        config: omniFeedbackToastConfig,
+        child: MaterialApp.router(
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          routerConfig: router,
+        ),
       ),
     ),
   );
-  await tester.pumpAndSettle(const Duration(milliseconds: 400));
+  if (oauthStatus != null) {
+    // 提示条经 post-frame 挂入 AnimatedList 且含自动关闭倒计时，
+    // 两次空帧加 350ms 推进可稳定观察到入场中的 toast。
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+  } else {
+    await tester.pumpAndSettle(const Duration(milliseconds: 400));
+  }
   return controller;
 }
 

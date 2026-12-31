@@ -42,6 +42,16 @@ class _FilesRailState extends State<_FilesRail> {
   Future<void> _moveFiles(List<String> ids, String targetParentId) async {
     try {
       await widget.onMoveFiles(ids, targetParentId);
+    } on Object catch (error) {
+      if (mounted) {
+        final l10n = AppLocalizations.of(context);
+        showDesktopToast(
+          context,
+          errorReason(error, l10n),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.close,
+        );
+      }
     } finally {
       if (mounted) {
         _folderTreeKey.currentState?.refreshAfterMove();
@@ -128,6 +138,20 @@ class _FilesRailState extends State<_FilesRail> {
           count: state?.externalAccounts.length,
           active: widget.section == FileManagerSection.externalStorage,
           onTap: () => widget.onSection(FileManagerSection.externalStorage),
+        ),
+        _RailItem(
+          label: l10n.filesUploadQueue,
+          icon: DesktopIcons.upload,
+          count: state?.uploadQueue.length,
+          active: widget.section == FileManagerSection.uploadQueue,
+          onTap: () => widget.onSection(FileManagerSection.uploadQueue),
+        ),
+        _RailItem(
+          label: l10n.filesImportTasks,
+          icon: DesktopIcons.download,
+          count: state?.importTasks.length,
+          active: widget.section == FileManagerSection.importTasks,
+          onTap: () => widget.onSection(FileManagerSection.importTasks),
         ),
         _RailItem(
           label: l10n.filesRecycleBin,
@@ -259,12 +283,14 @@ class _RailResizeHandle extends StatefulWidget {
     required this.width,
     required this.onChanged,
     required this.onReset,
+    this.maxWidth = defaultMaxWidth,
   });
 
   static const double minWidth = 200.0;
-  static const double maxWidth = 380.0;
+  static const double defaultMaxWidth = 380.0;
 
   final double width;
+  final double maxWidth;
   final ValueChanged<double> onChanged;
   final VoidCallback onReset;
 
@@ -291,9 +317,10 @@ class _RailResizeHandleState extends State<_RailResizeHandle> {
         onHorizontalDragEnd: (_) => setState(() => _dragging = false),
         onHorizontalDragCancel: () => setState(() => _dragging = false),
         onHorizontalDragUpdate: (details) {
+          final upper = math.max(_RailResizeHandle.minWidth, widget.maxWidth);
           final next = (widget.width + details.delta.dx).clamp(
             _RailResizeHandle.minWidth,
-            _RailResizeHandle.maxWidth,
+            upper,
           );
           if (next != widget.width) {
             widget.onChanged(next);

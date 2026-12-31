@@ -473,18 +473,16 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
                     "仅上传者本人可将文件移回个人空间，请使用复制功能");
         }
         validatePermission(targetUserId, Action.CAN_MOVE_FROM);
-        // 子孙节点在改空间后会退出 SHARED 查询条件，必须在变更前收集完整子树；先按上限护栏截断超大子树。
+        // 子孙节点在改空间后会退出 SHARED 查询条件，必须在变更前按 parent_id 精确收集整棵子树，
+        // 避免同路径下历史上软删的同名旧目录被 normalized_path LIKE 串入并造成跨空间损坏。
         String oldPath = node.getNormalizedPath();
-        String descendantPrefix = LikePatterns.escapeSpecials(oldPath + "/");
-        long descendantCount = fileNodeRepository.countSubtreeInSpaceIncludingDeleted(
-                SpaceType.SHARED, descendantPrefix);
-        if (descendantCount > MAX_CROSS_SPACE_MOVE_DESCENDANTS) {
-            throw new BusinessException(
-                    ErrorCode.VALIDATION_FAILED,
-                    "单次跨空间移动最多支持 " + MAX_CROSS_SPACE_MOVE_DESCENDANTS + " 个子项，请分批迁移");
-        }
-        List<FileNode> descendants = fileNodeRepository.findSubtreeInSpaceIncludingDeleted(
-                SpaceType.SHARED, descendantPrefix);
+        List<FileNode> descendants = collectDescendantsByParentId(
+                node,
+                SpaceType.SHARED,
+                null,
+                false,
+                MAX_CROSS_SPACE_MOVE_DESCENDANTS
+        );
         requireNoActivePurge(node, descendants);
         // 目录内只要混有其他成员上传的文件与回收站子项，即便持有 CAN_DELETE_ANY 的管理员也不能将其吞并到个人空间，
         // 避免原上传者的媒体记录与派生资产归属失联；需要副本时请使用复制功能。
@@ -514,11 +512,12 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
         for (FileNode descendant : descendants) {
             allMovedIds.add(descendant.getId());
         }
-        // 与个人 → 共享方向对称：换空间后原有公开链接、细粒度授权及其他成员收藏必须立即失效，
-        // 否则访客或原共享成员仍能凭旧 token 或收藏记录读取已迁入个人空间的内容。
+        // 与个人 → 共享方向对称：换空间后原有公开链接、细粒度授权及其他成员收藏/最近访问必须立即失效，
+        // 否则访客或原共享成员仍能凭旧 token、收藏或最近访问读取已迁入个人空间的元数据。
         cascadeCleanup.revokeShareLinks(subtreeIds);
         cascadeCleanup.revokeFilePermissions(subtreeIds);
         cascadeCleanup.cleanupNonOwnerFavorites(allMovedIds, targetUserId);
+        cascadeCleanup.cleanupNonOwnerAccessRecords(allMovedIds, targetUserId);
         node.setSpaceType(SpaceType.PERSONAL);
         node.setOwnerUserId(targetUserId);
         // 个人空间文件不需要 uploaded_by
@@ -769,6 +768,39 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
     }
 
     /**
+     * 校验共享空间目录永久删除时的整棵子树（含已软删除后代）权限：
+     * 非 CAN_DELETE_ANY 操作者不得借父目录上传者身份彻底粉碎其他成员上传的子节点。
+     */
+    public void validateSharedPurgeSubtreeOperator(UUID operatorId, FileNode root) {
+        if (root == null || root.getSpaceType() != SpaceType.SHARED) {
+            return;
+        }
+        validateSharedLifecycleOperator(operatorId, root);
+        if (!NodeType.FOLDER.getValue().equals(root.getNodeType())
+                || canAccess(operatorId, Action.CAN_DELETE_ANY)) {
+            return;
+        }
+        // 按 parent_id 遍历真实归属该目录的后代：避免回收站里已软删的旧 /Work 目录被活跃 /Work 中
+        // 其他成员上传的文件误拦。
+        List<FileNode> descendants = collectDescendantsByParentId(
+                root,
+                SpaceType.SHARED,
+                null,
+                root.isDeleted(),
+                Integer.MAX_VALUE
+        );
+        boolean hasForeignDescendant = descendants.stream().anyMatch(descendant -> {
+            UUID uploader = descendant.getUploadedBy() != null
+                    ? descendant.getUploadedBy()
+                    : descendant.getOwnerUserId();
+            return !Objects.equals(uploader, operatorId);
+        });
+        if (hasForeignDescendant) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "文件夹内包含其他成员上传的文件，无法彻底删除");
+        }
+    }
+
+    /**
      * 子树结算结果：字节数与文件数必须成对记账，删除或恢复整个文件夹时不能只记一个文件。
      *
      * @param totalBytes 子树内文件总字节数
@@ -904,21 +936,62 @@ public class SharedSpaceService implements SharedSpaceAccessQuery {
             return nodes;
         }
         // 回收站子项必须一起迁移：父目录换空间后，旧空间的软删除子项会因
-        // 父级查找失败而永久无法恢复；先校验子树规模护栏，防止超大子树撑爆内存。
-        String prefix = LikePatterns.escapeSpecials(root.getNormalizedPath() + "/");
-        long descendantCount = fileNodeRepository.countPersonalSubtreeIncludingDeleted(
-                root.getOwnerUserId(), SpaceType.PERSONAL, prefix);
-        if (descendantCount > MAX_CROSS_SPACE_MOVE_DESCENDANTS) {
-            throw new BusinessException(
-                    ErrorCode.VALIDATION_FAILED,
-                    "单次跨空间移动最多支持 " + MAX_CROSS_SPACE_MOVE_DESCENDANTS + " 个子项，请分批迁移");
-        }
-        List<FileNode> descendants = fileNodeRepository.findPersonalSubtreeIncludingDeleted(
-                root.getOwnerUserId(),
+        // 父级查找失败而永久无法恢复；按 parent_id 分批 BFS 遍历并施加规模护栏，
+        // 既避免路径前缀串入已软删同名旧目录，又防止超大子树撑爆内存。
+        nodes.addAll(collectDescendantsByParentId(
+                root,
                 SpaceType.PERSONAL,
-                prefix);
-        nodes.addAll(descendants);
+                root.getOwnerUserId(),
+                false,
+                MAX_CROSS_SPACE_MOVE_DESCENDANTS
+        ));
         return nodes;
+    }
+
+    private List<FileNode> collectDescendantsByParentId(
+            FileNode root,
+            SpaceType spaceType,
+            UUID ownerUserId,
+            boolean onlyDeleted,
+            int maxDescendants
+    ) {
+        if (!NodeType.FOLDER.getValue().equals(root.getNodeType())) {
+            return List.of();
+        }
+        List<FileNode> collected = new ArrayList<>();
+        Set<UUID> visited = new HashSet<>();
+        visited.add(root.getId());
+        List<UUID> frontier = List.of(root.getId());
+        while (!frontier.isEmpty()) {
+            List<UUID> nextFrontier = new ArrayList<>();
+            for (int start = 0; start < frontier.size(); start += SUBTREE_REWRITE_BATCH_SIZE) {
+                List<UUID> parentBatch = frontier.subList(
+                        start, Math.min(start + SUBTREE_REWRITE_BATCH_SIZE, frontier.size()));
+                List<FileNode> children = spaceType == SpaceType.SHARED
+                        ? subtreeQueryRepository.findChildrenByParentIdsInSpace(SpaceType.SHARED, parentBatch)
+                        : subtreeQueryRepository.findPersonalChildrenByParentIds(
+                                ownerUserId, SpaceType.PERSONAL, parentBatch);
+                for (FileNode child : children) {
+                    if (child.getId() == null || !visited.add(child.getId())) {
+                        continue;
+                    }
+                    if (onlyDeleted && !child.isDeleted()) {
+                        continue;
+                    }
+                    collected.add(child);
+                    if (maxDescendants < Integer.MAX_VALUE && collected.size() > maxDescendants) {
+                        throw new BusinessException(
+                                ErrorCode.VALIDATION_FAILED,
+                                "单次跨空间移动最多支持 " + maxDescendants + " 个子项，请分批迁移");
+                    }
+                    if (NodeType.FOLDER.getValue().equals(child.getNodeType())) {
+                        nextFrontier.add(child.getId());
+                    }
+                }
+            }
+            frontier = nextFrontier;
+        }
+        return collected;
     }
 
     private void recordSyncEvent(UUID ownerUserId, List<UUID> ids, UUID rootId, SyncAction action) {

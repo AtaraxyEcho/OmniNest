@@ -1,5 +1,6 @@
 package com.omninest.modules.file.service;
 
+import com.omninest.common.api.PageClamps;
 import com.omninest.common.json.JsonSupport;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.enums.ErrorCode;
@@ -108,7 +109,7 @@ public class ExternalStorageService {
      * DB 查询在 findAccount 内完成，rclone 网络 IO 在事务外执行。
      */
     public ExternalFileListDto browse(UUID ownerUserId, UUID accountId, String path) {
-        return browse(ownerUserId, accountId, path, 0, Integer.MAX_VALUE);
+        return browseInternal(ownerUserId, accountId, path, 0, Integer.MAX_VALUE, false);
     }
 
     /**
@@ -118,6 +119,17 @@ public class ExternalStorageService {
      * @param size 每页条数
      */
     public ExternalFileListDto browse(UUID ownerUserId, UUID accountId, String path, int page, int size) {
+        return browseInternal(ownerUserId, accountId, path, page, size, true);
+    }
+
+    private ExternalFileListDto browseInternal(
+            UUID ownerUserId,
+            UUID accountId,
+            String path,
+            int page,
+            int size,
+            boolean clampSize
+    ) {
         StorageExternalAccount account = findAccount(ownerUserId, accountId);
         ensureActive(account);
         prepareUsableRemote(account);
@@ -128,8 +140,10 @@ public class ExternalStorageService {
         try {
             List<ExternalFileItemDto> items = listDirectoryCached(account.getId(), fs, remote);
             int total = items.size();
-            int safePage = Math.max(page, 0);
-            int safeSize = Math.max(size, 1);
+            int safePage = PageClamps.safePage(page);
+            int safeSize = clampSize
+                    ? PageClamps.safeSize(size, PageClamps.MAX_SIZE, 200)
+                    : Math.max(size, 1);
             int from = (int) Math.min((long) safePage * safeSize, total);
             int to = (int) Math.min((long) from + safeSize, total);
             // 无分页入口会传入 Integer.MAX_VALUE：32 位下 total + safeSize - 1 会溢出成负数。
@@ -311,7 +325,11 @@ public class ExternalStorageService {
         StorageExternalAccount account = findAccount(ownerUserId, accountId);
         ensureActive(account);
 
-        String fileName = extractFileName(request.sourcePath());
+        String normalizedSourcePath = RemoteStoragePathNormalizer.normalizeRelativePath(request.sourcePath());
+        String fileName = RemoteStoragePathNormalizer.fileName(normalizedSourcePath);
+        if (fileName.length() > 255) {
+            throw new BusinessException(ErrorCode.FILE_PATH_INVALID, "导入源名称长度超过 255 字符上限");
+        }
         SpaceType resolvedSpace = resolveSpaceType(request.spaceType());
         String spaceType = resolvedSpace.getValue();
         String sourceKind = resolveSourceKind(request.sourceKind()).getValue();
@@ -323,7 +341,7 @@ public class ExternalStorageService {
         task.setTaskId(systemTaskId);
         task.setOwnerUserId(ownerUserId);
         task.setExternalAccountId(accountId);
-        task.setSourcePath(request.sourcePath());
+        task.setSourcePath(normalizedSourcePath);
         task.setSourceKind(sourceKind);
         task.setTargetParentId(request.targetParentId());
         task.setSpaceType(spaceType);
@@ -337,7 +355,7 @@ public class ExternalStorageService {
                 Map.of(
                         "importTaskId", task.getId().toString(),
                         "externalAccountId", accountId.toString(),
-                        "sourcePath", request.sourcePath(),
+                        "sourcePath", normalizedSourcePath,
                         "sourceKind", sourceKind,
                         "targetParentId", request.targetParentId() == null ? "" : request.targetParentId().toString(),
                         "spaceType", spaceType

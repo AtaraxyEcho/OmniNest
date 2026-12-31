@@ -226,7 +226,9 @@ class FileDeletionServiceTest {
     @Test
     void deletePermanentlyBatchAllowsMixedSharedUploaders() {
         FileNode firstRoot = sharedDeletedRoot(FILE_NODE_ID, "/first.jpg", UPLOADER_ID);
+        firstRoot.setNodeType("FOLDER");
         FileNode secondRoot = sharedDeletedRoot(SECOND_FILE_NODE_ID, "/second.jpg", OTHER_MEMBER_ID);
+        secondRoot.setNodeType("FOLDER");
         when(distributedLock.tryLock(
                 eq("lock:file-lifecycle:" + SECOND_FILE_NODE_ID),
                 eq("lock-token"),
@@ -281,6 +283,7 @@ class FileDeletionServiceTest {
         // 前缀是真实目录名，消费方是"把后代挂到本次 taskId"的批量更新：
         // /100%_done/ 不转义就会同时匹配兄弟目录，那些文件被同一任务认领后物理清除。
         FileNode root = deletedRoot(FILE_NODE_ID, "/100%_done");
+        root.setNodeType("FOLDER");
         when(fileNodeRepository.findOwnedForUpdate(FILE_NODE_ID, OWNER_ID)).thenReturn(Optional.of(root));
 
         fileDeletionService.deletePermanently(OWNER_ID, FILE_NODE_ID);
@@ -310,6 +313,7 @@ class FileDeletionServiceTest {
     @Test
     void deletePermanentlyLetsSharedSpaceDeleterPurgeFromTrash() {
         FileNode root = sharedDeletedRoot();
+        root.setNodeType("FOLDER");
         when(fileNodeRepository.findOwnedForUpdate(FILE_NODE_ID, OWNER_ID)).thenReturn(Optional.empty());
         when(fileQueryService.requireTrashOperatorNode(OWNER_ID, FILE_NODE_ID)).thenReturn(root);
         when(fileNodeRepository.findOwnedForUpdate(FILE_NODE_ID, UPLOADER_ID)).thenReturn(Optional.of(root));

@@ -267,13 +267,13 @@ public class PhotoBatchService {
                     "result", task.getResult() == null ? "" : task.getResult()));
         } catch (Exception ex) {
             log.error("批量任务执行失败: taskId={}", taskId, ex);
-            // 失败路径按 id 重新加载最新版本实体后再写终态，避免此前保存抛出的
-            // 乐观锁异常在收尾时二次抛出、使任务行永久停留在 RUNNING。
+            // 失败路径按 id 重新加载最新版本实体后再写状态：sys_tasks 的重试/终态流转统一由
+            // PhotoBatchConsumer -> TaskFailureRetryService 负责，此处严禁提前 markFailed 阻断重试。
+            boolean terminal = isNonRetryable(ex) || taskRecordService.hasExhaustedRetries(taskId);
             PhotoBatchTask failedTask = batchTaskRepository.findById(taskId).orElse(task);
-            failedTask.setStatus("FAILED");
+            failedTask.setStatus(terminal ? "FAILED" : "RUNNING");
             failedTask.setErrorMessage(ex.getMessage());
             batchTaskRepository.save(failedTask);
-            taskRecordService.markFailed(taskId, ex.getMessage(), ThrowableDescriber.describe(ex));
             throw ex instanceof RuntimeException runtimeException
                     ? runtimeException
                     : new IllegalStateException(ex.getMessage(), ex);
@@ -282,6 +282,18 @@ public class PhotoBatchService {
                 heartbeat.close();
             }
         }
+    }
+
+    private boolean isNonRetryable(Throwable exception) {
+        if (!(exception instanceof BusinessException businessException)) {
+            return false;
+        }
+        return switch (businessException.errorCode()) {
+            case PARAM_ERROR, BAD_REQUEST, VALIDATION_FAILED, NOT_FOUND,
+                    TASK_NOT_FOUND, FORBIDDEN, CONFLICT,
+                    FILE_NOT_FOUND, FILE_SIZE_EXCEEDED, FILE_QUOTA_EXCEEDED, FILE_OBJECT_MISSING -> true;
+            default -> false;
+        };
     }
 
     private List<UUID> resolvePhotoIds(PhotoBatchTask task) {
@@ -555,6 +567,8 @@ public class PhotoBatchService {
                 try (FileContentStream contentStream = fileQueryService.openReadableFileContent(
                         task.getOwnerUserId(), source.fileNodeId())) {
                     copySource(contentStream.inputStream(), zipOutputStream, source);
+                } catch (BusinessException exception) {
+                    throw exception;
                 } catch (RuntimeException exception) {
                     throw new IOException("照片源读取失败: " + source.entryName(), exception);
                 } finally {
@@ -580,19 +594,19 @@ public class PhotoBatchService {
                 continue;
             }
             if (copiedBytes > source.sizeBytes() - readBytes) {
-                throw new IOException("照片源大小超过元数据: " + source.entryName());
+                throw new BusinessException(ErrorCode.CONFLICT, "照片源大小超过元数据: " + source.entryName());
             }
             zipOutputStream.write(buffer, 0, readBytes);
             digest.update(buffer, 0, readBytes);
             copiedBytes += readBytes;
         }
         if (copiedBytes != source.sizeBytes()) {
-            throw new IOException("照片源大小与元数据不一致: " + source.entryName());
+            throw new BusinessException(ErrorCode.CONFLICT, "照片源大小与元数据不一致: " + source.entryName());
         }
         if (source.sha256() != null && !source.sha256().isBlank()) {
             String actualDigest = HexFormat.of().formatHex(digest.digest());
             if (!actualDigest.equalsIgnoreCase(source.sha256())) {
-                throw new IOException("照片源摘要校验失败: " + source.entryName());
+                throw new BusinessException(ErrorCode.CONFLICT, "照片源摘要校验失败: " + source.entryName());
             }
         }
     }

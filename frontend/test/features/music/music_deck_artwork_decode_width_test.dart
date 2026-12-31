@@ -8,9 +8,12 @@ import 'package:omninest/app/theme/app_theme_palette.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_primitives.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
-/// 卡组封面的解码宽度必须按档位量化：宽度随窗口连续变化时，逐像素跟随会为同一张
-/// 封面生成大量内存解码键与磁盘缩放条目，并反复触发重解码。
-Future<int?> _diskCacheWidthAt(WidgetTester tester, double width) async {
+/// 卡组封面的内存解码宽度必须按档位量化，而磁盘缩放宽度固定在 1024 以避免 Hero
+/// 飞行缩放期间逐帧改变磁盘缓存键引发闪烁重下。
+Future<({int? memWidth, int? diskWidth})> _cacheWidthsAt(
+  WidgetTester tester,
+  double width,
+) async {
   tester.view.physicalSize = Size(width * 4, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -38,22 +41,30 @@ Future<int?> _diskCacheWidthAt(WidgetTester tester, double width) async {
   );
   await tester.pump();
 
-  return tester
-      .widget<CachedNetworkImage>(find.byType(CachedNetworkImage))
-      .maxWidthDiskCache;
+  final image = tester.widget<CachedNetworkImage>(
+    find.byType(CachedNetworkImage),
+  );
+  return (memWidth: image.memCacheWidth, diskWidth: image.maxWidthDiskCache);
 }
 
 void main() {
   testWidgets('同一档位内的宽度变化复用同一解码宽度', (tester) async {
-    expect(await _diskCacheWidthAt(tester, 300), 320);
-    expect(await _diskCacheWidthAt(tester, 316), 320);
+    final first = await _cacheWidthsAt(tester, 300);
+    final second = await _cacheWidthsAt(tester, 316);
+    expect(first.memWidth, 320);
+    expect(second.memWidth, 320);
+    expect(first.diskWidth, 1024);
   });
 
   testWidgets('跨过档位边界才换解码宽度', (tester) async {
-    expect(await _diskCacheWidthAt(tester, 321), 384);
+    final result = await _cacheWidthsAt(tester, 321);
+    expect(result.memWidth, 384);
+    expect(result.diskWidth, 1024);
   });
 
   testWidgets('小尺寸落到下限档，不随约束继续下探', (tester) async {
-    expect(await _diskCacheWidthAt(tester, 44), 128);
+    final result = await _cacheWidthsAt(tester, 44);
+    expect(result.memWidth, 128);
+    expect(result.diskWidth, 1024);
   });
 }

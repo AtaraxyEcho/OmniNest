@@ -225,7 +225,7 @@ void main() {
           .crossAxisCount,
       3,
     );
-    await tester.tap(find.byTooltip('Compact density'));
+    await tester.tap(find.text('Compact density'));
     await _settleTap(tester);
     expect(
       tester
@@ -318,23 +318,28 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('1 of 1 · 2024-11-12'), findsOneWidget);
-    // 样例 photo-actions：7 个动作钮，无常驻胶片条。信息面板用 AnimatedSlide
+    // 样例 photo-actions：7 个矢量动作钮，无常驻胶片条。信息面板用 AnimatedSlide
     // 滑出屏幕、子树仍在树内，图标断言限定在动作行子树。
     final actions = find.byType(PhotoViewerHostedActions);
     expect(actions, findsOneWidget);
-    for (final icon in <IconData>[
-      Icons.favorite_border_rounded,
-      Icons.share_outlined,
-      Icons.download_outlined,
-      Icons.edit_outlined,
-      Icons.add_rounded,
-      Icons.info_outline_rounded,
-      Icons.delete_outline_rounded,
+    for (final vector in <OmniIconsData>[
+      OmniIcons.heart,
+      OmniIcons.share,
+      OmniIcons.download,
+      OmniIcons.plus,
+      OmniIcons.edit,
+      OmniIcons.info,
+      OmniIcons.trash,
     ]) {
       expect(
-        find.descendant(of: actions, matching: find.byIcon(icon)),
+        find.descendant(
+          of: actions,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is OmniIcon && widget.icon == vector,
+          ),
+        ),
         findsOneWidget,
-        reason: '动作行应包含图标 $icon',
+        reason: '动作行应包含矢量图标 $vector',
       );
     }
     expect(find.byType(PhotoViewerBottomActions), findsNothing);

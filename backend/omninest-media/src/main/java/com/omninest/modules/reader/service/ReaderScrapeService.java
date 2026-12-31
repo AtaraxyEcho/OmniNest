@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -33,6 +34,7 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -48,6 +50,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ReaderScrapeService {
 
     public static final String TASK_TYPE = "READER_SCRAPE";
+    private static final int SCRAPE_BATCH_SIZE = 100;
+    private static final int MAX_PREVIEW_COVER_BYTES = 4 * 1024 * 1024;
+    private static final UUID ZERO_UUID = new UUID(0L, 0L);
 
     private static final Set<String> ACTIVE_STATUSES = Set.of(
             TaskStatus.QUEUED.getValue(),
@@ -119,7 +124,7 @@ public class ReaderScrapeService {
                 );
                 if (changed) {
                     itemRepository.save(locked);
-                    invalidateAfterCommit(locked.getOwnerUserId());
+                    recordSyncInvalidation(locked.getOwnerUserId());
                 }
             });
         }
@@ -139,7 +144,7 @@ public class ReaderScrapeService {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "当前条目没有可恢复的原始元数据快照");
             }
             itemRepository.save(locked);
-            invalidateAfterCommit(locked.getOwnerUserId());
+            recordSyncInvalidation(locked.getOwnerUserId());
         });
         return readerItemService.getItemDetail(userId, itemId).item();
     }
@@ -193,7 +198,7 @@ public class ReaderScrapeService {
                     "在线阅读刮削尚未开启，请在配置中心启用 reader.scrape.enabled"
             );
         }
-        return httpClient.downloadCoverImage(coverUrl);
+        return httpClient.downloadCoverImage(coverUrl, MAX_PREVIEW_COVER_BYTES);
     }
 
     /**
@@ -287,7 +292,7 @@ public class ReaderScrapeService {
                     ? request.provider().trim().toUpperCase(Locale.ROOT)
                     : "MANUAL");
             itemRepository.save(locked);
-            invalidateAfterCommit(locked.getOwnerUserId());
+            recordSyncInvalidation(locked.getOwnerUserId());
             if (downloadedCover != null) {
                 persistCoverAfterCommit(locked.getId(), downloadedCover, true);
             }
@@ -410,39 +415,83 @@ public class ReaderScrapeService {
             return;
         }
         try (TaskHeartbeatRunner.Heartbeat ignored = startHeartbeat(event.taskId())) {
-            List<ReaderItem> targets = resolveBatchTargets(event);
-            int total = targets.size();
             int updated = 0;
             int matched = 0;
             int processed = 0;
             boolean localOnly = ReaderScrapeEvent.MODE_LOCAL_ONLY.equalsIgnoreCase(event.mode());
             boolean force = ReaderScrapeEvent.MODE_ONLINE_FORCE.equalsIgnoreCase(event.mode());
+            Set<UUID> affectedOwners = new LinkedHashSet<>();
 
-            for (ReaderItem target : targets) {
-                if (taskRecordService.isCancelled(event.taskId())) {
-                    taskRecordService.markCancelled(event.taskId());
-                    return;
-                }
-                processed++;
-                if (localOnly) {
-                    if (processLocalOne(target)) {
-                        updated++;
+            long total;
+            if (event.itemId() != null) {
+                List<ReaderItem> singleTargets = itemRepository.findById(event.itemId()).map(List::of).orElse(List.of());
+                total = singleTargets.size();
+                for (ReaderItem target : singleTargets) {
+                    if (taskRecordService.isCancelled(event.taskId())) {
+                        taskRecordService.markCancelled(event.taskId());
+                        return;
                     }
-                } else {
-                    Boolean result = processOnlineOne(target, force);
-                    if (Boolean.TRUE.equals(result)) {
+                    processed++;
+                    if (applySingleTarget(target, localOnly, force, affectedOwners)) {
                         updated++;
-                        matched++;
+                        if (!localOnly) {
+                            matched++;
+                        }
                     }
+                    taskRecordService.updateProgressImmediately(event.taskId(), 99);
                 }
-                if (total > 0 && (processed == total || processed % 5 == 0)) {
-                    int pct = Math.min(99, Math.max(5, (int) Math.round((processed * 100.0) / total)));
-                    taskRecordService.updateProgressImmediately(event.taskId(), pct);
+            } else {
+                SpaceType sharedScope = event.includeShared() ? SpaceType.SHARED : null;
+                total = itemRepository.countScrapeTargets(event.ownerUserId(), sharedScope);
+                UUID cursor = ZERO_UUID;
+                while (true) {
+                    List<ReaderItem> batch = itemRepository.findScrapeTargetsPageAfter(
+                            event.ownerUserId(),
+                            sharedScope,
+                            cursor,
+                            PageRequest.of(0, SCRAPE_BATCH_SIZE)
+                    );
+                    if (batch.isEmpty()) {
+                        break;
+                    }
+                    for (ReaderItem target : batch) {
+                        if (taskRecordService.isCancelled(event.taskId())) {
+                            taskRecordService.markCancelled(event.taskId());
+                            return;
+                        }
+                        processed++;
+                        if (applySingleTarget(target, localOnly, force, affectedOwners)) {
+                            updated++;
+                            if (!localOnly) {
+                                matched++;
+                            }
+                        }
+                        if (total > 0 && (processed == total || processed % 5 == 0)) {
+                            int pct = Math.min(99, Math.max(5, (int) Math.round((processed * 100.0) / total)));
+                            taskRecordService.updateProgressImmediately(event.taskId(), pct);
+                        }
+                    }
+                    cursor = batch.getLast().getId();
+                    if (batch.size() < SCRAPE_BATCH_SIZE) {
+                        break;
+                    }
                 }
             }
 
-            if (updated > 0) {
-                syncEventService.invalidate(event.ownerUserId(), SyncScope.READER, "READER_LIBRARY", Map.of());
+            if (updated > 0 && syncEventService != null) {
+                if (affectedOwners.isEmpty() && event.ownerUserId() != null) {
+                    affectedOwners.add(event.ownerUserId());
+                }
+                Runnable recordAll = () -> {
+                    for (UUID owner : affectedOwners) {
+                        syncEventService.invalidate(owner, SyncScope.READER, "READER_LIBRARY", Map.of());
+                    }
+                };
+                if (transactionTemplate != null) {
+                    transactionTemplate.executeWithoutResult(status -> recordAll.run());
+                } else {
+                    recordAll.run();
+                }
             }
             taskRecordService.markCompleted(event.taskId(), Map.of(
                     "mode", event.mode(),
@@ -454,6 +503,21 @@ public class ReaderScrapeService {
             log.info("阅读元数据任务完成: taskId={}, mode={}, total={}, updated={}",
                     event.taskId(), event.mode(), total, updated);
         }
+    }
+
+    private boolean applySingleTarget(
+            ReaderItem target,
+            boolean localOnly,
+            boolean force,
+            Set<UUID> affectedOwners
+    ) {
+        boolean changed = localOnly
+                ? processLocalOne(target)
+                : Boolean.TRUE.equals(processOnlineOne(target, force));
+        if (changed && target.getOwnerUserId() != null) {
+            affectedOwners.add(target.getOwnerUserId());
+        }
+        return changed;
     }
 
     private boolean processLocalOne(ReaderItem item) {
@@ -558,16 +622,6 @@ public class ReaderScrapeService {
         return Boolean.TRUE.equals(updated);
     }
 
-    private List<ReaderItem> resolveBatchTargets(ReaderScrapeEvent event) {
-        if (event.itemId() != null) {
-            return itemRepository.findById(event.itemId()).map(List::of).orElse(List.of());
-        }
-        if (event.includeShared()) {
-            return itemRepository.findAll();
-        }
-        return itemRepository.findByOwnerUserIdOrderByUpdatedAtDesc(event.ownerUserId());
-    }
-
     private List<ReaderMetadataProvider> resolveProviders(String contentKind, String providerFilter) {
         if (!configService.scrapeEnabled()) {
             return List.of();
@@ -598,10 +652,12 @@ public class ReaderScrapeService {
             return itemRepository.findById(itemId)
                     .orElseThrow(() -> new BusinessException(ErrorCode.BOOK_NOT_FOUND, "阅读条目不存在"));
         }
-        SpaceType shared = sharedSpaceAccessQuery.canBrowse(userId) ? SpaceType.SHARED : null;
+        SpaceType shared = sharedSpaceAccessQuery != null && sharedSpaceAccessQuery.canBrowse(userId)
+                ? SpaceType.SHARED
+                : null;
         ReaderItem item = itemRepository.findByIdAndOwnerUserId(itemId, userId).orElse(null);
         if (item == null) {
-            if (shared != null && itemRepository.existsById(itemId)) {
+            if (shared != null && itemRepository.existsActiveInSpace(itemId, SpaceType.SHARED)) {
                 throw new BusinessException(ErrorCode.FORBIDDEN, "仅条目所有者或管理员可修改元数据");
             }
             throw new BusinessException(ErrorCode.BOOK_NOT_FOUND, "阅读条目不存在");
@@ -649,18 +705,10 @@ public class ReaderScrapeService {
         });
     }
 
-    private void invalidateAfterCommit(UUID ownerUserId) {
-        Runnable task = () -> syncEventService.invalidate(ownerUserId, SyncScope.READER, "READER_LIBRARY", Map.of());
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            task.run();
-            return;
+    private void recordSyncInvalidation(UUID ownerUserId) {
+        if (syncEventService != null && ownerUserId != null) {
+            syncEventService.invalidate(ownerUserId, SyncScope.READER, "READER_LIBRARY", Map.of());
         }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                task.run();
-            }
-        });
     }
 
     private TaskHeartbeatRunner.Heartbeat startHeartbeat(UUID taskId) {

@@ -39,9 +39,9 @@ void main() {
         .toList();
   }
 
-  /// 有 BuildContext 的层：展示组件与 core 内嵌组件。
+  /// 有 BuildContext 的层：展示组件、桌面视图与 core 内嵌组件。
   List<File> contextAwareFiles() =>
-      dartFiles(const ['/presentation/', '/core/']);
+      dartFiles(const ['/presentation/', '/app/desktop/', '/core/']);
 
   /// 无 BuildContext 的控制器层。
   List<File> applicationFiles() => dartFiles(const ['/application/']);

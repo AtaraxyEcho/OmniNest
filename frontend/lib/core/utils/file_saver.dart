@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:file_selector/file_selector.dart';
 import 'package:omninest/core/network/resumable_file_downloader.dart';
 import 'package:omninest/core/network/resumable_file_ticket.dart';
@@ -84,6 +87,25 @@ Future<LocalFileSaveResult> saveDownloadUrlToLocalFile({
   return deliverLocalFile(path: targetPath, fileName: fileName);
 }
 
+/// 把内存字节（如批量下载 ZIP 归档）直接落盘或触发浏览器下载。
+Future<LocalFileSaveResult> saveBytesToLocalFile({
+  required Uint8List bytes,
+  required String fileName,
+  String mimeType = 'application/zip',
+}) async {
+  final xfile = XFile.fromData(bytes, name: fileName, mimeType: mimeType);
+  if (kIsWeb) {
+    await xfile.saveTo(fileName);
+    return LocalFileSaveSaved(fileName);
+  }
+  final targetPath = await resolveLocalSavePath(suggestedName: fileName);
+  if (targetPath == null) {
+    return const LocalFileSaveCancelled();
+  }
+  await xfile.saveTo(targetPath);
+  return deliverLocalFile(path: targetPath, fileName: fileName);
+}
+
 /// 下载完成后的交付动作：桌面已落盘；移动端交给系统分享。
 Future<LocalFileSaveResult> deliverLocalFile({
   required String path,
@@ -103,4 +125,9 @@ Future<LocalFileSaveResult> deliverLocalFile({
   }
 }
 
-final Dio _downloadDio = Dio();
+final Dio _downloadDio = Dio(
+  BaseOptions(
+    connectTimeout: const Duration(seconds: 20),
+    receiveTimeout: const Duration(minutes: 5),
+  ),
+);

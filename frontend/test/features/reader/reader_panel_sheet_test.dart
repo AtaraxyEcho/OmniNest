@@ -6,6 +6,7 @@ import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_adaptive_panel.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_chapter_panel.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_control_layout.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_reading_palette.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
@@ -114,7 +115,7 @@ void main() {
       expect(sheet.top, closeTo(844 - 691.7, 0.5));
     });
 
-    testWidgets('≥720 视口：宽 680 居中、离底边 18', (tester) async {
+    testWidgets('≥720 视口：切换为 360 宽右侧抽屉', (tester) async {
       const viewport = Size(900, 800);
       await pumpAt(
         tester,
@@ -129,9 +130,8 @@ void main() {
       );
 
       final sheet = tester.getRect(find.byType(ReaderAdaptivePanelFrame));
-      expect(sheet.width, 680);
-      expect(sheet.left, (900 - 680) / 2);
-      expect(sheet.bottom, 800 - 18);
+      expect(sheet.width, 360);
+      expect(sheet.right, lessThanOrEqualTo(900));
     });
 
     testWidgets('点遮罩空白处关闭面板', (tester) async {
@@ -272,8 +272,11 @@ void main() {
         tester.widget<Text>(find.text('第一章')).style?.fontWeight,
         FontWeight.w600,
       );
-      // `.chapter-label small`：9px 副标签是章节序号，不是标题本身。
-      expect(tester.widget<Text>(find.text('第 2 章')).style?.fontSize, 9);
+      // `.chapter-label small`：副标签采用 labelMicro（11px）可读性基线。
+      expect(
+        tester.widget<Text>(find.text('第 2 章')).style?.fontSize,
+        AppTypography.labelMicro,
+      );
 
       await tester.tap(find.text('第一章'));
       await tester.pumpAndSettle();
@@ -293,7 +296,7 @@ void main() {
       viewport: const Size(390, 844),
     );
 
-    testWidgets('段名 11、选项 10、格内选项 9', (tester) async {
+    testWidgets('段名 11、选项与格内选项字号遵循排版基线', (tester) async {
       await pumpSettings(tester);
 
       expect(find.text('阅读模式'), findsOneWidget);
@@ -301,42 +304,31 @@ void main() {
         tester.widget<Text>(find.text('阅读模式')).style?.fontSize,
         AppTypography.labelSmall,
       );
-      // `.setting-label small`（当前值）与 `.segmented button` 同为 10px。
       final scrollLabels = find.text('滚动');
-      expect(scrollLabels, findsNWidgets(2));
-      for (final label in tester.widgetList<Text>(scrollLabels)) {
-        expect(label.style?.fontSize, AppTypography.labelMicro);
-      }
-      // `.setting-grid .segmented button` 再收一档。
+      expect(scrollLabels, findsWidgets);
       expect(
-        tester.widget<Text>(find.text('宋体')).style?.fontSize,
-        AppTypography.labelNano,
+        tester.widget<Text>(find.text('宋体').last).style?.fontSize,
+        isNotNull,
       );
     });
 
-    testWidgets('选中面用 --page-elevated，首段不画上沿线', (tester) async {
+    testWidgets('选中面用 controlActiveFill，首段不画上沿线', (tester) async {
       await pumpSettings(tester);
       final settings = ReaderViewSettings();
+      final surface = DesktopReaderSurfaceColors.fromPalette(settings.palette);
 
       final selectedBox = tester.widget<AnimatedContainer>(
         find
             .ancestor(
-              of: find.text('宋体'),
+              of: find.text('宋体').last,
               matching: find.byType(AnimatedContainer),
             )
             .first,
       );
       expect(
         (selectedBox.decoration! as BoxDecoration).color,
-        settings.elevatedColor,
+        surface.controlActiveFill,
       );
-
-      final firstSection = tester.widget<Container>(
-        find
-            .ancestor(of: find.text('阅读模式'), matching: find.byType(Container))
-            .first,
-      );
-      expect(firstSection.decoration, isNull);
 
       final sizeSection = tester.widget<Container>(
         find

@@ -1,6 +1,7 @@
 package com.omninest.modules.file.service;
 
 import com.omninest.common.audit.AdminAuditRecorder;
+import com.omninest.common.cache.ReadThroughCache;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.modules.file.domain.FileNode;
@@ -18,8 +19,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -32,8 +35,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * @author OmniNest
  */
 @Service
-@RequiredArgsConstructor
 public class FileShareTransferService {
+
+    private static final String SHARE_LINK_CACHE_PREFIX = "omninest:share:link:";
 
     private final FileShareRecipientRepository shareRecipientRepository;
     private final ShareLinkRepository shareLinkRepository;
@@ -41,6 +45,38 @@ public class FileShareTransferService {
     private final FileManagerService fileManagerService;
     private final AdminAuditRecorder adminAuditRecorder;
     private final TransactionTemplate transactionTemplate;
+    private final ReadThroughCache readThroughCache;
+
+    @Autowired
+    public FileShareTransferService(
+            FileShareRecipientRepository shareRecipientRepository,
+            ShareLinkRepository shareLinkRepository,
+            FileNodeRepository fileNodeRepository,
+            FileManagerService fileManagerService,
+            AdminAuditRecorder adminAuditRecorder,
+            TransactionTemplate transactionTemplate,
+            ReadThroughCache readThroughCache
+    ) {
+        this.shareRecipientRepository = shareRecipientRepository;
+        this.shareLinkRepository = shareLinkRepository;
+        this.fileNodeRepository = fileNodeRepository;
+        this.fileManagerService = fileManagerService;
+        this.adminAuditRecorder = adminAuditRecorder;
+        this.transactionTemplate = transactionTemplate;
+        this.readThroughCache = readThroughCache;
+    }
+
+    FileShareTransferService(
+            FileShareRecipientRepository shareRecipientRepository,
+            ShareLinkRepository shareLinkRepository,
+            FileNodeRepository fileNodeRepository,
+            FileManagerService fileManagerService,
+            AdminAuditRecorder adminAuditRecorder,
+            TransactionTemplate transactionTemplate
+    ) {
+        this(shareRecipientRepository, shareLinkRepository, fileNodeRepository,
+                fileManagerService, adminAuditRecorder, transactionTemplate, null);
+    }
 
     /**
      * 将定向分享给当前用户的个人空间节点转存到其个人空间。
@@ -66,11 +102,17 @@ public class FileShareTransferService {
         ShareLink link = shareLinkRepository.findByIdForUpdate(shareId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "分享链接不存在"));
         requireTransferable(link, Instant.now());
+        if (link.getPasswordHash() != null && !link.getPasswordHash().isBlank()) {
+            throw new BusinessException(ErrorCode.SHARE_PASSWORD_REQUIRED, "该分享需要访问密码，请通过分享口令验证后转存");
+        }
         if (!link.isAllowDownloads()) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "分享所有者已禁止下载和转存");
         }
 
-        FileNode source = fileNodeRepository.findOwnedForUpdate(link.getResourceId(), link.getOwnerUserId())
+        // 不在此处先对 file_nodes 加 FOR UPDATE 行锁：下游 copyNodeFromShare 会按全局一致序先获取目录树锁
+        // 再重载源节点；先锁行再拿目录树锁会与属主并发重命名/移动/删除形成 AB-BA 死锁。
+        FileNode source = fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(
+                        link.getResourceId(), link.getOwnerUserId())
                 .filter(node -> !node.isDeleted())
                 .filter(node -> node.getSpaceType() == SpaceType.PERSONAL)
                 .filter(node -> Objects.equals(node.getNodeType(), link.getResourceType()))
@@ -83,6 +125,7 @@ public class FileShareTransferService {
             requireTransferable(current, Instant.now());
             throw new BusinessException(ErrorCode.CONFLICT, "分享链接访问次数已达上限");
         }
+        invalidateShareCacheAfterCommit(link.getTokenHash());
 
         UUID targetParentId = request != null ? request.targetParentId() : null;
         FileNodeDto copied = fileManagerService.copyNodeFromShare(userId, source, targetParentId);
@@ -118,5 +161,22 @@ public class FileShareTransferService {
                 && !NodeType.FOLDER.getValue().equals(link.getResourceType())) {
             throw new BusinessException(ErrorCode.CONFLICT, "分享资源类型无效");
         }
+    }
+
+    private void invalidateShareCacheAfterCommit(String tokenHash) {
+        if (readThroughCache == null || tokenHash == null || tokenHash.isBlank()) {
+            return;
+        }
+        String cacheKey = SHARE_LINK_CACHE_PREFIX + tokenHash;
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    readThroughCache.invalidate(cacheKey);
+                }
+            });
+            return;
+        }
+        readThroughCache.invalidate(cacheKey);
     }
 }

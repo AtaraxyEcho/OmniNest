@@ -2,6 +2,7 @@ package com.omninest.modules.file.service;
 
 import com.omninest.common.cache.ReadThroughCache;
 import com.omninest.modules.file.domain.ShareLink;
+import com.omninest.modules.file.repository.FileAccessRecordRepository;
 import com.omninest.modules.file.repository.FileFavoriteRepository;
 import com.omninest.modules.file.repository.FileNodePermissionRepository;
 import com.omninest.modules.file.repository.ShareLinkRepository;
@@ -33,18 +34,30 @@ public class SharedSpaceCascadeCleanup {
     private final FileNodePermissionRepository fileNodePermissionRepository;
     private final ReadThroughCache readThroughCache;
     private final FileFavoriteRepository fileFavoriteRepository;
+    private final FileAccessRecordRepository fileAccessRecordRepository;
 
     @Autowired
     public SharedSpaceCascadeCleanup(
             ShareLinkRepository shareLinkRepository,
             FileNodePermissionRepository fileNodePermissionRepository,
             ReadThroughCache readThroughCache,
-            FileFavoriteRepository fileFavoriteRepository
+            FileFavoriteRepository fileFavoriteRepository,
+            FileAccessRecordRepository fileAccessRecordRepository
     ) {
         this.shareLinkRepository = shareLinkRepository;
         this.fileNodePermissionRepository = fileNodePermissionRepository;
         this.readThroughCache = readThroughCache;
         this.fileFavoriteRepository = fileFavoriteRepository;
+        this.fileAccessRecordRepository = fileAccessRecordRepository;
+    }
+
+    SharedSpaceCascadeCleanup(
+            ShareLinkRepository shareLinkRepository,
+            FileNodePermissionRepository fileNodePermissionRepository,
+            ReadThroughCache readThroughCache,
+            FileFavoriteRepository fileFavoriteRepository
+    ) {
+        this(shareLinkRepository, fileNodePermissionRepository, readThroughCache, fileFavoriteRepository, null);
     }
 
     SharedSpaceCascadeCleanup(
@@ -52,7 +65,7 @@ public class SharedSpaceCascadeCleanup {
             FileNodePermissionRepository fileNodePermissionRepository,
             ReadThroughCache readThroughCache
     ) {
-        this(shareLinkRepository, fileNodePermissionRepository, readThroughCache, null);
+        this(shareLinkRepository, fileNodePermissionRepository, readThroughCache, null, null);
     }
 
     /**
@@ -105,6 +118,26 @@ public class SharedSpaceCascadeCleanup {
         for (int start = 0; start < fileNodeIds.size(); start += BATCH_SIZE) {
             List<UUID> batch = fileNodeIds.subList(start, Math.min(start + BATCH_SIZE, fileNodeIds.size()));
             fileFavoriteRepository.deleteByFileNode_IdInAndOwnerUserIdNot(batch, ownerUserId);
+        }
+    }
+
+    /**
+     * 清理共享文件移回个人空间后其他成员遗留的最近访问记录，阻断私密元数据泄露。
+     *
+     * @param fileNodeIds 迁移节点 ID 集合
+     * @param ownerUserId 个人空间目标所有者 ID
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void cleanupNonOwnerAccessRecords(List<UUID> fileNodeIds, UUID ownerUserId) {
+        if (fileAccessRecordRepository == null
+                || fileNodeIds == null
+                || fileNodeIds.isEmpty()
+                || ownerUserId == null) {
+            return;
+        }
+        for (int start = 0; start < fileNodeIds.size(); start += BATCH_SIZE) {
+            List<UUID> batch = fileNodeIds.subList(start, Math.min(start + BATCH_SIZE, fileNodeIds.size()));
+            fileAccessRecordRepository.deleteByFileNode_IdInAndOwnerUserIdNot(batch, ownerUserId);
         }
     }
 

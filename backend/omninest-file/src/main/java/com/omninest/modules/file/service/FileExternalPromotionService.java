@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.function.IntConsumer;
 import lombok.extern.slf4j.Slf4j;
@@ -53,6 +54,7 @@ public class FileExternalPromotionService {
     private static final Duration RESERVATION_TTL = Duration.ofHours(6);
     private static final int PART_SIZE_BYTES = 16 * 1024 * 1024;
     private static final long DEFAULT_MAX_PROMOTION_BYTES = 15L * 1024 * 1024 * 1024;
+    private static final int MAX_NODE_NAME_LENGTH = 255;
     private static final String PERSONAL_COPY_FOLDER = "外部影视副本";
 
     private final FileNodeRepository fileNodeRepository;
@@ -131,7 +133,7 @@ public class FileExternalPromotionService {
         long expectedBytes = Math.max(0L, snapshot.getSizeBytes());
         storageQuotaService.reserve(catalogOwnerId, RESERVATION_SOURCE, taskId, expectedBytes,
                 Instant.now().plus(RESERVATION_TTL));
-        long maxAllowedBytes = expectedBytes > 0L ? expectedBytes : DEFAULT_MAX_PROMOTION_BYTES;
+        long maxAllowedBytes = resolveMaxAllowedBytes(catalogOwnerId, expectedBytes);
         ObjectStorageKey quarantineKey = new ObjectStorageKey(
                 objectStorageBuckets.quarantine(),
                 "external-promotions/" + catalogOwnerId + "/" + taskId + "/" + UUID.randomUUID()
@@ -199,7 +201,7 @@ public class FileExternalPromotionService {
         long expectedBytes = Math.max(0L, sourceSnapshot.getSizeBytes());
         storageQuotaService.reserve(requesterUserId, RESERVATION_SOURCE, taskId, expectedBytes,
                 Instant.now().plus(RESERVATION_TTL));
-        long maxAllowedBytes = expectedBytes > 0L ? expectedBytes : DEFAULT_MAX_PROMOTION_BYTES;
+        long maxAllowedBytes = resolveMaxAllowedBytes(requesterUserId, expectedBytes);
         ObjectStorageKey quarantineKey = new ObjectStorageKey(
                 objectStorageBuckets.quarantine(),
                 "external-promotions/" + requesterUserId + "/" + taskId + "/" + UUID.randomUUID()
@@ -366,7 +368,8 @@ public class FileExternalPromotionService {
                 try {
                     objectStorageClient.abortMultipartUpload(targetKey, uploadId);
                 } catch (RuntimeException abortEx) {
-                    log.debug("中止分片上传失败: key={}, message={}", targetKey.objectKey(), abortEx.getMessage());
+                    log.debug("中止分片上传失败: bucket={}, errorType={}",
+                            targetKey.bucket(), abortEx.getClass().getSimpleName());
                 }
                 throw exception;
             }
@@ -386,45 +389,89 @@ public class FileExternalPromotionService {
         return fileObjectRepository.save(object);
     }
 
+    /**
+     * 计算流式晋升允许读取的最大字节数：
+     * 外部元数据缺失大小（{@code expectedBytes == 0}）时，有限额用户必须按当前剩余配额夹紧上限，
+     * 防止远端推送远超用户配额的数据并借 0 字节预留绕过配额控制。
+     */
+    private long resolveMaxAllowedBytes(UUID ownerUserId, long expectedBytes) {
+        if (expectedBytes > 0L) {
+            return expectedBytes;
+        }
+        OptionalLong remaining = storageQuotaService.remainingQuotaBytes(ownerUserId);
+        if (remaining != null && remaining.isPresent()) {
+            long allowance = Math.min(DEFAULT_MAX_PROMOTION_BYTES, Math.max(0L, remaining.getAsLong()));
+            if (allowance <= 0L) {
+                throw new BusinessException(ErrorCode.FILE_QUOTA_EXCEEDED, "存储配额不足");
+            }
+            return allowance;
+        }
+        return DEFAULT_MAX_PROMOTION_BYTES;
+    }
+
     private FileNode ensurePersonalCopyFolder(UUID ownerUserId) {
-        return fileNodeRepository
-                .findFirstByOwnerUserIdAndSpaceTypeAndParentIdIsNullAndNameAndDeletedFalse(
-                        ownerUserId, SpaceType.PERSONAL, PERSONAL_COPY_FOLDER)
-                .orElseGet(() -> {
-                    FileNode folder = new FileNode();
-                    folder.setId(UUID.randomUUID());
-                    folder.setOwnerUserId(ownerUserId);
-                    folder.setParentId(null);
-                    folder.setNodeType(NodeType.FOLDER.getValue());
-                    folder.setName(PERSONAL_COPY_FOLDER);
-                    folder.setNormalizedPath("/" + PERSONAL_COPY_FOLDER);
-                    folder.setSizeBytes(0L);
-                    folder.setSourceType(SourceType.RCLONE.getValue());
-                    folder.setSpaceType(SpaceType.PERSONAL);
-                    folder.setUploadedBy(ownerUserId);
-                    return fileNodeRepository.save(folder);
-                });
+        String folderName = PERSONAL_COPY_FOLDER;
+        int suffix = 1;
+        while (true) {
+            FileNode existing = fileNodeRepository
+                    .findFirstByOwnerUserIdAndSpaceTypeAndParentIdIsNullAndNameAndDeletedFalse(
+                            ownerUserId, SpaceType.PERSONAL, folderName)
+                    .orElse(null);
+            if (existing == null) {
+                FileNode folder = new FileNode();
+                folder.setId(UUID.randomUUID());
+                folder.setOwnerUserId(ownerUserId);
+                folder.setParentId(null);
+                folder.setNodeType(NodeType.FOLDER.getValue());
+                folder.setName(folderName);
+                folder.setNormalizedPath("/" + folderName);
+                folder.setSizeBytes(0L);
+                folder.setSourceType(SourceType.RCLONE.getValue());
+                folder.setSpaceType(SpaceType.PERSONAL);
+                folder.setUploadedBy(ownerUserId);
+                return fileNodeRepository.save(folder);
+            }
+            if (NodeType.FOLDER.getValue().equals(existing.getNodeType())) {
+                return existing;
+            }
+            // 同名节点已被普通文件占用时不能把 FILE 当父目录，顺延目录名以保证结构合法。
+            folderName = PERSONAL_COPY_FOLDER + " (" + suffix++ + ")";
+        }
     }
 
     private String resolveUniqueFileName(UUID ownerUserId, UUID parentId, String originalName) {
-        String candidate = originalName;
+        String baseName = truncateFileName(originalName, "");
+        String candidate = baseName;
         int suffix = 1;
         while (fileNodeRepository.findFirstByOwnerUserIdAndSpaceTypeAndParentIdAndNameAndDeletedFalse(
                 ownerUserId, SpaceType.PERSONAL, parentId, candidate).isPresent()) {
-            int dot = originalName.lastIndexOf('.');
-            candidate = dot > 0
-                    ? originalName.substring(0, dot) + " (" + suffix + ")" + originalName.substring(dot)
-                    : originalName + " (" + suffix + ")";
+            candidate = truncateFileName(originalName, " (" + suffix + ")");
             suffix++;
         }
         return candidate;
+    }
+
+    private static String truncateFileName(String originalName, String suffixText) {
+        String safeName = (originalName == null || originalName.isBlank()) ? "unnamed" : originalName;
+        int dot = safeName.lastIndexOf('.');
+        String stem = dot > 0 ? safeName.substring(0, dot) : safeName;
+        String ext = dot > 0 ? safeName.substring(dot) : "";
+        int maxLength = MAX_NODE_NAME_LENGTH;
+        if (ext.length() + suffixText.length() >= maxLength) {
+            int maxExt = Math.max(0, maxLength - suffixText.length() - 1);
+            ext = ext.substring(0, Math.min(ext.length(), maxExt));
+        }
+        int maxStem = Math.max(1, maxLength - ext.length() - suffixText.length());
+        String trimmedStem = stem.length() > maxStem ? stem.substring(0, maxStem) : stem;
+        return trimmedStem + suffixText + ext;
     }
 
     private void cleanupOnFailure(UUID taskId, ObjectStorageKey uploadedKey) {
         try {
             storageQuotaService.releaseReservation(RESERVATION_SOURCE, taskId);
         } catch (RuntimeException releaseEx) {
-            log.warn("释放晋升配额预留失败: taskId={}, message={}", taskId, releaseEx.getMessage());
+            log.warn("释放晋升配额预留失败: taskId={}, errorType={}",
+                    taskId, releaseEx.getClass().getSimpleName());
         }
         removeObjectQuietly(uploadedKey);
     }
@@ -436,7 +483,8 @@ public class FileExternalPromotionService {
         try {
             objectStorageClient.removeObject(key);
         } catch (RuntimeException removeEx) {
-            log.warn("清理晋升临时或失败对象失败: key={}, message={}", key.objectKey(), removeEx.getMessage());
+            log.warn("清理晋升临时或失败对象失败: bucket={}, errorType={}",
+                    key.bucket(), removeEx.getClass().getSimpleName());
         }
     }
 

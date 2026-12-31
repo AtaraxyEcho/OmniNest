@@ -37,17 +37,47 @@ class DesktopErrorBoundary extends StatefulWidget {
 }
 
 class _DesktopErrorBoundaryState extends State<DesktopErrorBoundary> {
+  /// 全局原始构造器基线与活动深度，避免同帧多次 build 或嵌套边界把临时闭包永久滞留为全局 builder。
+  static ErrorWidgetBuilder? _originalErrorBuilder;
+  static int _activeOverrides = 0;
+
   /// 重试就是重挂子树：换 key 让失败节点的状态一起丢掉。
   int _epoch = 0;
 
   /// 标记当前子树是否触发过构建期错误。
   bool _hasError = false;
 
+  /// 当前实例尚待 post-frame 归还的覆盖计数（用于 dispose 兜底）。
+  int _pendingRestores = 0;
+
   void _retry() {
+    if (!mounted) {
+      return;
+    }
     setState(() {
       _hasError = false;
       _epoch++;
     });
+  }
+
+  static void _releaseOverride() {
+    if (_activeOverrides <= 0) {
+      return;
+    }
+    _activeOverrides--;
+    if (_activeOverrides == 0 && _originalErrorBuilder != null) {
+      ErrorWidget.builder = _originalErrorBuilder!;
+      _originalErrorBuilder = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    while (_pendingRestores > 0) {
+      _pendingRestores--;
+      _releaseOverride();
+    }
+    super.dispose();
   }
 
   @override
@@ -69,7 +99,11 @@ class _DesktopErrorBoundaryState extends State<DesktopErrorBoundary> {
     final message = widget.message ?? l10n.desktopRouteError;
     final retryLabel = l10n.desktopRouteRetry;
 
-    final previous = ErrorWidget.builder;
+    if (_activeOverrides == 0) {
+      _originalErrorBuilder = ErrorWidget.builder;
+    }
+    _activeOverrides++;
+    _pendingRestores++;
     ErrorWidget.builder = (details) {
       _hasError = true;
       return DesktopErrorView(
@@ -79,11 +113,10 @@ class _DesktopErrorBoundaryState extends State<DesktopErrorBoundary> {
         minHeightFactor: 0,
       );
     };
-    final installed = ErrorWidget.builder;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      // 只还原自己装的那一版：外层边界或并行子树可能已经换过。
-      if (ErrorWidget.builder == installed) {
-        ErrorWidget.builder = previous;
+      if (_pendingRestores > 0) {
+        _pendingRestores--;
+        _releaseOverride();
       }
     });
 

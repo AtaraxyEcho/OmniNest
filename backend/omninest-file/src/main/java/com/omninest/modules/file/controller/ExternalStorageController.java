@@ -1,6 +1,7 @@
 package com.omninest.modules.file.controller;
 
 import com.omninest.common.api.ApiResponse;
+import com.omninest.common.api.PageClamps;
 import com.omninest.common.api.PageResponse;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
@@ -34,6 +35,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -135,7 +137,62 @@ public class ExternalStorageController {
                 HttpHeaders.SET_COOKIE,
                 bindingCookie(started.bindingNonce(), OAUTH_BINDING_TTL).toString()
         );
-        return ApiResponse.success(new OAuthStartResponse(started.authorizationUrl(), started.state()));
+        String launchUrl = null;
+        if (started.launchTicket() != null && !started.launchTicket().isBlank()) {
+            String normalizedCode = code.trim().toUpperCase(Locale.ROOT);
+            launchUrl = "/api/v1/external-connectors/"
+                    + URLEncoder.encode(normalizedCode, StandardCharsets.UTF_8)
+                    + "/oauth/launch?ticket="
+                    + URLEncoder.encode(started.launchTicket(), StandardCharsets.UTF_8);
+        }
+        return ApiResponse.success(new OAuthStartResponse(started.authorizationUrl(), started.state(), launchUrl));
+    }
+
+    /**
+     * 一次性浏览器启动交接端点：供原生桌面/移动端唤起外部浏览器或子路径 Web 新标签页访问。
+     *
+     * <p>通过消费一次性票据为当前承接授权的浏览器种下 {@code omninest_oauth_binding} Cookie，
+     * 再 302 跳转至三方授权页，解决 Dart Dio 丢弃 {@code Set-Cookie} 导致外部浏览器回调必败的问题。</p>
+     */
+    @Operation(summary = "OAuth 浏览器启动交接", description = "消费一次性启动票据并写入绑定 Cookie 后 302 跳转至三方授权页")
+    @GetMapping("/api/v1/external-connectors/{providerCode}/oauth/launch")
+    ResponseEntity<String> oauthLaunch(
+            @PathVariable("providerCode") String providerCode,
+            @RequestParam(value = "ticket", required = false) String ticket,
+            HttpServletRequest request,
+            HttpServletResponse response
+    ) {
+        if (providerCode == null || !PROVIDER_CODE_PATTERN.matcher(providerCode).matches()) {
+            return oauthResultPage("error");
+        }
+        String clientIp = clientIpResolver.resolve(
+                request.getRemoteAddr(),
+                ClientIpResolver.joinHeaderValues(request.getHeaders("X-Forwarded-For")),
+                request.getHeader("X-Real-IP")
+        );
+        try {
+            if (!rateLimitService.tryAcquire(
+                    "ip:" + clientIp + ":external-oauth-launch", 20, Duration.ofMinutes(1))) {
+                throw new BusinessException(ErrorCode.RATE_LIMITED, "OAuth 启动请求过于频繁，请稍后再试");
+            }
+            ExternalStorageOAuthService.LaunchRedirect redirect =
+                    oauthService.consumeLaunchTicket(providerCode, ticket);
+            response.addHeader(
+                    HttpHeaders.SET_COOKIE,
+                    bindingCookie(redirect.bindingNonce(), OAUTH_BINDING_TTL).toString()
+            );
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .location(URI.create(redirect.authorizationUrl()))
+                    .build();
+        } catch (BusinessException exception) {
+            log.warn("OAuth 启动交接失败: providerCode={}, errorCode={}",
+                    providerCode, exception.errorCode());
+            return oauthResultPage("error");
+        } catch (RuntimeException exception) {
+            log.error("OAuth 启动交接异常: providerCode={}, errorType={}",
+                    providerCode, exception.getClass().getSimpleName());
+            return oauthResultPage("error");
+        }
     }
 
     /**
@@ -203,14 +260,15 @@ public class ExternalStorageController {
      * 构建 OAuth 授权绑定 Cookie。
      *
      * <p>回调是三方站点发起的一次顶层跨站导航，SameSite 必须为 Lax，Strict 会让 Cookie
-     * 在回跳时不被发送；Path 限定到连接器接口，避免随其他 API 请求外泄。</p>
+     * 在回跳时不被发送；Path 使用 "/" 以兼容反代子路径部署（如 /omninest/api/v1/...），
+     * 避免 Nginx 未配置 proxy_cookie_path 时浏览器拒绝附带 Cookie。</p>
      */
     private ResponseCookie bindingCookie(String value, Duration maxAge) {
         return ResponseCookie.from(OAUTH_BINDING_COOKIE, value)
                 .httpOnly(true)
                 .secure(browserSecurityPolicy.refreshCookieSecure())
                 .sameSite("Lax")
-                .path("/api/v1/external-connectors")
+                .path("/")
                 .maxAge(maxAge)
                 .build();
     }
@@ -268,8 +326,10 @@ public class ExternalStorageController {
             @RequestParam(defaultValue = "200") int size
     ) {
         UUID ownerUserId = currentUserContext.requireCurrentUserId();
+        int safePage = PageClamps.safePage(page);
+        int safeSize = PageClamps.safeSize(size, PageClamps.MAX_SIZE, 200);
         return ApiResponse.success(
-                externalStorageService.browse(ownerUserId, accountId, path, page, size));
+                externalStorageService.browse(ownerUserId, accountId, path, safePage, safeSize));
     }
 
     @Operation(summary = "获取空间使用情况", description = "查询指定外部存储账户的空间使用量和配额")

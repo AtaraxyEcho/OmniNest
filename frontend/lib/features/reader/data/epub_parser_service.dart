@@ -237,12 +237,8 @@ class EpubParserService {
   /// 持有期间收到释放请求时记下来，等最后一个租约归还后再执行。
   bool _releaseRequested = false;
 
-  /// 获取缓存的 Archive，未命中时解压并缓存。
-  ///
-  /// 使用长度 + 内容哈希判断缓存命中，避免 Uint8List 引用比较问题。
-  /// 旧实现在每个公共入口先 `releaseArchive()`，使这里的命中分支永远走不到，
-  /// 每次切章都重新解析 central directory 与全部本地头；现在缓存真的会被复用。
-  Archive? _getCachedArchive(Uint8List archiveBytes) {
+  /// 获取缓存的 Archive，未命中时在原生端放入后台 isolate 解压并缓存，避免阻塞 UI 线程。
+  Future<Archive?> _getCachedArchive(Uint8List archiveBytes) async {
     final hash = _computeHash(archiveBytes);
     if (_cachedArchive != null &&
         _cachedArchiveLength == archiveBytes.length &&
@@ -250,7 +246,10 @@ class EpubParserService {
       return _cachedArchive;
     }
     releaseArchive();
-    final archive = ZipDecoder().decodeBytes(archiveBytes);
+    final archive =
+        kIsWeb
+            ? ZipDecoder().decodeBytes(archiveBytes)
+            : await compute(_decodeEpubArchiveBytes, archiveBytes);
     _validateArchive(archive, archiveBytes.length);
     _cachedArchive = archive;
     _cachedArchiveHash = hash;
@@ -386,15 +385,18 @@ class EpubParserService {
     String contentPath,
   ) {
     assert(_leaseHolders > 0, 'parseChapterFile 必须在持有归档租约时调用');
-    return _parseChapterArchive(() => _getCachedFileArchive(path), contentPath);
+    return _parseChapterArchive(
+      () async => _getCachedFileArchive(path),
+      contentPath,
+    );
   }
 
   Future<EpubChapterPayload?> _parseChapterArchive(
-    Archive? Function() loadArchive,
+    Future<Archive?> Function() loadArchive,
     String contentPath,
   ) async {
     try {
-      final archive = loadArchive();
+      final archive = await loadArchive();
       if (archive == null) return null;
 
       final containerEntry = _findEntry(archive, 'META-INF/container.xml');
@@ -830,4 +832,9 @@ class _StylesheetPart {
 
   final String path;
   final String text;
+}
+
+/// 顶层 isolate 入口：在后台线程解码 EPUB ZIP 字节流，避免阻塞 UI isolate。
+Archive _decodeEpubArchiveBytes(Uint8List bytes) {
+  return ZipDecoder().decodeBytes(bytes);
 }

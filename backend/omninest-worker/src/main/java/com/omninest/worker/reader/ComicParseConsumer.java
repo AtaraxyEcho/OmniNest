@@ -40,6 +40,11 @@ public class ComicParseConsumer {
     @RabbitListener(queues = QueueNames.COMIC_PARSE_QUEUE)
     public void handle(ComicParseTaskEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.itemId() == null) {
+            log.error("收到空或缺少 itemId 的漫画解析消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到漫画解析任务: itemId={}, sourceId={}, fileFormat={}, isRetry={}",
                     event.itemId(), event.sourceId(), event.fileFormat(), event.isRetry());

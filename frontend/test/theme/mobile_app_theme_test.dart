@@ -29,10 +29,10 @@ void main() {
 
     expect(scheme.surface, const Color(0xFFF7F8F6));
     expect(scheme.onSurface, const Color(0xFF1A1D1B));
-    // 中性族仍与桌面同值；只有强调族在移动端单开：对齐新原型 `light.css` 浅态填充 `#a6c183` 配深森绿字 `#14210f`。
+    // 中性族仍与桌面同值；强调族跟随 MobileEnvPalette.light（深森绿 #4b633c 配纯白字）。
     expect(scheme.surfaceContainerHigh, const Color(0xFFDDE1DC));
-    expect(scheme.primary, const Color(0xFFA6C183));
-    expect(scheme.onPrimary, const Color(0xFF14210F));
+    expect(scheme.primary, const Color(0xFF4B633C));
+    expect(scheme.onPrimary, const Color(0xFFFFFFFF));
     expect(scheme.primaryContainer, const Color(0x0D121814));
     expect(scheme.onPrimaryContainer, const Color(0xFF121814));
     expect(resolved.textTheme.bodyMedium!.color, scheme.onSurface);

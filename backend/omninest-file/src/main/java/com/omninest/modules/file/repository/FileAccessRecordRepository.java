@@ -32,6 +32,8 @@ public interface FileAccessRecordRepository extends JpaRepository<FileAccessReco
             where record.ownerUserId = :ownerUserId
               and record.fileNode.deleted = false
               and record.fileNode.spaceType = :spaceType
+              and (:spaceType <> com.omninest.modules.file.domain.SpaceType.PERSONAL
+                   or record.fileNode.ownerUserId = :ownerUserId)
               and (record.fileNode.sourceType is null
                    or record.fileNode.sourceType not in ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
             order by record.lastAccessedAt desc
@@ -75,4 +77,13 @@ public interface FileAccessRecordRepository extends JpaRepository<FileAccessReco
     @Modifying(clearAutomatically = true)
     @Query("DELETE FROM FileAccessRecord r WHERE r.fileNode.id IN :fileNodeIds")
     void deleteByFileNode_IdIn(@Param("fileNodeIds") Collection<UUID> fileNodeIds);
+
+    /**
+     * 清理共享节点迁回个人空间后其他成员遗留的访问记录，避免私密文件后续元数据泄露至他人最近访问。
+     */
+    @Modifying(clearAutomatically = true)
+    @Query("DELETE FROM FileAccessRecord r WHERE r.fileNode.id IN :fileNodeIds AND r.ownerUserId <> :ownerUserId")
+    void deleteByFileNode_IdInAndOwnerUserIdNot(
+            @Param("fileNodeIds") Collection<UUID> fileNodeIds,
+            @Param("ownerUserId") UUID ownerUserId);
 }

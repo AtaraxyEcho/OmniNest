@@ -309,7 +309,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('6 selected'), findsWidgets);
 
-      await tester.tap(find.text('Select all'));
+      await tester.tap(find.text('Deselect all'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('6 selected'), findsNothing);
       expect(tester.takeException(), isNull);

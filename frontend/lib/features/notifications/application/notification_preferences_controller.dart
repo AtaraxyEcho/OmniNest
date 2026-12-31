@@ -45,9 +45,14 @@ class NotificationPreferencesController
             scope: notificationPreferenceScope,
             changes: preferences.toJson(),
           );
+      if (!ref.mounted || _userId != userId) {
+        return;
+      }
       state = AsyncData(NotificationPreferences.fromJson(snapshot.preferences));
     } catch (error, stackTrace) {
-      state = previous;
+      if (ref.mounted && _userId == userId) {
+        state = previous;
+      }
       Error.throwWithStackTrace(error, stackTrace);
     }
   }
@@ -59,7 +64,7 @@ class NotificationPreferencesController
     final snapshot = await ref
         .read(preferenceSyncServiceProvider)
         .synchronize(userId: userId, scope: notificationPreferenceScope);
-    if (_userId != userId) return;
+    if (!ref.mounted || _userId != userId) return;
     state = AsyncData(
       snapshot.preferences.isEmpty
           ? const NotificationPreferences()

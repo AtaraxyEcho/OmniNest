@@ -287,7 +287,7 @@ class _TabletV2HomeLeft extends ConsumerWidget {
         if (weatherData != null) {
           showWeatherDetailSheet(context, weather: weatherData);
         } else {
-          context.push('/settings/appearance');
+          context.push('/profile?section=appearance');
         }
       },
       child: Padding(

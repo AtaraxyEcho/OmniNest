@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/environment.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/providers.dart';
+import 'package:omninest/core/feedback/omni_feedback.dart';
+import 'package:toastification/toastification.dart';
 import 'package:omninest/core/network/api_client.dart';
 import 'package:omninest/features/files/application/media_import_service.dart';
 import 'package:omninest/features/files/data/file_api.dart';
@@ -16,6 +18,14 @@ import 'package:omninest/features/tasks/data/task_api.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
 void main() {
+  // toastification 为全局单例，前一个用例销毁树后须清空 manager 避免后续 toast 不渲染。
+  setUp(() {
+    toastification.managers.clear();
+    resetOmniFeedbackClearanceForTest();
+  });
+
+  tearDown(resetOmniFeedbackClearanceForTest);
+
   Widget buildButton(
     MediaImportFilePicker picker, {
     MediaImportService? importService,
@@ -27,6 +37,7 @@ void main() {
     String? label,
     Color? color,
     bool allowSharedSpace = false,
+    Size viewportSize = const Size(1280, 900),
   }) {
     return ProviderScope(
       overrides: [
@@ -34,28 +45,36 @@ void main() {
         if (importService != null)
           mediaImportServiceProvider.overrideWithValue(importService),
       ],
-      child: MaterialApp(
-        localizationsDelegates: kOmniNestLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('zh'),
-        home: Navigator(
-          onGenerateRoute:
-              (_) => MaterialPageRoute<void>(
-                builder:
-                    (_) => Scaffold(
-                      body: MediaImportButton(
-                        subsystemDirectory: 'Photos',
-                        acceptedExtensions: acceptedExtensions,
-                        unsupportedExtensions: unsupportedExtensions,
-                        onImportComplete: onImportComplete,
-                        onFilesPicked: onFilesPicked,
-                        allowSharedSpace: allowSharedSpace,
-                        style: style,
-                        label: label,
-                        color: color,
-                      ),
-                    ),
+      child: ToastificationWrapper(
+        config: omniFeedbackToastConfig,
+        child: MaterialApp(
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          builder:
+              (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(size: viewportSize),
+                child: child!,
               ),
+          home: Navigator(
+            onGenerateRoute:
+                (_) => MaterialPageRoute<void>(
+                  builder:
+                      (_) => Scaffold(
+                        body: MediaImportButton(
+                          subsystemDirectory: 'Photos',
+                          acceptedExtensions: acceptedExtensions,
+                          unsupportedExtensions: unsupportedExtensions,
+                          onImportComplete: onImportComplete,
+                          onFilesPicked: onFilesPicked,
+                          allowSharedSpace: allowSharedSpace,
+                          style: style,
+                          label: label,
+                          color: color,
+                        ),
+                      ),
+                ),
+          ),
         ),
       ),
     );
@@ -125,7 +144,9 @@ void main() {
     );
 
     await tester.tap(find.byTooltip('导入文件'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.text('导入失败'), findsOneWidget);
     expect(find.byIcon(Icons.cloud_upload_outlined), findsOneWidget);
@@ -153,7 +174,9 @@ void main() {
     );
 
     await tester.tap(find.byTooltip('导入文件'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.textContaining('不支持以下文件格式'), findsOneWidget);
     expect(find.byType(Dialog), findsNothing);
@@ -167,22 +190,26 @@ void main() {
 
   testWidgets('关闭导入错误弹窗时保留嵌套导航中的业务页面', (tester) async {
     final service = _StubMediaImportService(parentId: null);
+    final file = XFile(
+      'photo.jpg',
+      name: 'photo.jpg',
+      mimeType: 'image/jpeg',
+      length: 3,
+      bytes: Uint8List.fromList(<int>[1, 2, 3]),
+    );
     await tester.pumpWidget(
       buildButton(
-        (_) async => <XFile>[
-          XFile(
-            'photo.jpg',
-            name: 'photo.jpg',
-            mimeType: 'image/jpeg',
-            length: 3,
-            bytes: Uint8List.fromList(<int>[1, 2, 3]),
-          ),
-        ],
+        (_) async => <XFile>[file],
         importService: service,
+        viewportSize: const Size(390, 844),
       ),
     );
 
-    await tester.tap(find.byTooltip('导入文件'));
+    unawaited(
+      tester
+          .state<MediaImportButtonState>(find.byType(MediaImportButton))
+          .importFiles(<XFile>[file]),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
@@ -202,23 +229,27 @@ void main() {
   testWidgets('导入完成后关闭弹窗并且只刷新一次业务页面', (tester) async {
     var refreshCount = 0;
     final service = _StubMediaImportService(parentId: 'photos');
+    final file = XFile(
+      'photo.jpg',
+      name: 'photo.jpg',
+      mimeType: 'image/jpeg',
+      length: 3,
+      bytes: Uint8List.fromList(<int>[1, 2, 3]),
+    );
     await tester.pumpWidget(
       buildButton(
-        (_) async => <XFile>[
-          XFile(
-            'photo.jpg',
-            name: 'photo.jpg',
-            mimeType: 'image/jpeg',
-            length: 3,
-            bytes: Uint8List.fromList(<int>[1, 2, 3]),
-          ),
-        ],
+        (_) async => <XFile>[file],
         importService: service,
         onImportComplete: () => refreshCount++,
+        viewportSize: const Size(390, 844),
       ),
     );
 
-    await tester.tap(find.byTooltip('导入文件'));
+    unawaited(
+      tester
+          .state<MediaImportButtonState>(find.byType(MediaImportButton))
+          .importFiles(<XFile>[file]),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(MediaImportButton), findsOneWidget);
@@ -233,23 +264,27 @@ void main() {
   testWidgets('导入完成后先关闭进度弹窗再等待页面刷新', (tester) async {
     final refreshCompleter = Completer<void>();
     final service = _StubMediaImportService(parentId: 'photos');
+    final file = XFile(
+      'photo.jpg',
+      name: 'photo.jpg',
+      mimeType: 'image/jpeg',
+      length: 3,
+      bytes: Uint8List.fromList(<int>[1, 2, 3]),
+    );
     await tester.pumpWidget(
       buildButton(
-        (_) async => <XFile>[
-          XFile(
-            'photo.jpg',
-            name: 'photo.jpg',
-            mimeType: 'image/jpeg',
-            length: 3,
-            bytes: Uint8List.fromList(<int>[1, 2, 3]),
-          ),
-        ],
+        (_) async => <XFile>[file],
         importService: service,
         onImportComplete: () => refreshCompleter.future,
+        viewportSize: const Size(390, 844),
       ),
     );
 
-    await tester.tap(find.byTooltip('导入文件'));
+    unawaited(
+      tester
+          .state<MediaImportButtonState>(find.byType(MediaImportButton))
+          .importFiles(<XFile>[file]),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
@@ -257,7 +292,9 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
     refreshCompleter.complete();
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.textContaining('已导入 1 个文件'), findsOneWidget);
     expect(find.byIcon(Icons.cloud_upload_outlined), findsOneWidget);
@@ -269,24 +306,31 @@ void main() {
 
   testWidgets('导入完成后的列表刷新失败时显示独立反馈', (tester) async {
     final service = _StubMediaImportService(parentId: 'photos');
+    final file = XFile(
+      'photo.jpg',
+      name: 'photo.jpg',
+      mimeType: 'image/jpeg',
+      length: 3,
+      bytes: Uint8List.fromList(<int>[1, 2, 3]),
+    );
     await tester.pumpWidget(
       buildButton(
-        (_) async => <XFile>[
-          XFile(
-            'photo.jpg',
-            name: 'photo.jpg',
-            mimeType: 'image/jpeg',
-            length: 3,
-            bytes: Uint8List.fromList(<int>[1, 2, 3]),
-          ),
-        ],
+        (_) async => <XFile>[file],
         importService: service,
         onImportComplete: () => throw StateError('refresh failed'),
+        viewportSize: const Size(390, 844),
       ),
     );
 
-    await tester.tap(find.byTooltip('导入文件'));
-    await tester.pumpAndSettle();
+    unawaited(
+      tester
+          .state<MediaImportButtonState>(find.byType(MediaImportButton))
+          .importFiles(<XFile>[file]),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.text('文件已导入，但列表刷新失败。'), findsOneWidget);
     expect(find.byIcon(Icons.cloud_upload_outlined), findsOneWidget);
@@ -298,22 +342,26 @@ void main() {
 
   testWidgets('页面退出会取消仍在进行的媒体导入且不访问已卸载状态', (tester) async {
     final service = _BlockingMediaImportService();
+    final file = XFile(
+      'photo.jpg',
+      name: 'photo.jpg',
+      mimeType: 'image/jpeg',
+      length: 3,
+      bytes: Uint8List.fromList(<int>[1, 2, 3]),
+    );
     await tester.pumpWidget(
       buildButton(
-        (_) async => <XFile>[
-          XFile(
-            'photo.jpg',
-            name: 'photo.jpg',
-            mimeType: 'image/jpeg',
-            length: 3,
-            bytes: Uint8List.fromList(<int>[1, 2, 3]),
-          ),
-        ],
+        (_) async => <XFile>[file],
         importService: service,
+        viewportSize: const Size(390, 844),
       ),
     );
 
-    await tester.tap(find.byType(IconButton));
+    unawaited(
+      tester
+          .state<MediaImportButtonState>(find.byType(MediaImportButton))
+          .importFiles(<XFile>[file]),
+    );
     await tester.pump();
     await service.started.future;
 

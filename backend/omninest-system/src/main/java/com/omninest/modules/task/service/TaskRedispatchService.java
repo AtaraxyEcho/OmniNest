@@ -138,6 +138,15 @@ public class TaskRedispatchService {
                 yield scan;
             }
             case QueueNames.READER_PARSE_ROUTING_KEY -> readerParsePayload(taskId, payload);
+            case QueueNames.READER_SCRAPE_ROUTING_KEY -> {
+                Map<String, Object> scrape = new LinkedHashMap<>();
+                scrape.put("taskId", taskId.toString());
+                scrape.put("ownerUserId", requireOwner(payload, fallbackOwnerUserId).toString());
+                scrape.put("itemId", nullableUuid(payload.get("itemId")));
+                scrape.put("mode", optionalText(payload, "mode", "ONLINE_FILL_MISSING"));
+                scrape.put("includeShared", booleanValue(payload.get("includeShared")));
+                yield scrape;
+            }
             case QueueNames.FILE_PURGE_ROUTING_KEY -> Map.of(
                     "taskId", taskId.toString(),
                     "ownerUserId", requireOwner(payload, fallbackOwnerUserId).toString(),

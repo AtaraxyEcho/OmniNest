@@ -30,6 +30,11 @@ public class PhotoScanConsumer {
     @RabbitListener(queues = QueueNames.PHOTO_SCAN_QUEUE)
     public void handle(PhotoScanEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.jobId() == null) {
+            log.error("收到空或缺少 jobId 的照片扫描消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到照片扫描任务: jobId={}, ownerUserId={}", event.jobId(), event.ownerUserId());
             photoAdminService.executeScanJob(event.jobId(), event.ownerUserId());

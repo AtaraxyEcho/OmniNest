@@ -30,6 +30,11 @@ public class PhotoBatchConsumer {
     @RabbitListener(queues = QueueNames.PHOTO_BATCH_QUEUE)
     public void handle(PhotoBatchEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的照片批量任务消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到照片批量任务: taskId={}, ownerUserId={}", event.taskId(), event.ownerUserId());
             photoBatchService.executeBatchTask(event.taskId(), event.ownerUserId());

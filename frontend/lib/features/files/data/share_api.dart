@@ -181,9 +181,17 @@ class ShareApi implements PublicShareRepository {
       final body = response.data;
       if (body == null || body['code'] != 200) {
         _removeSessionIfInvalid(token, body);
-        return ShareAcceptResult.error(
-          body?['message']?.toString() ?? AppErrorCodes.operationFailed,
-        );
+        if (body != null) {
+          final msg = _messageOf(body);
+          if (_isPasswordPrompt(body)) {
+            return ShareAcceptResult.error(AppErrorCodes.needPassword);
+          }
+          if (_isConflict(body)) {
+            return ShareAcceptResult.duplicate(msg);
+          }
+          return ShareAcceptResult.error(msg);
+        }
+        return ShareAcceptResult.error(AppErrorCodes.operationFailed);
       }
       return ShareAcceptResult.success();
     } on DioException catch (e) {

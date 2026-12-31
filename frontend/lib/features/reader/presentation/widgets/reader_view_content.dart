@@ -49,6 +49,7 @@ class ReaderViewContent extends StatefulWidget {
     this.scrollColumnMaxWidth,
     this.scrollHorizontalPadding,
     this.onBackwardChapterRequest,
+    this.onForwardChapterRequest,
     this.selectionDisabled = false,
     this.isFirstBlockContinuation = false,
     this.onImageTap,
@@ -132,8 +133,11 @@ class ReaderViewContent extends StatefulWidget {
   /// 滚动模式水平内边距（来自 ReaderViewportMetrics，与测量同源）。
   final double? scrollHorizontalPadding;
 
-  /// 桌面端 ClampingScrollPhysics 顶部继续上滚时触发的上一章回退回调。
+  /// 桌面端顶部继续上滚时触发的上一章回退回调。
   final VoidCallback? onBackwardChapterRequest;
+
+  /// 滚动到底部（含封面等短章 maxScrollExtent == 0）继续下滚时触发的下一章推进回调。
+  final VoidCallback? onForwardChapterRequest;
 
   /// 为 true 时跳过 SelectionArea 与 FocusNode 注册（专用于离屏卷页抓图槽）。
   final bool selectionDisabled;
@@ -283,6 +287,8 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
   OverlayEntry? _inlineAnnotationOverlay;
   double _topWheelAccum = 0;
   DateTime _topWheelWindowStart = DateTime.fromMillisecondsSinceEpoch(0);
+  double _bottomWheelAccum = 0;
+  DateTime _bottomWheelWindowStart = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
@@ -684,7 +690,9 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
                 ).copyWith(scrollbars: false),
                 child: ListView.builder(
                   controller: widget.scrollController,
-                  physics: widget.scrollPhysics,
+                  physics:
+                      widget.scrollPhysics ??
+                      const AlwaysScrollableScrollPhysics(),
                   padding: scrollInsets,
                   itemCount: _blocks.length + 1,
                   itemExtentBuilder:
@@ -1086,19 +1094,37 @@ class _ReaderViewContentState extends State<ReaderViewContent> {
     _hideInlineAnnotationOverlay();
     final ctrl = widget.scrollController;
     if (ctrl == null || !ctrl.hasClients) return;
-    if (ctrl.offset <= 0.5 && event.scrollDelta.dy < 0) {
+    final max = ctrl.position.maxScrollExtent;
+    final dy = event.scrollDelta.dy;
+    if (ctrl.offset <= 0.5 && dy < 0) {
+      _bottomWheelAccum = 0;
       final now = DateTime.now();
       if (now.difference(_topWheelWindowStart).inMilliseconds > 600) {
         _topWheelAccum = 0;
         _topWheelWindowStart = now;
       }
-      _topWheelAccum += event.scrollDelta.dy.abs();
+      _topWheelAccum += dy.abs();
       if (_topWheelAccum >= 180) {
         _topWheelAccum = 0;
         widget.onBackwardChapterRequest?.call();
       }
+    } else if (ctrl.offset >= max - 0.5 && dy > 0) {
+      // 封面页或短章整章落在一屏内（maxScrollExtent == 0）以及长章滚至章底时，
+      // 继续向下滚轮平滑推进到下一章，避免滚动模式卡死在封面页。
+      _topWheelAccum = 0;
+      final now = DateTime.now();
+      if (now.difference(_bottomWheelWindowStart).inMilliseconds > 600) {
+        _bottomWheelAccum = 0;
+        _bottomWheelWindowStart = now;
+      }
+      _bottomWheelAccum += dy.abs();
+      if (_bottomWheelAccum >= 120) {
+        _bottomWheelAccum = 0;
+        widget.onForwardChapterRequest?.call();
+      }
     } else {
       _topWheelAccum = 0;
+      _bottomWheelAccum = 0;
     }
   }
 

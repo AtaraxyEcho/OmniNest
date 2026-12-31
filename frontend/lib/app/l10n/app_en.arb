@@ -9163,5 +9163,16 @@
   "metadataMatchConfigRequiredTitle": "Scraper source not enabled or configured",
   "metadataMatchOpenConfigCenter": "Open Config Center",
   "metadataMatchRecheck": "Re-check",
-  "metadataMatchContactAdmin": "Ask an administrator to enable this scraper source in Config Center"
+  "metadataMatchContactAdmin": "Ask an administrator to enable this scraper source in Config Center",
+  "tasksBackgroundNotificationChannelDesc": "Completion and failure notifications for uploads, downloads, scans, and other background tasks",
+  "errorNotFound": "Requested resource not found",
+  "errorTaskNotFound": "Task not found or already cleaned up",
+  "errorResourceInUse": "Resource is currently in use",
+  "errorFileLifecycleConflict": "File is being deleted or modified; please retry later",
+  "errorMediaNotFound": "Media item not found",
+  "errorMusicPlatformNotConnected": "Music platform account is not connected",
+  "errorMusicPlatformAuthExpired": "Music platform authorization expired; please sign in again",
+  "errorBookNotFound": "Book or comic not found",
+  "errorBackdropNotFound": "Backdrop asset not found",
+  "errorDownloadSizeExceeded": "File exceeds the maximum download size limit"
 }

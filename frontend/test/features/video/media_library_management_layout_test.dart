@@ -109,34 +109,20 @@ void main() {
       );
     }
 
-    void openHub() {
-      final button = tester.widget<MobileGlassIconButton>(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is MobileGlassIconButton &&
-              widget.vector == OmniIcons.bookmark,
-        ),
-      );
-      button.onPressed();
-    }
+    Finder importButton() => find.byWidgetPredicate(
+      (widget) =>
+          widget is MobileGlassIconButton && widget.vector == OmniIcons.plus,
+    );
 
     await pumpShell(false);
     await tester.pumpAndSettle();
-    openHub();
-    await tester.pumpAndSettle();
-    expect(find.text('影片管理'), findsNothing);
-    Navigator.of(
-      tester.element(find.text('支持用户自定义或自动生成合集，例如电影宇宙、导演作品集和家庭收藏。')),
-    ).pop();
-    await tester.pumpAndSettle();
+    expect(importButton(), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     await pumpShell(true);
     await tester.pumpAndSettle();
-    openHub();
-    await tester.pumpAndSettle();
-    expect(find.text('影片管理'), findsOneWidget);
+    expect(importButton(), findsOneWidget);
   });
 }
 

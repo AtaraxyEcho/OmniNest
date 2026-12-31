@@ -38,7 +38,7 @@ import 'package:omninest/features/reader/application/reader_bookshelf_controller
 import 'package:omninest/features/reader/reader_dashboard.dart';
 import 'package:omninest/features/reader/application/reader_import_queue_controller.dart';
 import 'package:omninest/features/reader/application/reader_controller.dart'
-    show readerApiProvider, ReaderCenterState;
+    show ReaderCenterState;
 import 'package:omninest/features/files/media_import_ui.dart'
     show ImportButtonStyle;
 import 'package:omninest/features/reader/presentation/widgets/reader_library_import_action.dart';
@@ -587,7 +587,9 @@ class _DesktopReaderPageState extends ConsumerState<DesktopReaderPage> {
     var imported = 0;
     for (final fileNodeId in selection.fileNodeIds) {
       try {
-        await ref.read(readerApiProvider).importFile(fileNodeId: fileNodeId);
+        await ref
+            .read(readerCenterControllerProvider.notifier)
+            .importFile(fileNodeId: fileNodeId);
         imported++;
       } on Object catch (error) {
         if (!mounted || !context.mounted) return;

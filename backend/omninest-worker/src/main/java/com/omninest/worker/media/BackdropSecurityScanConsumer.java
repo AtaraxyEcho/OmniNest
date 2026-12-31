@@ -41,6 +41,11 @@ public class BackdropSecurityScanConsumer {
     @RabbitListener(queues = QueueNames.BACKDROP_SECURITY_SCAN_QUEUE)
     public void handle(BackdropSecurityScanRequestedEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的背景素材安全扫描消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             if (!taskRecordService.claimForExecution(event.taskId(), "SCANNING")) {
                 log.info("背景素材安全扫描任务已被其他执行者领取或到达终态，跳过: taskId={}", event.taskId());

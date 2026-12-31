@@ -18714,4 +18714,42 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get metadataMatchContactAdmin =>
       'Ask an administrator to enable this scraper source in Config Center';
+
+  @override
+  String get tasksBackgroundNotificationChannelDesc =>
+      'Completion and failure notifications for uploads, downloads, scans, and other background tasks';
+
+  @override
+  String get errorNotFound => 'Requested resource not found';
+
+  @override
+  String get errorTaskNotFound => 'Task not found or already cleaned up';
+
+  @override
+  String get errorResourceInUse => 'Resource is currently in use';
+
+  @override
+  String get errorFileLifecycleConflict =>
+      'File is being deleted or modified; please retry later';
+
+  @override
+  String get errorMediaNotFound => 'Media item not found';
+
+  @override
+  String get errorMusicPlatformNotConnected =>
+      'Music platform account is not connected';
+
+  @override
+  String get errorMusicPlatformAuthExpired =>
+      'Music platform authorization expired; please sign in again';
+
+  @override
+  String get errorBookNotFound => 'Book or comic not found';
+
+  @override
+  String get errorBackdropNotFound => 'Backdrop asset not found';
+
+  @override
+  String get errorDownloadSizeExceeded =>
+      'File exceeds the maximum download size limit';
 }

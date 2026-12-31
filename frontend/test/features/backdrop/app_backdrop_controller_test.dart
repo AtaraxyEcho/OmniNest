@@ -716,7 +716,7 @@ void main() {
       expect(state.uploading, isFalse);
       expect(state.failedUploads, hasLength(1));
       expect(state.failedUploads.single.title, endsWith('.txt'));
-      expect(state.failedUploads.single.code, '8002');
+      expect(state.failedUploads.single.code, 'BACKDROP_UNSUPPORTED_FORMAT');
     });
 
     test('上传进行中重复拖放不再发起请求', () async {

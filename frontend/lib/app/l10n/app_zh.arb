@@ -8474,5 +8474,16 @@
   "metadataMatchConfigRequiredTitle": "刮削源尚未启用或配置",
   "metadataMatchOpenConfigCenter": "前往配置中心",
   "metadataMatchRecheck": "重新检测",
-  "metadataMatchContactAdmin": "请联系管理员在配置中心开启对应刮削源后再试"
+  "metadataMatchContactAdmin": "请联系管理员在配置中心开启对应刮削源后再试",
+  "tasksBackgroundNotificationChannelDesc": "上传、下载、扫描等后台任务的完成与失败提醒",
+  "errorNotFound": "请求的资源不存在",
+  "errorTaskNotFound": "任务不存在或已被清理",
+  "errorResourceInUse": "资源当前正在使用中",
+  "errorFileLifecycleConflict": "文件正在删除或变更中，请稍后重试",
+  "errorMediaNotFound": "媒体条目不存在",
+  "errorMusicPlatformNotConnected": "尚未连接该音乐平台账号",
+  "errorMusicPlatformAuthExpired": "音乐平台授权已过期，请重新登录",
+  "errorBookNotFound": "阅读条目不存在",
+  "errorBackdropNotFound": "背景素材不存在",
+  "errorDownloadSizeExceeded": "文件大小超出下载上限"
 }

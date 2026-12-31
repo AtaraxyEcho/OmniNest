@@ -58,9 +58,18 @@ final appBackdropSelectionTargetProvider = Provider<AppBackdropSelectionTarget>(
           : AppBackdropSelectionTarget.desktop,
 );
 
-/// 需要映射专属文案、不自动重试的业务错误码。
+/// 需要映射专属文案、不自动重试的业务错误码（兼容符号名与旧版数字码）。
 /// 包含存储配额耗尽（4003）与文件体积超限（4002），避免确定性拒绝被误当网络抖动整文件重传。
 const _nonTransientUploadCodes = {
+  'FILE_SIZE_EXCEEDED',
+  'FILE_QUOTA_EXCEEDED',
+  'BACKDROP_UNSUPPORTED_FORMAT',
+  'BACKDROP_QUOTA_EXCEEDED',
+  'BACKDROP_FILE_TOO_LARGE',
+  'BACKDROP_SCAN_UNAVAILABLE',
+  'BACKDROP_MALWARE_DETECTED',
+  'BACKDROP_SCAN_FAILED',
+  'RATE_LIMITED',
   '4002',
   '4003',
   '8002',
@@ -73,7 +82,16 @@ const _nonTransientUploadCodes = {
 };
 
 /// 后端 ErrorCode.BACKDROP_NOT_FOUND:删除时视为"服务端已删除"幂等通过。
-const _backdropNotFoundCode = '8001';
+const _backdropNotFoundCodes = {'BACKDROP_NOT_FOUND', '8001'};
+
+/// 绑定到单个 ProviderContainer 的上次壁纸属主记录，避免 static 全局状态在多容器单测间串扰。
+final _backdropServerAssetsOwnerProvider = Provider<_BackdropOwnerBox>(
+  (ref) => _BackdropOwnerBox(),
+);
+
+class _BackdropOwnerBox {
+  String? userId;
+}
 
 final appBackdropControllerProvider =
     AsyncNotifierProvider<AppBackdropController, AppBackdropState>(
@@ -85,9 +103,6 @@ final appBackdropControllerProvider =
 /// 服务端素材库与用户偏好(scope=backdrop)是事实来源,drift 行为离线缓存与
 /// 内置壁纸登记;本机文件导入链路已退役,素材统一经服务端流转。
 class AppBackdropController extends AsyncNotifier<AppBackdropState> {
-  /// 本地 server 壁纸缓存属于上一次构建的登录账号；换号或冷启动首次登录都要清掉。
-  static String? _serverAssetsOwner;
-
   /// 签名 URL 过期时间(内存态,避免为过期检测扩大 drift schema)。
   final Map<String, DateTime> _urlExpiresAt = <String, DateTime>{};
 
@@ -161,11 +176,15 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
     final userId = await ref.watch(
       authSessionProvider.selectAsync((session) => session.user?.id),
     );
-    if (userId != null && _serverAssetsOwner != userId) {
-      _serverAssetsOwner = userId;
-      await repository.clearBackdrops().catchError((Object _) {
-        // 本地缓存清理失败不应阻断壁纸设置加载。
-      });
+    final ownerBox = ref.read(_backdropServerAssetsOwnerProvider);
+    if (userId != null) {
+      // 仅在同一容器内从上一个已登录账号切换到不同账号时清库，避免冷启动离线误删本账号缓存。
+      if (ownerBox.userId != null && ownerBox.userId != userId) {
+        await repository.clearBackdrops().catchError((Object _) {
+          // 本地缓存清理失败不应阻断壁纸设置加载。
+        });
+      }
+      ownerBox.userId = userId;
     }
     await _registerBundledBackdrop(repository);
     // read 而非 watch:偏好 save 会更新 state,若 watch(future) 会导致本控制器
@@ -362,7 +381,12 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
       final rejected = <BackdropUploadFailure>[];
       for (final file in dropped) {
         if (!isBackdropAllowedFileName(file.name)) {
-          rejected.add(BackdropUploadFailure(title: file.name, code: '8002'));
+          rejected.add(
+            BackdropUploadFailure(
+              title: file.name,
+              code: 'BACKDROP_UNSUPPORTED_FORMAT',
+            ),
+          );
           continue;
         }
         try {
@@ -625,7 +649,7 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
       try {
         await ref.read(appBackdropApiProvider).delete(id);
       } on AppException catch (error) {
-        if (error.code != _backdropNotFoundCode) {
+        if (!_backdropNotFoundCodes.contains(error.code)) {
           await _markDeleteFailed();
           return;
         }

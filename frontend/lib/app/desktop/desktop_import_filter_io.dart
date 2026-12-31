@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:file_selector/file_selector.dart';
+import 'package:omninest/platform/file_pick.dart' show XFile;
 
 /// 本机平台实现：递归列出目录下的普通文件，用于拖拽文件夹与「选择文件夹」导入。
 ///

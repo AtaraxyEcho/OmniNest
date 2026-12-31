@@ -189,7 +189,7 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('目录原地展开：首页 chrome 保留 + 返回上一级栏', (tester) async {
+  testWidgets('目录原地展开：首页 chrome 保留 + 内联面包屑栏', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -200,7 +200,8 @@ void main() {
     await _settle(tester);
 
     expect(find.byType(MobileModuleHeader), findsNothing);
-    expect(find.text('返回上一级'), findsOneWidget);
+    expect(find.text('我的文件'), findsWidgets);
+    expect(find.text('Spring trip'), findsOneWidget);
     expect(find.text('Sheet.jpg'), findsOneWidget);
     expect(controller.loadedSections, isEmpty);
   });
@@ -216,24 +217,16 @@ void main() {
 
     expect(controller.switchedSpaces, ['SHARED']);
     expect(find.byType(MobileModuleHeader), findsNothing);
-    // 首页工具栏仍在场（空间页签）。
-    expect(find.text('我的文件'), findsOneWidget);
+    // 首页空间切换栏仍在场。
+    expect(find.text('个人'), findsOneWidget);
   });
 
-  testWidgets('工作区三段切换：共享空间分段加载分区并出现管理入口', (tester) async {
+  testWidgets('目录原地展开态不显示旧三段分段器', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await _pumpHost(tester);
 
-    // 经分类卡进入工作区（工作区仍承载分区视图）。
-    await tester.tap(find.text('最近使用').first);
-    await _settle(tester);
-    expect(find.byType(MobileModuleHeader), findsOneWidget);
-    // 分类卡工作区无三段；返回首页后再验证目录内三段不可达，
-    // 三段仅在全部文件分区出现：直接切分区。
-    await tester.tap(find.byType(MobileGlassIconButton).first);
-    await _settle(tester);
     await tester.tap(find.text('Spring trip').first);
     await _settle(tester);
     expect(
@@ -243,7 +236,7 @@ void main() {
     );
   });
 
-  testWidgets('返回逐级：内联展开目录后逐级回退到空间根', (tester) async {
+  testWidgets('返回逐级：内联展开目录后经面包屑逐级回退到空间根', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -261,27 +254,25 @@ void main() {
       reason: '两级目录后面包屑长度为 2',
     );
 
-    // 固定「返回上一级」栏点击回上级。
-    final goUpBar = find.text('返回上一级');
-    expect(goUpBar, findsOneWidget);
-    await tester.tap(goUpBar);
+    // 点击一级面包屑回上级目录。
+    await tester.tap(find.text('Spring trip').first);
     await _settle(tester);
     expect(controller.breadcrumbJumps, [0]);
     expect(
       controller.state.asData!.value.breadcrumbs.length,
       1,
-      reason: '返回上一级后回到一级',
+      reason: '点击一级面包屑后回到一级',
     );
 
-    // 一级目录再点返回上一级：回空间根（首页卡片恢复）。
-    await tester.tap(find.text('返回上一级'));
+    // 点击面包屑根「我的文件」回空间根（使用 .last 定位面包屑行中的根入口）。
+    await tester.tap(find.text('我的文件').last);
     await _settle(tester);
     expect(controller.rootRestored, isTrue);
-    expect(find.text('返回上一级'), findsNothing);
+    expect(controller.state.asData!.value.breadcrumbs, isEmpty);
     expect(find.text('Spring trip'), findsWidgets);
   });
 
-  testWidgets('分类卡（最近）进入工作区：模块横幅在场', (tester) async {
+  testWidgets('个人分区胶囊页签（最近使用）原地切换不弹离首页', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -291,11 +282,11 @@ void main() {
     await _settle(tester);
 
     expect(controller.loadedSections, contains(FileManagerSection.recent));
-    expect(find.byType(MobileModuleHeader), findsOneWidget);
+    expect(find.byType(MobileModuleHeader), findsNothing);
     expect(
       find.byType(MobileSegmentedControl<FileManagerSection>),
       findsNothing,
-      reason: '非三段分区不显示分段',
+      reason: '个人分区页签为横向胶囊，不出现旧分段器',
     );
   });
 }

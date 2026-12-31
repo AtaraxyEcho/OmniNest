@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
+import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
 import 'package:omninest/features/music/data/music_api.dart';
 import 'package:omninest/features/music/data/music_playback_queue_store.dart';
@@ -9,6 +10,7 @@ import 'package:omninest/features/music/domain/music_models.dart';
 import 'package:omninest/features/music/domain/music_playable_item.dart';
 import 'package:omninest/features/music/presentation/deck/music_deck_add_to_playlist_sheet.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
+import 'package:toastification/toastification.dart';
 
 const MusicTrack _track = MusicTrack(
   id: 'track-1',
@@ -29,6 +31,7 @@ const MusicPlaylist _playlist = MusicPlaylist(
 
 void main() {
   testWidgets('选中歌单后调用加曲命令并给出成功反馈', (tester) async {
+    toastification.managers.clear();
     final api = _StubMusicApi();
     final container = ProviderContainer.test(
       overrides: [
@@ -43,14 +46,17 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(
-          localizationsDelegates: kOmniNestLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('zh'),
-          home: Scaffold(
-            body: MusicDeckAddToPlaylistSheet(
-              item: MusicPlayableItem.local(_track),
-              onDismissed: _noop,
+        child: ToastificationWrapper(
+          config: omniFeedbackToastConfig,
+          child: MaterialApp(
+            localizationsDelegates: kOmniNestLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('zh'),
+            home: Scaffold(
+              body: MusicDeckAddToPlaylistSheet(
+                item: MusicPlayableItem.local(_track),
+                onDismissed: _noop,
+              ),
             ),
           ),
         ),
@@ -63,7 +69,7 @@ void main() {
     expect(find.text('新建歌单'), findsOneWidget);
 
     await tester.tap(find.text('Road Trip'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 

@@ -56,7 +56,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ExternalStorageOAuthService {
 
     private static final Duration STATE_TTL = Duration.ofMinutes(10);
+    private static final Duration LAUNCH_TICKET_TTL = Duration.ofMinutes(3);
     private static final String STATE_KEY_PREFIX = "omninest:oauth:state:";
+    private static final String LAUNCH_TICKET_KEY_PREFIX = "omninest:oauth:launch:";
     private static final int BINDING_NONCE_BYTES = 32;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
@@ -194,6 +196,8 @@ public class ExternalStorageOAuthService {
         }
         String state = randomToken();
         String bindingNonce = randomToken();
+        String launchTicket = randomToken();
+        String authorizationUrl = buildAuthorizationUrl(code, app, state);
         // state 落 Redis：多实例部署或重启后回调仍能定位本次授权，且 TTL 由服务端统一回收。
         OAuthStatePayload payload = new OAuthStatePayload(
                 ownerUserId.toString(), accountId.toString(), code, bindingNonce);
@@ -203,7 +207,67 @@ public class ExternalStorageOAuthService {
                 () -> payload,
                 OAuthStatePayload.class
         );
-        return new StartedAuthorization(buildAuthorizationUrl(code, app, state), state, bindingNonce);
+        // 一次性启动交接票据供原生桌面/移动端唤起外部浏览器访问：由目标浏览器自身命中后端
+        // launch 端点种下 HttpOnly 绑定 Cookie 后再 302 到三方授权页，解决外部浏览器无 Cookie 问题。
+        OAuthLaunchPayload launchPayload = new OAuthLaunchPayload(code, state, authorizationUrl);
+        readThroughCache.getOrLoad(
+                LAUNCH_TICKET_KEY_PREFIX + launchTicket,
+                LAUNCH_TICKET_TTL,
+                () -> launchPayload,
+                OAuthLaunchPayload.class
+        );
+        return new StartedAuthorization(authorizationUrl, state, bindingNonce, launchTicket);
+    }
+
+    /**
+     * 消费一次性 OAuth 启动交接票据，为当前发起跳转的浏览器轮换专属绑定随机数并返回三方授权地址。
+     *
+     * @param providerCode 路径上的连接器编码
+     * @param ticket 一次性启动票据
+     * @return 三方授权地址与新生成的浏览器绑定随机数
+     */
+    public LaunchRedirect consumeLaunchTicket(String providerCode, String ticket) {
+        if (ticket == null || ticket.isBlank()) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "OAuth 启动票据不能为空");
+        }
+        String rawLaunch = readThroughCache.take(LAUNCH_TICKET_KEY_PREFIX + ticket.trim());
+        if (rawLaunch == null) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "OAuth 启动票据无效或已过期");
+        }
+        OAuthLaunchPayload launchPayload;
+        try {
+            launchPayload = JsonSupport.fromJson(rawLaunch, OAuthLaunchPayload.class);
+        } catch (RuntimeException exception) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "OAuth 启动票据无效或已过期");
+        }
+        String requestedProvider = providerCode == null
+                ? ""
+                : providerCode.trim().toUpperCase(Locale.ROOT);
+        if (!requestedProvider.equals(launchPayload.code())) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "OAuth 启动票据与连接器不匹配");
+        }
+        String rawState = readThroughCache.take(STATE_KEY_PREFIX + launchPayload.state());
+        if (rawState == null) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "OAuth state 无效或已过期");
+        }
+        OAuthStatePayload statePayload;
+        try {
+            statePayload = JsonSupport.fromJson(rawState, OAuthStatePayload.class);
+        } catch (RuntimeException exception) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "OAuth state 无效或已过期");
+        }
+        // 在实际承接授权的系统浏览器上重新签发绑定随机数并覆盖 state 绑定值，确保回调只能由本浏览器完成。
+        String freshBindingNonce = randomToken();
+        restoreState(
+                launchPayload.state(),
+                new OAuthStatePayload(
+                        statePayload.userId(),
+                        statePayload.accountId(),
+                        statePayload.code(),
+                        freshBindingNonce
+                )
+        );
+        return new LaunchRedirect(launchPayload.authorizationUrl(), freshBindingNonce);
     }
 
     private String randomToken() {
@@ -248,8 +312,9 @@ public class ExternalStorageOAuthService {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "OAuth 提供商与发起授权时的连接器不匹配");
         }
         if (!bindingMatches(statePayload.bindingNonce(), bindingNonce)) {
-            // 不是发起授权的同一浏览器：恢复 state 让授权者本人仍可重试，再拒绝本次绑定。
-            restoreState(state.trim(), raw);
+            // 不是发起授权的同一浏览器：恢复原始 OAuthStatePayload 让授权者本人仍可重试，
+            // 避免把已序列化的 JSON 字符串再按 String.class 写回引发双重转义。
+            restoreState(state.trim(), statePayload);
             log.warn("OAuth 回调绑定校验失败: connector={}, accountId={}",
                     requestedProvider, statePayload.accountId());
             throw new BusinessException(ErrorCode.PARAM_ERROR, "OAuth 授权会话与发起浏览器不匹配");
@@ -298,8 +363,8 @@ public class ExternalStorageOAuthService {
         );
     }
 
-    private void restoreState(String state, String raw) {
-        readThroughCache.getOrLoad(STATE_KEY_PREFIX + state, STATE_TTL, () -> raw, String.class);
+    private void restoreState(String state, OAuthStatePayload payload) {
+        readThroughCache.getOrLoad(STATE_KEY_PREFIX + state, STATE_TTL, () -> payload, OAuthStatePayload.class);
     }
 
     /**
@@ -313,14 +378,36 @@ public class ExternalStorageOAuthService {
     private record OAuthStatePayload(String userId, String accountId, String code, String bindingNonce) {
     }
 
+    private record OAuthLaunchPayload(String code, String state, String authorizationUrl) {
+    }
+
     /**
-     * 一次已发起的授权：授权地址、一次性 state 与浏览器绑定随机数。
+     * 一次已发起的授权：授权地址、一次性 state、浏览器绑定随机数与可选的启动交接票据。
      *
      * @param authorizationUrl 三方授权地址
      * @param state 一次性 state
      * @param bindingNonce 只允许写入 Cookie 的绑定随机数
+     * @param launchTicket 一次性浏览器交接启动票据
      */
-    public record StartedAuthorization(String authorizationUrl, String state, String bindingNonce) {
+    public record StartedAuthorization(
+            String authorizationUrl,
+            String state,
+            String bindingNonce,
+            String launchTicket
+    ) {
+        /** 兼容三参构造器。 */
+        public StartedAuthorization(String authorizationUrl, String state, String bindingNonce) {
+            this(authorizationUrl, state, bindingNonce, null);
+        }
+    }
+
+    /**
+     * 消费一次性启动票据后的重定向目标与浏览器绑定随机数。
+     *
+     * @param authorizationUrl 三方授权地址
+     * @param bindingNonce 写入当前浏览器 Cookie 的绑定随机数
+     */
+    public record LaunchRedirect(String authorizationUrl, String bindingNonce) {
     }
 
     /**

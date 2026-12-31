@@ -68,22 +68,22 @@ class _MobileStickyBatchBar extends ConsumerWidget {
             );
           },
         ),
-        if (state.spaceType != 'SHARED')
-          _SelectionIconButton(
-            tooltip: l10n.filesBatchMove,
-            icon: OmniIcons.move,
-            onTap:
-                enabled
-                    ? () => unawaited(
-                      _showBatchMoveDialog(
-                        context: context,
-                        controller: controller,
-                        count: state.selectionCount,
-                        excludeIds: state.selectedFileIds,
-                      ),
-                    )
-                    : null,
-          ),
+        _SelectionIconButton(
+          tooltip: l10n.filesBatchMove,
+          icon: OmniIcons.move,
+          onTap:
+              enabled
+                  ? () => unawaited(
+                    _showBatchMoveDialog(
+                      context: context,
+                      controller: controller,
+                      count: state.selectionCount,
+                      excludeIds: state.selectedFileIds,
+                      shared: state.spaceType == 'SHARED',
+                    ),
+                  )
+                  : null,
+        ),
         _SelectionIconButton(
           tooltip: l10n.filesBatchDelete,
           icon: OmniIcons.trash,
@@ -98,10 +98,7 @@ class _MobileStickyBatchBar extends ConsumerWidget {
                       ),
                       confirmLabel: l10n.filesMoveToRecycleBin,
                       action: () async {
-                        final deletedIds = state.selectedFileIds.toList(
-                          growable: false,
-                        );
-                        await controller.batchDeleteFiles();
+                        final deletedIds = await controller.batchDeleteFiles();
                         if (!context.mounted || deletedIds.isEmpty) {
                           return;
                         }

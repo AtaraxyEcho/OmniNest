@@ -93,11 +93,11 @@ void main() {
     expect(widths.first, closeTo(284 / 3, 0.01));
   });
 
-  testWidgets('按钮高 36 且选中态取 actionFill 一族', (tester) async {
+  testWidgets('按钮高 36 且选中态取中性高光滑块', (tester) async {
     await pumpOptions(tester, const ['x', 'y', 'z'], 'y');
 
     expect(boxOf(tester, 'y').height, 36);
-    expect(fillOf(tester, 'y'), MobileEnvPalette.dark.actionFill);
+    expect(fillOf(tester, 'y'), MobileSurfaceTokens.segSelectedDarkGlass);
     expect(fillOf(tester, 'x'), Colors.transparent);
 
     final ink =

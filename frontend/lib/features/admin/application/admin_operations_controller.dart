@@ -347,7 +347,10 @@ final adminSystemLogPageProvider = FutureProvider.autoDispose
           );
     });
 
-final activeAdminAnalyticsDaysProvider = Provider<Set<int>>((ref) => <int>{});
+final activeAdminAnalyticsDaysProvider = Provider<Set<int>>((ref) {
+  ref.watch(sessionEpochProvider);
+  return <int>{};
+});
 
 final adminAnalyticsProvider = FutureProvider.autoDispose
     .family<AdminAnalytics, int>((ref, days) async {
@@ -420,28 +423,57 @@ class AdminOperationsActions {
   /// 同一批次内只允许一次存储相关 Provider 重建（Riverpod 3 禁止同帧重复 rebuild）。
   static int _storageRelatedEpoch = 0;
 
+  final Map<String, Future<Object?>> _inFlightActions = {};
+
+  /// 同键写操作去重，防止双击或并发触发重复破坏性管理操作。
+  Future<T> _runLocked<T>(String key, Future<T> Function() action) {
+    final existing = _inFlightActions[key];
+    if (existing != null) {
+      return existing.then((value) => value as T);
+    }
+    late final Future<T> future;
+    future =
+        (() async {
+          try {
+            return await action();
+          } finally {
+            if (identical(_inFlightActions[key], future)) {
+              _inFlightActions.remove(key);
+            }
+          }
+        })();
+    _inFlightActions[key] = future;
+    return future;
+  }
+
   AdminOperationsApi get _api => ref.read(adminOperationsApiProvider);
 
-  Future<void> updateRolePermissions(
-    String roleCode,
-    Set<String> permissions,
-  ) async {
-    await _api.updateRolePermissions(roleCode, permissions);
-    ref.invalidate(adminRolesProvider);
-    _refreshSessionIfAffectsCurrentUser(roleCode: roleCode);
+  Future<void> updateRolePermissions(String roleCode, Set<String> permissions) {
+    return _runLocked('updateRolePermissions:$roleCode', () async {
+      await _api.updateRolePermissions(roleCode, permissions);
+      if (!ref.mounted) return;
+      ref.invalidate(adminRolesProvider);
+      _refreshSessionIfAffectsCurrentUser(roleCode: roleCode);
+    });
   }
 
   /// 创建自定义角色；成功后失效角色视图并返回新角色详情。
-  Future<AdminRoleDetail> createRole(AdminCreateRoleInput input) async {
-    final role = await _api.createRole(input);
-    ref.invalidate(adminRolesProvider);
-    return role;
+  Future<AdminRoleDetail> createRole(AdminCreateRoleInput input) {
+    return _runLocked('createRole:${input.code}', () async {
+      final role = await _api.createRole(input);
+      if (!ref.mounted) return role;
+      ref.invalidate(adminRolesProvider);
+      return role;
+    });
   }
 
   /// 删除自定义角色；仍有用户绑定时后端返回业务错误。
-  Future<void> deleteRole(String roleCode) async {
-    await _api.deleteRole(roleCode);
-    ref.invalidate(adminRolesProvider);
+  Future<void> deleteRole(String roleCode) {
+    return _runLocked('deleteRole:$roleCode', () async {
+      await _api.deleteRole(roleCode);
+      if (!ref.mounted) return;
+      ref.invalidate(adminRolesProvider);
+    });
   }
 
   /// 保存共享空间能力矩阵；整批写完后只失效一次，避免逐角色刷新竞态。
@@ -527,32 +559,44 @@ class AdminOperationsActions {
     }
   }
 
-  Future<void> updateConfig(String key, String value, {String? reason}) async {
-    await _api.updateConfig(key, value, reason);
-    ref.invalidate(adminConfigsProvider);
-    // 天气由后端代理读取配置中心；配置写入后强制重读实时天气。
-    ref.invalidate(realtimeWeatherProvider);
+  Future<void> updateConfig(String key, String value, {String? reason}) {
+    return _runLocked('updateConfig:$key', () async {
+      await _api.updateConfig(key, value, reason);
+      if (!ref.mounted) return;
+      ref.invalidate(adminConfigsProvider);
+      // 天气由后端代理读取配置中心；配置写入后强制重读实时天气。
+      ref.invalidate(realtimeWeatherProvider);
+    });
   }
 
-  Future<void> retryTask(String taskId) async {
-    await _api.retryTask(taskId);
-    ref.invalidate(adminTasksProvider);
-    ref.invalidate(adminTaskPageProvider);
+  Future<void> retryTask(String taskId) {
+    return _runLocked('retryTask:$taskId', () async {
+      await _api.retryTask(taskId);
+      if (!ref.mounted) return;
+      ref.invalidate(adminTasksProvider);
+      ref.invalidate(adminTaskPageProvider);
+    });
   }
 
   /// 取消排队或等待重试的任务；仅在执行前有效。
-  Future<void> cancelTask(String taskId) async {
-    await _api.cancelTask(taskId);
-    ref.invalidate(adminTasksProvider);
-    ref.invalidate(adminTaskPageProvider);
+  Future<void> cancelTask(String taskId) {
+    return _runLocked('cancelTask:$taskId', () async {
+      await _api.cancelTask(taskId);
+      if (!ref.mounted) return;
+      ref.invalidate(adminTasksProvider);
+      ref.invalidate(adminTaskPageProvider);
+    });
   }
 
   /// 丢弃死信任务：任务进入 DISCARDED 终态，不可再重试。
-  Future<void> discardDlqTask(String taskId) async {
-    await _api.discardDlqTask(taskId);
-    ref.invalidate(adminDlqProvider);
-    ref.invalidate(adminTasksProvider);
-    ref.invalidate(adminTaskPageProvider);
+  Future<void> discardDlqTask(String taskId) {
+    return _runLocked('discardDlq:$taskId', () async {
+      await _api.discardDlqTask(taskId);
+      if (!ref.mounted) return;
+      ref.invalidate(adminDlqProvider);
+      ref.invalidate(adminTasksProvider);
+      ref.invalidate(adminTaskPageProvider);
+    });
   }
 
   /// 每批并发数；避免 30~50 条操作串行等待，也不至于瞬时打满后端。
@@ -697,9 +741,12 @@ class AdminOperationsActions {
     scheduleStorageRelatedRefresh();
   }
 
-  Future<void> deleteStorageLocation(String id) async {
-    await _api.deleteStorageLocation(id);
-    scheduleStorageRelatedRefresh();
+  Future<void> deleteStorageLocation(String id) {
+    return _runLocked('deleteStorageLocation:$id', () async {
+      await _api.deleteStorageLocation(id);
+      if (!ref.mounted) return;
+      scheduleStorageRelatedRefresh();
+    });
   }
 
   Future<AdminStorageLocationProbeResult> probeStorageLocation(
@@ -773,42 +820,55 @@ class AdminOperationsActions {
     ref.invalidate(adminConnectorOAuthAppsProvider);
   }
 
-  Future<void> revokeSession(String sessionId) async {
-    await _api.revokeSession(sessionId);
-    ref.invalidate(adminSessionsProvider);
-    ref.invalidate(adminSessionPageProvider);
+  Future<void> revokeSession(String sessionId) {
+    return _runLocked('revokeSession:$sessionId', () async {
+      await _api.revokeSession(sessionId);
+      if (!ref.mounted) return;
+      ref.invalidate(adminSessionsProvider);
+      ref.invalidate(adminSessionPageProvider);
+    });
   }
 
   /// 受限并发批量强制下线会话，失败项跳过，结束后统一刷新会话列表。
-  Future<AdminBatchResult> batchRevokeSessions(
-    Iterable<String> sessionIds,
-  ) async {
-    final result = await _runBatch(sessionIds, _api.revokeSession);
-    if (result.successCount > 0) {
+  Future<AdminBatchResult> batchRevokeSessions(Iterable<String> sessionIds) {
+    return _runLocked('batchRevokeSessions', () async {
+      final result = await _runBatch(sessionIds, _api.revokeSession);
+      if (!ref.mounted) return result;
+      if (result.successCount > 0) {
+        ref.invalidate(adminSessionsProvider);
+        ref.invalidate(adminSessionPageProvider);
+      }
+      return result;
+    });
+  }
+
+  Future<int> cleanupSessions(int retentionDays) {
+    return _runLocked('cleanupSessions', () async {
+      final count = await _api.cleanupSessions(retentionDays);
+      if (!ref.mounted) return count;
       ref.invalidate(adminSessionsProvider);
       ref.invalidate(adminSessionPageProvider);
-    }
-    return result;
+      return count;
+    });
   }
 
-  Future<int> cleanupSessions(int retentionDays) async {
-    final count = await _api.cleanupSessions(retentionDays);
-    ref.invalidate(adminSessionsProvider);
-    ref.invalidate(adminSessionPageProvider);
-    return count;
+  Future<int> cleanupAuditLogs(int retentionDays) {
+    return _runLocked('cleanupAuditLogs', () async {
+      final count = await _api.cleanupAuditLogs(retentionDays);
+      if (!ref.mounted) return count;
+      ref.invalidate(adminLogsProvider);
+      ref.invalidate(adminLogPageProvider);
+      return count;
+    });
   }
 
-  Future<int> cleanupAuditLogs(int retentionDays) async {
-    final count = await _api.cleanupAuditLogs(retentionDays);
-    ref.invalidate(adminLogsProvider);
-    ref.invalidate(adminLogPageProvider);
-    return count;
-  }
-
-  Future<int> cleanupLoginAuditLogs(int retentionDays) async {
-    final count = await _api.cleanupLoginAuditLogs(retentionDays);
-    ref.invalidate(adminLoginAuditProvider);
-    ref.invalidate(adminLoginAuditPageProvider);
-    return count;
+  Future<int> cleanupLoginAuditLogs(int retentionDays) {
+    return _runLocked('cleanupLoginAuditLogs', () async {
+      final count = await _api.cleanupLoginAuditLogs(retentionDays);
+      if (!ref.mounted) return count;
+      ref.invalidate(adminLoginAuditProvider);
+      ref.invalidate(adminLoginAuditPageProvider);
+      return count;
+    });
   }
 }

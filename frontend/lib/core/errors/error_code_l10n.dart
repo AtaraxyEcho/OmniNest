@@ -134,6 +134,26 @@ extension AppErrorCodeL10n on AppLocalizations {
         return errorTwoFactorNotConfigured;
       case 'TWO_FACTOR_ALREADY_ENABLED':
         return errorTwoFactorAlreadyEnabled;
+      case 'NOT_FOUND':
+        return errorNotFound;
+      case 'TASK_NOT_FOUND':
+        return errorTaskNotFound;
+      case 'RESOURCE_IN_USE':
+        return errorResourceInUse;
+      case 'FILE_LIFECYCLE_CONFLICT':
+        return errorFileLifecycleConflict;
+      case 'MEDIA_NOT_FOUND':
+        return errorMediaNotFound;
+      case 'MUSIC_PLATFORM_NOT_CONNECTED':
+        return errorMusicPlatformNotConnected;
+      case 'MUSIC_PLATFORM_AUTH_EXPIRED':
+        return errorMusicPlatformAuthExpired;
+      case 'BOOK_NOT_FOUND':
+        return errorBookNotFound;
+      case 'BACKDROP_NOT_FOUND':
+        return errorBackdropNotFound;
+      case 'DOWNLOAD_SIZE_EXCEEDED':
+        return errorDownloadSizeExceeded;
       default:
         final resumableMessage = _resumableFailureMessage(code);
         if (resumableMessage != null) {

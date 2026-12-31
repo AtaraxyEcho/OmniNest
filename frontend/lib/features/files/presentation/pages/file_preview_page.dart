@@ -208,7 +208,7 @@ class _FilePreviewDownloadButtonState
         l10n.filesDownloadSaved,
         severity: OmniFeedbackSeverity.success,
       );
-    } on Exception catch (error) {
+    } on Object catch (error) {
       if (!mounted) return;
       final detail = describeUserFacingError(error, l10n: l10n).displayMessage;
       showOmniFeedback(

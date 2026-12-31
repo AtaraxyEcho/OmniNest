@@ -118,7 +118,7 @@ public class StorageDirectoryService {
                 return fileName != null && fileName.toString().equalsIgnoreCase(name);
             });
         } catch (IOException exception) {
-            log.debug("列举挂载子目录失败，视为已存在: mountRoot={}", mountRoot, exception);
+            log.debug("列举挂载子目录失败，视为已存在: childName={}", name, exception);
             return true;
         }
     }

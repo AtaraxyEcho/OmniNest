@@ -750,8 +750,8 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
   void dispose() {
     _autoNightTimer?.cancel();
     // 先冲刷最后一片未上报的阅读时长再停心跳，否则不足 15s 的尾段会丢。
-    _flushReadingHeartbeat();
-    heartbeatTimer?.cancel();
+    _heartbeatController?.dispose();
+    _heartbeatController = null;
     _contentLoader?.cancelAllFullPaginations();
     clearReaderPaginationCaches();
     _annotationHandler?.dispose();
@@ -884,54 +884,26 @@ mixin _ReaderViewPageSessionClock on ConsumerState<ReaderViewPage> {
   Duration _accumulatedActive = Duration.zero;
   bool _lifecycleReading = true;
 
-  /// 15s 阅读心跳（对齐原型 `Reader.tsx:182` 的 `setInterval(…, 15000)`）。
-  ///
-  /// 只在页面可见时计时；已上报的秒数走 [_reportedSeconds]，退出时只冲刷
-  /// 尚未上报的余量，避免"心跳 + 退出"把同一段时间记两遍。
-  Timer? heartbeatTimer;
-  int reportedSeconds = 0;
-
-  /// 心跳分片序号：给每片一个独立幂等键，重放时按 clientSessionId 去重。
-  int _heartbeatSegment = 0;
-
-  /// 每次心跳的结算粒度：原型一次记 0.25 分钟（15 秒）。
-  static const Duration readerHeartbeatInterval = Duration(seconds: 15);
+  /// 15s 阅读心跳控制器（委托 application 层持有定时器与分片状态）。
+  ReaderHeartbeatController? _heartbeatController;
 }
 
-/// 阅读心跳：把前台活跃时长按固定节拍切片上报。
-///
-/// 对齐原型 `Reader.tsx:182` 的 `setInterval(() => addReadingMinutes(0.25), 15000)`
-/// —— 长会话不必等到退出才入账，中途崩溃也只丢最后一片。
+/// 阅读心跳：委托 [ReaderHeartbeatController] 把前台活跃时长按固定节拍切片上报。
 extension _ReaderViewPageHeartbeat on _ReaderViewPageState {
   /// 启动 15s 心跳；重复调用会先取消旧定时器，避免切前后台后叠加多份。
   void _startReadingHeartbeat() {
-    heartbeatTimer?.cancel();
-    heartbeatTimer = Timer.periodic(
-      _ReaderViewPageSessionClock.readerHeartbeatInterval,
-      (_) => _flushReadingHeartbeat(),
+    _heartbeatController ??= ReaderHeartbeatController(
+      itemId: widget.itemId,
+      sessionStart: _sessionStart,
+      readActiveDuration: () => _activeReadingDuration,
+      isReadingActive: () => mounted && _lifecycleReading,
     );
+    _heartbeatController!.start();
   }
 
   /// 结算一次心跳：只上报自上次结算以来新增的前台活跃秒数。
-  ///
-  /// 后台/暂停态直接跳过——挂机时间不该算成阅读时长。
   void _flushReadingHeartbeat() {
-    if (!mounted || !_lifecycleReading) {
-      return;
-    }
-    final elapsed = _activeReadingDuration.inSeconds;
-    final delta = elapsed - reportedSeconds;
-    // 不足一秒的余量留到下一次心跳，避免高频空写。
-    if (delta < 1) {
-      return;
-    }
-    reportedSeconds = elapsed;
-    ReaderSessionRecorder.recordHeartbeat(
-      itemId: widget.itemId,
-      sessionStart: _sessionStart,
-      segmentIndex: _heartbeatSegment++,
-      segmentReading: Duration(seconds: delta),
-    );
+    _heartbeatController?.flush();
   }
 }
 

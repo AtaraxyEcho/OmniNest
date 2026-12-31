@@ -1,7 +1,9 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:omninest/core/log/dev_log.dart';
 import 'package:omninest/core/security/offline_crypto.dart';
 import 'package:omninest/core/security/offline_key_store_base.dart';
 
@@ -45,7 +47,23 @@ class SecureOfflineKeyStore implements OfflineKeyStore {
 
   Future<OfflineMasterKey> _readOrCreateUnlocked(String userId) async {
     final storageKey = _storageKey(userId);
-    final encoded = await _secureStorage.read(key: storageKey);
+    String? encoded;
+    try {
+      encoded = await _secureStorage.read(key: storageKey);
+    } on PlatformException catch (error) {
+      if (_isKeyStoreCorruption(error)) {
+        if (kDebugMode) {
+          devLog('离线主密钥安全存储密文与 KeyStore 失配，重建主密钥以恢复可用状态: ${error.code}');
+        }
+        try {
+          await _secureStorage.delete(key: storageKey);
+        } on Object {
+          // 清理旧密文失败时继续尝试覆盖写入新主密钥。
+        }
+      } else {
+        rethrow;
+      }
+    }
     if (encoded != null && encoded.isNotEmpty) {
       final bytes = _decodeKey(encoded);
       if (bytes != null) {
@@ -56,6 +74,15 @@ class SecureOfflineKeyStore implements OfflineKeyStore {
     final bytes = _crypto.generateKey();
     await _secureStorage.write(key: storageKey, value: base64Encode(bytes));
     return OfflineMasterKey(keyId: _keyId, bytes: bytes);
+  }
+
+  static bool _isKeyStoreCorruption(PlatformException error) {
+    final text = '${error.code} ${error.message ?? ''} ${error.details ?? ''}';
+    return text.contains('BadPaddingException') ||
+        text.contains('AEADBadTagException') ||
+        text.contains('InvalidKeyException') ||
+        text.contains('KeyStoreException') ||
+        text.contains('IllegalBlockSizeException');
   }
 
   @override

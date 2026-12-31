@@ -204,8 +204,8 @@ void main() {
     await pending;
   });
 
-  // 页面层：真实入口时序（点首页卡片）+ 真实控制器。
-  testWidgets('点首页分区卡后取数返回，仍留在该分区子页', (tester) async {
+  // 页面层：真实入口时序（点首页存储条进入子页）+ 真实控制器。
+  testWidgets('点首页存储条进入子页后取数返回，仍留在该分区子页', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -214,7 +214,16 @@ void main() {
     });
 
     final repository = _FakeFileRepository();
-    final gate = Completer<FileNodePage>();
+    var statsCalls = 0;
+    final gate = Completer<FileStorageStats>();
+    const initialStats = FileStorageStats(
+      totalFiles: 1,
+      totalFolders: 0,
+      usedBytes: 1024,
+      quotaBytes: 10240,
+      quotaStatus: 'OK',
+      typeDistribution: <FileTypeStats>[],
+    );
     when(() => repository.listFilesPage()).thenAnswer(
       (_) async => FileNodePage(
         items: <FileNode>[_node('f0')],
@@ -224,28 +233,16 @@ void main() {
         totalPages: 1,
       ),
     );
-    when(() => repository.storageStats()).thenAnswer(
-      (_) async => const FileStorageStats(
-        totalFiles: 1,
-        totalFolders: 0,
-        usedBytes: 1024,
-        quotaBytes: 10240,
-        quotaStatus: 'OK',
-        typeDistribution: <FileTypeStats>[],
-      ),
-    );
+    when(() => repository.storageStats()).thenAnswer((_) {
+      statsCalls++;
+      return statsCalls == 1 ? Future.value(initialStats) : gate.future;
+    });
     when(
       () => repository.listUploadQueue(),
     ).thenAnswer((_) async => const <FileUploadQueueItem>[]);
     when(
       () => repository.listFavoriteFiles(),
     ).thenAnswer((_) async => const <FileNode>[]);
-    when(
-      () => repository.listRecentFilesPage(
-        page: any(named: 'page'),
-        size: any(named: 'size'),
-      ),
-    ).thenAnswer((_) => gate.future);
 
     final container = ProviderContainer.test(
       overrides: [
@@ -290,7 +287,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('最近使用').last);
+    await tester.tap(find.text('存储用量').first);
     // 取数未回：子页已接管，且正文已是目标分区（不给全部文件工作区留中间帧）。
     await tester.pump();
     expect(
@@ -299,11 +296,11 @@ void main() {
     );
     expect(
       container.read(fileBrowserControllerProvider).value!.section,
-      FileManagerSection.recent,
+      FileManagerSection.storageStats,
     );
-    expect(find.text('我的文件'), findsNothing, reason: '首页工具栏不应仍在场');
+    expect(find.text('个人空间'), findsNothing, reason: '首页工具栏不应仍在场');
 
-    gate.complete(_recentPage());
+    gate.complete(initialStats);
     await tester.pump();
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 120));
@@ -311,7 +308,7 @@ void main() {
 
     final after = container.read(fileBrowserControllerProvider).value!;
     expect(after.mobileSubpage, isTrue, reason: '取数返回后不得把用户弹回模块首页');
-    expect(after.section, FileManagerSection.recent);
+    expect(after.section, FileManagerSection.storageStats);
     expect(find.byKey(const Key('portal-stub')), findsNothing);
     expect(tester.takeException(), isNull);
   });

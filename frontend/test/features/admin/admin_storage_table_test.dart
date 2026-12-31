@@ -92,11 +92,11 @@ void main() {
     expect(find.text('media-01'), findsOneWidget);
     expect(find.text('可用'), findsOneWidget);
 
-    // 行点击打开详情弹窗（弹窗内再次出现挂载键字段）。
+    // 行点击打开详情弹窗（弹窗内再次出现挂载键与本地化后的管理模式字段）。
     await tester.tap(find.text('media-01'));
     await tester.pumpAndSettle();
     expect(find.textContaining('media-01'), findsNWidgets(2));
-    expect(find.textContaining('MANAGED'), findsOneWidget);
+    expect(find.textContaining('托管'), findsAtLeastNWidgets(1));
   });
 
   testWidgets('库源行点击打开父子嵌套管理窗口', (tester) async {

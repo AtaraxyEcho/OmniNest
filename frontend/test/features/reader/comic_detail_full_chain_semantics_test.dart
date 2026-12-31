@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/app/environment.dart';
+import 'package:omninest/app/environment_providers.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
@@ -95,6 +97,12 @@ Future<void> _pumpReader(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        presetAppEnvironmentProvider.overrideWithValue(
+          const AppEnvironment(
+            apiBaseUrl: 'http://localhost:8080/api/v1',
+            wsBaseUrl: 'ws://localhost:8080/ws',
+          ),
+        ),
         authSessionProvider.overrideWith(_FakeAuthSessionNotifier.new),
         readerItemDetailProvider(
           'comic-1',
@@ -155,6 +163,12 @@ void main() {
     // 与真实流程一致：失效循环恰好走一轮后收敛。
     var currentItem = _parsingItem;
     final overrides = [
+      presetAppEnvironmentProvider.overrideWithValue(
+        const AppEnvironment(
+          apiBaseUrl: 'http://localhost:8080/api/v1',
+          wsBaseUrl: 'ws://localhost:8080/ws',
+        ),
+      ),
       authSessionProvider.overrideWith(_FakeAuthSessionNotifier.new),
       readerItemDetailProvider('comic-1').overrideWith(
         (ref) => Future.value(ReaderItemDetail(item: currentItem)),

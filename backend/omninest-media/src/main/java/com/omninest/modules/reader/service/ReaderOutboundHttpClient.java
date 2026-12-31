@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -42,7 +43,23 @@ public class ReaderOutboundHttpClient {
     private static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(12);
     private static final int MAX_JSON_BYTES = 4 * 1024 * 1024;
     private static final int MAX_COVER_BYTES = 16 * 1024 * 1024;
+    private static final int MAX_COVER_URL_LENGTH = 2048;
     private static final String DEFAULT_USER_AGENT = "OmniNest/1.0 (ReaderMetadata; +https://omninest.local)";
+
+    /** 允许经服务端代理预览与下载的图书封面托管域名后缀白名单（含 Bangumi/Google Books/Open Library/豆瓣）。 */
+    private static final Set<String> ALLOWED_COVER_HOST_SUFFIXES = Set.of(
+            "bgm.tv",
+            "bangumi.tv",
+            "chii.in",
+            "books.google.com",
+            "googleusercontent.com",
+            "openlibrary.org",
+            "archive.org",
+            "doubanio.com"
+    );
+
+    /** 单次请求周期内钉死的代理地址，避免配置热清除瞬间跳过 DNS 校验并回落直连。 */
+    private final ThreadLocal<URI> activeRequestProxy = new ThreadLocal<>();
 
     private final ReaderRuntimeConfigService configService;
     private final SafeUrlValidator safeUrlValidator;
@@ -75,14 +92,15 @@ public class ReaderOutboundHttpClient {
             Map<String, String> headers,
             boolean useConfiguredProxy
     ) throws IOException, InterruptedException {
-        URI validated = validateEndpoint(configuredBaseUrl, target, useConfiguredProxy);
+        Optional<URI> configuredProxy = useConfiguredProxy ? resolveConfiguredProxy() : Optional.empty();
+        URI validated = validateEndpoint(configuredBaseUrl, target, configuredProxy);
         HttpRequest.Builder builder = HttpRequest.newBuilder(validated)
                 .timeout(DEFAULT_REQUEST_TIMEOUT)
                 .header("Accept", "application/json")
                 .header("User-Agent", DEFAULT_USER_AGENT)
                 .GET();
         headers.forEach(builder::header);
-        return sendAndReadJson(builder.build(), useConfiguredProxy);
+        return sendAndReadJson(builder.build(), configuredProxy);
     }
 
     /**
@@ -95,7 +113,8 @@ public class ReaderOutboundHttpClient {
             Map<String, String> headers,
             boolean useConfiguredProxy
     ) throws IOException, InterruptedException {
-        URI validated = validateEndpoint(configuredBaseUrl, target, useConfiguredProxy);
+        Optional<URI> configuredProxy = useConfiguredProxy ? resolveConfiguredProxy() : Optional.empty();
+        URI validated = validateEndpoint(configuredBaseUrl, target, configuredProxy);
         HttpRequest.Builder builder = HttpRequest.newBuilder(validated)
                 .timeout(DEFAULT_REQUEST_TIMEOUT)
                 .header("Accept", "application/json")
@@ -103,30 +122,41 @@ public class ReaderOutboundHttpClient {
                 .header("User-Agent", DEFAULT_USER_AGENT)
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8));
         headers.forEach(builder::header);
-        return sendAndReadJson(builder.build(), useConfiguredProxy);
+        return sendAndReadJson(builder.build(), configuredProxy);
     }
 
     private static final int MAX_COVER_REDIRECTS = 2;
 
     /**
-     * 下载刮削候选远程封面（支持配置的出站代理、强制公网地址校验、最多 2 跳安全重定向与 16 MiB 上限）。
+     * 下载刮削候选远程封面（默认最大 16 MiB）。
      */
     public ReaderCoverDraft downloadCoverImage(String coverUrl) {
+        return downloadCoverImage(coverUrl, MAX_COVER_BYTES);
+    }
+
+    /**
+     * 下载刮削候选远程封面（强校验白名单域名、单次请求固定代理、最多 2 跳逐跳重验重定向与有界字节上限）。
+     */
+    public ReaderCoverDraft downloadCoverImage(String coverUrl, int maxBytes) {
         if (coverUrl == null || coverUrl.isBlank()) {
             return null;
         }
+        String trimmed = coverUrl.trim();
+        if (trimmed.length() > MAX_COVER_URL_LENGTH) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "远程封面地址过长");
+        }
         URI current;
         try {
-            current = URI.create(coverUrl.trim());
+            current = URI.create(trimmed);
         } catch (IllegalArgumentException exception) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "远程封面地址格式非法");
         }
-        boolean useProxy = resolveConfiguredProxy().isPresent();
+        int effectiveMaxBytes = Math.min(Math.max(1024, maxBytes), MAX_COVER_BYTES);
+        Optional<URI> configuredProxy = resolveConfiguredProxy();
+        boolean useProxy = configuredProxy.isPresent();
         if (useProxy) {
-            URI proxyUri = resolveConfiguredProxy().orElseThrow();
-            safeUrlValidator.requireSelfHostedSafeHost(proxyUri);
+            safeUrlValidator.requireSelfHostedSafeHost(configuredProxy.orElseThrow());
         }
-        HttpClient client = useProxy ? proxyAwareClient : directClient;
         try {
             for (int hop = 0; hop <= MAX_COVER_REDIRECTS; hop++) {
                 validateCoverTarget(current, useProxy);
@@ -136,7 +166,7 @@ public class ReaderOutboundHttpClient {
                         .header("Accept", "image/*")
                         .GET()
                         .build();
-                HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+                HttpResponse<InputStream> response = sendRequest(request, configuredProxy);
                 try (InputStream body = response.body()) {
                     int status = response.statusCode();
                     if (isRedirectStatus(status)) {
@@ -155,7 +185,7 @@ public class ReaderOutboundHttpClient {
                         log.warn("下载刮削封面失败: status={}, host={}", status, current.getHost());
                         return null;
                     }
-                    byte[] bytes = BoundedHttpResponses.readBytes(body, MAX_COVER_BYTES);
+                    byte[] bytes = BoundedHttpResponses.readBytes(body, effectiveMaxBytes);
                     if (bytes.length < 32) {
                         return null;
                     }
@@ -176,6 +206,8 @@ public class ReaderOutboundHttpClient {
                 }
             }
             return null;
+        } catch (BusinessException exception) {
+            throw exception;
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             return null;
@@ -186,6 +218,17 @@ public class ReaderOutboundHttpClient {
     }
 
     private void validateCoverTarget(URI target, boolean useProxy) {
+        String scheme = target.getScheme() == null ? "" : target.getScheme().toLowerCase(Locale.ROOT);
+        if (!"http".equals(scheme) && !"https".equals(scheme)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "远程封面仅支持 HTTP/HTTPS 协议");
+        }
+        if (target.getUserInfo() != null && !target.getUserInfo().isBlank()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "远程封面地址不允许携带用户信息");
+        }
+        String host = target.getHost();
+        if (host == null || host.isBlank() || !isAllowedCoverHost(host)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "不支持的远程封面托管域名");
+        }
         if (useProxy) {
             safeUrlValidator.requireStaticSafeHost(target, false);
         } else {
@@ -193,12 +236,40 @@ public class ReaderOutboundHttpClient {
         }
     }
 
+    private boolean isAllowedCoverHost(String rawHost) {
+        String host = rawHost.trim().toLowerCase(Locale.ROOT);
+        while (host.endsWith(".")) {
+            host = host.substring(0, host.length() - 1);
+        }
+        for (String suffix : ALLOWED_COVER_HOST_SUFFIXES) {
+            if (host.equals(suffix) || host.endsWith("." + suffix)) {
+                return true;
+            }
+        }
+        return matchesConfiguredHost(host, configService.customBaseUrl())
+                || matchesConfiguredHost(host, configService.bangumiUrl())
+                || matchesConfiguredHost(host, configService.googleBooksUrl())
+                || matchesConfiguredHost(host, configService.openLibraryUrl());
+    }
+
+    private static boolean matchesConfiguredHost(String targetHost, String configuredUrl) {
+        if (configuredUrl == null || configuredUrl.isBlank()) {
+            return false;
+        }
+        try {
+            String configuredHost = URI.create(configuredUrl.trim()).getHost();
+            return configuredHost != null && targetHost.equalsIgnoreCase(configuredHost.trim());
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
     private static boolean isRedirectStatus(int status) {
         return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
     }
 
-    private URI validateEndpoint(String configuredBaseUrl, URI target, boolean useConfiguredProxy) {
-        if (useConfiguredProxy && resolveConfiguredProxy().isPresent()) {
+    private URI validateEndpoint(String configuredBaseUrl, URI target, Optional<URI> configuredProxy) {
+        if (configuredProxy.isPresent()) {
             OutboundProxyPort proxyPort = new OutboundProxyPort() {
                 @Override
                 public boolean shouldProxy(URI uri) {
@@ -207,7 +278,7 @@ public class ReaderOutboundHttpClient {
 
                 @Override
                 public Optional<URI> resolveConfiguredProxyUri() {
-                    return resolveConfiguredProxy();
+                    return configuredProxy;
                 }
 
                 @Override
@@ -221,11 +292,9 @@ public class ReaderOutboundHttpClient {
         return OutboundEndpointRules.requireConfiguredEndpoint(configuredBaseUrl, target, safeUrlValidator);
     }
 
-    private JsonNode sendAndReadJson(HttpRequest request, boolean useConfiguredProxy)
+    private JsonNode sendAndReadJson(HttpRequest request, Optional<URI> configuredProxy)
             throws IOException, InterruptedException {
-        boolean viaProxy = useConfiguredProxy && resolveConfiguredProxy().isPresent();
-        HttpClient client = viaProxy ? proxyAwareClient : directClient;
-        HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        HttpResponse<InputStream> response = sendRequest(request, configuredProxy);
         try (InputStream body = response.body()) {
             String payload = BoundedHttpResponses.readUtf8(body, MAX_JSON_BYTES);
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
@@ -237,6 +306,19 @@ public class ReaderOutboundHttpClient {
                 return null;
             }
             return JsonSupport.readTree(payload);
+        }
+    }
+
+    private HttpResponse<InputStream> sendRequest(HttpRequest request, Optional<URI> configuredProxy)
+            throws IOException, InterruptedException {
+        if (configuredProxy.isEmpty()) {
+            return directClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        }
+        activeRequestProxy.set(configuredProxy.get());
+        try {
+            return proxyAwareClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        } finally {
+            activeRequestProxy.remove();
         }
     }
 
@@ -259,12 +341,15 @@ public class ReaderOutboundHttpClient {
     private final class DynamicReaderProxySelector extends ProxySelector {
         @Override
         public List<Proxy> select(URI uri) {
-            return resolveConfiguredProxy()
-                    .map(proxy -> List.of(new Proxy(
-                            Proxy.Type.HTTP,
-                            InetSocketAddress.createUnresolved(proxy.getHost(), proxy.getPort())
-                    )))
-                    .orElse(List.of(Proxy.NO_PROXY));
+            URI pinned = activeRequestProxy.get();
+            if (pinned == null) {
+                // 走代理客户端却没有单次请求钉死的代理地址，必须 fail-closed 禁止静默降级直连。
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "阅读刮削代理会话未就绪");
+            }
+            return List.of(new Proxy(
+                    Proxy.Type.HTTP,
+                    InetSocketAddress.createUnresolved(pinned.getHost(), pinned.getPort())
+            ));
         }
 
         @Override

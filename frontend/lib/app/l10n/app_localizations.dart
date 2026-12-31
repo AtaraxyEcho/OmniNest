@@ -33737,6 +33737,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Ask an administrator to enable this scraper source in Config Center'**
   String get metadataMatchContactAdmin;
+
+  /// No description provided for @tasksBackgroundNotificationChannelDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Completion and failure notifications for uploads, downloads, scans, and other background tasks'**
+  String get tasksBackgroundNotificationChannelDesc;
+
+  /// No description provided for @errorNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Requested resource not found'**
+  String get errorNotFound;
+
+  /// No description provided for @errorTaskNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Task not found or already cleaned up'**
+  String get errorTaskNotFound;
+
+  /// No description provided for @errorResourceInUse.
+  ///
+  /// In en, this message translates to:
+  /// **'Resource is currently in use'**
+  String get errorResourceInUse;
+
+  /// No description provided for @errorFileLifecycleConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'File is being deleted or modified; please retry later'**
+  String get errorFileLifecycleConflict;
+
+  /// No description provided for @errorMediaNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Media item not found'**
+  String get errorMediaNotFound;
+
+  /// No description provided for @errorMusicPlatformNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Music platform account is not connected'**
+  String get errorMusicPlatformNotConnected;
+
+  /// No description provided for @errorMusicPlatformAuthExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Music platform authorization expired; please sign in again'**
+  String get errorMusicPlatformAuthExpired;
+
+  /// No description provided for @errorBookNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Book or comic not found'**
+  String get errorBookNotFound;
+
+  /// No description provided for @errorBackdropNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Backdrop asset not found'**
+  String get errorBackdropNotFound;
+
+  /// No description provided for @errorDownloadSizeExceeded.
+  ///
+  /// In en, this message translates to:
+  /// **'File exceeds the maximum download size limit'**
+  String get errorDownloadSizeExceeded;
 }
 
 class _AppLocalizationsDelegate

@@ -644,10 +644,7 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
                       },
                       // 原型页脚无操作条，书签入口迁到本书签页签。
                       onAddBookmark:
-                          _bookmarkBusy
-                              ? null
-                              : () =>
-                                  unawaited(toggleBookmark(detail, content)),
+                          () => unawaited(toggleBookmark(detail, content)),
                       isBookmarked: _isBookmarked,
                       allowMarginMode: allowMargin,
                       marginFallsBackToInterlinear:
@@ -685,6 +682,7 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
       };
       return [
         Positioned.fill(
+          key: const ValueKey('readerPanelsPopoverSlot'),
           child: DesktopReaderPopoverHost(
             key: const ValueKey('desktop-reader-popover-host'),
             isOpen: active != null,
@@ -726,6 +724,7 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
     // 手机 / 窄屏底部抽屉槽位常驻，由 AnimatedSwitcher 承载柔和进退场。
     return [
       Positioned.fill(
+        key: const ValueKey('readerPanelsSheetSlot'),
         child: AnimatedSwitcher(
           duration: MotionToken.reduced(context, MotionToken.pageSwitch),
           reverseDuration: MotionToken.reduced(context, MotionToken.fast),

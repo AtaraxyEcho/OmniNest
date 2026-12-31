@@ -10,9 +10,11 @@ Future<String?> showFilesFolderPickerDialog({required BuildContext context}) {
 class _FolderPickerDialog extends ConsumerStatefulWidget {
   const _FolderPickerDialog({
     this.excludeIds = const {},
+    this.shared = false,
     this.mobileSheet = false,
   });
   final Set<String> excludeIds;
+  final bool shared;
   final bool mobileSheet;
 
   @override
@@ -66,6 +68,7 @@ class _FolderPickerDialogState extends ConsumerState<_FolderPickerDialog> {
       final result = await controller.listFolderOptionsPage(
         parentId,
         page: page,
+        shared: widget.shared,
       );
       if (!mounted || generation != _loadGeneration) {
         return;
@@ -118,7 +121,11 @@ class _FolderPickerDialogState extends ConsumerState<_FolderPickerDialog> {
       onSubmit: (name) async {
         await ref
             .read(fileBrowserControllerProvider.notifier)
-            .createFolderInParent(_currentParentId, name);
+            .createFolderInParent(
+              _currentParentId,
+              name,
+              shared: widget.shared,
+            );
         if (!mounted) {
           return;
         }

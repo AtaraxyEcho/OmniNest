@@ -85,13 +85,15 @@ class OfflineTextCipher {
     }
   }
 
-  /// 清除指定用户的派生列密钥缓存。
-  ///
-  /// 离线主密钥随用户数据清理被删除后，必须同步清掉这里的派生密钥：加密器是
-  /// 长生命周期实例，若继续用旧密钥写入，同进程重新登录派生出的新密钥将无法
-  /// 解开这些密文，重启后只能得到解密失败的空串。
+  final Map<String, int> _userEpochs = {};
+
+  /// 清除指定用户的派生列密钥缓存并推进驱逐代际号，阻止在途异步派生回写旧密钥。
   void evictUser(String userId) {
-    _derivedKeys.remove(userId);
+    _userEpochs[userId] = (_userEpochs[userId] ?? 0) + 1;
+    final removed = _derivedKeys.remove(userId);
+    if (removed != null) {
+      removed.destroy();
+    }
   }
 
   Future<SecretKey> _columnKey(String userId) async {
@@ -99,13 +101,16 @@ class OfflineTextCipher {
     if (cached != null) {
       return cached;
     }
+    final epoch = _userEpochs[userId] ?? 0;
     final master = await _keyStore.readOrCreate(userId);
     final derived = await Hkdf(hmac: Hmac.sha256(), outputLength: 32).deriveKey(
       secretKey: SecretKey(master.bytes),
       nonce: List<int>.filled(32, 0),
       info: utf8.encode(_keyInfo),
     );
-    _derivedKeys[userId] = derived;
+    if ((_userEpochs[userId] ?? 0) == epoch) {
+      _derivedKeys[userId] = derived;
+    }
     return derived;
   }
 }

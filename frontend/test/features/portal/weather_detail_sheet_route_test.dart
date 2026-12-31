@@ -476,14 +476,11 @@ void main() {
 
     await tester.tap(find.text('open-router'));
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey<String>('weather-sheet-drag-handle')),
-      findsOneWidget,
-    );
+    expect(find.text('HANGZHOU · LOCAL WEATHER'), findsOneWidget);
 
-    // 向下拖拽把手超过阈值关闭抽屉。
+    // 向下拖拽头部超过阈值关闭抽屉（原型头部直接铺写真实景，整块头部承接下拉手势）。
     await tester.drag(
-      find.byKey(const ValueKey<String>('weather-sheet-drag-handle')),
+      find.text('HANGZHOU · LOCAL WEATHER'),
       const Offset(0, 160),
     );
     await tester.pumpAndSettle();

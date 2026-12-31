@@ -35,7 +35,7 @@ class ReaderComicService {
 
 /// 漫画应用服务 Provider。
 final readerComicServiceProvider = Provider<ReaderComicService>((ref) {
-  return ReaderComicService(ref.read(readerApiProvider));
+  return ReaderComicService(ref.watch(readerApiProvider));
 });
 
 class ComicManifestMonitorState {

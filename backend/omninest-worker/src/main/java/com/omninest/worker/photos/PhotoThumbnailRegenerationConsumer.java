@@ -29,6 +29,11 @@ public class PhotoThumbnailRegenerationConsumer {
     @RabbitListener(queues = QueueNames.PHOTO_THUMBNAILS_QUEUE)
     public void handle(PhotoThumbnailRegenerationEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的缩略图重生成消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到缩略图重生成任务: taskId={}, ownerUserId={}", event.taskId(), event.ownerUserId());
             photoAdminService.executeThumbnailRegeneration(event.taskId(), event.ownerUserId());

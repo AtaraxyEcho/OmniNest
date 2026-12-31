@@ -1002,15 +1002,15 @@ void main() {
       expect(musicLyricLineOpacity(sample, 1), 0.50);
       expect(musicLyricLineOpacity(sample, 3), 0.15);
 
-      // 默认值 0.8 → 倍率 1.6：未读行整体提亮，超过满亮的档位被夹到 1。
+      // 默认值 0.32 → 倍率 0.64：未读行按比例压暗以突出在读句。
       final fresh = resolveMusicLyricSpec(
         PortalMusicLayout.left,
         1,
         inactiveOpacity: PortalLyricVisualSettings.defaults.inactiveOpacity,
       );
-      expect(musicLyricLineOpacity(fresh, 1), 0.80);
-      expect(musicLyricLineOpacity(fresh, 2), 0.48);
-      expect(musicLyricLineOpacity(fresh, 3), 0.24);
+      expect(musicLyricLineOpacity(fresh, 1), closeTo(0.32, 1e-9));
+      expect(musicLyricLineOpacity(fresh, 2), closeTo(0.192, 1e-9));
+      expect(musicLyricLineOpacity(fresh, 3), closeTo(0.096, 1e-9));
 
       // 倍率 1.0 / 0.5 = 2：整体提亮，最远档 0.15 → 0.30，最近档封顶满亮。
       final bright = resolveMusicLyricSpec(

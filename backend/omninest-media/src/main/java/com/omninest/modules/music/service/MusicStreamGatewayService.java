@@ -189,8 +189,13 @@ public class MusicStreamGatewayService {
                     .header(HttpHeaders.CONTENT_RANGE, "bytes */" + totalBytes)
                     .build();
         }
-        Optional<FileContentRange> slice = filePlaybackContentService.openFileRange(
-                requester, fileNodeId, parsed.start(), parsed.length());
+        Optional<FileContentRange> slice;
+        try {
+            slice = filePlaybackContentService.openFileRange(
+                    requester, fileNodeId, parsed.start(), parsed.length());
+        } catch (BusinessException exception) {
+            return localFailure(exception);
+        }
         if (slice.isEmpty()) {
             return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
                     .header(HttpHeaders.CONTENT_RANGE, "bytes */" + totalBytes)
@@ -222,7 +227,8 @@ public class MusicStreamGatewayService {
                 .header(HttpHeaders.ACCEPT_RANGES, "bytes")
                 .header(HttpHeaders.CONTENT_LENGTH, Long.toString(contentLength))
                 .header(HttpHeaders.CACHE_CONTROL, "no-store, no-cache, must-revalidate")
-                .header(HttpHeaders.PRAGMA, "no-cache");
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .header("X-Content-Type-Options", "nosniff");
         if (contentRange != null) {
             builder.header(HttpHeaders.CONTENT_RANGE, contentRange);
         }

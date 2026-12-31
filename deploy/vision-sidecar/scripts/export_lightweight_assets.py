@@ -35,7 +35,7 @@ from PIL import Image
 VISION_MODEL = "MobileCLIP2-S0"
 VISION_PRETRAINED = "dfndr2b"
 
-# 与后端 PhotoLabelPolicy.java 严格对齐的 41 个受控视觉标签及英文 Prompt。
+# 与后端 PhotoLabelPolicy.java 严格对齐的 40 个受控视觉标签及英文 Prompt。
 POLICY_PROMPTS = [
     ("SUBJECT", "person", "a photo of a person, man, woman, or child"),
     ("SUBJECT", "cat", "a photo of a cat or kitten"),

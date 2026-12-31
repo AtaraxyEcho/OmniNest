@@ -404,7 +404,7 @@ public class FileQueryService {
         }
         if (!personalIds.isEmpty()) {
             List<BatchItemResult> personalResults = transactionTemplate.execute(
-                    status -> deletePersonalBatch(ownerUserId, ownedNodes, personalIds));
+                    status -> deletePersonalBatch(ownerUserId, personalIds));
             if (personalResults != null) {
                 personalResults.forEach(result -> resultsById.put(result.id(), result));
             }
@@ -424,20 +424,39 @@ public class FileQueryService {
                 .toList();
     }
 
-    private List<BatchItemResult> deletePersonalBatch(
-            UUID ownerUserId, Map<UUID, FileNode> nodesById, List<UUID> fileIds) {
+    private List<BatchItemResult> deletePersonalBatch(UUID ownerUserId, List<UUID> fileIds) {
+        // 先获取目录树写锁再在事务内重载受管个人空间实体，杜绝锁前脱管快照导致的旧路径漏删或跨空间误删。
         fileNodeRepository.lockDirectoryTree(ownerUserId, SpaceType.PERSONAL);
+        Map<UUID, FileNode> managedById = fileNodeRepository
+                .findByOwnerUserIdAndIdInAndDeletedFalse(ownerUserId, fileIds).stream()
+                .filter(node -> node.getSpaceType() == SpaceType.PERSONAL)
+                .collect(Collectors.toMap(FileNode::getId, node -> node, (left, right) -> left));
+        List<FileNode> managedNodes = new ArrayList<>(managedById.values());
         List<BatchItemResult> results = new ArrayList<>();
         Instant deletedAt = Instant.now();
         List<UUID> allDeletedIds = new ArrayList<>();
         List<UUID> rootIds = new ArrayList<>();
         List<FileNode> allToSave = new ArrayList<>();
         for (UUID fileId : fileIds) {
-            FileNode node = nodesById.get(fileId);
+            FileNode node = managedById.get(fileId);
+            if (node == null) {
+                results.add(BatchItemResult.skipped(fileId, "文件不存在或已删除"));
+                continue;
+            }
             try {
                 requireManagedNode(node);
             } catch (BusinessException exception) {
                 results.add(BatchItemResult.failed(fileId, exception.errorCode().name(), exception.getMessage()));
+                continue;
+            }
+            // 若同批已选中某祖先目录，则该子节点已由祖先的 softDeleteDescendants 统一软删，
+            // 不能再把脱管子节点加入 allToSave，否则 clearAutomatically 后 saveAll 会触发乐观锁失败。
+            boolean coveredByAncestor = managedNodes.stream().anyMatch(other ->
+                    !other.getId().equals(node.getId())
+                            && NodeType.FOLDER.getValue().equals(other.getNodeType())
+                            && node.getNormalizedPath().startsWith(other.getNormalizedPath() + "/"));
+            if (coveredByAncestor) {
+                results.add(BatchItemResult.success(fileId));
                 continue;
             }
             markDeleted(node, ownerUserId, deletedAt);
@@ -487,6 +506,15 @@ public class FileQueryService {
     public void requireSharedLifecycleOperator(UUID operatorId, FileNode node) {
         if (node.getSpaceType() == SpaceType.SHARED) {
             sharedSpaceService.validateSharedLifecycleOperator(operatorId, node);
+        }
+    }
+
+    /**
+     * 复核共享空间目录彻底删除的整棵子树（含已软删节点）权限，防止无 CAN_DELETE_ANY 的成员粉碎他人文件。
+     */
+    public void requireSharedPurgeSubtreeOperator(UUID operatorId, FileNode root) {
+        if (root != null && root.getSpaceType() == SpaceType.SHARED) {
+            sharedSpaceService.validateSharedPurgeSubtreeOperator(operatorId, root);
         }
     }
 

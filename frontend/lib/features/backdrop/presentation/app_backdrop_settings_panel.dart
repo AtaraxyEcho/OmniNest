@@ -366,13 +366,22 @@ class _AppBackdropSettingsContentState
     if (failures.length == 1) {
       final failure = failures.single;
       return switch (failure.code) {
-        '8003' || '4003' => l10n.portalLocalBackdropQuotaExceeded,
+        'BACKDROP_QUOTA_EXCEEDED' ||
+        'FILE_QUOTA_EXCEEDED' ||
+        '8003' ||
+        '4003' => l10n.portalLocalBackdropQuotaExceeded,
+        'BACKDROP_UNSUPPORTED_FORMAT' ||
         '8002' => l10n.portalLocalBackdropUnsupportedFormat,
-        '8004' || '4002' => l10n.portalLocalBackdropFileTooLarge,
+        'BACKDROP_FILE_TOO_LARGE' ||
+        'FILE_SIZE_EXCEEDED' ||
+        '8004' ||
+        '4002' => l10n.portalLocalBackdropFileTooLarge,
+        'BACKDROP_SCAN_UNAVAILABLE' ||
         '8005' => l10n.portalLocalBackdropScanUnavailable,
+        'BACKDROP_MALWARE_DETECTED' ||
         '8006' => l10n.portalLocalBackdropMalwareDetected,
-        '8007' => l10n.portalLocalBackdropScanFailed,
-        '429' => l10n.portalLocalBackdropRateLimited,
+        'BACKDROP_SCAN_FAILED' || '8007' => l10n.portalLocalBackdropScanFailed,
+        'RATE_LIMITED' || '429' => l10n.portalLocalBackdropRateLimited,
         _ => l10n.portalLocalBackdropUploadFailedNames(failure.title),
       };
     }

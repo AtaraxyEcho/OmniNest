@@ -97,27 +97,34 @@ public class ExternalStorageAccountService {
 
     /**
      * 创建外部存储账户。
-     * OAuth 类连接器在实例级应用未配置时直接拒绝，避免保存出无法授权的僵尸连接。
+     * OAuth 类连接器在实例级应用未配置时直接拒绝，避免保存出无法授权的僵尸连接；
+     * 端点 DNS/SSRF 校验放在数据库事务外执行，避免慢 DNS 长时间占满连接池。
      *
      * @param ownerUserId 用户 ID
      * @param request     创建请求
      * @return 创建后的外部存储安全展示信息
      */
-    @Transactional(rollbackFor = Exception.class)
     public ExternalStorageAccountDto createExternalAccount(UUID ownerUserId, CreateExternalStorageRequest request) {
         String provider = ExternalStorageProviders.requireAllowed(request.provider());
         if (isOAuthProvider(provider) && externalStorageOAuthService.findAppCredentials(provider).isEmpty()) {
             throw new BusinessException(ErrorCode.CONFIG_VALUE_INVALID,
                     "该连接器尚未配置实例级 OAuth 应用，请联系管理员在管理后台的外部存储页面完成配置后再创建");
         }
-        StorageExternalAccount account = new StorageExternalAccount();
-        account.setOwnerUserId(ownerUserId);
-        account.setProvider(provider);
-        account.setDisplayName(request.displayName().trim());
         String sanitizedCredentials = ExternalStorageCredentialCodec.sanitize(provider, request.encryptedCredentials());
         endpointGuard.validate(provider, parseCredentials(sanitizedCredentials));
-        account.setEncryptedCredentials(externalStorageCredentialService.encrypt(sanitizedCredentials));
-        return toExternalAccountDto(externalAccountRepository.save(account));
+        String encrypted = externalStorageCredentialService.encrypt(sanitizedCredentials);
+        StorageExternalAccount saved = new TransactionTemplate(transactionManager).execute(status -> {
+            StorageExternalAccount account = new StorageExternalAccount();
+            account.setOwnerUserId(ownerUserId);
+            account.setProvider(provider);
+            account.setDisplayName(request.displayName().trim());
+            account.setEncryptedCredentials(encrypted);
+            return externalAccountRepository.save(account);
+        });
+        if (saved == null) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "外部存储创建失败");
+        }
+        return toExternalAccountDto(saved);
     }
 
     private boolean isOAuthProvider(String provider) {
@@ -138,6 +145,18 @@ public class ExternalStorageAccountService {
      */
     public ExternalStorageAccountDto updateExternalAccount(UUID ownerUserId, UUID accountId,
                                                            UpdateExternalStorageRequest request) {
+        // 先在事务外读取、合并凭据并完成阻塞 DNS/SSRF 校验，避免慢 DNS 占用数据库连接。
+        StorageExternalAccount snapshot = externalAccountRepository
+                .findByIdAndOwnerUserId(accountId, ownerUserId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "外部存储不存在"));
+        String snapshotJson = externalStorageCredentialService.decryptToJson(snapshot.getEncryptedCredentials());
+        String preMergedJson = ExternalStorageCredentialCodec.mergeForUpdate(
+                snapshot.getProvider(),
+                snapshotJson,
+                request.encryptedCredentials()
+        );
+        endpointGuard.validate(snapshot.getProvider(), parseCredentials(preMergedJson));
+
         UpdateOutcome outcome = new TransactionTemplate(transactionManager).execute(status -> {
             StorageExternalAccount account = externalAccountRepository
                     .findByIdAndOwnerUserId(accountId, ownerUserId)
@@ -149,7 +168,6 @@ public class ExternalStorageAccountService {
                     existingJson,
                     request.encryptedCredentials()
             );
-            endpointGuard.validate(account.getProvider(), parseCredentials(mergedJson));
             boolean credentialsChanged = !mergedJson.equals(existingJson);
             account.setDisplayName(request.displayName().trim());
             if (credentialsChanged) {

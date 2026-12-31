@@ -102,6 +102,7 @@ public class ExternalImportExecutionService {
     private static final int POLL_INTERVAL_SECONDS = 2;
     private static final int MAX_RCLONE_RETRIES = 3;
     private static final long RCLONE_IDLE_TIMEOUT_MINUTES = 30;
+    private static final long RCLONE_MAX_TOTAL_HOURS = 12;
 
     /** 大于此阈值的文件使用 multipart 并行上传。 */
     private static final long MULTIPART_THRESHOLD_BYTES = 64L * 1024 * 1024;
@@ -237,7 +238,11 @@ public class ExternalImportExecutionService {
                 prepResult.quarantineObjectKey
         );
         if (size > MULTIPART_THRESHOLD_BYTES) {
-            multipartUpload(task.getId(), quarantineKey, file, size, mimeType, baseTransferred);
+            boolean uploaded = multipartUpload(
+                    task.getId(), quarantineKey, file, size, mimeType, baseTransferred);
+            if (!uploaded) {
+                return null;
+            }
         } else {
             try (InputStream raw = Files.newInputStream(file)) {
                 InputStream progressStream = ExternalImportStreams.tracking(raw, bytesRead -> {
@@ -246,7 +251,8 @@ public class ExternalImportExecutionService {
                 });
                 objectStorageClient.putObject(quarantineKey, progressStream, size, mimeType);
             } catch (IOException e) {
-                throw new IllegalStateException("读取文件失败: " + file, e);
+                // 不在异常消息中拼接宿主机临时绝对路径，避免写入 error_summary 并暴露给用户通知。
+                throw new IllegalStateException("读取导入临时文件失败", e);
             }
         }
 
@@ -311,6 +317,22 @@ public class ExternalImportExecutionService {
                     return null;
                 }
 
+                // 耗时数分钟的上传与安全扫描结束后，必须先获取目录树锁并重新加载父节点与可用名称，
+                // 避免复用事务 1 的陈旧快照导致 normalized_path 错乱、挂到已删除目录或并发同名冲突。
+                SpaceType spaceType = resolveSpaceType(t);
+                fileNodeRepository.lockDirectoryTree(
+                        spaceType == SpaceType.SHARED ? null : t.getOwnerUserId(),
+                        spaceType
+                );
+                FileNode freshParent = resolveParent(t, destinationParentId);
+                String freshAvailableName = ExternalImportNames.resolveAvailable(
+                        fileNodeRepository,
+                        t,
+                        spaceType,
+                        freshParent == null ? null : freshParent.getId(),
+                        fileName
+                );
+
                 FileObject fileObject = new FileObject();
                 fileObject.setBucketName(targetBucket);
                 fileObject.setObjectKey(prepResult.targetObjectKey);
@@ -321,24 +343,26 @@ public class ExternalImportExecutionService {
 
                 FileNode fileNode = new FileNode();
                 fileNode.setOwnerUserId(t.getOwnerUserId());
-                fileNode.setParentId(prepResult.targetParent == null ? null : prepResult.targetParent.getId());
+                fileNode.setParentId(freshParent == null ? null : freshParent.getId());
                 fileNode.setNodeType(NodeType.FILE.getValue());
-                fileNode.setName(prepResult.availableName);
-                fileNode.setNormalizedPath(resolveChildPath(prepResult.targetParent, prepResult.availableName));
+                fileNode.setName(freshAvailableName);
+                fileNode.setNormalizedPath(resolveChildPath(freshParent, freshAvailableName));
                 fileNode.setMimeType(effectiveMimeType);
                 fileNode.setSizeBytes(savedObject.getSizeBytes());
                 fileNode.setCurrentObjectId(savedObject.getId());
                 fileNode.setSourceType(SourceType.RCLONE.getValue());
-                fileNode.setSpaceType(prepResult.spaceType);
-                if (prepResult.spaceType == SpaceType.SHARED) {
+                fileNode.setSpaceType(spaceType);
+                if (spaceType == SpaceType.SHARED) {
                     fileNode.setUploadedBy(t.getOwnerUserId());
                 }
                 FileNode persistedNode = fileNodeRepository.save(fileNode);
-                if (prepResult.spaceType == SpaceType.SHARED) {
+                if (spaceType == SpaceType.SHARED) {
                     // 与节点落库同事务原子记账：超额时连同 FileNode/FileObject 一起回滚。
                     // 断点续传会跳过已入库文件，重试不会重复进入本事务。
                     sharedSpaceQuotaService.increaseUsage(savedObject.getSizeBytes(), 1L);
                 }
+                // 与节点落库同事务置 AVAILABLE，消除事务提交后进程崩溃导致 CLEAN 残留与配额漏算窗口。
+                ingressLifecycleService.markAvailableWithinTransaction(ingressId, persistedNode.getId());
                 registerUploadEvents(persistedNode, savedObject);
                 return persistedNode;
             });
@@ -351,8 +375,6 @@ public class ExternalImportExecutionService {
                         "外部导入在发布前被取消"
                 );
                 removeObjectQuietly(targetKey);
-            } else {
-                ingressLifecycleService.markAvailable(ingressId, savedNode.getId());
             }
             return savedNode;
         } catch (RuntimeException exception) {
@@ -434,7 +456,7 @@ public class ExternalImportExecutionService {
      * 将文件分为多个 32MB 分片，使用 4 个虚拟线程并行上传，
      * 每个分片的进度通过回调汇总到任务进度。
      */
-    private void multipartUpload(
+    private boolean multipartUpload(
             UUID taskId, ObjectStorageKey key, Path file,
             long size, String mimeType, long baseTransferred
     ) {
@@ -523,11 +545,12 @@ public class ExternalImportExecutionService {
         }
         if (isCancelled(taskId)) {
             objectStorageClient.abortMultipartUpload(key, uploadId);
-            return;
+            return false;
         }
 
         completedParts.sort(Comparator.comparingInt(ObjectStorageCompletedPart::partNumber));
         objectStorageClient.completeMultipartUpload(key, uploadId, completedParts);
+        return true;
     }
 
     /** 计算文件分片信息。 */
@@ -582,8 +605,8 @@ public class ExternalImportExecutionService {
             }
             updateRcloneJobId(task.getId(), rcloneJobId);
 
-            log.info("Rclone 导入已启动: taskId={}, jobId={}, sourceKind={}, src={} → dst={}",
-                    task.getId(), rcloneJobId, task.getSourceKind(), task.getSourcePath(), dstFs);
+            log.info("Rclone 导入已启动: taskId={}, jobId={}, sourceKind={}",
+                    task.getId(), rcloneJobId, task.getSourceKind());
 
             // 轮询等待完成
             boolean completed = waitForCompletion(task, rcloneJobId, group);
@@ -601,7 +624,7 @@ public class ExternalImportExecutionService {
                         task.getId(), e.getClass().getSimpleName());
                 throw ExternalImportTransientException.wrap(e);
             }
-            log.warn("外部存储导入失败: taskId={}, message={}", task.getId(), e.getMessage());
+            log.warn("外部存储导入失败: taskId={}, errorType={}", task.getId(), e.getClass().getSimpleName());
             markFailed(task.getId(), ExternalImportFiles.summarize(e), ThrowableDescriber.describe(e));
         } finally {
             ExternalImportFiles.cleanupTempDir(fileTreeScanner, tempDir);
@@ -749,6 +772,8 @@ public class ExternalImportExecutionService {
         UUID taskId = task.getId();
         int consecutiveFailures = 0;
         Instant startedAt = Instant.now();
+        Instant lastProgressAt = startedAt;
+        long lastTransferredBytes = -1L;
         while (true) {
             // 检查是否被取消
             if (isCancelled(taskId)) {
@@ -756,10 +781,13 @@ public class ExternalImportExecutionService {
                 markCancelled(taskId);
                 return false;
             }
-            // 总超时兜底：避免 rclone 一直 active 且无成功/取消时消费线程永久占用。
-            if (Duration.between(startedAt, Instant.now()).toMinutes() >= RCLONE_IDLE_TIMEOUT_MINUTES) {
+            Instant now = Instant.now();
+            // 空闲超时按真实传输字节推进刷新，避免 15GB 合法大文件正常传输超过 30 分钟被误杀；
+            // 同时保留 12 小时绝对总时长上限兜底。
+            if (Duration.between(lastProgressAt, now).toMinutes() >= RCLONE_IDLE_TIMEOUT_MINUTES
+                    || Duration.between(startedAt, now).toHours() >= RCLONE_MAX_TOTAL_HOURS) {
                 stopRcloneJobQuietly(rcloneJobId);
-                markFailed(taskId, "外部导入长时间未完成，已超时中止");
+                markFailed(taskId, "外部导入长时间无进度或超时，已中止");
                 return false;
             }
 
@@ -767,7 +795,11 @@ public class ExternalImportExecutionService {
                 RcloneGateway.JobStatus jobStatus = rcloneGateway.queryJobStatus(rcloneJobId);
 
                 // 获取传输统计并实时执行体积/配额护栏；超限时立即终止 rclone 作业。
-                updateProgressFromStats(task, rcloneJobId, group);
+                long observedTransferred = updateProgressFromStats(task, rcloneJobId, group);
+                if (observedTransferred > lastTransferredBytes) {
+                    lastTransferredBytes = observedTransferred;
+                    lastProgressAt = Instant.now();
+                }
 
                 if (jobStatus.finished()) {
                     if (jobStatus.successful()) {
@@ -799,7 +831,7 @@ public class ExternalImportExecutionService {
     /**
      * 从 rclone core/stats 获取传输进度并更新任务；若发现总量或已传输字节超限则立即终止作业。
      */
-    private void updateProgressFromStats(StorageImportTask task, int rcloneJobId, String group) {
+    private long updateProgressFromStats(StorageImportTask task, int rcloneJobId, String group) {
         UUID taskId = task.getId();
         try {
             RcloneGateway.TransferStats stats = rcloneGateway.queryTransferStats(group);
@@ -825,11 +857,13 @@ public class ExternalImportExecutionService {
                 importTaskRepository.save(current);
                 taskRecordService.updateProgress(systemTaskId(current), progressFromBytes(totalBytes, transferredBytes));
             });
+            return transferredBytes;
         } catch (BusinessException guardViolation) {
             stopRcloneJobQuietly(rcloneJobId);
             throw guardViolation;
         } catch (Exception e) {
             log.debug("获取 rclone 传输统计失败: taskId={}", taskId, e);
+            return -1L;
         }
     }
 
@@ -948,6 +982,10 @@ public class ExternalImportExecutionService {
         return transactionTemplate.execute(status -> {
             StorageImportTask currentTask = requireTask(task.getId());
             SpaceType spaceType = resolveSpaceType(currentTask);
+            fileNodeRepository.lockDirectoryTree(
+                    spaceType == SpaceType.SHARED ? null : currentTask.getOwnerUserId(),
+                    spaceType
+            );
             if (isResumedRun(task.getId())) {
                 Optional<UUID> reusableRoot = ExternalImportResumeDetector.reusableRoot(
                         fileNodeRepository, currentTask, spaceType);
@@ -1020,8 +1058,12 @@ public class ExternalImportExecutionService {
     private UUID createChildFolder(StorageImportTask task, UUID parentId, String folderName) {
         return transactionTemplate.execute(status -> {
             StorageImportTask currentTask = requireTask(task.getId());
-            FileNode parent = resolveParent(currentTask, parentId);
             SpaceType spaceType = resolveSpaceType(currentTask);
+            fileNodeRepository.lockDirectoryTree(
+                    spaceType == SpaceType.SHARED ? null : currentTask.getOwnerUserId(),
+                    spaceType
+            );
+            FileNode parent = resolveParent(currentTask, parentId);
             if (isResumedRun(task.getId())) {
                 Optional<UUID> reusable = ExternalImportResumeDetector.reusableFolder(
                         fileNodeRepository, currentTask, spaceType, parentId, folderName);

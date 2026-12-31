@@ -11,6 +11,7 @@ import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/app/theme/mobile_layout_tokens.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 import 'package:omninest/core/auth/auth_screen_chrome.dart';
+import 'package:omninest/core/errors/error_code_l10n.dart';
 import 'package:omninest/core/auth/login_page_controller.dart';
 import 'package:omninest/core/auth/redirect_target.dart';
 import 'package:omninest/core/auth/login_two_factor_panel.dart';
@@ -72,7 +73,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   String? _errorText(LoginPageError? error, AppLocalizations l10n) {
     return switch (error) {
       null => null,
-      LoginPageMessage(:final text) => text,
+      LoginPageMessage(:final text, :final code) =>
+        (code != null && code.isNotEmpty)
+            ? l10n.messageForErrorCode(code, fallback: text)
+            : text,
       LoginPageConnectionError() => l10n.loginConnectionError,
       LoginPageRequestError() => l10n.loginRequestFailed,
       LoginPageGenericError() => l10n.loginFailed,

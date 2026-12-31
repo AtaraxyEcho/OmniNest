@@ -65,6 +65,24 @@ void main() {
     expect(imported.fileNodeId, 'recovered-id');
   });
 
+  test('安全扫描等待期间取消导入立即中止轮询', () async {
+    final fileApi = _ScanningFileApi();
+    final taskApi = _HangingScanTaskApi();
+    final service = MediaImportService(fileApi, taskApi);
+    final cancellationToken = MediaImportCancellationToken();
+
+    final future = service.importFile(
+      file: await _photoFile(),
+      parentId: 'photos',
+      reuseExistingFiles: false,
+      cancellationToken: cancellationToken,
+    );
+    await taskApi.started.future;
+    cancellationToken.cancel();
+
+    await expectLater(future, throwsA(isA<MediaImportCancelledException>()));
+  });
+
   test('安全扫描终态拒绝时抛出稳定错误码', () async {
     final fileApi = _ScanningFileApi();
     final taskApi = _FailedScanTaskApi();
@@ -711,9 +729,42 @@ class _CompletedScanTaskApi extends TaskApi {
     String taskId, {
     Duration timeout = const Duration(minutes: 30),
     Duration interval = const Duration(seconds: 1),
+    void Function()? checkCancelled,
+    Future<void>? cancelSignal,
   }) async {
     waitCalled = true;
+    checkCancelled?.call();
     return _taskRecord('COMPLETED', _resultJson);
+  }
+}
+
+class _HangingScanTaskApi extends TaskApi {
+  _HangingScanTaskApi()
+    : super(
+        ApiClient(
+          const AppEnvironment(
+            apiBaseUrl: 'http://localhost:8080/api/v1',
+            wsBaseUrl: 'ws://localhost:8080/ws',
+          ),
+        ),
+      );
+
+  final Completer<void> started = Completer<void>();
+
+  @override
+  Future<TaskRecord> get(String taskId) async {
+    if (!started.isCompleted) {
+      started.complete();
+    }
+    return TaskRecord(
+      id: taskId,
+      taskType: 'FILE_SECURITY_SCAN',
+      status: 'RUNNING',
+      progress: 50,
+      retryCount: 0,
+      maxRetries: 3,
+      createdAt: DateTime.now(),
+    );
   }
 }
 
@@ -733,7 +784,10 @@ class _FailedScanTaskApi extends TaskApi {
     String taskId, {
     Duration timeout = const Duration(minutes: 30),
     Duration interval = const Duration(seconds: 1),
+    void Function()? checkCancelled,
+    Future<void>? cancelSignal,
   }) async {
+    checkCancelled?.call();
     return _taskRecord('DLQ', 'Eicar-Signature FOUND');
   }
 }

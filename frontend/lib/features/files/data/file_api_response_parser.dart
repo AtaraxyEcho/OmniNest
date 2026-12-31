@@ -51,6 +51,27 @@ class FileApiResponseParser {
         .toList();
   }
 
+  /// 解析批量删除/恢复/移动接口返回的逐项执行结果（`ApiResponse<List<BatchItemResult>>`）。
+  List<FileBatchItemResult> parseBatchItemResults(Map<String, dynamic>? body) {
+    final envelope = parseEnvelope(body);
+    final data = envelope['data'];
+    if (data is! List) {
+      return const [];
+    }
+    return data
+        .whereType<Map>()
+        .map((row) {
+          final json = row.cast<String, dynamic>();
+          return FileBatchItemResult(
+            id: json['id']?.toString() ?? '',
+            status: json['status']?.toString() ?? 'SUCCESS',
+            errorCode: json['errorCode']?.toString(),
+            message: json['message']?.toString(),
+          );
+        })
+        .toList(growable: false);
+  }
+
   FileUploadSession parseUploadSessionResponse(Map<String, dynamic>? body) {
     return FileUploadSessionDto.fromJson(parseData(body)).toDomain();
   }

@@ -176,7 +176,7 @@ class DevApplicationProfileContextSmokeTest extends ApplicationProfileContextSmo
                 "omninest.object-storage.access-key=smoke-s3-access",
                 "omninest.object-storage.secret-key=smoke-s3-secret-012345",
                 "omninest.rclone.password=smoke-rclone-password",
-                "photo.ai.secret=smoke-ai-sidecar-secret",
+                "photo.ai.secret=smoke-ai-sidecar-secret-at-least-32-bytes",
                 "omninest.setup.enabled=false"
         }
 )

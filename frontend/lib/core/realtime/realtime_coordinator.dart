@@ -230,8 +230,12 @@ class RealtimeCoordinator {
         schemaVersion: 1,
       );
       _emitDirty(changed);
-      cursor = page.nextCursor;
-      if (!page.hasMore) break;
+      final nextCursor = page.nextCursor;
+      if (!page.hasMore || nextCursor <= cursor) {
+        cursor = nextCursor;
+        break;
+      }
+      cursor = nextCursor;
     }
     await _store.cleanupProcessedEvents();
   }

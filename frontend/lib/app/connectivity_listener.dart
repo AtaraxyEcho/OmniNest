@@ -52,13 +52,20 @@ class ConnectivityListener {
   /// 重放对同一批失败反复打扰；全部重试成功后计数归零。
   Stream<int> get replayFailureStream => _replayFailureController.stream;
 
-  /// 开始监听网络状态变化。
+  bool _stopped = false;
+  bool _started = false;
+
+  /// 开始监听网络状态变化（幂等，重复调用不覆盖既有订阅与定时器）。
   void start() {
+    if (_stopped || _started) {
+      return;
+    }
+    _started = true;
     _subscription = Connectivity().onConnectivityChanged.listen(
       _onConnectivityChanged,
     );
     _replayTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (_hasConnection) {
+      if (!_stopped && _hasConnection) {
         unawaited(replaySyncQueue());
       }
     });
@@ -67,6 +74,8 @@ class ConnectivityListener {
 
   /// 停止监听。
   void stop() {
+    _stopped = true;
+    _started = false;
     _subscription?.cancel();
     _subscription = null;
     _replayTimer?.cancel();
@@ -80,6 +89,9 @@ class ConnectivityListener {
   }
 
   void _onConnectivityChanged(List<ConnectivityResult> results) {
+    if (_stopped) {
+      return;
+    }
     // 除 none 以外的任何通道都视为在线：Linux 网桥、WSL/Hyper-V 虚拟交换机与
     // 蓝牙共享网络会返回 other/bluetooth，按白名单判断会误报永久离线并停摆同步。
     final connected =
@@ -91,14 +103,18 @@ class ConnectivityListener {
     if (changed && !_onlineController.isClosed) {
       _onlineController.add(connected);
     }
-    if (_hasConnection) {
+    if (_hasConnection && !_stopped) {
       unawaited(replaySyncQueue());
     }
   }
 
   Future<void> _initializeConnectivity() async {
     try {
-      _onConnectivityChanged(await Connectivity().checkConnectivity());
+      final results = await Connectivity().checkConnectivity();
+      if (_stopped) {
+        return;
+      }
+      _onConnectivityChanged(results);
     } on Exception catch (error) {
       if (kDebugMode) {
         devLog('网络状态初始化失败: $error');
@@ -109,7 +125,7 @@ class ConnectivityListener {
   /// 重放同步队列中的待处理操作。
   @visibleForTesting
   Future<void> replaySyncQueue() async {
-    if (_replaying) {
+    if (_stopped || _replaying) {
       return;
     }
     if (_fileApi == null &&
@@ -122,11 +138,23 @@ class ConnectivityListener {
     var failures = 0;
     try {
       await _replayReaderSyncQueue();
+      if (_stopped) {
+        return;
+      }
       await _syncQueue.retryFailed();
+      if (_stopped) {
+        return;
+      }
       final pending = await _syncQueue.dequeue(limit: 50);
       for (final op in pending) {
+        if (_stopped) {
+          return;
+        }
         try {
           await _dispatch(op);
+          if (_stopped) {
+            return;
+          }
           await _syncQueue.markCompleted(op.id);
         } on Object catch (e) {
           // 损坏行的 jsonDecode 结果类型不匹配抛的是 Error（TypeError），
@@ -135,19 +163,25 @@ class ConnectivityListener {
             devLog('同步操作失败: id=${op.id}, type=${op.type}, error=$e');
           }
           failures++;
-          await _syncQueue.markFailed(op.id);
+          if (!_stopped) {
+            await _syncQueue.markFailed(op.id);
+          }
         }
       }
       // 已完成行不再需要保留：长期运行必须定期回收，否则队列表无限膨胀。
-      await _syncQueue.clearCompleted();
+      if (!_stopped) {
+        await _syncQueue.clearCompleted();
+      }
     } finally {
       _replaying = false;
-      if (failures == 0) {
-        _lastReportedFailures = 0;
-      } else if (failures > _lastReportedFailures) {
-        _lastReportedFailures = failures;
-        if (!_replayFailureController.isClosed) {
-          _replayFailureController.add(failures);
+      if (!_stopped) {
+        if (failures == 0) {
+          _lastReportedFailures = 0;
+        } else if (failures > _lastReportedFailures) {
+          _lastReportedFailures = failures;
+          if (!_replayFailureController.isClosed) {
+            _replayFailureController.add(failures);
+          }
         }
       }
     }

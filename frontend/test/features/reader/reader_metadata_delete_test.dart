@@ -128,7 +128,9 @@ void main() {
     );
 
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(controller.deletedItemIds, <String>['item-1']);
     expect(controller.deletedCascades, <bool>[true]);
@@ -193,7 +195,9 @@ void main() {
     await tester.tap(find.text('Delete Book'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(
       find.textContaining('Not allowed to perform this action'),

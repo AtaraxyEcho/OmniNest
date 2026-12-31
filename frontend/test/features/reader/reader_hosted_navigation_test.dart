@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 import 'package:omninest/app/theme/app_theme.dart';
-import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/auth_session_store_base.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
@@ -15,9 +14,9 @@ import 'package:omninest/features/reader/application/reader_controller.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_bookshelf_page.dart';
 import 'package:omninest/features/reader/presentation/pages/reader_center_page.dart';
-import 'package:omninest/features/reader/presentation/widgets/reader_library_cards.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_scaffold.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_search_field.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_mobile_catalog_view.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_space_content.dart';
 
 ReaderItem _item(String id, {bool added = false}) => ReaderItem(
@@ -117,18 +116,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(ReaderLibraryGridCard), findsOneWidget);
-    expect(find.byType(ReaderSearchField), findsOneWidget);
-    expect(find.byTooltip('加入书架'), findsOneWidget);
-
-    Finder tabLabel(String label) => find.descendant(
-      of: find.byType(MobileSegmentedControl<ReaderHostedView>),
-      matching: find.text(label),
-    );
+    expect(find.byType(ReaderMobileCatalogView), findsOneWidget);
+    expect(find.text('书库'), findsWidgets);
 
     center.applyFilter();
     await tester.pump();
-    await tester.tap(tabLabel('在读'));
+    // 从托管书库返回阅读概览页（重置筛选并回到在读首页）。
+    await tester.tap(find.byType(MobileGlassIconButton).first);
     await tester.pumpAndSettle();
     expect(center.resetCalls, 1);
     expect(find.byType(ReaderSpaceContent), findsOneWidget);
@@ -136,19 +130,13 @@ void main() {
     // 阅读首页按原型不挂顶部分段条，经页内「书架」入口进入书架页。
     expect(find.byType(MobileSegmentedControl<ReaderHostedView>), findsNothing);
 
-    await tester.ensureVisible(find.text('书架').first);
-    await tester.tap(find.text('书架').first);
+    await tester.ensureVisible(find.text('查看全部').first);
+    await tester.tap(find.text('查看全部').first);
     await tester.pumpAndSettle();
 
     expect(find.byType(ReaderBookshelfPage), findsOneWidget);
-    expect(find.byType(ReaderSearchField), findsOneWidget);
-    expect(tester.getTopLeft(find.byType(TextField)).dx, 20);
-    final field = tester.widget<TextField>(find.byType(TextField));
-    expect(field.decoration!.fillColor, MobileEnvPalette.dark.surfaceTint);
-    expect(
-      (field.decoration!.border as OutlineInputBorder).borderRadius,
-      BorderRadius.circular(16),
-    );
+    expect(find.byType(ReaderMobileCatalogView), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

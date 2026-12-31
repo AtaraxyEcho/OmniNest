@@ -11,10 +11,10 @@ import com.omninest.modules.file.repository.FileUploadSessionRepository;
 import com.omninest.modules.notification.port.NotificationPublisher;
 import com.omninest.modules.quota.service.StorageQuotaService;
 import com.omninest.modules.task.domain.TaskRecord;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.StaleTaskRecovery;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import tools.jackson.core.type.TypeReference;
@@ -36,8 +36,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class FileIngressScanRetryService {
-    private static final int MAX_RETRIES = 3;
-
     private final TaskRecordService taskRecordService;
     private final TaskDispatchService taskDispatchService;
     private final FileIngressLifecycleService ingressLifecycleService;
@@ -54,27 +52,37 @@ public class FileIngressScanRetryService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void handleFailure(FileSecurityScanRequestedEvent event, Throwable exception) {
-        int currentRetries = taskRecordService.retryCount(event.taskId());
         String errorSummary = exception.getClass().getSimpleName();
-        if (exception instanceof FileIngressRejectedException || currentRetries >= MAX_RETRIES) {
+        if (exception instanceof FileIngressRejectedException) {
+            // FileIngressPromotionService 已发送精确站内拒绝通知并收敛入库/会话，
+            // 此处仅落任务死信终态与幂等兜底，严禁向用户重复发送第二条通用失败通知。
             taskRecordService.markDeadLetter(event.taskId(), errorSummary, StackSummaries.summarize(exception));
+            rejectSession(event.ingressItemId());
+            log.warn("文件安全扫描终态拒绝进入死信: taskId={}, errorType={}", event.taskId(), errorSummary);
+            return;
+        }
+        FailureResolution resolution = taskRecordService.resolveFailure(
+                event.taskId(), errorSummary, StackSummaries.summarize(exception), Instant.now());
+        if (!resolution.resolved()) {
+            log.info("文件安全扫描任务已处于终态，忽略重复失败回调: taskId={}", event.taskId());
+            return;
+        }
+        if (resolution.deadLetter()) {
             settleTerminal(event, "安全扫描未完成", "文件「" + targetName(event.ingressItemId())
                     + "」安全扫描未通过或重试耗尽，请重新上传或联系管理员");
             log.error("文件安全扫描任务进入死信终态: taskId={}, retryCount={}, errorType={}",
-                    event.taskId(), currentRetries, errorSummary);
+                    event.taskId(), resolution.retryCount(), errorSummary);
             return;
         }
-        Instant nextRetryAt = Instant.now().plus(retryDelay(currentRetries + 1));
-        taskRecordService.markRetryWait(event.taskId(), errorSummary, nextRetryAt);
         taskDispatchService.enqueueAt(
                 event.taskId(),
                 QueueNames.TASK_EXCHANGE,
                 QueueNames.FILE_SECURITY_SCAN_ROUTING_KEY,
                 event,
-                nextRetryAt
+                resolution.nextRetryAt()
         );
         log.warn("文件安全扫描任务等待重试: taskId={}, retryCount={}, nextRetryAt={}, errorType={}",
-                event.taskId(), currentRetries, nextRetryAt, errorSummary);
+                event.taskId(), resolution.retryCount(), resolution.nextRetryAt(), errorSummary);
     }
 
     /**
@@ -173,13 +181,5 @@ public class FileIngressScanRetryService {
         return uploadSessionRepository.findByIngressItemId(ingressItemId)
                 .map(FileUploadSession::getFileName)
                 .orElse("未知文件");
-    }
-
-    private Duration retryDelay(int retryCount) {
-        return switch (retryCount) {
-            case 1 -> Duration.ofMinutes(1);
-            case 2 -> Duration.ofMinutes(5);
-            default -> Duration.ofMinutes(15);
-        };
     }
 }

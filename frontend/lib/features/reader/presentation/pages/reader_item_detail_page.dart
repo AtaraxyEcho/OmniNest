@@ -36,6 +36,7 @@ import 'package:omninest/features/reader/presentation/widgets/reader_detail_head
 import 'package:omninest/features/reader/presentation/widgets/reader_metadata_scrape_dialog.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_scaffold.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_snack_bar.dart';
+import 'package:omninest/app/providers.dart';
 import 'package:omninest/core/errors/error_message.dart';
 
 /// 阅读条目详情页：Hero（封面/进度/阅读动作）+ 简介/章节/批注/书签页签。
@@ -436,8 +437,16 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
 
   Future<void> _copyLink(ReaderItem item) async {
     final l10n = AppLocalizations.of(context);
+    final baseUrl = await ref.read(webShareBaseUrlResolverProvider).resolve();
+    if (!mounted) {
+      return;
+    }
+    final normalizedBase =
+        baseUrl.endsWith('/')
+            ? baseUrl.substring(0, baseUrl.length - 1)
+            : baseUrl;
     final url =
-        '${Uri.base.origin}/reader/items/${Uri.encodeComponent(item.id)}';
+        '$normalizedBase/#/reader/items/${Uri.encodeComponent(item.id)}';
     final copied = await copyTextToClipboard(url);
     if (!mounted) {
       return;

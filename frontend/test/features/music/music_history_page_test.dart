@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/app_theme_palette.dart';
-import 'package:omninest/core/widgets/mobile_sample_kit.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/music/application/music_controller.dart';
@@ -85,18 +84,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MobilePageSurface), findsOneWidget);
-    // 日分组用环境眉标，曲目行用样例衬线行，不再落工位 ListTile。
-    // 内容不足一屏时页面会主动补齐下一页，因此分组与行数只断下限。
-    expect(find.byType(MobileEnvSectionHeader), findsAtLeastNWidgets(2));
-    expect(find.byType(SampleSerifRow), findsAtLeastNWidgets(2));
+    // 托管态采用分组卡片面板，不再落工位 ListTile；日标题、条目与时刻完整可见且无布局溢出。
     expect(find.byType(ListTile), findsNothing);
     expect(find.text('播放历史'), findsOneWidget);
-    expect(find.textContaining('首歌曲'), findsOneWidget);
-    // 三页数据都是正午播放，时刻列只断在位。
+    expect(find.text('今天'), findsOneWidget);
+    expect(find.text('昨天'), findsOneWidget);
+    expect(find.text('History Local'), findsOneWidget);
+    expect(find.text('History Online'), findsOneWidget);
     expect(find.text('12:00'), findsAtLeastNWidgets(2));
     expect(tester.takeException(), isNull);
 
-    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
     await tester.pumpAndSettle();
     expect(find.text('History Page2'), findsOneWidget);
     expect(tester.takeException(), isNull);

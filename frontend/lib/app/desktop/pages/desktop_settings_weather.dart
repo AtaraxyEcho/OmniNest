@@ -186,7 +186,7 @@ class _WeatherSettingsCardState extends ConsumerState<_WeatherSettingsCard> {
         Localizations.localeOf(context).languageCode == 'en' ? 'en' : 'zh';
     try {
       final result = await ref
-          .read(weatherApiProvider)
+          .read(weatherCitySearchServiceProvider)
           .searchCities(query, language: language, cancelToken: token);
       if (!mounted || generation != _citySearchGeneration) return;
       setState(() {

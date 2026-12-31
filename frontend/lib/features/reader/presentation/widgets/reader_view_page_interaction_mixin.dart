@@ -166,6 +166,32 @@ mixin ReaderViewPageInteractionMixin
     tryNavigateChapter(-1);
   }
 
+  /// 正向章界推进：用户在章底（含封面页等整章落于一屏内 `maxScrollExtent == 0`
+  /// 的短章）继续下滚或向下越界拖动时，平滑推进到下一章。
+  void handleForwardChapterOverscroll() {
+    if (!mounted || contentLoader == null) return;
+    if (isLoadingChapter || isSwitchingChapter || isRestoringProgress) return;
+    if (restore.isActive) return;
+    if (DateTime.now().isBefore(restoreSilenceUntil)) return;
+    if (_programmaticScrollSettleUntil != null &&
+        DateTime.now().isBefore(_programmaticScrollSettleUntil!)) {
+      return;
+    }
+    if (DateTime.now().isBefore(_lastAutoAdvanceAt)) return;
+    if (!scrollController.hasClients) return;
+    final max = scrollController.position.maxScrollExtent;
+    if (scrollController.offset < max - 2) return;
+    final chapterIndex = contentLoader!.allChapters.indexWhere(
+      (c) => c.id == currentChapterId,
+    );
+    if (chapterIndex < 0 ||
+        chapterIndex + 1 >= contentLoader!.allChapters.length) {
+      return;
+    }
+    _lastAutoAdvanceAt = DateTime.now().add(const Duration(seconds: 1));
+    tryNavigateChapter(1);
+  }
+
   /// 用户主动滚动前终止进行中的进度恢复。
   ///
   /// ScrollRestore 在恢复期与监控期都会 jumpTo 锚点，会与本次滚动对抗，

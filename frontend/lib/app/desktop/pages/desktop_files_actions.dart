@@ -40,6 +40,12 @@ extension _FilesPageActions on _DesktopFilesPageState {
             : scoped
                 .where((node) => node.name.toLowerCase().contains(keyword))
                 .toList(growable: false);
+    final isServerRecentMode =
+        section == FileManagerSection.recent ||
+        (state.spaceType == 'SHARED' && state.sharedSort == 'updatedAt,desc');
+    if (isServerRecentMode && !_userOverrodeRecentSort) {
+      return filtered;
+    }
     final sorted = [...filtered];
     sorted.sort((a, b) {
       if (a.isFolder != b.isFolder) {
@@ -76,13 +82,46 @@ extension _FilesPageActions on _DesktopFilesPageState {
     _showPurgeDialog(context, controller, targets.isEmpty ? [node] : targets);
   }
 
+  FileBrowserSortBy _effectiveSortBy(
+    FileBrowserState? state,
+    FileManagerSection section,
+  ) {
+    final isServerRecentMode =
+        state != null &&
+        (section == FileManagerSection.recent ||
+            (state.spaceType == 'SHARED' &&
+                state.sharedSort == 'updatedAt,desc'));
+    if (isServerRecentMode && !_userOverrodeRecentSort) {
+      return FileBrowserSortBy.updatedAt;
+    }
+    return state?.sortBy ?? FileBrowserSortBy.name;
+  }
+
+  bool _effectiveSortAscending(
+    FileBrowserState? state,
+    FileManagerSection section,
+  ) {
+    final isServerRecentMode =
+        state != null &&
+        (section == FileManagerSection.recent ||
+            (state.spaceType == 'SHARED' &&
+                state.sharedSort == 'updatedAt,desc'));
+    if (isServerRecentMode && !_userOverrodeRecentSort) {
+      return false;
+    }
+    return state?.sortAscending ?? true;
+  }
+
   bool _isPagedSection(FileManagerSection section) => switch (section) {
     FileManagerSection.allFiles ||
     FileManagerSection.sharedSpace ||
     FileManagerSection.recent ||
     FileManagerSection.favorites ||
     FileManagerSection.recycleBin ||
-    FileManagerSection.sharedWithMe => true,
+    FileManagerSection.sharedWithMe ||
+    FileManagerSection.myShares ||
+    FileManagerSection.shareManagement ||
+    FileManagerSection.uploadQueue => true,
     _ => false,
   };
 
@@ -93,6 +132,9 @@ extension _FilesPageActions on _DesktopFilesPageState {
         FileManagerSection.recent => state.recentMeta.page,
         FileManagerSection.favorites => state.favoritesMeta.page,
         FileManagerSection.recycleBin => state.recycleMeta.page,
+        FileManagerSection.myShares ||
+        FileManagerSection.shareManagement => state.sharesMeta.page,
+        FileManagerSection.uploadQueue => state.uploadQueueMeta.page,
         _ => state.sharedWithMeMeta.page,
       };
 
@@ -103,6 +145,9 @@ extension _FilesPageActions on _DesktopFilesPageState {
         FileManagerSection.recent => state.recentMeta.size,
         FileManagerSection.favorites => state.favoritesMeta.size,
         FileManagerSection.recycleBin => state.recycleMeta.size,
+        FileManagerSection.myShares ||
+        FileManagerSection.shareManagement => state.sharesMeta.size,
+        FileManagerSection.uploadQueue => state.uploadQueueMeta.size,
         _ => state.sharedWithMeMeta.size,
       };
 
@@ -113,6 +158,9 @@ extension _FilesPageActions on _DesktopFilesPageState {
         FileManagerSection.recent => state.recentMeta.totalElements,
         FileManagerSection.favorites => state.favoritesMeta.totalElements,
         FileManagerSection.recycleBin => state.recycleMeta.totalElements,
+        FileManagerSection.myShares ||
+        FileManagerSection.shareManagement => state.sharesMeta.totalElements,
+        FileManagerSection.uploadQueue => state.uploadQueueMeta.totalElements,
         _ => state.sharedWithMeMeta.totalElements,
       };
 
@@ -137,6 +185,30 @@ extension _FilesPageActions on _DesktopFilesPageState {
   }
 
   void _applyInitialSection(FileManagerSection current) {
+    final oauthStatus = widget.initialOAuthStatus?.trim();
+    if (oauthStatus != null &&
+        oauthStatus.isNotEmpty &&
+        _appliedOAuthStatus != oauthStatus) {
+      _appliedOAuthStatus = oauthStatus;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        final l10n = AppLocalizations.of(context);
+        final ok = oauthStatus.toLowerCase() == 'success';
+        showDesktopToast(
+          context,
+          ok ? l10n.filesExternalOAuthSuccess : l10n.filesExternalOAuthFailed,
+          kind: ok ? DesktopToastKind.success : DesktopToastKind.error,
+          icon: ok ? DesktopIcons.check : DesktopIcons.info,
+        );
+        final controller = ref.read(fileBrowserControllerProvider.notifier);
+        _runNavAction(
+          () => controller.loadSection(FileManagerSection.externalStorage),
+        );
+      });
+      return;
+    }
     final folderId = widget.initialFolderId;
     if (folderId != null &&
         folderId.isNotEmpty &&
@@ -173,6 +245,7 @@ extension _FilesPageActions on _DesktopFilesPageState {
   }
 
   void _goSection(FileBrowserController controller, FileManagerSection value) {
+    _userOverrodeRecentSort = false;
     _search.clear();
     controller.setSearchQuery('');
     ref.read(desktopShellProvider.notifier).clearDetail();
@@ -194,6 +267,7 @@ extension _FilesPageActions on _DesktopFilesPageState {
   /// 原型侧栏的 Personal / Shared space 分段切换使用同一个工作区列表，
   /// 不能只切换一个导航分区，否则树、面包屑和拖放目标仍停留在旧空间。
   void _switchSpace(FileBrowserController controller, String spaceType) {
+    _userOverrodeRecentSort = false;
     _search.clear();
     controller.setSearchQuery('');
     ref.read(desktopShellProvider.notifier).clearDetail();
@@ -219,6 +293,8 @@ extension _FilesPageActions on _DesktopFilesPageState {
     bool shared = false,
     List<FileNode>? breadcrumbs,
   }) {
+    _search.clear();
+    controller.setSearchQuery('');
     ref.read(desktopShellProvider.notifier).clearDetail();
     _runNavAction(
       () =>
@@ -320,32 +396,60 @@ extension _FilesPageActions on _DesktopFilesPageState {
           isShared ? l10n.desktopFilesSharedBadge : l10n.desktopFilesPrivate,
         ),
       ],
-      primary: DesktopDetailAction(
-        label: l10n.desktopFilesOpen,
-        icon: node.isFolder ? DesktopIcons.folder : DesktopIcons.eye,
-        onPressed: (ctx, r) {
-          if (node.isFolder) {
-            final ctrl = r.read(fileBrowserControllerProvider.notifier);
-            _runNavAction(
-              () =>
-                  isShared
-                      ? ctrl.openSharedSpaceFolder(node)
-                      : ctrl.openFolder(node),
-            );
-            return;
-          }
-          desktopPush(ctx, DesktopRoutes.filePreview(node.id));
-        },
-      ),
+      primary:
+          recycle
+              ? DesktopDetailAction(
+                label: l10n.filesRestore,
+                icon: DesktopIcons.undo,
+                onPressed: (ctx, _) {
+                  _runNavAction(() async {
+                    await activeController.restoreFile(node);
+                    if (!ctx.mounted) return;
+                    ref.read(desktopShellProvider.notifier).clearDetail();
+                    showDesktopToast(
+                      ctx,
+                      l10n.desktopFilesRestored,
+                      icon: DesktopIcons.undo,
+                    );
+                  });
+                },
+              )
+              : DesktopDetailAction(
+                label: l10n.desktopFilesOpen,
+                icon: node.isFolder ? DesktopIcons.folder : DesktopIcons.eye,
+                onPressed: (ctx, r) {
+                  if (node.isFolder) {
+                    _search.clear();
+                    final ctrl = r.read(fileBrowserControllerProvider.notifier);
+                    ctrl.setSearchQuery('');
+                    r.read(desktopShellProvider.notifier).clearDetail();
+                    _runNavAction(
+                      () =>
+                          isShared
+                              ? ctrl.openSharedSpaceFolder(node)
+                              : ctrl.openFolder(node),
+                    );
+                    return;
+                  }
+                  desktopPush(ctx, DesktopRoutes.filePreview(node.id));
+                },
+              ),
       secondary:
-          !recycle && !isShared
+          recycle
+              ? DesktopDetailAction(
+                label: l10n.filesPurge,
+                icon: DesktopIcons.trash,
+                onPressed:
+                    (ctx, _) => _showPurgeDialog(ctx, activeController, [node]),
+              )
+              : !isShared
               ? DesktopDetailAction(
                 label: l10n.filesShare,
                 icon: DesktopIcons.share,
                 onPressed:
                     (ctx, _) => _showShareDialog(ctx, activeController, node),
               )
-              : !recycle && !node.isFolder
+              : !node.isFolder
               ? DesktopDetailAction(
                 label: l10n.filesDownload,
                 icon: DesktopIcons.download,
@@ -575,6 +679,8 @@ extension _FilesPageActions on _DesktopFilesPageState {
     bool shared = false,
   }) {
     if (node.isFolder) {
+      _search.clear();
+      controller.setSearchQuery('');
       ref.read(desktopShellProvider.notifier).clearDetail();
       _runNavAction(
         () =>
@@ -592,6 +698,33 @@ extension _FilesPageActions on _DesktopFilesPageState {
     FileBrowserState? state,
     FileBrowserSortBy value,
   ) {
+    final isServerRecentMode =
+        state != null &&
+        (state.section == FileManagerSection.recent ||
+            (state.spaceType == 'SHARED' &&
+                state.sharedSort == 'updatedAt,desc'));
+    if (isServerRecentMode && !_userOverrodeRecentSort) {
+      _setUserOverrodeRecentSort(true);
+      if (value == FileBrowserSortBy.updatedAt) {
+        // 默认是更新时间倒序；再点一次更新时间切为正序。
+        if (state.sortBy != FileBrowserSortBy.updatedAt) {
+          controller.setSortBy(FileBrowserSortBy.updatedAt);
+        }
+        if (!state.sortAscending) {
+          controller.toggleSortAscending();
+        }
+        return;
+      }
+      if (state.sortBy == value) {
+        // 例如默认内部是 (name, asc) 但未启用；点「名称」应生效 A→Z 升序而非直接翻转。
+        if (!state.sortAscending) {
+          controller.toggleSortAscending();
+        }
+        return;
+      }
+      controller.setSortBy(value);
+      return;
+    }
     if (state?.sortBy == value) {
       controller.toggleSortAscending();
       return;
@@ -603,12 +736,47 @@ extension _FilesPageActions on _DesktopFilesPageState {
     FileBrowserState state,
     FileBrowserController controller,
   ) async {
-    final nodes = _selectedNodes(state).where((n) => !n.isFolder);
-    for (final node in nodes) {
+    final nodes = _selectedNodes(
+      state,
+    ).where((n) => !n.isFolder).toList(growable: false);
+    if (nodes.isEmpty) {
+      return;
+    }
+    if (nodes.length == 1) {
+      await _openDownload(controller, nodes.first);
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    try {
+      final bytes = await controller.batchDownloadBytes(
+        nodes.map((node) => node.id).toList(growable: false),
+      );
       if (!mounted) {
         return;
       }
-      await _openDownload(controller, node);
+      final result = await saveBytesToLocalFile(
+        bytes: bytes,
+        fileName: 'omninest-files-${nodes.length}.zip',
+      );
+      if (!mounted || result is LocalFileSaveCancelled) {
+        return;
+      }
+      showDesktopToast(
+        context,
+        l10n.filesDownloadSaved,
+        kind: DesktopToastKind.success,
+        icon: DesktopIcons.check,
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showDesktopToast(
+        context,
+        failureToast(l10n, l10n.filesDownload, error),
+        kind: DesktopToastKind.error,
+        icon: DesktopIcons.info,
+      );
     }
   }
 
@@ -769,7 +937,7 @@ extension _FilesPageBatchActions on _DesktopFilesPageState {
       return;
     }
     // 删除前留一份 id 快照：批量接口会清空选中集，Undo 拿不到原节点。
-    final deletedIds = nodes.map((node) => node.id).toList();
+    var deletedIds = nodes.map((node) => node.id).toList();
     Object? firstError;
     var succeeded = 0;
     if (shared) {
@@ -784,7 +952,7 @@ extension _FilesPageBatchActions on _DesktopFilesPageState {
       }
     } else {
       try {
-        await controller.batchDeleteFiles();
+        deletedIds = await controller.batchDeleteFiles();
         succeeded = deletedIds.length;
       } on Object catch (error) {
         firstError = error;
@@ -999,25 +1167,44 @@ extension _DesktopFileCopyActions on _DesktopFilesPageState {
     try {
       final url = await controller.downloadUrl(node);
       if (!mounted) return;
-      final opened = await launchUrl(
-        Uri.parse(url),
-        mode: LaunchMode.externalApplication,
-      );
-      if (!mounted) return;
-      if (!opened) {
-        await copyTextToClipboard(url);
+      if (kIsWeb) {
+        if (openDownloadUrl(url)) {
+          showDesktopToast(
+            context,
+            messenger.filesDownloadOpened,
+            icon: DesktopIcons.download,
+          );
+          return;
+        }
+        final copied = await copyTextToClipboard(url);
         if (!mounted) return;
         showDesktopToast(
           context,
-          messenger.desktopFilesLinkCopied,
+          copied
+              ? messenger.filesDownloadLinkCopied
+              : messenger.clipboardCopyFailed,
+          kind: copied ? DesktopToastKind.info : DesktopToastKind.error,
           icon: DesktopIcons.copy,
         );
+        return;
       }
-    } on Object {
+      final result = await saveDownloadUrlToLocalFile(
+        url: url,
+        fileName: node.name,
+        sizeBytes: node.sizeBytes,
+      );
+      if (!mounted || result is LocalFileSaveCancelled) return;
+      showDesktopToast(
+        context,
+        messenger.filesDownloadSaved,
+        kind: DesktopToastKind.success,
+        icon: DesktopIcons.check,
+      );
+    } on Object catch (error) {
       if (!mounted) return;
       showDesktopToast(
         context,
-        messenger.filesLoadFailed(messenger.filesDownload),
+        failureToast(messenger, messenger.filesDownload, error),
         kind: DesktopToastKind.error,
         icon: DesktopIcons.info,
       );
@@ -1204,6 +1391,12 @@ Future<void> _showPurgeDialog(
         fileIds: nodes.map((node) => node.id).toList(growable: false),
       );
     }
+    if (context.mounted) {
+      ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(desktopShellProvider.notifier).clearDetail();
+    }
   } on Object catch (error) {
     if (context.mounted) {
       showDesktopToast(
@@ -1329,6 +1522,7 @@ class _ShareLinkDialogState extends ConsumerState<_ShareLinkDialog> {
   int _recipientSearchGeneration = 0;
   bool _busy = false;
   bool _loadingLinks = true;
+  FileShareLink? _editingLink;
   String? _baseUrl;
   _ShareAccessMode _accessMode = _ShareAccessMode.anyone;
   int _expiryDays = 7;
@@ -1424,6 +1618,34 @@ class _ShareLinkDialogState extends ConsumerState<_ShareLinkDialog> {
     }
   }
 
+  void _startEditing(FileShareLink link) {
+    final daysLeft =
+        link.expiresAt == null
+            ? 0
+            : link.expiresAt!.difference(DateTime.now()).inDays;
+    final snappedDays =
+        daysLeft <= 0
+            ? 0
+            : daysLeft <= 2
+            ? 1
+            : daysLeft <= 14
+            ? 7
+            : 30;
+    setState(() {
+      _editingLink = link;
+      _accessMode =
+          (link.generatedPassword?.isNotEmpty ?? false)
+              ? _ShareAccessMode.passcode
+              : _ShareAccessMode.anyone;
+      _password.clear();
+      _expiryDays = snappedDays;
+      _maxAccess = link.maxAccessCount ?? 0;
+      _allowDownloads = link.allowDownloads;
+      _originalQuality = link.originalQuality;
+      _includeLocation = link.includeLocation;
+    });
+  }
+
   Future<void> _create() async {
     if (_loadingLinks) return;
     setState(() => _busy = true);
@@ -1433,11 +1655,54 @@ class _ShareLinkDialogState extends ConsumerState<_ShareLinkDialog> {
           await widget.controller.revokeShare(link);
         }
         if (!mounted) return;
-        setState(_links.clear);
+        setState(() {
+          _links.clear();
+          _editingLink = null;
+        });
         showDesktopToast(
           context,
           AppLocalizations.of(context).filesSharingDisabled,
           icon: DesktopIcons.close,
+        );
+        return;
+      }
+      final editing = _editingLink;
+      if (editing != null) {
+        final updated = await widget.controller.updateShareLink(
+          shareId: editing.id,
+          password:
+              _accessMode == _ShareAccessMode.passcode &&
+                      _password.text.trim().isNotEmpty
+                  ? _password.text.trim()
+                  : null,
+          clearPassword: _accessMode == _ShareAccessMode.anyone,
+          expiresAt:
+              _expiryDays <= 0
+                  ? null
+                  : DateTime.now().add(Duration(days: _expiryDays)),
+          clearExpiry: _expiryDays <= 0,
+          maxAccessCount: _maxAccess <= 0 ? null : _maxAccess,
+          clearMaxAccessCount: _maxAccess <= 0,
+          allowDownloads: _allowDownloads,
+          originalQuality: _originalQuality,
+          includeLocation: _includeLocation,
+        );
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          final index = _links.indexWhere((item) => item.id == updated.id);
+          if (index >= 0) {
+            _links[index] = updated;
+          }
+          _editingLink = null;
+          _password.clear();
+        });
+        showDesktopToast(
+          context,
+          AppLocalizations.of(context).desktopFilesSave,
+          kind: DesktopToastKind.success,
+          icon: DesktopIcons.check,
         );
         return;
       }
@@ -1454,10 +1719,7 @@ class _ShareLinkDialogState extends ConsumerState<_ShareLinkDialog> {
         expiresAt:
             _expiryDays <= 0
                 ? null
-                : () {
-                  final now = DateTime.now();
-                  return DateTime(now.year, now.month, now.day + _expiryDays);
-                }(),
+                : DateTime.now().add(Duration(days: _expiryDays)),
         maxAccessCount: _maxAccess <= 0 ? null : _maxAccess,
         allowDownloads: _allowDownloads,
         originalQuality: _originalQuality,
@@ -1487,11 +1749,24 @@ class _ShareLinkDialogState extends ConsumerState<_ShareLinkDialog> {
   }
 
   Future<void> _revoke(FileShareLink link) async {
-    await widget.controller.revokeShare(link);
-    if (!mounted) {
-      return;
+    try {
+      await widget.controller.revokeShare(link);
+      if (!mounted) {
+        return;
+      }
+      setState(() => _links.removeWhere((item) => item.id == link.id));
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      final l10n = AppLocalizations.of(context);
+      showDesktopToast(
+        context,
+        failureToast(l10n, l10n.desktopFilesRevoke, error),
+        kind: DesktopToastKind.error,
+        icon: DesktopIcons.info,
+      );
     }
-    setState(() => _links.removeWhere((item) => item.id == link.id));
   }
 
   Future<void> _copy(FileShareLink link) async {
@@ -1603,58 +1878,58 @@ class _ShareLinkDialogState extends ConsumerState<_ShareLinkDialog> {
                   ],
                 ),
               ),
-          ],
-          const SizedBox(height: 10),
-          _shareOptionRow(l10n.filesShareExpires, [
-            for (final days in const [1, 7, 30])
+            const SizedBox(height: 10),
+            _shareOptionRow(l10n.filesShareExpires, [
+              for (final days in const [1, 7, 30])
+                DesktopChipButton(
+                  label: l10n.filesShareExpiryDays(days),
+                  selected: _expiryDays == days,
+                  onTap: () => setState(() => _expiryDays = days),
+                ),
               DesktopChipButton(
-                label: l10n.filesShareExpiryDays(days),
-                selected: _expiryDays == days,
-                onTap: () => setState(() => _expiryDays = days),
+                label: l10n.filesSharePermanent,
+                selected: _expiryDays == 0,
+                onTap: () => setState(() => _expiryDays = 0),
               ),
-            DesktopChipButton(
-              label: l10n.filesSharePermanent,
-              selected: _expiryDays == 0,
-              onTap: () => setState(() => _expiryDays = 0),
-            ),
-          ], skin),
-          const SizedBox(height: 10),
-          _shareOptionRow(l10n.filesShareRemaining, [
-            DesktopChipButton(
-              label: l10n.filesShareUnlimited,
-              selected: _maxAccess == 0,
-              onTap: () => setState(() => _maxAccess = 0),
-            ),
-            for (final limit in const [10, 50, 100])
+            ], skin),
+            const SizedBox(height: 10),
+            _shareOptionRow(l10n.filesShareRemaining, [
               DesktopChipButton(
-                label: '$limit',
-                selected: _maxAccess == limit,
-                onTap: () => setState(() => _maxAccess = limit),
+                label: l10n.filesShareUnlimited,
+                selected: _maxAccess == 0,
+                onTap: () => setState(() => _maxAccess = 0),
               ),
-          ], skin),
-          const SizedBox(height: 10),
-          _sharePolicyRow(
-            title: l10n.filesAllowDownloads,
-            subtitle: l10n.filesAllowDownloadsSubtitle,
-            value: _allowDownloads,
-            onChanged: (value) => setState(() => _allowDownloads = value),
-            skin: skin,
-          ),
-          if (_hasMediaPolicies) ...[
+              for (final limit in const [10, 50, 100])
+                DesktopChipButton(
+                  label: '$limit',
+                  selected: _maxAccess == limit,
+                  onTap: () => setState(() => _maxAccess = limit),
+                ),
+            ], skin),
+            const SizedBox(height: 10),
             _sharePolicyRow(
-              title: l10n.filesOriginalQuality,
-              subtitle: l10n.filesOriginalQualitySubtitle,
-              value: _originalQuality,
-              onChanged: (value) => setState(() => _originalQuality = value),
+              title: l10n.filesAllowDownloads,
+              subtitle: l10n.filesAllowDownloadsSubtitle,
+              value: _allowDownloads,
+              onChanged: (value) => setState(() => _allowDownloads = value),
               skin: skin,
             ),
-            _sharePolicyRow(
-              title: l10n.filesIncludeLocation,
-              subtitle: l10n.filesIncludeLocationSubtitle,
-              value: _includeLocation,
-              onChanged: (value) => setState(() => _includeLocation = value),
-              skin: skin,
-            ),
+            if (_hasMediaPolicies) ...[
+              _sharePolicyRow(
+                title: l10n.filesOriginalQuality,
+                subtitle: l10n.filesOriginalQualitySubtitle,
+                value: _originalQuality,
+                onChanged: (value) => setState(() => _originalQuality = value),
+                skin: skin,
+              ),
+              _sharePolicyRow(
+                title: l10n.filesIncludeLocation,
+                subtitle: l10n.filesIncludeLocationSubtitle,
+                value: _includeLocation,
+                onChanged: (value) => setState(() => _includeLocation = value),
+                skin: skin,
+              ),
+            ],
           ],
           const SizedBox(height: 12),
           if (_links.isEmpty)
@@ -1722,6 +1997,16 @@ class _ShareLinkDialogState extends ConsumerState<_ShareLinkDialog> {
                     ),
                     const SizedBox(width: 6),
                     DesktopButton(
+                      label: l10n.filesEdit,
+                      icon: DesktopIcons.edit,
+                      variant:
+                          _editingLink?.id == link.id
+                              ? DesktopButtonVariant.soft
+                              : DesktopButtonVariant.ghost,
+                      onPressed: () => _startEditing(link),
+                    ),
+                    const SizedBox(width: 6),
+                    DesktopButton(
                       label: l10n.desktopFilesRevoke,
                       icon: DesktopIcons.close,
                       variant: DesktopButtonVariant.ghost,
@@ -1734,6 +2019,15 @@ class _ShareLinkDialogState extends ConsumerState<_ShareLinkDialog> {
         ],
       ),
       actions: [
+        if (_editingLink != null)
+          DesktopButton(
+            label: l10n.filesCancel,
+            onPressed:
+                () => setState(() {
+                  _editingLink = null;
+                  _password.clear();
+                }),
+          ),
         DesktopButton(
           label: l10n.filesClose,
           onPressed: () => closeDesktopModal(context),
@@ -1742,10 +2036,14 @@ class _ShareLinkDialogState extends ConsumerState<_ShareLinkDialog> {
           label:
               _accessMode == _ShareAccessMode.off
                   ? l10n.filesShareOff
+                  : _editingLink != null
+                  ? l10n.desktopFilesSave
                   : l10n.desktopFilesCreateLink,
           icon:
               _accessMode == _ShareAccessMode.off
                   ? DesktopIcons.close
+                  : _editingLink != null
+                  ? DesktopIcons.check
                   : DesktopIcons.link,
           variant:
               _accessMode == _ShareAccessMode.off

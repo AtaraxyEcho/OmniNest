@@ -39,6 +39,11 @@ public class PhotoGeoImportConsumer {
     @RabbitListener(queues = QueueNames.PHOTO_GEO_IMPORT_QUEUE)
     public void handle(PhotoGeoImportEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的 GeoNames 导入消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到 GeoNames 导入任务: taskId={}, datasetVersion={}, dumpDate={}",
                     event.taskId(), event.datasetVersion(), event.dumpDate());

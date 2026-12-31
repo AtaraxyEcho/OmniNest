@@ -104,6 +104,7 @@ class ReaderContentImage extends StatelessWidget {
         child: Column(
           children: [
             GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap:
                   canShowImage
                       ? () {
@@ -116,34 +117,18 @@ class ReaderContentImage extends StatelessWidget {
                         );
                       }
                       : null,
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: settings.onSurfaceVariantColor.withValues(
-                      alpha: 0.10,
-                    ),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.25),
-                      blurRadius: 24,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SizedBox(
-                    height: slotHeight,
-                    width: double.infinity,
-                    child:
-                        isCachedImage
-                            ? _buildCachedImage(slotHeight, decodeWidth)
-                            : isDataUri
-                            ? _buildDataUriImage(slotHeight, decodeWidth)
-                            : _buildError(slotHeight),
-                  ),
+              // 外层维持精确 slotHeight 与满栏宽以严格对齐分页高度表；
+              // 边框与柔和投影只紧贴真实图片自身，避免竖图封面两侧透出整块灰黑阴影底框。
+              child: SizedBox(
+                height: slotHeight,
+                width: double.infinity,
+                child: Center(
+                  child:
+                      isCachedImage
+                          ? _buildCachedImage(slotHeight, decodeWidth)
+                          : isDataUri
+                          ? _buildDataUriImage(slotHeight, decodeWidth)
+                          : _buildError(slotHeight),
                 ),
               ),
             ),
@@ -169,6 +154,30 @@ class ReaderContentImage extends StatelessWidget {
     );
   }
 
+  Widget _buildFramedImage(Widget image) {
+    return DecoratedBox(
+      key: const ValueKey('readerContentImageFrame'),
+      decoration: BoxDecoration(
+        color: settings.surfaceColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: settings.onSurfaceVariantColor.withValues(alpha: 0.08),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(
+              alpha: settings.isDark ? 0.28 : 0.12,
+            ),
+            blurRadius: 16,
+            spreadRadius: -2,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(borderRadius: BorderRadius.circular(10), child: image),
+    );
+  }
+
   Widget _buildCachedImage(double slotHeight, int decodeWidth) {
     if (itemId == null) return _buildError(slotHeight);
     final imagePath = block.src.substring(
@@ -181,6 +190,7 @@ class ReaderContentImage extends StatelessWidget {
       bust: retryCount,
       slotHeight: slotHeight,
       decodeWidth: decodeWidth,
+      frameBuilder: _buildFramedImage,
       errorBuilder: () => _buildError(slotHeight),
     );
   }
@@ -204,12 +214,14 @@ class ReaderContentImage extends StatelessWidget {
           '${bytes.length} bytes, mime=${block.src.substring(5, commaIndex)}',
         );
       }
-      return Image.memory(
-        bytes,
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.medium,
-        cacheWidth: decodeWidth,
-        errorBuilder: (_, _, _) => _buildError(slotHeight),
+      return _buildFramedImage(
+        Image.memory(
+          bytes,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+          cacheWidth: decodeWidth,
+          errorBuilder: (_, _, _) => _buildError(slotHeight),
+        ),
       );
     } on Exception {
       return _buildError(slotHeight);
@@ -262,6 +274,7 @@ class _CachedReaderImage extends ConsumerWidget {
     required this.bust,
     required this.slotHeight,
     required this.decodeWidth,
+    required this.frameBuilder,
     required this.errorBuilder,
   });
 
@@ -270,6 +283,7 @@ class _CachedReaderImage extends ConsumerWidget {
   final int bust;
   final double slotHeight;
   final int decodeWidth;
+  final Widget Function(Widget image) frameBuilder;
   final Widget Function() errorBuilder;
 
   @override
@@ -288,12 +302,14 @@ class _CachedReaderImage extends ConsumerWidget {
         if (bytes == null || bytes.isEmpty) {
           return errorBuilder();
         }
-        return Image.memory(
-          bytes,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.medium,
-          cacheWidth: decodeWidth,
-          errorBuilder: (_, _, _) => errorBuilder(),
+        return frameBuilder(
+          Image.memory(
+            bytes,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+            cacheWidth: decodeWidth,
+            errorBuilder: (_, _, _) => errorBuilder(),
+          ),
         );
       },
     );

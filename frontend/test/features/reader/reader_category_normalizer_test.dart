@@ -7,6 +7,7 @@ ReaderItem _item(
   String title, {
   String itemType = 'EPUB',
   String contentKind = 'TEXT',
+  String readerType = 'BOOK',
   List<String>? genres,
 }) {
   return ReaderItem(
@@ -14,6 +15,7 @@ ReaderItem _item(
     title: title,
     itemType: itemType,
     contentKind: contentKind,
+    readerType: readerType,
     genres: genres,
     updatedAt: DateTime(2026, 12, 29),
   );
@@ -106,6 +108,27 @@ void main() {
       expect(matchesReaderCategoryFilter(scifiBook, '科幻'), isTrue);
       expect(matchesReaderCategoryFilter(scifiBook, 'history_war'), isFalse);
       expect(matchesReaderCategoryFilter(historyBook, 'history_war'), isTrue);
+    });
+
+    test('handles comic items with null genres without mutating const set', () {
+      final comicWithoutGenres = _item(
+        'comic-null-genres',
+        'Untitled Manga',
+        itemType: 'CBZ',
+        contentKind: 'COMIC',
+        readerType: 'COMIC',
+        genres: null,
+      );
+
+      expect(comicWithoutGenres.isDisplayedAsComic, isTrue);
+      expect(
+        resolveReaderCategoryKeys(comicWithoutGenres),
+        equals(const {'comics_manga'}),
+      );
+      expect(
+        collectReaderBookCategories([comicWithoutGenres]).map((c) => c.key),
+        equals(const ['comics_manga']),
+      );
     });
   });
 }

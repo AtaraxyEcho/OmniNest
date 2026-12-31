@@ -426,12 +426,11 @@ class NotificationController extends Notifier<NotificationState> {
     ref.read(unreadCountProvider.notifier).set(0);
   }
 
-  /// 删除指定通知（先同步乐观移除，满足 Dismissible 同帧退树要求，失败时回滚）。
+  /// 删除指定通知（先同步乐观移除，满足 Dismissible 同帧退树要求，失败时仅恢复该条记录）。
   Future<void> deleteNotification(String id) async {
     final generation = _loadGeneration;
-    final previousState = state;
-    final previousUnread = ref.read(unreadCountProvider);
-    final notification = state.items.where((item) => item.id == id).firstOrNull;
+    final previousIndex = state.items.indexWhere((item) => item.id == id);
+    final notification = previousIndex >= 0 ? state.items[previousIndex] : null;
     state = state.copyWith(
       items: [
         for (final item in state.items)
@@ -441,17 +440,31 @@ class NotificationController extends Notifier<NotificationState> {
       allTotal: (state.allTotal - 1).clamp(0, state.allTotal),
     );
     if (notification != null && !notification.read) {
+      final currentUnread = ref.read(unreadCountProvider);
       ref
           .read(unreadCountProvider.notifier)
-          .set((previousUnread - 1).clamp(0, previousUnread));
+          .set((currentUnread - 1).clamp(0, currentUnread));
     }
     try {
       await _api.deleteNotification(id);
     } on Object {
-      if (ref.mounted && generation == _loadGeneration) {
-        state = previousState;
-        if (notification != null && !notification.read) {
-          ref.read(unreadCountProvider.notifier).set(previousUnread);
+      if (ref.mounted &&
+          generation == _loadGeneration &&
+          notification != null) {
+        // 仅回插失败条目，不整体回退为旧快照，避免覆盖并发已成功删除的其它通知。
+        if (!state.items.any((item) => item.id == id)) {
+          final restored = List.of(state.items);
+          final insertAt = previousIndex.clamp(0, restored.length);
+          restored.insert(insertAt, notification);
+          state = state.copyWith(
+            items: restored,
+            total: state.total + 1,
+            allTotal: state.allTotal + 1,
+          );
+        }
+        if (!notification.read) {
+          final currentUnread = ref.read(unreadCountProvider);
+          ref.read(unreadCountProvider.notifier).set(currentUnread + 1);
         }
       }
       rethrow;

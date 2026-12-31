@@ -45,6 +45,11 @@ public class FileRestoreDerivedAssetConsumer {
     @RabbitListener(queues = QueueNames.FILE_RESTORE_INDEX_QUEUE)
     public void handle(FileRestoredEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.fileNodeId() == null) {
+            log.error("收到空或缺少 fileNodeId 的文件恢复派生资产消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             // 恢复索引队列没有任务行可补跑：先做几次短退避重试，失败才进死信。
             TransientRetry.call("恢复文件派生资产修复", () -> {

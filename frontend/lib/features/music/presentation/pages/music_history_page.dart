@@ -777,37 +777,50 @@ class _HostedHistoryBodyState extends ConsumerState<_HostedHistoryBody> {
             ),
             child: Row(
               children: [
-                Text(
-                  dayTitle,
-                  style: TextStyle(
-                    fontFamily: AppTypography.serifFamily,
-                    fontFamilyFallback: AppTypography.serifFamilyFallback,
-                    color: widget.isTablet ? tb.panelInk : env.ink,
-                    fontSize: AppTypography.titleLarge,
-                    fontWeight: FontWeight.w500,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          dayTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTypography.serifFamily,
+                            fontFamilyFallback:
+                                AppTypography.serifFamilyFallback,
+                            color: widget.isTablet ? tb.panelInk : env.ink,
+                            fontSize: AppTypography.titleLarge,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: widget.isTablet ? tb.selFill : env.surfaceTint,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          countText,
+                          maxLines: 1,
+                          style: TextStyle(
+                            color:
+                                widget.isTablet ? tb.panelMuted : env.inkMuted,
+                            fontSize: AppTypography.labelNano,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: widget.isTablet ? tb.selFill : env.surfaceTint,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    countText,
-                    style: TextStyle(
-                      color: widget.isTablet ? tb.panelMuted : env.inkMuted,
-                      fontSize: AppTypography.labelNano,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 MobilePressable(
                   onTap: () {
                     OmniHaptic.tap();
@@ -1198,6 +1211,7 @@ class _HostedHistoryBodyState extends ConsumerState<_HostedHistoryBody> {
       await ref
           .read(musicCenterControllerProvider.notifier)
           .toggleFavorite(track);
+      if (!context.mounted) return;
       ref.invalidate(musicFavoriteTracksProvider);
     } on Exception catch (error) {
       if (!context.mounted) return;

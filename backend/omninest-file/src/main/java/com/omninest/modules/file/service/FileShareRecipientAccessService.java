@@ -172,13 +172,12 @@ public class FileShareRecipientAccessService {
         if (link.getMaxAccessCount() != null && link.getAccessCount() >= link.getMaxAccessCount()) {
             return false;
         }
-        if (requireDownloadPermission) {
-            if (!link.isAllowDownloads()) {
-                return false;
-            }
-            if (link.getPasswordHash() != null && !link.getPasswordHash().isBlank()) {
-                return false;
-            }
+        // 带提取码的分享无论预览还是下载都必须经口令校验流程，禁止凭接收人身份免密直读元数据或字节流。
+        if (link.getPasswordHash() != null && !link.getPasswordHash().isBlank()) {
+            return false;
+        }
+        if (requireDownloadPermission && !link.isAllowDownloads()) {
+            return false;
         }
         return true;
     }

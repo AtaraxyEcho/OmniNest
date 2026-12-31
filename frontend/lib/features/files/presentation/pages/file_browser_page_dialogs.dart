@@ -181,6 +181,7 @@ Future<void> _downloadFile(
 Future<String?> _showFolderPicker({
   required BuildContext context,
   required Set<String> excludeIds,
+  bool shared = false,
 }) {
   if (MobileShellScope.isHosted(context)) {
     final ambience = MobileSheetAmbience.capture(context);
@@ -194,14 +195,19 @@ Future<String?> _showFolderPicker({
       builder:
           (sheetContext) => MobileSheetSemantics(
             child: ambience.wrap(
-              _FolderPickerDialog(excludeIds: excludeIds, mobileSheet: true),
+              _FolderPickerDialog(
+                excludeIds: excludeIds,
+                shared: shared,
+                mobileSheet: true,
+              ),
             ),
           ),
     );
   }
   return showFilesDialog<String>(
     context: context,
-    builder: (ctx) => _FolderPickerDialog(excludeIds: excludeIds),
+    builder:
+        (ctx) => _FolderPickerDialog(excludeIds: excludeIds, shared: shared),
   );
 }
 
@@ -232,11 +238,14 @@ Future<void> _showMoveDialog({
   required BuildContext context,
   required FileBrowserController controller,
   required FileNode file,
+  bool shared = false,
 }) async {
   final l10n = AppLocalizations.of(context);
+  final isShared = shared || file.spaceType == SpaceType.shared;
   final targetId = await _showFolderPicker(
     context: context,
     excludeIds: {file.id},
+    shared: isShared,
   );
   if (targetId == null || !context.mounted) return;
   await _runFileAction(context, () async {
@@ -675,11 +684,13 @@ Future<void> _showBatchMoveDialog({
   required FileBrowserController controller,
   required int count,
   required Set<String> excludeIds,
+  bool shared = false,
 }) async {
   final l10n = AppLocalizations.of(context);
   final targetId = await _showFolderPicker(
     context: context,
     excludeIds: excludeIds,
+    shared: shared,
   );
   if (targetId == null || !context.mounted) return;
   await _runFileAction(context, () async {

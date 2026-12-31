@@ -41,6 +41,7 @@ class WeatherLocationController extends AsyncNotifier<String?> {
           changes: normalized == null ? const {} : {'location': normalized},
           removeKeys: normalized == null ? {'location'} : const {},
         );
+    if (!ref.mounted || _userId != userId) return;
     state = AsyncData(_normalize(snapshot.preferences['location']?.toString()));
   }
 
@@ -51,7 +52,7 @@ class WeatherLocationController extends AsyncNotifier<String?> {
     final snapshot = await ref
         .read(preferenceSyncServiceProvider)
         .synchronize(userId: userId, scope: weatherPreferenceScope);
-    if (_userId != userId) return;
+    if (!ref.mounted || _userId != userId) return;
     state = AsyncData(_normalize(snapshot.preferences['location']?.toString()));
   }
 

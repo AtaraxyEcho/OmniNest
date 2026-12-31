@@ -18,6 +18,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,7 +26,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
-import java.util.zip.ZipInputStream;
+import java.util.zip.ZipFile;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -158,9 +159,14 @@ public class ReaderLocalMetadataExtractorService {
     }
 
     private ReaderExtractedMetadata readComicInfo(StagedArchive staged, Charset charset) throws IOException {
-        try (ZipInputStream zip = new ZipInputStream(staged.openStream(), charset)) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
+        // 使用 ZipFile 走中央目录索引定位 ComicInfo.xml 并接入压缩包安全策略，
+        // 避免 ZipInputStream 跳过前序巨型条目时在 API/Worker 线程触发无界解压 CPU DoS。
+        try (ZipFile zipFile = new ZipFile(staged.path().toFile(), charset)) {
+            archiveSafetyPolicy.validateZipFile(zipFile);
+            ReaderArchiveSafetyPolicy.ArchiveReadSession session = archiveSafetyPolicy.newReadSession();
+            Enumeration<? extends ZipEntry> entries = zipFile.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
                 if (entry.isDirectory()) {
                     continue;
                 }
@@ -170,8 +176,13 @@ public class ReaderLocalMetadataExtractorService {
                 if (!"comicinfo.xml".equalsIgnoreCase(base)) {
                     continue;
                 }
-                byte[] bytes = zip.readNBytes(128 * 1024);
-                return ReaderMetadataSanitizer.parseComicInfoXml(decodeText(bytes));
+                int maxBytes = 128 * 1024;
+                ReaderArchiveSafetyPolicy.EntryReadGuard guard = session.beginEntry(entry, maxBytes);
+                try (InputStream raw = zipFile.getInputStream(entry);
+                     InputStream guarded = archiveSafetyPolicy.wrapEntryStream(raw, entry, guard)) {
+                    byte[] bytes = guarded.readNBytes(maxBytes);
+                    return ReaderMetadataSanitizer.parseComicInfoXml(decodeText(bytes));
+                }
             }
         }
         return null;

@@ -13,7 +13,6 @@ import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
-import 'package:omninest/features/video/domain/movie_playback_models.dart';
 import 'package:omninest/features/video/video_dashboard.dart';
 
 /// 悬停 800ms 后渐入视频关键帧轮播预览（含真实进度条与当前预览时间刻度）；
@@ -176,12 +175,12 @@ class _DesktopHoverPreviewState extends ConsumerState<DesktopHoverPreview>
       }
     }
     try {
-      final api = ref.read(movieApiProvider);
+      final actions = ref.read(movieMediaPresentationActionsProvider);
       final VideoPreviewFrames result;
       if (widget.videoItemId != null && widget.videoItemId!.isNotEmpty) {
-        result = await api.itemPreviewFrames(widget.videoItemId!, count: 6);
+        result = await actions.itemPreviewFrames(widget.videoItemId!, count: 6);
       } else if (widget.seriesId != null && widget.seriesId!.isNotEmpty) {
-        result = await api.seriesPreviewFrames(widget.seriesId!, count: 6);
+        result = await actions.seriesPreviewFrames(widget.seriesId!, count: 6);
       } else {
         return;
       }

@@ -19,6 +19,10 @@ void main() {
   }
 
   testWidgets('漫画顶部栏转发返回与阅读模式切换操作', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1400, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     var backCount = 0;
     var switchCount = 0;
     var contentsCount = 0;
@@ -83,9 +87,9 @@ void main() {
       ),
     );
 
-    expect(find.text('3 / 12'), findsOneWidget);
-    // 模式切换钮在移动端恢复常驻（样例底栏），窄屏不溢出为准。
-    expect(find.byIcon(Icons.swap_vert_rounded), findsOneWidget);
+    expect(find.text('3 / 12 · 25%'), findsOneWidget);
+    // 原型紧凑底栏 `.cmx-bar` 展示目录钮、进度条与页码百分比，窄屏不溢出。
+    expect(find.byIcon(Icons.toc_rounded), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -179,6 +183,10 @@ void main() {
     '桌面端漫画顶栏在显隐两种状态下均保留顶部窗口双击最大化热区',
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1400, 900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
         buildApp(
           ComicReaderTopBar(

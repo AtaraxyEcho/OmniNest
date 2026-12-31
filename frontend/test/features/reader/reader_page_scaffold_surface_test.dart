@@ -5,6 +5,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/widgets/mobile_shell_scope.dart';
+import 'package:omninest/core/widgets/mobile_ui.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_scaffold.dart';
 import 'package:omninest/app/l10n/omni_localizations_delegates.dart';
 
@@ -44,15 +45,15 @@ void main() {
   }
 
   testWidgets('托管子页自铺底，空间根页仍坐环境', (tester) async {
-    final pushed = await backgroundOf(tester, hostedSurface: true);
-    expect(pushed, isNotNull);
+    await backgroundOf(tester, hostedSurface: true);
     expect(
-      pushed!.a,
-      closeTo(0.94, 0.001),
-      reason: '样例 module-overlay 的 0.94 纸面玻璃，足以盖住来源空间',
+      find.byType(MobilePageSurface),
+      findsOneWidget,
+      reason: '托管子页应挂载 MobilePageSurface 纸面玻璃底，盖住来源空间',
     );
 
     final space = await backgroundOf(tester, hostedSurface: false);
+    expect(find.byType(MobilePageSurface), findsNothing);
     expect(space, Colors.transparent, reason: '空间根页继续坐在环境上');
   });
 

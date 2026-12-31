@@ -389,7 +389,7 @@ extension FileBrowserUploadRuntime on FileBrowserController {
   Future<void> _cancelUploadSessionQuietly(String uploadId) async {
     try {
       await _repository.cancelUploadSession(uploadId);
-    } on Exception catch (error) {
+    } on Object catch (error) {
       devLog('取消已删除任务的服务端上传会话失败: $error');
     }
   }
@@ -518,6 +518,9 @@ extension FileBrowserUploadRuntime on FileBrowserController {
       sessionId: runtime.session.uploadId,
       asVersionOfFileId: runtime.asVersionOfFileId,
     );
+    if (!uploadRef.mounted || runtime.removed) {
+      return;
+    }
     runtime.completed = true;
     _uploadRuntimes.remove(taskId);
     _resumeTickets.remove(taskId);
@@ -582,6 +585,9 @@ extension FileBrowserUploadRuntime on FileBrowserController {
       sessionId: runtime.session.uploadId,
       asVersionOfFileId: runtime.asVersionOfFileId,
     );
+    if (!uploadRef.mounted || runtime.removed) {
+      return;
+    }
     runtime.completed = true;
     _uploadRuntimes.remove(taskId);
     _resumeTickets.remove(taskId);
@@ -1147,12 +1153,18 @@ extension FileBrowserUploadActions on FileBrowserController {
       final submission = await _repository.purgeFile(
         pending.conflict.softDeletedFileId,
       );
+      if (!uploadRef.mounted || _findLocalUploadTask(taskId) == null) {
+        return;
+      }
       final purgeTask = await uploadRef
           .read(taskApiProvider)
           .waitForTerminal(
             submission.taskId,
             timeout: const Duration(minutes: 2),
           );
+      if (!uploadRef.mounted || _findLocalUploadTask(taskId) == null) {
+        return;
+      }
       if (!purgeTask.isCompleted) {
         throw const AppException(
           code: AppErrorCodes.operationFailed,
@@ -1176,10 +1188,12 @@ extension FileBrowserUploadActions on FileBrowserController {
         mimeType: pending.mimeType,
         target: pending.target,
       );
+      if (!uploadRef.mounted) return;
       if (result == _UploadFileResult.completed) {
         await _refreshAfterLocalUploadSettled();
       }
-    } on Exception catch (error) {
+    } on Object catch (error) {
+      if (!uploadRef.mounted) return;
       final currentTask = _findLocalUploadTask(taskId);
       if (currentTask == null) return;
       _upsertLocalUploadTask(
@@ -1203,8 +1217,20 @@ extension FileBrowserUploadActions on FileBrowserController {
     if (currentSection == FileManagerSection.uploadQueue) {
       await showUploadQueue();
     } else if (currentSection == FileManagerSection.sharedSpace) {
-      // 共享空间上传会改变共享用量，必须重载空间视图而不是只刷新目录。
-      await showSharedSpace();
+      // 原地刷新当前共享目录并更新共享空间用量，避免把正在子目录内上传的用户踢回根目录。
+      await refreshFileNodesForCurrentSection();
+      try {
+        final usage = await _repository.getSharedSpaceUsage();
+        if (!uploadRef.mounted) {
+          return;
+        }
+        final latest = _currentState;
+        if (latest != null) {
+          _emitState(latest.copyWith(sharedSpaceUsage: usage));
+        }
+      } on Object catch (error) {
+        devLog('上传完成后刷新共享空间用量失败: $error');
+      }
     } else {
       await refreshFileNodesForCurrentSection();
     }

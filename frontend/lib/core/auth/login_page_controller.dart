@@ -15,11 +15,12 @@ sealed class LoginPageError {
   const LoginPageError();
 }
 
-/// 自带文案的错误：服务端返回的 message 或 AppException.message。
+/// 自带文案的错误：优先保留后端稳定错误码以便展示层按语言映射，无映射时回退服务端文案。
 class LoginPageMessage extends LoginPageError {
-  const LoginPageMessage(this.text);
+  const LoginPageMessage(this.text, {this.code});
 
   final String text;
+  final String? code;
 }
 
 /// 连接失败（网络不可达）。
@@ -58,6 +59,9 @@ class LoginPageController extends Notifier<LoginPageState> {
     required String username,
     required String password,
   }) async {
+    if (state.submitting) {
+      return false;
+    }
     state = const LoginPageState(submitting: true);
     try {
       final result = await ref
@@ -78,7 +82,9 @@ class LoginPageController extends Notifier<LoginPageState> {
       return false;
     } on AppException catch (error) {
       if (ref.mounted) {
-        state = LoginPageState(error: LoginPageMessage(error.message));
+        state = LoginPageState(
+          error: LoginPageMessage(error.message, code: error.code),
+        );
       }
       return false;
     } catch (_) {
@@ -94,6 +100,9 @@ class LoginPageController extends Notifier<LoginPageState> {
     required String challengeToken,
     required String newPassword,
   }) async {
+    if (state.submitting) {
+      return false;
+    }
     final currentChallenge = state.challenge;
     state = LoginPageState(submitting: true, challenge: currentChallenge);
     try {
@@ -125,7 +134,7 @@ class LoginPageController extends Notifier<LoginPageState> {
     } on AppException catch (error) {
       if (ref.mounted) {
         state = LoginPageState(
-          error: LoginPageMessage(error.message),
+          error: LoginPageMessage(error.message, code: error.code),
           challenge: currentChallenge,
         );
       }
@@ -149,9 +158,14 @@ class LoginPageController extends Notifier<LoginPageState> {
   LoginPageError _mapDioError(DioException error) {
     final data = error.response?.data;
     if (data is Map<String, dynamic>) {
-      final message = data['message'];
-      if (message != null && message.toString().isNotEmpty) {
-        return LoginPageMessage(message.toString());
+      final message = data['message']?.toString();
+      final errorName = data['errorName']?.toString();
+      final code =
+          (errorName != null && errorName.isNotEmpty)
+              ? errorName
+              : data['code']?.toString();
+      if (message != null && message.isNotEmpty) {
+        return LoginPageMessage(message, code: code);
       }
     }
     if (error.type == DioExceptionType.connectionError) {

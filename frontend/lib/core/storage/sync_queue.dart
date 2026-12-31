@@ -90,18 +90,24 @@ class SyncQueue {
     );
   }
 
-  /// 标记操作失败，递增重试次数。
+  /// 标记操作失败，递增重试次数；行在登出清理或合并中被并发移除时静默跳过。
   Future<void> markFailed(int id) async {
-    final op =
-        await (_db.select(_db.syncOperations)
-          ..where((t) => t.id.equals(id) & _owned(t.userId))).getSingle();
-    await (_db.update(_db.syncOperations)
-      ..where((t) => t.id.equals(id) & _owned(t.userId))).write(
-      SyncOperationsCompanion(
-        status: const Value('failed'),
-        retryCount: Value(op.retryCount + 1),
-      ),
-    );
+    await _db.transaction(() async {
+      final op =
+          await (_db.select(_db.syncOperations)..where(
+            (t) => t.id.equals(id) & _owned(t.userId),
+          )).getSingleOrNull();
+      if (op == null) {
+        return;
+      }
+      await (_db.update(_db.syncOperations)
+        ..where((t) => t.id.equals(id) & _owned(t.userId))).write(
+        SyncOperationsCompanion(
+          status: const Value('failed'),
+          retryCount: Value(op.retryCount + 1),
+        ),
+      );
+    });
   }
 
   /// 重试失败的操作（重置为 pending）。

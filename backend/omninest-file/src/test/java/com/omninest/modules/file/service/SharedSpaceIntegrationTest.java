@@ -277,8 +277,8 @@ class SharedSpaceIntegrationTest {
                     .thenReturn(Optional.of(folder));
             when(fileNodeRepository.existsBySpaceTypeAndParentIdAndNameAndDeletedFalse(
                     eq(SpaceType.SHARED), any(), eq("documents"))).thenReturn(false);
-            when(fileNodeRepository.findPersonalSubtreeIncludingDeleted(
-                    USER_A, SpaceType.PERSONAL, "/documents/"))
+            when(subtreeQueryRepository.findPersonalChildrenByParentIds(
+                    USER_A, SpaceType.PERSONAL, List.of(DOC_FOLDER_ID)))
                     .thenReturn(List.of(child));
             service.moveToSharedSpace(DOC_FOLDER_ID, USER_A);
 
@@ -474,9 +474,12 @@ class SharedSpaceIntegrationTest {
                     .thenReturn(Optional.of(docFolder));
             when(fileNodeRepository.existsBySpaceTypeAndParentIdAndNameAndDeletedFalse(
                     eq(SpaceType.SHARED), any(), eq("documents"))).thenReturn(false);
-            when(fileNodeRepository.findPersonalSubtreeIncludingDeleted(
-                    USER_A, SpaceType.PERSONAL, "/documents/"))
-                    .thenReturn(List.of(report, imgFolder, photo1, photo2));
+            when(subtreeQueryRepository.findPersonalChildrenByParentIds(
+                    USER_A, SpaceType.PERSONAL, List.of(DOC_FOLDER_ID)))
+                    .thenReturn(List.of(report, imgFolder));
+            when(subtreeQueryRepository.findPersonalChildrenByParentIds(
+                    USER_A, SpaceType.PERSONAL, List.of(IMAGES_FOLDER_ID)))
+                    .thenReturn(List.of(photo1, photo2));
             service.moveToSharedSpace(DOC_FOLDER_ID, USER_A);
 
             assertThat(docFolder.getSpaceType()).isEqualTo(SpaceType.SHARED);

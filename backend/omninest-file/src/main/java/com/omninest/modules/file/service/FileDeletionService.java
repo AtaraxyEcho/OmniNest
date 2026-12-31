@@ -12,6 +12,7 @@ import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.dto.FilePurgeImpactDto;
 import com.omninest.modules.file.event.FilePurgeRequestedEvent;
 import com.omninest.modules.file.repository.FileNodeRepository;
+import com.omninest.modules.file.repository.FileNodeSubtreeQueryRepository;
 import com.omninest.modules.task.domain.TaskRecord;
 import com.omninest.modules.task.domain.TaskStatus;
 import com.omninest.modules.task.service.TaskDispatchService;
@@ -20,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -28,8 +30,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -44,7 +46,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FileDeletionService {
     private static final String TASK_TYPE = "FILE_PURGE";
     private static final String RESOURCE_TYPE = "FILE_NODE";
@@ -57,12 +58,56 @@ public class FileDeletionService {
     );
 
     private final FileNodeRepository fileNodeRepository;
+    private final FileNodeSubtreeQueryRepository subtreeQueryRepository;
     private final FileQueryService fileQueryService;
     private final TaskRecordService taskRecordService;
     private final TaskDispatchService taskDispatchService;
     private final DistributedLock distributedLock;
     private final PlatformTransactionManager transactionManager;
     private final List<FilePurgeParticipant> participants;
+
+    @Autowired
+    public FileDeletionService(
+            FileNodeRepository fileNodeRepository,
+            FileNodeSubtreeQueryRepository subtreeQueryRepository,
+            FileQueryService fileQueryService,
+            TaskRecordService taskRecordService,
+            TaskDispatchService taskDispatchService,
+            DistributedLock distributedLock,
+            PlatformTransactionManager transactionManager,
+            List<FilePurgeParticipant> participants
+    ) {
+        this.fileNodeRepository = fileNodeRepository;
+        this.subtreeQueryRepository = subtreeQueryRepository;
+        this.fileQueryService = fileQueryService;
+        this.taskRecordService = taskRecordService;
+        this.taskDispatchService = taskDispatchService;
+        this.distributedLock = distributedLock;
+        this.transactionManager = transactionManager;
+        this.participants = participants;
+    }
+
+    /** 兼容既有单测的 7 参构造器。 */
+    FileDeletionService(
+            FileNodeRepository fileNodeRepository,
+            FileQueryService fileQueryService,
+            TaskRecordService taskRecordService,
+            TaskDispatchService taskDispatchService,
+            DistributedLock distributedLock,
+            PlatformTransactionManager transactionManager,
+            List<FilePurgeParticipant> participants
+    ) {
+        this(
+                fileNodeRepository,
+                null,
+                fileQueryService,
+                taskRecordService,
+                taskDispatchService,
+                distributedLock,
+                transactionManager,
+                participants
+        );
+    }
 
     /**
      * 创建用户文件永久删除任务。
@@ -263,6 +308,8 @@ public class FileDeletionService {
      */
     public FilePurgeImpactDto previewImpact(UUID operatorId, UUID fileNodeId, FilePurgeOrigin origin) {
         FileNode root = resolvePurgePreviewRoot(operatorId, fileNodeId);
+        // 与实际永久删除入口保持一致：无 CAN_DELETE_ANY 的操作者不得借预览接口枚举目录内其他成员的业务引用。
+        fileQueryService.requireSharedPurgeSubtreeOperator(operatorId, root);
         List<FilePurgeOrigin> origins = origin == null ? List.of() : List.of(origin);
         return calculateImpact(root.getOwnerUserId(), List.of(root), origins);
     }
@@ -307,6 +354,8 @@ public class FileDeletionService {
             Long expectedVersion
     ) {
         FileNode root = resolvePurgeRoot(operatorId, fileNodeId);
+        // 已软删的共享目录跳过 deleteNode 的外人检查；必须在此复核整棵子树（含已删后代）的归属权限。
+        fileQueryService.requireSharedPurgeSubtreeOperator(operatorId, root);
         // 内容归属沿用节点上传者：子树、配额与业务事件都按它结算。
         // 任务记录归属必须写成发起操作者，否则非上传者删除后轮询自己的任务会 404。
         UUID ownerUserId = root.getOwnerUserId();
@@ -384,7 +433,11 @@ public class FileDeletionService {
         // 与单文件路径同一判定：个人空间只认所有者，共享空间还接受实际删除者，
         // 否则回收站里「自己删除、他人上传」的共享文件在批量彻底删除时一律 404。
         List<FileNode> roots = fileNodeIds.stream()
-                .map(fileNodeId -> resolvePurgeRoot(operatorId, fileNodeId))
+                .map(fileNodeId -> {
+                    FileNode root = resolvePurgeRoot(operatorId, fileNodeId);
+                    fileQueryService.requireSharedPurgeSubtreeOperator(operatorId, root);
+                    return root;
+                })
                 .toList();
         Set<UUID> rootOwners = roots.stream()
                 .map(FileNode::getOwnerUserId)
@@ -512,6 +565,13 @@ public class FileDeletionService {
     ) {
         for (FileNode root : roots) {
             accumulateImpactBatch(ownerUserId, representativeRootId, List.of(root), origins, accumulator);
+            if (!NodeType.FOLDER.getValue().equals(root.getNodeType())) {
+                continue;
+            }
+            if (subtreeQueryRepository != null) {
+                accumulateImpactByParentTree(ownerUserId, representativeRootId, root, origins, accumulator);
+                continue;
+            }
             if (root.getSpaceType() == SpaceType.SHARED) {
                 accumulateSharedImpact(ownerUserId, representativeRootId, root, origins, accumulator);
                 continue;
@@ -525,15 +585,61 @@ public class FileDeletionService {
                         subtreePrefix(root),
                         PageRequest.of(pageNumber, LIFECYCLE_BATCH_SIZE)
                 );
+                List<FileNode> filtered = root.isDeleted()
+                        ? page.getContent().stream().filter(FileNode::isDeleted).toList()
+                        : page.getContent();
                 accumulateImpactBatch(
                         ownerUserId,
                         representativeRootId,
-                        page.getContent(),
+                        filtered,
                         origins,
                         accumulator
                 );
                 pageNumber++;
             } while (page.hasNext());
+        }
+    }
+
+    /**
+     * 按 {@code parent_id} 广度优先统计目录子树影响面：彻底隔绝“回收站旧同名目录”与
+     * “新建活跃同名目录”之间的路径前缀串扰，防止已软删目录影响面误算活跃目录的业务引用。
+     */
+    private void accumulateImpactByParentTree(
+            UUID ownerUserId,
+            UUID representativeRootId,
+            FileNode root,
+            List<FilePurgeOrigin> origins,
+            ImpactAccumulator accumulator
+    ) {
+        Set<UUID> visited = new HashSet<>();
+        visited.add(root.getId());
+        List<UUID> frontier = List.of(root.getId());
+        boolean onlyDeleted = root.isDeleted();
+        while (!frontier.isEmpty()) {
+            List<UUID> nextFrontier = new ArrayList<>();
+            for (int start = 0; start < frontier.size(); start += LIFECYCLE_BATCH_SIZE) {
+                List<UUID> parentBatch = frontier.subList(
+                        start, Math.min(start + LIFECYCLE_BATCH_SIZE, frontier.size()));
+                List<FileNode> children = root.getSpaceType() == SpaceType.SHARED
+                        ? subtreeQueryRepository.findChildrenByParentIdsInSpace(SpaceType.SHARED, parentBatch)
+                        : subtreeQueryRepository.findPersonalChildrenByParentIds(
+                                ownerUserId, root.getSpaceType(), parentBatch);
+                List<FileNode> matched = new ArrayList<>(children.size());
+                for (FileNode child : children) {
+                    if (child.getId() == null || !visited.add(child.getId())) {
+                        continue;
+                    }
+                    if (onlyDeleted && !child.isDeleted()) {
+                        continue;
+                    }
+                    matched.add(child);
+                    if (NodeType.FOLDER.getValue().equals(child.getNodeType())) {
+                        nextFrontier.add(child.getId());
+                    }
+                }
+                accumulateImpactBatch(ownerUserId, representativeRootId, matched, origins, accumulator);
+            }
+            frontier = nextFrontier;
         }
     }
 
@@ -559,7 +665,10 @@ public class FileDeletionService {
             if (batch.isEmpty()) {
                 return;
             }
-            accumulateImpactBatch(ownerUserId, representativeRootId, batch, origins, accumulator);
+            List<FileNode> filtered = root.isDeleted()
+                    ? batch.stream().filter(FileNode::isDeleted).toList()
+                    : batch;
+            accumulateImpactBatch(ownerUserId, representativeRootId, filtered, origins, accumulator);
             afterId = batch.getLast().getId();
             if (batch.size() < LIFECYCLE_BATCH_SIZE) {
                 return;
@@ -577,11 +686,19 @@ public class FileDeletionService {
         if (nodes.isEmpty()) {
             return;
         }
-        List<UUID> ids = nodes.stream().map(FileNode::getId).toList();
-        PurgeContext context = new PurgeContext(null, ownerUserId, rootFileNodeId, ids);
-        participants.forEach(participant -> participant.findBusinessReferences(context).stream()
-                .filter(reference -> !matchesOrigin(reference, origins))
-                .forEach(accumulator.references::add));
+        // 共享空间子树可能包含多个上传者的节点：按节点真实 ownerUserId 分组调用业务引用检测，
+        // 防止仅传目录所有者漏查其他成员的影视/阅读/相册引用。
+        Map<UUID, List<UUID>> idsByOwner = new LinkedHashMap<>();
+        for (FileNode node : nodes) {
+            UUID nodeOwner = node.getOwnerUserId() != null ? node.getOwnerUserId() : ownerUserId;
+            idsByOwner.computeIfAbsent(nodeOwner, key -> new ArrayList<>()).add(node.getId());
+        }
+        idsByOwner.forEach((nodeOwner, ownerNodeIds) -> {
+            PurgeContext context = new PurgeContext(null, nodeOwner, rootFileNodeId, ownerNodeIds);
+            participants.forEach(participant -> participant.findBusinessReferences(context).stream()
+                    .filter(reference -> !matchesOrigin(reference, origins))
+                    .forEach(accumulator.references::add));
+        });
         accumulator.nodeCount += nodes.size();
         accumulator.estimatedBytes += nodes.stream()
                 .filter(node -> NodeType.FILE.getValue().equals(node.getNodeType()))
@@ -594,6 +711,7 @@ public class FileDeletionService {
                 .filter(candidate -> roots.stream().noneMatch(other ->
                         !candidate.getId().equals(other.getId())
                                 && candidate.getSpaceType() == other.getSpaceType()
+                                && candidate.isDeleted() == other.isDeleted()
                                 && candidate.getNormalizedPath().startsWith(other.getNormalizedPath() + "/")))
                 .toList();
     }
@@ -656,6 +774,13 @@ public class FileDeletionService {
      * 别人上传的子文件不会进入物理清除清单，父目录粉碎后这些节点永久悬挂。</p>
      */
     private void assignSubtreeToPurge(UUID ownerUserId, FileNode root, UUID taskId, Instant requestedAt) {
+        if (!NodeType.FOLDER.getValue().equals(root.getNodeType())) {
+            return;
+        }
+        if (subtreeQueryRepository != null) {
+            assignSubtreeToPurgeByParentTree(ownerUserId, root, taskId, requestedAt);
+            return;
+        }
         if (root.getSpaceType() == SpaceType.SHARED) {
             fileNodeRepository.assignDeletedDescendantsToPurgeInSpace(
                     SpaceType.SHARED,
@@ -674,6 +799,52 @@ public class FileDeletionService {
                 FilePurgeState.QUEUED,
                 requestedAt
         );
+    }
+
+    /**
+     * 按 {@code parent_id} 广度优先认领已软删除目录的后代节点并按精确 ID 挂到粉碎任务。
+     *
+     * <p>若用 {@code normalized_path LIKE '/Work/%'}，当回收站存在旧目录 /Work 且活跃区
+     * 重建并再次删掉 /Work/new.pdf 时，粉碎旧 /Work 会把属于新 /Work 的节点一并物理删除。</p>
+     */
+    private void assignSubtreeToPurgeByParentTree(
+            UUID ownerUserId,
+            FileNode root,
+            UUID taskId,
+            Instant requestedAt
+    ) {
+        Set<UUID> visited = new HashSet<>();
+        visited.add(root.getId());
+        List<UUID> frontier = List.of(root.getId());
+        List<UUID> pendingIds = new ArrayList<>();
+        while (!frontier.isEmpty()) {
+            List<UUID> nextFrontier = new ArrayList<>();
+            for (int start = 0; start < frontier.size(); start += LIFECYCLE_BATCH_SIZE) {
+                List<UUID> parentBatch = frontier.subList(
+                        start, Math.min(start + LIFECYCLE_BATCH_SIZE, frontier.size()));
+                List<FileNode> children = root.getSpaceType() == SpaceType.SHARED
+                        ? subtreeQueryRepository.findDeletedUnpurgedChildrenByParentIdsInSpace(
+                                SpaceType.SHARED, parentBatch)
+                        : subtreeQueryRepository.findDeletedUnpurgedPersonalChildrenByParentIds(
+                                ownerUserId, root.getSpaceType(), parentBatch);
+                for (FileNode child : children) {
+                    if (child.getId() == null || !visited.add(child.getId())) {
+                        continue;
+                    }
+                    pendingIds.add(child.getId());
+                    if (NodeType.FOLDER.getValue().equals(child.getNodeType())) {
+                        nextFrontier.add(child.getId());
+                    }
+                }
+            }
+            frontier = nextFrontier;
+        }
+        for (int start = 0; start < pendingIds.size(); start += LIFECYCLE_BATCH_SIZE) {
+            List<UUID> idBatch = pendingIds.subList(
+                    start, Math.min(start + LIFECYCLE_BATCH_SIZE, pendingIds.size()));
+            fileNodeRepository.assignDeletedDescendantIdsToPurge(
+                    idBatch, taskId, FilePurgeState.QUEUED, requestedAt);
+        }
     }
 
     private String subtreePrefix(FileNode root) {

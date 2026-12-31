@@ -538,12 +538,14 @@ class _ExternalMediaPlayerBodyState extends State<_ExternalMediaPlayerBody> {
       if (trimmed.isEmpty || !mounted) {
         return;
       }
+      // libmpv 原始错误串常包含带签名/票据参数的完整 URL，严禁原样暴露给 UI。
+      final l10n = AppLocalizations.of(context);
       setState(
         () =>
-            _errorMessage = userFacingErrorText(
-              trimmed,
-              l10n: AppLocalizations.of(context),
-            ),
+            _errorMessage =
+                widget.audioOnly
+                    ? l10n.filesCannotLoadAudio
+                    : l10n.filesCannotLoadVideo,
       );
     });
     unawaited(_openMedia());
@@ -552,14 +554,15 @@ class _ExternalMediaPlayerBodyState extends State<_ExternalMediaPlayerBody> {
   Future<void> _openMedia() async {
     try {
       await _player.open(Media(widget.url));
-    } on Object catch (error) {
+    } on Object {
       if (mounted) {
+        final l10n = AppLocalizations.of(context);
         setState(
           () =>
-              _errorMessage = userFacingErrorText(
-                error,
-                l10n: AppLocalizations.of(context),
-              ),
+              _errorMessage =
+                  widget.audioOnly
+                      ? l10n.filesCannotLoadAudio
+                      : l10n.filesCannotLoadVideo,
         );
       }
     }

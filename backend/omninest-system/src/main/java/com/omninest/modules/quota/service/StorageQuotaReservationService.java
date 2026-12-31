@@ -232,8 +232,13 @@ public class StorageQuotaReservationService {
                         coveredByReservation
                 );
                 if (updated && overageBytes > 0L) {
-                    // 实际落盘字节超过预留估算时不能静默截断，必须补记超额增量，防止账本少记。
-                    userStorageCommand.incrementUsage(reservation.getOwnerUserId(), overageBytes);
+                    // 实际落盘字节超过预留估算时必须经原子配额校验再扣减，不能用无条件的
+                    // incrementUsage 绕过 quota_bytes 上限（例如外部节点 sizeBytes=0 时预留 0 字节）。
+                    if (!userStorageCommand.tryReserveStorage(reservation.getOwnerUserId(), overageBytes)
+                            || !userStorageCommand.settleStorageReservation(
+                                    reservation.getOwnerUserId(), overageBytes, overageBytes)) {
+                        throw new BusinessException(ErrorCode.FILE_QUOTA_EXCEEDED, "存储配额不足");
+                    }
                 }
             } else {
                 if (additionalNeeded > 0L) {

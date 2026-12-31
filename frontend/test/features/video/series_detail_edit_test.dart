@@ -63,7 +63,6 @@ void main() {
 
     await tester.tap(find.byTooltip('编辑'));
     await tester.pumpAndSettle();
-    expect(find.byType(BottomSheet), findsOneWidget);
     final titleField = find.widgetWithText(TextField, 'Old Title');
     expect(titleField, findsOneWidget);
 

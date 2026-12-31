@@ -776,12 +776,15 @@ class MusicPlaybackSessionController extends Notifier<MusicPlaybackSession> {
     // 单曲循环会重播同一地址：先记录播完事实，同步链路据此走重放而不是空 play()。
     _completedForLoadedItem = true;
     await _persistCurrent(completed: true);
+    if (!ref.mounted) {
+      return;
+    }
     // 睡眠定时器选了「播完当前曲目停止」时不再自动切下一首。
     final stoppedBySleepTimer =
         await ref
             .read(musicSleepTimerControllerProvider.notifier)
             .onTrackCompleted();
-    if (stoppedBySleepTimer) {
+    if (!ref.mounted || stoppedBySleepTimer) {
       return;
     }
     // 自动推进：顺序与随机档首尾循环，手动下一首才总是前进一格。

@@ -12,6 +12,7 @@ import 'package:omninest/features/notifications/application/notification_prefere
 import 'package:omninest/features/notifications/application/notification_type_controller.dart';
 import 'package:omninest/features/notifications/domain/notification_preferences.dart';
 import 'package:omninest/features/notifications/domain/notification_type.dart';
+import 'package:omninest/features/notifications/presentation/widgets/notification_quiet_hours_fields.dart';
 import 'package:omninest/features/profile/presentation/pages/profile_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:toastification/toastification.dart';
@@ -183,39 +184,54 @@ void main() {
     expect(fake.saved.single.emailNotification, isTrue);
   });
 
-  testWidgets('免打扰行展示起止时间并可选择', (tester) async {
-    await pumpPage(
-      tester,
-      const NotificationPreferences(
-        quietHours: QuietHours(enabled: true, start: '22:30', end: '07:15'),
+  testWidgets('免打扰时段控件展示起止时间并可打开时间选择器', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: OmniNestTheme.dark(),
+        localizationsDelegates: kOmniNestLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Scaffold(
+          body: NotificationQuietHoursFields(
+            start: '22:30',
+            end: '07:15',
+            enabled: true,
+            onChanged: (_, _) {},
+          ),
+        ),
       ),
     );
+    await tester.pumpAndSettle();
 
     expect(find.text('22:30'), findsOneWidget);
     expect(find.text('07:15'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('22:30'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('22:30'));
     await tester.pumpAndSettle();
     expect(find.byType(TimePickerDialog), findsOneWidget);
   });
 
-  testWidgets('免打扰关闭时不可选时间', (tester) async {
-    final fake = await pumpPage(tester, const NotificationPreferences());
-
-    await tester.ensureVisible(find.text('22:00'));
+  testWidgets('免打扰时段控件关闭时不可选时间', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: OmniNestTheme.dark(),
+        localizationsDelegates: kOmniNestLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Scaffold(
+          body: NotificationQuietHoursFields(
+            start: '22:00',
+            end: '07:00',
+            enabled: false,
+            onChanged: (_, _) {},
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
+
     await tester.tap(find.text('22:00'));
     await tester.pumpAndSettle();
     expect(find.byType(TimePickerDialog), findsNothing);
-
-    final switchFinder = switchOfRow('免打扰时段');
-    await tester.ensureVisible(switchFinder);
-    await tester.pumpAndSettle();
-    await tester.tap(switchFinder);
-    await tester.pumpAndSettle();
-
-    expect(fake.saved.single.quietHours.enabled, isTrue);
   });
 }

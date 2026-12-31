@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -150,7 +151,8 @@ class FileQuarantineReaperSchedulerTest {
         scheduler.reapExpiredQuarantineItems();
 
         verify(ingressItemRepository).deleteByIdAndStatusIn(eq(rejected.getId()), any());
-        verify(objectStorageClient).removeObject(any(ObjectStorageKey.class));
+        // 终态（FAILED/REJECTED）先删隔离对象再删记录，首条删库异常后第二条仍继续执行清理，共调用 2 次。
+        verify(objectStorageClient, times(2)).removeObject(any(ObjectStorageKey.class));
     }
 
     private FileIngressItem item(FileIngressStatus status) {

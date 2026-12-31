@@ -439,8 +439,8 @@ public class FileController {
             HttpServletResponse response
     ) throws IOException {
         RequestPrincipal requester = currentUserContext.requirePrincipal();
-        // 先占并发槽位再解析：plan 抛错时直接释放，且超限请求不会进入流式响应阶段。
-        try (var ignored = fileManagerService.acquireBatchDownloadLease()) {
+        // 先占单用户与全局并发槽位再解析：防止单用户并发发起多个大包下载占满全局 2 槽位。
+        try (var ignored = fileManagerService.acquireBatchDownloadLease(requester.userId())) {
             // 先完成校验再写响应头：ZIP 是流式响应，半途报错只能留下解压失败的半截文件
             var entries = fileManagerService.planZipEntries(requester, body.fileIds());
             response.setContentType("application/zip");

@@ -38,6 +38,11 @@ public class PhotoMotionRescanConsumer {
     @RabbitListener(queues = QueueNames.PHOTO_MOTION_RESCAN_QUEUE)
     public void handle(PhotoMotionRescanEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的动态照片回扫消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到动态照片回扫任务: taskId={}, ownerUserId={}", event.taskId(), event.ownerUserId());
             photoMotionRescanService.executeRescanTask(event.taskId());

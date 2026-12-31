@@ -6,6 +6,7 @@ import com.omninest.common.error.BusinessException;
 import com.omninest.common.json.JsonSupport;
 import com.omninest.modules.photos.repository.GeocodeBackfillRow;
 import com.omninest.modules.photos.repository.PhotoItemRepository;
+import com.omninest.modules.task.service.TaskHeartbeatRunner;
 import com.omninest.modules.task.service.TaskRecordService;
 import java.time.Duration;
 import java.time.Instant;
@@ -15,8 +16,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -32,7 +33,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class PhotoGeoBackfillService {
 
     /** 执行阶段名。 */
@@ -58,6 +58,46 @@ public class PhotoGeoBackfillService {
     private final GeoCityIndex geoCityIndex;
     private final DistributedLock distributedLock;
     private final TransactionTemplate transactionTemplate;
+    private final TaskHeartbeatRunner taskHeartbeatRunner;
+
+    @Autowired
+    public PhotoGeoBackfillService(
+            PhotoItemRepository photoItemRepository,
+            PhotoGeoService photoGeoService,
+            TaskRecordService taskRecordService,
+            GeoCityIndex geoCityIndex,
+            DistributedLock distributedLock,
+            TransactionTemplate transactionTemplate,
+            TaskHeartbeatRunner taskHeartbeatRunner
+    ) {
+        this.photoItemRepository = photoItemRepository;
+        this.photoGeoService = photoGeoService;
+        this.taskRecordService = taskRecordService;
+        this.geoCityIndex = geoCityIndex;
+        this.distributedLock = distributedLock;
+        this.transactionTemplate = transactionTemplate;
+        this.taskHeartbeatRunner = taskHeartbeatRunner;
+    }
+
+    /** 兼容既有单测的 6 参构造器。 */
+    PhotoGeoBackfillService(
+            PhotoItemRepository photoItemRepository,
+            PhotoGeoService photoGeoService,
+            TaskRecordService taskRecordService,
+            GeoCityIndex geoCityIndex,
+            DistributedLock distributedLock,
+            TransactionTemplate transactionTemplate
+    ) {
+        this(
+                photoItemRepository,
+                photoGeoService,
+                taskRecordService,
+                geoCityIndex,
+                distributedLock,
+                transactionTemplate,
+                null
+        );
+    }
 
     /**
      * 执行回填任务（由 Worker 消费者调用）。
@@ -83,6 +123,15 @@ public class PhotoGeoBackfillService {
         if (!taskRecordService.claimForExecution(taskId, PHASE_BACKFILLING)) {
             return;
         }
+        // 开启 Nominatim 1 req/s 兜底时单批次可达 600–1000s，必须持有独立心跳租约防止恢复调度器误判僵尸重投。
+        try (TaskHeartbeatRunner.Heartbeat ignored = taskHeartbeatRunner == null
+                ? null
+                : taskHeartbeatRunner.start(taskId, 60)) {
+            runWithHeartbeat(taskId, payload, batchSize);
+        }
+    }
+
+    private void runWithHeartbeat(UUID taskId, Map<String, Object> payload, int batchSize) {
         // 整个任务绑定同一数据集版本，避免中途数据集发布导致前后批不一致。
         GeoCitySnapshot pinned = geoCityIndex.snapshotOfVersion(string(payload.get("datasetVersion")));
 

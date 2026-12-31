@@ -7,9 +7,9 @@ import com.omninest.common.messaging.QueueNames;
 import com.omninest.modules.file.event.ExternalImportRequestedEvent;
 import com.omninest.modules.file.repository.StorageImportTaskRepository;
 import com.omninest.modules.notification.port.NotificationPublisher;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -34,8 +34,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ExternalImportRetryService {
-
-    private static final int MAX_RETRIES = 3;
 
     private final StorageImportTaskRepository importTaskRepository;
     private final TaskRecordService taskRecordService;
@@ -63,44 +61,54 @@ public class ExternalImportRetryService {
             log.warn("外部存储导入因业务错误终止: taskId={}, error={}", event.taskId(), errorSummary);
             return;
         }
-        int currentRetries = taskRecordService.retryCount(systemTaskId);
-        if (currentRetries >= MAX_RETRIES) {
-            taskRecordService.markDeadLetter(systemTaskId, errorSummary, stackSummary);
+        // 带行锁原子决策：已取消/已完成/已死信的终态任务返回 resolved=false，严禁再写幽灵 Outbox。
+        FailureResolution resolution = taskRecordService.resolveFailure(
+                systemTaskId, errorSummary, stackSummary, Instant.now());
+        if (!resolution.resolved()) {
+            log.info("外部存储导入已处于终态，忽略重复失败回调: taskId={}", event.taskId());
+            return;
+        }
+        if (resolution.deadLetter()) {
             markTaskRowFailed(event.taskId(), errorSummary);
             notifyFailed(event.taskId(), errorSummary);
             log.error("外部存储导入达到最大重试次数并进入死信: taskId={}, retryCount={}, error={}",
-                    event.taskId(), currentRetries, errorSummary);
+                    event.taskId(), resolution.retryCount(), errorSummary);
             return;
         }
-        Instant nextRetryAt = Instant.now().plus(retryDelay(currentRetries + 1));
-        int retryCount = taskRecordService.markRetryWait(systemTaskId, errorSummary, nextRetryAt);
         taskDispatchService.enqueueAt(
                 systemTaskId,
                 QueueNames.TASK_EXCHANGE,
                 QueueNames.EXTERNAL_IMPORT_ROUTING_KEY,
                 event,
-                nextRetryAt
+                resolution.nextRetryAt()
         );
         log.warn("外部存储导入等待重试: taskId={}, retryCount={}, nextRetryAt={}, error={}",
-                event.taskId(), retryCount, nextRetryAt, errorSummary);
+                event.taskId(), resolution.retryCount(), resolution.nextRetryAt(), errorSummary);
     }
 
     /**
      * 判断这次失败是否值得按标准退避再试一次。
      *
-     * <p>与媒体库扫描同口径：明确的业务错误直接终态，其余（网络、依赖不可用、未分类
-     * 运行时异常）都还有救。断点续传让重试的代价只是重下一段，不是整本重来。</p>
+     * <p>与媒体库扫描同口径：病毒拒绝、配置非法、路径/体积越界等确定性业务错误直接终态，
+     * 避免反复下载扫描并长期锁占外部导入配额；仅网络/依赖瞬时故障允许退避重试。</p>
      */
     static boolean isTransient(Throwable exception) {
         BusinessException businessException = findBusinessError(exception);
         if (businessException != null) {
             ErrorCode code = businessException.errorCode();
             return code != ErrorCode.NOT_FOUND
+                    && code != ErrorCode.BAD_REQUEST
                     && code != ErrorCode.PARAM_ERROR
                     && code != ErrorCode.VALIDATION_FAILED
                     && code != ErrorCode.FORBIDDEN
                     && code != ErrorCode.CONFLICT
-                    && code != ErrorCode.FILE_QUOTA_EXCEEDED;
+                    && code != ErrorCode.CONFIG_VALUE_INVALID
+                    && code != ErrorCode.FILE_NOT_FOUND
+                    && code != ErrorCode.FILE_PATH_INVALID
+                    && code != ErrorCode.FILE_SIZE_EXCEEDED
+                    && code != ErrorCode.FILE_QUOTA_EXCEEDED
+                    && code != ErrorCode.FILE_SECURITY_REJECTED
+                    && code != ErrorCode.MEDIA_FORMAT_UNSUPPORTED;
         }
         return true;
     }
@@ -166,13 +174,5 @@ public class ExternalImportRetryService {
             cursor = cursor.getCause();
         }
         return cursor;
-    }
-
-    private Duration retryDelay(int retryCount) {
-        return switch (retryCount) {
-            case 1 -> Duration.ofMinutes(1);
-            case 2 -> Duration.ofMinutes(5);
-            default -> Duration.ofMinutes(15);
-        };
     }
 }

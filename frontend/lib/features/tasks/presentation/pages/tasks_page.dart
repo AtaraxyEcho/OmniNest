@@ -83,7 +83,7 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
     _scope = _parseScope(widget.initialScope);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        unawaited(_load());
+        unawaited(_load(refreshSummary: false));
       }
     });
   }
@@ -103,7 +103,7 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
     return false;
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool refreshSummary = true}) async {
     setState(() {
       _loading = true;
       _loadError = null;
@@ -111,8 +111,11 @@ class _MobileTasksPageState extends ConsumerState<MobileTasksPage> {
     try {
       final canAdmin = ref.read(canAccessAdminConsoleProvider);
       if (ref.read(userCapabilitiesProvider).canViewOwnTasks) {
-        ref.invalidate(activeTaskSummaryProvider);
+        if (refreshSummary) {
+          ref.invalidate(activeTaskSummaryProvider);
+        }
         await ref.read(taskListProvider.notifier).load();
+        if (!mounted) return;
       }
       if (canAdmin && _scope == _TaskScope.system) {
         ref.invalidate(adminTasksProvider);

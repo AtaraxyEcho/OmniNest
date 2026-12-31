@@ -56,17 +56,20 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('失败'));
+    await tester.tap(find.text('失败').first);
     await tester.pumpAndSettle();
-    expect(find.text('TRANSCODE'), findsOneWidget);
+    // 未映射的裸 taskType 由 _humanizeTaskTitle 兜底显示为「后台任务」，详情面板展示原始 taskId。
+    expect(find.text('后台任务'), findsAtLeastNWidgets(1));
     expect(find.text('上传队列'), findsNothing);
-    await tester.tap(find.text('TRANSCODE'));
+    await tester.tap(find.text('后台任务').first);
     await tester.pumpAndSettle();
     expect(find.text('任务详情'), findsOneWidget);
     expect(find.text('task-1'), findsOneWidget);
     Navigator.of(tester.element(find.text('任务详情'))).pop();
     await tester.pumpAndSettle();
     await tester.tap(find.text('重试'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     verify(() => api.retry('task-1')).called(1);
     expect(tester.takeException(), isNull);

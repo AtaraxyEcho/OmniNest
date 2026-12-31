@@ -141,7 +141,7 @@ class ProductionSecretsValidatorTest {
         environment.setProperty("omninest.security.credential-encryption-key",
                 "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=");
         environment.setProperty("omninest.security.jwt-secret", "jwt-secret-at-least-32-bytes-long!!");
-        environment.setProperty("photo.ai.secret", "ai-sidecar-secret-0123456789");
+        environment.setProperty("photo.ai.secret", "ai-sidecar-secret-0123456789abcdef");
         environment.setProperty("omninest.setup.enabled", "false");
         return environment;
     }
@@ -157,13 +157,19 @@ class ProductionSecretsValidatorTest {
     }
 
     @Test
-    @DisplayName("prod 启动失败：口令长度不足 16")
+    @DisplayName("prod 启动失败：口令长度不足 16 或侧车密钥不足 32")
     void failsWhenSecretShorterThanMinimumLength() {
         MockEnvironment environment = completeProdEnvironment();
         environment.setProperty("spring.data.redis.password", "short-pass");
         assertThatThrownBy(() -> new ProductionSecretsValidator(environment).validate())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("长度不足");
+
+        MockEnvironment shortSidecar = completeProdEnvironment();
+        shortSidecar.setProperty("photo.ai.secret", "a".repeat(31));
+        assertThatThrownBy(() -> new ProductionSecretsValidator(shortSidecar).validate())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("32 个字符");
     }
 
     @Test

@@ -466,6 +466,7 @@ FileNodeActionCallbacks _buildFileNodeActions(
               context: context,
               controller: controller,
               file: file,
+              shared: isShared,
             ),
     onMoveToSharedSpace:
         recycle || isShared

@@ -37,15 +37,20 @@ import 'package:omninest/core/errors/error_code_l10n.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/clipboard_writer.dart';
+import 'package:omninest/core/utils/download_url_opener.dart';
+import 'package:omninest/core/utils/file_saver.dart';
 import 'package:omninest/core/utils/file_size_formatter.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/files/application/file_download_url_provider.dart';
 import 'package:omninest/features/files/domain/file_manager_models.dart'
     show ExternalFileItem, ExternalStorageConnector;
+import 'package:omninest/features/files/domain/file_repository.dart'
+    show FileDuplicateCleanupRepository;
 import 'package:omninest/features/files/domain/file_preview_target.dart';
 import 'package:omninest/features/files/presentation/pages/external_file_preview_page.dart';
 import 'package:omninest/features/files/presentation/widgets/file_thumbnail.dart';
+import 'package:omninest/features/files/presentation/widgets/shared_folder_browser.dart';
 import 'package:omninest/platform/browser_file_drop_target.dart';
 import 'package:omninest/platform/file_pick.dart';
 import 'package:omninest/platform/platform_capabilities.dart';
@@ -64,6 +69,7 @@ class DesktopFilesPage extends ConsumerStatefulWidget {
     this.initialSection,
     this.initialFolderId,
     this.initialFolderName,
+    this.initialOAuthStatus,
     super.key,
   });
 
@@ -71,6 +77,9 @@ class DesktopFilesPage extends ConsumerStatefulWidget {
   final FileManagerSection? initialSection;
   final String? initialFolderId;
   final String? initialFolderName;
+
+  /// `?oauth=success|error` 外部存储 OAuth 回调结果标记。
+  final String? initialOAuthStatus;
 
   @override
   ConsumerState<DesktopFilesPage> createState() => _DesktopFilesPageState();
@@ -84,8 +93,10 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
   double _railWidth = _defaultRailWidth;
   FileManagerSection? _appliedSection;
   String? _appliedFolderId;
+  String? _appliedOAuthStatus;
   String? _selectionAnchorId;
   bool _dragging = false;
+  bool _userOverrodeRecentSort = false;
   String? _externalHoverId;
   String? _renamingNodeId;
   Timer? _expandTimer;
@@ -149,6 +160,13 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
     setState(() => _dragging = value);
   }
 
+  void _setUserOverrodeRecentSort(bool value) {
+    if (!mounted || _userOverrodeRecentSort == value) {
+      return;
+    }
+    setState(() => _userOverrodeRecentSort = value);
+  }
+
   GlobalKey _folderKey(String id) {
     if (_folderKeys.length > 120) {
       _folderKeys.removeWhere(
@@ -196,10 +214,11 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
       final folder = state?.files.where((node) => node.id == id).firstOrNull;
       if (folder != null && folder.isFolder) {
         _clearExternalHover();
-        unawaited(
-          state?.spaceType == 'SHARED'
-              ? controller.openSharedSpaceFolder(folder)
-              : controller.openFolder(folder),
+        _runNavAction(
+          () =>
+              state?.spaceType == 'SHARED'
+                  ? controller.openSharedSpaceFolder(folder)
+                  : controller.openFolder(folder),
         );
       }
     });
@@ -282,7 +301,11 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
           pageSize: _pageSize(value, value.section),
           // 仅在对应子分区活跃时订阅该分区列表，其余分区交由独立悬浮卡订阅传输进度。
           sectionPayload: switch (value.section) {
-            FileManagerSection.uploadQueue => _transfers(value),
+            FileManagerSection.uploadQueue => (
+              value.uploadQueue,
+              value.uploadQueueMeta,
+              _transfers(value),
+            ),
             FileManagerSection.externalStorage => (
               value.externalAccounts,
               value.externalFiles,
@@ -293,8 +316,13 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
               value.isExternalBrowseLoading,
               value.externalBrowsePath,
             ),
-            FileManagerSection.myShares || FileManagerSection.shareManagement =>
-              (value.myShares, value.shareLinks, value.shareScopeAll),
+            FileManagerSection.myShares ||
+            FileManagerSection.shareManagement => (
+              value.myShares,
+              value.shareLinks,
+              value.shareScopeAll,
+              value.sharesMeta,
+            ),
             FileManagerSection.sharedWithMe => value.sharedWithMe,
             FileManagerSection.importTasks => value.importTasks,
             FileManagerSection.storageStats => value.storageStats,
@@ -320,8 +348,10 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
     }
 
     final items = _itemsForSection(state, section, _search.text);
-    final showTree = MediaQuery.sizeOf(context).width > 1180;
     final canUpload =
+        section == FileManagerSection.allFiles ||
+        section == FileManagerSection.sharedSpace;
+    final supportsDraftFolder =
         section == FileManagerSection.allFiles ||
         section == FileManagerSection.sharedSpace;
     final isBusy = contentSignature?.isBusy ?? false;
@@ -329,7 +359,7 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
 
     final solidSurface = LowPerfScope.isSolidSurface(context);
     final cardRadius = BorderRadius.circular(18);
-    final mainCardBody = Container(
+    Widget buildMainCardBody({required bool showTree}) => Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       decoration: BoxDecoration(
         // 对齐原型 surface.css:25-29 & legible.css:112-118：
@@ -397,16 +427,22 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                                 },
                                 onSharedRoot: () {
                                   closeDesktopModal(drawerContext);
-                                  unawaited(controller.goToSharedSpaceRoot());
+                                  _search.clear();
+                                  controller.setSearchQuery('');
+                                  _runNavAction(controller.goToSharedSpaceRoot);
                                 },
                                 onSharedRecent: () {
                                   closeDesktopModal(drawerContext);
-                                  unawaited(controller.showSharedRecent());
+                                  _search.clear();
+                                  controller.setSearchQuery('');
+                                  _runNavAction(controller.showSharedRecent);
                                 },
                                 onSharedUploadedByMe: () {
                                   closeDesktopModal(drawerContext);
-                                  unawaited(
-                                    controller.showSharedUploadedByMe(),
+                                  _search.clear();
+                                  controller.setSearchQuery('');
+                                  _runNavAction(
+                                    controller.showSharedUploadedByMe,
                                   );
                                 },
                                 onNewFolder: () {
@@ -521,7 +557,9 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
             ),
           ] else if (section == FileManagerSection.importTasks) ...[
             const SizedBox(height: 12),
-            Expanded(child: _ImportTasksSection(state: state)),
+            Expanded(
+              child: _ImportTasksSection(state: state, controller: controller),
+            ),
           ] else if (section == FileManagerSection.storageStats) ...[
             const SizedBox(height: 12),
             Expanded(
@@ -529,6 +567,8 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                 child: _StorageSection(
                   stats: state?.storageStats ?? stats,
                   onOpenSection: (next) => _goSection(controller, next),
+                  onStatsChanged:
+                      () => _runNavAction(controller.showStorageStats),
                 ),
               ),
             ),
@@ -552,8 +592,7 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                       )
                       : grid
                       ? (items.isEmpty &&
-                              (section != FileManagerSection.allFiles ||
-                                  draftFolderName == null)
+                              (!supportsDraftFolder || draftFolderName == null)
                           ? SingleChildScrollView(
                             child: _FilesEmpty(
                               section: section,
@@ -574,18 +613,19 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                           : _FileGrid(
                             items: items,
                             draftFolderName:
-                                section == FileManagerSection.allFiles
-                                    ? draftFolderName
-                                    : null,
-                            onDraftSubmit: controller.commitFolderCreation,
+                                supportsDraftFolder ? draftFolderName : null,
+                            onDraftSubmit:
+                                (name) => _runNavAction(
+                                  () => controller.commitFolderCreation(name),
+                                ),
                             onDraftCancel: controller.cancelFolderCreation,
                             selected: selected,
                             draggable: section != FileManagerSection.recycleBin,
                             externalHoverId: _externalHoverId,
                             folderKeyBuilder: _folderKey,
                             onDropFiles:
-                                (ids, targetId) => unawaited(
-                                  controller.moveFilesTo(ids, targetId),
+                                (ids, targetId) => _runNavAction(
+                                  () => controller.moveFilesTo(ids, targetId),
                                 ),
                             onTap:
                                 (node) => _activate(
@@ -613,10 +653,11 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                                 section == FileManagerSection.recycleBin ||
                                         spaceType == 'SHARED'
                                     ? null
-                                    : (node) => unawaited(
-                                      node.favorited
-                                          ? controller.removeFavorite(node)
-                                          : controller.addFavorite(node),
+                                    : (node) => _runNavAction(
+                                      () =>
+                                          node.favorited
+                                              ? controller.removeFavorite(node)
+                                              : controller.addFavorite(node),
                                     ),
                             onShare:
                                 section == FileManagerSection.recycleBin ||
@@ -635,8 +676,11 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                             SliverPersistentHeader(
                               pinned: true,
                               delegate: _StickyFileTableHead(
-                                sort: state?.sortBy ?? FileBrowserSortBy.name,
-                                ascending: state?.sortAscending ?? true,
+                                sort: _effectiveSortBy(state, section),
+                                ascending: _effectiveSortAscending(
+                                  state,
+                                  section,
+                                ),
                                 onSort:
                                     (value) =>
                                         _sortBy(controller, state, value),
@@ -656,12 +700,15 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                                     ),
                               ),
                             ),
-                          if (section == FileManagerSection.allFiles &&
-                              draftFolderName != null)
+                          if (supportsDraftFolder && draftFolderName != null)
                             SliverToBoxAdapter(
                               child: _DesktopDraftFolderRow(
                                 defaultName: draftFolderName,
-                                onSubmit: controller.commitFolderCreation,
+                                onSubmit:
+                                    (name) => _runNavAction(
+                                      () =>
+                                          controller.commitFolderCreation(name),
+                                    ),
                                 onCancel: controller.cancelFolderCreation,
                               ),
                             ),
@@ -687,7 +734,7 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                             if (state != null &&
                                 !isBusy &&
                                 items.isEmpty &&
-                                (section != FileManagerSection.allFiles ||
+                                (!supportsDraftFolder ||
                                     draftFolderName == null)) {
                               return SliverToBoxAdapter(
                                 child: _FilesEmpty(
@@ -726,11 +773,13 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                 totalItems: _totalCount(state, section),
                 pageSizeOptions: const [10, 20, 50],
                 onPageChanged:
-                    (nextPage) =>
-                        unawaited(controller.goToPage(section, page: nextPage)),
+                    (nextPage) => _runNavAction(
+                      () => controller.goToPage(section, page: nextPage),
+                    ),
                 onPageSizeChanged:
-                    (nextSize) => unawaited(
-                      controller.goToPage(section, page: 0, size: nextSize),
+                    (nextSize) => _runNavAction(
+                      () =>
+                          controller.goToPage(section, page: 0, size: nextSize),
                     ),
               ),
             ),
@@ -743,58 +792,86 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
       topPadding: DesktopMetrics.pageTopPaddingCompact,
       children: [
         Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (showTree) ...[
-                SizedBox(
-                  width: _railWidth,
-                  child: _FilesRail(
-                    state: state,
-                    section: section,
-                    stats: state?.storageStats ?? stats,
-                    onSection: (value) => _goSection(controller, value),
-                    onSharedRoot:
-                        () => unawaited(controller.goToSharedSpaceRoot()),
-                    onSharedRecent:
-                        () => unawaited(controller.showSharedRecent()),
-                    onSharedUploadedByMe:
-                        () => unawaited(controller.showSharedUploadedByMe()),
-                    onNewFolder: () => _beginNewFolder(controller, state),
-                    onSpaceChanged:
-                        (spaceType) => _switchSpace(controller, spaceType),
-                    onOpenFolder:
-                        (folder, path) => _openFolder(
-                          controller,
-                          folder,
-                          shared: spaceType == 'SHARED',
-                          breadcrumbs: path,
-                        ),
-                    onMoveFiles:
-                        (ids, target) => controller.moveFilesTo(ids, target),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // 按当前可用内容宽度（而非整窗宽度）决定是否展开常驻目录栏，
+              // 避免打开右侧详情面板或缩小窗口时内容区被挤到横向溢出。
+              final showTree = constraints.maxWidth >= 860;
+              final maxRail = (constraints.maxWidth - 560).clamp(
+                _RailResizeHandle.minWidth,
+                _RailResizeHandle.defaultMaxWidth,
+              );
+              final effectiveRailWidth = math.min(_railWidth, maxRail);
+              final mainCardBody = buildMainCardBody(showTree: showTree);
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (showTree) ...[
+                    SizedBox(
+                      width: effectiveRailWidth,
+                      child: _FilesRail(
+                        state: state,
+                        section: section,
+                        stats: state?.storageStats ?? stats,
+                        onSection: (value) => _goSection(controller, value),
+                        onSharedRoot: () {
+                          _userOverrodeRecentSort = false;
+                          _search.clear();
+                          controller.setSearchQuery('');
+                          _runNavAction(controller.goToSharedSpaceRoot);
+                        },
+                        onSharedRecent: () {
+                          _userOverrodeRecentSort = false;
+                          _search.clear();
+                          controller.setSearchQuery('');
+                          _runNavAction(controller.showSharedRecent);
+                        },
+                        onSharedUploadedByMe: () {
+                          _userOverrodeRecentSort = false;
+                          _search.clear();
+                          controller.setSearchQuery('');
+                          _runNavAction(controller.showSharedUploadedByMe);
+                        },
+                        onNewFolder: () => _beginNewFolder(controller, state),
+                        onSpaceChanged:
+                            (spaceType) => _switchSpace(controller, spaceType),
+                        onOpenFolder:
+                            (folder, path) => _openFolder(
+                              controller,
+                              folder,
+                              shared: spaceType == 'SHARED',
+                              breadcrumbs: path,
+                            ),
+                        onMoveFiles:
+                            (ids, target) =>
+                                controller.moveFilesTo(ids, target),
+                      ),
+                    ),
+                    _RailResizeHandle(
+                      width: effectiveRailWidth,
+                      maxWidth: maxRail,
+                      onChanged: (next) => setState(() => _railWidth = next),
+                      onReset:
+                          () => setState(() => _railWidth = _defaultRailWidth),
+                    ),
+                  ],
+                  Expanded(
+                    child: DesktopSurfaceContext(
+                      onCardSurface: true,
+                      child:
+                          backdropActive && !solidSurface
+                              ? DesktopGlassSurface(
+                                borderRadius: cardRadius,
+                                blur: 28,
+                                saturation: 1.25,
+                                child: mainCardBody,
+                              )
+                              : mainCardBody,
+                    ),
                   ),
-                ),
-                _RailResizeHandle(
-                  width: _railWidth,
-                  onChanged: (next) => setState(() => _railWidth = next),
-                  onReset: () => setState(() => _railWidth = _defaultRailWidth),
-                ),
-              ],
-              Expanded(
-                child: DesktopSurfaceContext(
-                  onCardSurface: true,
-                  child:
-                      backdropActive && !solidSurface
-                          ? DesktopGlassSurface(
-                            borderRadius: cardRadius,
-                            blur: 28,
-                            saturation: 1.25,
-                            child: mainCardBody,
-                          )
-                          : mainCardBody,
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ),
       ],
@@ -888,11 +965,12 @@ extension _DesktopFilesDrop on _DesktopFilesPageState {
     FileBrowserController controller,
     FileBrowserState? state,
   ) async {
-    await _handleDroppedFiles(
-      await expandDroppedItems(droppedItems),
-      controller,
-      state,
-    );
+    try {
+      final files = await expandDroppedItems(droppedItems);
+      await _handleDroppedFiles(files, controller, state);
+    } on Object catch (error) {
+      _toastActionFailure(error);
+    }
   }
 
   Future<void> _handleDroppedFiles(
@@ -964,13 +1042,11 @@ class _SharesSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
-    final links = <FileShareLink>[];
-    final seen = <String>{};
-    for (final link in [...?state?.myShares, ...?state?.shareLinks]) {
-      if (seen.add(link.id)) {
-        links.add(link);
-      }
-    }
+    final showAllScope = state?.shareScopeAll ?? false;
+    final links =
+        showAllScope
+            ? (state?.shareLinks ?? const <FileShareLink>[])
+            : (state?.myShares ?? const <FileShareLink>[]);
     if (links.isEmpty) {
       return SingleChildScrollView(
         child: Padding(
@@ -1052,7 +1128,20 @@ class _SharesSection extends StatelessWidget {
                       size: 28,
                       iconSize: 14,
                       tooltip: l10n.desktopFilesRevoke,
-                      onPressed: () => unawaited(controller.revokeShare(link)),
+                      onPressed:
+                          () => unawaited(
+                            controller.revokeShare(link).catchError((
+                              Object error,
+                            ) {
+                              if (!context.mounted) return;
+                              showDesktopToast(
+                                context,
+                                errorReason(error, l10n),
+                                kind: DesktopToastKind.error,
+                                icon: DesktopIcons.close,
+                              );
+                            }),
+                          ),
                     ),
                   ] else ...[
                     DesktopButton(
@@ -1067,7 +1156,20 @@ class _SharesSection extends StatelessWidget {
                       label: l10n.desktopFilesRevoke,
                       icon: DesktopIcons.close,
                       variant: DesktopButtonVariant.ghost,
-                      onPressed: () => unawaited(controller.revokeShare(link)),
+                      onPressed:
+                          () => unawaited(
+                            controller.revokeShare(link).catchError((
+                              Object error,
+                            ) {
+                              if (!context.mounted) return;
+                              showDesktopToast(
+                                context,
+                                errorReason(error, l10n),
+                                kind: DesktopToastKind.error,
+                                icon: DesktopIcons.close,
+                              );
+                            }),
+                          ),
                     ),
                   ],
                 ],
@@ -1102,14 +1204,47 @@ class _WithMeSectionState extends ConsumerState<_WithMeSection> {
   List<SharedFileItem> get _items =>
       widget.state?.sharedWithMe ?? const <SharedFileItem>[];
 
+  void _openSharedItem(BuildContext context, SharedFileItem item) {
+    if (item.file.isFolder) {
+      final l10n = AppLocalizations.of(context);
+      unawaited(
+        showDesktopDialog<void>(
+          context,
+          builder:
+              (dialogContext) => DesktopDialog(
+                width: 560,
+                eyebrow: l10n.filesSharedWithMe,
+                title: item.file.name,
+                lead: Icon(
+                  DesktopIcons.folder,
+                  size: 20,
+                  color: DesktopSkin.of(context).accent,
+                ),
+                content: SizedBox(
+                  height: 380,
+                  child: SharedFolderBrowser(shareId: item.shareId),
+                ),
+                actions: [
+                  DesktopButton(
+                    label: l10n.coreClose,
+                    onPressed: () => closeDesktopModal(dialogContext),
+                  ),
+                ],
+              ),
+        ),
+      );
+      return;
+    }
+    desktopPush(context, DesktopRoutes.filePreview(item.file.id));
+  }
+
   void _openMenu(BuildContext context, SharedFileItem item, Offset position) {
     final l10n = AppLocalizations.of(context);
     ref.read(desktopShellProvider.notifier).openMenu(position, [
       DesktopMenuItem(
         label: l10n.desktopFilesOpen,
-        icon: DesktopIcons.eye,
-        onPressed:
-            () => desktopPush(context, DesktopRoutes.filePreview(item.file.id)),
+        icon: item.file.isFolder ? DesktopIcons.folder : DesktopIcons.eye,
+        onPressed: () => _openSharedItem(context, item),
       ),
       if (!item.file.isFolder)
         DesktopMenuItem(
@@ -1169,7 +1304,6 @@ class _WithMeSectionState extends ConsumerState<_WithMeSection> {
         ),
       );
     }
-    final hasMore = widget.state?.sharedWithMeMeta.hasMore ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1218,36 +1352,13 @@ class _WithMeSectionState extends ConsumerState<_WithMeSection> {
           ),
         Expanded(
           child: ListView.builder(
-            itemCount: items.length + (hasMore ? 1 : 0),
+            itemCount: items.length,
             itemBuilder: (context, i) {
-              if (i == items.length) {
-                return Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: DesktopButton(
-                      label: l10n.desktopFilesLoadMore(
-                        items.length,
-                        widget.state!.sharedWithMeMeta.totalElements,
-                      ),
-                      variant: DesktopButtonVariant.ghost,
-                      onPressed:
-                          () => unawaited(
-                            widget.controller.loadMoreSharedWithMe(),
-                          ),
-                    ),
-                  ),
-                );
-              }
               final item = items[i];
               return DesktopHover(
                 builder:
                     (context, hovered) => GestureDetector(
-                      onTap:
-                          () => desktopPush(
-                            context,
-                            DesktopRoutes.filePreview(item.file.id),
-                          ),
+                      onTap: () => _openSharedItem(context, item),
                       onSecondaryTapDown:
                           (details) =>
                               _openMenu(context, item, details.globalPosition),
@@ -1389,8 +1500,8 @@ class _UploadQueueSection extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 10),
           child: Row(
             children: [
-              SizedBox(
-                width: 260,
+              Expanded(
+                flex: 3,
                 child: Text(
                   item.fileName,
                   maxLines: 1,
@@ -1400,6 +1511,7 @@ class _UploadQueueSection extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Expanded(
+                flex: 2,
                 child: DesktopProgress(
                   fraction:
                       item.totalParts <= 0
@@ -1408,16 +1520,34 @@ class _UploadQueueSection extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              SizedBox(
-                width: 120,
-                child: Text(item.status, style: DesktopType.nano(skin.text3)),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 110),
+                child: Text(
+                  item.status,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: DesktopType.nano(skin.text3),
+                ),
               ),
+              const SizedBox(width: 8),
               DesktopButton(
                 label: l10n.filesDelete,
                 icon: DesktopIcons.trash,
                 variant: DesktopButtonVariant.ghost,
                 onPressed:
-                    () => unawaited(controller.deleteServerUploadSession(item)),
+                    () => unawaited(
+                      controller.deleteServerUploadSession(item).catchError((
+                        Object error,
+                      ) {
+                        if (!context.mounted) return;
+                        showDesktopToast(
+                          context,
+                          errorReason(error, l10n),
+                          kind: DesktopToastKind.error,
+                          icon: DesktopIcons.close,
+                        );
+                      }),
+                    ),
               ),
             ],
           ),
@@ -1428,9 +1558,10 @@ class _UploadQueueSection extends StatelessWidget {
 }
 
 class _ImportTasksSection extends StatelessWidget {
-  const _ImportTasksSection({required this.state});
+  const _ImportTasksSection({required this.state, required this.controller});
 
   final FileBrowserState? state;
+  final FileBrowserController controller;
 
   @override
   Widget build(BuildContext context) {
@@ -1453,32 +1584,99 @@ class _ImportTasksSection extends StatelessWidget {
       itemCount: tasks.length,
       itemBuilder: (context, i) {
         final task = tasks[i];
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(
+        final upperStatus = task.status.toUpperCase();
+        final isFinished =
+            upperStatus == 'COMPLETED' ||
+            upperStatus == 'FAILED' ||
+            upperStatus == 'CANCELLED';
+        final progress =
+            upperStatus == 'COMPLETED'
+                ? 1.0
+                : task.totalBytes > 0
+                ? (task.transferredBytes / task.totalBytes).clamp(0.0, 1.0)
+                : (task.totalFiles > 0
+                    ? (task.completedFiles / task.totalFiles).clamp(0.0, 1.0)
+                    : 0.0);
+        return Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: skin.raise,
+            borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
+            border: Border.all(color: skin.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(DesktopIcons.download, size: 15, color: skin.text3),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  task.fileName ?? task.sourcePath,
-                  maxLines: 1,
+              Row(
+                children: [
+                  Icon(DesktopIcons.download, size: 15, color: skin.text3),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      task.fileName ?? task.sourcePath,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DesktopType.rowTitle(skin.text),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 110,
+                    child: Text(
+                      task.status,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DesktopType.nano(
+                        upperStatus == 'FAILED'
+                            ? DesktopPalette.bad
+                            : skin.text3,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 112,
+                    child: Text(
+                      task.totalBytes > 0
+                          ? '${formatFileSize(task.transferredBytes)} / ${formatFileSize(task.totalBytes)}'
+                          : formatFileSize(task.transferredBytes),
+                      textAlign: TextAlign.right,
+                      style: DesktopType.numeric(skin.text3),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  DesktopButton(
+                    label: isFinished ? l10n.filesDelete : l10n.filesCancel,
+                    icon: isFinished ? DesktopIcons.trash : DesktopIcons.close,
+                    variant: DesktopButtonVariant.ghost,
+                    onPressed:
+                        () => unawaited(
+                          controller.cancelImportTask(task).catchError((
+                            Object error,
+                          ) {
+                            if (!context.mounted) return;
+                            showDesktopToast(
+                              context,
+                              errorReason(error, l10n),
+                              kind: DesktopToastKind.error,
+                              icon: DesktopIcons.close,
+                            );
+                          }),
+                        ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              DesktopProgress(fraction: progress),
+              if (task.errorSummary?.isNotEmpty == true) ...[
+                const SizedBox(height: 6),
+                Text(
+                  task.errorSummary!,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: DesktopType.rowTitle(skin.text),
+                  style: DesktopType.nano(DesktopPalette.bad),
                 ),
-              ),
-              SizedBox(
-                width: 120,
-                child: Text(task.status, style: DesktopType.nano(skin.text3)),
-              ),
-              SizedBox(
-                width: 96,
-                child: Text(
-                  formatFileSize(task.transferredBytes),
-                  textAlign: TextAlign.right,
-                  style: DesktopType.numeric(skin.text3),
-                ),
-              ),
+              ],
             ],
           ),
         );
@@ -1568,7 +1766,17 @@ class _TransfersCard extends StatelessWidget {
                         onPressed: () {
                           if (task.status.toUpperCase() == 'PAUSED') {
                             unawaited(
-                              controller.resumeLocalUploadTask(task.id),
+                              controller
+                                  .resumeLocalUploadTask(task.id)
+                                  .catchError((Object error) {
+                                    if (!context.mounted) return;
+                                    showDesktopToast(
+                                      context,
+                                      errorReason(error, l10n),
+                                      kind: DesktopToastKind.error,
+                                      icon: DesktopIcons.info,
+                                    );
+                                  }),
                             );
                           } else {
                             controller.pauseLocalUploadTask(task.id);

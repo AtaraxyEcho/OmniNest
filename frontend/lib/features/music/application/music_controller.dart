@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/providers.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
 import 'package:omninest/core/auth/user_capabilities.dart';
+import 'package:omninest/core/errors/app_exception.dart';
+import 'package:omninest/core/errors/error_codes.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/errors/user_facing_error_locale.dart';
 import 'package:omninest/core/network/capability_gate_interceptor.dart';
@@ -158,7 +160,10 @@ class MusicCenterController extends AsyncNotifier<MusicCenterState> {
     if (waitForConnectedProfile) {
       final profile = await _waitForConnectedPlatformProfile();
       if (profile == null) {
-        throw StateError('网易云账号资料同步失败，请稍后重试');
+        throw const AppException(
+          code: AppErrorCodes.operationFailed,
+          message: AppErrorCodes.operationFailed,
+        );
       }
       await _refreshPlatformLibrary(forceRefresh: true);
       // 中心控制器可能仍在首帧 build；曲库刷新完成后再回写一次资料，

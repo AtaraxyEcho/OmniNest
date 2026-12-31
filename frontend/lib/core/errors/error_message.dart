@@ -94,13 +94,17 @@ UserFacingError describeUserFacingError(
   if (error is DioException) {
     return _describeDioException(error, l10n);
   }
+  if (l10n != null) {
+    // 禁止把未映射异常的 error.toString()（如 FileSystemException 路径或内部类型名）直接透出给用户界面。
+    return UserFacingError(
+      title: l10n.errorOperationFailed,
+      message: l10n.errorRequestFailedRetry,
+    );
+  }
   final raw = error.toString();
   return UserFacingError(
-    title: l10n?.errorOperationFailed ?? AppErrorCodes.operationFailed,
-    message:
-        raw.isEmpty
-            ? (l10n?.errorRequestFailedRetry ?? AppErrorCodes.unknown)
-            : raw,
+    title: AppErrorCodes.operationFailed,
+    message: raw.isEmpty ? AppErrorCodes.unknown : raw,
   );
 }
 
@@ -173,10 +177,11 @@ UserFacingError _describeDioException(
     DioExceptionType.unknown => UserFacingError(
       title: title,
       message:
-          error.message?.isNotEmpty == true
-              ? error.message!
-              : (l10n?.errorRequestFailedRetry ??
-                  AppErrorCodes.operationFailed),
+          l10n != null
+              ? l10n.errorRequestFailedRetry
+              : (error.message?.isNotEmpty == true
+                  ? error.message!
+                  : AppErrorCodes.operationFailed),
       code: code,
     ),
   };

@@ -48,7 +48,7 @@ void main() {
   testWidgets('队列抽屉支持拖拽把手调整顺序', (tester) async {
     final harness = await _pumpQueueSheet(tester);
 
-    final firstHandle = find.byType(ReorderableDragStartListener).first;
+    final firstHandle = find.byType(ReorderableDelayedDragStartListener).first;
     debugPrint(
       'view: ${tester.view.physicalSize} / ${tester.view.devicePixelRatio}',
     );
@@ -75,7 +75,7 @@ void main() {
   testWidgets('队列抽屉支持把队尾曲目前移一行', (tester) async {
     final harness = await _pumpQueueSheet(tester);
 
-    final lastHandle = find.byType(ReorderableDragStartListener).last;
+    final lastHandle = find.byType(ReorderableDelayedDragStartListener).last;
     final gesture = await tester.startGesture(
       tester.getCenter(lastHandle),
       pointer: 7,
@@ -161,6 +161,9 @@ void main() {
 
     // 点击队尾 Gamma 行：Gamma 移动到当前曲目之后。
     await tester.tap(playNextButtons.at(2));
+    await _pumpBounded(tester);
+    // _playNext 弹出成功 toast，推进时钟排干其自动关闭计时器。
+    await tester.pump(const Duration(seconds: 5));
     await _pumpBounded(tester);
 
     final state = harness.container.read(musicCenterControllerProvider);

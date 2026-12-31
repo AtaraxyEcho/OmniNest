@@ -587,12 +587,18 @@ public class MusicScrapeService {
             log.info("批量刷新统计: artists={}, albums={}", affectedArtistIds.size(), affectedAlbumIds.size());
             catalogService.refreshStatisticsBatch(ownerUserId, affectedArtistIds, affectedAlbumIds);
             if (matched > 0 && syncEventService != null) {
-                syncEventService.invalidate(
+                int finalMatched = matched;
+                Runnable recordSync = () -> syncEventService.invalidate(
                         ownerUserId,
                         SyncScope.MUSIC,
                         "MUSIC_LIBRARY",
-                        Map.of("source", "SCRAPE", "matched", matched)
+                        Map.of("source", "SCRAPE", "matched", finalMatched)
                 );
+                if (transactionTemplate != null) {
+                    transactionTemplate.executeWithoutResult(status -> recordSync.run());
+                } else {
+                    recordSync.run();
+                }
             }
             job.setStatus(TaskStatus.COMPLETED.getValue());
             job.setScannedFiles(processed);

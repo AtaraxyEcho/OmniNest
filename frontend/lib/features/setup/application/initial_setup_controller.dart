@@ -29,7 +29,14 @@ class InitialSetupController extends AsyncNotifier<InitialSetupStatus> {
 
   Future<void> refresh() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(ref.read(initialSetupApiProvider).status);
+    final api = ref.read(initialSetupApiProvider);
+    final next = await AsyncValue.guard(
+      () => boundedAsyncStep(ref, api.status(), _setupProbeBudget),
+    );
+    if (!ref.mounted) {
+      return;
+    }
+    state = next;
   }
 
   /// 生成安装向导两步验证秘钥。

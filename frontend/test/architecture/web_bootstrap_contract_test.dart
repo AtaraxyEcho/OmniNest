@@ -101,4 +101,63 @@ void main() {
     expect(indexSource, contains('id="omninest-theme-color"'));
     expect(themeBootSource, contains("getElementById('omninest-theme-color')"));
   });
+
+  test(
+    'Web 子路径部署契约：<base href> 置顶、Drift 按 document.baseURI 解析且禁止 features 拼 Uri.base.origin',
+    () {
+      final indexSource = File('web/index.html').readAsStringSync();
+      final baseIndex = indexSource.indexOf(
+        '<base href="\$FLUTTER_BASE_HREF">',
+      );
+      final firstScriptIndex = indexSource.indexOf('<script');
+      final firstLinkIndex = indexSource.indexOf('<link');
+
+      expect(
+        baseIndex,
+        greaterThanOrEqualTo(0),
+        reason: 'index.html 必须包含 <base href>',
+      );
+      expect(
+        baseIndex,
+        lessThan(firstScriptIndex),
+        reason: '<base href> 必须位于所有相对 <script> 之前，防止子路径部署加载静态资源 404',
+      );
+      expect(
+        baseIndex,
+        lessThan(firstLinkIndex),
+        reason: '<base href> 必须位于所有相对 <link> 之前，防止子路径部署样式与图标 404',
+      );
+
+      final dbWebSource =
+          File(
+            'lib/core/storage/local_database_connection_web.dart',
+          ).readAsStringSync();
+      expect(
+        dbWebSource,
+        contains('document.baseURI'),
+        reason:
+            'Web SQLite WASM/Worker 资源必须按 document.baseURI（尊重 <base href>）解析',
+      );
+
+      final originViolations = <String>[];
+      for (final entity in Directory(
+        'lib/features',
+      ).listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) {
+          continue;
+        }
+        final content = entity.readAsStringSync();
+        if (content.contains('Uri.base.origin')) {
+          originViolations.add(entity.path.replaceAll('\\', '/'));
+        }
+      }
+      expect(
+        originViolations,
+        isEmpty,
+        reason:
+            '业务模块禁止直接使用 Uri.base.origin 拼接分享链接（子路径部署会丢失前缀），'
+            '请改用 webShareBaseUrlResolverProvider：\n${originViolations.join('\n')}',
+      );
+    },
+  );
 }

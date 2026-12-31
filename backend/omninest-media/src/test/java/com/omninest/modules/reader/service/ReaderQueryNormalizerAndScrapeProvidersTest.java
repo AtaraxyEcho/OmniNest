@@ -291,6 +291,7 @@ class ReaderQueryNormalizerAndScrapeProvidersTest {
 
             ReaderRuntimeConfigService config = mock(ReaderRuntimeConfigService.class);
             when(config.scrapeProxyUrl()).thenReturn("");
+            when(config.customBaseUrl()).thenReturn("http://127.0.0.1:" + port);
             SafeUrlValidator validator = mock(SafeUrlValidator.class);
 
             ReaderOutboundHttpClient client = new ReaderOutboundHttpClient(config, validator);
@@ -301,6 +302,10 @@ class ReaderQueryNormalizerAndScrapeProvidersTest {
             assertThat(cover.content()).hasSize(fakePng.length);
             // 起始地址与 302 跳转目标均须经过安全校验
             verify(validator, times(2)).requireSafeHttpUrl(anyString());
+            // 非白名单托管域名必须被直接拒绝，阻止开放图片代理滥用
+            assertThatThrownBy(() -> client.downloadCoverImage("https://evil.example.com/cover.jpg"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("不支持的远程封面托管域名");
         } finally {
             server.stop(0);
         }
@@ -360,6 +365,7 @@ class ReaderQueryNormalizerAndScrapeProvidersTest {
 
             ReaderRuntimeConfigService config = mock(ReaderRuntimeConfigService.class);
             when(config.scrapeProxyUrl()).thenReturn("");
+            when(config.customBaseUrl()).thenReturn("http://127.0.0.1:" + port);
             SafeUrlValidator validator = mock(SafeUrlValidator.class);
 
             ReaderOutboundHttpClient client = new ReaderOutboundHttpClient(config, validator);

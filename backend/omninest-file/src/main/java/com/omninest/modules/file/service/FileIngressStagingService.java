@@ -235,7 +235,8 @@ public class FileIngressStagingService {
         try {
             Files.deleteIfExists(tempFile);
         } catch (IOException exception) {
-            log.debug("临时文件清理失败，交由系统临时目录策略兜底: file={}", tempFile, exception);
+            log.debug("临时文件清理失败，交由系统临时目录策略兜底: errorType={}",
+                    exception.getClass().getSimpleName());
         }
     }
 }

@@ -23,6 +23,7 @@ import com.omninest.modules.photos.event.PhotoScanEvent;
 import com.omninest.modules.photos.event.PhotoThumbnailRegenerationEvent;
 import com.omninest.modules.reader.event.ComicParseTaskEvent;
 import com.omninest.modules.reader.event.ReaderParseTaskEvent;
+import com.omninest.modules.reader.event.ReaderScrapeEvent;
 import com.omninest.modules.task.repository.TaskDispatchRepository;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRedispatchService;
@@ -95,6 +96,7 @@ class TaskPayloadContractTest {
                     ReaderParseTaskEvent.class,
                     readerParseRecordPayload()
             ),
+            new Contract(QueueNames.READER_SCRAPE_ROUTING_KEY, ReaderScrapeEvent.class, null),
             new Contract(QueueNames.FILE_PURGE_ROUTING_KEY, FilePurgeRequestedEvent.class, null),
             new Contract(QueueNames.FILE_SECURITY_SCAN_ROUTING_KEY, FileSecurityScanRequestedEvent.class, null),
             new Contract(QueueNames.BACKDROP_SECURITY_SCAN_ROUTING_KEY, BackdropSecurityScanRequestedEvent.class, null),

@@ -28,6 +28,11 @@ public class ReaderScrapeConsumer {
     @RabbitListener(queues = QueueNames.READER_SCRAPE_QUEUE)
     public void handle(ReaderScrapeEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的阅读元数据任务消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到阅读元数据任务: taskId={}, ownerUserId={}, mode={}",
                     event.taskId(), event.ownerUserId(), event.mode());

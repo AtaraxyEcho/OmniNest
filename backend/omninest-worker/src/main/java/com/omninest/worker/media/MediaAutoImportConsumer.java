@@ -41,6 +41,11 @@ public class MediaAutoImportConsumer {
     @RabbitListener(queues = QueueNames.MEDIA_AUTO_IMPORT_QUEUE)
     public void handle(MediaAutoImportRequestedEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的媒体自动导入消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             executionService.execute(event);
             ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "MediaAutoImportConsumer");

@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/app_theme_palette.dart';
+import 'package:omninest/core/feedback/omni_feedback.dart';
 import 'package:omninest/features/profile/application/profile_controller.dart';
+import 'package:toastification/toastification.dart';
 import 'package:omninest/features/profile/domain/profile_repository.dart';
 import 'package:omninest/features/profile/domain/user_session.dart';
 import 'package:omninest/features/profile/presentation/widgets/change_password_dialog.dart';
@@ -37,18 +39,22 @@ void main() {
   });
 
   testWidgets('修改密码失败时由对话框展示反馈', (tester) async {
+    toastification.managers.clear();
     final repository = _FakeProfileRepository(changePasswordFails: true);
     final service = ProfileCommandService(repository);
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [profileCommandServiceProvider.overrideWithValue(service)],
-        child: MaterialApp(
-          localizationsDelegates: kOmniNestLocalizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('zh'),
-          theme: OmniNestTheme.from(AppThemePalette.dark),
-          home: const Scaffold(body: ChangePasswordDialog()),
+        child: ToastificationWrapper(
+          config: omniFeedbackToastConfig,
+          child: MaterialApp(
+            localizationsDelegates: kOmniNestLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('zh'),
+            theme: OmniNestTheme.from(AppThemePalette.dark),
+            home: const Scaffold(body: ChangePasswordDialog()),
+          ),
         ),
       ),
     );
@@ -57,14 +63,16 @@ void main() {
     await tester.enterText(fields.at(1), 'new-password');
     await tester.enterText(fields.at(2), 'new-password');
     await tester.tap(find.byType(FilledButton));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(repository.oldPassword, 'current-password');
     expect(find.textContaining('修改失败'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    // 失败反馈走 toast（自带 2 秒自动关闭计时器），断言完成后在虚拟
+    // 失败反馈走 toast（自带自动关闭计时器），断言完成后在虚拟
     // 时间轴上排干该计时器，避免测试结束时的 pending timer 断言。
-    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
   });
 }

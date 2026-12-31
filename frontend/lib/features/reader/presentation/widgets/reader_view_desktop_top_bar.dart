@@ -77,6 +77,39 @@ class ReaderDesktopTopBar extends StatelessWidget {
     final panelOpen = activePanel != null;
     final topBarBorderColor =
         bookMode ? Colors.white.withValues(alpha: 0.08) : settings.lineColor;
+    final resolvedAccent =
+        bookMode ? ReaderReadingPalette.dark.accent : settings.accentColor;
+    final topSurface =
+        bookMode ? settings.bookDeskColor : settings.surfaceColor;
+    // 始终保持 LinearGradient 类型（仅改起止透明度）供 AnimatedContainer 平滑插值，
+    // 避免 panelOpen 切换时在 gradient <-> color 之间硬切导致顶栏控件瞬间闪烁。
+    final topBarGradient =
+        panelOpen
+            ? LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [topSurface, topSurface],
+              stops: const [0.7, 1],
+            )
+            : bookMode
+            ? LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                topSurface.withValues(alpha: 0),
+                topSurface.withValues(alpha: 0),
+              ],
+              stops: const [0.7, 1],
+            )
+            : LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                settings.surfaceColor.withValues(alpha: 0.96),
+                settings.surfaceColor.withValues(alpha: 0),
+              ],
+              stops: const [0.7, 1],
+            );
 
     return SafeArea(
       bottom: false,
@@ -84,22 +117,7 @@ class ReaderDesktopTopBar extends StatelessWidget {
         duration: MotionToken.reduced(context, MotionToken.fast),
         curve: MotionToken.curve,
         decoration: BoxDecoration(
-          color:
-              panelOpen
-                  ? (bookMode ? settings.bookDeskColor : settings.surfaceColor)
-                  : null,
-          gradient:
-              panelOpen || bookMode
-                  ? null
-                  : LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      settings.surfaceColor.withValues(alpha: 0.96),
-                      settings.surfaceColor.withValues(alpha: 0),
-                    ],
-                    stops: const [0.7, 1],
-                  ),
+          gradient: topBarGradient,
           border: Border(
             bottom: BorderSide(
               color: panelOpen ? topBarBorderColor : Colors.transparent,
@@ -121,10 +139,11 @@ class ReaderDesktopTopBar extends StatelessWidget {
                   children: [
                     const DesktopMacOsTrafficLightGap(),
                     _DesktopIconButton(
+                      key: const ValueKey('readerTopBarBackButton'),
                       icon: _ReaderTopIcon.left,
                       label: l10n.readerClose,
                       foreground: foreground,
-                      accent: settings.accentColor,
+                      accent: resolvedAccent,
                       bookMode: bookMode,
                       onPressed: onBack,
                       large: true,
@@ -189,26 +208,29 @@ class ReaderDesktopTopBar extends StatelessWidget {
                       const SizedBox(width: 10),
                     ],
                     _DesktopIconButton(
+                      key: const ValueKey('readerTopBarSearchButton'),
                       icon: _ReaderTopIcon.search,
                       label: '${l10n.readerSearchInBook} (/)',
                       foreground: foreground,
-                      accent: settings.accentColor,
+                      accent: resolvedAccent,
                       bookMode: bookMode,
                       selected: activePanel == ReaderPanelType.search,
                       onPressed: onSearch,
                     ),
                     const SizedBox(width: 4),
                     _DesktopIconButton(
+                      key: const ValueKey('readerTopBarContentsButton'),
                       icon: _ReaderTopIcon.list2,
                       label: '${l10n.readerTableOfContents} (T)',
                       foreground: foreground,
-                      accent: settings.accentColor,
+                      accent: resolvedAccent,
                       bookMode: bookMode,
                       selected: activePanel == ReaderPanelType.contents,
                       onPressed: onShowContents,
                     ),
                     const SizedBox(width: 4),
                     _DesktopIconButton(
+                      key: const ValueKey('readerTopBarBookmarkButton'),
                       icon: _ReaderTopIcon.bookmark,
                       filled: isBookmarked,
                       label:
@@ -216,20 +238,22 @@ class ReaderDesktopTopBar extends StatelessWidget {
                               ? l10n.readerRemoveBookmark
                               : l10n.readerAddBookmark,
                       foreground: foreground,
-                      accent: settings.accentColor,
+                      accent: resolvedAccent,
                       bookMode: bookMode,
                       selected: isBookmarked,
                       onPressed: onAddBookmark,
                     ),
                     const SizedBox(width: 4),
                     Stack(
+                      key: const ValueKey('readerTopBarAnnotationsSlot'),
                       clipBehavior: Clip.none,
                       children: [
                         _DesktopIconButton(
+                          key: const ValueKey('readerTopBarAnnotationsButton'),
                           icon: _ReaderTopIcon.highlight,
                           label: l10n.readerAnnotations,
                           foreground: foreground,
-                          accent: settings.accentColor,
+                          accent: resolvedAccent,
                           bookMode: bookMode,
                           selected: activePanel == ReaderPanelType.annotations,
                           onPressed: onShowAnnotations,
@@ -275,20 +299,22 @@ class ReaderDesktopTopBar extends StatelessWidget {
                     if (onToggleTts != null) ...[
                       const SizedBox(width: 4),
                       _DesktopIconButton(
+                        key: const ValueKey('readerTopBarTtsButton'),
                         icon: _ReaderTopIcon.tts,
                         label: l10n.readerReadAloud,
                         foreground: foreground,
-                        accent: settings.accentColor,
+                        accent: resolvedAccent,
                         bookMode: bookMode,
                         onPressed: onToggleTts,
                       ),
                     ],
                     const SizedBox(width: 4),
                     _DesktopIconButton(
+                      key: const ValueKey('readerTopBarSettingsButton'),
                       icon: _ReaderTopIcon.type,
                       label: l10n.readerSettingsTitle,
                       foreground: foreground,
-                      accent: settings.accentColor,
+                      accent: resolvedAccent,
                       bookMode: bookMode,
                       selected: activePanel == ReaderPanelType.settings,
                       onPressed: onShowSettings,
@@ -510,6 +536,7 @@ class _DesktopIconButton extends StatefulWidget {
     this.selected = false,
     this.filled = false,
     this.large = false,
+    super.key,
   });
 
   final _ReaderTopIcon icon;

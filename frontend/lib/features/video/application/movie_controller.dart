@@ -70,11 +70,33 @@ final videoLibrarySourceActionsProvider = Provider<VideoLibrarySourceActions>((
 });
 
 class VideoLibrarySourceActions {
-  const VideoLibrarySourceActions(this.ref);
+  VideoLibrarySourceActions(this.ref);
 
   final Ref ref;
+  final Map<String, Future<Object?>> _inFlightActions = {};
 
   MovieApi get _api => ref.read(movieApiProvider);
+
+  /// 同键写操作去重，防止双击触发并发建库/扫描/删除请求。
+  Future<T> _runLocked<T>(String key, Future<T> Function() action) {
+    final existing = _inFlightActions[key];
+    if (existing != null) {
+      return existing.then((value) => value as T);
+    }
+    late final Future<T> future;
+    future =
+        (() async {
+          try {
+            return await action();
+          } finally {
+            if (identical(_inFlightActions[key], future)) {
+              _inFlightActions.remove(key);
+            }
+          }
+        })();
+    _inFlightActions[key] = future;
+    return future;
+  }
 
   Future<void> create({
     required String name,
@@ -83,18 +105,21 @@ class VideoLibrarySourceActions {
     required String relativeRoot,
     required VideoLibraryType libraryType,
     String? importPolicy,
-  }) async {
-    await _api.createLibrarySource(
-      name: name,
-      storageLocationId: storageLocationId,
-      mountKey: mountKey,
-      relativeRoot: relativeRoot,
-      libraryType: libraryType,
-      importPolicy: importPolicy,
-    );
-    ref.invalidate(videoLibrarySourcesProvider);
-    // 挂载直达会在服务端新建存储位置，位置下拉需要同步刷新。
-    ref.invalidate(videoStorageLocationsProvider);
+  }) {
+    return _runLocked('create:$name:$relativeRoot', () async {
+      await _api.createLibrarySource(
+        name: name,
+        storageLocationId: storageLocationId,
+        mountKey: mountKey,
+        relativeRoot: relativeRoot,
+        libraryType: libraryType,
+        importPolicy: importPolicy,
+      );
+      if (!ref.mounted) return;
+      ref.invalidate(videoLibrarySourcesProvider);
+      // 挂载直达会在服务端新建存储位置，位置下拉需要同步刷新。
+      ref.invalidate(videoStorageLocationsProvider);
+    });
   }
 
   /// 按约定目录开通/更新挂载媒体库（Movie/TV/Anime 三库源）。
@@ -102,14 +127,17 @@ class VideoLibrarySourceActions {
     required String mountKey,
     required bool enabled,
     required bool autoImport,
-  }) async {
-    await _api.provisionMountLibrary(
-      mountKey: mountKey,
-      enabled: enabled,
-      autoImport: autoImport,
-    );
-    ref.invalidate(videoLibrarySourcesProvider);
-    ref.invalidate(videoStorageLocationsProvider);
+  }) {
+    return _runLocked('provision:$mountKey', () async {
+      await _api.provisionMountLibrary(
+        mountKey: mountKey,
+        enabled: enabled,
+        autoImport: autoImport,
+      );
+      if (!ref.mounted) return;
+      ref.invalidate(videoLibrarySourcesProvider);
+      ref.invalidate(videoStorageLocationsProvider);
+    });
   }
 
   Future<void> update({
@@ -119,21 +147,27 @@ class VideoLibrarySourceActions {
     required VideoLibraryType libraryType,
     required bool enabled,
     String? importPolicy,
-  }) async {
-    await _api.updateLibrarySource(
-      sourceId: source.id,
-      name: name,
-      relativeRoot: relativeRoot,
-      libraryType: libraryType,
-      enabled: enabled,
-      importPolicy: importPolicy ?? source.importPolicy,
-    );
-    ref.invalidate(videoLibrarySourcesProvider);
+  }) {
+    return _runLocked('update:${source.id}', () async {
+      await _api.updateLibrarySource(
+        sourceId: source.id,
+        name: name,
+        relativeRoot: relativeRoot,
+        libraryType: libraryType,
+        enabled: enabled,
+        importPolicy: importPolicy ?? source.importPolicy,
+      );
+      if (!ref.mounted) return;
+      ref.invalidate(videoLibrarySourcesProvider);
+    });
   }
 
-  Future<void> delete(String sourceId) async {
-    await _api.deleteLibrarySource(sourceId);
-    ref.invalidate(videoLibrarySourcesProvider);
+  Future<void> delete(String sourceId) {
+    return _runLocked('delete:$sourceId', () async {
+      await _api.deleteLibrarySource(sourceId);
+      if (!ref.mounted) return;
+      ref.invalidate(videoLibrarySourcesProvider);
+    });
   }
 
   Future<MediaLibraryAccessSettings> updateAccess({
@@ -141,23 +175,29 @@ class VideoLibrarySourceActions {
     required MediaLibraryVisibility visibility,
     required Set<String> userIds,
     required int expectedVersion,
-  }) async {
-    final settings = await _api.updateLibraryAccess(
-      sourceId: sourceId,
-      visibility: visibility,
-      userIds: userIds,
-      expectedVersion: expectedVersion,
-    );
-    ref.invalidate(mediaLibraryAccessProvider(sourceId));
-    ref.invalidate(videoLibrarySourcesProvider);
-    return settings;
+  }) {
+    return _runLocked('updateAccess:$sourceId', () async {
+      final settings = await _api.updateLibraryAccess(
+        sourceId: sourceId,
+        visibility: visibility,
+        userIds: userIds,
+        expectedVersion: expectedVersion,
+      );
+      if (!ref.mounted) return settings;
+      ref.invalidate(mediaLibraryAccessProvider(sourceId));
+      ref.invalidate(videoLibrarySourcesProvider);
+      return settings;
+    });
   }
 
-  Future<ScrapeTask> scan(String sourceId) async {
-    final task = await _api.discoverLibrarySource(sourceId);
-    ref.invalidate(videoLibrarySourcesProvider);
-    ref.invalidate(latestMediaScanRunProvider(sourceId));
-    return task;
+  Future<ScrapeTask> scan(String sourceId) {
+    return _runLocked('scan:$sourceId', () async {
+      final task = await _api.discoverLibrarySource(sourceId);
+      if (!ref.mounted) return task;
+      ref.invalidate(videoLibrarySourcesProvider);
+      ref.invalidate(latestMediaScanRunProvider(sourceId));
+      return task;
+    });
   }
 
   /// 批量扫描多个库源；返回成功/失败计数与最后一条错误摘要。
@@ -171,7 +211,7 @@ class VideoLibrarySourceActions {
         success++;
       } on Exception catch (error) {
         failed++;
-        lastError = error.toString();
+        lastError = userFacingErrorText(error);
       }
     }
     return ScanAllResult(
@@ -193,29 +233,39 @@ class VideoLibrarySourceActions {
       selected: selected,
       expectedRevision: expectedRevision ?? run.selectionRevision,
     );
+    if (!ref.mounted) return summary;
     ref.invalidate(latestMediaScanRunProvider(run.librarySourceId));
     ref.invalidate(mediaScanTreeProvider);
     return summary;
   }
 
-  Future<ScrapeTask> apply(MediaScanRun run, {int? expectedRevision}) async {
-    final task = await _api.applyMediaSelection(
-      runId: run.id,
-      expectedRevision: expectedRevision ?? run.selectionRevision,
-    );
-    ref.invalidate(latestMediaScanRunProvider(run.librarySourceId));
-    return task;
+  Future<ScrapeTask> apply(MediaScanRun run, {int? expectedRevision}) {
+    return _runLocked('apply:${run.id}', () async {
+      final task = await _api.applyMediaSelection(
+        runId: run.id,
+        expectedRevision: expectedRevision ?? run.selectionRevision,
+      );
+      if (!ref.mounted) return task;
+      ref.invalidate(latestMediaScanRunProvider(run.librarySourceId));
+      return task;
+    });
   }
 
-  Future<void> pause(MediaScanRun run) async {
-    await _api.pauseMediaScanRun(run.id);
-    ref.invalidate(latestMediaScanRunProvider(run.librarySourceId));
+  Future<void> pause(MediaScanRun run) {
+    return _runLocked('pause:${run.id}', () async {
+      await _api.pauseMediaScanRun(run.id);
+      if (!ref.mounted) return;
+      ref.invalidate(latestMediaScanRunProvider(run.librarySourceId));
+    });
   }
 
-  Future<void> cancel(MediaScanRun run) async {
-    await _api.cancelMediaScanRun(run.id);
-    ref.invalidate(latestMediaScanRunProvider(run.librarySourceId));
-    ref.invalidate(videoLibrarySourcesProvider);
+  Future<void> cancel(MediaScanRun run) {
+    return _runLocked('cancel:${run.id}', () async {
+      await _api.cancelMediaScanRun(run.id);
+      if (!ref.mounted) return;
+      ref.invalidate(latestMediaScanRunProvider(run.librarySourceId));
+      ref.invalidate(videoLibrarySourcesProvider);
+    });
   }
 }
 

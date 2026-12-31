@@ -1,9 +1,9 @@
 import 'package:desktop_drop/desktop_drop.dart';
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:omninest/platform/file_pick.dart' show XFile;
 
-import 'desktop_import_filter_stub.dart'
-    if (dart.library.io) 'desktop_import_filter_io.dart';
+import 'package:omninest/app/desktop/desktop_import_filter_stub.dart'
+    if (dart.library.io) 'package:omninest/app/desktop/desktop_import_filter_io.dart';
 
 /// 与新版样例 `importFilter.ts` 严格对齐的四大媒体模块枚举。
 enum DesktopImportModule { film, photo, music, book }

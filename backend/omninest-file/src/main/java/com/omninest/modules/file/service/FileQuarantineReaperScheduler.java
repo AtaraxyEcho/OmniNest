@@ -163,15 +163,30 @@ public class FileQuarantineReaperScheduler {
     }
 
     private boolean reapOne(FileIngressItem item) {
-        // 查询与删除之间 Worker 可能已完成扫描并晋升为 AVAILABLE：先做带状态条件的
-        // 原子删除，只有仍处于可回收状态的记录才允许删对象与释放配额。
+        // 明确终态（REJECTED / FAILED）不会被 Worker 晋升：先删隔离对象，若对象存储瞬断则保留记录
+        // 供下一轮重试，避免删行后再遇 S3 异常导致物理对象永久孤儿。
+        boolean terminalFailure = item.getStatus() == FileIngressStatus.REJECTED
+                || item.getStatus() == FileIngressStatus.FAILED;
+        if (terminalFailure) {
+            objectStorageClient.removeObject(
+                    new ObjectStorageKey(item.getQuarantineBucket(), item.getQuarantineObjectKey()));
+        }
+        // 查询与删除之间 Worker 可能已完成扫描并晋升为 AVAILABLE：做带状态条件的原子删除。
         int deleted = ingressItemRepository.deleteByIdAndStatusIn(item.getId(), REAPABLE_STATUSES);
         if (deleted == 0) {
             log.info("隔离记录状态已变化，跳过回收: ingressItemId={}", item.getId());
             return false;
         }
-        objectStorageClient.removeObject(
-                new ObjectStorageKey(item.getQuarantineBucket(), item.getQuarantineObjectKey()));
+        if (!terminalFailure) {
+            try {
+                objectStorageClient.removeObject(
+                        new ObjectStorageKey(item.getQuarantineBucket(), item.getQuarantineObjectKey()));
+            } catch (RuntimeException exception) {
+                // 即使对象存储瞬时异常，也绝不能阻断后续关联会话取消与配额预留释放。
+                log.warn("隔离滞留对象删除失败，继续释放会话与配额: ingressItemId={}, errorType={}",
+                        item.getId(), exception.getClass().getSimpleName());
+            }
+        }
         cancelLinkedSessionQuietly(item);
         releaseReservationQuietly(item);
         log.info("隔离滞留对象已回收: ingressItemId={}, sourceType={}", item.getId(), item.getSourceType());

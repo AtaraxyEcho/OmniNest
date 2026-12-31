@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:ui' show PathMetric;
 
 import 'package:desktop_drop/desktop_drop.dart';
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +23,8 @@ import 'package:omninest/features/files/file_dashboard.dart';
 import 'package:omninest/features/files/presentation/widgets/media_import_button.dart'
     show mediaImportFilePickerProvider;
 import 'package:omninest/platform/browser_file_drop_target.dart';
+import 'package:omninest/platform/file_pick.dart'
+    show FilePick, XFile, XTypeGroup;
 import 'package:omninest/platform/platform_capabilities.dart';
 
 /// 导入目标空间；样例 `useImportSpace` 会记住上一次的选择。
@@ -449,7 +450,7 @@ class _DesktopMediaImportDialogState
   Future<void> _chooseDeviceFolder() async {
     setState(() => _scanningDrop = true);
     try {
-      final dirPath = await getDirectoryPath();
+      final dirPath = await FilePick.pickDirectoryPath();
       if (!mounted || dirPath == null || dirPath.isEmpty) return;
       final expanded = await expandDirectoryPath(dirPath);
       if (!mounted) return;

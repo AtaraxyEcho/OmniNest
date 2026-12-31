@@ -468,7 +468,7 @@ class _FileInspectorExtraSectionState
   @override
   void initState() {
     super.initState();
-    if (!widget.node.isFolder) {
+    if (!widget.node.isFolder && !widget.sharedSpace) {
       _loadingVersions = true;
       unawaited(_loadVersions());
     }
@@ -477,10 +477,11 @@ class _FileInspectorExtraSectionState
   @override
   void didUpdateWidget(covariant _FileInspectorExtraSection oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.node.id != widget.node.id) {
+    if (oldWidget.node.id != widget.node.id ||
+        oldWidget.sharedSpace != widget.sharedSpace) {
       _versions = null;
       _versionsError = null;
-      if (!widget.node.isFolder) {
+      if (!widget.node.isFolder && !widget.sharedSpace) {
         _loadingVersions = true;
         unawaited(_loadVersions());
       } else {
@@ -568,7 +569,7 @@ class _FileInspectorExtraSectionState
             ),
           ),
         ],
-        if (!widget.node.isFolder) ...[
+        if (!widget.node.isFolder && !widget.sharedSpace) ...[
           const SizedBox(height: 14),
           DesktopEyebrow(l10n.desktopFilesVersions),
           const SizedBox(height: 8),
@@ -1165,9 +1166,11 @@ class _DesktopDraftFolderEditorState extends State<_DesktopDraftFolderEditor> {
                   ),
                 ),
                 const SizedBox(width: _FileColumns.gap),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 320),
-                  child: editorBox,
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 320),
+                    child: editorBox,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 confirmBtn,

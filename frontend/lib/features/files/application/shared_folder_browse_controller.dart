@@ -5,13 +5,19 @@ import 'package:omninest/features/files/domain/public_share.dart';
 
 /// 定向分享文件夹的浏览态。
 class SharedFolderBrowse {
-  const SharedFolderBrowse({required this.trail, required this.page});
+  const SharedFolderBrowse({
+    required this.trail,
+    required this.page,
+    this.isLoadingMore = false,
+  });
 
   /// 已进入的目录，末元素为当前目录；空表示停在分享根目录。
   final List<ShareChild> trail;
   final FilesSubPage<ShareChild> page;
+  final bool isLoadingMore;
 
   ShareChild? get current => trail.isEmpty ? null : trail.last;
+  bool get hasMore => page.page + 1 < page.totalPages;
 }
 
 /// 接收人浏览定向分享文件夹的状态：目录栈与分页都由应用层持有，
@@ -57,6 +63,60 @@ class SharedFolderBrowseNotifier extends AsyncNotifier<SharedFolderBrowse?> {
   /// 重试当前目录。
   Future<void> retry() async {
     await _load(state.asData?.value?.trail ?? const []);
+  }
+
+  /// 追加加载当前目录的下一页子项，解决超过 50 项时截断问题。
+  Future<void> loadMore() async {
+    final current = state.asData?.value;
+    if (current == null || current.isLoadingMore || !current.hasMore) {
+      return;
+    }
+    final generation = _generation;
+    state = AsyncData(
+      SharedFolderBrowse(
+        trail: current.trail,
+        page: current.page,
+        isLoadingMore: true,
+      ),
+    );
+    try {
+      final nextPage = await ref
+          .read(fileRepositoryProvider)
+          .listSharedFolderChildren(
+            shareId: _shareId,
+            parentId: current.trail.isEmpty ? null : current.trail.last.id,
+            page: current.page.page + 1,
+            size: current.page.size,
+          );
+      if (!ref.mounted || generation != _generation) {
+        return;
+      }
+      final merged = FilesSubPage<ShareChild>(
+        items: [...current.page.items, ...nextPage.items],
+        page: nextPage.page,
+        size: nextPage.size,
+        totalElements: nextPage.totalElements,
+        totalPages: nextPage.totalPages,
+      );
+      state = AsyncData(
+        SharedFolderBrowse(
+          trail: current.trail,
+          page: merged,
+          isLoadingMore: false,
+        ),
+      );
+    } on Object {
+      if (!ref.mounted || generation != _generation) {
+        return;
+      }
+      state = AsyncData(
+        SharedFolderBrowse(
+          trail: current.trail,
+          page: current.page,
+          isLoadingMore: false,
+        ),
+      );
+    }
   }
 
   Future<void> _load(List<ShareChild> trail) async {

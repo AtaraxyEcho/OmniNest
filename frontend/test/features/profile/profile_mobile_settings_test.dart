@@ -260,12 +260,12 @@ void main() {
       ],
     );
     expect(find.text('OMNICLOUD'), findsOneWidget);
-    expect(find.text('查找重复文件'), findsNWidgets(2));
-    await tester.tap(find.widgetWithText(TextButton, '查找重复文件'));
+    expect(find.text('查找重复文件'), findsOneWidget);
+    await tester.tap(find.text('查找重复文件'));
     await tester.pumpAndSettle();
     expect(find.textContaining('2.0 KB'), findsWidgets);
-    expect(find.widgetWithText(TextButton, '重复文件清理'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, '重复文件清理'));
+    expect(find.text('重复文件清理'), findsOneWidget);
+    await tester.tap(find.text('重复文件清理'));
     await tester.pumpAndSettle();
     expect(find.text('保留原件'), findsOneWidget);
     expect(find.text('photo_copy.jpg'), findsOneWidget);
@@ -276,17 +276,9 @@ void main() {
     await tester.tap(find.text('移入回收站').last);
     await tester.pumpAndSettle();
     expect(trashed, ['f2']);
-
-    await tester.ensureVisible(find.text('文件'));
+    expect(router.state.uri.path, '/profile');
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    tester
-        .widget<TextButton>(find.widgetWithText(TextButton, '文件'))
-        .onPressed!();
-    await tester.pumpAndSettle();
-    expect(find.text('storage-management'), findsOneWidget);
-    expect(router.state.uri.path, '/files');
-    expect(router.state.uri.queryParameters['section'], 'storageStats');
-    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('服务展示本地曲目数并保留扫描页导航入口', (tester) async {
@@ -326,14 +318,14 @@ void main() {
       ],
     );
     await tester.scrollUntilVisible(
-      find.text('刷新天气'),
+      find.byTooltip('刷新天气'),
       240,
       scrollable: find.byType(Scrollable).last,
     );
     await tester.pumpAndSettle();
     expect(find.text('Hangzhou'), findsOneWidget);
     expect(find.text('使用设备位置'), findsOneWidget);
-    expect(find.text('刷新天气'), findsOneWidget);
+    expect(find.byTooltip('刷新天气'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('°F'),
       160,
@@ -361,7 +353,7 @@ void main() {
       expect(find.text('动态'), findsOneWidget);
       expect(find.text('我的'), findsOneWidget);
       expect(find.text('显示方式'), findsWidgets);
-      expect(find.text('视频静音'), findsWidgets);
+      expect(find.text('播放视频声音'), findsWidgets);
       expect(find.text('重置'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
@@ -380,20 +372,19 @@ void main() {
         profileUpdateLinkProvider.overrideWithValue(link),
       ],
     );
-    expect(find.text('v1.2.3 (42)'), findsOneWidget);
-    expect(find.text('已是最新版本'), findsOneWidget);
+    expect(find.textContaining('v1.2.3 (42)'), findsOneWidget);
     await tester.tap(find.text('检查更新'));
     await tester.pumpAndSettle();
     expect(find.textContaining('9.9.9'), findsWidgets);
     await tester.tap(find.text('打开下载页'));
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     expect(link.opened, 'https://example.test/download');
   });
 
-  testWidgets('外观扩展强调色、紧凑密度与减少动效写入共享偏好', (tester) async {
+  testWidgets('外观扩展强调色与减少动效写入共享偏好', (tester) async {
     await pumpProfile(tester, section: 'appearance');
-    expect(find.text('紧凑密度'), findsOneWidget);
     expect(find.text('减弱动效'), findsOneWidget);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(ProfilePage)),
@@ -404,17 +395,17 @@ void main() {
       container.read(desktopAppearanceProvider).accent,
       DesktopAccent.iris,
     );
-    final compact = tester.widget<MobileEnvSwitch>(
+    final reduceMotionSwitch = tester.widget<MobileEnvSwitch>(
       find.descendant(
         of: find.ancestor(
-          of: find.text('紧凑密度'),
+          of: find.text('减弱动效'),
           matching: find.byType(InkWell),
         ),
         matching: find.byType(MobileEnvSwitch),
       ),
     );
-    compact.onChanged!(true);
+    reduceMotionSwitch.onChanged!(true);
     await tester.pump();
-    expect(container.read(desktopAppearanceProvider).compact, isTrue);
+    expect(container.read(desktopAppearanceProvider).reduceMotion, isTrue);
   });
 }

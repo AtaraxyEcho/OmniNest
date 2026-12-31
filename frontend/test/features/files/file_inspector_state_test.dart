@@ -77,7 +77,7 @@ void main() {
     expect(source, contains('inspectorOpen: true'));
   });
 
-  test('导航清理点同步清空检视态（14 处 _clearInspection）', () {
+  test('导航清理点同步清空检视态（17 处 _clearInspection）', () {
     // 导航动作分散在主类与分区动作分片中，契约按整个控制器库计数。
     final source = [
       'lib/features/files/application/file_browser_controller.dart',
@@ -85,7 +85,7 @@ void main() {
       'lib/features/files/application/file_browser_selection_actions.dart',
     ].map((path) => File(path).readAsStringSync()).join('\n');
     final count = '_clearInspection();'.allMatches(source).length;
-    expect(count, 14);
+    expect(count, 17);
   });
 
   test('移动端皮肤与贴底批量条（源码接线）', () {
@@ -104,7 +104,7 @@ void main() {
         File(
           'lib/features/files/presentation/pages/file_browser_page_mobile_actions.dart',
         ).readAsStringSync();
-    expect(actions, contains('Radius.circular(28)'));
+    expect(actions, contains('BorderRadius.circular(13)'));
     expect(actions, isNot(contains('FloatingActionButton')));
     expect(actions, isNot(contains('mobileColors')));
   });

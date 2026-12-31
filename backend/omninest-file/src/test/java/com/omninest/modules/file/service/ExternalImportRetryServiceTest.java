@@ -20,8 +20,10 @@ import com.omninest.modules.file.repository.FileIngressItemRepository;
 import com.omninest.modules.file.repository.StorageImportTaskRepository;
 import com.omninest.modules.notification.port.NotificationPublisher;
 import com.omninest.modules.quota.service.StorageQuotaService;
+import com.omninest.modules.task.service.FailureResolution;
 import com.omninest.modules.task.service.TaskDispatchService;
 import com.omninest.modules.task.service.TaskRecordService;
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -68,21 +70,21 @@ class ExternalImportRetryServiceTest {
     @Test
     @DisplayName("瞬时失败按标准退避经 Outbox 延迟重投，不判业务终态")
     void transientFailureSchedulesDelayedRetry() {
-        when(taskRecordService.retryCount(SYSTEM_TASK_ID)).thenReturn(0);
-        when(taskRecordService.markRetryWait(eq(SYSTEM_TASK_ID), anyString(), any())).thenReturn(1);
+        Instant nextRetryAt = Instant.now().plus(Duration.ofMinutes(1));
+        when(taskRecordService.resolveFailure(eq(SYSTEM_TASK_ID), anyString(), any(), any()))
+                .thenReturn(new FailureResolution(true, false, 1, nextRetryAt));
 
         service.handleFailure(event(), ExternalImportTransientException.wrap(new java.io.IOException("rclone 抖动")));
 
         Mockito.verify(taskRecordService, Mockito.never())
                 .markFailed(any(), anyString(), any());
-        Mockito.verify(taskRecordService, Mockito.never()).markDeadLetter(any(), anyString(), any());
         ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
         Mockito.verify(taskDispatchService).enqueueAt(
                 eq(SYSTEM_TASK_ID),
                 eq(QueueNames.TASK_EXCHANGE),
                 eq(QueueNames.EXTERNAL_IMPORT_ROUTING_KEY),
                 payload.capture(),
-                any());
+                eq(nextRetryAt));
         assertThat(payload.getValue()).isInstanceOf(ExternalImportRequestedEvent.class);
         Mockito.verify(notificationService, Mockito.never())
                 .notifyOrLog(any(), anyString(), anyString(), anyString(), any());
@@ -104,13 +106,14 @@ class ExternalImportRetryServiceTest {
     @Test
     @DisplayName("重试耗尽后转死信，并把业务行从执行中状态收口为失败")
     void exhaustedRetriesDeadLetterAndCloseBusinessRow() {
-        when(taskRecordService.retryCount(SYSTEM_TASK_ID)).thenReturn(3);
+        when(taskRecordService.resolveFailure(eq(SYSTEM_TASK_ID), anyString(), any(), any()))
+                .thenReturn(new FailureResolution(true, true, 3, null));
         when(ingressItemRepository.sumImportedBytesByTaskId(IMPORT_TASK_ID)).thenReturn(1024L);
 
         service.handleFailure(event(), new IllegalStateException("依赖持续不可用"));
 
-        Mockito.verify(taskRecordService)
-                .markDeadLetter(eq(SYSTEM_TASK_ID), eq("IllegalStateException"), any());
+        Mockito.verify(taskDispatchService, Mockito.never())
+                .enqueueAt(any(), any(), any(), any(), any());
         ArgumentCaptor<StorageImportTask> saved = ArgumentCaptor.forClass(StorageImportTask.class);
         Mockito.verify(importTaskRepository).save(saved.capture());
         assertThat(saved.getValue().getStatus()).isEqualTo(ImportTaskStatus.FAILED.getValue());
@@ -122,11 +125,31 @@ class ExternalImportRetryServiceTest {
     }
 
     @Test
-    @DisplayName("包装层之下的业务错误仍按终态分类")
+    @DisplayName("已取消/终态任务忽略瞬时失败回调，不投递幽灵 Outbox")
+    void terminalTaskIgnoresTransientFailure() {
+        when(taskRecordService.resolveFailure(eq(SYSTEM_TASK_ID), anyString(), any(), any()))
+                .thenReturn(FailureResolution.ignored());
+
+        service.handleFailure(event(), new java.io.IOException("aborted"));
+
+        Mockito.verify(taskDispatchService, Mockito.never())
+                .enqueueAt(any(), any(), any(), any(), any());
+        Mockito.verify(notificationService, Mockito.never())
+                .notifyOrLog(any(), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("包装层之下的业务错误与安全拒绝仍按终态分类")
     void classificationFollowsCauseChain() {
         assertThat(ExternalImportRetryService.isTransient(
                 ExternalImportTransientException.wrap(
                         new BusinessException(ErrorCode.FILE_QUOTA_EXCEEDED, "配额不足")))).isFalse();
+        assertThat(ExternalImportRetryService.isTransient(
+                ExternalImportTransientException.wrap(
+                        new BusinessException(ErrorCode.FILE_SECURITY_REJECTED, "检测到恶意软件")))).isFalse();
+        assertThat(ExternalImportRetryService.isTransient(
+                ExternalImportTransientException.wrap(
+                        new BusinessException(ErrorCode.CONFIG_VALUE_INVALID, "配置非法")))).isFalse();
         assertThat(ExternalImportRetryService.isTransient(
                 ExternalImportTransientException.wrap(new java.io.IOException("timeout")))).isTrue();
     }

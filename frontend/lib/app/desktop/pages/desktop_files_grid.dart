@@ -617,10 +617,11 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
               sharedSpace ? l10n.filesMoveToPersonal : l10n.filesMoveToShared,
           icon: DesktopIcons.moveRight,
           onPressed:
-              () => unawaited(
-                sharedSpace
-                    ? controller.moveToPersonalSpace(node)
-                    : controller.moveToSharedSpace(node),
+              () => _runNavAction(
+                () =>
+                    sharedSpace
+                        ? controller.moveToPersonalSpace(node)
+                        : controller.moveToSharedSpace(node),
               ),
         ),
       );
@@ -645,10 +646,14 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
     FileBrowserController controller,
     FileNode node,
   ) async {
-    if (node.favorited) {
-      await controller.removeFavorite(node);
-    } else {
-      await controller.addFavorite(node);
+    try {
+      if (node.favorited) {
+        await controller.removeFavorite(node);
+      } else {
+        await controller.addFavorite(node);
+      }
+    } on Object catch (error) {
+      _toastActionFailure(error);
     }
   }
 
@@ -719,18 +724,25 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.backspace &&
-        section == FileManagerSection.allFiles) {
+        (section == FileManagerSection.allFiles ||
+            section == FileManagerSection.sharedSpace)) {
+      _search.clear();
+      controller.setSearchQuery('');
+      ref.read(desktopShellProvider.notifier).clearDetail();
       if (state.spaceType == 'SHARED') {
         final breadcrumbs = state.sharedSpaceBreadcrumbs;
-        unawaited(
-          breadcrumbs.isEmpty
-              ? controller.goToSharedSpaceRoot()
-              : breadcrumbs.length == 1
-              ? controller.goToSharedSpaceRoot()
-              : controller.goToSharedSpaceBreadcrumb(breadcrumbs.length - 2),
+        _runNavAction(
+          () =>
+              breadcrumbs.isEmpty
+                  ? controller.goToSharedSpaceRoot()
+                  : breadcrumbs.length == 1
+                  ? controller.goToSharedSpaceRoot()
+                  : controller.goToSharedSpaceBreadcrumb(
+                    breadcrumbs.length - 2,
+                  ),
         );
       } else {
-        unawaited(controller.goToParent());
+        _runNavAction(controller.goToParent);
       }
       return KeyEventResult.handled;
     }
@@ -858,10 +870,11 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
             state.section == FileManagerSection.recycleBin ||
                     state.spaceType == 'SHARED'
                 ? null
-                : () => unawaited(
-                  node.favorited
-                      ? controller.removeFavorite(node)
-                      : controller.addFavorite(node),
+                : () => _runNavAction(
+                  () =>
+                      node.favorited
+                          ? controller.removeFavorite(node)
+                          : controller.addFavorite(node),
                 ),
         onShare:
             state.section == FileManagerSection.recycleBin ||
@@ -877,7 +890,8 @@ extension _FilesPageRowActions on _DesktopFilesPageState {
                 : const <String>[],
         onDropFiles:
             draggable && node.isFolder
-                ? (ids) => unawaited(controller.moveFilesTo(ids, node.id))
+                ? (ids) =>
+                    _runNavAction(() => controller.moveFilesTo(ids, node.id))
                 : null,
       ),
     );

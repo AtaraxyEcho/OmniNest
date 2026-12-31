@@ -90,49 +90,84 @@ Future<void> closeSingleDesktopInstance() async {
   }
 }
 
+const int _kMaxControlLineBytes = 4096;
+const Duration _kControlReadTimeout = Duration(seconds: 1);
+
 void _handleIncomingConnection(Socket socket, {required String expectedToken}) {
   var handledFirstLine = false;
-  late StreamSubscription<String> sub;
-  sub = socket
-      .cast<List<int>>()
-      .transform(utf8.decoder)
-      .transform(const LineSplitter())
-      .listen(
-        (line) {
-          if (handledFirstLine) {
-            return;
-          }
+  final buffer = <int>[];
+  late StreamSubscription<List<int>> sub;
+  Timer? timeoutTimer;
+  timeoutTimer = Timer(_kControlReadTimeout, () {
+    if (!handledFirstLine) {
+      handledFirstLine = true;
+      unawaited(sub.cancel());
+      socket.destroy();
+    }
+  });
+  sub = socket.listen(
+    (chunk) {
+      if (handledFirstLine) {
+        return;
+      }
+      final newlineIdx = chunk.indexOf(10); // '\n'
+      if (newlineIdx >= 0) {
+        if (buffer.length + newlineIdx > _kMaxControlLineBytes) {
           handledFirstLine = true;
+          timeoutTimer?.cancel();
           unawaited(sub.cancel());
-          final accepted = _handleControlLine(
-            line,
-            expectedToken: expectedToken,
-          );
-          if (!accepted) {
-            socket.destroy();
-            return;
-          }
-          unawaited(() async {
-            try {
-              socket.write('OK\n');
-              await socket.flush();
-            } on Object {
-              // 对端已提前断开时忽略写回异常。
-            } finally {
-              socket.destroy();
-            }
-          }());
-        },
-        onError: (Object _) {
           socket.destroy();
-        },
-        onDone: () {
-          if (!handledFirstLine) {
+          return;
+        }
+        buffer.addAll(chunk.sublist(0, newlineIdx));
+        handledFirstLine = true;
+        timeoutTimer?.cancel();
+        unawaited(sub.cancel());
+        final String line;
+        try {
+          line = utf8.decode(buffer);
+        } on FormatException {
+          socket.destroy();
+          return;
+        }
+        final accepted = _handleControlLine(line, expectedToken: expectedToken);
+        if (!accepted) {
+          socket.destroy();
+          return;
+        }
+        unawaited(() async {
+          try {
+            socket.write('OK\n');
+            await socket.flush();
+          } on Object {
+            // 对端已提前断开时忽略写回异常。
+          } finally {
             socket.destroy();
           }
-        },
-        cancelOnError: true,
-      );
+        }());
+        return;
+      }
+      if (buffer.length + chunk.length > _kMaxControlLineBytes) {
+        handledFirstLine = true;
+        timeoutTimer?.cancel();
+        unawaited(sub.cancel());
+        socket.destroy();
+        return;
+      }
+      buffer.addAll(chunk);
+    },
+    onError: (Object _) {
+      timeoutTimer?.cancel();
+      socket.destroy();
+    },
+    onDone: () {
+      timeoutTimer?.cancel();
+      if (!handledFirstLine) {
+        socket.destroy();
+      }
+    },
+    cancelOnError: true,
+  );
 }
 
 bool _handleControlLine(String line, {String? expectedToken}) {
@@ -169,7 +204,7 @@ bool _handleControlLine(String line, {String? expectedToken}) {
 }
 
 void _dispatchDeepLinkIfValid(String raw) {
-  if (raw.isEmpty) {
+  if (raw.isEmpty || raw.contains('\r') || raw.contains('\n')) {
     return;
   }
   final uri = Uri.tryParse(raw);
@@ -218,6 +253,11 @@ Future<void> _writeInstanceToken(String token) async {
   try {
     await file.parent.create(recursive: true);
     await file.writeAsString('$token\n', flush: true);
+    if (!Platform.isWindows) {
+      // POSIX 共享主机上将目录收紧至 0700、令牌文件收紧至 0600，避免同机其他用户读取激活令牌。
+      await Process.run('chmod', ['700', file.parent.path]);
+      await Process.run('chmod', ['600', file.path]);
+    }
   } on Object catch (error) {
     devLog('写入单实例令牌文件失败: $error');
   }

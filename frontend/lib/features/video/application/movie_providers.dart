@@ -1,7 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/app/providers.dart';
 import 'package:omninest/app/session/session_epoch.dart';
-import 'package:omninest/features/video/application/movie_center_state.dart';
+import 'package:omninest/features/video/application/movie_controller.dart';
 import 'package:omninest/features/video/application/movie_playback_service.dart';
 import 'package:omninest/features/video/application/movie_progress_sync_service.dart';
 import 'package:omninest/features/video/data/movie_api.dart';
@@ -24,6 +26,39 @@ final moviePlaybackRepositoryProvider = Provider<MoviePlaybackRepository>((
 /// 播放页面应用服务依赖注入入口。
 final moviePlaybackServiceProvider = Provider<MoviePlaybackService>((ref) {
   return MoviePlaybackService(ref.watch(moviePlaybackRepositoryProvider));
+});
+
+/// 管理任务进度弹窗的轮询器：定时器收敛在 application 层，随弹窗卸载自动停止。
+/// 全部任务进入终态后停止继续轮询，避免对话框开启期间产生无效请求。
+final movieAdminTasksPollerProvider = Provider.autoDispose<void>((ref) {
+  Timer? timer;
+
+  bool isTerminal(String status) {
+    return switch (status.toUpperCase()) {
+      'COMPLETED' || 'FAILED' || 'CANCELLED' => true,
+      _ => false,
+    };
+  }
+
+  timer = Timer.periodic(const Duration(seconds: 2), (_) {
+    if (!ref.mounted) {
+      timer?.cancel();
+      timer = null;
+      return;
+    }
+    final tasks = ref.read(movieCenterControllerProvider).asData?.value.tasks;
+    if (tasks != null && tasks.every((task) => isTerminal(task.status))) {
+      timer?.cancel();
+      timer = null;
+      return;
+    }
+    ref.read(movieCenterControllerProvider.notifier).refreshTasksForRealtime();
+  });
+
+  ref.onDispose(() {
+    timer?.cancel();
+    timer = null;
+  });
 });
 
 /// 播放进度周期同步服务：定时器由服务持有，Provider dispose 时取消。
@@ -105,10 +140,11 @@ final videoMountDirectoriesProvider = FutureProvider.autoDispose
           .trustedMountDirectories(mountKey: key.mountKey, parent: key.parent);
     });
 
-/// 已触发过中心数据刷新的完成态扫描 run ID，用于跨面板重挂载去重。
-final handledCompletedScanRunIdsProvider = Provider<Set<String>>(
-  (ref) => <String>{},
-);
+/// 已触发过中心数据刷新的完成态扫描 run ID，用于跨面板重挂载去重；切换会话自动清空。
+final handledCompletedScanRunIdsProvider = Provider<Set<String>>((ref) {
+  ref.watch(sessionEpochProvider);
+  return <String>{};
+});
 
 typedef MediaTreeKey =
     ({String runId, String? parentNodeId, int page, String scope});
@@ -163,16 +199,14 @@ class MovieRedesignDetailNotifier extends Notifier<MovieVideoItem?> {
 }
 
 /// 在当前会话内缓存成功的异步详情请求：退出详情页或切走子页签后再次进入时
-/// 直接命中内存态，不再重复弹出加载骨架；失败不保活以便下次重试，换号随会话失效。
+/// 直接命中内存态，不再重复弹出加载骨架；在途取消或失败不保活，换号随会话失效。
 Future<T> _keepAliveOnSuccess<T>(Ref ref, Future<T> Function() load) async {
   ref.watch(sessionEpochProvider);
-  final link = ref.keepAlive();
-  try {
-    return await load();
-  } catch (_) {
-    link.close();
-    rethrow;
+  final result = await load();
+  if (ref.mounted) {
+    ref.keepAlive();
   }
+  return result;
 }
 
 final movieDetailProvider = FutureProvider.autoDispose
@@ -328,7 +362,10 @@ final movieItemFilesProvider = FutureProvider.autoDispose
       );
     });
 
-final activeMovieFileIdsProvider = Provider<Set<String>>((ref) => <String>{});
+final activeMovieFileIdsProvider = Provider<Set<String>>((ref) {
+  ref.watch(sessionEpochProvider);
+  return <String>{};
+});
 
 final collectionItemsProvider = FutureProvider.autoDispose
     .family<List<MovieVideoItem>, String>((ref, collectionId) {

@@ -23,7 +23,12 @@ class AdminConsoleController extends AsyncNotifier<AdminConsoleSummary> {
   }
 
   Future<void> refreshSummary() async {
+    final epoch = ref.read(sessionEpochProvider);
     state = const AsyncLoading();
-    state = await AsyncValue.guard(_api.summary);
+    final next = await AsyncValue.guard(_api.summary);
+    if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+      return;
+    }
+    state = next;
   }
 }

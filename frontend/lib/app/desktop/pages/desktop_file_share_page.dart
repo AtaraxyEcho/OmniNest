@@ -599,6 +599,7 @@ class _DesktopFileSharePreviewPageState
                     if (i > 0) Divider(height: 1, color: skin.line),
                     _DesktopShareChildRow(
                       child: _children[i],
+                      allowDownloads: preview.allowDownloads,
                       onTap: () {
                         final item = _children[i];
                         if (item.isFolder) {
@@ -610,7 +611,8 @@ class _DesktopFileSharePreviewPageState
                                 ],
                           );
                           unawaited(_loadChildren(item.id));
-                        } else if (item.downloadUrl != null &&
+                        } else if (preview.allowDownloads &&
+                            item.downloadUrl != null &&
                             item.downloadUrl!.isNotEmpty) {
                           unawaited(
                             _openDownloadUrl(
@@ -647,21 +649,28 @@ class _DesktopFileSharePreviewPageState
 }
 
 class _DesktopShareChildRow extends StatelessWidget {
-  const _DesktopShareChildRow({required this.child, required this.onTap});
+  const _DesktopShareChildRow({
+    required this.child,
+    required this.allowDownloads,
+    required this.onTap,
+  });
 
   final ShareChild child;
+  final bool allowDownloads;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
+    final showTrailingIcon = child.isFolder || allowDownloads;
     return DesktopHover(
       builder: (context, hovered) {
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: onTap,
+          onTap: showTrailingIcon ? onTap : null,
           child: Container(
-            color: hovered ? skin.raise2 : Colors.transparent,
+            color:
+                hovered && showTrailingIcon ? skin.raise2 : Colors.transparent,
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
             child: Row(
               children: [
@@ -685,12 +694,16 @@ class _DesktopShareChildRow extends StatelessWidget {
                     formatFileSize(child.sizeBytes),
                     style: DesktopType.mono(skin.text3),
                   ),
-                const SizedBox(width: 8),
-                Icon(
-                  child.isFolder ? DesktopIcons.chevron : DesktopIcons.download,
-                  size: 16,
-                  color: skin.text3,
-                ),
+                if (showTrailingIcon) ...[
+                  const SizedBox(width: 8),
+                  Icon(
+                    child.isFolder
+                        ? DesktopIcons.chevron
+                        : DesktopIcons.download,
+                    size: 16,
+                    color: skin.text3,
+                  ),
+                ],
               ],
             ),
           ),

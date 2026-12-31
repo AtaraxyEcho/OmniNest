@@ -4,7 +4,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:omninest/core/errors/app_exception.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
+import 'package:omninest/features/files/domain/file_manager_models.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
 import 'package:omninest/features/files/domain/file_repository.dart';
 
@@ -87,7 +89,7 @@ void main() {
     // 服务端返回随删除推进：成功后刷新拿到的只有剩下那一行。
     var rows = [_node('a'), _node('b')];
     final harness = await _pump(() => rows);
-    final gate = Completer<List<FileNode>>();
+    final gate = Completer<List<FileBatchItemResult>>();
     when(
       () => harness.repository.batchDeleteFiles(any()),
     ).thenAnswer((_) => gate.future);
@@ -103,7 +105,7 @@ void main() {
     expect(optimistic.selectedFileIds, isEmpty);
 
     rows = [_node('b')];
-    gate.complete(const <FileNode>[]);
+    gate.complete(const <FileBatchItemResult>[]);
     await future;
     expect(
       harness.container
@@ -130,10 +132,36 @@ void main() {
     expect(state.files.map((node) => node.id), <String>['a', 'b']);
   });
 
+  test('批量删除包含 FAILED 项时抛出异常并刷新回滚', () async {
+    final harness = await _pump(() => [_node('a'), _node('b')]);
+    when(() => harness.repository.batchDeleteFiles(any())).thenAnswer(
+      (_) async => const <FileBatchItemResult>[
+        FileBatchItemResult(
+          id: 'a',
+          status: 'FAILED',
+          errorCode: 'FORBIDDEN',
+          message: '无权删除该文件',
+        ),
+      ],
+    );
+    final notifier = harness.container.read(
+      fileBrowserControllerProvider.notifier,
+    );
+
+    await expectLater(
+      notifier.batchDeleteFiles(),
+      throwsA(
+        isA<AppException>().having((error) => error.code, 'code', 'FORBIDDEN'),
+      ),
+    );
+    final state = harness.container.read(fileBrowserControllerProvider).value!;
+    expect(state.files.map((node) => node.id), <String>['a', 'b']);
+  });
+
   test('拖到文件夹：先让行离开当前目录，再按 id 集发移动请求', () async {
     var rows = [_node('a'), _node('b')];
     final harness = await _pump(() => rows);
-    final gate = Completer<List<FileNode>>();
+    final gate = Completer<List<FileBatchItemResult>>();
     when(
       () => harness.repository.batchMoveFiles(any(), any()),
     ).thenAnswer((_) => gate.future);
@@ -147,7 +175,7 @@ void main() {
     expect(optimistic.files.map((node) => node.id), <String>['b']);
 
     rows = [_node('b')];
-    gate.complete(const <FileNode>[]);
+    gate.complete(const <FileBatchItemResult>[]);
     await future;
     verify(
       () => harness.repository.batchMoveFiles(<String>['a'], 'folder-1'),
@@ -177,7 +205,7 @@ void main() {
     );
     when(
       () => harness.repository.batchMoveFiles(any(), any()),
-    ).thenAnswer((_) async => const <FileNode>[]);
+    ).thenAnswer((_) async => const <FileBatchItemResult>[]);
     final notifier = harness.container.read(
       fileBrowserControllerProvider.notifier,
     );

@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -221,6 +222,23 @@ public class StorageQuotaService {
         if (projected > owner.quotaBytes()) {
             throw new BusinessException(ErrorCode.FILE_QUOTA_EXCEEDED, "存储配额不足");
         }
+    }
+
+    /**
+     * 查询受配额约束用户的当前剩余可用字节数；无限额账户（含超级管理员）返回空。
+     *
+     * @param userId 用户 ID
+     * @return 剩余可用字节数（有限额时非负）
+     */
+    @Transactional(readOnly = true)
+    public OptionalLong remainingQuotaBytes(UUID userId) {
+        UserAccountSummary owner = userAccountQuery.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "当前用户不存在"));
+        if (owner.superAdmin() || owner.quotaBytes() <= 0) {
+            return OptionalLong.empty();
+        }
+        long consumed = Math.max(0L, owner.usedBytes()) + Math.max(0L, owner.reservedBytes());
+        return OptionalLong.of(Math.max(0L, owner.quotaBytes() - consumed));
     }
 
     /**

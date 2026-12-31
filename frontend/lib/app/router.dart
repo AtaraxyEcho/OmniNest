@@ -382,6 +382,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                         initialFolderId: state.uri.queryParameters['folderId'],
                         initialFolderName:
                             state.uri.queryParameters['folderName'],
+                        initialOAuthStatus: state.uri.queryParameters['oauth'],
                       ),
                       mobile: FileBrowserPage(
                         initialSection: fileManagerSectionFromRouteName(
@@ -1554,7 +1555,7 @@ Page<void> _desktopRoutePage(
   }
   return CustomTransitionPage<void>(
     key: key,
-    transitionDuration: const Duration(milliseconds: 300),
+    transitionDuration: DesktopMotion.routeFade,
     reverseTransitionDuration: DesktopMotion.routeExit,
     child: child,
     transitionsBuilder: (context, animation, secondaryAnimation, child) {

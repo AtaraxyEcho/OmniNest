@@ -175,29 +175,38 @@ public class ReaderStatsService {
      * 从今天起算会让连续读了几十天的用户看到 0 天。
      */
     private int calculateStreak(UUID ownerUserId) {
-        Instant ninetyDaysAgo = Instant.now().minusSeconds(90L * 24 * 3600);
         ZoneId zone = systemInstanceConfigService.timeZone();
-        List<LocalDate> readingDays = sessionRepository.distinctReadingDaysSince(
-                ownerUserId, ninetyDaysAgo, zoneDatabaseId(zone));
-        if (readingDays.isEmpty()) {
-            return 0;
-        }
+        String zoneId = zoneDatabaseId(zone);
         LocalDate today = LocalDate.now(zone);
-        LocalDate latestDay = readingDays.getFirst();
-        if (!latestDay.equals(today) && !latestDay.equals(today.minusDays(1))) {
-            return 0;
-        }
-        int streak = 0;
-        LocalDate expected = latestDay;
-        for (LocalDate day : readingDays) {
-            if (day.equals(expected)) {
-                streak++;
-                expected = expected.minusDays(1);
-            } else if (day.isBefore(expected)) {
-                break;
+        int windowDays = 90;
+        // 优先查询近 90 天窗口；若连续天数打满当前窗口则成倍向前回溯（上限 10 年），
+        // 避免超过 90 天的活跃连读被静默截断，同时常规用户仅需单次查询。
+        final int maxWindowDays = 3650;
+        while (true) {
+            Instant since = Instant.now().minusSeconds((long) windowDays * 24 * 3600);
+            List<LocalDate> readingDays = sessionRepository.distinctReadingDaysSince(ownerUserId, since, zoneId);
+            if (readingDays.isEmpty()) {
+                return 0;
             }
+            LocalDate latestDay = readingDays.getFirst();
+            if (!latestDay.equals(today) && !latestDay.equals(today.minusDays(1))) {
+                return 0;
+            }
+            int streak = 0;
+            LocalDate expected = latestDay;
+            for (LocalDate day : readingDays) {
+                if (day.equals(expected)) {
+                    streak++;
+                    expected = expected.minusDays(1);
+                } else if (day.isBefore(expected)) {
+                    break;
+                }
+            }
+            if (streak < windowDays - 1 || windowDays >= maxWindowDays) {
+                return streak;
+            }
+            windowDays = Math.min(windowDays * 2, maxWindowDays);
         }
-        return streak;
     }
 
     /**

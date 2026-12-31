@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/pages/desktop_files_page.dart';
 import 'package:omninest/features/files/application/file_browser_controller.dart';
+import 'package:omninest/features/files/domain/file_manager_models.dart';
 import 'package:omninest/features/files/domain/file_node.dart';
 import 'package:omninest/features/files/domain/file_repository.dart';
 
@@ -58,7 +59,7 @@ class _TreeRepository implements FileRepository {
   }
 
   @override
-  Future<List<FileNode>> batchMoveFiles(
+  Future<List<FileBatchItemResult>> batchMoveFiles(
     List<String> fileIds,
     String parentId,
   ) async {
@@ -82,7 +83,9 @@ class _TreeRepository implements FileRepository {
         }
       }
     }
-    return const <FileNode>[];
+    return fileIds
+        .map((id) => FileBatchItemResult(id: id, status: 'SUCCESS'))
+        .toList(growable: false);
   }
 
   @override

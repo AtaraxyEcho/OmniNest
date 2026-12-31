@@ -29,7 +29,7 @@ Future<void> runDesktopSeriesProbe(
 ) async {
   final l10n = AppLocalizations.of(context);
   try {
-    await ref.read(movieApiProvider).probeSeries(series.id);
+    await ref.read(movieSeriesBackendActionsProvider).probeSeries(series.id);
     if (!context.mounted) return;
     ref.invalidate(movieSeriesDetailProvider(series.id));
     ref.invalidate(movieSeriesEpisodesProvider(series.id));
@@ -58,7 +58,9 @@ Future<void> runDesktopSeriesExportNfo(
 ) async {
   final l10n = AppLocalizations.of(context);
   try {
-    final export = await ref.read(movieApiProvider).exportSeriesNfo(series.id);
+    final export = await ref
+        .read(movieSeriesBackendActionsProvider)
+        .exportSeriesNfo(series.id);
     if (!context.mounted) return;
     ref.invalidate(movieSeriesDetailProvider(series.id));
     showDesktopToast(

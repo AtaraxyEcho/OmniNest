@@ -86,9 +86,12 @@ class BackdropPreferencesController extends AsyncNotifier<AppBackdropSettings> {
   /// 保存设置:先写本地镜像保证即时生效,再同步服务端。
   /// 冲突时按最新版本重放用户意图;远端收敛结果不会回退 enabled/选中。
   Future<void> save(AppBackdropSettings settings) async {
-    await ref.read(appBackdropRepositoryProvider).saveSettings(settings);
-    state = AsyncData(settings);
     final userId = _userId;
+    await ref.read(appBackdropRepositoryProvider).saveSettings(settings);
+    if (!ref.mounted || _userId != userId) {
+      return;
+    }
+    state = AsyncData(settings);
     if (userId == null) {
       return;
     }
@@ -99,12 +102,18 @@ class BackdropPreferencesController extends AsyncNotifier<AppBackdropSettings> {
         scope: backdropPreferenceScope,
         changes: AppBackdropSettingsJson.toChanges(settings),
       );
+      if (!ref.mounted || _userId != userId) {
+        return;
+      }
       final remote = AppBackdropSettingsJson.fromPreferences(
         snapshot.preferences,
         settings,
       );
       if (remote != settings && _remoteWins(settings, remote)) {
         await ref.read(appBackdropRepositoryProvider).saveSettings(remote);
+        if (!ref.mounted || _userId != userId) {
+          return;
+        }
         state = AsyncData(remote);
         return;
       }
@@ -114,6 +123,9 @@ class BackdropPreferencesController extends AsyncNotifier<AppBackdropSettings> {
           scope: backdropPreferenceScope,
           changes: AppBackdropSettingsJson.toChanges(settings),
         );
+        if (!ref.mounted || _userId != userId) {
+          return;
+        }
         final finalRemote = AppBackdropSettingsJson.fromPreferences(
           retried.preferences,
           settings,
@@ -122,6 +134,9 @@ class BackdropPreferencesController extends AsyncNotifier<AppBackdropSettings> {
           await ref
               .read(appBackdropRepositoryProvider)
               .saveSettings(finalRemote);
+          if (!ref.mounted || _userId != userId) {
+            return;
+          }
           state = AsyncData(finalRemote);
           return;
         }
@@ -129,6 +144,40 @@ class BackdropPreferencesController extends AsyncNotifier<AppBackdropSettings> {
     } on Exception {
       // 保留本地用户意图,由 pending 与下次同步收敛。
     }
+  }
+
+  /// 从远端同步背景设置偏好并更新本地离线镜像，供实时同步处理器调用。
+  Future<void> refreshFromRemote() async {
+    final userId = _userId;
+    if (userId == null) {
+      return;
+    }
+    final service = ref.read(preferenceSyncServiceProvider);
+    final snapshot = await service.synchronize(
+      userId: userId,
+      scope: backdropPreferenceScope,
+    );
+    if (!ref.mounted || _userId != userId || snapshot.preferences.isEmpty) {
+      return;
+    }
+    final current =
+        state.asData?.value ??
+        await ref.read(appBackdropRepositoryProvider).loadSettings();
+    if (!ref.mounted || _userId != userId) {
+      return;
+    }
+    final remote = AppBackdropSettingsJson.fromPreferences(
+      snapshot.preferences,
+      current,
+    );
+    if (remote == current) {
+      return;
+    }
+    await ref.read(appBackdropRepositoryProvider).saveSettings(remote);
+    if (!ref.mounted || _userId != userId) {
+      return;
+    }
+    state = AsyncData(remote);
   }
 
   /// 仅当远端同时保留可用选中且未把“已启用”打回关闭时,才用远端覆盖本地。

@@ -167,11 +167,27 @@ public class VideoFfmpegRuntime {
      * @return 完整命令
      */
     public List<String> localCommand(String input, List<String> args) {
+        return localCommandWithDemuxer(input, null, args);
+    }
+
+    /**
+     * 构建带显式解封装器（{@code -f}）的本地 ffmpeg 命令，阻止恶意伪装文件触发播放列表/拼接自动探测。
+     *
+     * @param input ffmpeg 输入（URL 或本地路径）
+     * @param demuxer 可选显式解封装器名称（为空时不附加 {@code -f}）
+     * @param args 输入之后的 ffmpeg 参数
+     * @return 完整命令
+     */
+    public List<String> localCommandWithDemuxer(String input, String demuxer, List<String> args) {
         List<String> command = new ArrayList<>();
         command.add("ffmpeg");
         command.add("-y");
         command.add("-protocol_whitelist");
         command.add(protocolWhitelist(input));
+        if (demuxer != null && !demuxer.isBlank()) {
+            command.add("-f");
+            command.add(demuxer);
+        }
         command.add("-i");
         command.add(input);
         command.addAll(args);

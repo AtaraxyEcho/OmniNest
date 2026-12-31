@@ -210,7 +210,7 @@ void main() {
     expect(find.text('移除 3 项'), findsNothing);
   });
 
-  testWidgets('确认面板危险钮为原型 #d98080 实底（photos.css:12）', (tester) async {
+  testWidgets('确认面板危险钮取环境危险色 statusDanger 实底', (tester) async {
     await _openConfirm(tester, title: '清空回收站？', confirmLabel: '清空');
 
     final container = tester.widget<Container>(
@@ -220,7 +220,7 @@ void main() {
     );
     expect(
       (container.decoration! as BoxDecoration).color,
-      const Color(0xFFD98080),
+      const Color(0xFFE69696),
     );
 
     await tester.tap(find.text('清空'));

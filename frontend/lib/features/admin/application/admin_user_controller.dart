@@ -101,6 +101,28 @@ class AdminUserController extends AsyncNotifier<AdminUserState> {
 
   Timer? _searchDebounce;
   bool _fetching = false;
+  final Map<String, Future<Object?>> _inFlightActions = {};
+
+  /// 同键写操作去重，防止按钮双击或重复提交触发并发写入。
+  Future<T> _runLocked<T>(String key, Future<T> Function() action) {
+    final existing = _inFlightActions[key];
+    if (existing != null) {
+      return existing.then((value) => value as T);
+    }
+    late final Future<T> future;
+    future =
+        (() async {
+          try {
+            return await action();
+          } finally {
+            if (identical(_inFlightActions[key], future)) {
+              _inFlightActions.remove(key);
+            }
+          }
+        })();
+    _inFlightActions[key] = future;
+    return future;
+  }
 
   /// _fetching 期间被丢弃的请求参数；当前请求收尾后重放，防止防抖搜索
   /// 被"正在拉取"静默吞掉导致搜索词与列表口径失配。
@@ -120,7 +142,14 @@ class AdminUserController extends AsyncNotifier<AdminUserState> {
   @override
   Future<AdminUserState> build() async {
     ref.watch(sessionEpochProvider);
-    ref.onDispose(() => _searchDebounce?.cancel());
+    // 重建时复位拉取状态，防止上轮异步未完结导致新实例把后续搜索永远误判为 _fetching。
+    _fetching = false;
+    _droppedFetch = null;
+    _inFlightActions.clear();
+    ref.onDispose(() {
+      _searchDebounce?.cancel();
+      _inFlightActions.clear();
+    });
     return _fetchInitialState();
   }
 
@@ -316,14 +345,20 @@ class AdminUserController extends AsyncNotifier<AdminUserState> {
     await _fetch(pruneSelection: true);
   }
 
-  Future<void> createUser(AdminCreateUserInput input) async {
-    await _api.createUser(input);
-    await _fetch(resetSelection: true);
+  Future<void> createUser(AdminCreateUserInput input) {
+    return _runLocked('createUser:${input.username}', () async {
+      await _api.createUser(input);
+      if (!ref.mounted) return;
+      await _fetch(resetSelection: true);
+    });
   }
 
-  Future<void> updateUserStatus(String userId, String status) async {
-    await _api.updateUserStatus(userId, status);
-    await _fetch();
+  Future<void> updateUserStatus(String userId, String status) {
+    return _runLocked('updateStatus:$userId', () async {
+      await _api.updateUserStatus(userId, status);
+      if (!ref.mounted) return;
+      await _fetch();
+    });
   }
 
   Future<void> updateUserProfile({
@@ -331,35 +366,47 @@ class AdminUserController extends AsyncNotifier<AdminUserState> {
     required String displayName,
     required String? email,
     bool? requirePasswordChange,
-  }) async {
-    await _api.updateUserProfile(
-      userId: userId,
-      displayName: displayName,
-      email: email,
-      requirePasswordChange: requirePasswordChange,
-    );
-    await _fetch();
+  }) {
+    return _runLocked('updateProfile:$userId', () async {
+      await _api.updateUserProfile(
+        userId: userId,
+        displayName: displayName,
+        email: email,
+        requirePasswordChange: requirePasswordChange,
+      );
+      if (!ref.mounted) return;
+      await _fetch();
+    });
   }
 
-  Future<void> updateUserRoles(String userId, Set<String> roles) async {
-    await _api.updateUserRoles(userId, roles);
-    // 修改自己所属角色时本地 JWT claims 已过期，轮换会话令牌。
-    final currentUser = ref.read(authSessionProvider).value?.user;
-    if (currentUser != null && currentUser.id == userId) {
-      unawaited(ref.read(authSessionProvider.notifier).refreshSession());
-    }
-    await _fetch();
+  Future<void> updateUserRoles(String userId, Set<String> roles) {
+    return _runLocked('updateRoles:$userId', () async {
+      await _api.updateUserRoles(userId, roles);
+      if (!ref.mounted) return;
+      // 修改自己所属角色时本地 JWT claims 已过期，轮换会话令牌。
+      final currentUser = ref.read(authSessionProvider).value?.user;
+      if (currentUser != null && currentUser.id == userId) {
+        unawaited(ref.read(authSessionProvider.notifier).refreshSession());
+      }
+      await _fetch();
+    });
   }
 
-  Future<void> updateUserQuota(String userId, int quotaBytes) async {
-    await _api.updateUserQuota(userId, quotaBytes);
-    await _fetch();
+  Future<void> updateUserQuota(String userId, int quotaBytes) {
+    return _runLocked('updateQuota:$userId', () async {
+      await _api.updateUserQuota(userId, quotaBytes);
+      if (!ref.mounted) return;
+      await _fetch();
+    });
   }
 
-  Future<int> batchUpdateQuota(List<String> userIds, int quotaBytes) async {
-    final updated = await _api.batchUpdateQuota(userIds, quotaBytes);
-    await _fetch();
-    return updated;
+  Future<int> batchUpdateQuota(List<String> userIds, int quotaBytes) {
+    return _runLocked('batchUpdateQuota', () async {
+      final updated = await _api.batchUpdateQuota(userIds, quotaBytes);
+      if (!ref.mounted) return updated;
+      await _fetch();
+      return updated;
+    });
   }
 
   /// 批量更新用户状态：后端逐项执行并返回失败清单；
@@ -371,22 +418,31 @@ class AdminUserController extends AsyncNotifier<AdminUserState> {
       Map<String, String> failureReasons,
     })
   >
-  batchUpdateUserStatus(List<String> userIds, String status) async {
-    final result = await _api.batchUpdateUserStatus(userIds, status);
-    await _fetch(resetSelection: true);
-    return result;
+  batchUpdateUserStatus(List<String> userIds, String status) {
+    return _runLocked('batchUpdateStatus:$status', () async {
+      final result = await _api.batchUpdateUserStatus(userIds, status);
+      if (!ref.mounted) return result;
+      await _fetch(resetSelection: true);
+      return result;
+    });
   }
 
-  Future<void> deleteUser(String userId) async {
-    await _api.deleteUser(userId);
-    await _fetch(resetSelection: true);
+  Future<void> deleteUser(String userId) {
+    return _runLocked('deleteUser:$userId', () async {
+      await _api.deleteUser(userId);
+      if (!ref.mounted) return;
+      await _fetch(resetSelection: true);
+    });
   }
 
   /// 重置两步验证：后端清除凭据并撤销该用户会话，本地只刷新列表
   /// （行的两步验证标记随之消失，选择集不受影响）。
-  Future<void> resetTwoFactor(String userId) async {
-    await _api.resetTwoFactor(userId);
-    await _fetch();
+  Future<void> resetTwoFactor(String userId) {
+    return _runLocked('resetTwoFactor:$userId', () async {
+      await _api.resetTwoFactor(userId);
+      if (!ref.mounted) return;
+      await _fetch();
+    });
   }
 
   /// 重置目标用户密码并刷新列表；应用层再次拦截自重置，避免其他入口绕过 UI 隐藏。

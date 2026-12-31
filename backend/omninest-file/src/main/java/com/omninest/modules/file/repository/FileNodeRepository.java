@@ -762,6 +762,26 @@ public interface FileNodeRepository
     );
 
     /**
+     * 按精确节点 ID 集合把已软删除子树后代挂到粉碎任务上，彻底避免同名已删/活跃目录路径前缀交叉误删。
+     *
+     * @param ids 通过 {@code parent_id} BFS 收集出的已软删除后代 ID
+     * @param taskId 任务 ID
+     * @param state 生命周期状态
+     * @param requestedAt 请求时间
+     * @return 更新数量
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update FileNode node set node.purgeTaskId = :taskId, node.purgeState = :state, "
+            + "node.purgeRequestedAt = :requestedAt where node.id in :ids and node.deleted = true "
+            + "and node.purgeTaskId is null and node.purgeState = 'NONE'")
+    int assignDeletedDescendantIdsToPurge(
+            @Param("ids") Collection<UUID> ids,
+            @Param("taskId") UUID taskId,
+            @Param("state") FilePurgeState state,
+            @Param("requestedAt") Instant requestedAt
+    );
+
+    /**
      * 将业务参与者贡献的文件节点关联到永久删除任务。
      *
      * @param ownerUserId 所属用户 ID
@@ -924,6 +944,20 @@ public interface FileNodeRepository
      * @return 其它节点是否已引用
      */
     boolean existsByCurrentObjectIdAndIdNot(UUID objectId, UUID fileNodeId);
+
+    @Query("""
+            SELECT COUNT(n) FROM FileNode n
+            WHERE n.ownerUserId = :ownerUserId
+              AND n.spaceType = :spaceType
+              AND n.normalizedPath LIKE CONCAT(:prefix, '%') escape '\\'
+              AND n.deleted = false
+              AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
+            """)
+    long countDescendantsByPrefix(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("spaceType") SpaceType spaceType,
+            @Param("prefix") String prefix
+    );
 
     @Query("""
             SELECT n FROM FileNode n

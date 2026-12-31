@@ -18043,4 +18043,37 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get metadataMatchContactAdmin => '请联系管理员在配置中心开启对应刮削源后再试';
+
+  @override
+  String get tasksBackgroundNotificationChannelDesc => '上传、下载、扫描等后台任务的完成与失败提醒';
+
+  @override
+  String get errorNotFound => '请求的资源不存在';
+
+  @override
+  String get errorTaskNotFound => '任务不存在或已被清理';
+
+  @override
+  String get errorResourceInUse => '资源当前正在使用中';
+
+  @override
+  String get errorFileLifecycleConflict => '文件正在删除或变更中，请稍后重试';
+
+  @override
+  String get errorMediaNotFound => '媒体条目不存在';
+
+  @override
+  String get errorMusicPlatformNotConnected => '尚未连接该音乐平台账号';
+
+  @override
+  String get errorMusicPlatformAuthExpired => '音乐平台授权已过期，请重新登录';
+
+  @override
+  String get errorBookNotFound => '阅读条目不存在';
+
+  @override
+  String get errorBackdropNotFound => '背景素材不存在';
+
+  @override
+  String get errorDownloadSizeExceeded => '文件大小超出下载上限';
 }

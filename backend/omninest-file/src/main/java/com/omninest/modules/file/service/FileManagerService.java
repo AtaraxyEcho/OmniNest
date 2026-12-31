@@ -166,7 +166,14 @@ public class FileManagerService {
      */
     @Transactional(rollbackFor = Exception.class)
     public FileNodeDto copyNode(UUID userId, UUID sourceId, UUID targetParentId, SpaceType targetSpace) {
-        // 共享空间内的文件可能由其他成员上传：复制按共享可见性判定，不能只认所有者。
+        // 先读取目标/源涉及的空间轮廓以确定加锁顺序，拿锁后再重载目标与源节点，
+        // 避免并发改名/移动导致 parent_id 与 normalized_path 分裂或同名冲突 500。
+        FileNode probeSource = fileNodeSupport.findVisibleNode(userId, sourceId);
+        FileNode probeTarget = fileNodeSupport.resolveCopyTargetParent(userId, targetParentId);
+        SpaceType resolvedSpace = targetSpace != null
+                ? targetSpace
+                : (probeTarget != null ? probeTarget.getSpaceType() : probeSource.getSpaceType());
+        lockCopyDirectoryTrees(probeSource, userId, resolvedSpace);
         FileNode source = fileNodeSupport.findVisibleNode(userId, sourceId);
         FileNode targetParent = fileNodeSupport.resolveCopyTargetParent(userId, targetParentId);
         return copyNode(userId, source, targetParent, targetSpace, null);
@@ -188,9 +195,36 @@ public class FileManagerService {
         if (source == null || source.isDeleted() || source.getSpaceType() != SpaceType.PERSONAL) {
             throw new BusinessException(ErrorCode.FILE_NOT_FOUND, "分享源文件不存在或已被删除");
         }
-        fileNodeSupport.requireShareable(source);
+        lockCopyDirectoryTrees(source, userId, SpaceType.PERSONAL);
+        FileNode freshSource = fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(
+                        source.getId(), source.getOwnerUserId())
+                .filter(node -> node.getSpaceType() == SpaceType.PERSONAL)
+                .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "分享源文件不存在或已被删除"));
+        fileNodeSupport.requireShareable(freshSource);
         FileNode targetParent = resolvePersonalCopyTargetParent(userId, targetParentId);
-        return copyNode(userId, source, targetParent, SpaceType.PERSONAL, SourceType.SHARE);
+        return copyNode(userId, freshSource, targetParent, SpaceType.PERSONAL, SourceType.SHARE);
+    }
+
+    /**
+     * 按全局一致顺序（SHARED 优先，再按 ownerUserId 升序锁定 PERSONAL）获取目录树锁，
+     * 防止跨用户/跨空间并发复制产生死锁或目录路径分裂。
+     */
+    private void lockCopyDirectoryTrees(FileNode source, UUID targetUserId, SpaceType targetSpace) {
+        boolean lockShared = source.getSpaceType() == SpaceType.SHARED || targetSpace == SpaceType.SHARED;
+        if (lockShared) {
+            fileNodeRepository.lockDirectoryTree(null, SpaceType.SHARED);
+        }
+        List<UUID> personalOwners = new ArrayList<>(2);
+        if (source.getSpaceType() == SpaceType.PERSONAL && source.getOwnerUserId() != null) {
+            personalOwners.add(source.getOwnerUserId());
+        }
+        if (targetSpace == SpaceType.PERSONAL && targetUserId != null && !personalOwners.contains(targetUserId)) {
+            personalOwners.add(targetUserId);
+        }
+        personalOwners.sort(UUID::compareTo);
+        for (UUID ownerId : personalOwners) {
+            fileNodeRepository.lockDirectoryTree(ownerId, SpaceType.PERSONAL);
+        }
     }
 
     private FileNodeDto copyNode(

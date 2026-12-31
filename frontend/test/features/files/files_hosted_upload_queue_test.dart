@@ -120,7 +120,9 @@ Future<_QueueController> _pumpToQueue(
               hosted: true,
               child: Scaffold(
                 backgroundColor: Color(0xFF0B1110),
-                body: FileBrowserPage(),
+                body: FileBrowserPage(
+                  initialSection: FileManagerSection.uploadQueue,
+                ),
               ),
             ),
       ),
@@ -144,11 +146,6 @@ Future<_QueueController> _pumpToQueue(
       ),
     ),
   );
-  await tester.pumpAndSettle(const Duration(milliseconds: 400));
-
-  await tester.tap(find.byTooltip('更多分区'));
-  await tester.pumpAndSettle(const Duration(milliseconds: 400));
-  await tester.tap(find.text('上传队列').last);
   await tester.pumpAndSettle(const Duration(milliseconds: 400));
   return controller;
 }

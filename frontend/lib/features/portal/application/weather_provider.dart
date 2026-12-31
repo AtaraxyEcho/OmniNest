@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,31 @@ final weatherApiProvider = Provider<WeatherApi>((ref) {
   ref.onDispose(api.close);
   return api;
 });
+
+/// 城市搜索应用层服务，供设置页与偏好面板检索城市而不直连 `weatherApiProvider`。
+final weatherCitySearchServiceProvider = Provider<WeatherCitySearchService>((
+  ref,
+) {
+  return WeatherCitySearchService(ref.watch(weatherApiProvider));
+});
+
+class WeatherCitySearchService {
+  const WeatherCitySearchService(this._api);
+
+  final WeatherApi _api;
+
+  Future<List<WeatherCitySuggestion>> searchCities(
+    String query, {
+    String language = 'zh',
+    CancelToken? cancelToken,
+  }) {
+    return _api.searchCities(
+      query,
+      language: language,
+      cancelToken: cancelToken,
+    );
+  }
+}
 
 /// 天气图标映射（和风图标代码 → Material 矢量图标）。
 ///

@@ -76,50 +76,49 @@ Material _chipMaterial(WidgetTester tester, String label) {
   return candidates.single;
 }
 
+Material _segmentMaterial(WidgetTester tester, String label) {
+  final candidates =
+      find
+          .ancestor(of: find.text(label), matching: find.byType(Material))
+          .evaluate()
+          .map((element) => element.widget as Material)
+          .where((material) => material.borderRadius != null)
+          .toList();
+  expect(candidates, hasLength(1), reason: '$label 只应有一个分段容器');
+  return candidates.single;
+}
+
 void main() {
-  testWidgets('选中胶囊用酸绿档，未选中用玻璃底与发丝线', (tester) async {
+  testWidgets('排序分段选中用暗玻璃档，收藏胶囊用玻璃底与发丝线', (tester) async {
     await _pump(tester);
 
-    final selected = _chipMaterial(tester, '最新');
-    final plain = _chipMaterial(tester, '评分');
-    final selectedShape = selected.shape as RoundedRectangleBorder;
-    final plainShape = plain.shape as RoundedRectangleBorder;
+    final selected = _segmentMaterial(tester, '最新');
+    final plain = _segmentMaterial(tester, '评分');
+    expect(selected.color, MobileSurfaceTokens.segSelectedDarkGlass);
+    expect(plain.color, Colors.transparent);
+    expect(selected.borderRadius, BorderRadius.circular(10));
+    expect(plain.borderRadius, BorderRadius.circular(10));
 
-    expect(
-      selected.color,
-      MobileEnvPalette.dark.accent.withValues(alpha: 0.10),
-    );
-    expect(
-      selectedShape.side.color,
-      MobileEnvPalette.dark.accent.withValues(alpha: 0.38),
-    );
-    expect(plain.color, MobileEnvPalette.dark.surfaceTint);
-    expect(plainShape.side.color, MobileEnvPalette.dark.line09);
-    // 工位件是 2px 直角；托管胶囊按样例圆角。
-    expect(
-      selectedShape.borderRadius,
-      const BorderRadius.all(Radius.circular(11)),
-    );
-    expect(
-      plainShape.borderRadius,
-      const BorderRadius.all(Radius.circular(11)),
-    );
+    final fav = _chipMaterial(tester, '我的收藏');
+    final favShape = fav.shape as RoundedRectangleBorder;
+    expect(fav.color, MobileEnvPalette.dark.surfaceTint);
+    expect(favShape.side.color, MobileEnvPalette.dark.line09);
+    expect(favShape.borderRadius, const BorderRadius.all(Radius.circular(11)));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('胶囊字号与间距按样例，行高取次级档', (tester) async {
+  testWidgets('分段与收藏胶囊字号、间距和高度符合移动端基线', (tester) async {
     await _pump(tester);
 
-    // 样例 `.chip` 是 9px 拉丁短词；中文两字取短标签档 10。
-    expect(tester.widget<Text>(find.text('评分')).style?.fontSize, 10);
+    expect(tester.widget<Text>(find.text('评分')).style?.fontSize, 11);
+    expect(tester.widget<Text>(find.text('我的收藏')).style?.fontSize, 11);
 
     final first = tester.getRect(_chipInkWell('最新'));
     final second = tester.getRect(_chipInkWell('评分'));
-    expect(second.left - first.right, 7);
-    // 样例视觉高 32 低于次级控件 35-45 档，且横向行旁就是 38 的筛选钮，
-    // 扩命中必然撑行：胶囊按行高档落地。
-    expect(first.height, 38);
-    expect(second.height, 38);
+    expect(second.left - first.right, 2);
+    expect(first.height, 32);
+    expect(second.height, 32);
+    expect(tester.getRect(_chipInkWell('我的收藏')).height, 38);
     expect(tester.takeException(), isNull);
   });
 

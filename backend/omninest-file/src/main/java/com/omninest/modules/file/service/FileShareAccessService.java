@@ -33,8 +33,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -54,7 +54,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FileShareAccessService {
 
     /** 单次同步转存的子树节点上限，与 {@code FileManagerService.MAX_SYNC_COPY_NODES} 同量级。 */
@@ -73,6 +72,74 @@ public class FileShareAccessService {
     private final StorageQuotaService storageQuotaService;
     private final UserSyncEventRecorder syncEventRecorder;
     private final TransactionTemplate transactionTemplate;
+    private final SharedSpaceService sharedSpaceService;
+
+    @Autowired
+    public FileShareAccessService(
+            FileNodeRepository fileNodeRepository,
+            ShareLinkRepository shareLinkRepository,
+            FileShareRecipientRepository shareRecipientRepository,
+            PasswordEncoder passwordEncoder,
+            RateLimitService rateLimitService,
+            NotificationPublisher notificationService,
+            FileQueryService fileQueryService,
+            ResourceShareLinkService resourceShareLinkService,
+            ReadThroughCache readThroughCache,
+            FileNodeSupport fileNodeSupport,
+            StorageQuotaService storageQuotaService,
+            UserSyncEventRecorder syncEventRecorder,
+            TransactionTemplate transactionTemplate,
+            SharedSpaceService sharedSpaceService
+    ) {
+        this.fileNodeRepository = fileNodeRepository;
+        this.shareLinkRepository = shareLinkRepository;
+        this.shareRecipientRepository = shareRecipientRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.rateLimitService = rateLimitService;
+        this.notificationService = notificationService;
+        this.fileQueryService = fileQueryService;
+        this.resourceShareLinkService = resourceShareLinkService;
+        this.readThroughCache = readThroughCache;
+        this.fileNodeSupport = fileNodeSupport;
+        this.storageQuotaService = storageQuotaService;
+        this.syncEventRecorder = syncEventRecorder;
+        this.transactionTemplate = transactionTemplate;
+        this.sharedSpaceService = sharedSpaceService;
+    }
+
+    /** 兼容既有单测的 13 参构造器。 */
+    FileShareAccessService(
+            FileNodeRepository fileNodeRepository,
+            ShareLinkRepository shareLinkRepository,
+            FileShareRecipientRepository shareRecipientRepository,
+            PasswordEncoder passwordEncoder,
+            RateLimitService rateLimitService,
+            NotificationPublisher notificationService,
+            FileQueryService fileQueryService,
+            ResourceShareLinkService resourceShareLinkService,
+            ReadThroughCache readThroughCache,
+            FileNodeSupport fileNodeSupport,
+            StorageQuotaService storageQuotaService,
+            UserSyncEventRecorder syncEventRecorder,
+            TransactionTemplate transactionTemplate
+    ) {
+        this(
+                fileNodeRepository,
+                shareLinkRepository,
+                shareRecipientRepository,
+                passwordEncoder,
+                rateLimitService,
+                notificationService,
+                fileQueryService,
+                resourceShareLinkService,
+                readThroughCache,
+                fileNodeSupport,
+                storageQuotaService,
+                syncEventRecorder,
+                transactionTemplate,
+                null
+        );
+    }
 
     /**
      * 预览分享链接内容（公开端点，无需登录）。
@@ -157,6 +224,7 @@ public class FileShareAccessService {
                         link.getOwnerUserId()
                 )
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "源文件不存在或已被删除"));
+        requireSharedSpaceShareAllowed(link, sourceNode);
 
         UUID targetParentId = request != null ? request.targetParentId() : null;
         if ("FOLDER".equals(link.getResourceType())) {
@@ -243,6 +311,7 @@ public class FileShareAccessService {
         FileNode node = fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(
                         link.getResourceId(), link.getOwnerUserId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "文件不存在或已被删除"));
+        requireSharedSpaceShareAllowed(link, node);
         // 文件夹没有单文件下载语义：签发入口会直接拒绝非 FILE 节点，
         // 让整条分享以 400 结束。此处回文件夹元数据并把下载入口留空。
         if (NodeType.FOLDER.getValue().equals(link.getResourceType())) {
@@ -344,6 +413,9 @@ public class FileShareAccessService {
         if (link.getExpiresAt() != null && Instant.now().isAfter(link.getExpiresAt())) {
             throw new BusinessException(ErrorCode.CONFLICT, "分享链接已过期");
         }
+        if (link.getPasswordHash() != null && !link.getPasswordHash().isBlank()) {
+            throw new BusinessException(ErrorCode.SHARE_PASSWORD_REQUIRED, "该分享需要访问密码，请通过分享口令验证后查看");
+        }
         // 定向分享与公开分享共用同一个访问次数上限：达到上限后受让人也不能继续浏览。
         if (link.getMaxAccessCount() != null && link.getAccessCount() >= link.getMaxAccessCount()) {
             throw new BusinessException(ErrorCode.CONFLICT, "分享链接访问次数已达上限");
@@ -442,6 +514,7 @@ public class FileShareAccessService {
         FileNode sourceNode = fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(
                         link.getResourceId(), link.getOwnerUserId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "源文件不存在或已被删除"));
+        requireSharedSpaceShareAllowed(link, sourceNode);
         UUID targetParentId = request != null ? request.targetParentId() : null;
         if ("FOLDER".equals(link.getResourceType())) {
             acceptFolderShare(userId, sourceNode, targetParentId);
@@ -482,23 +555,45 @@ public class FileShareAccessService {
         }
     }
 
+    private void requireSharedSpaceShareAllowed(ShareLink link, FileNode node) {
+        if (node.getSpaceType() != SpaceType.SHARED || sharedSpaceService == null) {
+            return;
+        }
+        // 共享空间关闭或分享发起人的共享下载权限被撤销后，旧公开分享链接不得继续绕过权限放行。
+        if (!sharedSpaceService.canDownload(link.getOwnerUserId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "共享空间已禁用或分享者权限已撤销");
+        }
+    }
+
     private void acceptFileShare(UUID userId, FileNode source, UUID targetParentId) {
+        if (source.getSpaceType() == SpaceType.SHARED) {
+            fileNodeRepository.lockDirectoryTree(null, SpaceType.SHARED);
+            fileNodeRepository.lockDirectoryTree(userId, SpaceType.PERSONAL);
+        } else {
+            lockPersonalDirectoryTrees(source.getOwnerUserId(), userId);
+        }
+        FileNode lockedSource = source.getSpaceType() == SpaceType.SHARED
+                ? fileNodeRepository.findByIdAndSpaceTypeAndDeletedFalse(source.getId(), SpaceType.SHARED)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "分享源文件不存在或已被删除"))
+                : fileNodeRepository.findByIdAndOwnerUserIdAndDeletedFalse(source.getId(), source.getOwnerUserId())
+                        .filter(node -> node.getSpaceType() == SpaceType.PERSONAL)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "分享源文件不存在或已被删除"));
         // 去重判据统一为目标目录同名冲突：文件夹转存与普通复制都允许同一内容对象
         // 存在多个节点，单文件转存按全空间对象唯一会与它们互相矛盾。
         FileNode targetParent = resolveAcceptTargetParent(userId, targetParentId);
         if (fileNodeSupport.sameNameExists(
-                userId, SpaceType.PERSONAL, targetParentId, source.getName())) {
+                userId, SpaceType.PERSONAL, targetParentId, lockedSource.getName())) {
             throw new BusinessException(ErrorCode.CONFLICT, "目标位置已存在同名文件");
         }
         FileNode newNode = new FileNode();
         newNode.setOwnerUserId(userId);
         newNode.setParentId(targetParent != null ? targetParent.getId() : null);
-        newNode.setNodeType(source.getNodeType());
-        newNode.setName(source.getName());
-        newNode.setNormalizedPath(fileNodeSupport.resolveChildPath(targetParent, source.getName()));
-        newNode.setMimeType(source.getMimeType());
-        newNode.setSizeBytes(source.getSizeBytes());
-        newNode.setCurrentObjectId(source.getCurrentObjectId());
+        newNode.setNodeType(lockedSource.getNodeType());
+        newNode.setName(lockedSource.getName());
+        newNode.setNormalizedPath(fileNodeSupport.resolveChildPath(targetParent, lockedSource.getName()));
+        newNode.setMimeType(lockedSource.getMimeType());
+        newNode.setSizeBytes(lockedSource.getSizeBytes());
+        newNode.setCurrentObjectId(lockedSource.getCurrentObjectId());
         newNode.setSourceType(SourceType.SHARE.getValue());
         newNode.setShared(false);
         newNode.setSpaceType(SpaceType.PERSONAL);
@@ -554,10 +649,15 @@ public class FileShareAccessService {
         if (sourceFolder.getSpaceType() != SpaceType.PERSONAL) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "共享空间文件夹不能转存到个人空间");
         }
+        lockPersonalDirectoryTrees(sourceFolder.getOwnerUserId(), userId);
+        FileNode lockedSource = fileNodeRepository
+                .findByIdAndOwnerUserIdAndDeletedFalse(sourceFolder.getId(), sourceFolder.getOwnerUserId())
+                .filter(node -> node.getSpaceType() == SpaceType.PERSONAL)
+                .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "分享源文件不存在或已被删除"));
         FileNode targetParent = resolveAcceptTargetParent(userId, targetParentId);
         UUID targetParentNodeId = targetParent != null ? targetParent.getId() : null;
         if (fileNodeSupport.sameNameExists(
-                userId, SpaceType.PERSONAL, targetParentNodeId, sourceFolder.getName())) {
+                userId, SpaceType.PERSONAL, targetParentNodeId, lockedSource.getName())) {
             throw new BusinessException(ErrorCode.CONFLICT, "目标目录已存在同名文件夹，请先改名或清理后再保存");
         }
         FileNode newFolder = new FileNode();
@@ -567,20 +667,29 @@ public class FileShareAccessService {
         newFolder.setOwnerUserId(userId);
         newFolder.setParentId(targetParent != null ? targetParent.getId() : null);
         newFolder.setNodeType(NodeType.FOLDER.getValue());
-        newFolder.setName(sourceFolder.getName());
-        newFolder.setNormalizedPath(fileNodeSupport.resolveChildPath(targetParent, sourceFolder.getName()));
+        newFolder.setName(lockedSource.getName());
+        newFolder.setNormalizedPath(fileNodeSupport.resolveChildPath(targetParent, lockedSource.getName()));
         newFolder.setSizeBytes(0L);
         newFolder.setSourceType(SourceType.SHARE.getValue());
         newFolder.setShared(false);
         newFolder.setSpaceType(SpaceType.PERSONAL);
 
+        String descendantPrefix = LikePatterns.escapeSpecials(lockedSource.getNormalizedPath() + "/");
+        // 先执行 COUNT 前置熔断再物化后代列表，防止超大分享目录在校验前打爆 JVM 堆内存。
+        long descendantCount = fileNodeRepository.countDescendantsByPrefix(
+                lockedSource.getOwnerUserId(),
+                lockedSource.getSpaceType(),
+                descendantPrefix);
+        if (descendantCount + 1 > MAX_SYNC_TRANSFER_NODES) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR,
+                    "分享文件夹包含节点过多（上限 " + MAX_SYNC_TRANSFER_NODES + " 个），请按子文件夹分批保存");
+        }
         List<FileNode> descendants = fileNodeRepository
                 .findDescendantsByPrefixOrdered(
-                        sourceFolder.getOwnerUserId(),
-                        sourceFolder.getSpaceType(),
-                        LikePatterns.escapeSpecials(sourceFolder.getNormalizedPath() + "/"));
-        // 与 FileManagerService.copyNode 同量级的同步复制护栏：整棵目录树会一次性载入内存
-        // 并在单个事务内写完，超大分享目录足以打爆 API 容器堆内存并长时间占住连接。
+                        lockedSource.getOwnerUserId(),
+                        lockedSource.getSpaceType(),
+                        descendantPrefix);
+        // 与 FileManagerService.copyNode 同量级的同步复制护栏：二次兜底防御并发或单测未 stub count。
         if (descendants.size() + 1 > MAX_SYNC_TRANSFER_NODES) {
             throw new BusinessException(ErrorCode.PARAM_ERROR,
                     "分享文件夹包含节点过多（上限 " + MAX_SYNC_TRANSFER_NODES + " 个），请按子文件夹分批保存");
@@ -589,15 +698,15 @@ public class FileShareAccessService {
         List<FileNode> pending = new ArrayList<>();
         pending.add(newFolder);
         Map<String, FileNode> pathToNewNode = new LinkedHashMap<>();
-        pathToNewNode.put(sourceFolder.getNormalizedPath(), newFolder);
+        pathToNewNode.put(lockedSource.getNormalizedPath(), newFolder);
 
         long totalBytes = 0L;
         for (FileNode child : descendants) {
-            String relativePath = child.getNormalizedPath().substring(sourceFolder.getNormalizedPath().length());
+            String relativePath = child.getNormalizedPath().substring(lockedSource.getNormalizedPath().length());
             String trimmedRelative = relativePath.startsWith("/") ? relativePath.substring(1) : relativePath;
             String[] segments = trimmedRelative.isEmpty() ? new String[0] : trimmedRelative.split("/");
             FileNode parentNode = newFolder;
-            StringBuilder currentPath = new StringBuilder(sourceFolder.getNormalizedPath());
+            StringBuilder currentPath = new StringBuilder(lockedSource.getNormalizedPath());
 
             for (int i = 0; i < segments.length - 1; i++) {
                 currentPath.append("/").append(segments[i]);
@@ -605,7 +714,8 @@ public class FileShareAccessService {
                 if (parentNode == null) {
                     // 只读/派生节点或异常孤儿不在复制集合内：跳过该分支，
                     // 不能因为一个不可复制节点让整次转存返回 500。
-                    log.warn("文件夹分享转存跳过父节点缺失的分支: path={}", currentPath);
+                    log.warn("文件夹分享转存跳过父节点缺失的分支: sourceFolderId={}, childNodeId={}",
+                            lockedSource.getId(), child.getId());
                     break;
                 }
             }
@@ -661,8 +771,35 @@ public class FileShareAccessService {
             }
             throw new BusinessException(ErrorCode.CONFLICT, "分享链接访问次数已达上限");
         }
-        readThroughCache.invalidate("omninest:share:link:" + tokenHash);
+        invalidateShareLinkCacheAfterCommit("omninest:share:link:" + tokenHash);
         return shareLinkRepository.findById(cachedLink.getId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "分享链接不存在"));
+    }
+
+    private void lockPersonalDirectoryTrees(UUID sourceOwnerId, UUID targetUserId) {
+        List<UUID> owners = new ArrayList<>(2);
+        if (sourceOwnerId != null) {
+            owners.add(sourceOwnerId);
+        }
+        if (targetUserId != null && !owners.contains(targetUserId)) {
+            owners.add(targetUserId);
+        }
+        owners.sort(UUID::compareTo);
+        for (UUID ownerId : owners) {
+            fileNodeRepository.lockDirectoryTree(ownerId, SpaceType.PERSONAL);
+        }
+    }
+
+    private void invalidateShareLinkCacheAfterCommit(String cacheKey) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    readThroughCache.invalidate(cacheKey);
+                }
+            });
+            return;
+        }
+        readThroughCache.invalidate(cacheKey);
     }
 }

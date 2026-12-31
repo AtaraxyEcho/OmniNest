@@ -2,6 +2,9 @@ package com.omninest.modules.reader.controller;
 
 import com.omninest.common.api.ApiResponse;
 import com.omninest.common.audit.AdminAuditRecorder;
+import com.omninest.common.enums.ErrorCode;
+import com.omninest.common.error.BusinessException;
+import com.omninest.common.ratelimit.RateLimitService;
 import com.omninest.common.security.CurrentUser;
 import com.omninest.common.security.CurrentUserContext;
 import com.omninest.common.security.Permissions;
@@ -66,7 +69,7 @@ import java.util.ArrayList;
 import java.time.Duration;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -88,11 +91,11 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
  */
 @Tag(name = "阅读器", description = "阅读资源的管理与阅读操作")
 @RestController
-@RequiredArgsConstructor
 public class ReaderLibraryController {
 
     /** 旧版全量列表接口的返回上限，避免无界加载。 */
     private static final int LEGACY_LIST_LIMIT = 500;
+    private static final int MAX_SCRAPE_COVER_URL_LENGTH = 2048;
 
     private final CurrentUserContext currentUserContext;
     private final ReaderDashboardService readerDashboardService;
@@ -112,6 +115,94 @@ public class ReaderLibraryController {
     private final ReaderScrapeService readerScrapeService;
     private final FreshAdminActorVerifier adminActorGuard;
     private final AdminAuditRecorder adminAuditRecorder;
+    private final RateLimitService rateLimitService;
+
+    @Autowired
+    public ReaderLibraryController(
+            CurrentUserContext currentUserContext,
+            ReaderDashboardService readerDashboardService,
+            ReaderItemService readerItemService,
+            ReaderCoverThumbnailService readerCoverThumbnailService,
+            ReaderProgressService readerProgressService,
+            ReaderBookmarkService readerBookmarkService,
+            ReaderAnnotationService readerAnnotationService,
+            ReaderNoteService readerNoteService,
+            ReaderBookshelfService readerBookshelfService,
+            ReaderStatsService readerStatsService,
+            ReaderImportService readerImportService,
+            ReaderComicManifestService comicManifestService,
+            ReaderTextManifestService textManifestService,
+            ReaderTxtChapterTextService chapterTextService,
+            ReaderTextParseSubmissionService textParseSubmissionService,
+            ReaderScrapeService readerScrapeService,
+            FreshAdminActorVerifier adminActorGuard,
+            AdminAuditRecorder adminAuditRecorder,
+            RateLimitService rateLimitService
+    ) {
+        this.currentUserContext = currentUserContext;
+        this.readerDashboardService = readerDashboardService;
+        this.readerItemService = readerItemService;
+        this.readerCoverThumbnailService = readerCoverThumbnailService;
+        this.readerProgressService = readerProgressService;
+        this.readerBookmarkService = readerBookmarkService;
+        this.readerAnnotationService = readerAnnotationService;
+        this.readerNoteService = readerNoteService;
+        this.readerBookshelfService = readerBookshelfService;
+        this.readerStatsService = readerStatsService;
+        this.readerImportService = readerImportService;
+        this.comicManifestService = comicManifestService;
+        this.textManifestService = textManifestService;
+        this.chapterTextService = chapterTextService;
+        this.textParseSubmissionService = textParseSubmissionService;
+        this.readerScrapeService = readerScrapeService;
+        this.adminActorGuard = adminActorGuard;
+        this.adminAuditRecorder = adminAuditRecorder;
+        this.rateLimitService = rateLimitService;
+    }
+
+    /** 兼容既有单测的 18 参构造器。 */
+    ReaderLibraryController(
+            CurrentUserContext currentUserContext,
+            ReaderDashboardService readerDashboardService,
+            ReaderItemService readerItemService,
+            ReaderCoverThumbnailService readerCoverThumbnailService,
+            ReaderProgressService readerProgressService,
+            ReaderBookmarkService readerBookmarkService,
+            ReaderAnnotationService readerAnnotationService,
+            ReaderNoteService readerNoteService,
+            ReaderBookshelfService readerBookshelfService,
+            ReaderStatsService readerStatsService,
+            ReaderImportService readerImportService,
+            ReaderComicManifestService comicManifestService,
+            ReaderTextManifestService textManifestService,
+            ReaderTxtChapterTextService chapterTextService,
+            ReaderTextParseSubmissionService textParseSubmissionService,
+            ReaderScrapeService readerScrapeService,
+            FreshAdminActorVerifier adminActorGuard,
+            AdminAuditRecorder adminAuditRecorder
+    ) {
+        this(
+                currentUserContext,
+                readerDashboardService,
+                readerItemService,
+                readerCoverThumbnailService,
+                readerProgressService,
+                readerBookmarkService,
+                readerAnnotationService,
+                readerNoteService,
+                readerBookshelfService,
+                readerStatsService,
+                readerImportService,
+                comicManifestService,
+                textManifestService,
+                chapterTextService,
+                textParseSubmissionService,
+                readerScrapeService,
+                adminActorGuard,
+                adminAuditRecorder,
+                null
+        );
+    }
 
     // ==================== Dashboard ====================
 
@@ -475,7 +566,8 @@ public class ReaderLibraryController {
     @PostMapping("/api/v1/reader/items/{itemId}/metadata/extract-local")
     ApiResponse<ReaderItemDto> extractLocalMetadata(@PathVariable UUID itemId) {
         CurrentUser user = currentUserContext.requireCurrentUser();
-        boolean isAdmin = hasLibraryManagePermission(user);
+        enforceScrapeRateLimit(user.userId(), "extract-local", 30, Duration.ofMinutes(1));
+        boolean isAdmin = resolveFreshLibraryManager(user);
         return ApiResponse.success(readerScrapeService.extractLocalForItem(user.userId(), itemId, isAdmin));
     }
 
@@ -487,7 +579,8 @@ public class ReaderLibraryController {
     @PostMapping("/api/v1/reader/items/{itemId}/metadata/restore")
     ApiResponse<ReaderItemDto> restoreOriginalMetadata(@PathVariable UUID itemId) {
         CurrentUser user = currentUserContext.requireCurrentUser();
-        boolean isAdmin = hasLibraryManagePermission(user);
+        enforceScrapeRateLimit(user.userId(), "restore", 30, Duration.ofMinutes(1));
+        boolean isAdmin = resolveFreshLibraryManager(user);
         return ApiResponse.success(readerScrapeService.restoreOriginalMetadata(user.userId(), itemId, isAdmin));
     }
 
@@ -501,7 +594,8 @@ public class ReaderLibraryController {
             @RequestBody(required = false) ReaderScrapeBatchRequest request
     ) {
         CurrentUser user = currentUserContext.requireCurrentUser();
-        boolean isAdmin = hasLibraryManagePermission(user);
+        enforceScrapeRateLimit(user.userId(), "batch", 5, Duration.ofMinutes(5));
+        boolean isAdmin = resolveFreshLibraryManager(user);
         boolean includeShared = request != null && request.includeShared();
         return ApiResponse.success(readerScrapeService.submitBatchTask(
                 user.userId(), isAdmin, ReaderScrapeEvent.MODE_LOCAL_ONLY, includeShared));
@@ -520,7 +614,8 @@ public class ReaderLibraryController {
             @RequestParam(required = false) String provider
     ) {
         CurrentUser user = currentUserContext.requireCurrentUser();
-        boolean isAdmin = hasLibraryManagePermission(user);
+        enforceScrapeRateLimit(user.userId(), "candidates", 30, Duration.ofMinutes(1));
+        boolean isAdmin = resolveFreshLibraryManager(user);
         return ApiResponse.success(readerScrapeService.searchCandidates(
                 user.userId(), itemId, isAdmin, query, isbn, provider));
     }
@@ -531,7 +626,12 @@ public class ReaderLibraryController {
     @Operation(summary = "预览刮削候选封面", description = "通过服务端安全出站客户端代理获取刮削候选的远程封面图片")
     @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
     @GetMapping("/api/v1/reader/scrape/cover-preview")
-    ResponseEntity<byte[]> previewScrapeCover(@RequestParam String url) {
+    ResponseEntity<byte[]> previewScrapeCover(@RequestParam @Size(max = MAX_SCRAPE_COVER_URL_LENGTH) String url) {
+        UUID userId = currentUserContext.requireCurrentUserId();
+        enforceScrapeRateLimit(userId, "cover-preview", 90, Duration.ofMinutes(1));
+        if (url == null || url.isBlank() || url.trim().length() > MAX_SCRAPE_COVER_URL_LENGTH) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "远程封面地址无效或过长");
+        }
         ReaderCoverDraft draft = readerScrapeService.previewCover(url);
         if (draft == null || draft.content() == null || draft.content().length == 0) {
             return ResponseEntity.notFound().build();
@@ -563,7 +663,8 @@ public class ReaderLibraryController {
             @Valid @RequestBody ReaderScrapeApplyRequest request
     ) {
         CurrentUser user = currentUserContext.requireCurrentUser();
-        boolean isAdmin = hasLibraryManagePermission(user);
+        enforceScrapeRateLimit(user.userId(), "apply", 30, Duration.ofMinutes(1));
+        boolean isAdmin = resolveFreshLibraryManager(user);
         return ApiResponse.success(readerScrapeService.applyCandidate(user.userId(), itemId, isAdmin, request));
     }
 
@@ -577,13 +678,43 @@ public class ReaderLibraryController {
             @RequestBody(required = false) ReaderScrapeBatchRequest request
     ) {
         CurrentUser user = currentUserContext.requireCurrentUser();
-        boolean isAdmin = hasLibraryManagePermission(user);
+        enforceScrapeRateLimit(user.userId(), "batch", 5, Duration.ofMinutes(5));
+        boolean isAdmin = resolveFreshLibraryManager(user);
         String mode = request != null && request.force()
                 ? ReaderScrapeEvent.MODE_ONLINE_FORCE
                 : ReaderScrapeEvent.MODE_ONLINE_FILL_MISSING;
         boolean includeShared = request != null && request.includeShared();
         return ApiResponse.success(readerScrapeService.submitBatchTask(
                 user.userId(), isAdmin, mode, includeShared));
+    }
+
+    /**
+     * 令牌内携带媒体库管理权限声明时，向数据库实时复核管理员角色状态；
+     * 若角色已被降权或撤销，仅降级为普通用户权限（不影响本人自有书籍操作）。
+     */
+    private boolean resolveFreshLibraryManager(CurrentUser user) {
+        if (!hasLibraryManagePermission(user)) {
+            return false;
+        }
+        if (adminActorGuard == null) {
+            return true;
+        }
+        try {
+            adminActorGuard.requireFreshAdminActor(user.userId(), Permissions.MEDIA_LIBRARY_MANAGE);
+            return true;
+        } catch (BusinessException revoked) {
+            return false;
+        }
+    }
+
+    private void enforceScrapeRateLimit(UUID userId, String action, int limit, Duration window) {
+        if (rateLimitService == null) {
+            return;
+        }
+        String key = "user:" + userId + ":reader-scrape:" + action;
+        if (!rateLimitService.tryAcquire(key, limit, window)) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED, "阅读元数据刮削请求过于频繁，请稍后再试");
+        }
     }
 
     private boolean hasLibraryManagePermission(CurrentUser user) {

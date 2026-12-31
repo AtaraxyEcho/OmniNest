@@ -45,7 +45,7 @@ void main() {
     // 页签与列表行都贴着页面内容带左缘（原型 `.mx-ep-main { padding: 11px 0 }`
     // 没有水平内衬，卡片也已去掉）：页签容器左缘 = 20，列表行标题左缘 = 20+104+12。
     expect(tester.getRect(find.text('1–10')).left - 13, closeTo(20, 1.5));
-    expect(tester.getRect(find.text('第 1 集').last).left, closeTo(136, 1.5));
+    expect(tester.getRect(find.text('第 1 集').last).left, closeTo(142, 1.5));
 
     // 切到第二页：列表行只剩 11、12 两集。
     await tester.tap(find.text('11–12'));

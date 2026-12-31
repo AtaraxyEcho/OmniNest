@@ -77,8 +77,8 @@ final Map<String, ReaderBookCategory> _categoryByKey =
 
 /// 将一批原始标签规范映射为标准一级分类键集合（保序、去重，绝不泄漏未映射噪声词）。
 Set<String> resolveReaderCategoryKeysFromGenres(Iterable<String>? rawGenres) {
-  if (rawGenres == null) return const <String>{};
   final keys = <String>{};
+  if (rawGenres == null) return keys;
   for (final raw in rawGenres) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) continue;
@@ -89,7 +89,7 @@ Set<String> resolveReaderCategoryKeysFromGenres(Iterable<String>? rawGenres) {
 
 /// 解析单条书籍/漫画归属的标准一级分类键集合。
 Set<String> resolveReaderCategoryKeys(ReaderItem item) {
-  final keys = resolveReaderCategoryKeysFromGenres(item.genres);
+  final keys = <String>{...resolveReaderCategoryKeysFromGenres(item.genres)};
   if (item.isDisplayedAsComic) {
     keys.add('comics_manga');
   }

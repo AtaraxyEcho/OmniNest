@@ -82,11 +82,15 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   Future<void> addTag(String photoId, String tag) async {
     try {
       await _repo.addTag(photoId, tag);
+      if (!ref.mounted) return;
       await refresh();
+      if (!ref.mounted) return;
       ref.invalidate(photoTagsProvider);
       ref.invalidate(photoDetailProvider(photoId));
     } on Exception catch (e) {
-      _setError(userFacingErrorText(e));
+      if (ref.mounted) {
+        _setError(userFacingErrorText(e));
+      }
       rethrow;
     }
   }
@@ -95,11 +99,15 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   Future<void> removeTag(String photoId, String tag) async {
     try {
       await _repo.removeTag(photoId, tag);
+      if (!ref.mounted) return;
       await refresh();
+      if (!ref.mounted) return;
       ref.invalidate(photoTagsProvider);
       ref.invalidate(photoDetailProvider(photoId));
     } on Exception catch (e) {
-      _setError(userFacingErrorText(e));
+      if (ref.mounted) {
+        _setError(userFacingErrorText(e));
+      }
       rethrow;
     }
   }
@@ -174,9 +182,12 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   Future<void> revertToVersion(String photoId, String versionId) async {
     try {
       await _repo.revertToVersion(photoId, versionId);
+      if (!ref.mounted) return;
       await refresh();
     } on Exception catch (e) {
-      _setError(userFacingErrorText(e));
+      if (ref.mounted) {
+        _setError(userFacingErrorText(e));
+      }
       rethrow;
     }
   }
@@ -185,9 +196,12 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   Future<void> revertToOriginal(String photoId) async {
     try {
       await _repo.revertToOriginal(photoId);
+      if (!ref.mounted) return;
       await refresh();
     } on Exception catch (e) {
-      _setError(userFacingErrorText(e));
+      if (ref.mounted) {
+        _setError(userFacingErrorText(e));
+      }
       rethrow;
     }
   }
@@ -765,9 +779,12 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   Future<void> restorePhotoFromTrash(String photoId) async {
     try {
       await _repo.restorePhoto(photoId);
+      if (!ref.mounted) return;
       await refresh();
+      if (!ref.mounted) return;
       await loadTrashPage(force: true);
     } on Exception catch (e) {
+      if (!ref.mounted) rethrow;
       if (_isPhotoTrashGoneError(e)) {
         _removePhotosFromTrash(<String>{photoId});
         unawaited(loadTrashPage(force: true));
@@ -787,12 +804,14 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   }) async {
     try {
       final submission = await _repo.purgePhoto(photoId, cascade: cascade);
+      if (!ref.mounted) return submission;
       ref.invalidate(activeTaskSummaryProvider);
       unawaited(ref.read(taskListProvider.notifier).load());
       _removePhotosFromTrash(<String>{photoId});
       unawaited(ref.read(photoDashboardProvider.notifier).reload());
       return submission;
     } on Exception catch (e) {
+      if (!ref.mounted) rethrow;
       if (_isPhotoTrashGoneError(e)) {
         _removePhotosFromTrash(<String>{photoId});
         unawaited(loadTrashPage(force: true));
@@ -806,6 +825,7 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   Future<TaskSubmission> purgeTrash() async {
     try {
       final submission = await _repo.purgeTrash();
+      if (!ref.mounted) return submission;
       ref.invalidate(activeTaskSummaryProvider);
       unawaited(ref.read(taskListProvider.notifier).load());
       final current = state.asData?.value;
@@ -824,6 +844,7 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
       unawaited(ref.read(photoDashboardProvider.notifier).reload());
       return submission;
     } on Exception catch (e) {
+      if (!ref.mounted) rethrow;
       if (_isPhotoTrashGoneError(e)) {
         unawaited(loadTrashPage(force: true));
       }

@@ -76,20 +76,27 @@ class DeepLinkService {
   final AppLinks _links;
   StreamSubscription<Uri>? _subscription;
   bool _started = false;
+  bool _disposed = false;
 
   Future<void> start() async {
-    if (_started) {
+    if (_started || _disposed) {
       return;
     }
     _started = true;
     desktopDeepLinkHandler = _handle;
     try {
       final initial = await _links.getInitialLink();
+      if (_disposed) {
+        return;
+      }
       if (initial != null) {
         _handle(initial);
       }
     } on Object {
       // 平台不支持（桌面未注册协议等）时静默跳过冷启动链接。
+    }
+    if (_disposed) {
+      return;
     }
     _subscription = _links.uriLinkStream.listen(
       _handle,
@@ -103,10 +110,16 @@ class DeepLinkService {
 
   /// 处理外部深链（含桌面第二实例转发）。
   void handleExternal(Uri uri) {
+    if (_disposed) {
+      return;
+    }
     _handle(uri);
   }
 
   void _handle(Uri uri) {
+    if (_disposed) {
+      return;
+    }
     if (uri.scheme.toLowerCase() != 'omninest') {
       // Web 端 app_links 会把当前页面 URL 作为初始链接与流事件重复上报，
       // 非 omninest 协议一律静默忽略，避免每次启动重复输出拒绝日志。
@@ -123,6 +136,7 @@ class DeepLinkService {
   }
 
   void dispose() {
+    _disposed = true;
     desktopDeepLinkHandler = null;
     unawaited(_subscription?.cancel());
     _subscription = null;

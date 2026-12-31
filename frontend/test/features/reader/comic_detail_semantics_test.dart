@@ -75,9 +75,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(Icons.unfold_less_rounded));
+    await tester.tap(find.text('Plates'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.unfold_more_rounded));
+    await tester.tap(find.text('Plates'));
     await tester.pumpAndSettle();
 
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 150));

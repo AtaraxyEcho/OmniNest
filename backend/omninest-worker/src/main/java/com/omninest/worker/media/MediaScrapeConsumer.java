@@ -33,6 +33,11 @@ public class MediaScrapeConsumer {
     )
     public void handle(MediaScrapeRequestedEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的媒体刮削消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info("收到媒体刮削任务: taskId={}, fileNodeId={}", event.taskId(), event.fileNodeId());
             try {

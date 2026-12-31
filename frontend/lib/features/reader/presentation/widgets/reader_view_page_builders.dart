@@ -155,6 +155,10 @@ mixin ReaderViewPageBuilders on ConsumerState<ReaderViewPage> {
   /// 由 ReaderViewPageInteractionMixin 实现并在滚动内容越界时调用。
   void handleBackwardChapterOverscroll();
 
+  /// 正向章界推进：用户在章底（含封面页等短章 maxScrollExtent == 0）继续下滚或
+  /// 向下越界拖动时推进到下一章，由 ReaderViewPageInteractionMixin 实现。
+  void handleForwardChapterOverscroll();
+
   /// 打开批注面板（供页边旁批溢出胶囊直达全部批注列表）。
   void openAnnotationsPanel();
 
@@ -990,15 +994,34 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
           },
           child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
-              // 章首向上越界 = 用户在本章顶部继续上滚，回退到上一章末尾。
-              if (notification is OverscrollNotification &&
-                  notification.overscroll < 0 &&
-                  notification.depth == 0) {
-                // layout/overscroll 回调中禁止同步切章，延迟到帧末。
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!mounted) return;
-                  handleBackwardChapterOverscroll();
-                });
+              // 章首向上越界 / 章底向下越界（含封面页等 maxScrollExtent == 0 短章）：
+              // 统一兼容 Clamping（OverscrollNotification）与 Bouncing（超界拖动）。
+              if (notification.depth == 0) {
+                final overscrollBackward =
+                    (notification is OverscrollNotification &&
+                        notification.overscroll < 0) ||
+                    (notification is ScrollUpdateNotification &&
+                        notification.dragDetails != null &&
+                        notification.metrics.pixels < -56);
+                final overscrollForward =
+                    (notification is OverscrollNotification &&
+                        notification.overscroll > 0) ||
+                    (notification is ScrollUpdateNotification &&
+                        notification.dragDetails != null &&
+                        notification.metrics.pixels >
+                            notification.metrics.maxScrollExtent + 56);
+                if (overscrollBackward) {
+                  // layout/overscroll 回调中禁止同步切章，延迟到帧末。
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted) return;
+                    handleBackwardChapterOverscroll();
+                  });
+                } else if (overscrollForward) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted) return;
+                    handleForwardChapterOverscroll();
+                  });
+                }
               }
               return false;
             },
@@ -1016,6 +1039,7 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
               scrollColumnMaxWidth: metrics.scrollColumnMaxWidth,
               scrollHorizontalPadding: metrics.scrollHorizontalPadding,
               onBackwardChapterRequest: handleBackwardChapterOverscroll,
+              onForwardChapterRequest: handleForwardChapterOverscroll,
               clearSelectionTrigger: clearSelectionTrigger,
               activeSelectionOwnerListenable: activeSelectionOwnerListenable,
               onSelectionOwnerChanged: onReaderSelectionOwnerChanged,
@@ -1101,24 +1125,35 @@ class _SpreadFrame extends StatelessWidget {
 }
 
 /// 书签缎带（样例 `.ribbon`；extra.css 覆盖成 16×40、right 8%、燕尾）。
+///
+/// 使用常驻隐式滑入/淡入，避免挂载即播的 TweenAnimationBuilder 在模式切换、
+/// 重排或点击其他控件重建时反复重播滑落动画导致书签闪烁。
 class _BookmarkRibbon extends StatelessWidget {
-  const _BookmarkRibbon();
+  const _BookmarkRibbon({required this.visible});
+
+  final bool visible;
 
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: -40, end: 0),
-      duration: MotionToken.resolve(context, MotionToken.normal),
-      curve: Curves.easeOutCubic,
-      builder:
-          (context, dy, child) =>
-              Transform.translate(offset: Offset(0, dy), child: child),
-      child: ClipPath(
-        clipper: const _RibbonClipper(),
-        child: Container(
-          width: 16,
-          height: 40,
-          color: Theme.of(context).colorScheme.primary,
+    final duration = MotionToken.reduced(context, MotionToken.normal);
+    return ClipRect(
+      child: AnimatedSlide(
+        offset: visible ? Offset.zero : const Offset(0, -1),
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        child: AnimatedOpacity(
+          opacity: visible ? 1.0 : 0.0,
+          duration: duration,
+          curve: Curves.easeOutCubic,
+          alwaysIncludeSemantics: true,
+          child: ClipPath(
+            clipper: const _RibbonClipper(),
+            child: Container(
+              width: 16,
+              height: 40,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+          ),
         ),
       ),
     );
@@ -1173,13 +1208,14 @@ class _PageWithFolio extends StatelessWidget {
     return Stack(
       children: [
         Positioned.fill(child: child),
-        if (bookmarked)
-          Positioned(
-            right: ribbonRight,
-            top: 0,
-            child: IgnorePointer(child: _BookmarkRibbon()),
-          ),
         Positioned(
+          key: const ValueKey('readerPageBookmarkRibbon'),
+          right: ribbonRight,
+          top: 0,
+          child: IgnorePointer(child: _BookmarkRibbon(visible: bookmarked)),
+        ),
+        Positioned(
+          key: const ValueKey('readerPageFolioNumber'),
           left: 0,
           right: 0,
           bottom: folioBottom,

@@ -497,11 +497,11 @@ class _FakeFileRepository
   Future<void> cancelImportTask(String taskId) => throw UnimplementedError();
 
   @override
-  Future<List<FileNode>> batchDeleteFiles(List<String> fileIds) =>
+  Future<List<FileBatchItemResult>> batchDeleteFiles(List<String> fileIds) =>
       throw UnimplementedError();
 
   @override
-  Future<List<FileNode>> batchRestoreFiles(List<String> fileIds) =>
+  Future<List<FileBatchItemResult>> batchRestoreFiles(List<String> fileIds) =>
       throw UnimplementedError();
 
   @override
@@ -511,7 +511,7 @@ class _FakeFileRepository
   }
 
   @override
-  Future<List<FileNode>> batchMoveFiles(
+  Future<List<FileBatchItemResult>> batchMoveFiles(
     List<String> fileIds,
     String parentId,
   ) => throw UnimplementedError();

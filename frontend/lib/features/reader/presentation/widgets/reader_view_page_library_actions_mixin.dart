@@ -11,6 +11,8 @@ import 'package:omninest/features/reader/reader_debug_log.dart';
 
 /// 阅读页书签与书架操作逻辑。
 mixin ReaderViewPageLibraryActionsMixin on ConsumerState<ReaderViewPage> {
+  bool get isBookmarked;
+  set isBookmarked(bool value);
   bool get bookmarkBusy;
   set bookmarkBusy(bool value);
   bool get bookshelfBusy;
@@ -30,7 +32,12 @@ mixin ReaderViewPageLibraryActionsMixin on ConsumerState<ReaderViewPage> {
     ReaderChapterContent content,
   ) async {
     if (bookmarkBusy) return;
-    setState(() => bookmarkBusy = true);
+    final previousBookmarked = isBookmarked;
+    // 乐观切换书签选中态，避免点击后因异步落库先闪灰再点亮；异常时回滚。
+    setState(() {
+      bookmarkBusy = true;
+      isBookmarked = !previousBookmarked;
+    });
     final l10n = AppLocalizations.of(context);
     final dataManager = ref.read(readerDataManagerProvider);
     final snapshot = buildProgressSnapshot();
@@ -70,6 +77,9 @@ mixin ReaderViewPageLibraryActionsMixin on ConsumerState<ReaderViewPage> {
     } on Exception catch (e) {
       if (kDebugMode) {
         readerDebugLog('ReaderView: bookmark operation failed: $e');
+      }
+      if (mounted) {
+        setState(() => isBookmarked = previousBookmarked);
       }
       msg = l10n.readerBookmarkFailed;
     } finally {

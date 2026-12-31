@@ -20,7 +20,25 @@ extension FileBrowserSectionActions on FileBrowserController {
   }
 
   Future<void> showFiles() async {
-    _applySectionOptimistically(FileManagerSection.allFiles);
+    final current = _currentState;
+    // 若先前处于共享空间分区（如从平板/移动子页切换过来），必须显式复位为 PERSONAL
+    // 并清空跨空间残留目录与面包屑，避免「我的文件」继续展示共享空间内容。
+    if (current != null &&
+        current.section == FileManagerSection.sharedSpace &&
+        current.spaceType == 'SHARED') {
+      _emitState(
+        current.copyWith(
+          section: FileManagerSection.allFiles,
+          spaceType: 'PERSONAL',
+          parentId: null,
+          breadcrumbs: const [],
+          sharedSpaceBreadcrumbs: const [],
+          filePage: 0,
+        ),
+      );
+    } else {
+      _applySectionOptimistically(FileManagerSection.allFiles);
+    }
     await refreshFiles();
   }
 
@@ -185,16 +203,52 @@ extension FileBrowserSectionActions on FileBrowserController {
   }
 
   Future<void> showSharedSpace() async {
-    _applySectionOptimistically(FileManagerSection.sharedSpace);
+    final navGen = _beginNavigation();
+    final before = _currentState;
+    if (before != null) {
+      _emitState(
+        before.copyWith(
+          section: FileManagerSection.sharedSpace,
+          spaceType: 'SHARED',
+          parentId: null,
+          breadcrumbs: const [],
+          sharedSpaceBreadcrumbs: const [],
+          sharedUploadedByMe: false,
+          sharedSort: null,
+          filePage: 0,
+        ),
+      );
+    } else {
+      _applySectionOptimistically(FileManagerSection.sharedSpace);
+    }
     _clearSelection();
     _clearInspection();
     await _runAction(FileOperation.loadSharedSpace, () async {
       final current = _currentState;
+      final pageSize = current?.filePageSize ?? 10;
       final usage = await _repository.getSharedSpaceUsage();
+      if (_isStaleNavigation(navGen)) return;
+      final page = await _repository.listSharedSpaceFilesPage(
+        parentId: null,
+        page: 0,
+        size: pageSize,
+      );
+      if (_isStaleNavigation(navGen)) return;
       _emitState(
-        _liveOr(
-          current,
-        ).copyWith(sharedSpaceUsage: usage, sharedSpaceBreadcrumbs: []),
+        _liveOr(current).copyWith(
+          section: FileManagerSection.sharedSpace,
+          spaceType: 'SHARED',
+          parentId: null,
+          breadcrumbs: const [],
+          sharedSpaceBreadcrumbs: const [],
+          sharedSpaceUsage: usage,
+          files: page.items,
+          filePage: page.page,
+          filePageSize: page.size,
+          fileTotalElements: page.totalElements,
+          fileTotalPages: page.totalPages,
+          searchQuery: '',
+        ),
       );
     });
   }
@@ -692,6 +746,80 @@ extension FileBrowserSectionActions on FileBrowserController {
             _liveOr(current).copyWith(
               sharedWithMe: result.items,
               sharedWithMeMeta: FilesSubPageMeta(
+                page: result.page,
+                size: result.size,
+                totalElements: result.totalElements,
+                totalPages: result.totalPages,
+              ),
+            ),
+          );
+        });
+      case FileManagerSection.myShares:
+      case FileManagerSection.shareManagement:
+        final targetSize = size ?? current.sharesMeta.size;
+        final isAllScope =
+            section == FileManagerSection.shareManagement ||
+            current.shareScopeAll;
+        await _runAction(
+          isAllScope
+              ? FileOperation.loadShareLinks
+              : FileOperation.loadMyShares,
+          () async {
+            var result = await _repository.listMySharesPage(
+              page: targetPage,
+              size: targetSize,
+            );
+            if (result.items.isEmpty &&
+                result.page > 0 &&
+                result.page >= result.totalPages) {
+              final lastPage =
+                  result.totalPages > 0 ? result.totalPages - 1 : 0;
+              result = await _repository.listMySharesPage(
+                page: lastPage,
+                size: targetSize,
+              );
+            }
+            if (_isStaleNavigation(navigation)) {
+              return;
+            }
+            final meta = FilesSubPageMeta(
+              page: result.page,
+              size: result.size,
+              totalElements: result.totalElements,
+              totalPages: result.totalPages,
+            );
+            _emitState(
+              _liveOr(current).copyWith(
+                myShares: isAllScope ? current.myShares : result.items,
+                shareLinks: isAllScope ? result.items : current.shareLinks,
+                sharesMeta: meta,
+              ),
+            );
+          },
+        );
+      case FileManagerSection.uploadQueue:
+        final targetSize = size ?? current.uploadQueueMeta.size;
+        await _runAction(FileOperation.loadUploadQueue, () async {
+          var result = await _repository.listUploadQueuePage(
+            page: targetPage,
+            size: targetSize,
+          );
+          if (result.items.isEmpty &&
+              result.page > 0 &&
+              result.page >= result.totalPages) {
+            final lastPage = result.totalPages > 0 ? result.totalPages - 1 : 0;
+            result = await _repository.listUploadQueuePage(
+              page: lastPage,
+              size: targetSize,
+            );
+          }
+          if (_isStaleNavigation(navigation)) {
+            return;
+          }
+          _emitState(
+            _liveOr(current).copyWith(
+              uploadQueue: result.items,
+              uploadQueueMeta: FilesSubPageMeta(
                 page: result.page,
                 size: result.size,
                 totalElements: result.totalElements,

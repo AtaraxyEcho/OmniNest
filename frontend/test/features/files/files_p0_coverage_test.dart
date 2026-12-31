@@ -281,7 +281,7 @@ void main() {
       );
       expect(source, contains('embedded'), reason: '桌面弹窗嵌入形态');
       expect(source, contains('showFilesDialog'), reason: '走弹窗壳');
-      expect(source, contains('showModalBottomSheet'), reason: '移动贴底');
+      expect(source, contains('showMobileModalSheet'), reason: '移动贴底');
     });
   });
 

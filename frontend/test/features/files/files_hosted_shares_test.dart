@@ -107,7 +107,9 @@ Future<void> _pumpToShares(
               hosted: true,
               child: Scaffold(
                 backgroundColor: Color(0xFF0B1110),
-                body: FileBrowserPage(),
+                body: FileBrowserPage(
+                  initialSection: FileManagerSection.myShares,
+                ),
               ),
             ),
       ),
@@ -131,10 +133,6 @@ Future<void> _pumpToShares(
       ),
     ),
   );
-  await tester.pumpAndSettle(const Duration(milliseconds: 400));
-  await tester.tap(find.byTooltip('更多分区'));
-  await tester.pumpAndSettle(const Duration(milliseconds: 400));
-  await tester.tap(find.text('我的分享').last);
   await tester.pumpAndSettle(const Duration(milliseconds: 400));
 }
 

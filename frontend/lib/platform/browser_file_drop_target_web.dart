@@ -80,6 +80,9 @@ class _BrowserFileDropTargetState extends State<BrowserFileDropTarget> {
   }
 
   bool _contains(web.DragEvent event) {
+    if (!mounted) {
+      return false;
+    }
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) {
       return false;
@@ -94,7 +97,7 @@ class _BrowserFileDropTargetState extends State<BrowserFileDropTarget> {
   }
 
   bool _shouldHandle(web.DragEvent event) {
-    if (!widget.enabled) {
+    if (!mounted || !widget.enabled) {
       return false;
     }
     final box = context.findRenderObject() as RenderBox?;
@@ -115,6 +118,7 @@ class _BrowserFileDropTargetState extends State<BrowserFileDropTarget> {
       }
       for (final target in _targets) {
         if (target != this &&
+            target.mounted &&
             target.widget.enabled &&
             identical(entry.target, target.context.findRenderObject())) {
           return false;

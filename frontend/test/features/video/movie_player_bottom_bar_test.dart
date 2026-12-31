@@ -23,16 +23,16 @@ void main() {
     );
 
     expect(find.byKey(const Key('moviePlayerControlsCompact')), findsOneWidget);
-    // 样例紧凑形态：字幕/设置在场，音轨与倍速收进设置面板，
-    // 播放交给中央键组（底部不再有传输行）。
+    // 原型紧凑底栏 `.mxp-row`：左侧 `current / total`，右侧字幕等工具钮；
+    // 播放/上下集在中键组，设置在顶栏（底部不再重复堆砌）。
     expect(_findGlyph(MoviePlayerGlyphKind.subtitlesOff), findsOneWidget);
-    expect(_findGlyph(MoviePlayerGlyphKind.settings), findsOneWidget);
+    expect(_findGlyph(MoviePlayerGlyphKind.settings), findsNothing);
     expect(_findGlyph(MoviePlayerGlyphKind.audioTrack), findsNothing);
     expect(_findGlyph(MoviePlayerGlyphKind.play), findsNothing);
-    // 进度条下挂双端时间（样例 scrubber 的两个 small）。
+    // 单行组合时间（current / total）。
     expect(find.byKey(const Key('moviePlayerEdgeTimes')), findsOneWidget);
-    expect(find.text('00:12'), findsOneWidget);
-    expect(find.text('00:120'), findsOneWidget);
+    expect(find.textContaining('00:12'), findsOneWidget);
+    expect(find.textContaining('00:120'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -53,12 +53,11 @@ void main() {
     await _pumpBottomBar(tester, size: const Size(900, 500), isMobile: true);
 
     // 移动播放器只有一种 chrome：横屏不再切回桌面密度行（那会重新长出
-    // 传输行与播放键），仍是前后集贴左、工具贴右的单行 + 双端时间。
+    // 传输行与音量条），仍是时间在左、工具在右的单行底栏。
     expect(find.byKey(const Key('moviePlayerControlsExpanded')), findsNothing);
     expect(find.byKey(const Key('moviePlayerControlsCompact')), findsOneWidget);
     expect(find.byKey(const Key('moviePlayerTransportControls')), findsNothing);
-    expect(_findGlyph(MoviePlayerGlyphKind.skipPrev), findsOneWidget);
-    expect(_findGlyph(MoviePlayerGlyphKind.skipNext), findsOneWidget);
+    expect(_findGlyph(MoviePlayerGlyphKind.subtitlesOff), findsOneWidget);
     expect(_findGlyph(MoviePlayerGlyphKind.play), findsNothing);
     expect(_findGlyph(MoviePlayerGlyphKind.volumeHigh), findsNothing);
     expect(find.byKey(const Key('moviePlayerEdgeTimes')), findsOneWidget);
@@ -138,39 +137,26 @@ void main() {
     expect(settingsCenter.dx, lessThan(fullscreenCenter.dx));
   });
 
-  testWidgets('compact episode controls sit left and tools right', (
-    tester,
-  ) async {
+  testWidgets('compact time sits left and tools sit right', (tester) async {
     await _pumpBottomBar(tester, size: const Size(320, 568), isMobile: true);
 
     final viewportRect = tester.getRect(
       find.byKey(const Key('moviePlayerControlViewport')),
     );
-    final previousCenter = tester.getCenter(
-      _findGlyph(MoviePlayerGlyphKind.skipPrev),
-    );
-    final nextCenter = tester.getCenter(
-      _findGlyph(MoviePlayerGlyphKind.skipNext),
+    final timeCenter = tester.getCenter(
+      find.byKey(const Key('moviePlayerEdgeTimes')),
     );
     final subtitleCenter = tester.getCenter(
       _findGlyph(MoviePlayerGlyphKind.subtitlesOff),
     );
-    final settingsCenter = tester.getCenter(
-      _findGlyph(MoviePlayerGlyphKind.settings),
-    );
 
-    // 单行工具行：前后集贴左缘，字幕/设置贴右缘，无传输行。
+    // 单行工具行：时间贴左缘，字幕等工具贴右缘，无传输行。
     expect(find.byKey(const Key('moviePlayerTransportControls')), findsNothing);
-    expect(
-      previousCenter.dx,
-      lessThan(viewportRect.left + viewportRect.width / 2),
-    );
-    expect(nextCenter.dx, greaterThan(previousCenter.dx));
+    expect(timeCenter.dx, lessThan(viewportRect.left + viewportRect.width / 2));
     expect(
       subtitleCenter.dx,
       greaterThan(viewportRect.left + viewportRect.width / 2),
     );
-    expect(settingsCenter.dx, greaterThan(subtitleCenter.dx));
     expect(tester.takeException(), isNull);
   });
 
@@ -241,15 +227,22 @@ void main() {
     expect(3840 - fullscreenButtonRect.right, lessThan(80));
   });
 
-  testWidgets('移动紧凑行的每个控件保留 48 触控下限', (tester) async {
+  testWidgets('移动紧凑行控件保留触控尺寸下限（手机 44 / 平板 48）', (tester) async {
     await _pumpBottomBar(tester, size: const Size(390, 844), isMobile: true);
 
-    final buttons = find.byType(MoviePlayerIconButton);
-    final count = buttons.evaluate().length;
-    expect(count, greaterThan(0));
-    for (var index = 0; index < count; index++) {
-      final size = tester.getSize(buttons.at(index));
-      expect(size, const Size(48, 48), reason: '触屏播放器控件不得沿用桌面 44 档');
+    final phoneButtons = find.byType(MoviePlayerIconButton);
+    expect(phoneButtons.evaluate().length, greaterThan(0));
+    for (var index = 0; index < phoneButtons.evaluate().length; index++) {
+      final size = tester.getSize(phoneButtons.at(index));
+      expect(size.width, greaterThanOrEqualTo(44));
+      expect(size.height, greaterThanOrEqualTo(44));
+    }
+
+    await _pumpBottomBar(tester, size: const Size(1024, 768), isMobile: true);
+    final tabletButtons = find.byType(MoviePlayerIconButton);
+    expect(tabletButtons.evaluate().length, greaterThan(0));
+    for (var index = 0; index < tabletButtons.evaluate().length; index++) {
+      expect(tester.getSize(tabletButtons.at(index)), const Size(48, 48));
     }
     expect(tester.takeException(), isNull);
   });

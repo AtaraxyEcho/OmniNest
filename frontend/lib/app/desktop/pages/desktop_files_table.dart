@@ -52,6 +52,20 @@ class _FilesToolbar extends StatelessWidget {
     final showCrumbs =
         section == FileManagerSection.allFiles ||
         section == FileManagerSection.sharedSpace;
+    void runSafely(Future<void> Function() action) {
+      unawaited(
+        action().catchError((Object error) {
+          if (!context.mounted) return;
+          showDesktopToast(
+            context,
+            errorReason(error, l10n),
+            kind: DesktopToastKind.error,
+            icon: DesktopIcons.close,
+          );
+        }),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -80,16 +94,22 @@ class _FilesToolbar extends StatelessWidget {
                       current: !showCrumbs || crumbs.isEmpty,
                       onTap:
                           showCrumbs && crumbs.isNotEmpty
-                              ? () => unawaited(
-                                shared
-                                    ? controller.goToSharedSpaceRoot()
-                                    : controller.goToRoot(),
-                              )
+                              ? () {
+                                search.clear();
+                                onSearch('');
+                                runSafely(
+                                  () =>
+                                      shared
+                                          ? controller.goToSharedSpaceRoot()
+                                          : controller.goToRoot(),
+                                );
+                              }
                               : null,
                       onDropFiles:
                           showCrumbs && crumbs.isNotEmpty
-                              ? (ids) =>
-                                  unawaited(controller.moveFilesTo(ids, ''))
+                              ? (ids) => runSafely(
+                                () => controller.moveFilesTo(ids, ''),
+                              )
                               : null,
                     ),
                     if (showCrumbs)
@@ -108,18 +128,25 @@ class _FilesToolbar extends StatelessWidget {
                           onTap:
                               i == crumbs.length - 1
                                   ? null
-                                  : () => unawaited(
-                                    shared
-                                        ? controller.goToSharedSpaceBreadcrumb(
-                                          i,
-                                        )
-                                        : controller.goToBreadcrumb(i),
-                                  ),
+                                  : () {
+                                    search.clear();
+                                    onSearch('');
+                                    runSafely(
+                                      () =>
+                                          shared
+                                              ? controller
+                                                  .goToSharedSpaceBreadcrumb(i)
+                                              : controller.goToBreadcrumb(i),
+                                    );
+                                  },
                           onDropFiles:
                               i == crumbs.length - 1
                                   ? null
-                                  : (ids) => unawaited(
-                                    controller.moveFilesTo(ids, crumbs[i].id),
+                                  : (ids) => runSafely(
+                                    () => controller.moveFilesTo(
+                                      ids,
+                                      crumbs[i].id,
+                                    ),
                                   ),
                         ),
                       ],
@@ -159,11 +186,12 @@ class _FilesToolbar extends StatelessWidget {
         ),
         if (_nodeSection) ...[
           const SizedBox(height: 12),
-          Row(
-            children: [
-              // 样例 `Files.tsx:333`：有内容时给一颗 22×22 的清除钮，
-              // 清空后不留空槽，避免搜索框右侧一直空一块。
-              ValueListenableBuilder<TextEditingValue>(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // 窄内容区（如窗口缩窄或检视面板展开时）把搜索框与视图切换放首行、分类片折到次行，
+              // 彻底杜绝 268px 搜索框 + 筛选片 + 视图切换同排横向溢出。
+              final compact = constraints.maxWidth < 680;
+              final searchField = ValueListenableBuilder<TextEditingValue>(
                 valueListenable: search,
                 builder:
                     (context, value, _) => DesktopTextField(
@@ -188,36 +216,68 @@ class _FilesToolbar extends StatelessWidget {
                                   onSearch('');
                                 },
                               ),
-                      width: 268,
+                      width: compact ? null : 268,
                       height: 36,
                       focusRing: false,
                       onChanged: onSearch,
                     ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final (category, label) in _filterOptions(l10n))
-                      DesktopChipButton(
-                        label: label,
-                        selected: _isActiveFilter(category, label, l10n),
-                        onTap:
-                            () =>
-                                unawaited(controller.setFileCategory(category)),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              _ViewToggle(
+              );
+              final categoryWrap = Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final (category, label) in _filterOptions(l10n))
+                    DesktopChipButton(
+                      label: label,
+                      selected: _isActiveFilter(category, label, l10n),
+                      onTap:
+                          () => unawaited(
+                            controller.setFileCategory(category).catchError((
+                              Object error,
+                            ) {
+                              if (!context.mounted) return;
+                              showDesktopToast(
+                                context,
+                                errorReason(error, l10n),
+                                kind: DesktopToastKind.warn,
+                                icon: DesktopIcons.info,
+                              );
+                            }),
+                          ),
+                    ),
+                ],
+              );
+              final viewToggle = _ViewToggle(
                 grid: grid,
                 onList: () => controller.setViewMode(FileBrowserViewMode.list),
                 onGrid: () => controller.setViewMode(FileBrowserViewMode.grid),
-              ),
-            ],
+              );
+              if (compact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: searchField),
+                        const SizedBox(width: 8),
+                        viewToggle,
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    categoryWrap,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  searchField,
+                  const SizedBox(width: 12),
+                  Expanded(child: categoryWrap),
+                  const SizedBox(width: 8),
+                  viewToggle,
+                ],
+              );
+            },
           ),
         ],
         if (section == FileManagerSection.externalStorage ||
@@ -740,7 +800,14 @@ class _FileTableHead extends StatelessWidget {
       Widget buildContent(Color color) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(label, style: DesktopType.tableHead(color)),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DesktopType.tableHead(color),
+            ),
+          ),
           if (active) ...[
             const SizedBox(width: 4),
             Icon(

@@ -38,6 +38,11 @@ public class NotificationEmailConsumer {
     @RabbitListener(queues = QueueNames.NOTIFICATION_EMAIL_QUEUE)
     public void handle(NotificationEmailRequestedEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的通知邮件投递消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             notificationEmailService.deliver(event);
             ConsumerAckSupport.ackAfterCommit(channel, deliveryTag, "NotificationEmailConsumer");

@@ -436,8 +436,8 @@ void main() {
         0xFFFFFFFF,
       ).withValues(alpha: PortalLyricVisualSettings.defaults.inactiveOpacity),
     );
-    // 默认 80%：非当前句仍可辨认，改默认值时上面的断言随之跟随。
-    expect(PortalLyricVisualSettings.defaults.inactiveOpacity, 0.8);
+    // 默认 32%：突出在读句并压低非当前句对比，改默认值时上面的断言随之跟随。
+    expect(PortalLyricVisualSettings.defaults.inactiveOpacity, 0.32);
   });
 
   testWidgets('原文与译文各自独立使用上下渐变', (tester) async {

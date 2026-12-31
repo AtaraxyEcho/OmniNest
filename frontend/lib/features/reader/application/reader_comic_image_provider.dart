@@ -9,7 +9,7 @@ import 'package:omninest/features/reader/domain/comic_models.dart';
 /// 漫画图片加载器的应用层入口。
 final comicImageLoaderProvider = Provider.autoDispose<ComicImageLoader>((ref) {
   final loader = ComicImageLoader(
-    ref.read(readerApiProvider),
+    ref.watch(readerApiProvider),
     maxCacheBytes: _comicImageCacheBytes(),
   );
   ref.onDispose(loader.invalidateAll);

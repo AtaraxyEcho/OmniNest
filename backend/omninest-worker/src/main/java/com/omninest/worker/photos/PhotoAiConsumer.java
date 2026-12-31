@@ -43,6 +43,11 @@ public class PhotoAiConsumer {
     )
     public void handle(PhotoAiEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
+        if (event == null || event.taskId() == null) {
+            log.error("收到空或缺少 taskId 的照片 AI 任务消息，转入死信队列");
+            channel.basicNack(deliveryTag, false, false);
+            return;
+        }
         try {
             log.info(
                     "收到照片 AI 任务: taskId={}, photoId={}, ownerUserId={}, mode={}",

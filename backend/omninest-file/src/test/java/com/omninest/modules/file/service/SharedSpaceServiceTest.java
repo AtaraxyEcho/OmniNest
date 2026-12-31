@@ -197,8 +197,8 @@ class SharedSpaceServiceTest {
                     .thenReturn(Optional.of(folder));
             when(fileNodeRepository.existsBySpaceTypeAndParentIdAndNameAndDeletedFalse(
                     eq(SpaceType.SHARED), any(), eq("movies"))).thenReturn(false);
-            when(fileNodeRepository.findPersonalSubtreeIncludingDeleted(
-                    USER_A, SpaceType.PERSONAL, "/movies/"))
+            when(subtreeQueryRepository.findPersonalChildrenByParentIds(
+                    USER_A, SpaceType.PERSONAL, List.of(FOLDER_ID)))
                     .thenReturn(List.of(child));
             service.moveToSharedSpace(FOLDER_ID, USER_A);
 
@@ -222,8 +222,8 @@ class SharedSpaceServiceTest {
                     .thenReturn(Optional.of(folder));
             when(fileNodeRepository.existsBySpaceTypeAndParentIdAndNameAndDeletedFalse(
                     eq(SpaceType.SHARED), any(), eq("movies"))).thenReturn(false);
-            when(fileNodeRepository.findPersonalSubtreeIncludingDeleted(
-                    USER_A, SpaceType.PERSONAL, "/movies/"))
+            when(subtreeQueryRepository.findPersonalChildrenByParentIds(
+                    USER_A, SpaceType.PERSONAL, List.of(FOLDER_ID)))
                     .thenReturn(List.of(deletedChild));
 
             service.moveToSharedSpace(FOLDER_ID, USER_A);
@@ -249,8 +249,8 @@ class SharedSpaceServiceTest {
                     .thenReturn(Optional.of(folder));
             when(fileNodeRepository.existsBySpaceTypeAndParentIdAndNameAndDeletedFalse(
                     eq(SpaceType.SHARED), any(), eq("movies"))).thenReturn(false);
-            when(fileNodeRepository.findPersonalSubtreeIncludingDeleted(
-                    USER_A, SpaceType.PERSONAL, "/archive/movies/"))
+            when(subtreeQueryRepository.findPersonalChildrenByParentIds(
+                    USER_A, SpaceType.PERSONAL, List.of(FOLDER_ID)))
                     .thenReturn(List.of(child));
             service.moveToSharedSpace(FOLDER_ID, USER_A);
 
@@ -404,8 +404,8 @@ class SharedSpaceServiceTest {
             otherUpload.setNormalizedPath("/Project/b.txt");
             when(fileNodeRepository.findByIdAndSpaceTypeAndDeletedFalse(FOLDER_ID, SpaceType.SHARED))
                     .thenReturn(Optional.of(folder));
-            when(fileNodeRepository.findSubtreeInSpaceIncludingDeleted(
-                    SpaceType.SHARED, "/Project/"))
+            when(subtreeQueryRepository.findChildrenByParentIdsInSpace(
+                    SpaceType.SHARED, List.of(FOLDER_ID)))
                     .thenReturn(List.of(otherUpload));
 
             assertThatThrownBy(() -> service.moveToPersonalSpace(FOLDER_ID, USER_A))
@@ -450,7 +450,8 @@ class SharedSpaceServiceTest {
             otherUpload.setNormalizedPath("/Project/b.txt");
             when(fileNodeRepository.findByIdAndSpaceTypeAndDeletedFalse(FOLDER_ID, SpaceType.SHARED))
                     .thenReturn(Optional.of(folder));
-            when(fileNodeRepository.findSubtreeInSpaceIncludingDeleted(SpaceType.SHARED, "/Project/"))
+            when(subtreeQueryRepository.findChildrenByParentIdsInSpace(
+                    SpaceType.SHARED, List.of(FOLDER_ID)))
                     .thenReturn(List.of(otherUpload));
 
             assertThatThrownBy(() -> service.moveToPersonalSpace(FOLDER_ID, USER_A))
@@ -471,8 +472,8 @@ class SharedSpaceServiceTest {
             deletedChild.setDeleted(true);
             when(fileNodeRepository.findByIdAndSpaceTypeAndDeletedFalse(FOLDER_ID, SpaceType.SHARED))
                     .thenReturn(Optional.of(folder));
-            when(fileNodeRepository.findSubtreeInSpaceIncludingDeleted(
-                    SpaceType.SHARED, "/Project/"))
+            when(subtreeQueryRepository.findChildrenByParentIdsInSpace(
+                    SpaceType.SHARED, List.of(FOLDER_ID)))
                     .thenReturn(List.of(deletedChild));
 
             service.moveToPersonalSpace(FOLDER_ID, USER_A);
