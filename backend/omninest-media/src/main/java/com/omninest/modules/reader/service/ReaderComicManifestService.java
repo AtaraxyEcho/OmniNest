@@ -30,6 +30,7 @@ import com.omninest.modules.reader.service.model.ComicManifestDraft;
 import com.omninest.modules.reader.service.model.ComicManifestDraft.ComicCatalogDraftNode;
 import com.omninest.modules.reader.service.model.ComicManifestDraft.ComicPageDraft;
 import com.omninest.modules.reader.service.model.ReaderCoverDraft;
+import com.omninest.modules.reader.service.model.ReaderExtractedMetadata;
 import com.omninest.modules.task.domain.TaskRecord;
 import com.omninest.modules.task.domain.TaskStatus;
 import com.omninest.modules.task.service.TaskDispatchService;
@@ -359,6 +360,7 @@ public class ReaderComicManifestService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "来源不存在"));
         List<ReaderPageAsset> previousPageAssets = pageAssetService.findPageAssets(source.getId());
         manifestBuilder.applyDraft(prepared.draft());
+        applyExtractedComicMetadata(itemId, prepared.metadata());
         source.setReadingDirection(normalizeReadingDirection(prepared.readingDirection()));
         source.setStatus(ReaderSourceStatus.READY);
         source.setPageCount(prepared.pageCount());
@@ -382,6 +384,7 @@ public class ReaderComicManifestService {
         if (prepared.readingDirection() != null) {
             source.setReadingDirection(normalizeReadingDirection(prepared.readingDirection()));
         }
+        applyExtractedComicMetadata(itemId, prepared.metadata());
         source.setPageCount(prepared.pages().size());
         source.setStatus(ReaderSourceStatus.READY);
         sourceRepository.save(source);
@@ -684,15 +687,34 @@ public class ReaderComicManifestService {
             List<ComicCatalogDraftNode> catalogDrafts,
             String readingDirection,
             int pageCount,
-            ReaderCoverDraft cover
+            ReaderCoverDraft cover,
+            ReaderExtractedMetadata metadata
     ) {
     }
 
     private record ZipPreparedParse(
             List<ReaderPage> pages,
             String readingDirection,
-            ReaderCoverDraft cover
+            ReaderCoverDraft cover,
+            ReaderExtractedMetadata metadata
     ) {
+    }
+
+    private void applyExtractedComicMetadata(UUID itemId, ReaderExtractedMetadata metadata) {
+        if (metadata == null || !metadata.hasUsefulFields()) {
+            return;
+        }
+        itemRepository.findByIdForUpdate(itemId)
+                .or(() -> itemRepository.findById(itemId))
+                .ifPresent(item -> {
+                    if (ReaderMetadataMergeService.merge(
+                            item,
+                            metadata,
+                            ReaderMetadataMergeService.MergePolicy.FILL_MISSING_ONLY,
+                            "LOCAL_EXTRACTED")) {
+                        itemRepository.save(item);
+                    }
+                });
     }
 
     /**
@@ -875,7 +897,8 @@ public class ReaderComicManifestService {
                         catalogDrafts,
                         parseResult.readingDirection(),
                         pageDrafts.size(),
-                        cover);
+                        cover,
+                        parseResult.metadata());
             }
         } catch (BusinessException e) {
             throw e;
@@ -899,7 +922,7 @@ public class ReaderComicManifestService {
         progressReporter.accept(70);
 
         if (imageEntries.isEmpty()) {
-            return new ZipPreparedParse(List.of(), null, null);
+            return new ZipPreparedParse(List.of(), null, null, null);
         }
 
         List<ReaderPage> newPages = new ArrayList<>(imageEntries.size());
@@ -921,41 +944,38 @@ public class ReaderComicManifestService {
             sourcePageIndex++;
         }
 
-        String comicInfoDirection = detectComicInfoReadingDirection(stagedArchive);
+        ReaderExtractedMetadata comicInfo = extractComicInfoMetadata(stagedArchive);
+        String comicInfoDirection = comicInfo == null ? null : comicInfo.readingDirection();
         ReaderCoverDraft cover = archiveParser.extractCover(stagedArchive::openStream, imageEntries.getFirst());
-        return new ZipPreparedParse(newPages, comicInfoDirection, cover);
+        return new ZipPreparedParse(newPages, comicInfoDirection, cover, comicInfo);
     }
 
     private static final Charset GB18030 = Charset.forName("GB18030");
 
-    private static final Pattern COMIC_INFO_MANGA_TAG = Pattern.compile(
-            "<Manga>\\s*([^<]+?)\\s*</Manga>",
-            Pattern.CASE_INSENSITIVE
-    );
-
     /**
-     * 解析 CBZ/ZIP 压缩包内的 ComicInfo.xml，提取 {@code <Manga>} 阅读方向提示。
+     * 解析 CBZ/ZIP 压缩包内的 ComicInfo.xml，提取全量漫画元数据与阅读方向提示。
      *
      * <p>Windows 打包工具常见 GBK/GB18030 条目名与 XML 编码，UTF-8 失败时回退 GB18030。</p>
      */
-    private String detectComicInfoReadingDirection(StagedArchive stagedArchive) {
+    private ReaderExtractedMetadata extractComicInfoMetadata(StagedArchive stagedArchive) {
         try {
-            return readComicInfoReadingDirection(stagedArchive, StandardCharsets.UTF_8);
+            return readComicInfoMetadata(stagedArchive, StandardCharsets.UTF_8);
         } catch (IllegalArgumentException | ZipException encodingFailure) {
             log.debug("按 UTF-8 读取 CBZ ComicInfo.xml 失败，回退 GB18030: {}", encodingFailure.getMessage());
             try {
-                return readComicInfoReadingDirection(stagedArchive, GB18030);
+                return readComicInfoMetadata(stagedArchive, GB18030);
             } catch (Exception fallbackFailure) {
-                log.debug("按 GB18030 读取 CBZ ComicInfo.xml 失败，忽略阅读方向提示: {}", fallbackFailure.getMessage());
+                log.debug("按 GB18030 读取 CBZ ComicInfo.xml 失败，忽略 ComicInfo 元数据: {}",
+                        fallbackFailure.getMessage());
                 return null;
             }
         } catch (Exception exception) {
-            log.debug("读取 CBZ ComicInfo.xml 失败，忽略阅读方向提示: {}", exception.getMessage());
+            log.debug("读取 CBZ ComicInfo.xml 失败，忽略 ComicInfo 元数据: {}", exception.getMessage());
             return null;
         }
     }
 
-    private String readComicInfoReadingDirection(StagedArchive stagedArchive, Charset entryCharset)
+    private ReaderExtractedMetadata readComicInfoMetadata(StagedArchive stagedArchive, Charset entryCharset)
             throws IOException {
         try (ZipInputStream zip = new ZipInputStream(stagedArchive.openStream(), entryCharset)) {
             ZipEntry entry;
@@ -971,16 +991,7 @@ public class ReaderComicManifestService {
                 }
                 byte[] bytes = zip.readNBytes(128 * 1024);
                 String xml = decodeXmlWithFallback(bytes);
-                Matcher matcher = COMIC_INFO_MANGA_TAG.matcher(xml);
-                if (!matcher.find()) {
-                    return null;
-                }
-                String mangaValue = matcher.group(1).trim().toLowerCase(Locale.ROOT);
-                return switch (mangaValue) {
-                    case "yes", "yesandrighttoleft" -> "rtl";
-                    case "no" -> "ltr";
-                    default -> null;
-                };
+                return ReaderMetadataSanitizer.parseComicInfoXml(xml);
             }
         }
         return null;

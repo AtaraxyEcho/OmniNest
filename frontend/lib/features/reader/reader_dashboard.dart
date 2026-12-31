@@ -51,7 +51,11 @@ export 'package:omninest/features/reader/domain/reader_models.dart'
         ReaderDashboard,
         ReaderItem,
         ReaderItemDetail,
-        ReaderProgress;
+        ReaderProgress,
+        ReaderScrapeBatchResult,
+        ReaderScrapeCandidate;
+export 'package:omninest/features/reader/presentation/widgets/reader_metadata_scrape_dialog.dart'
+    show showReaderMetadataScrapeDialog;
 export 'package:omninest/features/reader/domain/reader_stats.dart'
     show ReaderDailyMinutes, ReaderReadingStats, ReaderStatsOverview;
 export 'package:omninest/features/reader/domain/reader_status_constants.dart'

@@ -42,11 +42,24 @@ public final class BoundedHttpResponses {
      * @throws IOException 读取失败或流字节数超过上限
      */
     public static String readUtf8(InputStream input, int maxBytes) throws IOException {
+        byte[] bytes = readBytes(input, maxBytes);
+        return bytes.length == 0 ? "" : new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * 读取不超过指定字节上限的二进制输入流；超限时立即关闭流并抛出 {@link IOException}。
+     *
+     * @param input 输入流，可为 null
+     * @param maxBytes 允许读取的最大字节数
+     * @return 字节数组
+     * @throws IOException 读取失败或流字节数超过上限
+     */
+    public static byte[] readBytes(InputStream input, int maxBytes) throws IOException {
         if (maxBytes <= 0) {
             throw new IllegalArgumentException("maxBytes 必须大于 0");
         }
         if (input == null) {
-            return "";
+            return new byte[0];
         }
         try (InputStream stream = input) {
             ByteArrayOutputStream buffer = new ByteArrayOutputStream(Math.min(maxBytes, CHUNK_SIZE));
@@ -60,7 +73,7 @@ public final class BoundedHttpResponses {
                 }
                 buffer.write(chunk, 0, read);
             }
-            return buffer.toString(StandardCharsets.UTF_8);
+            return buffer.toByteArray();
         }
     }
 }

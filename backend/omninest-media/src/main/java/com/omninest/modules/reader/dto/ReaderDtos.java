@@ -64,8 +64,48 @@ public final class ReaderDtos {
             String seriesName,
             Integer volumeNumber,
             String coverImageUrl,
-            boolean hasManualMetadataOverride
+            boolean hasManualMetadataOverride,
+            String metadataStatus,
+            String metadataSource
     ) {
+        public ReaderItemDto(
+                UUID id,
+                UUID fileNodeId,
+                String itemType,
+                String contentKind,
+                String title,
+                String authorName,
+                String coverUrl,
+                String description,
+                String publisher,
+                String language,
+                BigDecimal rating,
+                LocalDate releaseDate,
+                List<String> genres,
+                String serialStatus,
+                String isbn,
+                Instant createdAt,
+                Instant updatedAt,
+                boolean addedToBookshelf,
+                Double progressPercent,
+                String spaceType,
+                int manifestVersion,
+                String importStatus,
+                String parseErrorCode,
+                String parseErrorMessage,
+                String readerType,
+                String seriesName,
+                Integer volumeNumber,
+                String coverImageUrl,
+                boolean hasManualMetadataOverride
+        ) {
+            this(id, fileNodeId, itemType, contentKind, title, authorName, coverUrl, description,
+                    publisher, language, rating, releaseDate, genres, serialStatus, isbn, createdAt, updatedAt,
+                    addedToBookshelf, progressPercent, spaceType, manifestVersion, importStatus, parseErrorCode,
+                    parseErrorMessage, readerType, seriesName, volumeNumber, coverImageUrl,
+                    hasManualMetadataOverride, null, null);
+        }
+
         public ReaderItemDto(
                 UUID id,
                 UUID fileNodeId,
@@ -95,7 +135,7 @@ public final class ReaderDtos {
             this(id, fileNodeId, itemType, contentKind, title, authorName, coverUrl, description,
                     publisher, language, rating, releaseDate, genres, serialStatus, isbn, createdAt, updatedAt,
                     addedToBookshelf, progressPercent, spaceType, manifestVersion, importStatus, parseErrorCode,
-                    parseErrorMessage, null, null, null, null, false);
+                    parseErrorMessage, null, null, null, null, false, null, null);
         }
     }
 
@@ -462,6 +502,73 @@ public final class ReaderDtos {
             @Min(value = 1, message = "durationSeconds 必须大于 0")
             @Max(value = 86400, message = "durationSeconds 不能超过 86400")
             int durationSeconds
+    ) {
+    }
+
+    // ==================== Metadata Scrape DTOs ====================
+
+    /** 图书/漫画多源刮削候选。 */
+    public record ReaderScrapeCandidateDto(
+            String provider,
+            String externalId,
+            String title,
+            String authorName,
+            String description,
+            String publisher,
+            String language,
+            LocalDate releaseDate,
+            BigDecimal rating,
+            List<String> genres,
+            String isbn,
+            String seriesName,
+            Integer volumeNumber,
+            String coverUrl,
+            int matchScore
+    ) {
+    }
+
+    /** 手动应用刮削候选请求（支持字段级布尔覆盖开关，默认仅补关键元数据）。 */
+    public record ReaderScrapeApplyRequest(
+            @Size(max = 64) String provider,
+            @Size(max = 255) String externalId,
+            @Size(max = 500) String title,
+            @Size(max = 300) String authorName,
+            @Size(max = 5000) String description,
+            @Size(max = 300) String publisher,
+            @Size(max = 50) String language,
+            LocalDate releaseDate,
+            @DecimalMin("0.0") @DecimalMax("10.0") BigDecimal rating,
+            @Size(max = 20) List<String> genres,
+            @Size(max = 64) String isbn,
+            @Size(max = 200) String seriesName,
+            @Min(1) @Max(99999) Integer volumeNumber,
+            @Size(max = 2048) String coverUrl,
+            boolean applyTitle,
+            boolean applyAuthor,
+            boolean applyDescription,
+            boolean applyPublisher,
+            boolean applyLanguage,
+            boolean applyReleaseDate,
+            boolean applyRating,
+            boolean applyGenres,
+            boolean applyIsbn,
+            boolean applySeries,
+            boolean applyCover
+    ) {
+    }
+
+    /** 批量本地回填或在线刮削请求。 */
+    public record ReaderScrapeBatchRequest(
+            boolean force,
+            boolean includeShared
+    ) {
+    }
+
+    /** 批量元数据回填/刮削任务提交响应。 */
+    public record ReaderScrapeBatchResponse(
+            UUID taskId,
+            String mode,
+            String status
     ) {
     }
 

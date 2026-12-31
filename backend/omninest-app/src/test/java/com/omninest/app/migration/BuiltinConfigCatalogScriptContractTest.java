@@ -33,11 +33,18 @@ class BuiltinConfigCatalogScriptContractTest {
         while (matcher.find()) {
             baselineKeys.add(matcher.group(1));
         }
+        String readerScrapeMigration = readResource("db/migration/V014__reader_metadata_scrape_support.sql");
+        int readerConfigStart = readerScrapeMigration.indexOf("INSERT INTO omni.config_entries");
+        assertThat(readerConfigStart).isGreaterThanOrEqualTo(0);
+        Matcher readerMatcher = CONFIG_ROW.matcher(readerScrapeMigration.substring(readerConfigStart));
+        while (readerMatcher.find()) {
+            baselineKeys.add(readerMatcher.group(1));
+        }
         Set<String> catalogKeys = ConfigDefinitionCatalog.definitions().stream()
                 .map(ConfigDefinition::key)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
 
-        assertThat(baselineKeys).hasSize(71).containsExactlyInAnyOrderElementsOf(catalogKeys);
+        assertThat(baselineKeys).hasSize(84).containsExactlyInAnyOrderElementsOf(catalogKeys);
         assertThat(baselineKeys).doesNotContain("auth.two-factor.required-roles");
     }
 

@@ -10,17 +10,21 @@ import static org.mockito.Mockito.when;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.security.SafeUrlValidator;
+import com.sun.net.httpserver.HttpServer;
+import java.io.OutputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -209,6 +213,66 @@ class TmdbMetadataProviderTest {
         assertThatThrownBy(() -> provider.search(new FileNameGuess("飞驰人生3", 2024, null, null)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("本地或内网");
+    }
+
+    @Test
+    void downloadImagePreviewFetchesValidImageWithinConfiguredPrefixAndRejectsUnsafeUrls() throws Exception {
+        byte[] fakeJpeg = new byte[64];
+        fakeJpeg[0] = (byte) 0xFF;
+        fakeJpeg[1] = (byte) 0xD8;
+        fakeJpeg[2] = (byte) 0xFF;
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/t/p/w500/poster.jpg", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "image/jpeg");
+            exchange.sendResponseHeaders(200, fakeJpeg.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(fakeJpeg);
+            }
+        });
+        server.createContext("/t/p/w500/vector.svg", exchange -> {
+            byte[] svg = "<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>".getBytes();
+            exchange.getResponseHeaders().add("Content-Type", "image/svg+xml");
+            exchange.sendResponseHeaders(200, svg.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(svg);
+            }
+        });
+        server.createContext("/t/p/w500/redirect.jpg", exchange -> {
+            exchange.getResponseHeaders().add("Location", "http://127.0.0.1:" + server.getAddress().getPort() + "/t/p/w500/poster.jpg");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        server.createContext("/admin/secret.jpg", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "image/jpeg");
+            exchange.sendResponseHeaders(200, fakeJpeg.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(fakeJpeg);
+            }
+        });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort() + "/t/p";
+            when(configService.metadataProvidersEnabled()).thenReturn(true);
+            when(configService.tmdbEnabled()).thenReturn(true);
+            when(configService.tmdbImageBaseUrl()).thenReturn(base);
+            when(configService.tmdbTimeoutSeconds()).thenReturn(5);
+
+            Optional<MetadataProvider.ImagePreview> ok = provider.downloadImagePreview(base + "/w500/poster.jpg");
+            assertThat(ok).isPresent();
+            assertThat(ok.orElseThrow().mimeType()).isEqualTo("image/jpeg");
+            assertThat(ok.orElseThrow().content()).isEqualTo(fakeJpeg);
+
+            // 越出配置前缀、携带 query/fragment、路径穿越、SVG、重定向与跨源均必须拒绝。
+            assertThat(provider.downloadImagePreview("http://127.0.0.1:" + server.getAddress().getPort() + "/admin/secret.jpg")).isEmpty();
+            assertThat(provider.downloadImagePreview(base + "/../admin/secret.jpg")).isEmpty();
+            assertThat(provider.downloadImagePreview(base + "/w500/poster.jpg?token=1")).isEmpty();
+            assertThat(provider.downloadImagePreview(base + "/w500/vector.svg")).isEmpty();
+            assertThat(provider.downloadImagePreview(base + "/w500/redirect.jpg")).isEmpty();
+            assertThat(provider.downloadImagePreview("https://evil.example/t/p/w500/poster.jpg")).isEmpty();
+        } finally {
+            server.stop(0);
+        }
     }
 
     private URI apiUri(String path, String query) {

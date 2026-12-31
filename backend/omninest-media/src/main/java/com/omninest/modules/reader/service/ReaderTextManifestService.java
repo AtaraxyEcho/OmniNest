@@ -185,26 +185,12 @@ public class ReaderTextManifestService {
     }
 
     private void applyParsedMetadata(ReaderItem item, ParsedTextBook parsedBook) {
-        boolean manualOverride = ReaderMetadataService.hasManualOverride(item);
-        if (!manualOverride) {
-            if (parsedBook.title() != null && !parsedBook.title().isBlank()) {
-                item.setTitle(parsedBook.title().trim());
-            }
-            if (parsedBook.author() != null && !parsedBook.author().isBlank()) {
-                item.setAuthorName(parsedBook.author().trim());
-            }
-        } else if ((item.getTitle() == null || item.getTitle().isBlank())
-                && parsedBook.title() != null
-                && !parsedBook.title().isBlank()) {
-            // 用户已手工编辑元数据时保留手工书名与作者；仅在标题异常为空时用解析结果兜底。
-            item.setTitle(parsedBook.title().trim());
-        }
-        if (!manualOverride
-                && (item.getLanguage() == null || item.getLanguage().isBlank())
-                && parsedBook.language() != null
-                && !parsedBook.language().isBlank()) {
-            item.setLanguage(parsedBook.language());
-        }
+        ReaderMetadataMergeService.merge(
+                item,
+                parsedBook.effectiveMetadata(),
+                ReaderMetadataMergeService.MergePolicy.INITIAL_LOCAL_PARSE,
+                "LOCAL_EXTRACTED"
+        );
     }
 
     private void persistCoverAfterCommit(UUID itemId, ReaderCoverDraft cover) {

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:omninest/app/desktop/pages/desktop_book_metadata_dialog.dart';
 import 'package:omninest/app/desktop/pages/desktop_book_related_rail.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
+import 'package:omninest/app/desktop/widgets/desktop_detail_kit.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 import 'package:omninest/features/reader/domain/parsed_book.dart';
@@ -1075,5 +1077,276 @@ void main() {
     // 首屏展示 48 页，剩余 12 页通过「Show more (12 left)」按需加载。
     expect(find.text('Show more (12 left)'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('简介页签空简介时不重复渲染匹配按钮、左右卡片等高且过滤 und 占位语言', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final emptyDescDetail = ReaderItemDetail(
+      item: ReaderItem(
+        id: 'b-empty',
+        itemType: 'EPUB',
+        title: 'Stories Old and New',
+        authorName: 'Lu Xun',
+        publisher: 'Tianjin People Press',
+        language: 'und',
+        description: '',
+        progressPercent: 1,
+        createdAt: DateTime(2026, 12, 27),
+        updatedAt: DateTime(2026, 12, 28),
+      ),
+      progress: _detail.progress,
+      chapters: _detail.chapters,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...desktopSeedOverrides(),
+          readerItemDetailProvider.overrideWith(
+            (ref, id) async => emptyDescDetail,
+          ),
+          parsedBookProvider.overrideWith((ref, id) async => _parsedBook),
+          readerItemAnnotationsProvider.overrideWith(
+            (ref, id) async => const <ReaderAnnotation>[],
+          ),
+          readerItemBookmarksProvider.overrideWith(
+            (ref, id) async => const <ReaderBookmark>[],
+          ),
+          readerStatsOverviewProvider.overrideWith(
+            (ref) async => const ReaderStatsOverview(
+              dailyMinutes: [],
+              completedCount: 0,
+              inProgressCount: 1,
+              totalItems: 1,
+              inProgressItems: [],
+            ),
+          ),
+        ],
+        child: wrapDesktop(
+          const DesktopShellScope(
+            hosted: true,
+            child: DesktopBookDetailPage(itemId: 'b-empty'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    expect(tester.takeException(), isNull);
+    // 空简介下「在线匹配」仅在空态引导区出现一次，底部操作栏不再重复。
+    expect(find.text('Online match'), findsOneWidget);
+    expect(find.text('Re-extract local info'), findsOneWidget);
+    expect(find.text('und'), findsNothing);
+
+    final aboutPanel = find.ancestor(
+      of: find.text('ABOUT THIS BOOK'),
+      matching: find.byType(DesktopDetailPanel),
+    );
+    final detailsPanel = find.ancestor(
+      of: find.text('DETAILS'),
+      matching: find.byType(DesktopDetailPanel),
+    );
+    final aboutSize = tester.getSize(aboutPanel.first);
+    final detailsSize = tester.getSize(detailsPanel.first);
+    expect((aboutSize.height - detailsSize.height).abs(), lessThan(0.5));
+  });
+
+  testWidgets('活动页签左右卡片等高，柱状图连续悬停横扫无闪烁回落', (tester) async {
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final daily = [
+      for (var i = 0; i < 14; i++)
+        ReaderDailyMinutes(
+          date: DateTime(2026, 12, 16 + i),
+          minutes: i == 12 ? 360 : (i == 11 ? 65 : 0),
+        ),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...desktopSeedOverrides(),
+          readerItemDetailProvider.overrideWith((ref, id) async => _detail),
+          parsedBookProvider.overrideWith((ref, id) async => _parsedBook),
+          readerItemAnnotationsProvider.overrideWith(
+            (ref, id) async => const <ReaderAnnotation>[],
+          ),
+          readerItemBookmarksProvider.overrideWith(
+            (ref, id) async => const <ReaderBookmark>[],
+          ),
+          readerStatsProvider.overrideWith(
+            (ref) async => const ReaderReadingStats(
+              totalMinutesToday: 0,
+              totalMinutesThisWeek: 425,
+              currentStreak: 2,
+              longestStreak: 4,
+              totalBooksRead: 1,
+            ),
+          ),
+          readerStatsOverviewProvider.overrideWith(
+            (ref) async => ReaderStatsOverview(
+              dailyMinutes: daily,
+              completedCount: 1,
+              inProgressCount: 2,
+              totalItems: 3,
+              inProgressItems: [_detail.item],
+            ),
+          ),
+        ],
+        child: wrapDesktop(
+          const DesktopShellScope(
+            hosted: true,
+            child: DesktopBookDetailPage(itemId: 'b-1'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    await tester.tap(find.text('Activity'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(tester.takeException(), isNull);
+
+    // 1. 两侧主卡片高度完全一致。
+    final chartPanel = find.ancestor(
+      of: find.text('Reading Activity'),
+      matching: find.byType(DesktopDetailPanel),
+    );
+    final titlePanel = find.ancestor(
+      of: find.text('This title'),
+      matching: find.byType(DesktopDetailPanel),
+    );
+    final chartRect = tester.getRect(chartPanel.first);
+    final titleRect = tester.getRect(titlePanel.first);
+    expect((chartRect.height - titleRect.height).abs(), lessThan(0.5));
+
+    // 2. Y 轴紧凑刻度完整显示 6h / 3h，无省略号截断。
+    expect(find.text('6h'), findsOneWidget);
+    expect(find.text('3h'), findsOneWidget);
+
+    // 3. 鼠标在柱图区连续横扫，读数持续命中对应日期而不闪回总览汇总。
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+
+    final plotY = chartRect.top + 140;
+    final plotLeft = chartRect.left + 22;
+    final plotWidth = chartRect.width - 22 - 22 - 52;
+    final bar11X = plotLeft + plotWidth * (11.5 / 14);
+    final bar12X = plotLeft + plotWidth * (12.5 / 14);
+
+    await gesture.moveTo(Offset(bar11X, plotY));
+    await tester.pump();
+    expect(find.textContaining('12/27'), findsWidgets);
+
+    // 跨过第 11/12 柱边界横扫：任一步都不会闪回空悬停态。
+    for (var step = 1; step <= 6; step++) {
+      final x = bar11X + (bar12X - bar11X) * (step / 6);
+      await gesture.moveTo(Offset(x, plotY));
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: chartPanel.first,
+          matching: find.textContaining('2/14 active'),
+        ),
+        findsNothing,
+      );
+    }
+    expect(
+      find.descendant(
+        of: chartPanel.first,
+        matching: find.textContaining('12/28'),
+      ),
+      findsWidgets,
+    );
+  });
+
+  testWidgets('简介页签超长简介与多标签在双栏等高及展开全文下零溢出', (tester) async {
+    tester.view.physicalSize = const Size(1180, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final longOverview =
+        List.filled(24, '文化大革命如火如荼进行的同时，军方探寻外星文明的绝秘计划“红岸工程”取得了突破性进展。').join();
+    final longDetail = ReaderItemDetail(
+      item: ReaderItem(
+        id: 'b-long',
+        itemType: 'EPUB',
+        title: '三体全集（共3册）',
+        authorName: '刘慈欣',
+        publisher: '重庆出版社',
+        description: longOverview,
+        progressPercent: 12,
+        genres: const [
+          '科幻',
+          '刘慈欣',
+          '三体',
+          '硬科幻',
+          '小说',
+          '国产科幻',
+          '地球往事三部曲',
+          '雨果奖',
+        ],
+        createdAt: DateTime(2026, 12, 27),
+        updatedAt: DateTime(2026, 12, 29),
+      ),
+      progress: _detail.progress,
+      chapters: _detail.chapters,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...desktopSeedOverrides(),
+          readerItemDetailProvider.overrideWith((ref, id) async => longDetail),
+          parsedBookProvider.overrideWith((ref, id) async => _parsedBook),
+          readerItemAnnotationsProvider.overrideWith(
+            (ref, id) async => const <ReaderAnnotation>[],
+          ),
+          readerItemBookmarksProvider.overrideWith(
+            (ref, id) async => const <ReaderBookmark>[],
+          ),
+          readerStatsOverviewProvider.overrideWith(
+            (ref) async => const ReaderStatsOverview(
+              dailyMinutes: [],
+              completedCount: 0,
+              inProgressCount: 1,
+              totalItems: 1,
+              inProgressItems: [],
+            ),
+          ),
+        ],
+        child: wrapDesktop(
+          const DesktopShellScope(
+            hosted: true,
+            child: DesktopBookDetailPage(itemId: 'b-long'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(tester.takeException(), isNull);
+
+    // 滚动使「展开全文」进入视口并点击，确认双栏 IntrinsicHeight 在有限宽度约束下同样零溢出。
+    final readMore = find.text('Read more');
+    expect(readMore, findsOneWidget);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -320));
+    await tester.pumpAndSettle();
+    await tester.tap(readMore);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Show less'), findsOneWidget);
   });
 }

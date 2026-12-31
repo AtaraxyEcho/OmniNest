@@ -1233,13 +1233,10 @@ class _DesktopShellBodyState extends ConsumerState<_DesktopShellBody> {
                             // 将 DesktopWindowFrame / _AmbientLayer 稳定挂载在
                             // chrome 与 immersive 共享底层，避免进出沉浸页时环境光双缓冲销毁重建。
                             ? DesktopWindowFrame(
+                              // 始终保留不透明 skin.bg 垫底：壁纸层挂在其上，视频首帧初始化
+                              // 或窗口尺寸变化出现单帧空洞时绝不露出透明底层黑洞。
                               child: ColoredBox(
-                                color:
-                                    mode == DesktopShellMode.chrome &&
-                                            backdropActive &&
-                                            routePath == DesktopRoutes.home
-                                        ? Colors.transparent
-                                        : skin.bg,
+                                color: skin.bg,
                                 child: Stack(
                                   fit: StackFit.expand,
                                   children: [
@@ -1258,7 +1255,11 @@ class _DesktopShellBodyState extends ConsumerState<_DesktopShellBody> {
                                     if (routerManaged ||
                                         backdropActive ||
                                         mode == DesktopShellMode.chrome)
-                                      DesktopBackdropLayer(path: widget.path),
+                                      DesktopBackdropLayer(
+                                        path: widget.path,
+                                        suppressed:
+                                            mode == DesktopShellMode.immersive,
+                                      ),
                                     if (routerManaged)
                                       widget.child
                                     else if (mode == DesktopShellMode.chrome)

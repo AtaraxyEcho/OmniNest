@@ -305,19 +305,47 @@ public class MovieScrapeService {
     }
 
     public List<ScrapeCandidateDto> candidates(UUID ownerUserId, UUID fileNodeId) {
+        return candidates(ownerUserId, fileNodeId, null, null, null);
+    }
+
+    /**
+     * 检索指定视频文件的元数据候选；支持用户传入自定义关键词、年份与来源过滤。
+     *
+     * <p>自定义关键词非空时以用户输入的标题与年份覆盖文件名解析结果，避免不规范文件名导致反复检索失败。</p>
+     */
+    public List<ScrapeCandidateDto> candidates(
+            UUID ownerUserId,
+            UUID fileNodeId,
+            String query,
+            Integer year,
+            String providerFilter
+    ) {
         FileDescriptor file = resolveVideoFile(ownerUserId, fileNodeId);
         FileNameGuess fileGuess = fileNameParser.parse(file.name());
-        FileNameGuess guess = videoItemRepository.findByFileNodeId(fileNodeId)
+        FileNameGuess baseGuess = videoItemRepository.findByFileNodeId(fileNodeId)
                 .map(item -> scrapeGuess(item, fileGuess))
                 .orElse(fileGuess);
-        // 检索词只能从文件名推导，落中间态便于区分「解析错」与「提供器不通」。
-        log.info("刮削候选检索: fileNodeId={}, fileName={}, title={}, year={}, season={}, episode={}",
+        String customQuery = normalizeQuery(query);
+        Integer validYear = normalizeYear(year);
+        FileNameGuess guess = customQuery != null
+                ? new FileNameGuess(customQuery, validYear, baseGuess.seasonNumber(), baseGuess.episodeNumber())
+                : (validYear != null
+                        ? new FileNameGuess(
+                                baseGuess.title(), validYear, baseGuess.seasonNumber(), baseGuess.episodeNumber())
+                        : baseGuess);
+        String normalizedProvider = normalizeProviderFilter(providerFilter);
+        // 记录最终生效的检索条件，便于区分「解析错 / 用户词错」与「提供器不通」。
+        log.info("刮削候选检索: fileNodeId={}, fileName={}, title={}, year={}, season={}, episode={}, provider={}",
                 fileNodeId, file.name(), guess.title(), guess.year(),
-                guess.seasonNumber(), guess.episodeNumber());
+                guess.seasonNumber(), guess.episodeNumber(),
+                normalizedProvider == null ? "ALL" : normalizedProvider);
         // 网络 IO 在事务外执行，避免长时间占用 DB 连接
         List<ScrapeCandidateDto> candidates = new ArrayList<>();
         MetadataProviderUnavailableException unavailable = null;
         for (MetadataProvider provider : metadataProviders) {
+            if (normalizedProvider != null && !normalizedProvider.equalsIgnoreCase(provider.providerName())) {
+                continue;
+            }
             try {
                 candidates.addAll(provider.search(guess));
             } catch (MetadataProviderUnavailableException ex) {
@@ -334,6 +362,45 @@ public class MovieScrapeService {
             );
         }
         return candidates;
+    }
+
+    /**
+     * 经服务端安全代理拉取刮削候选远程海报/背景图预览字节。
+     */
+    public MetadataProvider.ImagePreview previewImage(String imageUrl) {
+        if (imageUrl == null || imageUrl.isBlank()) {
+            return null;
+        }
+        for (MetadataProvider provider : metadataProviders) {
+            MetadataProvider.ImagePreview preview = provider.downloadImagePreview(imageUrl).orElse(null);
+            if (preview != null && preview.content() != null && preview.content().length > 0) {
+                return preview;
+            }
+        }
+        return null;
+    }
+
+    private String normalizeQuery(String query) {
+        if (query == null || query.isBlank()) {
+            return null;
+        }
+        String trimmed = query.trim();
+        return trimmed.length() > 200 ? trimmed.substring(0, 200) : trimmed;
+    }
+
+    private Integer normalizeYear(Integer year) {
+        if (year == null || year < 1880 || year > 2150) {
+            return null;
+        }
+        return year;
+    }
+
+    private String normalizeProviderFilter(String providerFilter) {
+        if (providerFilter == null || providerFilter.isBlank()) {
+            return null;
+        }
+        String trimmed = providerFilter.trim();
+        return "ALL".equalsIgnoreCase(trimmed) ? null : trimmed;
     }
 
     private FileDescriptor resolveVideoFile(UUID ownerUserId, UUID fileNodeId) {

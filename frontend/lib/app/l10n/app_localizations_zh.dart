@@ -17725,4 +17725,230 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get readerSettingsGroupExperience => '阅读体验';
+
+  @override
+  String get readerExtractLocalMetadata => '重新提取本地信息';
+
+  @override
+  String get readerExtractLocalSuccess => '已从本地文件重新提取元数据';
+
+  @override
+  String get readerMatchMetadata => '在线匹配';
+
+  @override
+  String get readerMatchMetadataTitle => '在线匹配书目';
+
+  @override
+  String get readerMatchMetadataSearchHint => '输入书名或作者关键词';
+
+  @override
+  String get readerMatchMetadataIsbnHint => 'ISBN（可选）';
+
+  @override
+  String get readerMatchMetadataAllProviders => '全部来源';
+
+  @override
+  String get readerMatchMetadataProviderCustom => '自定义网关';
+
+  @override
+  String get readerMatchMetadataSearching => '正在从已启用的书目源检索候选…';
+
+  @override
+  String get readerMatchMetadataNoResults =>
+      '未找到匹配候选，请尝试精简书名、补充 ISBN 或在配置中心启用更多刮削源';
+
+  @override
+  String get readerMatchMetadataApply => '应用所选';
+
+  @override
+  String get readerMatchMetadataApplied => '已应用匹配的图书元数据';
+
+  @override
+  String get readerMatchMetadataFieldsTitle => '选择要写入的字段（默认仅勾选当前为空的项目）';
+
+  @override
+  String get readerMatchMetadataCover => '封面';
+
+  @override
+  String readerMatchMetadataScore(int score) {
+    return '匹配度 $score%';
+  }
+
+  @override
+  String get readerMatchMetadataSelectCandidateHint => '选择一条候选以预览并勾选要写入的字段';
+
+  @override
+  String get readerBackfillLocalMetadata => '补全本地元数据';
+
+  @override
+  String get readerBackfillLocalQueued => '已提交本地元数据批量补全任务';
+
+  @override
+  String get readerBatchScrapeMetadata => '批量在线刮削';
+
+  @override
+  String get readerBatchScrapeQueued => '已提交批量在线刮削任务';
+
+  @override
+  String get readerDetailManageExtractLocalState => '从本地文件重新提取简介、分类与出版社';
+
+  @override
+  String get readerDetailManageMatchState => '按书名或 ISBN 在线检索并按字段补全信息';
+
+  @override
+  String get adminConfigReaderLocalIntro => '扫描 EPUB 简介页兜底';
+
+  @override
+  String get adminConfigReaderLocalIntroDescription =>
+      'EPUB OPF 缺失简介时，扫描前 3 节内明确题为“内容简介”等页面作为本地兜底。';
+
+  @override
+  String get adminConfigReaderScrapeEnabled => '启用图书在线元数据刮削';
+
+  @override
+  String get adminConfigReaderScrapeEnabledDescription =>
+      '允许从 Bangumi、Google Books、Open Library 或自定义网关在线检索并补全图书元数据。';
+
+  @override
+  String get adminConfigReaderScrapeAutoOnImport => '导入时自动在线刮削';
+
+  @override
+  String get adminConfigReaderScrapeAutoOnImportDescription =>
+      '导入并提取本地元数据后仍缺少简介时，自动排队执行在线刮削。';
+
+  @override
+  String get adminConfigReaderScrapeProxyUrl => '图书刮削出站代理';
+
+  @override
+  String get adminConfigReaderScrapeProxyUrlDescription =>
+      '可选 HTTP 代理地址（如 http://127.0.0.1:7897），留空直连；便于国内访问海外书目源。';
+
+  @override
+  String get adminConfigReaderBangumiEnabled => '启用 Bangumi 刮削源';
+
+  @override
+  String get adminConfigReaderBangumiEnabledDescription =>
+      '国内直连可用，适合漫画、轻小说、日系及部分中文出版图书元数据匹配。';
+
+  @override
+  String get adminConfigReaderBangumiUrl => 'Bangumi API 地址';
+
+  @override
+  String get adminConfigReaderCustomBaseUrl => '自定义图书元数据网关地址';
+
+  @override
+  String get adminConfigReaderCustomBaseUrlDescription =>
+      '可选自建聚合或反代网关基础地址（兼容 /search 与 /isbn 接口规范）。';
+
+  @override
+  String get adminConfigReaderCustomApiKey => '自定义图书元数据网关密钥';
+
+  @override
+  String get readerStatusLocalExtracted => '本地已提取';
+
+  @override
+  String get readerStatusUnmatched => '未匹配';
+
+  @override
+  String get readerOverviewEmptyHint => '可从本地文件重新提取简介与标签，或通过在线书目源匹配补全。';
+
+  @override
+  String get readerMatchFieldFill => '补全';
+
+  @override
+  String get readerMatchFieldReplace => '覆盖';
+
+  @override
+  String get readerMatchSelectEmpty => '仅选空项';
+
+  @override
+  String get readerMatchSelectAll => '全选';
+
+  @override
+  String readerMatchResultsCount(int count) {
+    return '匹配结果 · $count';
+  }
+
+  @override
+  String readerMatchSelectedCount(int selected, int total) {
+    return '已选 $selected / $total';
+  }
+
+  @override
+  String get readerMatchFooterHint => '应用前自动保留本地快照，可随时恢复';
+
+  @override
+  String readerMatchTabCandidates(int count) {
+    return '候选 ($count)';
+  }
+
+  @override
+  String readerMatchTabFields(int selected, int total) {
+    return '字段 ($selected/$total)';
+  }
+
+  @override
+  String get metadataMatchBackToCandidates => '返回候选';
+
+  @override
+  String get metadataMatchTapToInspect => '点选任一候选以预览并确认写入';
+
+  @override
+  String metadataMatchLocalCurrent(String value) {
+    return '本地：$value';
+  }
+
+  @override
+  String get metadataMatchSearch => '搜索';
+
+  @override
+  String get metadataMatchAuxIsbn => 'ISBN';
+
+  @override
+  String get metadataMatchAuxYear => '年份';
+
+  @override
+  String get metadataMatchYearHint => '发行年份（可选，如 2017）';
+
+  @override
+  String get videoMatchSearchHint => '输入片名、原名或关键词';
+
+  @override
+  String get videoMatchTitleMovie => '在线匹配影片';
+
+  @override
+  String get videoMatchTitleSeries => '在线匹配剧集';
+
+  @override
+  String get videoMatchAllProviders => '全部来源';
+
+  @override
+  String get videoMatchConfirmScrape => '确认并开始刮削';
+
+  @override
+  String get videoMatchFooterHint => '确认后入队异步刮削，自动同步海报、背景图与演职员';
+
+  @override
+  String get videoMatchCompareHeading => '匹配映射对照';
+
+  @override
+  String get videoMatchOverviewHeading => '剧情简介';
+
+  @override
+  String get videoMatchScopePosters => '海报与背景图';
+
+  @override
+  String get videoMatchScopeCast => '演职员表';
+
+  @override
+  String get videoMatchScopeRatings => '评分与分级';
+
+  @override
+  String get videoMatchScopeEpisodes => '分季与分集信息';
+
+  @override
+  String get videoMatchSelectCandidateHint => '选择一条候选以预览海报、剧情与年份信息';
+
+  @override
+  String get videoMatchNoResultsHint => '未找到匹配候选，请尝试精简片名、改用原名或清空年份后重搜';
 }

@@ -180,6 +180,58 @@ class BackdropReconciliationServiceTest {
         verify(derivedAssetStorageService, never()).deleteOwnedBatch(any(), anyList());
     }
 
+    @Test
+    void readyAssetWithOnlyThumbnailNodeIsMarkedFailedAndOrphanThumbnailDeleted() {
+        BackdropAsset asset = asset(BackdropAssetStatus.READY, Instant.now());
+        UUID thumbNodeId = UUID.randomUUID();
+        when(derivedAssetStorageService.listDerivedNodeRefs(OWNER_ID, "BACKDROP"))
+                .thenReturn(List.of(thumbNodeRef(thumbNodeId, asset.getId())));
+        when(backdropAssetRepository.findByOwnerUserIdOrderByUpdatedAtDesc(OWNER_ID))
+                .thenReturn(List.of(asset));
+
+        service.reconcile();
+
+        assertThat(asset.getStatus()).isEqualTo(BackdropAssetStatus.FAILED);
+        assertThat(asset.getFileNodeId()).isNull();
+        assertThat(asset.getThumbFileId()).isNull();
+        verify(backdropAssetRepository).save(asset);
+        verify(derivedAssetStorageService).deleteOwnedBatch(OWNER_ID, List.of(thumbNodeId));
+    }
+
+    @Test
+    void reconcileIncludesReadyOwnersEvenWhenDerivedPrefixIsEmpty() {
+        when(derivedAssetStorageService.listOwnerIdsByDerivedPathPrefix("BACKDROP"))
+                .thenReturn(List.of());
+        when(backdropAssetRepository.findDistinctOwnerUserIdsByStatus(BackdropAssetStatus.READY))
+                .thenReturn(List.of(OWNER_ID));
+        BackdropAsset asset = asset(BackdropAssetStatus.READY, Instant.now());
+        when(derivedAssetStorageService.listDerivedNodeRefs(OWNER_ID, "BACKDROP"))
+                .thenReturn(List.of());
+        when(backdropAssetRepository.findByOwnerUserIdOrderByUpdatedAtDesc(OWNER_ID))
+                .thenReturn(List.of(asset));
+
+        service.reconcile();
+
+        assertThat(asset.getStatus()).isEqualTo(BackdropAssetStatus.FAILED);
+        verify(backdropAssetRepository).save(asset);
+    }
+
+    @Test
+    void freshReadyAssetSurvivesStaleFirstSnapshotViaDoubleCheck() {
+        BackdropAsset asset = asset(BackdropAssetStatus.READY, Instant.now());
+        UUID originalNodeId = UUID.randomUUID();
+        // 首次快照（T1）滞后为空，但 T2 之后二次复核（T3）能看到新发布的 ORIGINAL 节点：不得误标 FAILED。
+        when(derivedAssetStorageService.listDerivedNodeRefs(OWNER_ID, "BACKDROP"))
+                .thenReturn(List.of(), List.of(nodeRef(originalNodeId, asset.getId())));
+        when(backdropAssetRepository.findByOwnerUserIdOrderByUpdatedAtDesc(OWNER_ID))
+                .thenReturn(List.of(asset));
+
+        service.reconcile();
+
+        assertThat(asset.getStatus()).isEqualTo(BackdropAssetStatus.READY);
+        verify(backdropAssetRepository, never()).save(any());
+    }
+
     private BackdropAsset asset(BackdropAssetStatus status, Instant updatedAt) {
         BackdropAsset asset = new BackdropAsset();
         asset.setId(UUID.randomUUID());

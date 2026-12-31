@@ -99,6 +99,18 @@ public class ReaderItem {
     @Column(name = "parsed_at")
     private Instant parsedAt;
 
+    /** 元数据状态：PENDING / LOCAL_EXTRACTED / MATCHED / UNMATCHED / FAILED / MANUAL */
+    @Column(name = "metadata_status", nullable = false, length = 24)
+    private String metadataStatus = "PENDING";
+
+    /** 最近一次在线刮削完成时间 */
+    @Column(name = "metadata_scraped_at")
+    private Instant metadataScrapedAt;
+
+    /** 最近一次元数据来源 */
+    @Column(name = "metadata_source", length = 64)
+    private String metadataSource;
+
     /** 清单版本号：漫画在重建目录或追加分包时递增，文本在替换章节清单时递增，同时作为派生资产的版本键 */
     @Column(name = "manifest_version", nullable = false)
     private int manifestVersion = 0;
@@ -124,6 +136,9 @@ public class ReaderItem {
         }
         if (externalIds == null) {
             externalIds = new LinkedHashMap<>();
+        }
+        if (metadataStatus == null || metadataStatus.isBlank()) {
+            metadataStatus = "PENDING";
         }
     }
 

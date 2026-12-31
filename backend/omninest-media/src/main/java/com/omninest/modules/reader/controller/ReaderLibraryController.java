@@ -2,6 +2,7 @@ package com.omninest.modules.reader.controller;
 
 import com.omninest.common.api.ApiResponse;
 import com.omninest.common.audit.AdminAuditRecorder;
+import com.omninest.common.security.CurrentUser;
 import com.omninest.common.security.CurrentUserContext;
 import com.omninest.common.security.Permissions;
 import com.omninest.modules.reader.domain.ReaderItem;
@@ -17,6 +18,10 @@ import com.omninest.modules.reader.dto.ReaderDtos.ReaderItemDetailDto;
 import com.omninest.modules.reader.dto.ReaderDtos.ReaderItemDto;
 import com.omninest.modules.reader.dto.ReaderDtos.ReaderNoteDto;
 import com.omninest.modules.reader.dto.ReaderDtos.ReaderReadingStatsDto;
+import com.omninest.modules.reader.dto.ReaderDtos.ReaderScrapeApplyRequest;
+import com.omninest.modules.reader.dto.ReaderDtos.ReaderScrapeBatchRequest;
+import com.omninest.modules.reader.dto.ReaderDtos.ReaderScrapeBatchResponse;
+import com.omninest.modules.reader.dto.ReaderDtos.ReaderScrapeCandidateDto;
 import com.omninest.modules.reader.dto.ReaderDtos.ReaderStatsOverviewDto;
 import com.omninest.modules.reader.dto.ReaderDtos.RecordSessionRequest;
 import com.omninest.modules.reader.dto.ReaderDtos.UpdateAnnotationRequest;
@@ -24,6 +29,7 @@ import com.omninest.modules.reader.dto.ReaderDtos.UpdateItemMetadataRequest;
 import com.omninest.modules.reader.dto.ReaderDtos.UpdateNoteRequest;
 import com.omninest.modules.reader.dto.ReaderDtos.UpdateProgressRequest;
 import com.omninest.modules.reader.dto.ReaderFileTicketDto;
+import com.omninest.modules.reader.event.ReaderScrapeEvent;
 import com.omninest.modules.reader.service.ComicPageAssetService.PageDownloadDescriptor;
 import com.omninest.common.api.PageResponse;
 import com.omninest.modules.reader.service.ReaderComicManifestDtos.ComicManifestDto;
@@ -37,7 +43,9 @@ import com.omninest.modules.reader.service.ReaderImportService;
 import com.omninest.modules.reader.service.ReaderItemService;
 import com.omninest.modules.reader.service.ReaderNoteService;
 import com.omninest.modules.reader.service.ReaderProgressService;
+import com.omninest.modules.reader.service.ReaderScrapeService;
 import com.omninest.modules.reader.service.ReaderStatsService;
+import com.omninest.modules.reader.service.model.ReaderCoverDraft;
 import com.omninest.modules.reader.service.ReaderTextManifestService;
 import com.omninest.modules.reader.service.ReaderTextParseSubmissionService;
 import com.omninest.modules.reader.service.ReaderTxtChapterTextService;
@@ -101,6 +109,7 @@ public class ReaderLibraryController {
     private final ReaderTextManifestService textManifestService;
     private final ReaderTxtChapterTextService chapterTextService;
     private final ReaderTextParseSubmissionService textParseSubmissionService;
+    private final ReaderScrapeService readerScrapeService;
     private final FreshAdminActorVerifier adminActorGuard;
     private final AdminAuditRecorder adminAuditRecorder;
 
@@ -456,6 +465,131 @@ public class ReaderLibraryController {
                 Map.of()
         );
         return ApiResponse.success();
+    }
+
+    /**
+     * 重新提取单本图书的本地内嵌与旁挂元数据（只补空位，不覆盖手工编辑）。
+     */
+    @Operation(summary = "重新提取本地元数据", description = "从 EPUB/CBZ/PDF/TXT 源文件及同目录旁挂文件重新提取简介、类型、出版社与 ISBN 等元数据")
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
+    @PostMapping("/api/v1/reader/items/{itemId}/metadata/extract-local")
+    ApiResponse<ReaderItemDto> extractLocalMetadata(@PathVariable UUID itemId) {
+        CurrentUser user = currentUserContext.requireCurrentUser();
+        boolean isAdmin = hasLibraryManagePermission(user);
+        return ApiResponse.success(readerScrapeService.extractLocalForItem(user.userId(), itemId, isAdmin));
+    }
+
+    /**
+     * 恢复单本图书的本地原始元数据快照。
+     */
+    @Operation(summary = "恢复原始元数据", description = "将手工或刮削覆盖后的元数据恢复为本地原始快照")
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
+    @PostMapping("/api/v1/reader/items/{itemId}/metadata/restore")
+    ApiResponse<ReaderItemDto> restoreOriginalMetadata(@PathVariable UUID itemId) {
+        CurrentUser user = currentUserContext.requireCurrentUser();
+        boolean isAdmin = hasLibraryManagePermission(user);
+        return ApiResponse.success(readerScrapeService.restoreOriginalMetadata(user.userId(), itemId, isAdmin));
+    }
+
+    /**
+     * 异步批量补全存量图书的本地内嵌元数据。
+     */
+    @Operation(summary = "批量回填本地元数据", description = "提交异步任务扫描并补全存量图书缺失的本地简介、标签、出版社与 ISBN")
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
+    @PostMapping("/api/v1/reader/metadata/backfill-local")
+    ApiResponse<ReaderScrapeBatchResponse> backfillLocalMetadata(
+            @RequestBody(required = false) ReaderScrapeBatchRequest request
+    ) {
+        CurrentUser user = currentUserContext.requireCurrentUser();
+        boolean isAdmin = hasLibraryManagePermission(user);
+        boolean includeShared = request != null && request.includeShared();
+        return ApiResponse.success(readerScrapeService.submitBatchTask(
+                user.userId(), isAdmin, ReaderScrapeEvent.MODE_LOCAL_ONLY, includeShared));
+    }
+
+    /**
+     * 查询单本图书的多源在线刮削候选。
+     */
+    @Operation(summary = "查询图书刮削候选", description = "按书名、作者或 ISBN 从已启用的在线元数据提供方检索候选")
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
+    @GetMapping("/api/v1/reader/items/{itemId}/scrape/candidates")
+    ApiResponse<List<ReaderScrapeCandidateDto>> searchScrapeCandidates(
+            @PathVariable UUID itemId,
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String isbn,
+            @RequestParam(required = false) String provider
+    ) {
+        CurrentUser user = currentUserContext.requireCurrentUser();
+        boolean isAdmin = hasLibraryManagePermission(user);
+        return ApiResponse.success(readerScrapeService.searchCandidates(
+                user.userId(), itemId, isAdmin, query, isbn, provider));
+    }
+
+    /**
+     * 经服务端出站代理拉取在线刮削候选的远程封面预览图片。
+     */
+    @Operation(summary = "预览刮削候选封面", description = "通过服务端安全出站客户端代理获取刮削候选的远程封面图片")
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
+    @GetMapping("/api/v1/reader/scrape/cover-preview")
+    ResponseEntity<byte[]> previewScrapeCover(@RequestParam String url) {
+        ReaderCoverDraft draft = readerScrapeService.previewCover(url);
+        if (draft == null || draft.content() == null || draft.content().length == 0) {
+            return ResponseEntity.notFound().build();
+        }
+        MediaType mediaType = MediaType.IMAGE_JPEG;
+        try {
+            if (draft.mimeType() != null && !draft.mimeType().isBlank()) {
+                mediaType = MediaType.parseMediaType(draft.mimeType());
+            }
+        } catch (IllegalArgumentException ignored) {
+            mediaType = MediaType.IMAGE_JPEG;
+        }
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .contentLength(draft.content().length)
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(30)).cachePrivate())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(draft.content());
+    }
+
+    /**
+     * 按字段勾选应用选定的刮削候选到图书条目。
+     */
+    @Operation(summary = "应用刮削候选", description = "将选定的在线元数据候选按勾选字段应用到指定阅读条目")
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
+    @PostMapping("/api/v1/reader/items/{itemId}/scrape/apply")
+    ApiResponse<ReaderItemDto> applyScrapeCandidate(
+            @PathVariable UUID itemId,
+            @Valid @RequestBody ReaderScrapeApplyRequest request
+    ) {
+        CurrentUser user = currentUserContext.requireCurrentUser();
+        boolean isAdmin = hasLibraryManagePermission(user);
+        return ApiResponse.success(readerScrapeService.applyCandidate(user.userId(), itemId, isAdmin, request));
+    }
+
+    /**
+     * 提交整库或缺失项的批量在线刮削异步任务。
+     */
+    @Operation(summary = "批量在线刮削", description = "提交异步任务对缺失元数据的阅读条目执行多源在线刮削")
+    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
+    @PostMapping("/api/v1/reader/scrape/batch")
+    ApiResponse<ReaderScrapeBatchResponse> submitBatchScrape(
+            @RequestBody(required = false) ReaderScrapeBatchRequest request
+    ) {
+        CurrentUser user = currentUserContext.requireCurrentUser();
+        boolean isAdmin = hasLibraryManagePermission(user);
+        String mode = request != null && request.force()
+                ? ReaderScrapeEvent.MODE_ONLINE_FORCE
+                : ReaderScrapeEvent.MODE_ONLINE_FILL_MISSING;
+        boolean includeShared = request != null && request.includeShared();
+        return ApiResponse.success(readerScrapeService.submitBatchTask(
+                user.userId(), isAdmin, mode, includeShared));
+    }
+
+    private boolean hasLibraryManagePermission(CurrentUser user) {
+        return user != null
+                && user.permissions() != null
+                && user.permissions().contains(Permissions.MEDIA_LIBRARY_MANAGE);
     }
 
     /**

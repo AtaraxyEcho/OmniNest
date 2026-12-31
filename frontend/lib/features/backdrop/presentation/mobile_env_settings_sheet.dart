@@ -502,10 +502,11 @@ class _EnvPreview extends StatelessWidget {
     if (thumbnail != null && thumbnail.isNotEmpty) {
       return AppBackdropImage(
         url: thumbnail,
-        cacheKey: 'env-sheet:${value.id}',
+        cacheKey: 'backdrop-preview:${value.id}',
         fit: BoxFit.cover,
         maxDecodeWidth: 720,
-        fallbackUrl: value.path.isNotEmpty ? value.path : null,
+        fallbackUrl:
+            !value.isVideo && value.path.isNotEmpty ? value.path : null,
       );
     }
     if (value.mediaType != AppBackdropMediaType.video &&

@@ -17,6 +17,7 @@ class AppBackdropVideoView extends ConsumerStatefulWidget {
     required this.fit,
     required this.playing,
     required this.muted,
+    this.assetId,
     this.fallbackSource,
     this.onSourceStale,
     this.codecUnsupported = false,
@@ -27,6 +28,9 @@ class AppBackdropVideoView extends ConsumerStatefulWidget {
   final BoxFit fit;
   final bool playing;
   final bool muted;
+
+  /// 素材稳定标识，用于区分同一视频的远端→本地缓存升级与切换到另一段本地缓存视频。
+  final String? assetId;
 
   /// 主源播放失败时的备用地址(通常为内置壁纸本机文件)。
   final String? fallbackSource;
@@ -44,6 +48,7 @@ class AppBackdropVideoView extends ConsumerStatefulWidget {
 
 class _AppBackdropVideoViewState extends ConsumerState<AppBackdropVideoView>
     with WidgetsBindingObserver {
+  final Object _viewOwner = Object();
   bool? _lastLayoutUsable;
   String? _lastSessionSignature;
   bool _usingFallback = false;
@@ -96,7 +101,9 @@ class _AppBackdropVideoViewState extends ConsumerState<AppBackdropVideoView>
     final notifier = _sessionNotifier;
     _sessionNotifier = null;
     if (notifier != null) {
-      scheduleMicrotask(() => notifier.setLayoutUsable(false));
+      scheduleMicrotask(
+        () => notifier.setLayoutUsable(false, owner: _viewOwner),
+      );
     }
     super.dispose();
   }
@@ -138,12 +145,13 @@ class _AppBackdropVideoViewState extends ConsumerState<AppBackdropVideoView>
         // 的透明度 1,避免露出垫底层造成默认壁纸/黑屏闪帧。
         final hasController = session.controller != null;
         final visible = hasController && session.ready && session.renderable;
+        final keepMountedOpacity = visible || (hasController && session.ready);
         if (!hasController) {
           return const SizedBox.shrink();
         }
         return RepaintBoundary(
           child: AnimatedOpacity(
-            opacity: visible ? 1 : 0,
+            opacity: keepMountedOpacity ? 1 : 0,
             duration: MotionToken.reduced(
               context,
               const Duration(milliseconds: 80),
@@ -193,20 +201,28 @@ class _AppBackdropVideoViewState extends ConsumerState<AppBackdropVideoView>
     required bool layoutUsable,
   }) {
     final sourceIdentity = AppBackdropVideoSession.sourceIdentityOf(source);
-    final signature = '$sourceIdentity:$muted:$active:$layoutUsable';
+    final signature =
+        '${widget.assetId}:$sourceIdentity:$muted:$active:$layoutUsable';
     if (_lastSessionSignature == signature &&
         _lastLayoutUsable == layoutUsable) {
       return;
     }
     _lastSessionSignature = signature;
     _lastLayoutUsable = layoutUsable;
+    final assetId = widget.assetId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
       }
       final notifier = ref.read(appBackdropVideoSessionProvider.notifier);
-      notifier.setLayoutUsable(layoutUsable);
-      notifier.configure(path: source, muted: muted, active: active);
+      notifier.setLayoutUsable(layoutUsable, owner: _viewOwner);
+      notifier.configure(
+        path: source,
+        muted: muted,
+        active: active,
+        owner: _viewOwner,
+        assetId: assetId,
+      );
     });
   }
 }

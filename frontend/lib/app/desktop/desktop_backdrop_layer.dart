@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:omninest/app/desktop/desktop_backdrop_scope.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
+import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/window/window_chrome_controller.dart';
@@ -46,10 +47,17 @@ bool desktopBackdropVisibleForRoute(WidgetRef ref, String path) {
 /// 切出壁纸作用域时通过 `Offstage` 保活，并将 `player.pause()` 延后 1 帧到
 /// `addPostFrameCallback` 执行，避免与切页首帧 D3D11 光栅化抢锁。
 class DesktopBackdropLayer extends ConsumerStatefulWidget {
-  const DesktopBackdropLayer({required this.path, super.key});
+  const DesktopBackdropLayer({
+    required this.path,
+    this.suppressed = false,
+    super.key,
+  });
 
   /// 当前工作区路径，用于判定「首页与音乐」范围。
   final String path;
+
+  /// 当前是否被沉浸路由（播放页、查看器、阅读器等）覆盖；置真时立即隐藏并暂停解码。
+  final bool suppressed;
 
   @override
   ConsumerState<DesktopBackdropLayer> createState() =>
@@ -59,8 +67,38 @@ class DesktopBackdropLayer extends ConsumerStatefulWidget {
 class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
   bool? _effectiveActive;
   int _pauseScheduleSeq = 0;
+  bool _modalOpen = desktopModalOpenCountNotifier.value > 0;
 
-  void _syncActiveState(bool desiredActive) {
+  @override
+  void initState() {
+    super.initState();
+    desktopModalOpenCountNotifier.addListener(_onModalCountChanged);
+  }
+
+  @override
+  void dispose() {
+    desktopModalOpenCountNotifier.removeListener(_onModalCountChanged);
+    super.dispose();
+  }
+
+  void _onModalCountChanged() {
+    final next = desktopModalOpenCountNotifier.value > 0;
+    if (next == _modalOpen || !mounted) {
+      return;
+    }
+    // 弹层可能在 build/dispose 期间同步增减计数，延后到微任务/帧后再刷新状态。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final current = desktopModalOpenCountNotifier.value > 0;
+      if (current != _modalOpen) {
+        setState(() => _modalOpen = current);
+      }
+    });
+  }
+
+  void _syncActiveState(bool desiredActive, {bool immediatePause = false}) {
     final current = _effectiveActive;
     if (current == null) {
       _effectiveActive = desiredActive;
@@ -70,6 +108,12 @@ class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
       // 切入壁纸作用域时立即恢复活跃，同时作废此前排队的延后暂停回调。
       _pauseScheduleSeq++;
       _effectiveActive = true;
+      return;
+    }
+    if (immediatePause) {
+      // 沉浸页（如全屏音乐播放页）可能挂载独立壁纸视图或全屏视频，立即让出解码会话。
+      _pauseScheduleSeq++;
+      _effectiveActive = false;
       return;
     }
     if (current) {
@@ -129,9 +173,12 @@ class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
     final isMinimized = ref.watch(
       windowChromeControllerProvider.select((s) => s.isMinimized),
     );
+    final visible = inScope && !widget.suppressed;
+    // 桌面弹层打开时底层已被全窗 BackdropFilter(blur: 6) 遮罩覆盖，暂停动态壁纸解码
+    // 可避免 Windows Impeller 下 30-60fps 视频帧持续触发全窗模糊重算与黑闪。
     final desiredActive =
-        inScope && motionAllowed && routeCurrent && !isMinimized;
-    _syncActiveState(desiredActive);
+        visible && motionAllowed && routeCurrent && !isMinimized && !_modalOpen;
+    _syncActiveState(desiredActive, immediatePause: widget.suppressed);
 
     // 切出壁纸作用域时不再返回空盒子：那样会把 AppBackdropSurface 连同
     // media_kit 的视频纹理整棵树卸载，点回首页再从零挂载，跨栏那一下的
@@ -139,7 +186,7 @@ class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
     // ExcludeSemantics 防止装饰壁纸节点污染 Windows AXTree。
     return ExcludeSemantics(
       child: Offstage(
-        offstage: !inScope,
+        offstage: !visible,
         child: KeyedSubtree(
           key: const ValueKey('desktop-backdrop'),
           child: AppBackdropSurface(

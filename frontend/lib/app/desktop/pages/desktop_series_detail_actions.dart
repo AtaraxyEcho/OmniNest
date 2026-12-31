@@ -8,24 +8,17 @@ import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
-import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
-import 'package:omninest/app/theme/desktop/desktop_motion.dart';
-import 'package:omninest/app/theme/desktop/desktop_skin.dart';
-import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/features/video/domain/series_play_target.dart';
 import 'package:omninest/features/video/video_dashboard.dart';
 
-/// 系列级（TV / Anime）匹配候选弹窗：复用与电影页一致的候选卡片样式。
+/// 系列级（TV / Anime）匹配候选工作台：接入全站三端统一的沉浸画册匹配弹窗。
 Future<void> showDesktopSeriesMatchDialog(
   BuildContext context,
   MovieSeries series,
 ) {
-  return showDesktopDialog<void>(
-    context,
-    builder: (_) => _SeriesMatchCandidatesDialog(series: series),
-  );
+  return showVideoSeriesMatchModal(context, series);
 }
 
 /// 触发系列级批量重新探测。
@@ -219,168 +212,6 @@ Future<void> runDesktopSeriesToggleFavorite(
       failureToast(l10n, l10n.videoFavorite, error),
       kind: DesktopToastKind.error,
       icon: DesktopIcons.info,
-    );
-  }
-}
-
-class _SeriesMatchCandidatesDialog extends ConsumerWidget {
-  const _SeriesMatchCandidatesDialog({required this.series});
-
-  final MovieSeries series;
-
-  Future<void> _apply(
-    BuildContext context,
-    WidgetRef ref,
-    VideoScrapeCandidate candidate,
-  ) async {
-    final l10n = AppLocalizations.of(context);
-    try {
-      await ref
-          .read(movieApiProvider)
-          .createSeriesScrapeTask(
-            seriesId: series.id,
-            force: true,
-            provider: candidate.provider,
-            externalId: candidate.externalId,
-          );
-      if (!context.mounted) return;
-      // 弹窗随即关闭且 candidate provider 为 autoDispose，此处不能再 invalidate，
-      // 否则会在提交刮削的同一秒多发一次无意义候选检索请求。
-      ref.invalidate(movieSeriesDetailProvider(series.id));
-      showDesktopToast(
-        context,
-        l10n.desktopMoviesMatchQueued,
-        icon: DesktopIcons.sparkle,
-      );
-      closeDesktopModal(context);
-    } on Object catch (error) {
-      if (context.mounted) {
-        showDesktopToast(
-          context,
-          failureToast(l10n, l10n.desktopMoviesMatchMetadata, error),
-          kind: DesktopToastKind.error,
-          icon: DesktopIcons.info,
-        );
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
-    final candidates = ref.watch(seriesScrapeCandidatesProvider(series.id));
-    return DesktopDialog(
-      eyebrow: l10n.desktopMoviesMatchMetadata,
-      title: l10n.desktopMoviesMatchTitle,
-      width: 560,
-      content: candidates.when(
-        loading:
-            () => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18),
-              child: Text(
-                l10n.desktopMoviesMatchLoading,
-                style: DesktopType.body(skin.text3),
-              ),
-            ),
-        error:
-            (error, _) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                failureToast(l10n, l10n.desktopMoviesMatchMetadata, error),
-                style: DesktopType.body(skin.text3),
-              ),
-            ),
-        data: (items) {
-          if (items.isEmpty) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18),
-              child: Text(
-                l10n.desktopMoviesMatchEmpty,
-                style: DesktopType.body(skin.text3),
-              ),
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final candidate in items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _SeriesCandidateRow(
-                    candidate: candidate,
-                    onTap: () => unawaited(_apply(context, ref, candidate)),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _SeriesCandidateRow extends StatelessWidget {
-  const _SeriesCandidateRow({required this.candidate, required this.onTap});
-
-  final VideoScrapeCandidate candidate;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    final subtitle = [
-      if (candidate.year != null) '${candidate.year}',
-      if (candidate.provider.isNotEmpty) candidate.provider,
-      if (candidate.externalId.isNotEmpty) '#${candidate.externalId}',
-    ].join(' · ');
-    return DesktopHover(
-      builder:
-          (context, hovered) => GestureDetector(
-            onTap: onTap,
-            child: AnimatedContainer(
-              duration: DesktopMotion.fast,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: hovered ? skin.raise2 : skin.raise,
-                borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
-                border: Border.all(color: skin.line),
-              ),
-              child: Row(
-                children: [
-                  Icon(DesktopIcons.film, size: 16, color: skin.text3),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          candidate.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DesktopType.rowTitle(skin.text),
-                        ),
-                        if (subtitle.isNotEmpty)
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.caption(skin.text3),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (candidate.voteAverage != null) ...[
-                    const SizedBox(width: 8),
-                    DesktopChip(
-                      candidate.voteAverage!.toStringAsFixed(1),
-                      tone: skin.warm,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
     );
   }
 }

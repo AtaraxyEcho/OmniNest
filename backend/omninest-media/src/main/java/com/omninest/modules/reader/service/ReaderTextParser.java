@@ -10,6 +10,7 @@ import com.omninest.modules.reader.service.ComicEpubParser.EpubSpineItem;
 import com.omninest.modules.reader.service.ComicEpubParser.EpubTocEntry;
 import com.omninest.modules.reader.service.ReaderEpubArchiveStager.StagedArchive;
 import com.omninest.modules.reader.service.model.ReaderCoverDraft;
+import com.omninest.modules.reader.service.model.ReaderExtractedMetadata;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
@@ -22,8 +23,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntConsumer;
 import java.util.regex.Pattern;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
@@ -39,7 +40,6 @@ import org.w3c.dom.NodeList;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ReaderTextParser {
 
     /**
@@ -79,6 +79,32 @@ public class ReaderTextParser {
     private final TxtContentDecoder txtContentDecoder;
     private final ReaderEpubArchiveStager epubArchiveStager;
     private final ReaderArchiveSafetyPolicy archiveSafetyPolicy;
+    private final ReaderRuntimeConfigService runtimeConfigService;
+
+    @Autowired
+    public ReaderTextParser(
+            FileMetadataQueryService fileMetadataQueryService,
+            TxtContentDecoder txtContentDecoder,
+            ReaderEpubArchiveStager epubArchiveStager,
+            ReaderArchiveSafetyPolicy archiveSafetyPolicy,
+            ReaderRuntimeConfigService runtimeConfigService
+    ) {
+        this.fileMetadataQueryService = fileMetadataQueryService;
+        this.txtContentDecoder = txtContentDecoder;
+        this.epubArchiveStager = epubArchiveStager;
+        this.archiveSafetyPolicy = archiveSafetyPolicy;
+        this.runtimeConfigService = runtimeConfigService;
+    }
+
+    /** 兼容既有单测的四参构造。 */
+    public ReaderTextParser(
+            FileMetadataQueryService fileMetadataQueryService,
+            TxtContentDecoder txtContentDecoder,
+            ReaderEpubArchiveStager epubArchiveStager,
+            ReaderArchiveSafetyPolicy archiveSafetyPolicy
+    ) {
+        this(fileMetadataQueryService, txtContentDecoder, epubArchiveStager, archiveSafetyPolicy, null);
+    }
 
     /**
      * 解析文本书籍。
@@ -140,17 +166,71 @@ public class ReaderTextParser {
             if (chapters.isEmpty()) {
                 throw new BusinessException(ErrorCode.PARAM_ERROR, "EPUB 未包含可阅读正文");
             }
+            ReaderExtractedMetadata extracted = metadata.metadata();
+            if ((extracted.description() == null || extracted.description().isBlank())
+                    && extractIntroChapterEnabled()) {
+                String introFallback = extractIntroFallbackFromEarlyChapters(archive, chapters);
+                if (introFallback != null) {
+                    extracted = extracted.withDescription(introFallback);
+                }
+            }
             progressReporter.accept(80);
             ReaderCoverDraft cover = epubParser.extractCover(archive, metadata);
-            return new ParsedTextBook(metadata.title(), metadata.author(), null, chapters, cover);
+            return new ParsedTextBook(
+                    metadata.title(),
+                    metadata.author(),
+                    extracted.language(),
+                    chapters,
+                    cover,
+                    extracted
+            );
         } catch (IOException exception) {
             throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "EPUB 解析失败");
         }
     }
 
+    private boolean extractIntroChapterEnabled() {
+        return runtimeConfigService == null || runtimeConfigService.extractIntroChapterEnabled();
+    }
+
+    private String extractIntroFallbackFromEarlyChapters(EpubArchive archive, List<TextChapterDraft> chapters) {
+        int inspectLimit = Math.min(3, chapters.size());
+        for (int i = 0; i < inspectLimit; i++) {
+            TextChapterDraft chapter = chapters.get(i);
+            if (!ReaderMetadataSanitizer.isIntroChapterTitle(chapter.title()) || chapter.contentPath() == null) {
+                continue;
+            }
+            String xhtml = archive.readSmallText(chapter.contentPath());
+            if (xhtml == null || xhtml.isBlank()) {
+                continue;
+            }
+            String body = extractXhtmlBodyPlainText(xhtml);
+            String cleaned = ReaderMetadataSanitizer.sanitizeDescription(body);
+            if (cleaned != null && cleaned.length() >= 30 && cleaned.length() <= 1800) {
+                return cleaned;
+            }
+        }
+        return null;
+    }
+
+    private String extractXhtmlBodyPlainText(String xhtml) {
+        int bodyStart = xhtml.toLowerCase(Locale.ROOT).indexOf("<body");
+        if (bodyStart >= 0) {
+            int tagClose = xhtml.indexOf('>', bodyStart);
+            if (tagClose > bodyStart) {
+                int bodyEnd = xhtml.toLowerCase(Locale.ROOT).lastIndexOf("</body>");
+                return bodyEnd > tagClose
+                        ? xhtml.substring(tagClose + 1, bodyEnd)
+                        : xhtml.substring(tagClose + 1);
+            }
+        }
+        return xhtml;
+    }
+
     private ParsedTextBook parseTxt(FileDescriptor fileNode, IntConsumer progressReporter) {
         Charset charset = txtContentDecoder.detectCharset(fileNode);
         List<TxtCandidate> candidates = new ArrayList<>();
+        StringBuilder preambleBuffer = new StringBuilder();
         int lastReportedProgress = PROGRESS_SCAN_START;
         long totalBytes = Math.max(1L, fileNode.sizeBytes());
         long currentOffset;
@@ -163,6 +243,8 @@ public class ReaderTextParser {
                         && (candidates.isEmpty() || line.offset() > candidates.getLast().start());
                 if (startsChapter) {
                     candidates.add(new TxtCandidate(line.offset(), line.text().length(), normalized));
+                } else if (candidates.isEmpty() && preambleBuffer.length() < 4096) {
+                    preambleBuffer.append(line.text()).append('\n');
                 }
                 lastReportedProgress = reportScanProgress(
                         progressReporter, cursor.consumedBytes(), totalBytes, lastReportedProgress);
@@ -170,8 +252,11 @@ public class ReaderTextParser {
             currentOffset = cursor.offset();
         }
         List<TextChapterDraft> chapters = buildTxtDrafts(candidates, currentOffset);
+        ReaderExtractedMetadata extracted = ReaderMetadataSanitizer.extractTxtPreambleMetadata(
+                preambleBuffer.toString());
         progressReporter.accept(PROGRESS_SCAN_END);
-        return new ParsedTextBook(null, null, charset.name(), chapters, null);
+        // ParsedTextBook.language 保留字符集名以兼容既有解析契约，入库语言走 extracted.language()（BCP-47）。
+        return new ParsedTextBook(null, extracted.authorName(), charset.name(), chapters, null, extracted);
     }
 
     /**
@@ -792,17 +877,41 @@ public class ReaderTextParser {
      *
      * @param title 标题
      * @param author 作者
-     * @param language 语言或字符集
+     * @param language 规范化语言码
      * @param chapters 章节清单
      * @param cover 自动提取的封面
+     * @param metadata 提取到的全量结构化元数据
      */
     public record ParsedTextBook(
             String title,
             String author,
             String language,
             List<TextChapterDraft> chapters,
-            ReaderCoverDraft cover
+            ReaderCoverDraft cover,
+            ReaderExtractedMetadata metadata
     ) {
+        public ParsedTextBook(
+                String title,
+                String author,
+                String language,
+                List<TextChapterDraft> chapters,
+                ReaderCoverDraft cover
+        ) {
+            this(title, author, language, chapters, cover, new ReaderExtractedMetadata(
+                    title, author, null, null, ReaderMetadataSanitizer.normalizeLanguage(language),
+                    null, null, List.of(), null, null, null, null, "LOCAL_EPUB"
+            ));
+        }
+
+        public ReaderExtractedMetadata effectiveMetadata() {
+            if (metadata != null && metadata.hasUsefulFields()) {
+                return metadata;
+            }
+            return new ReaderExtractedMetadata(
+                    title, author, null, null, ReaderMetadataSanitizer.normalizeLanguage(language),
+                    null, null, List.of(), null, null, null, null, "LOCAL_EPUB"
+            );
+        }
     }
 
     /**

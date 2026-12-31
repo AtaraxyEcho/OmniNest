@@ -60,6 +60,8 @@ public final class QueueNames {
     public static final String COMIC_PARSE_ROUTING_KEY = "comic.parse";
     public static final String READER_PARSE_QUEUE = "omni.task.reader-parse";
     public static final String READER_PARSE_ROUTING_KEY = "reader.parse";
+    public static final String READER_SCRAPE_QUEUE = "omni.task.reader-scrape";
+    public static final String READER_SCRAPE_ROUTING_KEY = "reader.scrape";
     public static final String FILE_PURGE_QUEUE = "omni.task.file-purge";
     public static final String FILE_PURGE_ROUTING_KEY = "file.purge";
     public static final String FILE_SECURITY_SCAN_QUEUE = "omni.task.file-security-scan";
@@ -92,6 +94,7 @@ public final class QueueNames {
             PHOTO_MOTION_RESCAN_QUEUE,
             COMIC_PARSE_QUEUE,
             READER_PARSE_QUEUE,
+            READER_SCRAPE_QUEUE,
             FILE_PURGE_QUEUE,
             FILE_SECURITY_SCAN_QUEUE,
             BACKDROP_SECURITY_SCAN_QUEUE,

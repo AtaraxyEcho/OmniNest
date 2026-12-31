@@ -391,7 +391,8 @@ class _DesktopSmoothCollapsibleState extends State<DesktopSmoothCollapsible>
   }
 }
 
-/// 折叠展开小徽标：22×22 轻描边圆角底 + 居中平滑旋转箭头，视觉清晰且与下方树干竖线精确同轴。
+/// 折叠展开小徽标：极简无框柔化圆角命中区 + 居中平滑旋转箭头，
+/// 悬停或激活时给出克制底色反馈，避免传统文件树式的方框生硬感。
 class DesktopTreeDisclosureBadge extends StatelessWidget {
   const DesktopTreeDisclosureBadge({
     required this.expanded,
@@ -415,19 +416,11 @@ class DesktopTreeDisclosureBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color:
             active
-                ? skin.accentWash(skin.isDark ? 0.22 : 0.16)
+                ? skin.accentWash(skin.isDark ? 0.18 : 0.14)
                 : hovered
                 ? skin.raise2
-                : skin.raise,
+                : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color:
-              active
-                  ? skin.accent.withValues(alpha: 0.45)
-                  : hovered
-                  ? skin.line2
-                  : skin.line,
-        ),
       ),
       child: AnimatedRotation(
         turns: expanded ? 0.25 : 0.0,
@@ -441,15 +434,15 @@ class DesktopTreeDisclosureBadge extends StatelessWidget {
                   ? skin.accent
                   : hovered
                   ? skin.text
-                  : skin.text2,
+                  : skin.text3,
         ),
       ),
     );
   }
 }
 
-/// 树形父子层级引导线：在 `depth >= 1` 的子节点左侧绘制清晰的竖向层级参考线
-/// 与末端圆角折枝，避免深层嵌套目录仅靠空白缩进难以对齐父级归属。
+/// 树形父子层级引导线：在 `depth >= 1` 的子节点左侧绘制克制的细竖向对齐轨，
+/// 摒弃旧式终端折角横枝与散点，让目录呈现现代编辑感层次。
 class DesktopChapterTreeGuides extends StatelessWidget {
   const DesktopChapterTreeGuides({
     required this.depth,
@@ -481,7 +474,7 @@ class DesktopChapterTreeGuides extends StatelessWidget {
         ancestorContinuations: ancestorContinuations,
         isLastSibling: isLastSibling,
         stepWidth: stepWidth,
-        color: skin.line2.withValues(alpha: skin.isDark ? 0.48 : 0.62),
+        color: skin.line2.withValues(alpha: skin.isDark ? 0.34 : 0.46),
       ),
       child: Padding(
         padding: EdgeInsets.only(left: leadingWidth),
@@ -518,7 +511,7 @@ class _TreeGuidesPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round
           ..style = PaintingStyle.stroke;
 
-    // 1. 绘制前置祖先层级的连续竖线
+    // 绘制前置祖先层级的连续竖轨
     for (var level = 0; level < depth - 1; level++) {
       final continues =
           level < ancestorContinuations.length
@@ -531,22 +524,11 @@ class _TreeGuidesPainter extends CustomPainter {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
     }
 
-    // 2. 绘制当前层级的连接线（末节点以轻柔圆弧折向右侧，视觉更流畅自然）
-    final branchX = (depth - 0.5) * stepWidth;
-    final midY = size.height * 0.5;
-    final tipX = branchX + stepWidth * 0.44;
-    const cornerR = 4.5;
-    if (isLastSibling) {
-      final path =
-          Path()
-            ..moveTo(branchX, 0)
-            ..lineTo(branchX, math.max(0.0, midY - cornerR))
-            ..quadraticBezierTo(branchX, midY, branchX + cornerR, midY)
-            ..lineTo(tipX, midY);
-      canvas.drawPath(path, paint);
-    } else {
-      canvas.drawLine(Offset(branchX, 0), Offset(branchX, size.height), paint);
-      canvas.drawLine(Offset(branchX, midY), Offset(tipX, midY), paint);
+    // 当前层级仅绘制极细连续竖向缩进轨，末行留出 6px 柔和收口，无折角横枝干扰视线
+    final railX = (depth - 0.5) * stepWidth;
+    final endY = isLastSibling ? math.max(0.0, size.height - 6.0) : size.height;
+    if (endY > 0) {
+      canvas.drawLine(Offset(railX, 0), Offset(railX, endY), paint);
     }
   }
 
@@ -1232,10 +1214,13 @@ class _DesktopBookChaptersSectionState
               ),
               DesktopSmoothCollapsible(
                 expanded: isExpanded,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: childWidgets,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: childWidgets,
+                  ),
                 ),
               ),
             ],
@@ -1345,16 +1330,22 @@ class _BookParentChapterRow extends StatelessWidget {
                   isLastSibling: row.isLastSibling,
                   child: Padding(
                     padding: EdgeInsets.symmetric(
-                      vertical: isTopGroup ? 13 : 11,
+                      vertical: isTopGroup ? 13 : 10,
                     ),
                     child: Row(
                       children: [
-                        DesktopTreeDisclosureBadge(
-                          expanded: row.isExpanded,
-                          active: isCurrent,
-                          hovered: hovered,
+                        // 顶层父级与顶层叶章节保持同一 36px 左槽宽，让全部顶层标题严丝合缝对齐同一纵轴。
+                        SizedBox(
+                          width: isTopGroup ? 36 : 28,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: DesktopTreeDisclosureBadge(
+                              expanded: row.isExpanded,
+                              active: isCurrent,
+                              hovered: hovered,
+                            ),
+                          ),
                         ),
-                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             node.chapter.title,
@@ -1396,11 +1387,25 @@ class _BookParentChapterRow extends StatelessWidget {
                               style: DesktopType.numeric(skin.text3),
                             ),
                           ] else
-                            Text(
-                              l10n.desktopBookChaptersSubCount(
-                                node.descendantCount,
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
                               ),
-                              style: DesktopType.caption(skin.text3),
+                              decoration: BoxDecoration(
+                                color: skin.raise,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                l10n.desktopBookChaptersSubCount(
+                                  node.descendantCount,
+                                ),
+                                style: DesktopType.nano(skin.text3).copyWith(
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
                             ),
                         ],
                         const SizedBox(width: 6),
@@ -1464,86 +1469,166 @@ class _BookLeafChapterRow extends StatelessWidget {
           (context, hovered) => GestureDetector(
             onTap: onTap,
             behavior: HitTestBehavior.opaque,
-            child: AnimatedContainer(
-              duration: DesktopMotion.of(context, DesktopMotion.fast),
-              decoration: BoxDecoration(
-                color:
-                    current
-                        ? skin.accentWash(skin.isDark ? 0.14 : 0.10)
-                        : hovered
-                        ? skin.raise
-                        : Colors.transparent,
-                border:
-                    first || isNested
-                        ? null
-                        : Border(top: BorderSide(color: skin.line)),
-              ),
-              child: Stack(
-                children: [
-                  if (isNested && !first)
-                    Positioned(
-                      left: 18 + node.depth * 22.0,
-                      right: 18,
-                      top: 0,
-                      child: Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: skin.line.withValues(alpha: 0.65),
+            child:
+                isNested
+                    ? Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: DesktopChapterTreeGuides(
+                        depth: node.depth,
+                        ancestorContinuations: row.ancestorContinuations,
+                        isLastSibling: row.isLastSibling,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 2, 0, 2),
+                          child: AnimatedContainer(
+                            duration: DesktopMotion.of(
+                              context,
+                              DesktopMotion.fast,
+                            ),
+                            curve: DesktopMotion.ease,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color:
+                                  current
+                                      ? skin.accentWash(
+                                        skin.isDark ? 0.14 : 0.10,
+                                      )
+                                      : hovered
+                                      ? skin.raise
+                                      : Colors.transparent,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 26,
+                                  child:
+                                      current
+                                          ? Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: Container(
+                                              width: 6,
+                                              height: 6,
+                                              decoration: BoxDecoration(
+                                                color: skin.accent,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                          )
+                                          : Text(
+                                            indexLabel,
+                                            style: DesktopType.nano(
+                                              dimmed
+                                                  ? skin.text3.withValues(
+                                                    alpha: 0.55,
+                                                  )
+                                                  : skin.text3,
+                                            ).copyWith(
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    chapter.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: DesktopType.dense(
+                                      current
+                                          ? skin.accent
+                                          : dimmed
+                                          ? skin.text3
+                                          : skin.text2,
+                                    ).copyWith(
+                                      fontWeight:
+                                          current
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                if (current)
+                                  DesktopChip(
+                                    l10n.readerDetailReadingChapter,
+                                    solid: true,
+                                  )
+                                else if (read)
+                                  Icon(
+                                    DesktopIcons.check,
+                                    size: 13,
+                                    color: skin.text3,
+                                  )
+                                else if (chapter.pageCount != null &&
+                                    chapter.pageCount! > 0)
+                                  Text(
+                                    l10n.bookDetailChapterPages(
+                                      chapter.pageCount!,
+                                    ),
+                                    style: DesktopType.numeric(skin.text3),
+                                  ),
+                                if (hovered && !current) ...[
+                                  const SizedBox(width: 8),
+                                  Icon(
+                                    DesktopIcons.chevron,
+                                    size: 14,
+                                    color: skin.accent,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    child: DesktopChapterTreeGuides(
-                      depth: node.depth,
-                      ancestorContinuations: row.ancestorContinuations,
-                      isLastSibling: row.isLastSibling,
+                    )
+                    : AnimatedContainer(
+                      duration: DesktopMotion.of(context, DesktopMotion.fast),
+                      decoration: BoxDecoration(
+                        color:
+                            current
+                                ? skin.accentWash(skin.isDark ? 0.14 : 0.10)
+                                : hovered
+                                ? skin.raise
+                                : Colors.transparent,
+                        border:
+                            first
+                                ? null
+                                : Border(top: BorderSide(color: skin.line)),
+                      ),
                       child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          vertical: isNested ? 11 : 13,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 13,
                         ),
                         child: Row(
                           children: [
-                            if (isNested)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 10),
-                                child: Container(
-                                  width: 5,
-                                  height: 5,
-                                  decoration: BoxDecoration(
-                                    color:
-                                        current
-                                            ? skin.accent
-                                            : dimmed
-                                            ? skin.text3.withValues(alpha: 0.45)
-                                            : skin.text3.withValues(alpha: 0.7),
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                              )
-                            else
-                              SizedBox(
-                                width: 36,
-                                child: Text(
-                                  indexLabel,
-                                  style: DesktopType.chapterRowTitle(
-                                    current
-                                        ? skin.accent
-                                        : dimmed
-                                        ? skin.text3.withValues(alpha: 0.65)
-                                        : skin.text3,
-                                  ).copyWith(
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
+                            SizedBox(
+                              width: 36,
+                              child: Text(
+                                indexLabel,
+                                style: DesktopType.chapterRowTitle(
+                                  current
+                                      ? skin.accent
+                                      : dimmed
+                                      ? skin.text3.withValues(alpha: 0.65)
+                                      : skin.text3,
+                                ).copyWith(
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
+                            ),
                             Expanded(
                               child: Text(
                                 chapter.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: (hasHierarchy && !isNested
+                                style: (hasHierarchy
                                         ? DesktopType.bodyStrong(
                                           current
                                               ? skin.accent
@@ -1596,10 +1681,6 @@ class _BookLeafChapterRow extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
           ),
     );
   }

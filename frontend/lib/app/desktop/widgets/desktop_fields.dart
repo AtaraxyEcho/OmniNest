@@ -128,15 +128,31 @@ class DesktopTextField extends StatefulWidget {
   State<DesktopTextField> createState() => _DesktopTextFieldState();
 }
 
-class _DesktopTextFieldState extends State<DesktopTextField> {
+class _DesktopTextFieldState extends State<DesktopTextField>
+    with WidgetsBindingObserver {
   FocusNode? _internalFocus;
+  bool _windowFocused = true;
 
   FocusNode get _focus => widget.focusNode ?? (_internalFocus ??= FocusNode());
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _windowFocused =
+        lifecycle == null || lifecycle == AppLifecycleState.resumed;
     _focus.addListener(_onFocusChanged);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Windows 窗口失焦（点击外界或切去其他程序）时暂停光标闪烁定时器，
+    // 防止后台窗体每 500ms 持续向全窗 BackdropFilter 提交重绘帧诱发黑闪。
+    final focused = state == AppLifecycleState.resumed;
+    if (focused != _windowFocused && mounted) {
+      setState(() => _windowFocused = focused);
+    }
   }
 
   @override
@@ -163,6 +179,7 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     (widget.focusNode ?? _internalFocus)?.removeListener(_onFocusChanged);
     _internalFocus?.dispose();
     super.dispose();
@@ -244,6 +261,7 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
                 focusNode: _focus,
                 enabled: widget.enabled,
                 autofocus: widget.autofocus,
+                showCursor: _windowFocused,
                 obscureText: widget.obscure,
                 autocorrect: !widget.obscure,
                 enableSuggestions: !widget.obscure,
@@ -314,6 +332,7 @@ class _DesktopTextFieldState extends State<DesktopTextField> {
                       focusNode: _focus,
                       enabled: widget.enabled,
                       autofocus: widget.autofocus,
+                      showCursor: _windowFocused,
                       obscureText: widget.obscure,
                       autocorrect: !widget.obscure,
                       enableSuggestions: !widget.obscure,

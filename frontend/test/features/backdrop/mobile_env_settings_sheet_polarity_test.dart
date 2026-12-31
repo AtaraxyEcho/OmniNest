@@ -116,8 +116,31 @@ Future<void> _flipAppearance(
 }
 
 Color _sheetSurfaceColor(WidgetTester tester) {
-  final surface = tester.widget<DecoratedBox>(find.byKey(_sheetSurfaceKey));
-  return (surface.decoration as BoxDecoration).color!;
+  final blurFinder = find.descendant(
+    of: find.byKey(_sheetSurfaceKey),
+    matching: find.byType(MobileEnvBlur),
+  );
+  final surface = tester.widget<DecoratedBox>(
+    find.descendant(of: blurFinder, matching: find.byType(DecoratedBox)).first,
+  );
+  final decoration = surface.decoration as BoxDecoration;
+  if (decoration.color != null) {
+    return decoration.color!;
+  }
+  final gradient = decoration.gradient! as LinearGradient;
+  return gradient.colors.last;
+}
+
+Brightness _sheetEnvBrightness(WidgetTester tester) {
+  final context = tester.element(
+    find
+        .descendant(
+          of: find.byKey(_sheetSurfaceKey),
+          matching: find.byType(MobileGlassIconButton),
+        )
+        .first,
+  );
+  return MobileEnvPalette.of(context).brightness;
 }
 
 Color _sheetInkColor(WidgetTester tester) {
@@ -137,24 +160,29 @@ void main() {
     _sheetThemeMode = ThemeMode.light;
   });
 
-  testWidgets('视觉环境抽屉浅极性下画纸面实底而不是暗基准', (tester) async {
+  testWidgets('视觉环境抽屉浅极性下画纸面浅底而不是暗基准', (tester) async {
     await _pumpOpenSheet(tester);
 
     expect(find.byKey(_sheetSurfaceKey), findsOneWidget);
-    expect(_sheetSurfaceColor(tester), MobileEnvPalette.light.sheetSolid);
+    expect(_sheetEnvBrightness(tester), Brightness.light);
+    expect(_sheetSurfaceColor(tester).computeLuminance(), greaterThan(0.7));
     expect(
       _sheetSurfaceColor(tester),
-      isNot(MobileEnvPalette.dark.sheetSolid),
+      isNot(MobileEnvPalette.dark.sheetSolid.withValues(alpha: 0.94)),
       reason: '浅极性下不得退回暗基准',
     );
     expect(_sheetInkColor(tester), MobileEnvPalette.light.ink);
   });
 
-  testWidgets('视觉环境抽屉深极性下画深色实底', (tester) async {
+  testWidgets('视觉环境抽屉深极性下画深色玻璃底', (tester) async {
     _sheetThemeMode = ThemeMode.dark;
     await _pumpOpenSheet(tester);
 
-    expect(_sheetSurfaceColor(tester), MobileEnvPalette.dark.sheetSolid);
+    expect(_sheetEnvBrightness(tester), Brightness.dark);
+    expect(
+      _sheetSurfaceColor(tester),
+      MobileEnvPalette.dark.sheetSolid.withValues(alpha: 0.94),
+    );
     expect(_sheetInkColor(tester), MobileEnvPalette.dark.ink);
   });
 
@@ -176,7 +204,8 @@ void main() {
   testWidgets('抽屉不重开，仅翻外观设置也必须跟随极性', (tester) async {
     final container = await _pumpOpenSheet(tester);
 
-    expect(_sheetSurfaceColor(tester), MobileEnvPalette.light.sheetSolid);
+    expect(_sheetEnvBrightness(tester), Brightness.light);
+    expect(_sheetSurfaceColor(tester).computeLuminance(), greaterThan(0.7));
 
     await _flipAppearance(tester, container, ThemeMode.dark);
 
@@ -185,12 +214,17 @@ void main() {
       findsOneWidget,
       reason: '抽屉没有被重开，仍是同一个表面',
     );
-    expect(_sheetSurfaceColor(tester), MobileEnvPalette.dark.sheetSolid);
+    expect(_sheetEnvBrightness(tester), Brightness.dark);
+    expect(
+      _sheetSurfaceColor(tester),
+      MobileEnvPalette.dark.sheetSolid.withValues(alpha: 0.94),
+    );
     expect(_sheetInkColor(tester), MobileEnvPalette.dark.ink);
 
     await _flipAppearance(tester, container, ThemeMode.light);
 
-    expect(_sheetSurfaceColor(tester), MobileEnvPalette.light.sheetSolid);
+    expect(_sheetEnvBrightness(tester), Brightness.light);
+    expect(_sheetSurfaceColor(tester).computeLuminance(), greaterThan(0.7));
     expect(_sheetInkColor(tester), MobileEnvPalette.light.ink);
   });
 }

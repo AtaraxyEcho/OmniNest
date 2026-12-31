@@ -59,7 +59,10 @@ final appBackdropSelectionTargetProvider = Provider<AppBackdropSelectionTarget>(
 );
 
 /// 需要映射专属文案、不自动重试的业务错误码。
+/// 包含存储配额耗尽（4003）与文件体积超限（4002），避免确定性拒绝被误当网络抖动整文件重传。
 const _nonTransientUploadCodes = {
+  '4002',
+  '4003',
   '8002',
   '8003',
   '8004',
@@ -90,6 +93,10 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
 
   /// 视频壁纸本机缓存路径(assetId → 本地文件)。
   final Map<String, String> _localVideoPaths = <String, String>{};
+
+  /// 同步上传互斥锁：在跨越任何 await（文件选择/鉴权/读大小）之前即占位，
+  /// 防止嵌套拖放目标或双击上传按钮并发穿透 _canStartUpload。
+  bool _uploadInProgress = false;
 
   static const Duration _urlRefreshLead = Duration(minutes: 2);
 
@@ -214,7 +221,9 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
   }
 
   /// 拉取服务端素材并写入本地缓存;未登录(如安装引导阶段)与离线时保留缓存内容。
-  Future<void> refreshServerAssets() async {
+  Future<void> refreshServerAssets({
+    Set<String> protectedIds = const <String>{},
+  }) async {
     final session = await ref.read(authSessionProvider.future);
     if (!ref.mounted || !session.isAuthenticated) {
       return;
@@ -225,6 +234,10 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
       if (!ref.mounted) {
         return;
       }
+      final incomingIds = assets.map((asset) => asset.id).toSet();
+      _urlExpiresAt.removeWhere(
+        (id, _) => !incomingIds.contains(id) && !protectedIds.contains(id),
+      );
       for (final asset in assets) {
         final expiresAt = asset.contentUrlExpiresAt;
         if (expiresAt != null) {
@@ -233,7 +246,11 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
           _urlExpiresAt.remove(asset.id);
         }
       }
-      await repository.upsertServerAssets(assets);
+      await repository.upsertServerAssets(
+        assets,
+        pruneMissing: true,
+        protectedIds: protectedIds,
+      );
     } on Exception catch (error) {
       if (kDebugMode) {
         devLog('背景库服务端列表同步失败(可能离线): $error');
@@ -312,44 +329,65 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
   /// 唤起文件选择并逐个上传。
   /// 网络类失败自动重试一次;全部结束后刷新列表并记录失败条目。
   Future<void> addBackdropFiles() async {
-    if (!await _canStartUpload()) {
+    if (_uploadInProgress) {
       return;
     }
-    final picked = await ref.read(appBackdropFilePickerProvider).pick();
-    await _uploadBatch(picked, const []);
+    _uploadInProgress = true;
+    try {
+      if (!await _canStartUpload()) {
+        return;
+      }
+      final picked = await ref.read(appBackdropFilePickerProvider).pick();
+      if (!ref.mounted) {
+        return;
+      }
+      await _uploadBatch(picked, const []);
+    } finally {
+      _uploadInProgress = false;
+    }
   }
 
   /// 上传系统拖放进来的文件。
   /// 扩展名不受支持的条目直接记为不支持格式,不发起上传请求。
   Future<void> addDroppedBackdropFiles(List<XFile> dropped) async {
-    if (dropped.isEmpty) {
+    if (dropped.isEmpty || _uploadInProgress) {
       return;
     }
-    if (!await _canStartUpload()) {
-      return;
-    }
-    final accepted = <BackdropPickedFile>[];
-    final rejected = <BackdropUploadFailure>[];
-    for (final file in dropped) {
-      if (!isBackdropAllowedFileName(file.name)) {
-        rejected.add(BackdropUploadFailure(title: file.name, code: '8002'));
-        continue;
+    _uploadInProgress = true;
+    try {
+      if (!await _canStartUpload()) {
+        return;
       }
-      try {
-        accepted.add(await BackdropPickedFile.fromDroppedFile(file));
-      } on Exception catch (error) {
-        if (kDebugMode) {
-          devLog('背景素材拖放读取失败: ${file.name} $error');
+      final accepted = <BackdropPickedFile>[];
+      final rejected = <BackdropUploadFailure>[];
+      for (final file in dropped) {
+        if (!isBackdropAllowedFileName(file.name)) {
+          rejected.add(BackdropUploadFailure(title: file.name, code: '8002'));
+          continue;
         }
-        rejected.add(BackdropUploadFailure(title: file.name, code: 'UNKNOWN'));
+        try {
+          accepted.add(await BackdropPickedFile.fromDroppedFile(file));
+        } on Exception catch (error) {
+          if (kDebugMode) {
+            devLog('背景素材拖放读取失败: ${file.name} $error');
+          }
+          rejected.add(
+            BackdropUploadFailure(title: file.name, code: 'UNKNOWN'),
+          );
+        }
       }
+      if (!ref.mounted) {
+        return;
+      }
+      await _uploadBatch(accepted, rejected);
+    } finally {
+      _uploadInProgress = false;
     }
-    await _uploadBatch(accepted, rejected);
   }
 
   Future<bool> _canStartUpload() async {
     final session = await ref.read(authSessionProvider.future);
-    if (!session.isAuthenticated) {
+    if (!ref.mounted || !session.isAuthenticated) {
       return false;
     }
     final current = state.asData?.value;
@@ -369,9 +407,17 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
           .copyWith(uploading: true, clearUploadFailures: true),
     );
     final failures = <BackdropUploadFailure>[...knownFailures];
+    final uploadedIds = <String>{};
     for (final file in picked) {
+      if (!ref.mounted) {
+        return;
+      }
       try {
         final asset = await _uploadWithRetry(file);
+        if (!ref.mounted) {
+          return;
+        }
+        uploadedIds.add(asset.id);
         await ref.read(appBackdropRepositoryProvider).upsertServerAssets([
           asset,
         ]);
@@ -387,10 +433,19 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
         failures.add(BackdropUploadFailure(title: file.name, code: 'UNKNOWN'));
       }
     }
-    await refreshServerAssets();
+    if (!ref.mounted) {
+      return;
+    }
+    await refreshServerAssets(protectedIds: uploadedIds);
+    if (!ref.mounted) {
+      return;
+    }
     final refreshed = await _loadCurrentState(
       ref.read(appBackdropRepositoryProvider),
     );
+    if (!ref.mounted) {
+      return;
+    }
     state = AsyncData(
       refreshed.copyWith(uploading: false, failedUploads: failures),
     );
@@ -648,10 +703,41 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
         return;
       }
     }
-    await ref.read(appBackdropRepositoryProvider).clearBackdrops();
+    if (!ref.mounted) {
+      return;
+    }
+    if (failed == 0) {
+      await ref.read(appBackdropRepositoryProvider).clearBackdrops();
+      if (!ref.mounted) {
+        return;
+      }
+      await ref.read(appBackdropLocalVideoCacheProvider).evictAll();
+      _localVideoPaths.clear();
+    } else {
+      // 部分删除失败时仅保留服务端仍存活的素材，同步驱逐已被删素材的本地视频缓存。
+      final remainingIds =
+          (await ref.read(appBackdropRepositoryProvider).loadState()).backdrops
+              .where((item) => item.sourceType == AppBackdropSourceType.server)
+              .map((item) => item.id)
+              .toSet();
+      final cache = ref.read(appBackdropLocalVideoCacheProvider);
+      final removedLocalIds = _localVideoPaths.keys
+          .where((id) => !remainingIds.contains(id))
+          .toList(growable: false);
+      for (final id in removedLocalIds) {
+        await cache.evict(id);
+        _localVideoPaths.remove(id);
+      }
+    }
+    if (!ref.mounted) {
+      return;
+    }
     final refreshed = await _loadCurrentState(
       ref.read(appBackdropRepositoryProvider),
     );
+    if (!ref.mounted) {
+      return;
+    }
     state = AsyncData(
       refreshed.copyWith(
         clearResult: BackdropClearResult(removed: removed, failed: failed),
@@ -677,19 +763,40 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
     }
   }
 
+  /// 清空一次性上传/删除反馈提示。
+  void clearFeedback() {
+    final current = state.asData?.value;
+    if (current == null) {
+      return;
+    }
+    state = AsyncData(
+      current.copyWith(
+        clearMessage: true,
+        failedUploads: const <BackdropUploadFailure>[],
+        clearClearResult: true,
+      ),
+    );
+  }
+
   /// 清空本机视频壁纸缓存。不立即重新下载,避免「清空后马上占满磁盘」;
   /// 下次重新选中视频时再按需缓存。
   Future<int> clearLocalVideoCache() async {
     final cache = ref.read(appBackdropLocalVideoCacheProvider);
     final removed = await cache.evictAll();
+    if (!ref.mounted) {
+      return removed;
+    }
     _localVideoPaths.clear();
     final loaded = await ref.read(appBackdropRepositoryProvider).loadState();
+    if (!ref.mounted) {
+      return removed;
+    }
     final assets = loaded.backdrops
         .map(
           (backdrop) =>
               backdrop.localVideoPath == null
                   ? backdrop
-                  : backdrop.copyWith(localVideoPath: null),
+                  : backdrop.copyWith(clearLocalVideoPath: true),
         )
         .toList(growable: false);
     state = AsyncData(
@@ -824,11 +931,17 @@ class AppBackdropController extends AsyncNotifier<AppBackdropState> {
         if (local == null || !ref.mounted) {
           return;
         }
-        _localVideoPaths[assetId] = local;
         final current = this.state.asData?.value;
         if (current == null) {
+          // 控制器尚在加载中时仅放弃本次状态回写，不误删刚下载完成的本地缓存文件。
           return;
         }
+        if (!current.backdrops.any((backdrop) => backdrop.id == assetId)) {
+          // 下载完成时素材已被删除或清空，立即驱逐落盘文件且不写回内存映射。
+          unawaited(cache.evict(assetId));
+          return;
+        }
+        _localVideoPaths[assetId] = local;
         final nextAssets = current.backdrops
             .map((backdrop) {
               return backdrop.id == assetId

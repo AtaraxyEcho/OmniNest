@@ -410,4 +410,61 @@ class MovieScrapeServiceTest {
                 .extracting(MediaVideoItem::getSeriesId)
                 .containsExactly(SERIES_ID, SERIES_ID);
     }
+
+    @Test
+    void candidatesSupportCustomQueryYearAndProviderFilter() {
+        when(fileMetadataQueryService.findOwnedActive(OWNER_ID, FILE_ID))
+                .thenReturn(Optional.of(file("Wrong.Name.2010.1080p.mkv", "video/x-matroska")));
+        when(videoItemRepository.findByFileNodeId(FILE_ID)).thenReturn(Optional.empty());
+        MetadataProvider tmdb = Mockito.mock(MetadataProvider.class);
+        when(tmdb.providerName()).thenReturn("TMDB");
+        when(tmdb.search(any())).thenReturn(List.of());
+        MetadataProvider other = Mockito.mock(MetadataProvider.class);
+        when(other.providerName()).thenReturn("OTHER");
+
+        MovieScrapeService service = new MovieScrapeService(
+                fileMetadataQueryService, taskRecordService, videoItemRepository,
+                tvSeriesRepository, tvSeasonRepository, fileNameParser, List.of(tmdb, other),
+                taskDispatchService, filePermissionService, mediaLibraryAccessService,
+                readThroughCache);
+
+        service.candidates(OWNER_ID, FILE_ID, "Blade Runner 2049", 2017, "TMDB");
+
+        ArgumentCaptor<FileNameGuess> guessCaptor = ArgumentCaptor.forClass(FileNameGuess.class);
+        verify(tmdb).search(guessCaptor.capture());
+        verify(other, never()).search(any());
+        assertThat(guessCaptor.getValue().title()).isEqualTo("Blade Runner 2049");
+        assertThat(guessCaptor.getValue().year()).isEqualTo(2017);
+    }
+
+    @Test
+    void previewImageDelegatesToSupportingProvider() {
+        byte[] sample = new byte[]{1, 2, 3, 4};
+        MetadataProvider tmdb = new MetadataProvider() {
+            @Override
+            public String providerName() {
+                return "TMDB";
+            }
+
+            @Override
+            public List<ScrapeCandidateDto> search(FileNameGuess guess) {
+                return List.of();
+            }
+
+            @Override
+            public Optional<ImagePreview> downloadImagePreview(String imageUrl) {
+                return Optional.of(new ImagePreview(sample, "image/jpeg"));
+            }
+        };
+        MovieScrapeService service = new MovieScrapeService(
+                fileMetadataQueryService, taskRecordService, videoItemRepository,
+                tvSeriesRepository, tvSeasonRepository, fileNameParser, List.of(tmdb),
+                taskDispatchService, filePermissionService, mediaLibraryAccessService,
+                readThroughCache);
+
+        MetadataProvider.ImagePreview preview = service.previewImage("https://image.tmdb.org/t/p/w500/demo.jpg");
+        assertThat(preview).isNotNull();
+        assertThat(preview.content()).isEqualTo(sample);
+        assertThat(preview.mimeType()).isEqualTo("image/jpeg");
+    }
 }

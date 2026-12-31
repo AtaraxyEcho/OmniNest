@@ -180,7 +180,7 @@ class BuiltinCatalogFlywayMigrationTest {
 
     @Test
     void catalogContainsCompleteRuntimeConfigurationDirectory() throws SQLException {
-        Assertions.assertThat(countObjects("SELECT count(*) FROM omni.config_entries")).isEqualTo(71);
+        Assertions.assertThat(countObjects("SELECT count(*) FROM omni.config_entries")).isEqualTo(84);
         Assertions.assertThat(countObjects("""
                 SELECT count(*)
                 FROM (
@@ -196,6 +196,19 @@ class BuiltinCatalogFlywayMigrationTest {
                         ('media.transcode.enabled'),
                         ('media.import.enabled'),
                         ('reader.import.enabled'),
+                        ('reader.local-metadata.extract-intro-chapter'),
+                        ('reader.scrape.enabled'),
+                        ('reader.scrape.auto-on-import'),
+                        ('reader.scrape.proxy-url'),
+                        ('reader.scrape.bangumi.enabled'),
+                        ('reader.scrape.bangumi.url'),
+                        ('reader.scrape.google-books.enabled'),
+                        ('reader.scrape.google-books.url'),
+                        ('reader.scrape.google-books.api-key'),
+                        ('reader.scrape.open-library.enabled'),
+                        ('reader.scrape.open-library.url'),
+                        ('reader.scrape.custom.base-url'),
+                        ('reader.scrape.custom.api-key'),
                         ('photo.geo.rate'),
                         ('photo.geo.offline'),
                         ('photo.geo.nominatim'),
@@ -270,10 +283,12 @@ class BuiltinCatalogFlywayMigrationTest {
                     'media.tmdb.key',
                     'media.tmdb.token',
                     'weather.qweather.key',
-                    'notification.email.password'
+                    'notification.email.password',
+                    'reader.scrape.google-books.api-key',
+                    'reader.scrape.custom.api-key'
                   )
                   AND config_value = ''
-                """)).isEqualTo(4);
+                """)).isEqualTo(6);
     }
 
     @Test

@@ -147,6 +147,108 @@ class ReaderCoverCandidate {
   final String fileName;
 }
 
+/// 在线图书/漫画元数据刮削候选，对应后端 `ReaderScrapeCandidateDto`。
+class ReaderScrapeCandidate {
+  const ReaderScrapeCandidate({
+    required this.provider,
+    required this.externalId,
+    required this.title,
+    this.authorName,
+    this.description,
+    this.publisher,
+    this.language,
+    this.releaseDate,
+    this.rating,
+    this.genres = const <String>[],
+    this.isbn,
+    this.seriesName,
+    this.volumeNumber,
+    this.coverUrl,
+    this.matchScore = 0,
+  });
+
+  factory ReaderScrapeCandidate.fromJson(Map<String, dynamic> json) {
+    final rawGenres = json['genres'];
+    final genres =
+        rawGenres is List
+            ? rawGenres
+                .map((e) => e?.toString().trim() ?? '')
+                .where((e) => e.isNotEmpty)
+                .toList(growable: false)
+            : const <String>[];
+    final rawRating = json['rating'];
+    final rating = switch (rawRating) {
+      num() => rawRating.toDouble(),
+      _ => double.tryParse(rawRating?.toString() ?? ''),
+    };
+    final rawVolume = json['volumeNumber'];
+    final volumeNumber = switch (rawVolume) {
+      int() => rawVolume,
+      num() => rawVolume.toInt(),
+      _ => int.tryParse(rawVolume?.toString() ?? ''),
+    };
+    return ReaderScrapeCandidate(
+      provider: json['provider']?.toString() ?? '',
+      externalId: json['externalId']?.toString() ?? '',
+      title: json['title']?.toString() ?? '',
+      authorName: _nonEmptyString(json['authorName']),
+      description: _nonEmptyString(json['description']),
+      publisher: _nonEmptyString(json['publisher']),
+      language: _nonEmptyString(json['language']),
+      releaseDate: _nonEmptyString(json['releaseDate']),
+      rating: rating,
+      genres: genres,
+      isbn: _nonEmptyString(json['isbn']),
+      seriesName: _nonEmptyString(json['seriesName']),
+      volumeNumber: volumeNumber,
+      coverUrl: _nonEmptyString(json['coverUrl']),
+      matchScore: (json['matchScore'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final String provider;
+  final String externalId;
+  final String title;
+  final String? authorName;
+  final String? description;
+  final String? publisher;
+  final String? language;
+  final String? releaseDate;
+  final double? rating;
+  final List<String> genres;
+  final String? isbn;
+  final String? seriesName;
+  final int? volumeNumber;
+  final String? coverUrl;
+  final int matchScore;
+
+  static String? _nonEmptyString(dynamic value) {
+    final text = value?.toString().trim();
+    return (text == null || text.isEmpty) ? null : text;
+  }
+}
+
+/// 批量本地回填或在线刮削任务提交结果，对应后端 `ReaderScrapeBatchResponse`。
+class ReaderScrapeBatchResult {
+  const ReaderScrapeBatchResult({
+    required this.taskId,
+    required this.mode,
+    required this.status,
+  });
+
+  factory ReaderScrapeBatchResult.fromJson(Map<String, dynamic> json) {
+    return ReaderScrapeBatchResult(
+      taskId: json['taskId']?.toString() ?? '',
+      mode: json['mode']?.toString() ?? '',
+      status: json['status']?.toString() ?? '',
+    );
+  }
+
+  final String taskId;
+  final String mode;
+  final String status;
+}
+
 /// 阅读排序方式
 enum ReaderSortBy { recent, title }
 

@@ -52,11 +52,18 @@ public record ConfigDefinition(
             "weather.qweather.url",
             "notification.email.web-base-url",
             "app.version.release-notes-url",
-            "app.version.download-url"
+            "app.version.download-url",
+            "reader.scrape.bangumi.url",
+            "reader.scrape.google-books.url",
+            "reader.scrape.open-library.url",
+            "reader.scrape.custom.base-url"
     );
 
     /** 出站代理地址：JDK HttpClient 只支持 HTTP CONNECT，因此比普通 URL 更严。 */
-    private static final Set<String> PROXY_URL_KEYS = Set.of("media.tmdb.proxy-url");
+    private static final Set<String> PROXY_URL_KEYS = Set.of(
+            "media.tmdb.proxy-url",
+            "reader.scrape.proxy-url"
+    );
 
     /**
      * 逗号分隔的运行目录相对路径清单配置：写入时就拒绝绝对路径与目录逃逸，
@@ -147,7 +154,8 @@ public record ConfigDefinition(
                 || key.startsWith("photo.ai.")
                 || key.startsWith("weather.qweather.")
                 || key.startsWith("clamav.")
-                || key.startsWith("notification.email.");
+                || key.startsWith("notification.email.")
+                || key.startsWith("reader.scrape.");
     }
 
     private String normalizeString(String rawValue) {

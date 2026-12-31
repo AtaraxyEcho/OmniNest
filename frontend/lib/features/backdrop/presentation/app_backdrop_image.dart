@@ -70,6 +70,16 @@ class _AppBackdropImageState extends State<AppBackdropImage> {
   String? _failedUrl;
   bool _urlFailedNotified = false;
 
+  @override
+  void didUpdateWidget(covariant AppBackdropImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 签名 URL 刷新或切换素材时清掉旧失败标记，确保新地址能重新尝试并可再次触发刷新。
+    if (oldWidget.url != widget.url || oldWidget.cacheKey != widget.cacheKey) {
+      _failedUrl = null;
+      _urlFailedNotified = false;
+    }
+  }
+
   static const List<int> _decodeTiers = <int>[
     720,
     1080,

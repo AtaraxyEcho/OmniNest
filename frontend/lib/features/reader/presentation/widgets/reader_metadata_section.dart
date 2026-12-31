@@ -39,6 +39,7 @@ class _MetadataSectionState extends ConsumerState<MetadataSection> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _listScrollController = ScrollController();
   String _query = '';
+  bool _batchBusy = false;
 
   @override
   void initState() {
@@ -106,6 +107,48 @@ class _MetadataSectionState extends ConsumerState<MetadataSection> {
     }
   }
 
+  Future<void> _submitBackfillLocal() async {
+    if (_batchBusy) return;
+    final l10n = AppLocalizations.of(context);
+    setState(() => _batchBusy = true);
+    try {
+      await ref
+          .read(readerCenterControllerProvider.notifier)
+          .backfillLocalMetadata();
+      if (!mounted) return;
+      showReaderSnackBar(context, l10n.readerBackfillLocalQueued);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      showReaderSnackBar(
+        context,
+        describeUserFacingError(error, l10n: l10n).displayMessage,
+      );
+    } finally {
+      if (mounted) setState(() => _batchBusy = false);
+    }
+  }
+
+  Future<void> _submitBatchScrape() async {
+    if (_batchBusy) return;
+    final l10n = AppLocalizations.of(context);
+    setState(() => _batchBusy = true);
+    try {
+      await ref
+          .read(readerCenterControllerProvider.notifier)
+          .submitBatchScrape();
+      if (!mounted) return;
+      showReaderSnackBar(context, l10n.readerBatchScrapeQueued);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      showReaderSnackBar(
+        context,
+        describeUserFacingError(error, l10n: l10n).displayMessage,
+      );
+    } finally {
+      if (mounted) setState(() => _batchBusy = false);
+    }
+  }
+
   List<ReaderItem> get _filtered {
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) {
@@ -135,33 +178,65 @@ class _MetadataSectionState extends ConsumerState<MetadataSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: 12,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
           children: [
-            Text(
-              l10n.readerMetadataManagement,
-              style: TextStyle(
-                color: context.readerColors.onSurface,
-                fontSize: AppTypography.headlineSmall,
-                height: 28 / 22,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            SizedBox(width: 14),
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: context.readerColors.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                l10n.readerBookCount(filtered.length),
-                style: TextStyle(
-                  color: context.readerColors.onSurfaceVariant,
-                  fontSize: AppTypography.labelSmall,
-                  height: 14 / 11,
-                  fontWeight: FontWeight.w700,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  l10n.readerMetadataManagement,
+                  style: TextStyle(
+                    color: context.readerColors.onSurface,
+                    fontSize: AppTypography.headlineSmall,
+                    height: 28 / 22,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-              ),
+                const SizedBox(width: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: context.readerColors.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    l10n.readerBookCount(filtered.length),
+                    style: TextStyle(
+                      color: context.readerColors.onSurfaceVariant,
+                      fontSize: AppTypography.labelSmall,
+                      height: 14 / 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed:
+                      _batchBusy
+                          ? null
+                          : () => unawaited(_submitBackfillLocal()),
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: Text(l10n.readerBackfillLocalMetadata),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed:
+                      _batchBusy ? null : () => unawaited(_submitBatchScrape()),
+                  icon: const Icon(Icons.auto_awesome_outlined, size: 16),
+                  label: Text(l10n.readerBatchScrapeMetadata),
+                ),
+              ],
             ),
           ],
         ),
@@ -351,6 +426,8 @@ class _MetadataRowState extends ConsumerState<_MetadataRow> {
     final isShared = item.spaceType == 'SHARED';
     final statusLabel = switch (item.metadataStatus) {
       'PENDING' => l10n.readerStatusPending,
+      'LOCAL_EXTRACTED' => l10n.readerStatusLocalExtracted,
+      'UNMATCHED' => l10n.readerStatusUnmatched,
       'FAILED' => l10n.readerStatusFailed,
       'MANUAL' => l10n.readerStatusManual,
       'MATCHED' => l10n.readerStatusMatched,
@@ -359,6 +436,7 @@ class _MetadataRowState extends ConsumerState<_MetadataRow> {
     final statusColor = switch (item.metadataStatus) {
       'FAILED' => context.readerColors.danger,
       'MATCHED' => context.readerColors.success,
+      'LOCAL_EXTRACTED' => context.readerColors.primary,
       _ => context.readerColors.onSurfaceVariant,
     };
 

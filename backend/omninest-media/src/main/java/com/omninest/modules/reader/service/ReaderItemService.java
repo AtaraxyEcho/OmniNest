@@ -961,7 +961,9 @@ public class ReaderItemService {
                 ReaderMetadataService.seriesName(item),
                 ReaderMetadataService.volumeNumber(item),
                 ReaderMetadataService.coverImageUrl(item),
-                ReaderMetadataService.hasManualOverride(item)
+                ReaderMetadataService.hasManualOverride(item),
+                item.getMetadataStatus(),
+                item.getMetadataSource()
         );
     }
 

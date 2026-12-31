@@ -423,7 +423,7 @@ class _BackdropPresentationCard extends ConsumerWidget {
           unawaited(notifier.setFit(AppBackdropFit.cover));
           unawaited(notifier.setAlignment(AppBackdropAlignment.center));
           unawaited(
-            notifier.setDimAmount(AppBackdropSettings.defaultDimAmount),
+            notifier.setDimAmount(AppBackdropSettings.desktopDefaultDimAmount),
           );
           unawaited(notifier.setBlurAmount(0));
           unawaited(notifier.setVideoMuted(true));
@@ -600,9 +600,64 @@ String _kindLabel(AppLocalizations l10n, AppBackdropAsset asset) {
 /// 设置页「Backdrop library」卡与素材瓦片。
 ///
 /// 与取景框、展示方式卡分文件，是为了把「素材集合 → 网格」的重建粒度
-/// 单独拎出来：拖动暗化/模糊滑杆只改 settings，这里的 Record 比对相等，
+/// 单独拎出来：拖动暗化/模糊滑杆只改 settings，这里的快照值相等比对通过，
 /// 整片网格（含每张瓦片里的预览图）因此不会被拖进每帧重建。
 enum _BackdropFilterKind { all, still, motion, mine }
+
+class _BackdropLibrarySnapshot {
+  const _BackdropLibrarySnapshot({
+    required this.backdrops,
+    required this.selectedId,
+    required this.uploading,
+    required this.failedUploads,
+    required this.clearResult,
+    required this.message,
+  });
+
+  final List<AppBackdropAsset>? backdrops;
+  final String? selectedId;
+  final bool uploading;
+  final List<BackdropUploadFailure> failedUploads;
+  final BackdropClearResult? clearResult;
+  final AppBackdropMessage? message;
+
+  static bool _listEquals<T>(List<T>? a, List<T>? b) {
+    if (identical(a, b)) {
+      return true;
+    }
+    if (a == null || b == null || a.length != b.length) {
+      return false;
+    }
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is _BackdropLibrarySnapshot &&
+            _listEquals(other.backdrops, backdrops) &&
+            other.selectedId == selectedId &&
+            other.uploading == uploading &&
+            _listEquals(other.failedUploads, failedUploads) &&
+            other.clearResult == clearResult &&
+            other.message == message;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    backdrops == null ? null : Object.hashAll(backdrops!),
+    selectedId,
+    uploading,
+    Object.hashAll(failedUploads),
+    clearResult,
+    message,
+  );
+}
 
 class _BackdropLibraryCard extends ConsumerStatefulWidget {
   const _BackdropLibraryCard();
@@ -618,19 +673,37 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
   static const double _quotaBytes = 1024 * 1024 * 1024;
 
   @override
+  void initState() {
+    super.initState();
+    // 打开桌面背景设置时主动向服务端同步一次，及时收敛跨端增删与扫描终态。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      unawaited(
+        ref.read(appBackdropControllerProvider.notifier).syncFromServer(),
+      );
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final notifier = ref.read(appBackdropControllerProvider.notifier);
-    // `AppBackdropState` 没有重写 `operator ==`，直接 `.select` 整个 state
-    // 等于没有隔离；改用逐字段结构相等的 Dart Record，只挑影响网格的字段。
+    // 仅订阅影响素材库网格与反馈条的字段，并按列表元素值相等比对，
+    // 避免拖动暗化/模糊滑杆产生新 state 时将整片缩略图网格拖入每帧重建。
     final library = ref.watch(
       appBackdropControllerProvider.select((async) {
         final value = async.value;
-        return (
+        return _BackdropLibrarySnapshot(
           backdrops: value?.backdrops,
           selectedId: value?.selectedBackdropId,
           uploading: value?.uploading ?? false,
+          failedUploads:
+              value?.failedUploads ?? const <BackdropUploadFailure>[],
+          clearResult: value?.clearResult,
+          message: value?.message,
         );
       }),
     );
@@ -657,6 +730,7 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
     final mine = assets.where(isMine).toList(growable: false);
     final used = assets.fold<int>(0, (sum, asset) => sum + asset.fileSize);
     final pct = used <= 0 ? 0.0 : (used / _quotaBytes).clamp(0.0, 1.0);
+    final feedbackText = _buildFeedbackMessage(l10n, library);
 
     return DesktopCard(
       title: l10n.desktopBackdropLibrary,
@@ -677,6 +751,42 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
               style: DesktopType.caption(skin.text3),
             ),
           ),
+          if (feedbackText != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: skin.warm.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(DesktopMetrics.radius),
+                  border: Border.all(color: skin.warm.withValues(alpha: 0.32)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(DesktopIcons.warning, size: 15, color: skin.warm),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        feedbackText,
+                        style: DesktopType.caption(skin.text),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    DesktopIconButton(
+                      icon: DesktopIcons.close,
+                      size: 22,
+                      iconSize: 13,
+                      color: skin.text3,
+                      tooltip: l10n.coreClose,
+                      onPressed: notifier.clearFeedback,
+                    ),
+                  ],
+                ),
+              ),
+            ),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -735,7 +845,6 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
                         label: l10n.portalLocalBackdropDropHint,
                         busy: library.uploading,
                         onTap: () => unawaited(notifier.addBackdropFiles()),
-                        onFilesDropped: notifier.addDroppedBackdropFiles,
                       ),
                     ),
                     for (final asset in items)
@@ -746,8 +855,11 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
                           selected: library.selectedId == asset.id,
                           removable: isMine(asset),
                           onSelect:
-                              () =>
-                                  unawaited(notifier.selectBackdrop(asset.id)),
+                              asset.isSelectable
+                                  ? () => unawaited(
+                                    notifier.selectBackdrop(asset.id),
+                                  )
+                                  : null,
                           onPreview:
                               () => _openPreview(
                                 context,
@@ -798,6 +910,45 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
     );
   }
 
+  String? _buildFeedbackMessage(
+    AppLocalizations l10n,
+    _BackdropLibrarySnapshot library,
+  ) {
+    if (library.failedUploads.isNotEmpty) {
+      final first = library.failedUploads.first;
+      final reason = switch (first.code) {
+        '8002' => l10n.portalLocalBackdropUnsupportedFormat,
+        '8003' || '4003' => l10n.portalLocalBackdropQuotaExceeded,
+        '8004' || '4002' => l10n.portalLocalBackdropFileTooLarge,
+        '8005' => l10n.portalLocalBackdropScanUnavailable,
+        '8006' => l10n.portalLocalBackdropMalwareDetected,
+        '8007' => l10n.errorBackdropScanFailed,
+        '429' => l10n.portalLocalBackdropRateLimited,
+        _ => null,
+      };
+      final titles = library.failedUploads
+          .map((item) => item.title)
+          .take(3)
+          .join('、');
+      final base = l10n.portalLocalBackdropUploadFailedNames(titles);
+      if (reason != null && reason.isNotEmpty) {
+        return '$base（$reason）';
+      }
+      return base;
+    }
+    final clearResult = library.clearResult;
+    if (clearResult != null && clearResult.failed > 0) {
+      return l10n.portalLocalBackdropClearPartial(
+        clearResult.removed,
+        clearResult.failed,
+      );
+    }
+    if (library.message == AppBackdropMessage.deleteFailed) {
+      return l10n.portalLocalBackdropDeleteFailed;
+    }
+    return null;
+  }
+
   Future<void> _openPreview(
     BuildContext context,
     AppBackdropAsset asset, {
@@ -842,7 +993,7 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
                 variant: DesktopButtonVariant.ghost,
                 onPressed: () => closeDesktopModal(dialogContext),
               ),
-              if (!selected)
+              if (!selected && asset.isSelectable)
                 DesktopButton(
                   label: l10n.desktopBackdropUseAsBackdrop,
                   icon: DesktopIcons.check,
@@ -910,53 +1061,37 @@ class _BackdropLibraryCardState extends ConsumerState<_BackdropLibraryCard> {
   }
 }
 
-class _BackdropAddTile extends StatefulWidget {
+/// 拖放事件统一由外层 `_BackdropGridDropZone` 接管，避免嵌套 DropTarget 导致单次拖放触发两次上传。
+class _BackdropAddTile extends StatelessWidget {
   const _BackdropAddTile({
     required this.label,
     required this.busy,
     required this.onTap,
-    required this.onFilesDropped,
   });
 
   final String label;
   final bool busy;
   final VoidCallback onTap;
-  final Future<void> Function(List<XFile> files) onFilesDropped;
-
-  @override
-  State<_BackdropAddTile> createState() => _BackdropAddTileState();
-}
-
-class _BackdropAddTileState extends State<_BackdropAddTile> {
-  bool _dragging = false;
-
-  void _setDragging(bool value) {
-    if (!mounted || _dragging == value) {
-      return;
-    }
-    setState(() => _dragging = value);
-  }
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    final content = AspectRatio(
+    return AspectRatio(
       aspectRatio: 16 / 10,
       child: DesktopHover(
         builder: (context, hovered) {
-          final active = hovered || _dragging;
           return GestureDetector(
-            onTap: widget.busy ? null : widget.onTap,
+            onTap: busy ? null : onTap,
             behavior: HitTestBehavior.opaque,
             child: AnimatedContainer(
               duration: DesktopMotion.of(context, DesktopMotion.fast),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(DesktopMetrics.radius),
                 border: Border.all(
-                  color: active ? skin.accent : skin.line2,
+                  color: hovered ? skin.accent : skin.line2,
                   width: 1.5,
                 ),
-                color: active ? skin.raise : Colors.transparent,
+                color: hovered ? skin.raise : Colors.transparent,
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -964,18 +1099,18 @@ class _BackdropAddTileState extends State<_BackdropAddTile> {
                   Icon(
                     DesktopIcons.plus,
                     size: 22,
-                    color: active ? skin.accent : skin.text3,
+                    color: hovered ? skin.accent : skin.text3,
                   ),
                   const SizedBox(height: 6),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Text(
-                      widget.label,
+                      label,
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: DesktopType.micro(
-                        active ? skin.accent : skin.text3,
+                        hovered ? skin.accent : skin.text3,
                       ),
                     ),
                   ),
@@ -985,30 +1120,6 @@ class _BackdropAddTileState extends State<_BackdropAddTile> {
           );
         },
       ),
-    );
-    if (isWebPlatform) {
-      return BrowserFileDropTarget(
-        enabled: !widget.busy,
-        onFilesDropped: widget.onFilesDropped,
-        onDragChanged: _setDragging,
-        child: content,
-      );
-    }
-    return DropTarget(
-      enable: !widget.busy,
-      onDragEntered: (_) => _setDragging(true),
-      onDragExited: (_) => _setDragging(false),
-      onDragDone: (details) {
-        _setDragging(false);
-        final files = details.files
-            .whereType<DropItemFile>()
-            .cast<XFile>()
-            .toList(growable: false);
-        if (files.isNotEmpty) {
-          unawaited(widget.onFilesDropped(files));
-        }
-      },
-      child: content,
     );
   }
 }
@@ -1092,7 +1203,7 @@ class _BackdropTile extends StatelessWidget {
   final AppBackdropAsset asset;
   final bool selected;
   final bool removable;
-  final VoidCallback onSelect;
+  final VoidCallback? onSelect;
   final VoidCallback onPreview;
   final VoidCallback onRemove;
 
@@ -1101,6 +1212,16 @@ class _BackdropTile extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final isMotion = asset.mediaType != AppBackdropMediaType.image;
+    final isProcessing = asset.status == AppBackdropAssetStatus.processing;
+    final isFailed = asset.status == AppBackdropAssetStatus.failed;
+    final statusBadgeLabel =
+        isProcessing
+            ? (asset.isVideo
+                ? l10n.portalLocalBackdropProcessingVideo
+                : l10n.portalLocalBackdropProcessing)
+            : isFailed
+            ? l10n.portalLocalBackdropFailed
+            : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1141,6 +1262,48 @@ class _BackdropTile extends StatelessWidget {
                         fit: StackFit.expand,
                         children: [
                           BackdropTilePreview(backdrop: asset),
+                          if (statusBadgeLabel != null)
+                            ColoredBox(
+                              color: Colors.black.withValues(alpha: 0.48),
+                              child: Center(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.72),
+                                    borderRadius: BorderRadius.circular(
+                                      DesktopMetrics.radiusPill,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        isFailed
+                                            ? DesktopIcons.error
+                                            : DesktopIcons.clock,
+                                        size: 12,
+                                        color:
+                                            isFailed ? skin.warm : Colors.white,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text(
+                                          statusBadgeLabel,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: DesktopType.micro(
+                                            Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           // 类型角标（样例 `.bd-kind`）：动态壁纸带播放图标。
                           Positioned(
                             left: 6,

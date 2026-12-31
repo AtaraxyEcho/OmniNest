@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,9 @@ import 'desktop_test_harness.dart';
 
 /// 记录详情页动作是否真的打到后端入口。
 class _FakeDetailActions implements MovieDetailBackendActions {
+  _FakeDetailActions({this.candidates = const <VideoScrapeCandidate>[]});
+
+  final List<VideoScrapeCandidate> candidates;
   final List<String> calls = <String>[];
 
   @override
@@ -27,6 +32,22 @@ class _FakeDetailActions implements MovieDetailBackendActions {
       content: '<movie />',
     );
   }
+
+  @override
+  Future<List<VideoScrapeCandidate>> searchCandidates({
+    required String fileNodeId,
+    String? query,
+    int? year,
+    String? provider,
+  }) async {
+    calls.add(
+      'search:$fileNodeId:${query ?? ''}:${year ?? ''}:${provider ?? ''}',
+    );
+    return candidates;
+  }
+
+  @override
+  Future<Uint8List?> fetchScrapeImagePreview(String imageUrl) async => null;
 
   @override
   Future<ScrapeTask> matchCandidate({
@@ -235,37 +256,37 @@ void main() {
     expect(find.text('Re-match'), findsNothing);
   });
 
-  testWidgets('匹配弹窗列出候选，选中后按该条目创建刮削任务', (tester) async {
-    final actions = _FakeDetailActions();
-    await pumpDetail(
-      tester,
-      actions: actions,
-      extraOverrides: [
-        movieScrapeCandidatesProvider.overrideWith(
-          (ref, fileNodeId) async => const [
-            VideoScrapeCandidate(
-              provider: 'TMDB',
-              externalId: '27205',
-              title: 'Inception',
-              year: 2010,
-              voteAverage: 8.4,
-            ),
-          ],
+  testWidgets('匹配工作台列出候选并展示预览，确认后按该条目创建刮削任务', (tester) async {
+    final actions = _FakeDetailActions(
+      candidates: const [
+        VideoScrapeCandidate(
+          provider: 'TMDB',
+          externalId: '27205',
+          title: 'Inception',
+          originalTitle: 'Inception',
+          year: 2010,
+          runtimeMinutes: 148,
+          voteAverage: 8.4,
+          imdbId: 'tt1375666',
+          genres: ['Sci-Fi', 'Action'],
+          overview: 'A thief steals corporate secrets through dream-sharing.',
         ),
       ],
     );
+    await pumpDetail(tester, actions: actions);
 
     await tester.ensureVisible(find.text('Re-match'));
     await tester.pump();
     await tester.tap(find.text('Re-match'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pumpAndSettle();
 
-    expect(find.text('Choose the right match'), findsOneWidget);
-    expect(find.text('Inception'), findsOneWidget);
+    expect(find.text('Match movie online'), findsOneWidget);
+    expect(find.text('Inception'), findsWidgets);
+    expect(find.textContaining('dream-sharing'), findsOneWidget);
+    expect(find.text('tt1375666'), findsOneWidget);
 
-    await tester.tap(find.text('Inception'));
-    await tester.pump();
+    await tester.tap(find.text('Confirm & scrape'));
+    await tester.pumpAndSettle();
 
     expect(actions.calls, contains('match:f-1:TMDB:27205'));
   });

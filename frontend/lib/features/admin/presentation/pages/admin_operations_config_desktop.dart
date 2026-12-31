@@ -1159,16 +1159,23 @@ bool _isConfigParentDisabled(
   List<AdminConfigEntry> all,
   String Function(AdminConfigEntry) valueOf,
 ) {
-  if (entry.key.endsWith('.enabled')) return false;
-  final lastDot = entry.key.lastIndexOf('.');
-  if (lastDot <= 0) return false;
-  final parentKey = '${entry.key.substring(0, lastDot)}.enabled';
-  for (final candidate in all) {
-    if (candidate.key == parentKey) {
-      return valueOf(candidate) == 'false';
+  // 逐级向上检查所有祖先 `.enabled` 开关（如 reader.scrape.bangumi.url ->
+  // reader.scrape.bangumi.enabled -> reader.scrape.enabled），保证总开关关闭时整棵子树同步置灰。
+  var cursor = entry.key;
+  while (true) {
+    final lastDot = cursor.lastIndexOf('.');
+    if (lastDot <= 0) return false;
+    final prefix = cursor.substring(0, lastDot);
+    final parentKey = '$prefix.enabled';
+    if (parentKey != entry.key) {
+      for (final candidate in all) {
+        if (candidate.key == parentKey && valueOf(candidate) == 'false') {
+          return true;
+        }
+      }
     }
+    cursor = prefix;
   }
-  return false;
 }
 
 Widget _buildConfigValueEditor({
@@ -1676,6 +1683,24 @@ String _configTitle(AppLocalizations l10n, AdminConfigEntry entry) {
             l10n.adminConfigReaderOpenLibraryLanguage,
         'reader.import.enabled': l10n.adminConfigReaderAutoImport,
         'reader.auto-import.enabled': l10n.adminConfigReaderAutoImport,
+        'reader.local-metadata.extract-intro-chapter':
+            l10n.adminConfigReaderLocalIntro,
+        'reader.scrape.enabled': l10n.adminConfigReaderScrapeEnabled,
+        'reader.scrape.auto-on-import':
+            l10n.adminConfigReaderScrapeAutoOnImport,
+        'reader.scrape.proxy-url': l10n.adminConfigReaderScrapeProxyUrl,
+        'reader.scrape.bangumi.enabled': l10n.adminConfigReaderBangumiEnabled,
+        'reader.scrape.bangumi.url': l10n.adminConfigReaderBangumiUrl,
+        'reader.scrape.google-books.enabled':
+            l10n.adminConfigReaderGoogleBooksEnabled,
+        'reader.scrape.google-books.url': l10n.adminConfigReaderGoogleBooksUrl,
+        'reader.scrape.google-books.api-key':
+            l10n.adminConfigReaderGoogleBooksApiKey,
+        'reader.scrape.open-library.enabled':
+            l10n.adminConfigReaderOpenLibraryEnabled,
+        'reader.scrape.open-library.url': l10n.adminConfigReaderOpenLibraryUrl,
+        'reader.scrape.custom.base-url': l10n.adminConfigReaderCustomBaseUrl,
+        'reader.scrape.custom.api-key': l10n.adminConfigReaderCustomApiKey,
         'music.musicbrainz.enabled': l10n.adminConfigMusicBrainzEnabled,
         'music.metadata-provider.musicbrainz.enabled':
             l10n.adminConfigMusicBrainzEnabled,
@@ -1784,6 +1809,30 @@ String _configTitle(AppLocalizations l10n, AdminConfigEntry entry) {
       l10n.adminConfigQWeatherCredentialId,
     'config.integration.qweather.privateKey' =>
       l10n.adminConfigQWeatherPrivateKey,
+    'config.reader.localMetadataIntroChapter' =>
+      l10n.adminConfigReaderLocalIntro,
+    'config.integration.reader.enabled' => l10n.adminConfigReaderScrapeEnabled,
+    'config.integration.reader.autoOnImport' =>
+      l10n.adminConfigReaderScrapeAutoOnImport,
+    'config.integration.reader.proxyUrl' =>
+      l10n.adminConfigReaderScrapeProxyUrl,
+    'config.integration.reader.bangumiEnabled' =>
+      l10n.adminConfigReaderBangumiEnabled,
+    'config.integration.reader.bangumiUrl' => l10n.adminConfigReaderBangumiUrl,
+    'config.integration.reader.googleBooksEnabled' =>
+      l10n.adminConfigReaderGoogleBooksEnabled,
+    'config.integration.reader.googleBooksUrl' =>
+      l10n.adminConfigReaderGoogleBooksUrl,
+    'config.integration.reader.googleBooksApiKey' =>
+      l10n.adminConfigReaderGoogleBooksApiKey,
+    'config.integration.reader.openLibraryEnabled' =>
+      l10n.adminConfigReaderOpenLibraryEnabled,
+    'config.integration.reader.openLibraryUrl' =>
+      l10n.adminConfigReaderOpenLibraryUrl,
+    'config.integration.reader.customBaseUrl' =>
+      l10n.adminConfigReaderCustomBaseUrl,
+    'config.integration.reader.customApiKey' =>
+      l10n.adminConfigReaderCustomApiKey,
     _ => l10n.adminConfigUnknownItem,
   };
 }
@@ -1863,6 +1912,23 @@ String _configDescription(AppLocalizations l10n, AdminConfigEntry entry) {
         'reader.import.enabled': l10n.adminConfigReaderAutoImportDescription,
         'reader.auto-import.enabled':
             l10n.adminConfigReaderAutoImportDescription,
+        'reader.local-metadata.extract-intro-chapter':
+            l10n.adminConfigReaderLocalIntroDescription,
+        'reader.scrape.enabled': l10n.adminConfigReaderScrapeEnabledDescription,
+        'reader.scrape.auto-on-import':
+            l10n.adminConfigReaderScrapeAutoOnImportDescription,
+        'reader.scrape.proxy-url':
+            l10n.adminConfigReaderScrapeProxyUrlDescription,
+        'reader.scrape.bangumi.enabled':
+            l10n.adminConfigReaderBangumiEnabledDescription,
+        'reader.scrape.bangumi.url': l10n.adminConfigEndpointDescription,
+        'reader.scrape.google-books.url': l10n.adminConfigEndpointDescription,
+        'reader.scrape.google-books.api-key':
+            l10n.adminConfigCredentialDescription,
+        'reader.scrape.open-library.url': l10n.adminConfigEndpointDescription,
+        'reader.scrape.custom.base-url':
+            l10n.adminConfigReaderCustomBaseUrlDescription,
+        'reader.scrape.custom.api-key': l10n.adminConfigCredentialDescription,
         'music.import.enabled': l10n.adminConfigMusicAutoImportDescription,
         'music.auto-import.enabled': l10n.adminConfigMusicAutoImportDescription,
         'photo.geo.rate': l10n.adminConfigPhotoGeoRateDescription,
@@ -1986,11 +2052,15 @@ bool _isSensitiveConfigEntry(AdminConfigEntry entry) {
     'config.integration.tmdb.accessToken',
     'config.integration.qweather.privateKey',
     'config.integration.mail.password',
+    'config.integration.reader.googleBooksApiKey',
+    'config.integration.reader.customApiKey',
   };
   const sensitiveKeys = {
     'media.tmdb.key',
     'media.tmdb.token',
     'reader.gbooks.key',
+    'reader.scrape.google-books.api-key',
+    'reader.scrape.custom.api-key',
     'weather.qweather.key',
     'media.metadata-provider.tmdb.api-key',
     'media.metadata-provider.tmdb.access-token',
@@ -2019,6 +2089,12 @@ String adminConfigValueSummary(AppLocalizations l10n, AdminConfigEntry entry) =>
 
 bool adminConfigIsSensitive(AdminConfigEntry entry) =>
     _isSensitiveConfigEntry(entry);
+
+bool adminConfigIsParentDisabled(
+  AdminConfigEntry entry,
+  List<AdminConfigEntry> all,
+  String Function(AdminConfigEntry) valueOf,
+) => _isConfigParentDisabled(entry, all, valueOf);
 
 String adminConfigFormatValue(String key, String value) =>
     _formatConfigValue(key, value);

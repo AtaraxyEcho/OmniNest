@@ -5,7 +5,7 @@ import 'package:omninest/features/backdrop/domain/app_backdrop.dart';
 class AppBackdropSettingsJson {
   const AppBackdropSettingsJson._();
 
-  /// 从偏好快照解析设置;缺失键回落到 [fallback] 的当前值。
+  /// 从偏好快照解析设置;缺失键回落到 [fallback] 的当前值，显式写入 null 则清空对应选中槽。
   static AppBackdropSettings fromPreferences(
     Map<String, dynamic> json,
     AppBackdropSettings fallback,
@@ -13,14 +13,20 @@ class AppBackdropSettingsJson {
     return AppBackdropSettings(
       enabled: _optBool(json['enabled']) ?? fallback.enabled,
       selectedBackdropId:
-          _optString(json['selectedAssetId']) ?? fallback.selectedBackdropId,
+          json.containsKey('selectedAssetId')
+              ? _optString(json['selectedAssetId'])
+              : fallback.selectedBackdropId,
       separateDeviceBackdrops:
           _optBool(json['separateDeviceBackdrops']) ??
           fallback.separateDeviceBackdrops,
       desktopBackdropId:
-          _optString(json['desktopAssetId']) ?? fallback.desktopBackdropId,
+          json.containsKey('desktopAssetId')
+              ? _optString(json['desktopAssetId'])
+              : fallback.desktopBackdropId,
       mobileBackdropId:
-          _optString(json['mobileAssetId']) ?? fallback.mobileBackdropId,
+          json.containsKey('mobileAssetId')
+              ? _optString(json['mobileAssetId'])
+              : fallback.mobileBackdropId,
       fit: AppBackdropFit.fromValue(
         json['fit']?.toString() ?? fallback.fit.value,
       ),

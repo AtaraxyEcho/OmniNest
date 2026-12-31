@@ -9003,5 +9003,122 @@
   "readerBookmarksEmptyHint": "Click the bookmark button above to save your reading spot",
   "readerSettingsGroupAppearance": "Appearance & Comfort",
   "readerSettingsGroupTypography": "Typography & Layout",
-  "readerSettingsGroupExperience": "Reading Experience"
+  "readerSettingsGroupExperience": "Reading Experience",
+  "readerExtractLocalMetadata": "Re-extract local info",
+  "readerExtractLocalSuccess": "Local metadata refreshed",
+  "readerMatchMetadata": "Online match",
+  "readerMatchMetadataTitle": "Match book info",
+  "readerMatchMetadataSearchHint": "Enter title or author keywords",
+  "readerMatchMetadataIsbnHint": "ISBN (optional)",
+  "readerMatchMetadataAllProviders": "All sources",
+  "readerMatchMetadataProviderCustom": "Custom gateway",
+  "readerMatchMetadataSearching": "Searching enabled metadata sources…",
+  "readerMatchMetadataNoResults": "No matching candidates found. Try a shorter title, add an ISBN, or enable more providers in Config Center.",
+  "readerMatchMetadataApply": "Apply selected",
+  "readerMatchMetadataApplied": "Matched metadata applied",
+  "readerMatchMetadataFieldsTitle": "Fields to write (empty fields pre-selected)",
+  "readerMatchMetadataCover": "Cover",
+  "readerMatchMetadataScore": "{score}% match",
+  "@readerMatchMetadataScore": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "readerMatchMetadataSelectCandidateHint": "Select a candidate to preview and choose fields to apply",
+  "readerBackfillLocalMetadata": "Backfill local metadata",
+  "readerBackfillLocalQueued": "Local metadata backfill queued",
+  "readerBatchScrapeMetadata": "Batch online scrape",
+  "readerBatchScrapeQueued": "Batch online scrape queued",
+  "readerDetailManageExtractLocalState": "Re-read embedded synopsis, tags, and publisher from file",
+  "readerDetailManageMatchState": "Search online by title or ISBN and apply selected fields",
+  "adminConfigReaderLocalIntro": "Scan EPUB intro pages as fallback",
+  "adminConfigReaderLocalIntroDescription": "When EPUB OPF lacks a description, scan the first 3 sections for an explicit synopsis page.",
+  "adminConfigReaderScrapeEnabled": "Enable online book metadata scraping",
+  "adminConfigReaderScrapeEnabledDescription": "Allow online metadata lookup from Bangumi, Google Books, Open Library, or a custom gateway.",
+  "adminConfigReaderScrapeAutoOnImport": "Auto-scrape on import",
+  "adminConfigReaderScrapeAutoOnImportDescription": "Automatically queue online scraping when an imported book still lacks a description after local extraction.",
+  "adminConfigReaderScrapeProxyUrl": "Book scraper outbound proxy",
+  "adminConfigReaderScrapeProxyUrlDescription": "Optional HTTP proxy URL (e.g. http://127.0.0.1:7897); leave empty for direct connection.",
+  "adminConfigReaderBangumiEnabled": "Enable Bangumi provider",
+  "adminConfigReaderBangumiEnabledDescription": "Directly accessible in mainland China; well suited for manga, light novels, and Chinese books.",
+  "adminConfigReaderBangumiUrl": "Bangumi API base URL",
+  "adminConfigReaderCustomBaseUrl": "Custom book metadata gateway URL",
+  "adminConfigReaderCustomBaseUrlDescription": "Optional self-hosted book metadata gateway base URL (compatible with /search and /isbn).",
+  "adminConfigReaderCustomApiKey": "Custom book metadata gateway API key",
+  "readerStatusLocalExtracted": "Local extracted",
+  "readerStatusUnmatched": "Unmatched",
+  "readerOverviewEmptyHint": "Re-extract embedded synopsis and tags from the file, or match online from book providers.",
+  "readerMatchFieldFill": "Fill",
+  "readerMatchFieldReplace": "Replace",
+  "readerMatchSelectEmpty": "Empty only",
+  "readerMatchSelectAll": "Select all",
+  "readerMatchResultsCount": "Matches · {count}",
+  "@readerMatchResultsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readerMatchSelectedCount": "{selected} of {total} selected",
+  "@readerMatchSelectedCount": {
+    "placeholders": {
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "readerMatchFooterHint": "Original metadata snapshot is kept so you can restore anytime",
+  "readerMatchTabCandidates": "Matches ({count})",
+  "@readerMatchTabCandidates": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readerMatchTabFields": "Fields ({selected}/{total})",
+  "@readerMatchTabFields": {
+    "placeholders": {
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "metadataMatchBackToCandidates": "Back to matches",
+  "metadataMatchTapToInspect": "Tap a match to preview and confirm",
+  "metadataMatchLocalCurrent": "Local: {value}",
+  "@metadataMatchLocalCurrent": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "metadataMatchSearch": "Search",
+  "metadataMatchAuxIsbn": "ISBN",
+  "metadataMatchAuxYear": "Year",
+  "metadataMatchYearHint": "Release year (optional, e.g. 2017)",
+  "videoMatchSearchHint": "Search by title or original name",
+  "videoMatchTitleMovie": "Match movie online",
+  "videoMatchTitleSeries": "Match series online",
+  "videoMatchAllProviders": "All sources",
+  "videoMatchConfirmScrape": "Confirm & scrape",
+  "videoMatchFooterHint": "Queues background scraping for posters, backdrops, and cast",
+  "videoMatchCompareHeading": "Match mapping",
+  "videoMatchOverviewHeading": "Synopsis",
+  "videoMatchScopePosters": "Posters & backdrops",
+  "videoMatchScopeCast": "Cast & crew",
+  "videoMatchScopeRatings": "Ratings & genres",
+  "videoMatchScopeEpisodes": "Seasons & episodes",
+  "videoMatchSelectCandidateHint": "Select a candidate to preview poster, synopsis, and release details",
+  "videoMatchNoResultsHint": "No matches found. Try simplifying the title, using the original title, or clearing the year."
 }

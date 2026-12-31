@@ -3,12 +3,15 @@ package com.omninest.modules.reader.service;
 import com.omninest.modules.reader.service.model.ComicManifestDraft.ComicCatalogDraftNode;
 import com.omninest.modules.reader.service.model.ComicManifestDraft.ComicPageDraft;
 import com.omninest.modules.reader.service.model.ReaderCoverDraft;
+import com.omninest.modules.reader.service.model.ReaderExtractedMetadata;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -50,8 +53,22 @@ public class ComicEpubParser {
             List<EpubSpineItem> spine,
             Map<String, EpubManifestItem> manifest,
             List<EpubTocEntry> toc,
-            EpubCover cover
-    ) {}
+            EpubCover cover,
+            ReaderExtractedMetadata metadata
+    ) {
+        public EpubParseResult(
+                String title,
+                String author,
+                String readingDirection,
+                List<EpubSpineItem> spine,
+                Map<String, EpubManifestItem> manifest,
+                List<EpubTocEntry> toc,
+                EpubCover cover
+        ) {
+            this(title, author, readingDirection, spine, manifest, toc, cover,
+                    ReaderExtractedMetadata.empty("LOCAL_EPUB"));
+        }
+    }
 
     /**
      * EPUB 封面引用。
@@ -128,8 +145,6 @@ public class ComicEpubParser {
 
             // 3. 解析 OPF
             Document opfDoc = parseXml(opfXml);
-            String title = extractMetadataText(opfDoc, "title");
-            String author = extractMetadataText(opfDoc, "creator");
 
             // manifest
             Map<String, EpubManifestItem> manifest = parseManifest(opfDoc, opfDir);
@@ -145,6 +160,10 @@ public class ComicEpubParser {
                 readingDirection = spineElement.getAttribute("page-progression-direction");
                 if (readingDirection.isEmpty()) readingDirection = null;
             }
+
+            ReaderExtractedMetadata extractedMetadata = extractOpfMetadata(opfDoc, readingDirection);
+            String title = extractedMetadata.title() == null ? "" : extractedMetadata.title();
+            String author = extractedMetadata.authorName() == null ? "" : extractedMetadata.authorName();
 
             // 4. 尝试读取 nav.xhtml 或 toc.ncx
             List<EpubTocEntry> toc = new ArrayList<>();
@@ -166,7 +185,8 @@ public class ComicEpubParser {
             }
 
             EpubCover cover = findCover(archive, opfDoc, opfDir, manifest, spine);
-            return new EpubParseResult(title, author, readingDirection, spine, manifest, toc, cover);
+            return new EpubParseResult(
+                    title, author, readingDirection, spine, manifest, toc, cover, extractedMetadata);
         } catch (Exception e) {
             log.error("EPUB 元数据解析失败", e);
             return null;
@@ -442,6 +462,155 @@ public class ComicEpubParser {
             return nodes.item(0).getTextContent().trim();
         }
         return "";
+    }
+
+    /**
+     * 提取 OPF 2.0 / 3.0 与 Calibre 扩展元数据（简介、分类、出版社、日期、语言、ISBN、系列卷号与评分）。
+     */
+    ReaderExtractedMetadata extractOpfMetadata(Document opfDoc, String readingDirection) {
+        String title = extractMetadataText(opfDoc, "title");
+        if (title.isBlank()) {
+            title = null;
+        }
+        String author = extractAuthors(opfDoc);
+        String description = ReaderMetadataSanitizer.sanitizeDescription(extractJoinedMetadataText(opfDoc, "description"));
+        String publisher = ReaderMetadataSanitizer.sanitizePublisher(extractMetadataText(opfDoc, "publisher"));
+        String language = ReaderMetadataSanitizer.normalizeLanguage(extractMetadataText(opfDoc, "language"));
+        LocalDate releaseDate = extractPublicationDate(opfDoc);
+        List<String> genres = ReaderMetadataSanitizer.sanitizeGenres(extractAllMetadataTexts(opfDoc, "subject"));
+        String isbn = ReaderMetadataSanitizer.extractValidIsbn(extractAllMetadataTexts(opfDoc, "identifier"));
+
+        String seriesName = null;
+        Integer volumeNumber = null;
+        BigDecimal rating = null;
+        NodeList metas = opfDoc.getElementsByTagNameNS("*", "meta");
+        for (int i = 0; i < metas.getLength(); i++) {
+            if (!(metas.item(i) instanceof Element meta)) {
+                continue;
+            }
+            String nameAttr = meta.getAttribute("name").trim().toLowerCase(Locale.ROOT);
+            String contentAttr = meta.getAttribute("content").trim();
+            String propAttr = meta.getAttribute("property").trim().toLowerCase(Locale.ROOT);
+            String textContent = meta.getTextContent() == null ? "" : meta.getTextContent().trim();
+
+            if ("calibre:series".equals(nameAttr) && !contentAttr.isEmpty() && seriesName == null) {
+                seriesName = contentAttr;
+            } else if ("calibre:series_index".equals(nameAttr) && !contentAttr.isEmpty() && volumeNumber == null) {
+                volumeNumber = ReaderMetadataSanitizer.parsePositiveInt(contentAttr);
+            } else if ("calibre:rating".equals(nameAttr) && !contentAttr.isEmpty() && rating == null) {
+                rating = ReaderMetadataSanitizer.parseRating(contentAttr);
+            } else if ("belongs-to-collection".equals(propAttr) && !textContent.isEmpty() && seriesName == null) {
+                seriesName = textContent;
+            } else if ("group-position".equals(propAttr) && !textContent.isEmpty() && volumeNumber == null) {
+                volumeNumber = ReaderMetadataSanitizer.parsePositiveInt(textContent);
+            }
+        }
+
+        return new ReaderExtractedMetadata(
+                title,
+                author,
+                description,
+                publisher,
+                language,
+                releaseDate,
+                rating,
+                genres,
+                isbn,
+                seriesName,
+                volumeNumber,
+                readingDirection,
+                "LOCAL_EPUB"
+        );
+    }
+
+    private String extractAuthors(Document opfDoc) {
+        NodeList creators = opfDoc.getElementsByTagNameNS("*", "creator");
+        if (creators.getLength() == 0) {
+            return null;
+        }
+        Map<String, String> roleByRefId = new LinkedHashMap<>();
+        NodeList metas = opfDoc.getElementsByTagNameNS("*", "meta");
+        for (int i = 0; i < metas.getLength(); i++) {
+            if (metas.item(i) instanceof Element meta
+                    && "role".equalsIgnoreCase(meta.getAttribute("property").trim())) {
+                String refines = meta.getAttribute("refines").trim();
+                if (refines.startsWith("#")) {
+                    roleByRefId.put(refines.substring(1), meta.getTextContent().trim().toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+
+        List<String> primaryAuthors = new ArrayList<>();
+        List<String> allCreators = new ArrayList<>();
+        for (int i = 0; i < creators.getLength(); i++) {
+            if (!(creators.item(i) instanceof Element el)) {
+                continue;
+            }
+            String text = el.getTextContent() == null ? "" : el.getTextContent().trim();
+            if (text.isEmpty()) {
+                continue;
+            }
+            allCreators.add(text);
+            String role = el.getAttributeNS("http://www.idpf.org/2007/opf", "role").trim().toLowerCase(Locale.ROOT);
+            if (role.isEmpty()) {
+                role = el.getAttribute("opf:role").trim().toLowerCase(Locale.ROOT);
+            }
+            if (role.isEmpty()) {
+                String id = el.getAttribute("id").trim();
+                if (!id.isEmpty()) {
+                    role = roleByRefId.getOrDefault(id, "");
+                }
+            }
+            if (role.isEmpty() || "aut".equals(role)) {
+                primaryAuthors.add(text);
+            }
+        }
+        return ReaderMetadataSanitizer.joinDistinctAuthors(primaryAuthors.isEmpty() ? allCreators : primaryAuthors);
+    }
+
+    private LocalDate extractPublicationDate(Document opfDoc) {
+        NodeList dates = opfDoc.getElementsByTagNameNS("*", "date");
+        LocalDate fallback = null;
+        for (int i = 0; i < dates.getLength(); i++) {
+            if (!(dates.item(i) instanceof Element el)) {
+                continue;
+            }
+            LocalDate parsed = ReaderMetadataSanitizer.parseFlexibleDate(el.getTextContent());
+            if (parsed == null) {
+                continue;
+            }
+            String event = el.getAttributeNS("http://www.idpf.org/2007/opf", "event").trim().toLowerCase(Locale.ROOT);
+            if (event.isEmpty()) {
+                event = el.getAttribute("opf:event").trim().toLowerCase(Locale.ROOT);
+            }
+            if ("publication".equals(event) || "original-publication".equals(event)) {
+                return parsed;
+            }
+            if (fallback == null) {
+                fallback = parsed;
+            }
+        }
+        return fallback;
+    }
+
+    private List<String> extractAllMetadataTexts(Document opfDoc, String name) {
+        NodeList nodes = opfDoc.getElementsByTagNameNS("*", name);
+        List<String> values = new ArrayList<>();
+        for (int i = 0; i < nodes.getLength(); i++) {
+            String text = nodes.item(i).getTextContent();
+            if (text != null && !text.isBlank()) {
+                values.add(text.trim());
+            }
+        }
+        return values;
+    }
+
+    private String extractJoinedMetadataText(Document opfDoc, String name) {
+        List<String> values = extractAllMetadataTexts(opfDoc, name);
+        if (values.isEmpty()) {
+            return null;
+        }
+        return String.join("\n\n", values);
     }
 
     private Map<String, EpubManifestItem> parseManifest(Document opfDoc, String opfDir) {

@@ -368,7 +368,7 @@ class _AppBackdropSettingsContentState
       return switch (failure.code) {
         '8003' || '4003' => l10n.portalLocalBackdropQuotaExceeded,
         '8002' => l10n.portalLocalBackdropUnsupportedFormat,
-        '8004' => l10n.portalLocalBackdropFileTooLarge,
+        '8004' || '4002' => l10n.portalLocalBackdropFileTooLarge,
         '8005' => l10n.portalLocalBackdropScanUnavailable,
         '8006' => l10n.portalLocalBackdropMalwareDetected,
         '8007' => l10n.portalLocalBackdropScanFailed,

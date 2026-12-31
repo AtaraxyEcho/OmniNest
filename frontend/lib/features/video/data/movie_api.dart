@@ -464,10 +464,24 @@ mixin MovieApiCatalog on MovieApiBase {
     return _videoItemFromJson(parseData(response.data));
   }
 
-  Future<List<VideoScrapeCandidate>> scrapeCandidates(String fileNodeId) async {
+  Future<List<VideoScrapeCandidate>> scrapeCandidates(
+    String fileNodeId, {
+    String? query,
+    int? year,
+    String? provider,
+  }) async {
+    final trimmedQuery = query?.trim();
+    final trimmedProvider = provider?.trim();
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/video/scrape/candidates',
-      queryParameters: {'fileNodeId': fileNodeId},
+      queryParameters: {
+        'fileNodeId': fileNodeId,
+        if (trimmedQuery != null && trimmedQuery.isNotEmpty)
+          'query': trimmedQuery,
+        if (year != null) 'year': year,
+        if (trimmedProvider != null && trimmedProvider.isNotEmpty)
+          'provider': trimmedProvider,
+      },
       // 候选接口是幂等只读请求，5xx/超时重试会把 25s 预算放大成 ~75s；后端已在 18s 内返回结构化错误。
       options: Options(
         receiveTimeout: const Duration(seconds: 25),
@@ -475,6 +489,28 @@ mixin MovieApiCatalog on MovieApiBase {
       ),
     );
     return parseList(response.data).map(VideoScrapeCandidate.fromJson).toList();
+  }
+
+  /// 经服务端出站代理拉取影视刮削候选远程海报或剧照预览字节。
+  Future<Uint8List?> fetchScrapeImagePreview(String imageUrl) async {
+    final trimmed = imageUrl.trim();
+    if (trimmed.isEmpty) return null;
+    final response = await apiClient.dio.get<List<int>>(
+      '/video/scrape/image-preview',
+      queryParameters: {'url': trimmed},
+      options: Options(
+        responseType: ResponseType.bytes,
+        validateStatus: (status) => status == 200 || status == 404,
+      ),
+    );
+    if (response.statusCode != 200) {
+      return null;
+    }
+    final data = response.data;
+    if (data == null || data.isEmpty) {
+      return null;
+    }
+    return data is Uint8List ? data : Uint8List.fromList(data);
   }
 
   /// 创建刮削任务；传入 [provider] 与 [externalId] 时按用户选中的候选刮削。
@@ -718,10 +754,22 @@ mixin MovieApiCatalog on MovieApiBase {
   }
 
   Future<List<VideoScrapeCandidate>> seriesScrapeCandidates(
-    String seriesId,
-  ) async {
+    String seriesId, {
+    String? query,
+    int? year,
+    String? provider,
+  }) async {
+    final trimmedQuery = query?.trim();
+    final trimmedProvider = provider?.trim();
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/video/series/${Uri.encodeComponent(seriesId)}/scrape/candidates',
+      queryParameters: {
+        if (trimmedQuery != null && trimmedQuery.isNotEmpty)
+          'query': trimmedQuery,
+        if (year != null) 'year': year,
+        if (trimmedProvider != null && trimmedProvider.isNotEmpty)
+          'provider': trimmedProvider,
+      },
       options: Options(
         receiveTimeout: const Duration(seconds: 25),
         extra: const {skipServerErrorRetryKey: true},

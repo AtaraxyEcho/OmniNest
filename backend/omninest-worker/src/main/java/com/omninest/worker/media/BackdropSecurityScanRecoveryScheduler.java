@@ -56,7 +56,12 @@ public class BackdropSecurityScanRecoveryScheduler {
             taskRecordService.listStaleRunningTaskIds(TASK_TYPE, cutoff, RECOVERY_BATCH_SIZE)
                     .forEach(taskId -> recoverOne(taskId, cutoff));
         } finally {
-            distributedLock.unlock(RECOVERY_LOCK_KEY, token);
+            try {
+                distributedLock.unlock(RECOVERY_LOCK_KEY, token);
+            } catch (RuntimeException exception) {
+                log.warn("背景素材安全扫描恢复分布式锁释放失败: lockKey={}, errorType={}",
+                        RECOVERY_LOCK_KEY, exception.getClass().getSimpleName());
+            }
         }
     }
 

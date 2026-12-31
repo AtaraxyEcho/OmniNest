@@ -18375,4 +18375,243 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get readerSettingsGroupExperience => 'Reading Experience';
+
+  @override
+  String get readerExtractLocalMetadata => 'Re-extract local info';
+
+  @override
+  String get readerExtractLocalSuccess => 'Local metadata refreshed';
+
+  @override
+  String get readerMatchMetadata => 'Online match';
+
+  @override
+  String get readerMatchMetadataTitle => 'Match book info';
+
+  @override
+  String get readerMatchMetadataSearchHint => 'Enter title or author keywords';
+
+  @override
+  String get readerMatchMetadataIsbnHint => 'ISBN (optional)';
+
+  @override
+  String get readerMatchMetadataAllProviders => 'All sources';
+
+  @override
+  String get readerMatchMetadataProviderCustom => 'Custom gateway';
+
+  @override
+  String get readerMatchMetadataSearching =>
+      'Searching enabled metadata sources…';
+
+  @override
+  String get readerMatchMetadataNoResults =>
+      'No matching candidates found. Try a shorter title, add an ISBN, or enable more providers in Config Center.';
+
+  @override
+  String get readerMatchMetadataApply => 'Apply selected';
+
+  @override
+  String get readerMatchMetadataApplied => 'Matched metadata applied';
+
+  @override
+  String get readerMatchMetadataFieldsTitle =>
+      'Fields to write (empty fields pre-selected)';
+
+  @override
+  String get readerMatchMetadataCover => 'Cover';
+
+  @override
+  String readerMatchMetadataScore(int score) {
+    return '$score% match';
+  }
+
+  @override
+  String get readerMatchMetadataSelectCandidateHint =>
+      'Select a candidate to preview and choose fields to apply';
+
+  @override
+  String get readerBackfillLocalMetadata => 'Backfill local metadata';
+
+  @override
+  String get readerBackfillLocalQueued => 'Local metadata backfill queued';
+
+  @override
+  String get readerBatchScrapeMetadata => 'Batch online scrape';
+
+  @override
+  String get readerBatchScrapeQueued => 'Batch online scrape queued';
+
+  @override
+  String get readerDetailManageExtractLocalState =>
+      'Re-read embedded synopsis, tags, and publisher from file';
+
+  @override
+  String get readerDetailManageMatchState =>
+      'Search online by title or ISBN and apply selected fields';
+
+  @override
+  String get adminConfigReaderLocalIntro => 'Scan EPUB intro pages as fallback';
+
+  @override
+  String get adminConfigReaderLocalIntroDescription =>
+      'When EPUB OPF lacks a description, scan the first 3 sections for an explicit synopsis page.';
+
+  @override
+  String get adminConfigReaderScrapeEnabled =>
+      'Enable online book metadata scraping';
+
+  @override
+  String get adminConfigReaderScrapeEnabledDescription =>
+      'Allow online metadata lookup from Bangumi, Google Books, Open Library, or a custom gateway.';
+
+  @override
+  String get adminConfigReaderScrapeAutoOnImport => 'Auto-scrape on import';
+
+  @override
+  String get adminConfigReaderScrapeAutoOnImportDescription =>
+      'Automatically queue online scraping when an imported book still lacks a description after local extraction.';
+
+  @override
+  String get adminConfigReaderScrapeProxyUrl => 'Book scraper outbound proxy';
+
+  @override
+  String get adminConfigReaderScrapeProxyUrlDescription =>
+      'Optional HTTP proxy URL (e.g. http://127.0.0.1:7897); leave empty for direct connection.';
+
+  @override
+  String get adminConfigReaderBangumiEnabled => 'Enable Bangumi provider';
+
+  @override
+  String get adminConfigReaderBangumiEnabledDescription =>
+      'Directly accessible in mainland China; well suited for manga, light novels, and Chinese books.';
+
+  @override
+  String get adminConfigReaderBangumiUrl => 'Bangumi API base URL';
+
+  @override
+  String get adminConfigReaderCustomBaseUrl =>
+      'Custom book metadata gateway URL';
+
+  @override
+  String get adminConfigReaderCustomBaseUrlDescription =>
+      'Optional self-hosted book metadata gateway base URL (compatible with /search and /isbn).';
+
+  @override
+  String get adminConfigReaderCustomApiKey =>
+      'Custom book metadata gateway API key';
+
+  @override
+  String get readerStatusLocalExtracted => 'Local extracted';
+
+  @override
+  String get readerStatusUnmatched => 'Unmatched';
+
+  @override
+  String get readerOverviewEmptyHint =>
+      'Re-extract embedded synopsis and tags from the file, or match online from book providers.';
+
+  @override
+  String get readerMatchFieldFill => 'Fill';
+
+  @override
+  String get readerMatchFieldReplace => 'Replace';
+
+  @override
+  String get readerMatchSelectEmpty => 'Empty only';
+
+  @override
+  String get readerMatchSelectAll => 'Select all';
+
+  @override
+  String readerMatchResultsCount(int count) {
+    return 'Matches · $count';
+  }
+
+  @override
+  String readerMatchSelectedCount(int selected, int total) {
+    return '$selected of $total selected';
+  }
+
+  @override
+  String get readerMatchFooterHint =>
+      'Original metadata snapshot is kept so you can restore anytime';
+
+  @override
+  String readerMatchTabCandidates(int count) {
+    return 'Matches ($count)';
+  }
+
+  @override
+  String readerMatchTabFields(int selected, int total) {
+    return 'Fields ($selected/$total)';
+  }
+
+  @override
+  String get metadataMatchBackToCandidates => 'Back to matches';
+
+  @override
+  String get metadataMatchTapToInspect => 'Tap a match to preview and confirm';
+
+  @override
+  String metadataMatchLocalCurrent(String value) {
+    return 'Local: $value';
+  }
+
+  @override
+  String get metadataMatchSearch => 'Search';
+
+  @override
+  String get metadataMatchAuxIsbn => 'ISBN';
+
+  @override
+  String get metadataMatchAuxYear => 'Year';
+
+  @override
+  String get metadataMatchYearHint => 'Release year (optional, e.g. 2017)';
+
+  @override
+  String get videoMatchSearchHint => 'Search by title or original name';
+
+  @override
+  String get videoMatchTitleMovie => 'Match movie online';
+
+  @override
+  String get videoMatchTitleSeries => 'Match series online';
+
+  @override
+  String get videoMatchAllProviders => 'All sources';
+
+  @override
+  String get videoMatchConfirmScrape => 'Confirm & scrape';
+
+  @override
+  String get videoMatchFooterHint =>
+      'Queues background scraping for posters, backdrops, and cast';
+
+  @override
+  String get videoMatchCompareHeading => 'Match mapping';
+
+  @override
+  String get videoMatchOverviewHeading => 'Synopsis';
+
+  @override
+  String get videoMatchScopePosters => 'Posters & backdrops';
+
+  @override
+  String get videoMatchScopeCast => 'Cast & crew';
+
+  @override
+  String get videoMatchScopeRatings => 'Ratings & genres';
+
+  @override
+  String get videoMatchScopeEpisodes => 'Seasons & episodes';
+
+  @override
+  String get videoMatchSelectCandidateHint =>
+      'Select a candidate to preview poster, synopsis, and release details';
+
+  @override
+  String get videoMatchNoResultsHint =>
+      'No matches found. Try simplifying the title, using the original title, or clearing the year.';
 }

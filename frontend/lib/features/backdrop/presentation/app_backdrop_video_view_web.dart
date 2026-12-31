@@ -15,6 +15,7 @@ class AppBackdropVideoView extends StatefulWidget {
     required this.fit,
     required this.playing,
     required this.muted,
+    this.assetId,
     this.fallbackSource,
     this.onSourceStale,
     this.codecUnsupported = false,
@@ -26,6 +27,9 @@ class AppBackdropVideoView extends StatefulWidget {
   final BoxFit fit;
   final bool playing;
   final bool muted;
+
+  /// 素材稳定标识（Web 端保留与 IO 一致的组件签名）。
+  final String? assetId;
 
   /// 播放失败时的备用地址(通常为内置壁纸资产 URL)。
   final String? fallbackSource;
@@ -94,9 +98,13 @@ class _AppBackdropVideoViewState extends State<AppBackdropVideoView> {
     } else if (oldWidget.source != widget.source &&
         _appliedSource != null &&
         !_failed) {
-      // 仅签名参数轮换:热更新 src,不重置失败状态。
+      // 仅签名查询串轮换且当前正在播放：只记录最新签名 URL 供后续错误重试使用，
+      // 绝不中途重写 element.src，避免 HTML video 重载缓冲导致画面闪黑。
       _appliedSource = widget.source;
-      _element?.src = widget.source;
+      final el = _element;
+      if (el != null) {
+        _syncPlayback(el);
+      }
       return;
     }
     _applySource();
@@ -197,6 +205,9 @@ class _AppBackdropVideoViewState extends State<AppBackdropVideoView> {
     if (_attempts <= _maxAttempts) {
       _retryTimer?.cancel();
       _retryTimer = Timer(const Duration(seconds: 2), () {
+        if (!mounted) {
+          return;
+        }
         final el = _element;
         if (el == null || _failed) {
           return;
@@ -215,7 +226,11 @@ class _AppBackdropVideoViewState extends State<AppBackdropVideoView> {
   }
 
   String _objectFit(BoxFit fit) {
-    return fit == BoxFit.contain ? 'contain' : 'cover';
+    return switch (fit) {
+      BoxFit.contain => 'contain',
+      BoxFit.fill => 'fill',
+      _ => 'cover',
+    };
   }
 
   @override

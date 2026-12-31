@@ -238,125 +238,18 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
     final isComic = item.isComic;
     final genres = item.genres ?? const <String>[];
     final description = (item.description ?? '').trim();
-    final percent = normalizeReaderProgressPercent(
-      widget.progress?.progressPercent ?? item.progressPercent,
-    );
-    final readingSummary = _overviewReadingSummary(l10n, skin, percent);
-
-    final aboutCard = DesktopDetailPanel(
-      padding: const EdgeInsets.all(22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l10n.bookDetailAbout.toUpperCase(),
-            style: DesktopType.eyebrow(skin.text3),
-          ),
-          const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final proseStyle = DesktopType.detailProse(skin.text2);
-              var exceeds = false;
-              if (description.isNotEmpty) {
-                final painter = TextPainter(
-                  text: TextSpan(text: description, style: proseStyle),
-                  maxLines: 7,
-                  textDirection: Directionality.of(context),
-                  textScaler: MediaQuery.textScalerOf(context),
-                )..layout(maxWidth: constraints.maxWidth);
-                exceeds = painter.didExceedMaxLines;
-                painter.dispose();
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AnimatedSize(
-                    duration: DesktopMotion.fade,
-                    curve: DesktopMotion.ease,
-                    alignment: Alignment.topLeft,
-                    child: Text(
-                      description.isEmpty
-                          ? l10n.desktopMoviesNoOverview
-                          : description,
-                      key: ValueKey(
-                        '${_showFullDescription ? 'expanded' : 'collapsed'}:$description',
-                      ),
-                      maxLines:
-                          description.isNotEmpty && !_showFullDescription
-                              ? 7
-                              : null,
-                      overflow:
-                          description.isNotEmpty && !_showFullDescription
-                              ? TextOverflow.ellipsis
-                              : TextOverflow.visible,
-                      style: proseStyle,
-                    ),
-                  ),
-                  if (exceeds || _showFullDescription) ...[
-                    const SizedBox(height: 6),
-                    DesktopLink(
-                      label:
-                          _showFullDescription
-                              ? l10n.desktopMoviesShowLess
-                              : l10n.desktopMoviesReadMore,
-                      trailing: false,
-                      onPressed:
-                          () => setState(
-                            () => _showFullDescription = !_showFullDescription,
-                          ),
-                    ),
-                  ],
-                ],
-              );
-            },
-          ),
-          if (readingSummary != null) ...[
-            const SizedBox(height: 16),
-            readingSummary,
-          ],
-          if (genres.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [for (final genre in genres) DesktopChip(genre)],
-            ),
-          ],
-          const SizedBox(height: 20),
-          Divider(height: 1, color: skin.line),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              DesktopButton(
-                label: l10n.desktopBookEditMetadata,
-                icon: DesktopIcons.edit,
-                variant: DesktopButtonVariant.soft,
-                onPressed: _busy ? null : _editMetadata,
-              ),
-              DesktopButton(
-                label: l10n.desktopBookReparse,
-                icon: DesktopIcons.restore,
-                variant: DesktopButtonVariant.soft,
-                busy: _busy,
-                onPressed: _busy ? null : _reparse,
-              ),
-              DesktopButton(
-                label: l10n.desktopBookRemove,
-                icon: DesktopIcons.trash,
-                variant: DesktopButtonVariant.dangerGhost,
-                onPressed: _busy ? null : _remove,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+    final sourceLabel = _localizeMetadataSource(l10n, item.metadataSource);
+    final languageLabel = _formatLanguageLabel(item.language);
 
     final specRows = <(String, String)>[
-      (l10n.desktopBookFormat, item.itemType),
-      (l10n.desktopBookContent, _localizeContentKind(l10n, item)),
+      (
+        l10n.desktopBookPublisher,
+        (item.publisher ?? '').trim().isEmpty ? '—' : item.publisher!.trim(),
+      ),
+      if (item.releaseDate != null)
+        (l10n.readerLabelReleaseDate, _shortDate(item.releaseDate!)),
+      (l10n.desktopBookLanguage, languageLabel),
+      if ((item.isbn ?? '').trim().isNotEmpty) ('ISBN', item.isbn!.trim()),
       if ((item.seriesName ?? '').trim().isNotEmpty)
         (
           l10n.desktopBookSeries,
@@ -365,12 +258,8 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
               : item.seriesName!.trim(),
         ),
       (
-        l10n.desktopBookPublisher,
-        (item.publisher ?? '').trim().isEmpty ? '—' : item.publisher!.trim(),
-      ),
-      (
-        l10n.desktopBookLanguage,
-        (item.language ?? '').trim().isEmpty ? '—' : item.language!.trim(),
+        l10n.desktopBookFormat,
+        '${item.itemType} · ${_localizeContentKind(l10n, item)}',
       ),
       (l10n.desktopBookParsing, _localizeImportStatus(l10n, item)),
       (
@@ -384,22 +273,211 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
       rows: specRows,
     );
 
+    Widget buildAboutCard({
+      required double contentWidth,
+      required bool equalHeight,
+    }) {
+      final proseStyle = DesktopType.detailProse(skin.text2);
+      var exceeds = false;
+      if (description.isNotEmpty && contentWidth > 40) {
+        final painter = TextPainter(
+          text: TextSpan(text: description, style: proseStyle),
+          maxLines: 7,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: contentWidth);
+        exceeds = painter.didExceedMaxLines;
+        painter.dispose();
+      }
+
+      final actionBar = Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                DesktopButton(
+                  label: l10n.desktopBookEditMetadata,
+                  icon: DesktopIcons.edit,
+                  variant: DesktopButtonVariant.soft,
+                  onPressed: _busy ? null : _editMetadata,
+                ),
+                if (description.isNotEmpty)
+                  DesktopButton(
+                    label: l10n.readerMatchMetadata,
+                    icon: DesktopIcons.sparkle,
+                    variant: DesktopButtonVariant.soft,
+                    onPressed: _busy ? null : _matchMetadata,
+                  ),
+                DesktopButton(
+                  label: l10n.desktopBookReparse,
+                  icon: DesktopIcons.restore,
+                  variant: DesktopButtonVariant.ghost,
+                  busy: _busy,
+                  onPressed: _busy ? null : _reparse,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          DesktopButton(
+            label: l10n.desktopBookRemove,
+            icon: DesktopIcons.trash,
+            variant: DesktopButtonVariant.dangerGhost,
+            onPressed: _busy ? null : _remove,
+          ),
+        ],
+      );
+
+      return DesktopDetailPanel(
+        padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: equalHeight ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.bookDetailAbout.toUpperCase(),
+                    style: DesktopType.eyebrow(skin.text3),
+                  ),
+                ),
+                if (sourceLabel != null) DesktopChip(sourceLabel),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (description.isNotEmpty) ...[
+              Text(
+                description,
+                maxLines: !_showFullDescription ? 7 : null,
+                overflow:
+                    !_showFullDescription
+                        ? TextOverflow.ellipsis
+                        : TextOverflow.visible,
+                style: proseStyle,
+              ),
+              if (exceeds || _showFullDescription) ...[
+                const SizedBox(height: 8),
+                DesktopLink(
+                  label:
+                      _showFullDescription
+                          ? l10n.desktopMoviesShowLess
+                          : l10n.desktopMoviesReadMore,
+                  trailing: false,
+                  onPressed:
+                      () => setState(
+                        () => _showFullDescription = !_showFullDescription,
+                      ),
+                ),
+              ],
+            ] else ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(DesktopIcons.book, size: 16, color: skin.text3),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.desktopMoviesNoOverview,
+                          style: DesktopType.denseStrong(skin.text2),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          l10n.readerOverviewEmptyHint,
+                          style: DesktopType.caption(skin.text3),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  DesktopButton(
+                    label: l10n.readerMatchMetadata,
+                    icon: DesktopIcons.sparkle,
+                    variant: DesktopButtonVariant.soft,
+                    onPressed: _busy ? null : _matchMetadata,
+                  ),
+                  DesktopButton(
+                    label: l10n.readerExtractLocalMetadata,
+                    icon: DesktopIcons.retry,
+                    variant: DesktopButtonVariant.ghost,
+                    busy: _busy,
+                    onPressed: _busy ? null : _extractLocalMetadata,
+                  ),
+                ],
+              ),
+            ],
+            if (genres.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [for (final genre in genres) DesktopChip(genre)],
+              ),
+            ],
+            if (equalHeight) const Spacer() else const SizedBox(height: 20),
+            const SizedBox(height: 18),
+            Divider(height: 1, color: skin.line),
+            const SizedBox(height: 14),
+            actionBar,
+          ],
+        ),
+      );
+    }
+
     final twoColumns = LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 740) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [aboutCard, const SizedBox(height: 16), specCard],
+            children: [
+              buildAboutCard(
+                contentWidth: math.max(200.0, constraints.maxWidth - 44),
+                equalHeight: false,
+              ),
+              const SizedBox(height: 16),
+              specCard,
+            ],
           );
         }
-        final specWidth = math.max(300.0, (constraints.maxWidth - 20) * 0.36);
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: aboutCard),
-            const SizedBox(width: 20),
-            SizedBox(width: specWidth, child: specCard),
-          ],
+        const gap = 20.0;
+        final specWidth = math.max(300.0, (constraints.maxWidth - gap) * 0.36);
+        final aboutWidth = math.max(
+          240.0,
+          constraints.maxWidth - gap - specWidth,
+        );
+        final aboutContentWidth = math.max(200.0, aboutWidth - 44);
+        // 两侧显式传入有限宽度，避免 IntrinsicHeight 沿 Row -> Expanded 向下传递
+        // double.infinity 导致长简介与标签 Wrap 按单行测高、布局期溢出底部。
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: aboutWidth,
+                child: buildAboutCard(
+                  contentWidth: aboutContentWidth,
+                  equalHeight: true,
+                ),
+              ),
+              const SizedBox(width: gap),
+              SizedBox(width: specWidth, child: specCard),
+            ],
+          ),
         );
       },
     );
@@ -424,117 +502,41 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
     return twoColumns;
   }
 
-  /// 简介卡内的精简阅读位置与快捷跳章条，填补本地书无简介时的视觉留白并提升直达效率。
-  Widget? _overviewReadingSummary(
-    AppLocalizations l10n,
-    DesktopSkin skin,
-    double percent,
-  ) {
-    final isComic = widget.item.isComic;
-    String? positionTitle;
-    String? metaText;
-    VoidCallback? onOpenCurrent;
-
-    if (isComic) {
-      final pages = widget.comicManifest?.pages ?? const <ComicPage>[];
-      if (pages.isEmpty) return null;
-      final pageIdx =
-          widget.currentComicPageId != null
-              ? pages.indexWhere((p) => p.id == widget.currentComicPageId)
-              : (widget.progress?.pageIndex ?? -1);
-      final validIdx =
-          pageIdx >= 0 && pageIdx < pages.length
-              ? pageIdx
-              : (percent > 0 ? 0 : -1);
-      if (validIdx < 0) return null;
-      positionTitle = l10n.desktopComicPagePosition(validIdx + 1, pages.length);
-      metaText = '${percent.round()}%';
-      onOpenCurrent =
-          widget.onOpenComicPage != null
-              ? () => widget.onOpenComicPage!(pages[validIdx])
-              : null;
-    } else {
-      if (widget.chapters.isEmpty) return null;
-      final chapterIdx = widget.chapters.indexWhere(
-        (c) => c.id == widget.progress?.chapterId,
-      );
-      if (chapterIdx < 0 && percent <= 0) return null;
-      final chapter =
-          chapterIdx >= 0 ? widget.chapters[chapterIdx] : widget.chapters.first;
-      positionTitle = chapter.title;
-      metaText =
-          '${l10n.readerChapterPosition((chapterIdx < 0 ? 0 : chapterIdx) + 1, widget.chapters.length)} · ${percent.round()}%';
-      onOpenCurrent = () => widget.onOpenChapter(chapter);
+  String _formatLanguageLabel(String? raw) {
+    final value = (raw ?? '').trim();
+    if (value.isEmpty) return '—';
+    final lower = value.toLowerCase();
+    if (lower == 'und' ||
+        lower == 'unknown' ||
+        lower == 'zxx' ||
+        lower == 'mul') {
+      return '—';
     }
+    if (lower == 'zh-cn' || lower == 'zh-hans' || lower == 'zh-sg') {
+      return '简体中文';
+    }
+    if (lower == 'zh-tw' || lower == 'zh-hk' || lower == 'zh-hant') {
+      return '繁體中文';
+    }
+    if (lower == 'zh') return '中文';
+    if (lower == 'en' || lower.startsWith('en-')) return 'English';
+    if (lower == 'ja' || lower.startsWith('ja-')) return '日本語';
+    if (lower == 'ko' || lower.startsWith('ko-')) return '한국어';
+    return value;
+  }
 
-    final resolvedTitle = positionTitle;
-    final resolvedMeta = metaText;
-    return DesktopHover(
-      builder:
-          (context, hovered) => GestureDetector(
-            onTap: onOpenCurrent,
-            behavior: HitTestBehavior.opaque,
-            child: AnimatedContainer(
-              duration: DesktopMotion.of(context, DesktopMotion.fast),
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-              decoration: BoxDecoration(
-                color:
-                    onOpenCurrent != null && hovered ? skin.raise2 : skin.raise,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color:
-                      onOpenCurrent != null && hovered ? skin.line2 : skin.line,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 2,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              l10n.desktopBookActivityCurrentPosition,
-                              style: DesktopType.caption(skin.text3),
-                            ),
-                            Text(
-                              resolvedMeta,
-                              style: DesktopType.numeric(skin.accent),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          resolvedTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DesktopType.denseStrong(skin.text),
-                        ),
-                        const SizedBox(height: 8),
-                        DesktopProgress(
-                          fraction: (percent / 100.0).clamp(0.0, 1.0),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (onOpenCurrent != null) ...[
-                    const SizedBox(width: 12),
-                    Icon(
-                      DesktopIcons.chevron,
-                      size: 16,
-                      color: hovered ? skin.accent : skin.text3,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-    );
+  String? _localizeMetadataSource(AppLocalizations l10n, String? rawSource) {
+    final value = (rawSource ?? '').trim().toUpperCase();
+    if (value.isEmpty) return null;
+    if (value.startsWith('LOCAL_')) return l10n.readerStatusLocalExtracted;
+    return switch (value) {
+      'BANGUMI' => 'Bangumi',
+      'GOOGLE_BOOKS' => 'Google Books',
+      'OPEN_LIBRARY' => 'Open Library',
+      'CUSTOM' => l10n.readerMatchMetadataProviderCustom,
+      'MANUAL' => l10n.readerStatusManual,
+      _ => null,
+    };
   }
 
   String _localizeContentKind(AppLocalizations l10n, ReaderItem item) {
@@ -879,6 +881,48 @@ class _DesktopBookDetailTabsState extends ConsumerState<DesktopBookDetailTabs> {
     );
     if (saved == true && mounted) {
       ref.invalidate(readerItemDetailProvider(widget.item.id));
+    }
+  }
+
+  Future<void> _extractLocalMetadata() async {
+    final l10n = AppLocalizations.of(context);
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(readerCenterControllerProvider.notifier)
+          .extractLocalMetadata(widget.item.id);
+      if (!mounted) return;
+      ref.invalidate(readerItemDetailProvider(widget.item.id));
+      showDesktopToast(
+        context,
+        l10n.readerExtractLocalSuccess,
+        kind: DesktopToastKind.success,
+        icon: DesktopIcons.check,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          errorReason(error, l10n),
+          kind: DesktopToastKind.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _matchMetadata() async {
+    final l10n = AppLocalizations.of(context);
+    final applied = await showReaderMetadataScrapeDialog(context, widget.item);
+    if (applied == true && mounted) {
+      ref.invalidate(readerItemDetailProvider(widget.item.id));
+      showDesktopToast(
+        context,
+        l10n.readerMatchMetadataApplied,
+        kind: DesktopToastKind.success,
+        icon: DesktopIcons.check,
+      );
     }
   }
 

@@ -52,32 +52,39 @@ public class FileIngressStagingService {
      * @return 入库记录 ID
      */
     public UUID stage(UUID ownerUserId, String sourceType, UUID sourceId, String fileName, String mimeType, Path file) {
-        ObjectStorageKey key = new ObjectStorageKey(
-                objectStorageBuckets.quarantine(),
-                "staged/" + sourceType.toLowerCase(Locale.ROOT) + "/" + ownerUserId + "/" + sourceId + "/" + fileName
-        );
-        objectStorageClient.putObject(key, file, mimeType);
         long sizeBytes;
         try {
             sizeBytes = Files.size(file);
         } catch (IOException exception) {
-            objectStorageClient.removeObject(key);
             throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "无法读取暂存文件大小");
         }
-        return ingressLifecycleService.open(new IngressCommand(
-                ownerUserId,
-                sourceType,
-                sourceId,
-                null,
-                key.bucket(),
-                key.objectKey(),
-                "",
-                "",
-                null,
-                fileName,
-                sizeBytes,
-                mimeType
-        ));
+        // 每次暂存分配独立对象路径段，防止同资源并发重试或清道夫回收误删新一次暂存对象。
+        ObjectStorageKey key = new ObjectStorageKey(
+                objectStorageBuckets.quarantine(),
+                "staged/" + sourceType.toLowerCase(Locale.ROOT) + "/" + ownerUserId
+                        + "/" + sourceId + "/" + UUID.randomUUID() + "/" + fileName
+        );
+        objectStorageClient.putObject(key, file, mimeType);
+        try {
+            return ingressLifecycleService.open(new IngressCommand(
+                    ownerUserId,
+                    sourceType,
+                    sourceId,
+                    null,
+                    key.bucket(),
+                    key.objectKey(),
+                    "",
+                    "",
+                    null,
+                    fileName,
+                    sizeBytes,
+                    mimeType
+            ));
+        } catch (RuntimeException | Error exception) {
+            // 入库记录尚未创建，若不立即删除隔离对象将产生无法被清道夫回收的永久孤儿。
+            removeObjectQuietly(key);
+            throw exception;
+        }
     }
 
     /**
@@ -135,6 +142,8 @@ public class FileIngressStagingService {
             return tempFile;
         } catch (IOException | RuntimeException exception) {
             deleteTempQuietly(tempFile);
+            log.warn("读取隔离暂存对象失败: ingressItemId={}, errorType={}",
+                    ingressItemId, exception.getClass().getSimpleName(), exception);
             throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED, "无法读取暂存对象");
         }
     }
@@ -170,6 +179,25 @@ public class FileIngressStagingService {
                 objectStorageClient.removeObject(quarantineKey(item)));
     }
 
+    /**
+     * 将尚未进入扫描的暂存入库记录标记为终态失败，避免中止/去重路径遗留长期 PENDING_SCAN 行。
+     *
+     * @param ingressItemId 入库记录 ID
+     * @param errorCode 稳定错误码
+     * @param summary 失败摘要
+     */
+    public void markAborted(UUID ingressItemId, String errorCode, String summary) {
+        if (ingressItemId == null) {
+            return;
+        }
+        try {
+            ingressLifecycleService.markFailed(ingressItemId, false, errorCode, summary);
+        } catch (RuntimeException exception) {
+            log.warn("标记暂存入库记录中止失败，等待清道夫兜底: ingressItemId={}, errorType={}",
+                    ingressItemId, exception.getClass().getSimpleName());
+        }
+    }
+
     private FileIngressItem requireItem(UUID ingressItemId) {
         return ingressItemRepository.findById(ingressItemId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FILE_NOT_FOUND, "暂存入库记录不存在"));
@@ -189,6 +217,15 @@ public class FileIngressStagingService {
         }
         String extension = fileName.substring(dotIndex + 1).toLowerCase(Locale.ROOT);
         return extension.matches("[a-z0-9]{1,10}") ? "." + extension : ".bin";
+    }
+
+    private void removeObjectQuietly(ObjectStorageKey key) {
+        try {
+            objectStorageClient.removeObject(key);
+        } catch (RuntimeException cleanupException) {
+            log.warn("暂存失败补偿删除隔离对象失败: bucket={}, errorType={}",
+                    key.bucket(), cleanupException.getClass().getSimpleName());
+        }
     }
 
     private void deleteTempQuietly(Path tempFile) {

@@ -21,6 +21,8 @@ class ReaderBookManageSheet extends ConsumerStatefulWidget {
     required this.canReparse,
     required this.onEditMetadata,
     required this.onReparse,
+    this.onExtractLocalMetadata,
+    this.onMatchMetadata,
     super.key,
   });
 
@@ -30,6 +32,8 @@ class ReaderBookManageSheet extends ConsumerStatefulWidget {
   final bool canReparse;
   final VoidCallback onEditMetadata;
   final VoidCallback onReparse;
+  final VoidCallback? onExtractLocalMetadata;
+  final VoidCallback? onMatchMetadata;
 
   @override
   ConsumerState<ReaderBookManageSheet> createState() =>
@@ -100,6 +104,41 @@ class _ReaderBookManageSheetState extends ConsumerState<ReaderBookManageSheet> {
                               indent: 56,
                               color: context.env.line09,
                             ),
+                            if (widget.onExtractLocalMetadata != null) ...[
+                              MobileFeatureListRow(
+                                icon: OmniIcons.refresh,
+                                title: l10n.readerExtractLocalMetadata,
+                                detail:
+                                    l10n.readerDetailManageExtractLocalState,
+                                showChevron: true,
+                                onTap: () {
+                                  Navigator.of(context).pop();
+                                  widget.onExtractLocalMetadata!();
+                                },
+                              ),
+                              Divider(
+                                height: 1,
+                                indent: 56,
+                                color: context.env.line09,
+                              ),
+                            ],
+                            if (widget.onMatchMetadata != null) ...[
+                              MobileFeatureListRow(
+                                icon: OmniIcons.sparkle,
+                                title: l10n.readerMatchMetadata,
+                                detail: l10n.readerDetailManageMatchState,
+                                showChevron: true,
+                                onTap: () {
+                                  Navigator.of(context).pop();
+                                  widget.onMatchMetadata!();
+                                },
+                              ),
+                              Divider(
+                                height: 1,
+                                indent: 56,
+                                color: context.env.line09,
+                              ),
+                            ],
                           ],
                           if (widget.canReparse) ...[
                             MobileFeatureListRow(

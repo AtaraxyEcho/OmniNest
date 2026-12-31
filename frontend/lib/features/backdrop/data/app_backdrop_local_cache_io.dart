@@ -15,6 +15,7 @@ class AppBackdropLocalVideoCache {
   final Dio _dio;
   final Map<String, String> _readyById = <String, String>{};
   final Map<String, Future<String?>> _inFlight = <String, Future<String?>>{};
+  final Map<String, int> _evictVersionById = <String, int>{};
   Directory? _root;
 
   /// 清空后递增，作废仍在途的下载完成回调。
@@ -42,19 +43,26 @@ class AppBackdropLocalVideoCache {
   /// 用于冷启动首帧提前命中本机缓存，避免先用远端 URL 开一次原生播放器、
   /// 几毫秒后发现本地缓存再销毁重建第二次 `VideoOutput`。
   Future<String?> resolveExistingCachedPath(String assetId) async {
+    final epoch = _cacheEpoch;
+    final evictVersion = _evictVersionById[assetId] ?? 0;
     final ready = _readyById[assetId];
     if (ready != null && await File(ready).exists()) {
-      return ready;
+      if (epoch == _cacheEpoch &&
+          (_evictVersionById[assetId] ?? 0) == evictVersion) {
+        return ready;
+      }
+      return null;
     }
-    final epoch = _cacheEpoch;
     try {
       final root = await _ensureRoot();
       final target = File('${root.path}${Platform.pathSeparator}$assetId.mp4');
       if (await target.exists() && await target.length() > 0) {
-        if (epoch == _cacheEpoch) {
+        if (epoch == _cacheEpoch &&
+            (_evictVersionById[assetId] ?? 0) == evictVersion) {
           _readyById[assetId] = target.path;
+          return target.path;
         }
-        return target.path;
+        return null;
       }
     } on Object {
       return null;
@@ -69,20 +77,26 @@ class AppBackdropLocalVideoCache {
     required String assetId,
     required String remoteUrl,
   }) async {
+    final epoch = _cacheEpoch;
+    final evictVersion = _evictVersionById[assetId] ?? 0;
     final ready = _readyById[assetId];
     // 允许缓存文件被系统清理：命中登记但落盘已消失时重新下载。
     if (ready != null && await File(ready).exists()) {
-      return ready;
+      if (epoch == _cacheEpoch &&
+          (_evictVersionById[assetId] ?? 0) == evictVersion) {
+        return ready;
+      }
     }
     final pending = _inFlight[assetId];
     if (pending != null) {
       return pending;
     }
-    final task = _download(assetId: assetId, remoteUrl: remoteUrl).whenComplete(
-      () {
+    late final Future<String?> task;
+    task = _download(assetId: assetId, remoteUrl: remoteUrl).whenComplete(() {
+      if (identical(_inFlight[assetId], task)) {
         _inFlight.remove(assetId);
-      },
-    );
+      }
+    });
     _inFlight[assetId] = task;
     return task;
   }
@@ -92,6 +106,7 @@ class AppBackdropLocalVideoCache {
     required String remoteUrl,
   }) async {
     final epoch = _cacheEpoch;
+    final evictVersion = _evictVersionById[assetId] ?? 0;
     File? temp;
     try {
       if (remoteUrl.isEmpty) {
@@ -100,10 +115,12 @@ class AppBackdropLocalVideoCache {
       final root = await _ensureRoot();
       final target = File('${root.path}${Platform.pathSeparator}$assetId.mp4');
       if (await target.exists() && await target.length() > 0) {
-        if (epoch == _cacheEpoch) {
+        if (epoch == _cacheEpoch &&
+            (_evictVersionById[assetId] ?? 0) == evictVersion) {
           _readyById[assetId] = target.path;
+          return target.path;
         }
-        return target.path;
+        return null;
       }
       // 先写临时文件再原子改名：中途断网留下的半截 mp4 会被 length > 0
       // 误判为有效缓存，导致壁纸永久黑屏。
@@ -116,8 +133,9 @@ class AppBackdropLocalVideoCache {
         temp.path,
         options: Options(responseType: ResponseType.stream),
       );
-      if (epoch != _cacheEpoch) {
-        // 清空期间完成的下载：删除落盘文件，避免清空后又占用磁盘。
+      if (epoch != _cacheEpoch ||
+          (_evictVersionById[assetId] ?? 0) != evictVersion) {
+        // 清空或单条删除期间完成的下载：立即丢弃落盘文件，避免残留孤儿缓存。
         if (await temp.exists()) {
           await temp.delete();
         }
@@ -130,6 +148,12 @@ class AppBackdropLocalVideoCache {
         return null;
       }
       await temp.rename(target.path);
+      if (epoch != _cacheEpoch ||
+          (_evictVersionById[assetId] ?? 0) != evictVersion) {
+        // rename 期间触发了驱逐/清空：立刻删除已落盘目标文件，绝不回填 _readyById。
+        await _deleteWithRenameFallback(target);
+        return null;
+      }
       _readyById[assetId] = target.path;
       return target.path;
     } on Object catch (error) {
@@ -154,7 +178,9 @@ class AppBackdropLocalVideoCache {
   /// Windows 上 media_kit 可能仍持有文件句柄导致直接删除失败:先改名断开
   /// 后续重开路径再尝试删除,仍失败的改名残留由 [evictAll] 兜底清理。
   Future<void> evict(String assetId) async {
+    _evictVersionById[assetId] = (_evictVersionById[assetId] ?? 0) + 1;
     _readyById.remove(assetId);
+    _inFlight.remove(assetId);
     try {
       final root = await _ensureRoot();
       final file = File('${root.path}${Platform.pathSeparator}$assetId.mp4');
@@ -188,6 +214,7 @@ class AppBackdropLocalVideoCache {
   Future<int> evictAll() async {
     _cacheEpoch++;
     _readyById.clear();
+    _inFlight.clear();
     try {
       final root = await _ensureRoot();
       if (!await root.exists()) {
@@ -196,7 +223,9 @@ class AppBackdropLocalVideoCache {
       var removed = 0;
       await for (final entity in root.list(followLinks: false)) {
         if (entity is File &&
-            (entity.path.endsWith('.mp4') || entity.path.endsWith('.trash'))) {
+            (entity.path.endsWith('.mp4') ||
+                entity.path.endsWith('.trash') ||
+                entity.path.endsWith('.downloading'))) {
           try {
             await entity.delete();
             removed++;

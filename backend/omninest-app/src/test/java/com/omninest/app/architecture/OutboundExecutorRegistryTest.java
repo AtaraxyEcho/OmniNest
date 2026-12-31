@@ -52,7 +52,8 @@ class OutboundExecutorRegistryTest {
             "omninest-file/src/main/java/com/omninest/modules/file/service/ExternalContentDirectAccessService.java",
             "omninest-file/src/main/java/com/omninest/modules/file/service/RemoteStorageDirectoryService.java",
             "omninest-file/src/main/java/com/omninest/modules/file/service/RemoteMediaDiscoveryService.java",
-            "omninest-media/src/main/java/com/omninest/modules/music/service/MusicStreamGatewayService.java"
+            "omninest-media/src/main/java/com/omninest/modules/music/service/MusicStreamGatewayService.java",
+            "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderOutboundHttpClient.java"
     );
 
     private static final Set<String> ADDRESS_GATES = Set.of(
@@ -109,6 +110,8 @@ class OutboundExecutorRegistryTest {
                     "MusicOnlineSourceUrlPolicy + 逐跳重定向校验，禁自动跟随"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/music/service/platform/NeteaseMusicProxy.java",
                     "OutboundEndpointRules.requireConfiguredEndpoint"),
+            Map.entry("omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderOutboundHttpClient.java",
+                    "OutboundEndpointRules.requireConfiguredEndpoint + SafeUrlValidator.requireSafeHttpUrl + Redirect.NEVER"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/photos/service/PhotoGeoService.java",
                     "硬编码 Nominatim 端点，仅追加数值坐标"),
             Map.entry("omninest-worker/src/main/java/com/omninest/worker/photos/PhotoVideoPosterService.java",

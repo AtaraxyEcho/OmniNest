@@ -33149,6 +33149,420 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reading Experience'**
   String get readerSettingsGroupExperience;
+
+  /// No description provided for @readerExtractLocalMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-extract local info'**
+  String get readerExtractLocalMetadata;
+
+  /// No description provided for @readerExtractLocalSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Local metadata refreshed'**
+  String get readerExtractLocalSuccess;
+
+  /// No description provided for @readerMatchMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Online match'**
+  String get readerMatchMetadata;
+
+  /// No description provided for @readerMatchMetadataTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Match book info'**
+  String get readerMatchMetadataTitle;
+
+  /// No description provided for @readerMatchMetadataSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter title or author keywords'**
+  String get readerMatchMetadataSearchHint;
+
+  /// No description provided for @readerMatchMetadataIsbnHint.
+  ///
+  /// In en, this message translates to:
+  /// **'ISBN (optional)'**
+  String get readerMatchMetadataIsbnHint;
+
+  /// No description provided for @readerMatchMetadataAllProviders.
+  ///
+  /// In en, this message translates to:
+  /// **'All sources'**
+  String get readerMatchMetadataAllProviders;
+
+  /// No description provided for @readerMatchMetadataProviderCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom gateway'**
+  String get readerMatchMetadataProviderCustom;
+
+  /// No description provided for @readerMatchMetadataSearching.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching enabled metadata sources…'**
+  String get readerMatchMetadataSearching;
+
+  /// No description provided for @readerMatchMetadataNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching candidates found. Try a shorter title, add an ISBN, or enable more providers in Config Center.'**
+  String get readerMatchMetadataNoResults;
+
+  /// No description provided for @readerMatchMetadataApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply selected'**
+  String get readerMatchMetadataApply;
+
+  /// No description provided for @readerMatchMetadataApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Matched metadata applied'**
+  String get readerMatchMetadataApplied;
+
+  /// No description provided for @readerMatchMetadataFieldsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Fields to write (empty fields pre-selected)'**
+  String get readerMatchMetadataFieldsTitle;
+
+  /// No description provided for @readerMatchMetadataCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover'**
+  String get readerMatchMetadataCover;
+
+  /// No description provided for @readerMatchMetadataScore.
+  ///
+  /// In en, this message translates to:
+  /// **'{score}% match'**
+  String readerMatchMetadataScore(int score);
+
+  /// No description provided for @readerMatchMetadataSelectCandidateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a candidate to preview and choose fields to apply'**
+  String get readerMatchMetadataSelectCandidateHint;
+
+  /// No description provided for @readerBackfillLocalMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Backfill local metadata'**
+  String get readerBackfillLocalMetadata;
+
+  /// No description provided for @readerBackfillLocalQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Local metadata backfill queued'**
+  String get readerBackfillLocalQueued;
+
+  /// No description provided for @readerBatchScrapeMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch online scrape'**
+  String get readerBatchScrapeMetadata;
+
+  /// No description provided for @readerBatchScrapeQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch online scrape queued'**
+  String get readerBatchScrapeQueued;
+
+  /// No description provided for @readerDetailManageExtractLocalState.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-read embedded synopsis, tags, and publisher from file'**
+  String get readerDetailManageExtractLocalState;
+
+  /// No description provided for @readerDetailManageMatchState.
+  ///
+  /// In en, this message translates to:
+  /// **'Search online by title or ISBN and apply selected fields'**
+  String get readerDetailManageMatchState;
+
+  /// No description provided for @adminConfigReaderLocalIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan EPUB intro pages as fallback'**
+  String get adminConfigReaderLocalIntro;
+
+  /// No description provided for @adminConfigReaderLocalIntroDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'When EPUB OPF lacks a description, scan the first 3 sections for an explicit synopsis page.'**
+  String get adminConfigReaderLocalIntroDescription;
+
+  /// No description provided for @adminConfigReaderScrapeEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable online book metadata scraping'**
+  String get adminConfigReaderScrapeEnabled;
+
+  /// No description provided for @adminConfigReaderScrapeEnabledDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow online metadata lookup from Bangumi, Google Books, Open Library, or a custom gateway.'**
+  String get adminConfigReaderScrapeEnabledDescription;
+
+  /// No description provided for @adminConfigReaderScrapeAutoOnImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-scrape on import'**
+  String get adminConfigReaderScrapeAutoOnImport;
+
+  /// No description provided for @adminConfigReaderScrapeAutoOnImportDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically queue online scraping when an imported book still lacks a description after local extraction.'**
+  String get adminConfigReaderScrapeAutoOnImportDescription;
+
+  /// No description provided for @adminConfigReaderScrapeProxyUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Book scraper outbound proxy'**
+  String get adminConfigReaderScrapeProxyUrl;
+
+  /// No description provided for @adminConfigReaderScrapeProxyUrlDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional HTTP proxy URL (e.g. http://127.0.0.1:7897); leave empty for direct connection.'**
+  String get adminConfigReaderScrapeProxyUrlDescription;
+
+  /// No description provided for @adminConfigReaderBangumiEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Bangumi provider'**
+  String get adminConfigReaderBangumiEnabled;
+
+  /// No description provided for @adminConfigReaderBangumiEnabledDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Directly accessible in mainland China; well suited for manga, light novels, and Chinese books.'**
+  String get adminConfigReaderBangumiEnabledDescription;
+
+  /// No description provided for @adminConfigReaderBangumiUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Bangumi API base URL'**
+  String get adminConfigReaderBangumiUrl;
+
+  /// No description provided for @adminConfigReaderCustomBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom book metadata gateway URL'**
+  String get adminConfigReaderCustomBaseUrl;
+
+  /// No description provided for @adminConfigReaderCustomBaseUrlDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional self-hosted book metadata gateway base URL (compatible with /search and /isbn).'**
+  String get adminConfigReaderCustomBaseUrlDescription;
+
+  /// No description provided for @adminConfigReaderCustomApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom book metadata gateway API key'**
+  String get adminConfigReaderCustomApiKey;
+
+  /// No description provided for @readerStatusLocalExtracted.
+  ///
+  /// In en, this message translates to:
+  /// **'Local extracted'**
+  String get readerStatusLocalExtracted;
+
+  /// No description provided for @readerStatusUnmatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmatched'**
+  String get readerStatusUnmatched;
+
+  /// No description provided for @readerOverviewEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-extract embedded synopsis and tags from the file, or match online from book providers.'**
+  String get readerOverviewEmptyHint;
+
+  /// No description provided for @readerMatchFieldFill.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill'**
+  String get readerMatchFieldFill;
+
+  /// No description provided for @readerMatchFieldReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get readerMatchFieldReplace;
+
+  /// No description provided for @readerMatchSelectEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty only'**
+  String get readerMatchSelectEmpty;
+
+  /// No description provided for @readerMatchSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get readerMatchSelectAll;
+
+  /// No description provided for @readerMatchResultsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Matches · {count}'**
+  String readerMatchResultsCount(int count);
+
+  /// No description provided for @readerMatchSelectedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{selected} of {total} selected'**
+  String readerMatchSelectedCount(int selected, int total);
+
+  /// No description provided for @readerMatchFooterHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Original metadata snapshot is kept so you can restore anytime'**
+  String get readerMatchFooterHint;
+
+  /// No description provided for @readerMatchTabCandidates.
+  ///
+  /// In en, this message translates to:
+  /// **'Matches ({count})'**
+  String readerMatchTabCandidates(int count);
+
+  /// No description provided for @readerMatchTabFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Fields ({selected}/{total})'**
+  String readerMatchTabFields(int selected, int total);
+
+  /// No description provided for @metadataMatchBackToCandidates.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to matches'**
+  String get metadataMatchBackToCandidates;
+
+  /// No description provided for @metadataMatchTapToInspect.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a match to preview and confirm'**
+  String get metadataMatchTapToInspect;
+
+  /// No description provided for @metadataMatchLocalCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Local: {value}'**
+  String metadataMatchLocalCurrent(String value);
+
+  /// No description provided for @metadataMatchSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get metadataMatchSearch;
+
+  /// No description provided for @metadataMatchAuxIsbn.
+  ///
+  /// In en, this message translates to:
+  /// **'ISBN'**
+  String get metadataMatchAuxIsbn;
+
+  /// No description provided for @metadataMatchAuxYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get metadataMatchAuxYear;
+
+  /// No description provided for @metadataMatchYearHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Release year (optional, e.g. 2017)'**
+  String get metadataMatchYearHint;
+
+  /// No description provided for @videoMatchSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by title or original name'**
+  String get videoMatchSearchHint;
+
+  /// No description provided for @videoMatchTitleMovie.
+  ///
+  /// In en, this message translates to:
+  /// **'Match movie online'**
+  String get videoMatchTitleMovie;
+
+  /// No description provided for @videoMatchTitleSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Match series online'**
+  String get videoMatchTitleSeries;
+
+  /// No description provided for @videoMatchAllProviders.
+  ///
+  /// In en, this message translates to:
+  /// **'All sources'**
+  String get videoMatchAllProviders;
+
+  /// No description provided for @videoMatchConfirmScrape.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm & scrape'**
+  String get videoMatchConfirmScrape;
+
+  /// No description provided for @videoMatchFooterHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Queues background scraping for posters, backdrops, and cast'**
+  String get videoMatchFooterHint;
+
+  /// No description provided for @videoMatchCompareHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Match mapping'**
+  String get videoMatchCompareHeading;
+
+  /// No description provided for @videoMatchOverviewHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Synopsis'**
+  String get videoMatchOverviewHeading;
+
+  /// No description provided for @videoMatchScopePosters.
+  ///
+  /// In en, this message translates to:
+  /// **'Posters & backdrops'**
+  String get videoMatchScopePosters;
+
+  /// No description provided for @videoMatchScopeCast.
+  ///
+  /// In en, this message translates to:
+  /// **'Cast & crew'**
+  String get videoMatchScopeCast;
+
+  /// No description provided for @videoMatchScopeRatings.
+  ///
+  /// In en, this message translates to:
+  /// **'Ratings & genres'**
+  String get videoMatchScopeRatings;
+
+  /// No description provided for @videoMatchScopeEpisodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Seasons & episodes'**
+  String get videoMatchScopeEpisodes;
+
+  /// No description provided for @videoMatchSelectCandidateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a candidate to preview poster, synopsis, and release details'**
+  String get videoMatchSelectCandidateHint;
+
+  /// No description provided for @videoMatchNoResultsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No matches found. Try simplifying the title, using the original title, or clearing the year.'**
+  String get videoMatchNoResultsHint;
 }
 
 class _AppLocalizationsDelegate

@@ -132,6 +132,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -191,6 +192,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -232,6 +234,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -284,6 +287,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -343,6 +347,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -400,6 +405,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -457,6 +463,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -611,6 +618,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -674,6 +682,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -734,6 +743,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -816,6 +826,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -882,6 +893,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -932,6 +944,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -997,6 +1010,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -1066,6 +1080,7 @@ void main() {
                   id: _testOwnerId,
                   username: 'owner',
                   role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
                 ),
               ),
             ),
@@ -1086,6 +1101,126 @@ void main() {
       expect(state.settings.selectedBackdropId, bundledDefaultWallpaperId);
       expect(state.settings.enabled, isTrue);
       expect(state.hasActiveBackdrop, isTrue);
+    });
+
+    test('服务端列表删除素材后同步会裁剪本地幽灵缓存（含空列表）', () async {
+      final database = LocalDatabase(NativeDatabase.memory());
+      final repository = AppBackdropRepository(database);
+      await repository.upsertServerAssets([
+        BackdropServerAsset(
+          id: 'ghost-1',
+          title: 'ghost',
+          mediaType: 'image',
+          status: 'READY',
+          fileSize: 1024,
+          updatedAt: DateTime(2026),
+        ),
+      ]);
+      final api = _MockBackdropApi();
+      when(() => api.list()).thenAnswer((_) async => const []);
+      final container = ProviderContainer.test(
+        overrides: [
+          appBackdropRepositoryProvider.overrideWithValue(repository),
+          appBackdropBundledAssetInstallerProvider.overrideWithValue(
+            _NoopBundledAssetInstaller(),
+          ),
+          authSessionProvider.overrideWith(
+            () => _MutableSessionNotifier(
+              AuthSessionState(
+                user: UserProfile(
+                  id: _testOwnerId,
+                  username: 'owner',
+                  role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
+                ),
+              ),
+            ),
+          ),
+          appBackdropApiProvider.overrideWithValue(api),
+          backdropPreferencesProvider.overrideWith(
+            () => _NoopBackdropPreferencesController(repository),
+          ),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await database.close();
+      });
+
+      final state = await container.read(appBackdropControllerProvider.future);
+      expect(state.backdrops.where((item) => item.id == 'ghost-1'), isEmpty);
+    });
+
+    test('4002/4003 业务拒绝错误码不触发自动重试', () async {
+      final database = LocalDatabase(NativeDatabase.memory());
+      final repository = AppBackdropRepository(database);
+      final api = _MockBackdropApi();
+      final picker = _MockBackdropFilePicker();
+      when(() => picker.pick()).thenAnswer(
+        (_) async => [
+          const BackdropPickedFile(
+            name: 'big.mp4',
+            size: 2048,
+            path: 'D:/b.mp4',
+          ),
+        ],
+      );
+      var uploadCalls = 0;
+      when(() => api.list()).thenAnswer((_) async => const []);
+      when(() => api.upload(any())).thenAnswer((_) async {
+        uploadCalls++;
+        throw const AppException(code: '4003', message: '文件超过限制');
+      });
+      final container = ProviderContainer.test(
+        overrides: [
+          appBackdropRepositoryProvider.overrideWithValue(repository),
+          appBackdropBundledAssetInstallerProvider.overrideWithValue(
+            _NoopBundledAssetInstaller(),
+          ),
+          authSessionProvider.overrideWith(
+            () => _MutableSessionNotifier(
+              AuthSessionState(
+                user: UserProfile(
+                  id: _testOwnerId,
+                  username: 'owner',
+                  role: 'MEMBER',
+                  permissions: const {'backdrop:read'},
+                ),
+              ),
+            ),
+          ),
+          appBackdropApiProvider.overrideWithValue(api),
+          appBackdropFilePickerProvider.overrideWithValue(picker),
+          backdropPreferencesProvider.overrideWith(
+            () => _NoopBackdropPreferencesController(repository),
+          ),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await database.close();
+      });
+
+      await container.read(appBackdropControllerProvider.future);
+      await container
+          .read(appBackdropControllerProvider.notifier)
+          .addBackdropFiles();
+
+      expect(uploadCalls, 1);
+      final state = container.read(appBackdropControllerProvider).requireValue;
+      expect(state.failedUploads, hasLength(1));
+      expect(state.failedUploads.single.code, '4003');
+    });
+
+    test('AppBackdropAsset 值相等比较与 clearLocalVideoPath 生效', () {
+      final a = _backdrop('eq-1').copyWith(localVideoPath: '/tmp/a.mp4');
+      final b = _backdrop('eq-1').copyWith(localVideoPath: '/tmp/a.mp4');
+      expect(a, equals(b));
+      expect(a.hashCode, equals(b.hashCode));
+
+      final cleared = a.copyWith(clearLocalVideoPath: true);
+      expect(cleared.localVideoPath, isNull);
+      expect(cleared, isNot(equals(a)));
     });
   });
 }

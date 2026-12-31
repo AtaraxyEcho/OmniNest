@@ -1,11 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/features/video/application/movie_providers.dart';
 import 'package:omninest/features/video/data/movie_api.dart';
 import 'package:omninest/features/video/domain/movie_management_models.dart';
 
-/// 详情页的元数据后端动作（重新探测 / 导出 NFO / 按选中候选刮削）。
+/// 详情页的元数据后端动作（重新探测 / 导出 NFO / 候选检索与预览 / 按选中候选刮削）。
 ///
-/// 桌面详情页只负责交互与提示，端点与参数组装收敛在这里，避免页面直接依赖
+/// 桌面与移动端详情页只负责交互与提示，端点与参数组装收敛在这里，避免页面直接依赖
 /// `MovieApi` 的具体方法名；测试用接口替身锁定调用。
 final movieDetailBackendActionsProvider = Provider<MovieDetailBackendActions>((
   ref,
@@ -19,6 +21,17 @@ abstract interface class MovieDetailBackendActions {
 
   /// 生成 NFO 内容并落盘为派生资产，返回导出结果供提示文案使用。
   Future<NfoExport> exportNfo(String videoItemId);
+
+  /// 检索影片刮削候选，支持用户自定义关键词、年份与来源过滤。
+  Future<List<VideoScrapeCandidate>> searchCandidates({
+    required String fileNodeId,
+    String? query,
+    int? year,
+    String? provider,
+  });
+
+  /// 经服务端出站代理拉取候选海报或剧照预览字节。
+  Future<Uint8List?> fetchScrapeImagePreview(String imageUrl);
 
   /// 按用户在候选列表里选中的条目创建刮削任务（force 覆盖既有元数据）。
   Future<ScrapeTask> matchCandidate({
@@ -42,6 +55,25 @@ final class ApiMovieDetailBackendActions implements MovieDetailBackendActions {
   @override
   Future<NfoExport> exportNfo(String videoItemId) =>
       _api.exportNfo(videoItemId);
+
+  @override
+  Future<List<VideoScrapeCandidate>> searchCandidates({
+    required String fileNodeId,
+    String? query,
+    int? year,
+    String? provider,
+  }) {
+    return _api.scrapeCandidates(
+      fileNodeId,
+      query: query,
+      year: year,
+      provider: provider,
+    );
+  }
+
+  @override
+  Future<Uint8List?> fetchScrapeImagePreview(String imageUrl) =>
+      _api.fetchScrapeImagePreview(imageUrl);
 
   @override
   Future<ScrapeTask> matchCandidate({
@@ -79,6 +111,17 @@ abstract interface class MovieSeriesBackendActions {
   /// 导出剧集 `tvshow.nfo` 派生资产。
   Future<NfoExport> exportSeriesNfo(String seriesId);
 
+  /// 检索剧集/番剧刮削候选，支持用户自定义关键词、年份与来源过滤。
+  Future<List<VideoScrapeCandidate>> searchSeriesCandidates({
+    required String seriesId,
+    String? query,
+    int? year,
+    String? provider,
+  });
+
+  /// 经服务端出站代理拉取候选海报或剧照预览字节。
+  Future<Uint8List?> fetchScrapeImagePreview(String imageUrl);
+
   /// 按选中的剧集刮削候选创建强制刮削任务。
   Future<ScrapeTask> matchSeriesCandidate({
     required String seriesId,
@@ -102,6 +145,25 @@ final class ApiMovieSeriesBackendActions implements MovieSeriesBackendActions {
   @override
   Future<NfoExport> exportSeriesNfo(String seriesId) =>
       _api.exportSeriesNfo(seriesId);
+
+  @override
+  Future<List<VideoScrapeCandidate>> searchSeriesCandidates({
+    required String seriesId,
+    String? query,
+    int? year,
+    String? provider,
+  }) {
+    return _api.seriesScrapeCandidates(
+      seriesId,
+      query: query,
+      year: year,
+      provider: provider,
+    );
+  }
+
+  @override
+  Future<Uint8List?> fetchScrapeImagePreview(String imageUrl) =>
+      _api.fetchScrapeImagePreview(imageUrl);
 
   @override
   Future<ScrapeTask> matchSeriesCandidate({

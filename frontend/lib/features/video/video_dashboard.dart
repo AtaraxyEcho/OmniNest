@@ -71,3 +71,8 @@ export 'package:omninest/features/video/domain/video_editorial_metadata.dart'
         sortCastWithPortraitsFirst;
 export 'package:omninest/features/video/domain/video_genre_normalizer.dart'
     show normalizeVideoGenres;
+export 'package:omninest/features/video/presentation/widgets/video_metadata_match_modal.dart'
+    show
+        VideoMetadataMatchModal,
+        showVideoMovieMatchModal,
+        showVideoSeriesMatchModal;

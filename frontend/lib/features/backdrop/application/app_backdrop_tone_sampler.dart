@@ -164,9 +164,11 @@ final appBackdropToneProvider = FutureProvider<BackdropVisualTone>((ref) async {
     if (sampleUrl == null) {
       return BackdropVisualTone.darkDefault;
     }
+    // 统一复用瓦片预览缓存键 `backdrop-preview:{id}`，避免明暗采样与壁纸库缩略图
+    // 各自下载两遍，并减少首次切换亮壁纸时的极性跳闪窗口。
     final netCacheKey =
         (thumbUrl != null && thumbUrl.isNotEmpty)
-            ? 'backdrop:thumb:${asset.id}'
+            ? 'backdrop-preview:${asset.id}'
             : 'backdrop:${asset.id}';
     cacheKey = 'server:${asset.id}:$netCacheKey';
     provider = CachedNetworkImageProvider(sampleUrl, cacheKey: netCacheKey);

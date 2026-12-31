@@ -96,4 +96,21 @@ public class BackdropScanTaskService {
                 ACTIVE_STATUSES
         ).isPresent();
     }
+
+    /**
+     * 取消素材上所有进行中的安全扫描任务（用户删除 PROCESSING 素材时调用）。
+     *
+     * @param ownerUserId 所属用户 ID
+     * @param assetId 素材 ID
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void cancelActiveScanTasks(UUID ownerUserId, UUID assetId) {
+        taskRecordService.cancelActiveResourceTasks(
+                ownerUserId,
+                RESOURCE_TYPE,
+                List.of(assetId),
+                ACTIVE_STATUSES,
+                ""
+        );
+    }
 }

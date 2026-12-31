@@ -112,51 +112,79 @@ class AppBackdropRepository {
   /// path 缓存签名内容 URL、thumbnailPath 缓存缩略图 URL(过期由下次列表刷新),
   /// 渲染层据此取图,图片缓存键仍基于素材 ID。
   /// contentUrl/thumbUrl 为空时保留原缓存,避免签名生成失败把可用路径清空。
-  Future<void> upsertServerAssets(List<BackdropServerAsset> assets) async {
-    if (assets.isEmpty) {
+  ///
+  /// [pruneMissing] 为 true 时（全量列表同步），同步删除本机缓存中已不在服务端列表的
+  /// `server` 行，避免其他设备删除壁纸后本机永久残留幽灵条目。
+  Future<void> upsertServerAssets(
+    List<BackdropServerAsset> assets, {
+    bool pruneMissing = false,
+    Set<String> protectedIds = const <String>{},
+  }) async {
+    if (assets.isEmpty && !pruneMissing) {
       return;
     }
     final now = DateTime.now();
-    final existingById = <String, AppBackdropAsset>{};
-    final rows = await (_db.select(_db.appBackdropAssets)).get();
-    for (final row in rows) {
-      existingById[row.id] = _mapBackdrop(row);
-    }
-    final mapped = assets
-        .map((asset) {
-          final updatedAt = asset.updatedAt ?? now;
-          final status = AppBackdropAssetStatus.fromValue(asset.status);
-          final existing = existingById[asset.id];
-          final contentUrl = asset.contentUrl;
-          final thumbUrl = asset.thumbUrl;
-          return AppBackdropAsset(
-            id: asset.id,
-            path:
-                (contentUrl != null && contentUrl.isNotEmpty)
-                    ? contentUrl
-                    : existing?.path ?? '',
-            title: asset.title,
-            mediaType: AppBackdropMediaType.fromValue(asset.mediaType),
-            sourceType: AppBackdropSourceType.server,
-            fileSize: asset.fileSize,
-            modifiedAt: updatedAt,
-            width: asset.width ?? existing?.width,
-            height: asset.height ?? existing?.height,
-            durationMs: asset.durationMs ?? existing?.durationMs,
-            videoCodec: asset.videoCodec ?? existing?.videoCodec,
-            webPlayable: asset.webPlayable,
-            thumbnailPath:
-                (thumbUrl != null && thumbUrl.isNotEmpty)
-                    ? thumbUrl
-                    : existing?.thumbnailPath,
-            missing: status != AppBackdropAssetStatus.ready,
-            status: status,
-            createdAt: updatedAt,
-            updatedAt: updatedAt,
-          );
-        })
-        .toList(growable: false);
-    await upsertBackdrops(mapped);
+    await _db.transaction(() async {
+      final existingById = <String, AppBackdropAsset>{};
+      final rows = await (_db.select(_db.appBackdropAssets)).get();
+      for (final row in rows) {
+        existingById[row.id] = _mapBackdrop(row);
+      }
+      final incomingIds = assets.map((asset) => asset.id).toSet();
+      if (pruneMissing) {
+        final staleServerIds = existingById.values
+            .where(
+              (item) =>
+                  item.sourceType == AppBackdropSourceType.server &&
+                  !incomingIds.contains(item.id) &&
+                  !protectedIds.contains(item.id),
+            )
+            .map((item) => item.id)
+            .toList(growable: false);
+        if (staleServerIds.isNotEmpty) {
+          await (_db.delete(_db.appBackdropAssets)
+            ..where((table) => table.id.isIn(staleServerIds))).go();
+        }
+      }
+      if (assets.isEmpty) {
+        return;
+      }
+      final mapped = assets
+          .map((asset) {
+            final updatedAt = asset.updatedAt ?? now;
+            final status = AppBackdropAssetStatus.fromValue(asset.status);
+            final existing = existingById[asset.id];
+            final contentUrl = asset.contentUrl;
+            final thumbUrl = asset.thumbUrl;
+            return AppBackdropAsset(
+              id: asset.id,
+              path:
+                  (contentUrl != null && contentUrl.isNotEmpty)
+                      ? contentUrl
+                      : existing?.path ?? '',
+              title: asset.title,
+              mediaType: AppBackdropMediaType.fromValue(asset.mediaType),
+              sourceType: AppBackdropSourceType.server,
+              fileSize: asset.fileSize,
+              modifiedAt: updatedAt,
+              width: asset.width ?? existing?.width,
+              height: asset.height ?? existing?.height,
+              durationMs: asset.durationMs ?? existing?.durationMs,
+              videoCodec: asset.videoCodec ?? existing?.videoCodec,
+              webPlayable: asset.webPlayable,
+              thumbnailPath:
+                  (thumbUrl != null && thumbUrl.isNotEmpty)
+                      ? thumbUrl
+                      : existing?.thumbnailPath,
+              missing: status != AppBackdropAssetStatus.ready,
+              status: status,
+              createdAt: updatedAt,
+              updatedAt: updatedAt,
+            );
+          })
+          .toList(growable: false);
+      await upsertBackdrops(mapped);
+    });
   }
 
   /// 删除本机背景素材。

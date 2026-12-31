@@ -31,6 +31,8 @@ class ReaderDetailTextContent extends ConsumerStatefulWidget {
     required this.onEditMetadata,
     required this.onReparse,
     required this.onDelete,
+    this.onExtractLocalMetadata,
+    this.onMatchMetadata,
     super.key,
   });
 
@@ -44,6 +46,8 @@ class ReaderDetailTextContent extends ConsumerStatefulWidget {
   final VoidCallback onEditMetadata;
   final VoidCallback onReparse;
   final VoidCallback onDelete;
+  final VoidCallback? onExtractLocalMetadata;
+  final VoidCallback? onMatchMetadata;
 
   @override
   ConsumerState<ReaderDetailTextContent> createState() =>
@@ -274,6 +278,8 @@ class ReaderDetailTextContentState
           icon: Icon(Icons.more_horiz_rounded, color: rc.onSurfaceVariant),
           onSelected: (value) {
             if (value == 'metadata') widget.onEditMetadata();
+            if (value == 'extractLocal') widget.onExtractLocalMetadata?.call();
+            if (value == 'matchMetadata') widget.onMatchMetadata?.call();
             if (value == 'reparse') widget.onReparse();
             if (value == 'delete') _confirmDelete(context);
           },
@@ -283,6 +289,16 @@ class ReaderDetailTextContentState
                   value: 'metadata',
                   child: Text(l10n.readerDetailEditMeta),
                 ),
+                if (widget.onExtractLocalMetadata != null)
+                  PopupMenuItem(
+                    value: 'extractLocal',
+                    child: Text(l10n.readerExtractLocalMetadata),
+                  ),
+                if (widget.onMatchMetadata != null)
+                  PopupMenuItem(
+                    value: 'matchMetadata',
+                    child: Text(l10n.readerMatchMetadata),
+                  ),
                 PopupMenuItem(
                   value: 'reparse',
                   child: Text(l10n.readerDetailReparse),
@@ -435,6 +451,43 @@ class ReaderDetailTextContentState
             height: 1.7,
           ),
         ),
+        if ((item.description?.trim().isEmpty ?? true) &&
+            (widget.onExtractLocalMetadata != null ||
+                widget.onMatchMetadata != null)) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              if (widget.onExtractLocalMetadata != null)
+                OutlinedButton.icon(
+                  onPressed: widget.onExtractLocalMetadata,
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: Text(l10n.readerExtractLocalMetadata),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: rc.onSurfaceVariant,
+                    side: BorderSide(color: rc.outlineVariant),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              if (widget.onMatchMetadata != null)
+                OutlinedButton.icon(
+                  onPressed: widget.onMatchMetadata,
+                  icon: const Icon(Icons.auto_awesome_outlined, size: 16),
+                  label: Text(l10n.readerMatchMetadata),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: rc.onSurface,
+                    side: BorderSide(color: rc.outlineVariant),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 24),
         for (final row in rows)
           Padding(

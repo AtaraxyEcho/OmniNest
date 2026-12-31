@@ -63,6 +63,7 @@ class ReaderItem {
     this.spaceType = 'PERSONAL',
     this.currentChapterTitle,
     this.metadataStatus,
+    this.metadataSource,
     this.releaseDate,
     this.genres,
     this.serialStatus,
@@ -98,6 +99,7 @@ class ReaderItem {
       spaceType: json['spaceType']?.toString() ?? 'PERSONAL',
       currentChapterTitle: json['currentChapterTitle']?.toString(),
       metadataStatus: json['metadataStatus']?.toString(),
+      metadataSource: json['metadataSource']?.toString(),
       releaseDate: _parseDateTime(json['releaseDate']),
       genres: _parseStringList(json['genres']),
       serialStatus: json['serialStatus']?.toString(),
@@ -142,8 +144,11 @@ class ReaderItem {
   /// 当前阅读章节标题（仪表盘继续阅读时显示）
   final String? currentChapterTitle;
 
-  /// 元数据刮削状态（PENDING / FAILED / MANUAL / MATCHED）
+  /// 元数据刮削状态（PENDING / LOCAL_ONLY / FAILED / MANUAL / MATCHED）
   final String? metadataStatus;
+
+  /// 元数据来源标识（如 LOCAL_EPUB / BANGUMI / GOOGLE_BOOKS / OPEN_LIBRARY / CUSTOM / MANUAL）
+  final String? metadataSource;
 
   /// 出版日期
   final DateTime? releaseDate;

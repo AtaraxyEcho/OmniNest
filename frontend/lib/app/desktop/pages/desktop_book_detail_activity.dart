@@ -106,18 +106,24 @@ class _DesktopBookDetailActivitySectionState
         const SizedBox(height: 16),
         LayoutBuilder(
           builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 840;
             final chartPanel = _ActivityChartPanel(
               overview: resolvedOverview,
               windowDays: _windowDays,
               hoveredIndex: _hoveredIndex,
               selectedIndex: _selectedIndex,
+              fillHeight: wide,
               onWindowChanged:
                   (days) => setState(() {
                     _windowDays = days;
                     _hoveredIndex = null;
                     _selectedIndex = null;
                   }),
-              onHoverChanged: (index) => setState(() => _hoveredIndex = index),
+              onHoverChanged: (index) {
+                if (_hoveredIndex != index) {
+                  setState(() => _hoveredIndex = index);
+                }
+              },
               onSelectChanged:
                   (index) => setState(() {
                     _selectedIndex = _selectedIndex == index ? null : index;
@@ -131,7 +137,7 @@ class _DesktopBookDetailActivitySectionState
               currentComicPageId: widget.currentComicPageId,
               onSwitchTab: widget.onSwitchTab,
             );
-            if (constraints.maxWidth < 840) {
+            if (!wide) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [chartPanel, const SizedBox(height: 16), titleCard],
@@ -141,13 +147,15 @@ class _DesktopBookDetailActivitySectionState
               300.0,
               (constraints.maxWidth - 16) * 0.36,
             );
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: chartPanel),
-                const SizedBox(width: 16),
-                SizedBox(width: rightWidth, child: titleCard),
-              ],
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: chartPanel),
+                  const SizedBox(width: 16),
+                  SizedBox(width: rightWidth, child: titleCard),
+                ],
+              ),
             );
           },
         ),
@@ -231,6 +239,7 @@ class _ActivityChartPanel extends StatelessWidget {
     required this.windowDays,
     required this.hoveredIndex,
     required this.selectedIndex,
+    required this.fillHeight,
     required this.onWindowChanged,
     required this.onHoverChanged,
     required this.onSelectChanged,
@@ -240,6 +249,7 @@ class _ActivityChartPanel extends StatelessWidget {
   final int windowDays;
   final int? hoveredIndex;
   final int? selectedIndex;
+  final bool fillHeight;
   final ValueChanged<int> onWindowChanged;
   final ValueChanged<int?> onHoverChanged;
   final ValueChanged<int> onSelectChanged;
@@ -268,6 +278,7 @@ class _ActivityChartPanel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: fillHeight ? MainAxisSize.max : MainAxisSize.min,
         children: [
           Wrap(
             spacing: 12,
@@ -288,6 +299,8 @@ class _ActivityChartPanel extends StatelessWidget {
                     subtitleText,
                     style: DesktopType.caption(
                       focusedDay != null ? skin.accent : skin.text3,
+                    ).copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
@@ -316,7 +329,7 @@ class _ActivityChartPanel extends StatelessWidget {
             )
           else
             SizedBox(
-              height: 172,
+              height: 176,
               child: Stack(
                 children: [
                   Positioned.fill(
@@ -327,16 +340,13 @@ class _ActivityChartPanel extends StatelessWidget {
                         _ChartGuideLine(
                           label:
                               maxMinutes > 0
-                                  ? _formatMinutes(l10n, maxMinutes)
+                                  ? _formatAxisMinutes(maxMinutes)
                                   : '',
                         ),
                         _ChartGuideLine(
                           label:
                               maxMinutes >= 2
-                                  ? _formatMinutes(
-                                    l10n,
-                                    (maxMinutes / 2).round(),
-                                  )
+                                  ? _formatAxisMinutes((maxMinutes / 2).round())
                                   : '',
                         ),
                         const _ChartGuideLine(label: ''),
@@ -344,38 +354,21 @@ class _ActivityChartPanel extends StatelessWidget {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.only(right: 42),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        for (var index = 0; index < days.length; index++)
-                          _ActivityDayBar(
-                            day: days[index],
-                            maxMinutes: maxMinutes,
-                            isToday: index == days.length - 1,
-                            isFocused: focusedIndex == index,
-                            compact: windowDays > 7,
-                            showLabel:
-                                windowDays <= 7 ||
-                                index == 0 ||
-                                index == days.length ~/ 2 ||
-                                index == days.length - 1 ||
-                                focusedIndex == index,
-                            label:
-                                windowDays <= 7
-                                    ? _weekdayShort(context, days[index].date)
-                                    : _shortMonthDay(days[index].date),
-                            onHover:
-                                (hovered) =>
-                                    onHoverChanged(hovered ? index : null),
-                            onTap: () => onSelectChanged(index),
-                          ),
-                      ],
+                    padding: const EdgeInsets.only(right: 52),
+                    child: _ActivityBarPlot(
+                      days: days,
+                      maxMinutes: maxMinutes,
+                      windowDays: windowDays,
+                      hoveredIndex: hoveredIndex,
+                      focusedIndex: focusedIndex,
+                      onHoverChanged: onHoverChanged,
+                      onSelectChanged: onSelectChanged,
                     ),
                   ),
                 ],
               ),
             ),
+          if (fillHeight) const Spacer(),
           const SizedBox(height: 14),
           Divider(height: 1, color: skin.line),
           const SizedBox(height: 12),
@@ -418,18 +411,109 @@ class _ChartGuideLine extends StatelessWidget {
         if (label.isNotEmpty) ...[
           const SizedBox(width: 8),
           SizedBox(
-            width: 34,
+            width: 44,
             child: Text(
               label,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: TextOverflow.visible,
+              softWrap: false,
               textAlign: TextAlign.right,
-              style: DesktopType.nano(skin.text3),
+              style: DesktopType.nano(
+                skin.text3,
+              ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           ),
         ] else
-          const SizedBox(width: 42),
+          const SizedBox(width: 52),
       ],
+    );
+  }
+}
+
+/// 整图统一的指针追踪柱状画布：用单个 `MouseRegion` 连续映射 `localPosition.dx`
+/// 到柱索引，避免相邻柱之间独立 `MouseRegion` 的 `onEnter`/`onExit` 竞争造成闪烁。
+class _ActivityBarPlot extends StatefulWidget {
+  const _ActivityBarPlot({
+    required this.days,
+    required this.maxMinutes,
+    required this.windowDays,
+    required this.hoveredIndex,
+    required this.focusedIndex,
+    required this.onHoverChanged,
+    required this.onSelectChanged,
+  });
+
+  final List<ReaderDailyMinutes> days;
+  final int maxMinutes;
+  final int windowDays;
+  final int? hoveredIndex;
+  final int? focusedIndex;
+  final ValueChanged<int?> onHoverChanged;
+  final ValueChanged<int> onSelectChanged;
+
+  @override
+  State<_ActivityBarPlot> createState() => _ActivityBarPlotState();
+}
+
+class _ActivityBarPlotState extends State<_ActivityBarPlot> {
+  int? _indexForDx(double dx) {
+    final box = context.findRenderObject() as RenderBox?;
+    final width = box?.size.width ?? 0;
+    if (width <= 0 || widget.days.isEmpty) return null;
+    final ratio = (dx / width).clamp(0.0, 0.999999);
+    return (ratio * widget.days.length).floor().clamp(
+      0,
+      widget.days.length - 1,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = widget.windowDays > 7;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onHover: (event) {
+        final next = _indexForDx(event.localPosition.dx);
+        if (next != widget.hoveredIndex) {
+          widget.onHoverChanged(next);
+        }
+      },
+      onExit: (_) {
+        if (widget.hoveredIndex != null) {
+          widget.onHoverChanged(null);
+        }
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (details) {
+          final index = _indexForDx(details.localPosition.dx);
+          if (index != null) {
+            widget.onSelectChanged(index);
+          }
+        },
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (var index = 0; index < widget.days.length; index++)
+              _ActivityDayBar(
+                day: widget.days[index],
+                maxMinutes: widget.maxMinutes,
+                isToday: index == widget.days.length - 1,
+                isFocused: widget.focusedIndex == index,
+                compact: compact,
+                showLabel:
+                    widget.windowDays <= 7 ||
+                    index == 0 ||
+                    index == widget.days.length ~/ 2 ||
+                    index == widget.days.length - 1,
+                label:
+                    widget.windowDays <= 7
+                        ? _weekdayShort(context, widget.days[index].date)
+                        : _shortMonthDay(widget.days[index].date),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -443,8 +527,6 @@ class _ActivityDayBar extends StatelessWidget {
     required this.compact,
     required this.showLabel,
     required this.label,
-    required this.onHover,
-    required this.onTap,
   });
 
   final ReaderDailyMinutes day;
@@ -454,12 +536,9 @@ class _ActivityDayBar extends StatelessWidget {
   final bool compact;
   final bool showLabel;
   final String label;
-  final ValueChanged<bool> onHover;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final skin = DesktopSkin.of(context);
     final isZero = day.minutes <= 0;
     final heightFactor =
@@ -470,98 +549,89 @@ class _ActivityDayBar extends StatelessWidget {
       top: Radius.circular(compact ? 5 : 8),
       bottom: const Radius.circular(2),
     );
-    final tooltip =
-        '${_shortMonthDay(day.date)} · ${isZero ? l10n.desktopReaderNoReading : _formatMinutes(l10n, day.minutes)}';
 
     return Expanded(
-      child: Tooltip(
-        message: tooltip,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => onHover(true),
-          onExit: (_) => onHover(false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: compact ? 3 : 7),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: FractionallySizedBox(
-                        widthFactor: 1.0,
-                        heightFactor: heightFactor,
-                        child: AnimatedContainer(
-                          duration: DesktopMotion.of(
-                            context,
-                            DesktopMotion.fast,
-                          ),
-                          curve: DesktopMotion.ease,
-                          decoration: BoxDecoration(
-                            borderRadius: barRadius,
-                            color: isZero ? skin.line2 : null,
-                            gradient:
-                                isZero
-                                    ? null
-                                    : LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors:
-                                          isFocused || isToday
-                                              ? [
-                                                skin.brightAccent,
-                                                skin.accent.withValues(
-                                                  alpha: 0.84,
-                                                ),
-                                              ]
-                                              : [
-                                                skin.accent.withValues(
-                                                  alpha: 0.88,
-                                                ),
-                                                skin.accent.withValues(
-                                                  alpha: 0.48,
-                                                ),
-                                              ],
-                                    ),
-                            border:
-                                isFocused
-                                    ? Border.all(
-                                      color: skin.brightAccent,
-                                      width: 1.2,
-                                    )
-                                    : null,
-                          ),
-                        ),
+      child: AnimatedContainer(
+        duration: DesktopMotion.of(context, DesktopMotion.fast),
+        curve: DesktopMotion.ease,
+        margin: EdgeInsets.symmetric(horizontal: compact ? 1 : 2),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 2 : 5),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          // 注意：skin.raise2 已按深浅主题校准为 6.5% / 8% 极轻透明层；
+          // 严禁对低透明表面令牌再强设高 alpha，否则悬停列会亮成近似数据柱的实心块。
+          color: isFocused ? skin.raise2 : Colors.transparent,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: FractionallySizedBox(
+                  widthFactor: 1.0,
+                  heightFactor: heightFactor,
+                  child: AnimatedContainer(
+                    duration: DesktopMotion.of(context, DesktopMotion.fast),
+                    curve: DesktopMotion.ease,
+                    decoration: BoxDecoration(
+                      borderRadius: barRadius,
+                      color:
+                          isZero
+                              ? (isFocused
+                                  ? skin.accent.withValues(alpha: 0.42)
+                                  : skin.line2)
+                              : null,
+                      gradient:
+                          isZero
+                              ? null
+                              : LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors:
+                                    isFocused || isToday
+                                        ? [
+                                          skin.brightAccent,
+                                          skin.accent.withValues(alpha: 0.86),
+                                        ]
+                                        : [
+                                          skin.accent.withValues(alpha: 0.84),
+                                          skin.accent.withValues(alpha: 0.44),
+                                        ],
+                              ),
+                      border: Border.all(
+                        color:
+                            !isZero && isFocused
+                                ? skin.brightAccent
+                                : Colors.transparent,
+                        width: 1.2,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 16,
-                    child: Center(
-                      child:
-                          showLabel
-                              ? Text(
-                                label,
-                                maxLines: 1,
-                                overflow: TextOverflow.visible,
-                                softWrap: false,
-                                style: DesktopType.nano(
-                                  isFocused || isToday
-                                      ? skin.accent
-                                      : skin.text3,
-                                ),
-                              )
-                              : const SizedBox.shrink(),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 16,
+              child: Center(
+                child:
+                    showLabel
+                        ? Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.visible,
+                          softWrap: false,
+                          style: DesktopType.nano(
+                            isFocused || isToday ? skin.accent : skin.text3,
+                          ).copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        )
+                        : const SizedBox.shrink(),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1009,6 +1079,18 @@ String _formatMinutes(AppLocalizations l10n, int minutes) {
   final rem = minutes % 60;
   if (rem == 0) return l10n.desktopBookHoursOnly(hours);
   return l10n.desktopBookHoursMinutes(hours, rem);
+}
+
+/// 柱图 Y 轴紧凑刻度（如 `6h`、`3.5h`、`45m`），避免中文全称在窄轴列里被截断成 `6 小时...`。
+String _formatAxisMinutes(int minutes) {
+  if (minutes <= 0) return '0m';
+  if (minutes < 60) return '${minutes}m';
+  final hours = minutes / 60.0;
+  final rounded = (hours * 10).round() / 10.0;
+  if (rounded == rounded.roundToDouble()) {
+    return '${rounded.round()}h';
+  }
+  return '${rounded.toStringAsFixed(1)}h';
 }
 
 String _shortMonthDay(DateTime value) {

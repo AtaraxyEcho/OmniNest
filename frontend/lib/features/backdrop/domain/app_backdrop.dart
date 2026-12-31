@@ -221,6 +221,7 @@ class AppBackdropAsset {
     int? durationMs,
     String? thumbnailPath,
     String? localVideoPath,
+    bool clearLocalVideoPath = false,
     String? videoCodec,
     bool? webPlayable,
     bool? missing,
@@ -241,7 +242,8 @@ class AppBackdropAsset {
       height: height ?? this.height,
       durationMs: durationMs ?? this.durationMs,
       thumbnailPath: thumbnailPath ?? this.thumbnailPath,
-      localVideoPath: localVideoPath ?? this.localVideoPath,
+      localVideoPath:
+          clearLocalVideoPath ? null : (localVideoPath ?? this.localVideoPath),
       videoCodec: videoCodec ?? this.videoCodec,
       webPlayable: webPlayable ?? this.webPlayable,
       missing: missing ?? this.missing,
@@ -250,6 +252,54 @@ class AppBackdropAsset {
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is AppBackdropAsset &&
+            other.id == id &&
+            other.path == path &&
+            other.title == title &&
+            other.mediaType == mediaType &&
+            other.sourceType == sourceType &&
+            other.sourceDirectory == sourceDirectory &&
+            other.fileSize == fileSize &&
+            other.modifiedAt == modifiedAt &&
+            other.width == width &&
+            other.height == height &&
+            other.durationMs == durationMs &&
+            other.thumbnailPath == thumbnailPath &&
+            other.localVideoPath == localVideoPath &&
+            other.videoCodec == videoCodec &&
+            other.webPlayable == webPlayable &&
+            other.missing == missing &&
+            other.status == status &&
+            other.createdAt == createdAt &&
+            other.updatedAt == updatedAt;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    path,
+    title,
+    mediaType,
+    sourceType,
+    sourceDirectory,
+    fileSize,
+    modifiedAt,
+    width,
+    height,
+    durationMs,
+    thumbnailPath,
+    localVideoPath,
+    videoCodec,
+    webPlayable,
+    missing,
+    status,
+    createdAt,
+    updatedAt,
+  );
 }
 
 /// 应用本机背景设置。
@@ -418,6 +468,16 @@ class BackdropUploadFailure {
 
   final String title;
   final String code;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BackdropUploadFailure &&
+          other.title == title &&
+          other.code == code;
+
+  @override
+  int get hashCode => Object.hash(title, code);
 }
 
 /// 清空结果反馈。
@@ -426,6 +486,16 @@ class BackdropClearResult {
 
   final int removed;
   final int failed;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BackdropClearResult &&
+          other.removed == removed &&
+          other.failed == failed;
+
+  @override
+  int get hashCode => Object.hash(removed, failed);
 }
 
 /// 应用背景库状态。
@@ -508,4 +578,45 @@ class AppBackdropState {
       message: clearMessage ? null : message ?? this.message,
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        other is AppBackdropState &&
+            _listEquals(other.backdrops, backdrops) &&
+            other.settings == settings &&
+            other.selectionTarget == selectionTarget &&
+            other.isScanning == isScanning &&
+            other.uploading == uploading &&
+            _listEquals(other.failedUploads, failedUploads) &&
+            other.clearResult == clearResult &&
+            other.message == message;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(backdrops),
+    settings,
+    selectionTarget,
+    isScanning,
+    uploading,
+    Object.hashAll(failedUploads),
+    clearResult,
+    message,
+  );
+}
+
+bool _listEquals<T>(List<T> a, List<T> b) {
+  if (identical(a, b)) {
+    return true;
+  }
+  if (a.length != b.length) {
+    return false;
+  }
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
 }

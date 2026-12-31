@@ -26,6 +26,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -41,6 +42,7 @@ import tools.jackson.databind.JsonNode;
 public class TmdbMetadataProvider implements MetadataProvider {
     private static final int DEFAULT_MAX_RESULT_SIZE = 8;
     private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_PREVIEW_IMAGE_BYTES = 8 * 1024 * 1024;
     private static final String DEFAULT_BASE_URL = "https://api.themoviedb.org/3";
     private static final String SEARCH_STRATEGY_NORMALIZED_ONLY = "NORMALIZED_ONLY";
     private static final String SEARCH_STRATEGY_RAW_ONLY = "RAW_ONLY";
@@ -91,6 +93,89 @@ public class TmdbMetadataProvider implements MetadataProvider {
     @Override
     public String providerName() {
         return "TMDB";
+    }
+
+    @Override
+    public Optional<ImagePreview> downloadImagePreview(String imageUrl) {
+        if (!enabled() || imageUrl == null || imageUrl.isBlank()) {
+            return Optional.empty();
+        }
+        URI target;
+        try {
+            target = URI.create(imageUrl.trim());
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        }
+        // 拒绝查询参数、锚点与路径穿越，且要求目标路径必须严格位于配置的图床路径前缀之下，
+        // 避免管理员将 tmdbImageBaseUrl 配在共享反代子路径下时被同源越权访问。
+        if (target.getRawQuery() != null || target.getRawFragment() != null) {
+            return Optional.empty();
+        }
+        String rawPath = target.getRawPath();
+        if (rawPath == null || rawPath.isBlank() || rawPath.contains("..") || rawPath.contains("\\")) {
+            return Optional.empty();
+        }
+        String imageBase = trimTrailingSlash(configService.tmdbImageBaseUrl());
+        URI normalizedTarget = target.normalize();
+        if (!isWithinConfiguredImageBasePath(imageBase, normalizedTarget)) {
+            return Optional.empty();
+        }
+        try {
+            URI validated = outboundProxy == null
+                    ? OutboundEndpointRules.requireConfiguredEndpoint(imageBase, normalizedTarget, safeUrlValidator)
+                    : OutboundEndpointRules.requireConfiguredEndpoint(
+                            imageBase, normalizedTarget, safeUrlValidator, outboundProxy);
+            HttpRequest request = HttpRequest.newBuilder(validated)
+                    .timeout(requestTimeout())
+                    .header("Accept", "image/*")
+                    .GET()
+                    .build();
+            HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            try (InputStream body = response.body()) {
+                int status = response.statusCode();
+                if (status < 200 || status >= 300) {
+                    log.debug("TMDB 预览图拉取失败: status={}, host={}", status, validated.getHost());
+                    return Optional.empty();
+                }
+                byte[] bytes = BoundedHttpResponses.readBytes(body, MAX_PREVIEW_IMAGE_BYTES);
+                if (bytes.length < 32) {
+                    return Optional.empty();
+                }
+                String contentType = response.headers()
+                        .firstValue("Content-Type")
+                        .map(value -> value.split(";")[0].trim().toLowerCase(Locale.ROOT))
+                        .orElse("image/jpeg");
+                if (!contentType.startsWith("image/") || contentType.contains("svg")) {
+                    return Optional.empty();
+                }
+                return Optional.of(new ImagePreview(bytes, contentType));
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        } catch (IOException | RuntimeException ex) {
+            log.debug("TMDB 预览图拉取异常: host={}, message={}", target.getHost(), ex.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private boolean isWithinConfiguredImageBasePath(String imageBase, URI normalizedTarget) {
+        URI baseUri;
+        try {
+            baseUri = URI.create(imageBase).normalize();
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+        String basePath = baseUri.getPath();
+        String targetPath = normalizedTarget.getPath();
+        if (targetPath == null || targetPath.isBlank()) {
+            return false;
+        }
+        if (basePath == null || basePath.isBlank() || "/".equals(basePath)) {
+            return targetPath.startsWith("/") && targetPath.length() > 1;
+        }
+        String requiredPrefix = basePath.endsWith("/") ? basePath : basePath + "/";
+        return targetPath.startsWith(requiredPrefix) && targetPath.length() > requiredPrefix.length();
     }
 
     @Override

@@ -138,6 +138,7 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
               ),
             );
     // 样例 `BackdropView.tsx:42`：模糊时轻微放大 `1 + blur / 200` 并开启 `TileMode.clamp` 消除四周暗边。
+    // 零模糊时不插入 ImageFiltered，避免桌面端无模糊路由承担额外离屏层并与既有形态测试保持一致。
     final blurScale = shouldBlur ? (1.0 + blurSigma / 200.0) : 1.0;
     final mediaLayer =
         shouldBlur
@@ -235,6 +236,7 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
         children: [
           _videoStaticFallback(context, ref, asset, fit),
           AppBackdropVideoView(
+            assetId: asset.id,
             source: source,
             fit: fit,
             playing: widget.active && motionAllowed,
@@ -253,6 +255,7 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
       children: [
         _videoStaticFallback(context, ref, asset, fit),
         AppBackdropVideoView(
+          assetId: asset.id,
           source: source,
           fit: fit,
           playing: widget.active && motionAllowed,
@@ -271,9 +274,6 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
     Alignment alignment,
   ) {
     if (asset.sourceType == AppBackdropSourceType.server) {
-      final blurActive =
-          widget.settings.blurAmount > 0.05 ||
-          widget.environmentBlurSigma > 0.05;
       final thumbnail =
           asset.thumbnailPath?.isNotEmpty == true ? asset.thumbnailPath : null;
       return AppBackdropImage(
@@ -288,7 +288,8 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
         // 自定义壁纸禁止用默认壁纸海报做加载占位,否则全屏会闪错误壁纸。
         // 仅在 URL 彻底失败且无备用地址时由组件内部显示深色底。
         fallbackAsset: null,
-        maxDecodeWidth: blurActive ? 1440 : null,
+        // 不随 blurActive 切换 maxDecodeWidth，避免拖动模糊滑杆跨过 0 时
+        // ResizeImage 缓存键失效触发整图重新解码与闪帧。
         // 首切即时反馈:瓦片缩略图(与瓦片预览同缓存键,磁盘已缓存)
         // 先行垫底,主图签名 URL 取回解码后无缝淡入覆盖。
         previewUrl: thumbnail,
@@ -334,7 +335,7 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
       return AppBackdropImage(
         key: ValueKey<String>('backdrop-thumb:${asset.id}'),
         url: thumbnail,
-        cacheKey: 'backdrop-thumb:${asset.id}',
+        cacheKey: 'backdrop-preview:${asset.id}',
         fit: fit,
         // 自定义视频壁纸:海报垫底也不得闪默认壁纸。
         fallbackAsset: null,

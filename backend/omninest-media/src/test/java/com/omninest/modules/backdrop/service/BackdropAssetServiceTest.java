@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.omninest.modules.media.support.TestTempStagingPort;
+import com.omninest.common.concurrency.DistributedLock;
 import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.ratelimit.RateLimitService;
@@ -44,6 +45,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -235,7 +237,7 @@ class BackdropAssetServiceTest {
     }
 
     @Test
-    void stageFailureCompensatesRowAndReservation() throws IOException {
+    void stageFailureDoesNotCreateRowOrReservation() throws IOException {
         stubFreshInsert();
         when(ingressStagingService.stage(any(), anyString(), any(UUID.class), anyString(), anyString(),
                 any(java.nio.file.Path.class)))
@@ -245,8 +247,9 @@ class BackdropAssetServiceTest {
                 .isInstanceOfSatisfying(BusinessException.class, exception ->
                         assertThat(exception.errorCode().getCode()).isEqualTo(4001));
 
-        verify(storageQuotaService).releaseReservation("BACKDROP_UPLOAD", storedAsset.get().getId());
-        verify(backdropAssetRepository).delete(storedAsset.get());
+        // 暂存对象存储已前置到分布式锁与事务之外，暂存失败不会落库也不会预留配额。
+        verify(storageQuotaService, never()).reserve(any(), anyString(), any(), anyLong(), any(Instant.class));
+        verify(backdropAssetRepository, never()).save(any());
         verify(backdropScanTaskService, never()).enqueueScanTask(any(), any(), any(), anyString());
     }
 
@@ -269,6 +272,10 @@ class BackdropAssetServiceTest {
         bigVideo[5] = 't';
         bigVideo[6] = 'y';
         bigVideo[7] = 'p';
+        bigVideo[8] = 'i';
+        bigVideo[9] = 's';
+        bigVideo[10] = 'o';
+        bigVideo[11] = 'm';
         when(runtimeConfigService.maxVideoBytes()).thenReturn(1024L * 1024);
 
         assertThatThrownBy(() -> service.uploadAsset(OWNER_ID,
@@ -748,6 +755,204 @@ class BackdropAssetServiceTest {
         verify(derivedAssetStorageService).deleteOwned(OWNER_ID, publishedNodeId);
         verify(derivedAssetStorageService).deleteOwned(OWNER_ID, thumbFileId);
         verify(ingressStagingService, never()).releaseObject(any(UUID.class));
+    }
+
+    @Test
+    void rejectsHeicFtypDisguisedAsMp4() {
+        byte[] heicHead = new byte[]{
+                0x00, 0x00, 0x00, 0x18,
+                'f', 't', 'y', 'p',
+                'h', 'e', 'i', 'c',
+                0x00, 0x00, 0x00, 0x00
+        };
+        MockMultipartFile file = new MockMultipartFile("file", "photo.mp4", "video/mp4", heicHead);
+
+        assertThatThrownBy(() -> service.uploadAsset(OWNER_ID, file))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.BACKDROP_UNSUPPORTED_FORMAT));
+    }
+
+    @Test
+    void uploadRespectsPerUserDistributedLock() throws IOException {
+        DistributedLock lock = mock(DistributedLock.class);
+        when(lock.newToken()).thenReturn("lock-token");
+        when(lock.tryLock(anyString(), eq("lock-token"), any(Duration.class))).thenReturn(false);
+        BackdropAssetService lockedService = new BackdropAssetService(
+                backdropAssetRepository,
+                runtimeConfigService,
+                derivedAssetStorageService,
+                fileQueryService,
+                storageQuotaService,
+                ingressStagingService,
+                backdropScanTaskService,
+                rateLimitService,
+                videoThumbnailExtractor,
+                new TestTempStagingPort(),
+                afterCommitFiringTransactionManager(),
+                null,
+                lock
+        );
+
+        assertThatThrownBy(() -> lockedService.uploadAsset(OWNER_ID, pngUpload()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.RATE_LIMITED));
+        verify(backdropAssetRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteProcessingAssetCancelsActiveScanTasksAndReleasesReservation() {
+        BackdropAsset processing = readyAsset();
+        processing.setStatus(BackdropAssetStatus.PROCESSING);
+        when(backdropAssetRepository.findByIdAndOwnerUserId(processing.getId(), OWNER_ID))
+                .thenReturn(Optional.of(processing));
+
+        service.deleteAsset(OWNER_ID, processing.getId());
+
+        verify(backdropScanTaskService).cancelActiveScanTasks(OWNER_ID, processing.getId());
+        verify(storageQuotaService).releaseReservation("BACKDROP_UPLOAD", processing.getId());
+    }
+
+    @Test
+    void compensateFailedUploadStillDeletesRowWhenStorageReleaseThrows() throws IOException {
+        stubFreshInsert();
+        UUID ingressItemId = UUID.randomUUID();
+        when(ingressStagingService.stage(any(), anyString(), any(UUID.class), anyString(), anyString(),
+                any(Path.class))).thenReturn(ingressItemId);
+        when(backdropScanTaskService.enqueueScanTask(any(), any(UUID.class), any(UUID.class), anyString()))
+                .thenThrow(new IllegalStateException("queue unavailable"));
+        Mockito.doThrow(new IllegalStateException("minio unavailable"))
+                .when(ingressStagingService).releaseObject(ingressItemId);
+
+        assertThatThrownBy(() -> service.uploadAsset(OWNER_ID, pngUpload()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.FILE_UPLOAD_FAILED));
+
+        verify(backdropAssetRepository).delete(storedAsset.get());
+        verify(storageQuotaService).releaseReservation("BACKDROP_UPLOAD", storedAsset.get().getId());
+    }
+
+    @Test
+    void resurrectingPreviouslySettledFailedAssetUsesFreshAssetIdForQuota() throws IOException {
+        BackdropAsset oldFailed = readyAsset();
+        oldFailed.setStatus(BackdropAssetStatus.FAILED);
+        UUID oldAssetId = oldFailed.getId();
+        UUID ingressItemId = UUID.randomUUID();
+        when(backdropAssetRepository.findByOwnerUserIdAndSha256(eq(OWNER_ID), anyString()))
+                .thenReturn(Optional.of(oldFailed));
+        when(storageQuotaService.settledBytes("BACKDROP_UPLOAD", oldAssetId)).thenReturn(1024L);
+        when(ingressStagingService.stage(any(), anyString(), any(UUID.class), anyString(), anyString(),
+                any(Path.class))).thenReturn(ingressItemId);
+        when(backdropScanTaskService.enqueueScanTask(any(), any(UUID.class), eq(ingressItemId), anyString()))
+                .thenReturn(UUID.randomUUID());
+
+        BackdropAssetDto dto = service.uploadAsset(OWNER_ID, pngUpload());
+
+        assertThat(dto.id()).isNotEqualTo(oldAssetId);
+        verify(backdropAssetRepository).delete(oldFailed);
+        verify(storageQuotaService).reserve(
+                eq(OWNER_ID), eq("BACKDROP_UPLOAD"), eq(dto.id()), anyLong(), any(Instant.class));
+    }
+
+    @Test
+    void completeStagedAssetRefusesToOverwriteFailedAssetAndCleansDerivedNodes() throws IOException {
+        BackdropAsset failed = readyAsset();
+        failed.setStatus(BackdropAssetStatus.FAILED);
+        failed.setFileNodeId(null);
+        failed.setThumbFileId(null);
+        UUID ingressItemId = UUID.randomUUID();
+        UUID publishedNodeId = UUID.randomUUID();
+        UUID thumbNodeId = UUID.randomUUID();
+        Path tempFile = Files.createTempFile("staged-failed-test", ".png");
+        Files.write(tempFile, pngBytes());
+        when(ingressStagingService.copyToTempFile(ingressItemId)).thenReturn(tempFile);
+        when(derivedAssetStorageService.store(
+                eq(OWNER_ID), anyString(), eq(failed.getId()), anyString(), anyString(), anyString(),
+                any(Path.class)))
+                .thenReturn(publishedNodeId, thumbNodeId);
+        when(backdropAssetRepository.findById(failed.getId())).thenReturn(Optional.of(failed));
+
+        assertThatThrownBy(() -> service.completeStagedAsset(OWNER_ID, failed.getId(), ingressItemId, "original.png"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.BACKDROP_SCAN_FAILED));
+
+        assertThat(failed.getStatus()).isEqualTo(BackdropAssetStatus.FAILED);
+        verify(derivedAssetStorageService).deleteOwned(OWNER_ID, publishedNodeId);
+        verify(derivedAssetStorageService).deleteOwned(OWNER_ID, thumbNodeId);
+        verify(storageQuotaService, never()).settleReservation(anyString(), any(), anyLong());
+    }
+
+    @Test
+    void copyToStagingRejectsInvalidMagicEarlyBeforeSizeLimit() {
+        when(runtimeConfigService.maxImageBytes()).thenReturn(64L);
+        byte[] garbage = new byte[256];
+        MockMultipartFile file = new MockMultipartFile("file", "bad.jpg", "image/jpeg", garbage);
+
+        assertThatThrownBy(() -> service.uploadAsset(OWNER_ID, file))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.BACKDROP_UNSUPPORTED_FORMAT));
+    }
+
+    @Test
+    void completeStagedAssetFailureNeverDeletesNodesReferencedByLiveReadyAsset() throws IOException {
+        BackdropAsset processing = readyAsset();
+        processing.setStatus(BackdropAssetStatus.PROCESSING);
+        processing.setFileNodeId(null);
+        processing.setThumbFileId(null);
+        UUID ingressItemId = UUID.randomUUID();
+        UUID sharedOriginalId = UUID.randomUUID();
+        UUID sharedThumbId = UUID.randomUUID();
+        Path tempFile = Files.createTempFile("staged-concurrent-ready-", ".png");
+        Files.write(tempFile, pngBytes());
+        when(ingressStagingService.copyToTempFile(ingressItemId)).thenReturn(tempFile);
+        when(derivedAssetStorageService.store(
+                eq(OWNER_ID), anyString(), eq(processing.getId()), anyString(), anyString(), anyString(),
+                any(Path.class)))
+                .thenReturn(sharedOriginalId, sharedThumbId);
+
+        // 模拟并发 Worker 1 先一步将同一确定性节点提交为 READY，Worker 2 的 save 抛乐观锁冲突。
+        BackdropAsset liveReady = detachedCopy(processing);
+        liveReady.setStatus(BackdropAssetStatus.READY);
+        liveReady.setFileNodeId(sharedOriginalId);
+        liveReady.setThumbFileId(sharedThumbId);
+        when(backdropAssetRepository.findById(processing.getId()))
+                .thenReturn(Optional.of(processing), Optional.of(liveReady));
+        when(backdropAssetRepository.save(any(BackdropAsset.class)))
+                .thenThrow(new OptimisticLockingFailureException("stale version"));
+
+        assertThatThrownBy(() -> service.completeStagedAsset(OWNER_ID, processing.getId(), ingressItemId, "original.png"))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
+        verify(derivedAssetStorageService, never()).deleteOwned(OWNER_ID, sharedOriginalId);
+        verify(derivedAssetStorageService, never()).deleteOwned(OWNER_ID, sharedThumbId);
+    }
+
+    @Test
+    void completeStagedAssetShortCircuitsWhenAlreadyReadyAndCleansAlternateThumbnail() throws IOException {
+        UUID sharedOriginalId = UUID.randomUUID();
+        UUID liveWebpThumbId = UUID.randomUUID();
+        UUID alternateJpgThumbId = UUID.randomUUID();
+        BackdropAsset liveReady = readyAsset();
+        liveReady.setStatus(BackdropAssetStatus.READY);
+        liveReady.setFileNodeId(sharedOriginalId);
+        liveReady.setThumbFileId(liveWebpThumbId);
+        UUID ingressItemId = UUID.randomUUID();
+        Path tempFile = Files.createTempFile("staged-already-ready-", ".png");
+        Files.write(tempFile, pngBytes());
+        when(ingressStagingService.copyToTempFile(ingressItemId)).thenReturn(tempFile);
+        when(derivedAssetStorageService.store(
+                eq(OWNER_ID), anyString(), eq(liveReady.getId()), anyString(), anyString(), anyString(),
+                any(Path.class)))
+                .thenReturn(sharedOriginalId, alternateJpgThumbId);
+        when(backdropAssetRepository.findById(liveReady.getId())).thenReturn(Optional.of(liveReady));
+
+        service.completeStagedAsset(OWNER_ID, liveReady.getId(), ingressItemId, "original.png");
+
+        verify(storageQuotaService, never()).settleReservation(anyString(), any(), anyLong());
+        verify(ingressStagingService, never()).markAvailableWithinTransaction(any(), any());
+        verify(derivedAssetStorageService, never()).deleteOwned(OWNER_ID, sharedOriginalId);
+        verify(derivedAssetStorageService).deleteOwned(OWNER_ID, alternateJpgThumbId);
+        verify(ingressStagingService).markAborted(eq(ingressItemId), eq("BACKDROP_ALREADY_READY"), anyString());
+        verify(ingressStagingService).releaseObject(ingressItemId);
     }
 
     /**

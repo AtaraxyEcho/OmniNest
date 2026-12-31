@@ -28,13 +28,22 @@ public class BackdropVideoThumbnailExtractor {
     /** 本地抽帧/探测只处理已落盘的 staging 文件，禁止媒体内嵌引用再出网。 */
     private static final String LOCAL_PROTOCOL_WHITELIST = "file,crypto,data";
     private static final Duration COMMAND_CHECK_TIMEOUT = Duration.ofSeconds(10);
+    /** 探测失败时的冷却重试间隔，避免瞬态异常把 ffmpeg 永久锁死为不可用。 */
+    private static final Duration AVAILABILITY_RETRY_COOLDOWN = Duration.ofMinutes(1);
     /** 编码名落库列长度上限，与 backdrop_assets.video_codec 保持一致。 */
     private static final int PROBE_CODEC_MAX_LENGTH = 32;
+    private static final String THUMBNAIL_SCALE_FILTER =
+            "scale='min(1024,iw)':'min(1024,ih)':force_original_aspect_ratio=decrease";
+    private static final String PLAYBACK_SCALE_FILTER =
+            "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2";
 
     private final VideoProcessExecutor processExecutor;
     private final TempStagingPort tempStagingPort;
 
-    private volatile Boolean localFfmpegAvailable;
+    private volatile boolean localFfmpegConfirmed;
+    private volatile long lastUnavailableProbeNanos;
+    private volatile boolean localFfprobeConfirmed;
+    private volatile long lastFfprobeUnavailableProbeNanos;
 
     /**
      * 提取视频首帧为 JPEG 临时文件。
@@ -89,7 +98,7 @@ public class BackdropVideoThumbnailExtractor {
             command.add("-i");
             command.add(stagingFile.toAbsolutePath().toString());
             command.add("-vf");
-            command.add("scale='min(1920,iw)':-2");
+            command.add(PLAYBACK_SCALE_FILTER);
             command.add("-c:v");
             command.add("libx264");
             command.add("-preset");
@@ -114,6 +123,9 @@ public class BackdropVideoThumbnailExtractor {
             log.warn("壁纸播放衍生转码失败: {}", ex.getMessage());
             deleteQuietly(output);
             return Optional.empty();
+        } catch (Throwable ex) {
+            deleteQuietly(output);
+            throw ex;
         }
     }
 
@@ -128,7 +140,7 @@ public class BackdropVideoThumbnailExtractor {
         if (stagingFile == null || !Files.isRegularFile(stagingFile)) {
             return Optional.empty();
         }
-        if (!isLocalFfmpegAvailable()) {
+        if (!isLocalFfprobeAvailable()) {
             return Optional.empty();
         }
         try {
@@ -166,7 +178,27 @@ public class BackdropVideoThumbnailExtractor {
         tempStagingPort.deleteQuietly(file);
     }
 
-    private Optional<Path> extractWithLocal(Path stagingFile, Duration timeout)            throws IOException, InterruptedException {
+    private Optional<Path> extractWithLocal(Path stagingFile, Duration timeout)
+            throws IOException, InterruptedException {
+        long deadlineNanos = System.nanoTime() + timeout.toNanos();
+        FrameAttempt firstTry = extractFrameAtOffset(stagingFile, "00:00:01", timeout);
+        if (firstTry.frame().isPresent()) {
+            return firstTry.frame();
+        }
+        if (firstTry.timedOut()) {
+            // 首次抽帧已超时（如损坏/恶意视频），不再以完整预算二次重试导致耗时翻倍。
+            return Optional.empty();
+        }
+        long remainingNanos = deadlineNanos - System.nanoTime();
+        if (remainingNanos <= 0L) {
+            return Optional.empty();
+        }
+        // 不足 1 秒的短视频在 00:00:01 位置无帧可抽，用剩余时间预算回退到首帧 00:00:00。
+        return extractFrameAtOffset(stagingFile, "00:00:00", Duration.ofNanos(remainingNanos)).frame();
+    }
+
+    private FrameAttempt extractFrameAtOffset(Path stagingFile, String seekOffset, Duration timeout)
+            throws IOException, InterruptedException {
         Path output = tempStagingPort.createTempFile("backdrop", "backdrop-frame-", ".jpg");
         try {
             List<String> command = new ArrayList<>();
@@ -175,9 +207,11 @@ public class BackdropVideoThumbnailExtractor {
             command.add("-protocol_whitelist");
             command.add(LOCAL_PROTOCOL_WHITELIST);
             command.add("-ss");
-            command.add("00:00:01");
+            command.add(seekOffset);
             command.add("-i");
             command.add(stagingFile.toAbsolutePath().toString());
+            command.add("-vf");
+            command.add(THUMBNAIL_SCALE_FILTER);
             command.add("-frames:v");
             command.add("1");
             command.add("-q:v");
@@ -185,34 +219,71 @@ public class BackdropVideoThumbnailExtractor {
             command.add(output.toAbsolutePath().toString());
             VideoProcessExecutor.Result result = processExecutor.execute(command, timeout);
             if (result.succeeded() && Files.isRegularFile(output) && Files.size(output) > 0) {
-                return Optional.of(output);
+                return new FrameAttempt(Optional.of(output), false);
             }
             tempStagingPort.deleteQuietly(output);
-            return Optional.empty();
-        } catch (IOException | InterruptedException ex) {
+            return new FrameAttempt(Optional.empty(), result.timedOut());
+        } catch (Throwable ex) {
             tempStagingPort.deleteQuietly(output);
             throw ex;
         }
     }
 
     private boolean isLocalFfmpegAvailable() {
-        Boolean cached = localFfmpegAvailable;
-        if (cached != null) {
-            return cached;
+        if (localFfmpegConfirmed) {
+            return true;
         }
-        boolean available = tryCommand("ffmpeg", "-version");
-        localFfmpegAvailable = available;
-        return available;
+        long lastFailed = lastUnavailableProbeNanos;
+        if (lastFailed != 0L
+                && System.nanoTime() - lastFailed < AVAILABILITY_RETRY_COOLDOWN.toNanos()) {
+            return false;
+        }
+        try {
+            boolean available = processExecutor.execute(
+                    List.of("ffmpeg", "-version"), COMMAND_CHECK_TIMEOUT).succeeded();
+            if (available) {
+                localFfmpegConfirmed = true;
+            } else {
+                lastUnavailableProbeNanos = System.nanoTime();
+            }
+            return available;
+        } catch (InterruptedException ex) {
+            // 中断属于瞬态信号，不写入失败冷却，下次调用允许重新探测。
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (IOException ex) {
+            lastUnavailableProbeNanos = System.nanoTime();
+            return false;
+        }
     }
 
-    private boolean tryCommand(String... command) {
+    private boolean isLocalFfprobeAvailable() {
+        if (localFfprobeConfirmed) {
+            return true;
+        }
+        long lastFailed = lastFfprobeUnavailableProbeNanos;
+        if (lastFailed != 0L
+                && System.nanoTime() - lastFailed < AVAILABILITY_RETRY_COOLDOWN.toNanos()) {
+            return false;
+        }
         try {
-            return processExecutor.execute(List.of(command), COMMAND_CHECK_TIMEOUT).succeeded();
+            boolean available = processExecutor.execute(
+                    List.of("ffprobe", "-version"), COMMAND_CHECK_TIMEOUT).succeeded();
+            if (available) {
+                localFfprobeConfirmed = true;
+            } else {
+                lastFfprobeUnavailableProbeNanos = System.nanoTime();
+            }
+            return available;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             return false;
         } catch (IOException ex) {
+            lastFfprobeUnavailableProbeNanos = System.nanoTime();
             return false;
         }
+    }
+
+    private record FrameAttempt(Optional<Path> frame, boolean timedOut) {
     }
 }

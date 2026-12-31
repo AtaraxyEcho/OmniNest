@@ -624,7 +624,7 @@ class _DesktopCommandPaletteState extends ConsumerState<DesktopCommandPalette> {
   }
 }
 
-class _SearchField extends StatelessWidget {
+class _SearchField extends StatefulWidget {
   const _SearchField({
     required this.controller,
     required this.focusNode,
@@ -638,6 +638,37 @@ class _SearchField extends StatelessWidget {
   final ValueChanged<int> onMove;
   final VoidCallback onSubmit;
   final VoidCallback onClose;
+
+  @override
+  State<_SearchField> createState() => _SearchFieldState();
+}
+
+class _SearchFieldState extends State<_SearchField>
+    with WidgetsBindingObserver {
+  bool _windowFocused = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _windowFocused =
+        lifecycle == null || lifecycle == AppLifecycleState.resumed;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final focused = state == AppLifecycleState.resumed;
+    if (focused != _windowFocused && mounted) {
+      setState(() => _windowFocused = focused);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -661,14 +692,15 @@ class _SearchField extends StatelessWidget {
             child: CallbackShortcuts(
               bindings: {
                 const SingleActivator(LogicalKeyboardKey.arrowDown):
-                    () => onMove(1),
+                    () => widget.onMove(1),
                 const SingleActivator(LogicalKeyboardKey.arrowUp):
-                    () => onMove(-1),
+                    () => widget.onMove(-1),
               },
               child: TextField(
-                controller: controller,
-                focusNode: focusNode,
-                onSubmitted: (_) => onSubmit(),
+                controller: widget.controller,
+                focusNode: widget.focusNode,
+                showCursor: _windowFocused,
+                onSubmitted: (_) => widget.onSubmit(),
                 cursorColor: skin.accent,
                 textAlignVertical: TextAlignVertical.center,
                 style: DesktopType.medium(
@@ -694,7 +726,7 @@ class _SearchField extends StatelessWidget {
             ),
           ),
           GestureDetector(
-            onTap: onClose,
+            onTap: widget.onClose,
             behavior: HitTestBehavior.opaque,
             child: const MouseRegion(
               cursor: SystemMouseCursors.click,

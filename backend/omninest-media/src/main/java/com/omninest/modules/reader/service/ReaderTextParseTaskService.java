@@ -30,6 +30,7 @@ public class ReaderTextParseTaskService {
     private final TaskRecordService taskRecordService;
     private final FileLifecycleGuard fileLifecycleGuard;
     private final TaskHeartbeatRunner taskHeartbeatRunner;
+    private final ReaderScrapeService readerScrapeService;
 
     @Autowired
     public ReaderTextParseTaskService(
@@ -38,7 +39,8 @@ public class ReaderTextParseTaskService {
             ReaderTxtChapterTextService chapterTextService,
             TaskRecordService taskRecordService,
             FileLifecycleGuard fileLifecycleGuard,
-            TaskHeartbeatRunner taskHeartbeatRunner
+            TaskHeartbeatRunner taskHeartbeatRunner,
+            ReaderScrapeService readerScrapeService
     ) {
         this.textParser = textParser;
         this.manifestService = manifestService;
@@ -46,6 +48,20 @@ public class ReaderTextParseTaskService {
         this.taskRecordService = taskRecordService;
         this.fileLifecycleGuard = fileLifecycleGuard;
         this.taskHeartbeatRunner = taskHeartbeatRunner;
+        this.readerScrapeService = readerScrapeService;
+    }
+
+    /** 兼容旧单测的六参构造。 */
+    ReaderTextParseTaskService(
+            ReaderTextParser textParser,
+            ReaderTextManifestService manifestService,
+            ReaderTxtChapterTextService chapterTextService,
+            TaskRecordService taskRecordService,
+            FileLifecycleGuard fileLifecycleGuard,
+            TaskHeartbeatRunner taskHeartbeatRunner
+    ) {
+        this(textParser, manifestService, chapterTextService, taskRecordService, fileLifecycleGuard,
+                taskHeartbeatRunner, null);
     }
 
     /** 兼容旧单测的五参构造。 */
@@ -56,7 +72,7 @@ public class ReaderTextParseTaskService {
             TaskRecordService taskRecordService,
             FileLifecycleGuard fileLifecycleGuard
     ) {
-        this(textParser, manifestService, chapterTextService, taskRecordService, fileLifecycleGuard, null);
+        this(textParser, manifestService, chapterTextService, taskRecordService, fileLifecycleGuard, null, null);
     }
 
     /**
@@ -99,6 +115,14 @@ public class ReaderTextParseTaskService {
                     "chapterCount", parsedBook.chapters().size(),
                     "message", "文本书籍解析完成"
             ));
+            if (readerScrapeService != null) {
+                try {
+                    readerScrapeService.enqueueAutoScrapeIfNeeded(event.ownerUserId(), event.itemId());
+                } catch (RuntimeException scrapeEx) {
+                    log.debug("自动排队在线刮削失败（忽略，不影响文本解析）: itemId={}, err={}",
+                            event.itemId(), scrapeEx.getMessage());
+                }
+            }
             log.info("文本书籍解析完成: taskId={}, itemId={}, chapterCount={}",
                     event.taskId(), event.itemId(), parsedBook.chapters().size());
         } catch (ReaderImportCancelledException exception) {

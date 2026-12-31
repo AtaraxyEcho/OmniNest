@@ -221,18 +221,17 @@ void main() {
     final database = LocalDatabase(NativeDatabase.memory());
     final repository = AppBackdropRepository(database);
     final api = _MockBackdropApi();
-    when(() => api.list()).thenAnswer((_) async => []);
-    await repository.upsertServerAssets([
-      const BackdropServerAsset(
-        id: 'srv-1',
-        title: '浅色可读性测试壁纸',
-        mediaType: 'image',
-        status: 'READY',
-        fileSize: 1024,
-        contentUrl: 'https://example.com/a.jpg',
-        thumbUrl: 'https://example.com/a-thumb.jpg',
-      ),
-    ]);
+    const seededAsset = BackdropServerAsset(
+      id: 'srv-1',
+      title: '浅色可读性测试壁纸',
+      mediaType: 'image',
+      status: 'READY',
+      fileSize: 1024,
+      contentUrl: 'https://example.com/a.jpg',
+      thumbUrl: 'https://example.com/a-thumb.jpg',
+    );
+    when(() => api.list()).thenAnswer((_) async => const [seededAsset]);
+    await repository.upsertServerAssets(const [seededAsset]);
     final container = ProviderContainer.test(
       overrides: [
         appBackdropRepositoryProvider.overrideWithValue(repository),

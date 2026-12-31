@@ -60,13 +60,20 @@ class AppBackdropVideoSession {
     );
   }
 
+  static final Object _defaultOwner = Object();
+
   Player? _player;
   VideoController? _controller;
   StreamSubscription<Duration>? _positionSub;
+  StreamSubscription<String>? _errorSub;
   Timer? _retryTimer;
   Timer? _resumeRecoveryTimer;
   Timer? _resumeGraceTimer;
   Timer? _idleHibernateTimer;
+  final Set<Object> _usableOwners = <Object>{};
+  Object? _activeOwner;
+  String? _assetId;
+  bool _playingRemoteBeforeLocalUpgrade = false;
   String _path = '';
   String? _activePath;
   Object? _openError;
@@ -88,6 +95,20 @@ class AppBackdropVideoSession {
   int _successfulOpenCount = 0;
   int _retryCount = 0;
   void Function()? _onStateChanged;
+
+  static bool get _isDesktopPlatform =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.linux);
+
+  static bool get _needsAndroidTextureRecovery =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  static bool _hasPositionAdvanced(Duration baseline, Duration current) {
+    // 循环播放跨片尾回到片头时 current < baseline，取绝对差值避免误判卡死。
+    return (current - baseline).abs() > const Duration(milliseconds: 50);
+  }
 
   /// 当前可用于渲染的 video controller。
   VideoController? get controller => _controller;
@@ -120,7 +141,7 @@ class AppBackdropVideoSession {
     successfulOpenCount: _successfulOpenCount,
     retryCount: _retryCount,
     textureCount: _controller == null ? 0 : 1,
-    active: _sceneActive && _layoutUsable && _appVisible,
+    active: _sceneActive && _layoutUsable && _appVisible && !_windowMinimized,
     disposeFailureCount: disposeFailureCount,
   );
 
@@ -143,16 +164,31 @@ class AppBackdropVideoSession {
   }
 
   /// 同步视频路径和静音设置。
+  ///
+  /// 多视图同时挂载（例如桌面壁纸层与沉浸播放页各自挂载视频视图）时，
+  /// 传入各自 [owner] 避免非活跃视图的滞后暂停覆写当前活跃视图的会话。
   void configure({
     required String? path,
     required bool muted,
     required bool active,
+    Object? owner,
+    String? assetId,
   }) {
     if (_disposed) {
       return;
     }
+    final ownerKey = owner ?? _defaultOwner;
+    if (!active && _activeOwner != null && _activeOwner != ownerKey) {
+      return;
+    }
+    if (active) {
+      _activeOwner = ownerKey;
+    } else if (_activeOwner == ownerKey) {
+      _activeOwner = null;
+    }
     final normalizedPath = path?.trim() ?? '';
     final oldPath = _path;
+    final oldAssetId = _assetId;
     final identityChanged =
         sourceIdentityOf(_path) != sourceIdentityOf(normalizedPath);
     final mutedChanged = _muted != muted;
@@ -162,14 +198,16 @@ class AppBackdropVideoSession {
     if (identityChanged || queryRotated || activeChanged) {}
     // 仅签名参数变化时更新引用,不销毁正在播放的会话。
     _path = normalizedPath;
+    _assetId = assetId;
     _muted = muted;
     _sceneActive = active;
-    // 远程流落盘成本机缓存后，`_path` 会从签名 URL 换成临时文件：资源身份
-    // 变了，但说的是同一段视频。按身份变化走销毁重开会黑一帧、重建一次硬件
-    // 解码器；这里只把会话重新挂到新路径上，当前播放接着跑完，下次重开才用
-    // 本地文件。
+    // 远程流落盘成本机缓存后，`_path` 会从签名 URL 换成临时文件：仅当同一素材
+    // （assetId 相同）从远端升级到本地缓存时才复用当前播放，避免切换至另一段已缓存
+    // 的本地视频时被误判为同视频升级而拒绝切换。
+    final sameAsset = assetId != null && oldAssetId == assetId;
     final isRemoteToLocalUpgrade =
         identityChanged &&
+        sameAsset &&
         _ready &&
         _openError == null &&
         _player != null &&
@@ -180,6 +218,7 @@ class AppBackdropVideoSession {
       _unregisterPath(oldPath);
       _registerPath(normalizedPath);
       if (!isRemoteToLocalUpgrade) {
+        _playingRemoteBeforeLocalUpgrade = false;
         _generation++;
         _cancelRetry();
         _openAttempts = 0;
@@ -187,6 +226,7 @@ class AppBackdropVideoSession {
         _activePath = null;
         unawaited(_disposeCurrentSession());
       } else {
+        _playingRemoteBeforeLocalUpgrade = true;
         _activePath = normalizedPath;
       }
     } else if (oldPath != normalizedPath) {
@@ -221,7 +261,7 @@ class AppBackdropVideoSession {
       }
     }
     _syncIdleHibernate();
-    if (identityChanged) {
+    if (identityChanged || activeChanged) {
       _notifySafely();
     }
     if (_path.isNotEmpty && _sceneActive && !_isHiddenFromView) {
@@ -242,25 +282,51 @@ class AppBackdropVideoSession {
       _cancelResumeRecovery();
       _resumeBaselinePosition = null;
       _pauseCurrentPlayer();
+      _notifySafely();
       return;
     }
     if (_player == null && _path.isNotEmpty && _sceneActive && _layoutUsable) {
+      _notifySafely();
       _scheduleOpenIfNeeded();
       return;
     }
     _resumeCurrentPlayerIfNeeded();
+    _notifySafely();
   }
 
   /// 同步当前窗口是否有可用的渲染尺寸。
-  void setLayoutUsable(bool usable) {
-    if (_disposed || _layoutUsable == usable) {
+  ///
+  /// 按 [owner] 引用计数，避免次级视频视图卸载时把主壁纸层的可用态清零；
+  /// 但当**当前活跃持有者**卸载时必须立即释放活跃态并暂停解码，避免退出沉浸页
+  /// 回到非壁纸路由（主层仍挂在 Offstage）后解码器永不暂停。
+  void setLayoutUsable(bool usable, {Object? owner}) {
+    if (_disposed) {
       return;
     }
-    _layoutUsable = usable;
-    if (!usable || !_sceneActive) {
+    final ownerKey = owner ?? _defaultOwner;
+    var activeOwnerReleased = false;
+    if (usable) {
+      _usableOwners.add(ownerKey);
+    } else {
+      _usableOwners.remove(ownerKey);
+      if (_activeOwner == ownerKey) {
+        _activeOwner = null;
+        if (_sceneActive) {
+          _sceneActive = false;
+          activeOwnerReleased = true;
+        }
+      }
+    }
+    final nextUsable = _usableOwners.isNotEmpty;
+    if (_layoutUsable == nextUsable && !activeOwnerReleased) {
+      return;
+    }
+    _layoutUsable = nextUsable;
+    if (!nextUsable || !_sceneActive) {
       _cancelRetry();
       _pauseCurrentPlayer();
       _syncIdleHibernate();
+      _notifySafely();
       return;
     }
     _syncIdleHibernate();
@@ -268,6 +334,7 @@ class AppBackdropVideoSession {
     if (_openError != null && _openAttempts < _maxOpenAttempts) {
       _scheduleRetry(_generation);
     }
+    _notifySafely();
     _scheduleOpenIfNeeded();
   }
 
@@ -276,13 +343,15 @@ class AppBackdropVideoSession {
     if (_disposed) {
       return;
     }
-    final visible = state == AppLifecycleState.resumed;
-    // Windows 分屏点击其他窗口触发 inactive（壁纸依然可见），仅 hidden/paused/detached
-    // 属于真正不可见后台态，休眠释放只对不可见态生效。
+    // Windows 分屏点击其他窗口、弹出系统通知或对话框会触发 inactive（窗口仍可见），
+    // 仅 hidden/paused/detached 属于真正不可见后台态；桌面端在 inactive 下保持播放，
+    // 避免失焦/回焦造成无意义的暂停与重开闪烁。
     final backgrounded =
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached;
+    final visible =
+        _isDesktopPlatform ? !backgrounded : state == AppLifecycleState.resumed;
     if (_appVisible == visible && _appBackgrounded == backgrounded) {
       return;
     }
@@ -294,19 +363,29 @@ class AppBackdropVideoSession {
           _path.isNotEmpty &&
           _sceneActive &&
           _layoutUsable) {
+        _notifySafely();
         _scheduleOpenIfNeeded();
         return;
       }
-      _resumeBaselinePosition = _player?.state.position;
       _resumeCurrentPlayerIfNeeded();
-      _scheduleResumeGrace();
-      _scheduleResumeRecovery();
+      if (_needsAndroidTextureRecovery) {
+        _resumeBaselinePosition = _player?.state.position;
+        _scheduleResumeGrace();
+        _scheduleResumeRecovery();
+      } else {
+        _resumeBaselinePosition = null;
+        if (!_renderable && _ready && _controller != null) {
+          _renderable = true;
+        }
+      }
+      _notifySafely();
     } else {
       _cancelResumeGrace();
       _resumeRecoveryTimer?.cancel();
       _resumeRecoveryTimer = null;
       _resumeBaselinePosition = null;
       _pauseCurrentPlayer();
+      _notifySafely();
     }
   }
 
@@ -364,7 +443,7 @@ class AppBackdropVideoSession {
       final advanced =
           baseline != null &&
           current != null &&
-          current > baseline + const Duration(milliseconds: 50);
+          _hasPositionAdvanced(baseline, current);
       if (advanced) {
         _resumeBaselinePosition = null;
         if (!_renderable) {
@@ -548,8 +627,7 @@ class AppBackdropVideoSession {
           // 仅当播放位置相对恢复基点推进时，才认为纹理已持有新帧；
           // 否则首帧事件可能对应仍是被回收的黑纹理。
           final advanced =
-              baseline == null ||
-              position > baseline + const Duration(milliseconds: 50);
+              baseline == null || _hasPositionAdvanced(baseline, position);
           if (advanced) {
             _resumeBaselinePosition = null;
             _renderable = true;
@@ -557,6 +635,61 @@ class AppBackdropVideoSession {
           }
         }
       });
+      _errorSub = player.stream.error.listen((message) {
+        if (_disposed || !identical(_player, player)) {
+          return;
+        }
+        final lower = message.trim().toLowerCase();
+        if (lower.isEmpty) {
+          return;
+        }
+        final isFatal =
+            lower.contains('failed to open') ||
+            lower.contains('401') ||
+            lower.contains('403') ||
+            lower.contains('404') ||
+            lower.contains('unauthorized') ||
+            lower.contains('forbidden') ||
+            lower.contains('i/o error') ||
+            lower.contains('connection') ||
+            lower.contains('timeout') ||
+            lower.contains('broken pipe') ||
+            lower.contains('end of file');
+        if (!isFatal) {
+          return;
+        }
+        if (kDebugMode) {
+          devLog('应用背景：运行期播放流异常，准备重开会话');
+        }
+        // 远端流中途过期或已落盘切换到本机文件后连接断开时，销毁旧会话并按当前 _path 重开。
+        final hasLocalUpgrade =
+            _playingRemoteBeforeLocalUpgrade &&
+            _path.isNotEmpty &&
+            !_path.startsWith('http');
+        _playingRemoteBeforeLocalUpgrade = false;
+        _openError =
+            hasLocalUpgrade ? null : StateError('backdrop_stream_error');
+        _ready = false;
+        _generation++;
+        _cancelRetry();
+        if (hasLocalUpgrade) {
+          _openAttempts = 0;
+        }
+        final nextGeneration = _generation;
+        unawaited(
+          _disposeCurrentSession().then((_) {
+            if (_disposed || nextGeneration != _generation) {
+              return;
+            }
+            if (hasLocalUpgrade && _layoutUsable && _sceneActive) {
+              _scheduleOpenIfNeeded(force: true);
+              return;
+            }
+            _scheduleRetry(nextGeneration);
+          }),
+        );
+      });
+      _playingRemoteBeforeLocalUpgrade = false;
       _ready = true;
       _successfulOpenCount++;
       _openError = null;
@@ -657,6 +790,7 @@ class AppBackdropVideoSession {
     if (player == null) {
       _controller = null;
       _positionSub = null;
+      _errorSub = null;
       _ready = false;
       _activePath = null;
       return null;
@@ -664,10 +798,12 @@ class AppBackdropVideoSession {
     final detached = _DetachedVideoSession(
       player: player,
       positionSub: _positionSub,
+      errorSub: _errorSub,
     );
     _player = null;
     _controller = null;
     _positionSub = null;
+    _errorSub = null;
     _ready = false;
     _activePath = null;
     return detached;
@@ -676,6 +812,7 @@ class AppBackdropVideoSession {
   Future<void> _disposeDetachedSession(_DetachedVideoSession session) {
     return _withNativeVideoGate(() async {
       await session.positionSub?.cancel();
+      await session.errorSub?.cancel();
       await _stopAndDisposePlayer(session.player);
     });
   }
@@ -759,6 +896,8 @@ class AppBackdropVideoSession {
     _cancelResumeGrace();
     _cancelResumeRecovery();
     _cancelIdleHibernate();
+    _usableOwners.clear();
+    _activeOwner = null;
     _unregisterPath(_path);
     final detached = _takeCurrentSession();
     if (detached != null) {
@@ -847,11 +986,20 @@ class AppBackdropVideoSessionNotifier extends Notifier<AppBackdropVideoState> {
     required String? path,
     required bool muted,
     required bool active,
+    Object? owner,
+    String? assetId,
   }) {
-    _session.configure(path: path, muted: muted, active: active);
+    _session.configure(
+      path: path,
+      muted: muted,
+      active: active,
+      owner: owner,
+      assetId: assetId,
+    );
   }
 
-  void setLayoutUsable(bool usable) => _session.setLayoutUsable(usable);
+  void setLayoutUsable(bool usable, {Object? owner}) =>
+      _session.setLayoutUsable(usable, owner: owner);
 
   void setWindowMinimized(bool minimized) =>
       _session.setWindowMinimized(minimized);
@@ -869,8 +1017,13 @@ class AppBackdropVideoSessionNotifier extends Notifier<AppBackdropVideoState> {
 }
 
 class _DetachedVideoSession {
-  const _DetachedVideoSession({required this.player, this.positionSub});
+  const _DetachedVideoSession({
+    required this.player,
+    this.positionSub,
+    this.errorSub,
+  });
 
   final Player player;
   final StreamSubscription<Duration>? positionSub;
+  final StreamSubscription<String>? errorSub;
 }

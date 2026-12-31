@@ -244,8 +244,18 @@ class DesktopDialog extends StatelessWidget {
 }
 
 /// 当前打开的弹层数：抽屉上再叠弹窗时，第二层用浅遮罩且不再模糊
-/// （样例 `desktop.css:140` 的 `.window:has(.drawer-scrim) .scrim`）。
-int _openModalCount = 0;
+/// （样例 `desktop.css:140` 的 `.window:has(.drawer-scrim) .scrim`）；
+/// 同时通过 [desktopModalOpenCountNotifier] 通知背景壁纸层在弹层在场时暂停视频解码。
+final ValueNotifier<int> desktopModalOpenCountNotifier = ValueNotifier<int>(0);
+
+int get _openModalCount => desktopModalOpenCountNotifier.value;
+
+set _openModalCount(int value) {
+  final next = value < 0 ? 0 : value;
+  if (desktopModalOpenCountNotifier.value != next) {
+    desktopModalOpenCountNotifier.value = next;
+  }
+}
 
 /// 弹窗宿主分流：托管桌面壳内用自绘 Overlay（无 `ModalBarrier`，遮罩能盖住
 /// 侧栏/坞/播放条），其余形态继续走工位弹窗（移动端自动落底部面板）。
@@ -852,40 +862,49 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
   @override
   Widget build(BuildContext context) {
     final drawer = widget.slideWidth > 0;
-    final panel =
-        drawer
-            ? widget.builder(context)
-            : Align(alignment: widget.align, child: widget.builder(context));
+    // 用 RepaintBoundary 隔离弹层卡片与全窗模糊遮罩，防止弹窗内局部重绘（光标/悬停）
+    // 连带触发全屏 BackdropFilter 重算；稳态停驻时跳过 Opacity/Transform 离屏层。
+    final panel = RepaintBoundary(
+      child:
+          drawer
+              ? widget.builder(context)
+              : Align(alignment: widget.align, child: widget.builder(context)),
+    );
     final animated =
         drawer
             ? TweenAnimationBuilder<double>(
               tween: Tween<double>(begin: 1, end: 0),
               duration: DesktopMotion.of(context, DesktopMotion.drawer),
               curve: DesktopMotion.drawerCurve,
-              builder:
-                  (context, dx, child) => Transform.translate(
-                    offset: Offset(widget.slideWidth * dx, 0),
-                    child: child,
-                  ),
+              builder: (context, dx, child) {
+                if (dx <= 0.001) {
+                  return child!;
+                }
+                return Transform.translate(
+                  offset: Offset(widget.slideWidth * dx, 0),
+                  child: child,
+                );
+              },
               child: panel,
             )
             : TweenAnimationBuilder<double>(
               tween: Tween<double>(begin: 1, end: 0),
               duration: DesktopMotion.of(context, DesktopMotion.modal),
               curve: DesktopMotion.spring,
-              builder:
-                  (context, dy, child) => Opacity(
-                    // 对齐原型 desktop.css:143 modalin：首帧 0→1 渐显 + 14px 上浮 + 0.94→1 弹入。
-                    opacity: (1 - dy).clamp(0.0, 1.0),
-                    alwaysIncludeSemantics: true,
-                    child: Transform.translate(
-                      offset: Offset(0, widget.risePixels * dy),
-                      child: Transform.scale(
-                        scale: 1 - 0.06 * dy,
-                        child: child,
-                      ),
-                    ),
+              builder: (context, dy, child) {
+                if (dy.abs() <= 0.001) {
+                  return child!;
+                }
+                return Opacity(
+                  // 对齐原型 desktop.css:143 modalin：首帧 0→1 渐显 + 14px 上浮 + 0.94→1 弹入。
+                  opacity: (1 - dy).clamp(0.0, 1.0),
+                  alwaysIncludeSemantics: true,
+                  child: Transform.translate(
+                    offset: Offset(0, widget.risePixels * dy),
+                    child: Transform.scale(scale: 1 - 0.06 * dy, child: child),
                   ),
+                );
+              },
               child: panel,
             );
     // 抽屉退场使用加速退场曲线 exitCurve；弹窗退场 220ms ease + -6px 上浮 + 0.95 缩放。
@@ -894,6 +913,9 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
             ? AnimatedBuilder(
               animation: _exit,
               builder: (context, child) {
+                if (!_closing && _exit.value <= 0.001) {
+                  return child!;
+                }
                 final t = DesktopMotion.exitCurve.transform(_exit.value);
                 return IgnorePointer(
                   ignoring: _closing,
@@ -908,6 +930,9 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
             : AnimatedBuilder(
               animation: _exit,
               builder: (context, child) {
+                if (!_closing && _exit.value <= 0.001) {
+                  return child!;
+                }
                 final t = DesktopMotion.ease.transform(_exit.value);
                 return IgnorePointer(
                   ignoring: _closing,
@@ -924,7 +949,9 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
               child: animated,
             );
     // 遮罩入场：`.scrim` 用 `fade .25s`，抽屉的 `.drawer-scrim` 用 `dr-fade .32s`
-    // （`desktop.css:137` / `polish.css:4`）。两层 Opacity 相乘，退场淡出照旧。
+    // （`desktop.css:137` / `polish.css:4`）。稳态停驻时不再包裹 Opacity，避免
+    // Windows Impeller 在 BackdropFilter 外长期挂载 Opacity 离屏合成层。
+    final scrimLayer = RepaintBoundary(child: _scrim());
     final scrimIn = TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
       duration: DesktopMotion.of(
@@ -932,14 +959,20 @@ class _DesktopModalSurfaceState extends State<_DesktopModalSurface>
         drawer ? DesktopMotion.drawerScrim : DesktopMotion.scrim,
       ),
       curve: DesktopMotion.ease,
-      builder:
-          (context, t, child) =>
-              Opacity(opacity: t, alwaysIncludeSemantics: true, child: child),
-      child: _scrim(),
+      builder: (context, t, child) {
+        if (t >= 0.999) {
+          return child!;
+        }
+        return Opacity(opacity: t, alwaysIncludeSemantics: true, child: child);
+      },
+      child: scrimLayer,
     );
     final scrim = AnimatedBuilder(
       animation: _exit,
       builder: (context, child) {
+        if (!_closing && _exit.value <= 0.001) {
+          return child!;
+        }
         final t = DesktopMotion.ease.transform(_exit.value);
         return Opacity(
           opacity: (1 - t).clamp(0.0, 1.0),

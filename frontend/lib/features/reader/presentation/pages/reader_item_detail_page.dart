@@ -33,6 +33,7 @@ import 'package:omninest/features/reader/presentation/widgets/book_detail_space.
 import 'package:omninest/features/reader/presentation/widgets/reader_book_manage_sheet.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_detail_action_sheet.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_detail_header.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_metadata_scrape_dialog.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_page_scaffold.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_snack_bar.dart';
 import 'package:omninest/core/errors/error_message.dart';
@@ -191,6 +192,9 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
                       charOffset: charOffset,
                     ),
             onEditMetadata: () => showReaderMetadataSheet(context, item.id),
+            onExtractLocalMetadata:
+                () => unawaited(_extractLocalMetadata(item)),
+            onMatchMetadata: () => unawaited(_matchMetadata(item)),
             onReparse: _reparse,
             onDelete: _deleteItem,
           );
@@ -463,11 +467,41 @@ class _ReaderItemDetailPageState extends ConsumerState<ReaderItemDetailPage> {
                 canEdit: canEdit,
                 canReparse: canReparse,
                 onEditMetadata: () => showReaderMetadataSheet(context, item.id),
+                onExtractLocalMetadata:
+                    () => unawaited(_extractLocalMetadata(item)),
+                onMatchMetadata: () => unawaited(_matchMetadata(item)),
                 onReparse: () => unawaited(_reparse()),
               ),
             ),
           ),
     );
+  }
+
+  Future<void> _extractLocalMetadata(ReaderItem item) async {
+    final l10n = AppLocalizations.of(context);
+    try {
+      await ref
+          .read(readerCenterControllerProvider.notifier)
+          .extractLocalMetadata(item.id);
+      if (!mounted) return;
+      ref.invalidate(readerItemDetailProvider(item.id));
+      showReaderSnackBar(context, l10n.readerExtractLocalSuccess);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      showReaderSnackBar(
+        context,
+        describeUserFacingError(error, l10n: l10n).displayMessage,
+      );
+    }
+  }
+
+  Future<void> _matchMetadata(ReaderItem item) async {
+    final l10n = AppLocalizations.of(context);
+    final applied = await showReaderMetadataScrapeDialog(context, item);
+    if (applied == true && mounted) {
+      ref.invalidate(readerItemDetailProvider(item.id));
+      showReaderSnackBar(context, l10n.readerMatchMetadataApplied);
+    }
   }
 
   int? _pageCountFor(ReaderItem item) {

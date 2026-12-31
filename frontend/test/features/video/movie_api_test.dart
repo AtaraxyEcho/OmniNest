@@ -194,6 +194,55 @@ void main() {
 
     expect(item.posterImageUrl, 'http://localhost:9000/media/poster.jpg');
   });
+
+  test(
+    'scrapeCandidates and seriesScrapeCandidates forward query, year and provider',
+    () async {
+      final adapter = _CapturingListHttpClientAdapter();
+      final api = MovieApi(_apiClient(adapter));
+
+      await api.scrapeCandidates(
+        'file-1',
+        query: 'Blade Runner 2049',
+        year: 2017,
+        provider: 'TMDB',
+      );
+      expect(adapter.lastPath, '/video/scrape/candidates');
+      expect(adapter.lastQueryParameters, {
+        'fileNodeId': 'file-1',
+        'query': 'Blade Runner 2049',
+        'year': 2017,
+        'provider': 'TMDB',
+      });
+
+      await api.seriesScrapeCandidates(
+        'series-1',
+        query: 'Black Lotus',
+        year: 2021,
+        provider: 'TMDB',
+      );
+      expect(adapter.lastPath, '/video/series/series-1/scrape/candidates');
+      expect(adapter.lastQueryParameters, {
+        'query': 'Black Lotus',
+        'year': 2021,
+        'provider': 'TMDB',
+      });
+    },
+  );
+
+  test(
+    'fetchScrapeImagePreview returns image bytes from proxy endpoint',
+    () async {
+      final sample = Uint8List.fromList(const <int>[0xFF, 0xD8, 0xFF, 0xE0]);
+      final adapter = _BytesHttpClientAdapter(sample);
+      final api = MovieApi(_apiClient(adapter));
+
+      final bytes = await api.fetchScrapeImagePreview(
+        'https://image.tmdb.org/t/p/w500/demo.jpg',
+      );
+      expect(bytes, sample);
+    },
+  );
 }
 
 class _JsonHttpClientAdapter implements HttpClientAdapter {
@@ -304,6 +353,31 @@ class _TextHttpClientAdapter implements HttpClientAdapter {
       200,
       headers: {
         Headers.contentTypeHeader: [Headers.textPlainContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _CapturingListHttpClientAdapter implements HttpClientAdapter {
+  String? lastPath;
+  Map<String, dynamic>? lastQueryParameters;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    lastPath = options.path;
+    lastQueryParameters = Map<String, dynamic>.from(options.queryParameters);
+    return ResponseBody.fromString(
+      jsonEncode({'code': 200, 'message': 'success', 'data': <Object>[]}),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
       },
     );
   }

@@ -259,6 +259,11 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
   /// 搜索去抖定时器：控制器持有的异步资源必须随 Provider 一起释放。
   Timer? _searchDebounce;
 
+  /// 在线刮削候选封面预览的进程内有界内存缓存，切换候选或重开弹窗时零重复拉取。
+  static final Map<String, Uint8List?> _scrapeCoverPreviewCache =
+      <String, Uint8List?>{};
+  static const int _maxScrapeCoverCacheEntries = 48;
+
   /// 搜索去抖时长：比一次输入停顿短，比逐字符请求长。
   static const _searchDebounceDelay = Duration(milliseconds: 300);
 
@@ -694,6 +699,159 @@ class ReaderCenterController extends AsyncNotifier<ReaderCenterState> {
     try {
       await _api.updateItemMetadata(itemId: itemId, fields: fields);
       await refresh();
+    } on Exception catch (e) {
+      _setError(userFacingErrorDisplayText(e));
+      rethrow;
+    }
+  }
+
+  /// 重新提取单本图书的本地内嵌与旁挂元数据，并刷新详情与列表缓存。
+  Future<ReaderItem> extractLocalMetadata(String itemId) async {
+    try {
+      final item = await _api.extractLocalMetadata(itemId);
+      if (!ref.mounted) return item;
+      ref.invalidate(readerItemDetailProvider(itemId));
+      await refresh();
+      return item;
+    } on Exception catch (e) {
+      _setError(userFacingErrorDisplayText(e));
+      rethrow;
+    }
+  }
+
+  /// 恢复单本图书的本地原始元数据快照。
+  Future<ReaderItem> restoreOriginalMetadata(String itemId) async {
+    try {
+      final item = await _api.restoreOriginalMetadata(itemId);
+      if (!ref.mounted) return item;
+      ref.invalidate(readerItemDetailProvider(itemId));
+      await refresh();
+      return item;
+    } on Exception catch (e) {
+      _setError(userFacingErrorDisplayText(e));
+      rethrow;
+    }
+  }
+
+  /// 异步提交存量图书本地元数据批量回填任务。
+  Future<ReaderScrapeBatchResult> backfillLocalMetadata({
+    bool includeShared = false,
+  }) async {
+    try {
+      final result = await _api.backfillLocalMetadata(
+        includeShared: includeShared,
+      );
+      if (!ref.mounted) return result;
+      ref.invalidate(activeTaskSummaryProvider);
+      unawaited(ref.read(taskListProvider.notifier).load());
+      return result;
+    } on Exception catch (e) {
+      _setError(userFacingErrorDisplayText(e));
+      rethrow;
+    }
+  }
+
+  /// 查询单本图书的在线刮削候选列表。
+  Future<List<ReaderScrapeCandidate>> searchScrapeCandidates(
+    String itemId, {
+    String? query,
+    String? isbn,
+    String? provider,
+  }) async {
+    try {
+      return await _api.searchScrapeCandidates(
+        itemId,
+        query: query,
+        isbn: isbn,
+        provider: provider,
+      );
+    } on Exception catch (e) {
+      _setError(userFacingErrorDisplayText(e));
+      rethrow;
+    }
+  }
+
+  /// 经服务端代理拉取在线刮削候选封面预览字节（带进程内 LRU 缓存，失败返回 null）。
+  Future<Uint8List?> fetchScrapeCoverPreview(String coverUrl) async {
+    final key = coverUrl.trim();
+    if (key.isEmpty) return null;
+    if (_scrapeCoverPreviewCache.containsKey(key)) {
+      return _scrapeCoverPreviewCache[key];
+    }
+    try {
+      final bytes = await _api.fetchScrapeCoverPreview(key);
+      if (bytes == null || bytes.isEmpty) {
+        return null;
+      }
+      if (_scrapeCoverPreviewCache.length >= _maxScrapeCoverCacheEntries) {
+        _scrapeCoverPreviewCache.remove(_scrapeCoverPreviewCache.keys.first);
+      }
+      _scrapeCoverPreviewCache[key] = bytes;
+      return bytes;
+    } on Exception {
+      return null;
+    }
+  }
+
+  /// 将选定的在线刮削候选按字段应用到图书条目，并刷新封面与详情缓存。
+  Future<ReaderItem> applyScrapeCandidate({
+    required String itemId,
+    required ReaderScrapeCandidate candidate,
+    bool applyTitle = false,
+    bool applyAuthor = false,
+    bool applyDescription = true,
+    bool applyPublisher = true,
+    bool applyLanguage = true,
+    bool applyReleaseDate = true,
+    bool applyRating = true,
+    bool applyGenres = true,
+    bool applyIsbn = true,
+    bool applySeries = true,
+    bool applyCover = false,
+  }) async {
+    try {
+      final item = await _api.applyScrapeCandidate(
+        itemId: itemId,
+        candidate: candidate,
+        applyTitle: applyTitle,
+        applyAuthor: applyAuthor,
+        applyDescription: applyDescription,
+        applyPublisher: applyPublisher,
+        applyLanguage: applyLanguage,
+        applyReleaseDate: applyReleaseDate,
+        applyRating: applyRating,
+        applyGenres: applyGenres,
+        applyIsbn: applyIsbn,
+        applySeries: applySeries,
+        applyCover: applyCover,
+      );
+      if (!ref.mounted) return item;
+      if (applyCover) {
+        ReaderCoverByteCache.remove(itemId);
+      }
+      ref.invalidate(readerItemDetailProvider(itemId));
+      await refresh();
+      return item;
+    } on Exception catch (e) {
+      _setError(userFacingErrorDisplayText(e));
+      rethrow;
+    }
+  }
+
+  /// 异步提交批量在线元数据刮削任务。
+  Future<ReaderScrapeBatchResult> submitBatchScrape({
+    bool force = false,
+    bool includeShared = false,
+  }) async {
+    try {
+      final result = await _api.submitBatchScrape(
+        force: force,
+        includeShared: includeShared,
+      );
+      if (!ref.mounted) return result;
+      ref.invalidate(activeTaskSummaryProvider);
+      unawaited(ref.read(taskListProvider.notifier).load());
+      return result;
     } on Exception catch (e) {
       _setError(userFacingErrorDisplayText(e));
       rethrow;

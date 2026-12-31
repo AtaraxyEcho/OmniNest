@@ -221,7 +221,9 @@ Win32Window::MessageHandler(HWND hwnd,
     }
 
     case WM_ACTIVATE:
-      if (child_content_ != nullptr) {
+      // 仅在窗口被激活时把原生焦点交给 Flutter 子窗口；失焦（WA_INACTIVE）时
+      // 禁止反向调用 SetFocus，避免点击其他程序瞬间引发焦点/重绘抖动。
+      if (LOWORD(wparam) != WA_INACTIVE && child_content_ != nullptr) {
         SetFocus(child_content_);
       }
       return 0;

@@ -171,10 +171,7 @@ class MobileBackdropControls extends ConsumerWidget {
             settings.videoMuted
                 ? Icons.volume_off_rounded
                 : Icons.volume_up_rounded,
-        label:
-            Localizations.localeOf(context).languageCode == 'zh'
-                ? '视频背景声音'
-                : 'Video backdrop sound',
+        label: l10n.desktopBackdropPlayVideoSound,
         subtitle: '',
         value: !settings.videoMuted,
         onChanged: (soundOn) => unawaited(controller.setVideoMuted(!soundOn)),
@@ -238,7 +235,7 @@ class MobileBackdropControls extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     await controller.setFit(AppBackdropFit.cover);
     await controller.setAlignment(AppBackdropAlignment.center);
-    await controller.setDimAmount(0.35);
+    await controller.setDimAmount(AppBackdropSettings.defaultDimAmount);
     await controller.setBlurAmount(0);
     await controller.setVideoMuted(true);
     await scope.select(DesktopBackdropScope.homeMusic);

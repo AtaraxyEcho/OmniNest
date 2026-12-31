@@ -735,6 +735,137 @@ class ReaderApi with _ReaderEnvelopeParsing {
     ensureEnvelopeSuccess(response.data, fallbackMessage: '更新条目元数据失败');
   }
 
+  /// 重新提取单本图书的本地内嵌与旁挂元数据（只补空位，不覆盖手工编辑）。
+  Future<ReaderItem> extractLocalMetadata(String itemId) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/reader/items/$itemId/metadata/extract-local',
+    );
+    return ReaderItem.fromJson(parseData(response.data));
+  }
+
+  /// 恢复单本图书的本地原始元数据快照。
+  Future<ReaderItem> restoreOriginalMetadata(String itemId) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/reader/items/$itemId/metadata/restore',
+    );
+    return ReaderItem.fromJson(parseData(response.data));
+  }
+
+  /// 异步批量补全存量图书缺失的本地内嵌元数据。
+  Future<ReaderScrapeBatchResult> backfillLocalMetadata({
+    bool includeShared = false,
+  }) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/reader/metadata/backfill-local',
+      data: {'force': false, 'includeShared': includeShared},
+    );
+    return ReaderScrapeBatchResult.fromJson(parseData(response.data));
+  }
+
+  /// 查询单本图书的多源在线刮削候选。
+  Future<List<ReaderScrapeCandidate>> searchScrapeCandidates(
+    String itemId, {
+    String? query,
+    String? isbn,
+    String? provider,
+  }) async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/reader/items/$itemId/scrape/candidates',
+      queryParameters: {
+        if (query != null && query.trim().isNotEmpty) 'query': query.trim(),
+        if (isbn != null && isbn.trim().isNotEmpty) 'isbn': isbn.trim(),
+        if (provider != null && provider.trim().isNotEmpty)
+          'provider': provider.trim(),
+      },
+    );
+    return _parseList(
+      response.data,
+      ReaderScrapeCandidate.fromJson,
+      '刮削候选列表格式不正确',
+    );
+  }
+
+  /// 经服务端出站代理拉取刮削候选远程封面预览字节（复用服务端代理与防盗链头）。
+  Future<Uint8List?> fetchScrapeCoverPreview(String coverUrl) async {
+    final trimmed = coverUrl.trim();
+    if (trimmed.isEmpty) return null;
+    final response = await apiClient.dio.get<List<int>>(
+      '/reader/scrape/cover-preview',
+      queryParameters: {'url': trimmed},
+      options: Options(
+        responseType: ResponseType.bytes,
+        validateStatus: (status) => status == 200 || status == 404,
+      ),
+    );
+    if (response.statusCode != 200) {
+      return null;
+    }
+    final bytes = _asUint8List(response.data);
+    return bytes.isEmpty ? null : bytes;
+  }
+
+  /// 按勾选字段将选定刮削候选应用到图书条目。
+  Future<ReaderItem> applyScrapeCandidate({
+    required String itemId,
+    required ReaderScrapeCandidate candidate,
+    bool applyTitle = false,
+    bool applyAuthor = false,
+    bool applyDescription = true,
+    bool applyPublisher = true,
+    bool applyLanguage = true,
+    bool applyReleaseDate = true,
+    bool applyRating = true,
+    bool applyGenres = true,
+    bool applyIsbn = true,
+    bool applySeries = true,
+    bool applyCover = false,
+  }) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/reader/items/$itemId/scrape/apply',
+      data: {
+        'provider': candidate.provider,
+        'externalId': candidate.externalId,
+        'title': candidate.title,
+        if (candidate.authorName != null) 'authorName': candidate.authorName,
+        if (candidate.description != null) 'description': candidate.description,
+        if (candidate.publisher != null) 'publisher': candidate.publisher,
+        if (candidate.language != null) 'language': candidate.language,
+        if (candidate.releaseDate != null) 'releaseDate': candidate.releaseDate,
+        if (candidate.rating != null) 'rating': candidate.rating,
+        if (candidate.genres.isNotEmpty) 'genres': candidate.genres,
+        if (candidate.isbn != null) 'isbn': candidate.isbn,
+        if (candidate.seriesName != null) 'seriesName': candidate.seriesName,
+        if (candidate.volumeNumber != null)
+          'volumeNumber': candidate.volumeNumber,
+        if (candidate.coverUrl != null) 'coverUrl': candidate.coverUrl,
+        'applyTitle': applyTitle,
+        'applyAuthor': applyAuthor,
+        'applyDescription': applyDescription,
+        'applyPublisher': applyPublisher,
+        'applyLanguage': applyLanguage,
+        'applyReleaseDate': applyReleaseDate,
+        'applyRating': applyRating,
+        'applyGenres': applyGenres,
+        'applyIsbn': applyIsbn,
+        'applySeries': applySeries,
+        'applyCover': applyCover,
+      },
+    );
+    return ReaderItem.fromJson(parseData(response.data));
+  }
+
+  /// 提交批量在线刮削异步任务。
+  Future<ReaderScrapeBatchResult> submitBatchScrape({
+    bool force = false,
+    bool includeShared = false,
+  }) async {
+    final response = await apiClient.dio.post<Map<String, dynamic>>(
+      '/reader/scrape/batch',
+      data: {'force': force, 'includeShared': includeShared},
+    );
+    return ReaderScrapeBatchResult.fromJson(parseData(response.data));
+  }
+
   /// 导入文件到阅读器
   Future<ReaderItem> importFile({
     required String fileNodeId,

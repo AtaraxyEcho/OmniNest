@@ -47,11 +47,17 @@ public class BackdropReconciliationService {
     public void reconcile() {
         Set<UUID> ownerIds = new LinkedHashSet<>(
                 derivedAssetStorageService.listOwnerIdsByDerivedPathPrefix(RESOURCE_TYPE));
-        // 直接从素材表补充卡在 PROCESSING 超时的用户，避免首次上传尚未产出派生节点时永远无法自愈。
+        // 直接从素材表补充卡在 PROCESSING 超时以及处于 READY 状态的归属用户，
+        // 避免派生节点全部丢失后按对象存储前缀枚举漏掉受影响用户。
         List<UUID> stuckOwnerIds = backdropAssetRepository.findDistinctOwnerUserIdsByStatusAndUpdatedAtBefore(
                 BackdropAssetStatus.PROCESSING, Instant.now().minus(STUCK_THRESHOLD));
         if (stuckOwnerIds != null) {
             ownerIds.addAll(stuckOwnerIds);
+        }
+        List<UUID> readyOwnerIds = backdropAssetRepository.findDistinctOwnerUserIdsByStatus(
+                BackdropAssetStatus.READY);
+        if (readyOwnerIds != null) {
+            ownerIds.addAll(readyOwnerIds);
         }
         for (UUID ownerId : ownerIds) {
             try {
@@ -68,33 +74,25 @@ public class BackdropReconciliationService {
         List<BackdropAsset> assets = backdropAssetRepository.findByOwnerUserIdOrderByUpdatedAtDesc(ownerId);
         Set<String> liveAssetIds = new HashSet<>();
         for (BackdropAsset asset : assets) {
-            liveAssetIds.add(asset.getId().toString());
             reconcileAsset(asset, nodeRefs, asset.getUpdatedAt().isBefore(Instant.now().minus(STUCK_THRESHOLD)));
+            // 仅 READY 与 PROCESSING 资产保留派生节点，FAILED 资产遗留的孤儿缩略图/衍生节点交由下方统一清理。
+            if (asset.getStatus() != BackdropAssetStatus.FAILED) {
+                liveAssetIds.add(asset.getId().toString());
+            }
         }
         deleteOrphanNodes(ownerId, nodeRefs, liveAssetIds);
     }
 
     private void reconcileAsset(BackdropAsset asset, List<DerivedAssetStorageService.DerivedNodeRef> nodeRefs,
                                 boolean beyondThreshold) {
-        boolean hasOriginalObject = nodeRefs.stream()
-                .anyMatch(nodeRef -> nodeRef.normalizedPath().contains("/" + asset.getId() + "/"));
+        UUID originalNodeId = findOriginalNodeId(asset.getId(), nodeRefs);
+        boolean hasOriginalObject = originalNodeId != null;
         if (asset.getStatus() == BackdropAssetStatus.PROCESSING && beyondThreshold) {
             if (backdropScanTaskService.hasActiveScanTask(asset.getOwnerUserId(), asset.getId())) {
                 log.debug("背景素材存在进行中安全扫描任务,跳过对账: assetId={}", asset.getId());
                 return;
             }
             if (hasOriginalObject) {
-                UUID originalNodeId = findOriginalNodeId(asset.getId(), nodeRefs);
-                if (originalNodeId == null) {
-                    // 原始节点缺失（即使缩略图等派生对象存在）时不可恢复为可用素材：
-                    // 标记 FAILED 让用户按去重复活路径重新上传，而不是留下半愈数据。
-                    asset.setStatus(BackdropAssetStatus.FAILED);
-                    asset.setFailReason("原始对象缺失，对账标记");
-                    log.warn("背景素材卡死标记失败: assetId={} 原始节点引用无法回填", asset.getId());
-                    backdropAssetRepository.save(asset);
-                    releaseReservationQuietly(asset);
-                    return;
-                }
                 // 自愈必须留下可用数据：从既有 ORIGINAL 派生节点回填 fileNodeId，
                 // 否则素材会以 READY 但空引用的状态发布，内容 URL 无法生成；
                 // 回填后按上传口径结算预留配额，结算失败仅记日志，预留行由过期回收兜底。
@@ -114,15 +112,32 @@ public class BackdropReconciliationService {
                 settleReservationQuietly(asset);
                 log.info("背景素材卡死自愈: assetId={} 回填原始节点并恢复 READY", asset.getId());
             } else {
+                // 原始节点缺失（即使缩略图等派生对象存在）时不可恢复为可用素材：
+                // 清空失效引用并标记 FAILED 让用户按去重复活路径重新上传。
+                asset.setFileNodeId(null);
+                asset.setThumbFileId(null);
+                asset.setPlaybackFileId(null);
                 asset.setStatus(BackdropAssetStatus.FAILED);
                 asset.setFailReason("原始对象缺失，对账标记");
-                log.warn("背景素材卡死标记失败: assetId={} 对象不存在", asset.getId());
+                log.warn("背景素材卡死标记失败: assetId={} 原始对象不存在", asset.getId());
                 backdropAssetRepository.save(asset);
                 releaseReservationQuietly(asset);
             }
             return;
         }
         if (asset.getStatus() == BackdropAssetStatus.READY && !hasOriginalObject) {
+            // T1(列派生节点) 与 T2(查资产表) 之间若 Worker 刚好发布 READY，T1 快照可能滞后；
+            // 对近 10 分钟内更新的 READY 素材强制在 T2 之后二次复核，避免误把刚发布成功的壁纸标 FAILED。
+            if (!beyondThreshold) {
+                List<DerivedAssetStorageService.DerivedNodeRef> freshRefs =
+                        derivedAssetStorageService.listDerivedNodeRefs(asset.getOwnerUserId(), RESOURCE_TYPE);
+                if (findOriginalNodeId(asset.getId(), freshRefs) != null) {
+                    return;
+                }
+            }
+            asset.setFileNodeId(null);
+            asset.setThumbFileId(null);
+            asset.setPlaybackFileId(null);
             asset.setStatus(BackdropAssetStatus.FAILED);
             asset.setFailReason("原始对象缺失，对账标记");
             log.warn("背景素材对象缺失标记失败: assetId={}", asset.getId());

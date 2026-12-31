@@ -741,9 +741,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       // title_bar_style=="hidden" 或 is_frameless 时才 return 1，而本项目
       // 的无边框走自有通道、插件状态恒为 normal/false，于是这条消息一路
       // 落到 DefWindowProc 去重绘非客户区——那圈白边正是这里画出来的。
-      // 自己接管：重申边框色后返回 TRUE，禁止系统重绘 NC 帧。
+      // 自己接管：仅重申隐藏 1px 系统描边并返回 TRUE，避免每次失焦/回焦重复调用
+      // DwmExtendFrameIntoClientArea 触发 DWM 玻璃帧重建与交换链黑闪。
       if (window_frame_hidden_) {
-        ReassertFramelessBorder(hwnd, window_fullscreen_);
+        SetDwmBorderVisible(hwnd, false);
         return 1;
       }
       break;
@@ -781,12 +782,16 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       RefreshTaskbarAutoHideState();
       break;
     case WM_ACTIVATE:
+      // 仅隐藏 Win11 1px 系统描边，避免每次点击外界或切回程序都触发
+      // DwmExtendFrameIntoClientArea 重建 DWM 合成帧导致偶发整窗黑闪。
+      if (window_frame_hidden_) {
+        SetDwmBorderVisible(hwnd, false);
+      }
+      break;
     case WM_DPICHANGED:
     case WM_THEMECHANGED:
     case WM_DWMCOLORIZATIONCOLORCHANGED:
-      // 点击窗口、切换 DPI/主题都会让 DWM 重绘非客户区并重置边框色，
-      // 这正是「点一下冒出一圈白边」的时机。break 后仍交给基类处理
-      // SetFocus / 几何更新 / 沉浸式深色模式。
+      // 切换 DPI/主题会让 DWM 重绘非客户区并重置边框与扩展帧属性。
       if ((message == WM_THEMECHANGED ||
            message == WM_DWMCOLORIZATIONCOLORCHANGED) &&
           !app_light_theme_.has_value()) {

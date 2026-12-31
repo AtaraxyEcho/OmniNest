@@ -234,9 +234,39 @@ public final class ConfigDefinitionCatalog {
         add(values, number("photo.geo.import.batch-size", "1000", "photo", ConfigSurface.GENERAL,
                 "config.photo.geo.importBatchSize", "GeoNames 导入每批写入行数", 100, 10_000));
 
-        // 阅读。
+        // 阅读（本地提取与自动导入 -> 多源在线刮削集成）。
         add(values, bool("reader.import.enabled", true, "reader", ConfigSurface.GENERAL,
                 "config.reader.import", "是否启用阅读内容自动导入"));
+        add(values, bool("reader.local-metadata.extract-intro-chapter", true, "reader", ConfigSurface.GENERAL,
+                "config.reader.localMetadataIntroChapter",
+                "EPUB OPF 缺失简介时是否扫描前3节内明确题为内容简介的页面作为兜底"));
+        add(values, bool("reader.scrape.enabled", false, "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.enabled", "是否启用阅读器在线元数据刮削"));
+        add(values, bool("reader.scrape.auto-on-import", false, "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.autoOnImport", "导入并提取本地元数据后仍缺少简介时是否自动排队在线刮削"));
+        add(values, string("reader.scrape.proxy-url", "", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.proxyUrl", "阅读刮削出站代理，如 http://127.0.0.1:7897（留空直连）",
+                false, 512));
+        add(values, bool("reader.scrape.bangumi.enabled", true, "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.bangumiEnabled", "是否启用 Bangumi 书籍/漫画刮削（国内直连可用）"));
+        add(values, string("reader.scrape.bangumi.url", "https://api.bgm.tv", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.bangumiUrl", "Bangumi API 基础地址", false, 512));
+        add(values, bool("reader.scrape.google-books.enabled", false, "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.googleBooksEnabled", "是否启用 Google Books 刮削（国内需配置代理或反代地址）"));
+        add(values, string("reader.scrape.google-books.url", "https://www.googleapis.com/books/v1", "reader",
+                ConfigSurface.INTEGRATION, "config.integration.reader.googleBooksUrl",
+                "Google Books API 基础地址", false, 512));
+        add(values, sensitive("reader.scrape.google-books.api-key", "", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.googleBooksApiKey", "Google Books API Key（可选）", 512));
+        add(values, bool("reader.scrape.open-library.enabled", false, "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.openLibraryEnabled", "是否启用 Open Library 刮削（外版书开源兜底）"));
+        add(values, string("reader.scrape.open-library.url", "https://openlibrary.org", "reader",
+                ConfigSurface.INTEGRATION, "config.integration.reader.openLibraryUrl",
+                "Open Library API 基础地址", false, 512));
+        add(values, string("reader.scrape.custom.base-url", "", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.customBaseUrl", "自定义图书元数据聚合网关基础地址（可选）", false, 512));
+        add(values, sensitive("reader.scrape.custom.api-key", "", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.customApiKey", "自定义图书元数据聚合网关鉴权密钥（可选）", 512));
 
         // 背景库（大小限制 -> 数量与频次限制）。视频上界低于 spring.servlet.multipart 的 512MB，留出信封开销余量。
         add(values, number("backdrop.max-image-bytes", "20971520", "backdrop", ConfigSurface.GENERAL,

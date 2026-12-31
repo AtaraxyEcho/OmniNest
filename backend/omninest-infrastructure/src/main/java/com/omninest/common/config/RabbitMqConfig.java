@@ -188,6 +188,11 @@ public class RabbitMqConfig {
     }
 
     @Bean
+    Queue readerScrapeQueue() {
+        return durableQueue(QueueNames.READER_SCRAPE_QUEUE);
+    }
+
+    @Bean
     Queue filePurgeQueue() {
         return durableQueue(QueueNames.FILE_PURGE_QUEUE);
     }
@@ -330,6 +335,11 @@ public class RabbitMqConfig {
     @Bean
     Binding readerParseBinding(Queue readerParseQueue, DirectExchange taskExchange) {
         return BindingBuilder.bind(readerParseQueue).to(taskExchange).with(QueueNames.READER_PARSE_ROUTING_KEY);
+    }
+
+    @Bean
+    Binding readerScrapeBinding(Queue readerScrapeQueue, DirectExchange taskExchange) {
+        return BindingBuilder.bind(readerScrapeQueue).to(taskExchange).with(QueueNames.READER_SCRAPE_ROUTING_KEY);
     }
 
     @Bean

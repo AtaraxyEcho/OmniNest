@@ -928,6 +928,14 @@ public class ReaderImportService {
         if (metadata == null) {
             return;
         }
+        if (metadata.metadata() != null
+                && ReaderMetadataMergeService.merge(
+                        item,
+                        metadata.metadata(),
+                        ReaderMetadataMergeService.MergePolicy.FILL_MISSING_ONLY,
+                        "LOCAL_EXTRACTED")) {
+            itemRepository.save(item);
+        }
         var cover = metadata.toCoverDraft();
         if (cover != null) {
             persistPdfCoverAfterCommit(item.getId(), cover, overwriteCover);

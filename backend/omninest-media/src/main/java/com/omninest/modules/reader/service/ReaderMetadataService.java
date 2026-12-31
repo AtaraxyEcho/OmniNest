@@ -97,6 +97,8 @@ public class ReaderMetadataService {
             }
         }
         item.setExternalIds(externalIds);
+        item.setMetadataStatus("MANUAL");
+        item.setMetadataSource("MANUAL");
     }
 
     public static boolean restoreOriginal(ReaderItem item) {
@@ -119,6 +121,9 @@ public class ReaderMetadataService {
                     ? null
                     : UUID.fromString(originalCoverFileId));
         }
+        String originalStatus = stringValue(original.get("metadataStatus"));
+        item.setMetadataStatus(originalStatus == null || originalStatus.isBlank() ? "PENDING" : originalStatus);
+        item.setMetadataSource(stringValue(original.get("metadataSource")));
         item.setExternalIds(copyMap(original.get("externalIds")));
         return true;
     }
@@ -171,6 +176,10 @@ public class ReaderMetadataService {
         return copyMap(item.getExternalIds()).containsKey(ORIGINAL_METADATA_KEY);
     }
 
+    public static void captureOriginalSnapshot(ReaderItem item) {
+        captureOriginal(item);
+    }
+
     private static void captureOriginal(ReaderItem item) {
         Map<String, Object> externalIds = copyMap(item.getExternalIds());
         if (externalIds.containsKey(ORIGINAL_METADATA_KEY)) {
@@ -186,7 +195,10 @@ public class ReaderMetadataService {
         original.put("rating", item.getRating());
         original.put("genres", copyMap(item.getGenres()));
         original.put("coverFileId", item.getCoverFileId() == null ? null : item.getCoverFileId().toString());
-        original.put("externalIds", externalIds);
+        original.put("metadataStatus", item.getMetadataStatus());
+        original.put("metadataSource", item.getMetadataSource());
+        // 必须深拷一份未含快照键的副本，否则 externalIds -> original -> externalIds 形成自引用环导致 JSONB 序列化崩溃。
+        original.put("externalIds", copyMap(externalIds));
         externalIds.put(ORIGINAL_METADATA_KEY, original);
         item.setExternalIds(externalIds);
     }

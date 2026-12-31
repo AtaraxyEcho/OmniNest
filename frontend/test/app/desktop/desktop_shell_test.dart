@@ -14,6 +14,7 @@ import 'package:omninest/app/desktop/desktop_player_bar.dart';
 import 'package:omninest/app/desktop/desktop_sidebar.dart';
 import 'package:omninest/app/desktop/desktop_title_bar.dart';
 import 'package:omninest/app/route/app_route_surface.dart';
+import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_boundary.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
@@ -1155,6 +1156,79 @@ void main() {
     expect(find.text(l10n.desktopOpenNowPlaying), findsNothing);
     expect(find.text(l10n.desktopDockQueue), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('DesktopTextField 窗口失焦时暂停光标闪烁，恢复聚焦后重新显示', (tester) async {
+    final singleController = TextEditingController();
+    final multiController = TextEditingController();
+    addTearDown(singleController.dispose);
+    addTearDown(multiController.dispose);
+
+    await tester.pumpWidget(
+      wrapDesktop(
+        Scaffold(
+          body: Column(
+            children: [
+              DesktopTextField(controller: singleController, hint: 'Single'),
+              DesktopTextField(
+                controller: multiController,
+                hint: 'Multi',
+                maxLines: 3,
+              ),
+            ],
+          ),
+        ),
+        dark: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextField);
+    expect(fields, findsNWidgets(2));
+    expect(tester.widget<TextField>(fields.at(0)).showCursor, isTrue);
+    expect(tester.widget<TextField>(fields.at(1)).showCursor, isTrue);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(tester.widget<TextField>(fields.at(0)).showCursor, isFalse);
+    expect(tester.widget<TextField>(fields.at(1)).showCursor, isFalse);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(tester.widget<TextField>(fields.at(0)).showCursor, isTrue);
+    expect(tester.widget<TextField>(fields.at(1)).showCursor, isTrue);
+  });
+
+  testWidgets('桌面弹层打开期间递增 desktopModalOpenCountNotifier 并在关闭后归零', (
+    tester,
+  ) async {
+    expect(desktopModalOpenCountNotifier.value, 0);
+    await pumpShell(tester);
+
+    final shellContext = tester.element(find.byType(DesktopPlayerBar));
+    final dialogFuture = showDesktopDialog<void>(
+      shellContext,
+      builder:
+          (dialogContext) => Center(
+            child: ElevatedButton(
+              onPressed: () => closeDesktopModal(dialogContext),
+              child: const Text('close-modal-test'),
+            ),
+          ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(desktopModalOpenCountNotifier.value, 1);
+    expect(hasOpenDesktopModal, isTrue);
+
+    await tester.tap(find.text('close-modal-test'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await dialogFuture;
+
+    expect(desktopModalOpenCountNotifier.value, 0);
+    expect(hasOpenDesktopModal, isFalse);
   });
 }
 

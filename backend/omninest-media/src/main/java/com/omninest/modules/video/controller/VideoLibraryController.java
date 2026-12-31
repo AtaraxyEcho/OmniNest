@@ -41,6 +41,7 @@ import com.omninest.modules.video.dto.MovieDtos.VideoPosterUploadDto;
 import com.omninest.modules.video.dto.MovieDtos.VideoPreviewFramesDto;
 import com.omninest.modules.video.service.ExternalMediaPromotionService;
 import com.omninest.modules.video.service.MediaPlaybackTokenService;
+import com.omninest.modules.video.service.MetadataProvider;
 import com.omninest.modules.video.service.MovieEngagementService;
 import com.omninest.modules.video.service.MovieLibraryService;
 import com.omninest.modules.video.service.MovieNfoService;
@@ -60,6 +61,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -596,11 +600,48 @@ public class VideoLibraryController {
         moviePlaybackService.writeSubtitleContent(userId, subtitleId, response.getOutputStream());
     }
 
-    @Operation(summary = "获取刮削候选", description = "从 TMDB 获取指定文件的元数据候选")
+    @Operation(summary = "获取刮削候选", description = "从已启用的元数据提供器获取指定文件的候选条目，支持自定义关键词、年份与来源过滤")
     @GetMapping("/api/v1/video/scrape/candidates")
-    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
-    ApiResponse<List<ScrapeCandidateDto>> scrapeCandidates(@RequestParam UUID fileNodeId) {
-        return ApiResponse.success(movieScrapeService.candidates(currentUserContext.requireCurrentUserId(), fileNodeId));
+    @PreAuthorize("hasAnyAuthority('" + Permissions.MEDIA_WRITE + "','" + Permissions.MEDIA_LIBRARY_MANAGE + "')")
+    ApiResponse<List<ScrapeCandidateDto>> scrapeCandidates(
+            @RequestParam UUID fileNodeId,
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) String provider
+    ) {
+        UUID userId = currentUserContext.requireCurrentUserId();
+        if (!rateLimitService.tryAcquire("video:scrape:candidates:" + userId, 20, Duration.ofMinutes(1))) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED, "刮削候选查询过于频繁，请稍后再试");
+        }
+        return ApiResponse.success(movieScrapeService.candidates(userId, fileNodeId, query, year, provider));
+    }
+
+    @Operation(summary = "预览影视刮削候选图片", description = "经服务端安全出站代理拉取刮削候选海报或剧照预览图")
+    @GetMapping("/api/v1/video/scrape/image-preview")
+    @PreAuthorize("hasAnyAuthority('" + Permissions.MEDIA_WRITE + "','" + Permissions.MEDIA_LIBRARY_MANAGE + "')")
+    ResponseEntity<byte[]> previewScrapeImage(@RequestParam String url) {
+        UUID userId = currentUserContext.requireCurrentUserId();
+        if (!rateLimitService.tryAcquire("video:scrape:image-preview:" + userId, 90, Duration.ofMinutes(1))) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED, "预览图加载过于频繁，请稍后再试");
+        }
+        MetadataProvider.ImagePreview preview = movieScrapeService.previewImage(url);
+        if (preview == null || preview.content() == null || preview.content().length == 0) {
+            return ResponseEntity.notFound().build();
+        }
+        MediaType mediaType = MediaType.IMAGE_JPEG;
+        try {
+            if (preview.mimeType() != null && !preview.mimeType().isBlank()) {
+                mediaType = MediaType.parseMediaType(preview.mimeType());
+            }
+        } catch (IllegalArgumentException ignored) {
+            mediaType = MediaType.IMAGE_JPEG;
+        }
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .contentLength(preview.content().length)
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(30)).cachePrivate())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(preview.content());
     }
 
     @Operation(summary = "创建刮削任务", description = "为指定文件创建 TMDB 元数据刮削任务")
@@ -644,13 +685,21 @@ public class VideoLibraryController {
         return ApiResponse.success(movieNfoService.export(currentUserContext.requireCurrentUserId(), videoItemId));
     }
 
-    @Operation(summary = "获取剧集/番剧刮削候选", description = "自动选取系列首个有效分集检索元数据候选")
+    @Operation(summary = "获取剧集/番剧刮削候选", description = "自动选取系列首个有效分集检索元数据候选，支持自定义关键词、年份与来源过滤")
     @GetMapping("/api/v1/video/series/{seriesId}/scrape/candidates")
-    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
-    ApiResponse<List<ScrapeCandidateDto>> seriesScrapeCandidates(@PathVariable UUID seriesId) {
+    @PreAuthorize("hasAnyAuthority('" + Permissions.MEDIA_WRITE + "','" + Permissions.MEDIA_LIBRARY_MANAGE + "')")
+    ApiResponse<List<ScrapeCandidateDto>> seriesScrapeCandidates(
+            @PathVariable UUID seriesId,
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) String provider
+    ) {
         UUID userId = currentUserContext.requireCurrentUserId();
+        if (!rateLimitService.tryAcquire("video:scrape:candidates:" + userId, 20, Duration.ofMinutes(1))) {
+            throw new BusinessException(ErrorCode.RATE_LIMITED, "刮削候选查询过于频繁，请稍后再试");
+        }
         UUID fileNodeId = movieLibraryService.resolvePrimarySeriesFileNodeId(userId, seriesId, false);
-        return ApiResponse.success(movieScrapeService.candidates(userId, fileNodeId));
+        return ApiResponse.success(movieScrapeService.candidates(userId, fileNodeId, query, year, provider));
     }
 
     @Operation(summary = "创建剧集/番剧刮削任务", description = "自动选取系列首个有效分集提交全系列刮削任务，保留 ANIME 类型不降级")

@@ -64,4 +64,13 @@ public interface BackdropAssetRepository extends JpaRepository<BackdropAsset, UU
             @Param("status") BackdropAssetStatus status,
             @Param("cutoff") Instant cutoff
     );
+
+    /**
+     * 查询处于指定状态的素材归属用户，用于对账兜底派生节点全部丢失的 READY 素材。
+     *
+     * @param status 素材状态
+     * @return 去重后的归属用户 ID 列表
+     */
+    @Query("select distinct a.ownerUserId from BackdropAsset a where a.status = :status")
+    List<UUID> findDistinctOwnerUserIdsByStatus(@Param("status") BackdropAssetStatus status);
 }

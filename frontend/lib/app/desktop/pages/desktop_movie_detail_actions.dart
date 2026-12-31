@@ -11,7 +11,6 @@ import 'package:omninest/app/desktop/widgets/desktop_cover_field.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
-import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
@@ -193,15 +192,12 @@ Future<void> showDesktopMovieMetadataDialog(
   );
 }
 
-/// 匹配候选弹窗：列出提供器搜索结果，选中后按该条目创建刮削任务。
+/// 匹配候选工作台：接入全站三端统一的沉浸画册匹配弹窗，支持重搜、年份精修与剧照预览。
 Future<void> showDesktopMovieMatchDialog(
   BuildContext context,
   MovieVideoItem item,
 ) {
-  return showDesktopDialog<void>(
-    context,
-    builder: (dialogContext) => _MatchCandidatesDialog(item: item),
-  );
+  return showVideoMovieMatchModal(context, item);
 }
 
 class _MetadataEditDialog extends ConsumerStatefulWidget {
@@ -629,169 +625,6 @@ class _MetadataEditDialogState extends ConsumerState<_MetadataEditDialog> {
           const SizedBox(height: 12),
         ],
       ),
-    );
-  }
-}
-
-class _MatchCandidatesDialog extends ConsumerWidget {
-  const _MatchCandidatesDialog({required this.item});
-
-  final MovieVideoItem item;
-
-  Future<void> _apply(
-    BuildContext context,
-    WidgetRef ref,
-    VideoScrapeCandidate candidate,
-  ) async {
-    final l10n = AppLocalizations.of(context);
-    try {
-      await ref
-          .read(movieDetailBackendActionsProvider)
-          .matchCandidate(
-            fileNodeId: item.fileNodeId,
-            provider: candidate.provider,
-            externalId: candidate.externalId,
-          );
-      if (!context.mounted) {
-        return;
-      }
-      ref.invalidate(movieScrapeCandidatesProvider(item.fileNodeId));
-      showDesktopToast(
-        context,
-        l10n.desktopMoviesMatchQueued,
-        icon: DesktopIcons.sparkle,
-      );
-      closeDesktopModal(context);
-    } on Object catch (error) {
-      if (context.mounted) {
-        showDesktopToast(
-          context,
-          failureToast(l10n, l10n.desktopMoviesMatchMetadata, error),
-          kind: DesktopToastKind.error,
-          icon: DesktopIcons.info,
-        );
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final skin = DesktopSkin.of(context);
-    final candidates = ref.watch(
-      movieScrapeCandidatesProvider(item.fileNodeId),
-    );
-    return DesktopDialog(
-      eyebrow: l10n.desktopMoviesMatchMetadata,
-      title: l10n.desktopMoviesMatchTitle,
-      width: 560,
-      content: candidates.when(
-        loading:
-            () => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18),
-              child: Text(
-                l10n.desktopMoviesMatchLoading,
-                style: DesktopType.body(skin.text3),
-              ),
-            ),
-        error:
-            (error, _) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                failureToast(l10n, l10n.desktopMoviesMatchMetadata, error),
-                style: DesktopType.body(skin.text3),
-              ),
-            ),
-        data: (items) {
-          if (items.isEmpty) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18),
-              child: Text(
-                l10n.desktopMoviesMatchEmpty,
-                style: DesktopType.body(skin.text3),
-              ),
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final candidate in items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _CandidateRow(
-                    candidate: candidate,
-                    onTap: () => unawaited(_apply(context, ref, candidate)),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _CandidateRow extends StatelessWidget {
-  const _CandidateRow({required this.candidate, required this.onTap});
-
-  final VideoScrapeCandidate candidate;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final skin = DesktopSkin.of(context);
-    final subtitle = [
-      if (candidate.year != null) '${candidate.year}',
-      if (candidate.provider.isNotEmpty) candidate.provider,
-      if (candidate.externalId.isNotEmpty) '#${candidate.externalId}',
-    ].join(' · ');
-    return DesktopHover(
-      builder:
-          (context, hovered) => GestureDetector(
-            onTap: onTap,
-            child: AnimatedContainer(
-              duration: DesktopMotion.fast,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: hovered ? skin.raise2 : skin.raise,
-                borderRadius: BorderRadius.circular(DesktopMetrics.radiusSmall),
-                border: Border.all(color: skin.line),
-              ),
-              child: Row(
-                children: [
-                  Icon(DesktopIcons.film, size: 16, color: skin.text3),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          candidate.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DesktopType.rowTitle(skin.text),
-                        ),
-                        if (subtitle.isNotEmpty)
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: DesktopType.caption(skin.text3),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (candidate.voteAverage != null) ...[
-                    const SizedBox(width: 8),
-                    DesktopChip(
-                      candidate.voteAverage!.toStringAsFixed(1),
-                      tone: skin.warm,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
     );
   }
 }
