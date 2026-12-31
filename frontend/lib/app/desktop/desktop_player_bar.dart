@@ -547,9 +547,8 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                   borderRadius: radius,
                   // 独立于页面 BackdropGroup 采样，避免滚动区 ShaderMask 或页面卡片
                   // 先行捕获组快照导致播放岛下方封面图完全不模糊透穿；
-                  // 活跃滚动期间跳过离屏高斯模糊以释放核显带宽。
+                  // 滚动期间必须保持连续磨砂，否则半透明底板会透出锐利书封与文字且闪烁。
                   grouped: false,
-                  pauseBlurDuringScroll: true,
                   blur: 22,
                   // 去掉饱和度矩阵，避免每滚动帧在 blur 之上额外触发一次 ImageFilter.compose 离屏 Pass。
                   saturation: 1.0,

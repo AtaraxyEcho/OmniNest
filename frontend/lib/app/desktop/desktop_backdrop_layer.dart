@@ -9,6 +9,7 @@ import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop_smooth_scroll.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
+import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/window/window_chrome_controller.dart';
 import 'package:omninest/features/backdrop/application/app_backdrop_tone_sampler.dart';
@@ -289,6 +290,65 @@ class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
                     : DesktopPalette.backdropDimLight,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 桌面顶边羽化带专用的只读壁纸镜像：与 [DesktopBackdropLayer] 共享完全一致的
+/// 素材、暗化与模糊参数，供 [DesktopContentTopFade] 按窗口坐标裁切绘出顶边羽化，
+/// 彻底摆脱整屏 `ShaderMaskLayer` 离屏隔离导致滚动后卡片磨砂透明化的全局问题。
+class DesktopBackdropMirror extends ConsumerWidget {
+  const DesktopBackdropMirror({required this.path, super.key});
+
+  final String path;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final skin = DesktopSkin.of(context);
+    final state = ref.watch(appBackdropControllerProvider).asData?.value;
+    final asset = state?.selectedBackdrop;
+    if (state == null || !state.hasActiveBackdrop || asset == null) {
+      return ColoredBox(color: skin.bg);
+    }
+    final inScope = desktopBackdropAppliesToRoute(
+      ref.watch(desktopBackdropScopeProvider),
+      path,
+    );
+    if (!inScope) {
+      return ColoredBox(color: skin.bg);
+    }
+    final inkPref = ref.watch(desktopBackdropInkProvider);
+    final tone =
+        ref.watch(appBackdropToneProvider).asData?.value ??
+        BackdropVisualTone.darkDefault;
+    final useLightInk = switch (inkPref) {
+      DesktopBackdropInk.light => true,
+      DesktopBackdropInk.dark => false,
+      DesktopBackdropInk.auto => tone.isOverallDark,
+    };
+    final motionAllowed =
+        !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+    return ColoredBox(
+      color: skin.bg,
+      child: AppBackdropSurface(
+        asset: asset,
+        settings: state.settings,
+        policy: AppBackdropPolicy(
+          scene: AppBackdropScene.work,
+          visible: true,
+          playbackMode: AppBackdropPlaybackMode.continuous,
+          readabilityMode: AppBackdropReadabilityMode.content,
+          motionAllowed: motionAllowed,
+        ),
+        environmentBlurSigma: 0,
+        active: false,
+        darkDimOnly: useLightInk,
+        dimColorOverride:
+            useLightInk
+                ? DesktopPalette.backdropDimDark
+                : DesktopPalette.backdropDimLight,
+        passiveMirror: true,
       ),
     );
   }

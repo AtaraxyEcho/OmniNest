@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageByteFormat, PointerDeviceKind, Tristate;
 
-import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/rendering.dart'
+    show RenderRepaintBoundary, ShaderMaskLayer;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,11 +15,13 @@ import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/desktop_player_bar.dart';
 import 'package:omninest/app/desktop/desktop_sidebar.dart';
 import 'package:omninest/app/desktop/desktop_title_bar.dart';
+import 'package:omninest/app/desktop_smooth_scroll.dart';
 import 'package:omninest/app/route/app_route_surface.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_boundary.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
+import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
@@ -1281,6 +1284,298 @@ void main() {
     expect(desktopModalOpenCountNotifier.value, 0);
     expect(hasOpenDesktopModal, isFalse);
   });
+
+  testWidgets('播放条在页面滚动期间维持连续磨砂且不卸载重建内部状态', (tester) async {
+    final router = GoRouter(
+      initialLocation: '/reader',
+      routes: [
+        GoRoute(
+          path: '/reader',
+          builder:
+              (context, state) => DesktopSmoothWheelScope(
+                child: ListView.builder(
+                  itemCount: 40,
+                  itemBuilder:
+                      (context, index) => SizedBox(
+                        height: 80,
+                        child: Center(child: Text('scroll-row-$index')),
+                      ),
+                ),
+              ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await pumpShell(tester, customRouter: router);
+
+    final playerFinder = find.byType(DesktopPlayerBar);
+    final glassFinder = find.byKey(const ValueKey('desktop-player-bar-glass'));
+    final glass = tester.widget<DesktopGlassSurface>(glassFinder);
+    expect(glass.pauseBlurDuringScroll, isFalse);
+
+    final filterFinder = find.descendant(
+      of: glassFinder,
+      matching: find.byType(BackdropFilter),
+    );
+    expect(tester.widget<BackdropFilter>(filterFinder).enabled, isTrue);
+
+    final panelFinder = find.byKey(const ValueKey('desktop-player-bar-panel'));
+    final panelElementBefore = tester.element(panelFinder);
+
+    // 模拟真实垂直拖拽滚动（触发 ScrollStart -> ScrollUpdate，令 wheelScrollingListenable 为 true）。
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('scroll-row-2')),
+    );
+    await gesture.moveBy(const Offset(0, -180));
+    await tester.pump();
+
+    expect(DesktopScrollMotion.isWheelScrolling, isTrue);
+    expect(
+      tester.widget<BackdropFilter>(filterFinder).enabled,
+      isTrue,
+      reason: '滚动期间底部播放条必须保持磨砂滤镜启用，禁止透穿清晰文字与封面',
+    );
+    expect(
+      identical(panelElementBefore, tester.element(panelFinder)),
+      isTrue,
+      reason: '滚动期间不得销毁重建播放条内部 Element 子树',
+    );
+    expect(
+      find.descendant(of: playerFinder, matching: glassFinder),
+      findsOneWidget,
+    );
+
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(DesktopScrollMotion.isWheelScrolling, isFalse);
+    expect(tester.widget<BackdropFilter>(filterFinder).enabled, isTrue);
+    expect(
+      identical(panelElementBefore, tester.element(panelFinder)),
+      isTrue,
+      reason: '停滚落稳后不得销毁重建播放条内部 Element 子树',
+    );
+  });
+
+  testWidgets('DesktopGlassSurface 启用 pauseBlurDuringScroll 切换模糊时不重建子状态', (
+    tester,
+  ) async {
+    var initCount = 0;
+    var disposeCount = 0;
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: DesktopSmoothWheelScope(
+          child: Stack(
+            children: [
+              ListView.builder(
+                itemCount: 30,
+                itemBuilder:
+                    (context, index) => SizedBox(
+                      height: 80,
+                      child: Text('glass-scroll-row-$index'),
+                    ),
+              ),
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: DesktopGlassSurface(
+                  borderRadius: BorderRadius.circular(16),
+                  grouped: false,
+                  pauseBlurDuringScroll: true,
+                  child: _LifecycleProbe(
+                    onInit: () => initCount += 1,
+                    onDispose: () => disposeCount += 1,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final filterFinder = find.byType(BackdropFilter);
+    expect(initCount, 1);
+    expect(disposeCount, 0);
+    expect(tester.widget<BackdropFilter>(filterFinder).enabled, isTrue);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('glass-scroll-row-2')),
+    );
+    await gesture.moveBy(const Offset(0, -160));
+    await tester.pump();
+
+    expect(DesktopScrollMotion.isWheelScrolling, isTrue);
+    expect(tester.widget<BackdropFilter>(filterFinder).enabled, isFalse);
+    expect(initCount, 1, reason: '动态暂停模糊时严禁重建子树');
+    expect(disposeCount, 0, reason: '动态暂停模糊时严禁卸载子树');
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(DesktopScrollMotion.isWheelScrolling, isFalse);
+    expect(tester.widget<BackdropFilter>(filterFinder).enabled, isTrue);
+    expect(initCount, 1);
+    expect(disposeCount, 0);
+  });
+
+  testWidgets('壁纸态滚动后不在滚动内容外层套 ShaderMaskLayer，避免卡片磨砂透明化，仅挂载顶边羽化带', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'desktop.backdrop.scope': 'everywhere',
+    });
+    final asset = AppBackdropAsset(
+      id: 'bundled-mountain',
+      path: bundledDefaultWallpaperAssetPath,
+      title: 'Mountain Fog',
+      mediaType: AppBackdropMediaType.image,
+      sourceType: AppBackdropSourceType.bundled,
+      fileSize: 0,
+      modifiedAt: DateTime(2026),
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final activeState = AppBackdropState(
+      backdrops: <AppBackdropAsset>[asset],
+      settings: AppBackdropSettings(
+        enabled: true,
+        selectedBackdropId: asset.id,
+      ),
+    );
+
+    final scrollController = ScrollController();
+    addTearDown(scrollController.dispose);
+    final router = GoRouter(
+      initialLocation: '/reader',
+      routes: [
+        GoRoute(
+          path: '/reader',
+          builder:
+              (context, state) => DesktopScrollTopFade(
+                child: SingleChildScrollView(
+                  controller: scrollController,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < 12; i++)
+                        DesktopCard(
+                          key: ValueKey<String>('fade-test-card-$i'),
+                          child: SizedBox(
+                            height: 160,
+                            child: Text('card-item-$i'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await pumpShell(
+      tester,
+      customRouter: router,
+      extraOverrides: [
+        appBackdropControllerProvider.overrideWith(
+          () => _StubShellBackdropController(activeState),
+        ),
+      ],
+    );
+
+    final scrollViewFinder = find.byType(SingleChildScrollView);
+    final scrollElementBefore = tester.element(scrollViewFinder);
+    final cardFinder = find.byKey(const ValueKey<String>('fade-test-card-1'));
+
+    // 静止零点时：不挂载顶边壁纸羽化带，卡片拥有 BackdropFilter。
+    expect(
+      find.byKey(const ValueKey<String>('desktop-top-fade-backdrop-veil')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: cardFinder, matching: find.byType(BackdropFilter)),
+      findsOneWidget,
+    );
+
+    // 滚动离开零点并停稳：顶边仅挂载同源壁纸羽化带，滚动视口祖先不含任何 ShaderMaskLayer。
+    scrollController.jumpTo(120);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(
+      identical(scrollElementBefore, tester.element(scrollViewFinder)),
+      isTrue,
+      reason: '滚动起停不得重建滚动容器子树',
+    );
+    expect(
+      find.byKey(const ValueKey<String>('desktop-top-fade-backdrop-veil')),
+      findsOneWidget,
+      reason: '壁纸态滚动后应在顶部挂载同源壁纸羽化带',
+    );
+    expect(
+      find.descendant(of: cardFinder, matching: find.byType(BackdropFilter)),
+      findsOneWidget,
+    );
+
+    // 校验卡片 RenderObject 到根节点的祖先链上不存在 ShaderMaskLayer，确保 BackdropFilter 穿透采样真实壁纸。
+    RenderObject? cursor = tester.renderObject(cardFinder).parent;
+    var foundShaderMaskAncestor = false;
+    while (cursor != null) {
+      if (cursor.debugLayer is ShaderMaskLayer) {
+        foundShaderMaskAncestor = true;
+        break;
+      }
+      cursor = cursor.parent;
+    }
+    expect(
+      foundShaderMaskAncestor,
+      isFalse,
+      reason: '滚动内容外层绝不能挂 ShaderMaskLayer，否则内部所有卡片磨砂采样透明缓冲而透明化',
+    );
+
+    // 回滚到零点：顶边羽化带自动卸载且不重建滚动容器。
+    scrollController.jumpTo(0);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('desktop-top-fade-backdrop-veil')),
+      findsNothing,
+    );
+    expect(
+      identical(scrollElementBefore, tester.element(scrollViewFinder)),
+      isTrue,
+    );
+  });
+}
+
+class _LifecycleProbe extends StatefulWidget {
+  const _LifecycleProbe({required this.onInit, required this.onDispose});
+
+  final VoidCallback onInit;
+  final VoidCallback onDispose;
+
+  @override
+  State<_LifecycleProbe> createState() => _LifecycleProbeState();
+}
+
+class _LifecycleProbeState extends State<_LifecycleProbe> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
+
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(width: 120, height: 48);
 }
 
 class _StubShellBackdropController extends AppBackdropController {

@@ -103,13 +103,11 @@ class DesktopGlassSurface extends StatelessWidget {
   /// 之上的悬浮岛（如底部播放条）应设为 `false`，确保实时模糊其正下方的全部内容。
   final bool grouped;
 
-  /// 活跃滚轮滚动期间跳过离屏高斯模糊（避免核显每帧对滚动中的照片墙做全幅回读与 45-tap 模糊）。
+  /// 活跃滚轮滚动期间跳过离屏高斯模糊（仅适用于自带高不透明降级底板的表面；
+  /// 半透明悬浮岛禁用该开关，避免滚动中透穿背景文字）。
   final bool pauseBlurDuringScroll;
 
-  Widget _buildSurface({required bool blurDisabled}) {
-    if (blurDisabled) {
-      return ClipRRect(borderRadius: borderRadius, child: child);
-    }
+  Widget _buildSurface({required bool blurEnabled}) {
     final filter = desktopGlassFilter(
       blur: blur,
       saturation: saturation,
@@ -120,18 +118,25 @@ class DesktopGlassSurface extends StatelessWidget {
       // `BackdropFilter` 把这一格的背板重新取样 + 重新高斯一遍。
       child: child,
     );
+    // 始终通过 `BackdropFilter.enabled` 控制滤镜开关，保持固定 Element 拓扑，
+    // 避免滚动起停或动态切态时销毁重建子控件（导致动画重播、流退订或弹层被强制关闭）。
     return ClipRRect(
       borderRadius: borderRadius,
       child:
           grouped
               ? BackdropFilter.grouped(
+                enabled: blurEnabled,
                 // 组合滤镜（blur + saturate + brightness）用默认构造包原 filter，像素与
                 // `filter:` 完全一致；bounded 与 compose 不可组合，故不迁移到
                 // `ImageFilterConfig.blur`。
                 filterConfig: ImageFilterConfig(filter),
                 child: boundary,
               )
-              : BackdropFilter(filter: filter, child: boundary),
+              : BackdropFilter(
+                enabled: blurEnabled,
+                filter: filter,
+                child: boundary,
+              ),
     );
   }
 
@@ -139,15 +144,15 @@ class DesktopGlassSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     // 对齐 surface.css:11-12：Solid 模式与低性能降级全局关闭 backdrop-filter。
     if (LowPerfScope.disablesBlur(context)) {
-      return _buildSurface(blurDisabled: true);
+      return ClipRRect(borderRadius: borderRadius, child: child);
     }
     if (!pauseBlurDuringScroll) {
-      return _buildSurface(blurDisabled: false);
+      return _buildSurface(blurEnabled: true);
     }
     return ValueListenableBuilder<bool>(
       valueListenable: DesktopScrollMotion.wheelScrollingListenable,
       builder:
-          (context, scrolling, _) => _buildSurface(blurDisabled: scrolling),
+          (context, scrolling, _) => _buildSurface(blurEnabled: !scrolling),
     );
   }
 }

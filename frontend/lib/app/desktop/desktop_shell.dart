@@ -36,6 +36,7 @@ import 'package:omninest/app/desktop/widgets/desktop_focus_outline.dart';
 import 'package:omninest/app/desktop/widgets/desktop_presence.dart';
 import 'package:omninest/app/desktop/widgets/desktop_skeleton.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
+import 'package:omninest/app/desktop/widgets/desktop_top_fade.dart';
 import 'package:omninest/app/desktop/widgets/desktop_track_hue.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_frame.dart';
 import 'package:omninest/app/desktop/widgets/desktop_window_controls.dart';
@@ -1119,6 +1120,26 @@ class _DesktopShellBodyState extends ConsumerState<_DesktopShellBody> {
   Timer? _immersiveExitTimer;
   bool _holdingImmersiveExit = false;
   bool _suppressNextRouteEnter = false;
+  String? _cachedMirrorPath;
+  WidgetBuilder? _cachedMirrorBuilder;
+
+  WidgetBuilder? _resolveMirrorBuilder({
+    required bool enabled,
+    required String path,
+  }) {
+    if (!enabled) {
+      _cachedMirrorPath = null;
+      _cachedMirrorBuilder = null;
+      return null;
+    }
+    if (_cachedMirrorPath == path && _cachedMirrorBuilder != null) {
+      return _cachedMirrorBuilder;
+    }
+    _cachedMirrorPath = path;
+    _cachedMirrorBuilder =
+        (BuildContext _) => DesktopBackdropMirror(path: path);
+    return _cachedMirrorBuilder;
+  }
 
   static String _extractRoutePath(String location) =>
       Uri.tryParse(location)?.path ?? location.split('?').first;
@@ -1191,10 +1212,21 @@ class _DesktopShellBodyState extends ConsumerState<_DesktopShellBody> {
         (async) => async.asData?.value.hasActiveBackdrop ?? false,
       ),
     );
+    final webVideoBackdrop =
+        isWebPlatform &&
+        ref.watch(
+          appBackdropControllerProvider.select(
+            (async) => async.asData?.value.selectedBackdrop?.isVideo ?? false,
+          ),
+        );
     final backdropScope = ref.watch(desktopBackdropScopeProvider);
     final backdropActive =
         backdropConfigured &&
         desktopBackdropAppliesToRoute(backdropScope, routePath);
+    final mirrorBuilder = _resolveMirrorBuilder(
+      enabled: backdropActive && !webVideoBackdrop,
+      path: widget.path,
+    );
     final backdropTone =
         backdropActive
             ? (ref.watch(appBackdropToneProvider).asData?.value ??
@@ -1246,49 +1278,52 @@ class _DesktopShellBodyState extends ConsumerState<_DesktopShellBody> {
                             ? DesktopWindowFrame(
                               // 始终保留不透明 skin.bg 垫底：壁纸层挂在其上，视频首帧初始化
                               // 或窗口尺寸变化出现单帧空洞时绝不露出透明底层黑洞。
-                              child: ColoredBox(
-                                color: skin.bg,
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    Offstage(
-                                      offstage: backdropActive,
-                                      child: TickerMode(
-                                        enabled: !backdropActive,
-                                        child: _AmbientLayer(
-                                          key: const ValueKey(
-                                            'desktop-shared-ambient',
+                              child: DesktopBackdropMirrorHost(
+                                mirrorBuilder: mirrorBuilder,
+                                child: ColoredBox(
+                                  color: skin.bg,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      Offstage(
+                                        offstage: backdropActive,
+                                        child: TickerMode(
+                                          enabled: !backdropActive,
+                                          child: _AmbientLayer(
+                                            key: const ValueKey(
+                                              'desktop-shared-ambient',
+                                            ),
+                                            path: widget.path,
                                           ),
-                                          path: widget.path,
                                         ),
                                       ),
-                                    ),
-                                    if (routerManaged ||
-                                        backdropActive ||
-                                        mode == DesktopShellMode.chrome)
-                                      DesktopBackdropLayer(
-                                        path: widget.path,
-                                        suppressed:
-                                            mode ==
-                                                DesktopShellMode.immersive &&
-                                            !isTranslucentPhotoViewer,
-                                        pauseOnly: isTranslucentPhotoViewer,
-                                      ),
-                                    if (routerManaged)
-                                      widget.child
-                                    else if (mode == DesktopShellMode.chrome)
-                                      _Workspace(
-                                        path: widget.path,
-                                        suppressRouteEnter:
-                                            _suppressNextRouteEnter,
-                                        child: widget.child,
-                                      )
-                                    else
-                                      _DesktopImmersiveCanvas(
-                                        path: widget.path,
-                                        child: widget.child,
-                                      ),
-                                  ],
+                                      if (routerManaged ||
+                                          backdropActive ||
+                                          mode == DesktopShellMode.chrome)
+                                        DesktopBackdropLayer(
+                                          path: widget.path,
+                                          suppressed:
+                                              mode ==
+                                                  DesktopShellMode.immersive &&
+                                              !isTranslucentPhotoViewer,
+                                          pauseOnly: isTranslucentPhotoViewer,
+                                        ),
+                                      if (routerManaged)
+                                        widget.child
+                                      else if (mode == DesktopShellMode.chrome)
+                                        _Workspace(
+                                          path: widget.path,
+                                          suppressRouteEnter:
+                                              _suppressNextRouteEnter,
+                                          child: widget.child,
+                                        )
+                                      else
+                                        _DesktopImmersiveCanvas(
+                                          path: widget.path,
+                                          child: widget.child,
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             )

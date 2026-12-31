@@ -29,6 +29,7 @@ class AppBackdropSurface extends ConsumerStatefulWidget {
     required this.active,
     this.darkDimOnly = false,
     this.dimColorOverride,
+    this.passiveMirror = false,
     super.key,
   });
 
@@ -51,6 +52,10 @@ class AppBackdropSurface extends ConsumerStatefulWidget {
 
   /// 由桌面壁纸文字极性（`data-bd-ink`）指定的 Dim 基色覆盖；为空时回落默认规则。
   final Color? dimColorOverride;
+
+  /// 纯只读视觉镜像模式（供桌面顶边羽化带使用）：跳过切图过渡、URL 刷新与视频会话控制，
+  /// 直接复用主壁纸的缓存纹理与只读视频纹理。
+  final bool passiveMirror;
 
   @override
   ConsumerState<AppBackdropSurface> createState() => _AppBackdropSurfaceState();
@@ -111,10 +116,10 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
             : 0.0;
     // 只对静态图片做交叉溶解：交叉层放在 ImageFiltered 内部，避免
     // 两张 4K 图各自高斯模糊造成双倍合成成本；视频是单实例播放器，
-    // 换 Key 会让新旧纹理争抢表面并黑屏，固定 Key 跳过溶解。
+    // 换 Key 会让新旧纹理争抢表面并黑屏，固定 Key 跳过溶解；只读镜像同样跳过溶解。
     final animatedMedia =
-        asset?.isVideo == true
-            ? media
+        widget.passiveMirror || asset?.isVideo == true
+            ? SizedBox.expand(child: media)
             : AnimatedSwitcher(
               duration: MotionToken.reduced(
                 context,
@@ -162,21 +167,19 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
         (!widget.darkDimOnly && isLight
             ? DesktopPalette.backdropDimLight
             : Colors.black);
+    final content = Stack(
+      fit: StackFit.expand,
+      children: [
+        mediaLayer,
+        if (settings.dimAmount > 0.01)
+          ColoredBox(color: dimBase.withValues(alpha: settings.dimAmount)),
+      ],
+    );
+    if (widget.passiveMirror) {
+      return ExcludeSemantics(child: IgnorePointer(child: content));
+    }
     return ExcludeSemantics(
-      child: IgnorePointer(
-        child: RepaintBoundary(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              mediaLayer,
-              if (settings.dimAmount > 0.01)
-                ColoredBox(
-                  color: dimBase.withValues(alpha: settings.dimAmount),
-                ),
-            ],
-          ),
-        ),
-      ),
+      child: IgnorePointer(child: RepaintBoundary(child: content)),
     );
   }
 
@@ -196,7 +199,7 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
       return LiveAuroraBackdrop(paused: !widget.active || !motionAllowed);
     }
     if (asset.isVideo) {
-      return _buildVideo(context, ref, asset, fit, motionAllowed);
+      return _buildVideo(context, ref, asset, fit, alignment, motionAllowed);
     }
     return _buildImage(context, ref, asset, fit, alignment);
   }
@@ -206,8 +209,18 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
     WidgetRef ref,
     AppBackdropAsset asset,
     BoxFit fit,
+    Alignment alignment,
     bool motionAllowed,
   ) {
+    if (widget.passiveMirror) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          _videoStaticFallback(context, ref, asset, fit),
+          AppBackdropVideoMirror(fit: fit, alignment: alignment),
+        ],
+      );
+    }
     // 优先本机缓存(原片落盘),无缓存时用签名 URL 边下边播。
     final source =
         (asset.localVideoPath != null && asset.localVideoPath!.isNotEmpty)
@@ -295,14 +308,16 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
         previewUrl: thumbnail,
         previewCacheKey: 'backdrop-preview:${asset.id}',
         onUrlFailed:
-            () => Future<void>.microtask(() async {
-              if (!mounted) {
-                return;
-              }
-              await ref
-                  .read(appBackdropControllerProvider.notifier)
-                  .ensureFreshServerUrls(force: true);
-            }),
+            widget.passiveMirror
+                ? null
+                : () => Future<void>.microtask(() async {
+                  if (!mounted) {
+                    return;
+                  }
+                  await ref
+                      .read(appBackdropControllerProvider.notifier)
+                      .ensureFreshServerUrls(force: true);
+                }),
       );
     }
     if (asset.sourceType == AppBackdropSourceType.bundled) {
@@ -343,14 +358,16 @@ class _AppBackdropSurfaceState extends ConsumerState<AppBackdropSurface> {
         // 一份位图；1080p 以上的细节在这层完全看不出来。
         maxDecodeWidth: 1920,
         onUrlFailed:
-            () => Future<void>.microtask(() async {
-              if (!mounted) {
-                return;
-              }
-              await ref
-                  .read(appBackdropControllerProvider.notifier)
-                  .ensureFreshServerUrls(force: true);
-            }),
+            widget.passiveMirror
+                ? null
+                : () => Future<void>.microtask(() async {
+                  if (!mounted) {
+                    return;
+                  }
+                  await ref
+                      .read(appBackdropControllerProvider.notifier)
+                      .ensureFreshServerUrls(force: true);
+                }),
       );
     }
     return const _AppBackdropFallback(icon: Icons.movie_creation_outlined);

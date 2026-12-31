@@ -269,3 +269,18 @@ class _AppBackdropVideoViewState extends State<AppBackdropVideoView> {
     );
   }
 }
+
+/// Web 平台 HTML `<video>` 平台视图不支持纯只读纹理镜像，占位回落给静态海报层。
+class AppBackdropVideoMirror extends StatelessWidget {
+  const AppBackdropVideoMirror({
+    required this.fit,
+    required this.alignment,
+    super.key,
+  });
+
+  final BoxFit fit;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}

@@ -226,3 +226,57 @@ class _AppBackdropVideoViewState extends ConsumerState<AppBackdropVideoView>
     });
   }
 }
+
+/// 纯只读视频纹理镜像：供桌面顶边羽化带复用同一份已解码 GPU 纹理，
+/// 不创建第二套 Video/Player，也不干预播放会话生命周期。
+class AppBackdropVideoMirror extends ConsumerWidget {
+  const AppBackdropVideoMirror({
+    required this.fit,
+    required this.alignment,
+    super.key,
+  });
+
+  final BoxFit fit;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(appBackdropVideoSessionProvider);
+    final controller = session.controller;
+    if (controller == null || !session.ready) {
+      return const SizedBox.shrink();
+    }
+    return ValueListenableBuilder<int?>(
+      valueListenable: controller.id,
+      builder: (context, textureId, _) {
+        if (textureId == null) {
+          return const SizedBox.shrink();
+        }
+        return ValueListenableBuilder<Rect?>(
+          valueListenable: controller.rect,
+          builder: (context, rect, _) {
+            final width = rect?.width ?? 0;
+            final height = rect?.height ?? 0;
+            if (width <= 0 || height <= 0) {
+              return const SizedBox.shrink();
+            }
+            return ClipRect(
+              child: FittedBox(
+                fit: fit,
+                alignment: alignment,
+                child: SizedBox(
+                  width: width,
+                  height: height,
+                  child: Texture(
+                    textureId: textureId,
+                    filterQuality: FilterQuality.low,
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
