@@ -126,9 +126,9 @@ class _MovieAdminSectionState extends ConsumerState<MovieAdminSection> {
   ) {
     final pageCount = (entries.length / _pageSize).ceil().clamp(1, 1 << 30);
     final safePage = _page.clamp(0, pageCount - 1);
+    // 托管态采用增量「加载更多」：保留前面已展开条目，而非 skip 丢弃前页。
     final pageEntries = entries
-        .skip(safePage * _pageSize)
-        .take(_pageSize)
+        .take((safePage + 1) * _pageSize)
         .toList(growable: false);
     int countWhere(bool Function(_AdminRowEntry) test) =>
         entries.where(test).length;

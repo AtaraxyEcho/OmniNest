@@ -403,4 +403,40 @@ class MoviePlaybackServiceTest {
         assertThat(direct.isAnnotationPresent(Transactional.class)).isFalse();
         assertThat(byToken.isAnnotationPresent(Transactional.class)).isFalse();
     }
+
+    @Test
+    void ffprobeCompoundMp4ContainerPlaysDirectInsteadOfTranscoding() {
+        stubTransaction();
+        MediaVideoItem movie = new MediaVideoItem();
+        movie.setId(MOVIE_ID);
+        movie.setOwnerUserId(OWNER_ID);
+        movie.setFileNodeId(FILE_ID);
+        movie.setContainerFormat("mov,mp4,m4a,3gp,3g2,mj2");
+        movie.setVideoCodec("h264");
+        movie.setAudioCodec("aac");
+        movie.setDurationSeconds(5420);
+        movie.setMetadataStatus("MATCHED");
+
+        when(mediaContentAccessService.requireReadableVideo(OWNER_ID, MOVIE_ID)).thenReturn(movie);
+        when(mediaPlaybackTokenService.issue(OWNER_ID, MOVIE_ID)).thenReturn(
+                new MediaPlaybackTokenService.IssuedMediaToken(
+                        "media-token",
+                        Instant.parse("2026-05-21T11:00:00Z")
+                )
+        );
+        when(progressService.find(OWNER_ID, MediaPlaybackType.VIDEO, MOVIE_ID.toString()))
+                .thenReturn(Optional.empty());
+        when(subtitleTrackRepository.findByOwnerUserIdAndVideoItemIdOrderBySortOrderAsc(OWNER_ID, MOVIE_ID))
+                .thenReturn(List.of());
+        when(fileQueryService.createDownloadUrl(REQUESTER, FILE_ID)).thenReturn(new FileDownloadUrlDto(
+                FILE_ID, "movie.mp4", "http://localhost:9000/movie.mp4", Instant.parse("2026-05-21T11:00:00Z")
+        ));
+        when(mediaRuntimeConfigService.transcodeEnabled()).thenReturn(true);
+
+        var plan = playbackService.playbackPlan(REQUESTER, MOVIE_ID);
+
+        assertThat(plan.mode()).isEqualTo("DIRECT_PLAY");
+        assertThat(plan.durationSeconds()).isEqualTo(5420L);
+        verify(movieTaskService, never()).createTranscodeTask(any(), any(), anyBoolean());
+    }
 }

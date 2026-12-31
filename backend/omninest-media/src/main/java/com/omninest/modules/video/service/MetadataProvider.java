@@ -20,6 +20,13 @@ public interface MetadataProvider {
     List<ScrapeCandidateDto> search(FileNameGuess guess);
 
     /**
+     * 按提供器外部 ID 直拉完整详情（用于手动匹配选定候选，避免用原文件名重搜漏掉或丢失详情字段）。
+     */
+    default Optional<ScrapeCandidateDto> fetchByExternalId(String externalId, boolean tv) {
+        return Optional.empty();
+    }
+
+    /**
      * 代理下载本提供器候选条目的远程预览图（海报/背景图），默认不支持。
      */
     default Optional<ImagePreview> downloadImagePreview(String imageUrl) {

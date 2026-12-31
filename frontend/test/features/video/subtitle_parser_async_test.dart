@@ -35,6 +35,27 @@ void main() {
     expect(cues.last.text, '第3000行');
     expect(cues.first.startMs, 1000);
   });
+
+  test('WebVTT 定位设置与 ASS 无空格/乱序/绘图命令均正确解析', () {
+    const vtt =
+        'WEBVTT\n\n'
+        '00:00:01.000 --> 00:00:03.000 align:center line:85%\n'
+        'Hello &amp; <b>World</b>\n';
+    final vttCues = parseSubtitleContent(vtt);
+    expect(vttCues, hasLength(1));
+    expect(vttCues.first.text, 'Hello & World');
+
+    const ass =
+        '[Events]\n'
+        'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
+        'Dialogue:0,0:00:05.00,0:00:08.00,Default,,0,0,0,,第二句\n'
+        'Dialogue:0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\\p1}m 0 0 l 10 10{\\p0}\n'
+        'Dialogue:0,0:00:01.00,0:00:03.00,Default,,0,0,0,,第一句,带逗号\n';
+    final assCues = parseSubtitleContent(ass);
+    expect(assCues, hasLength(2));
+    expect(assCues.first.text, '第一句,带逗号');
+    expect(assCues.last.text, '第二句');
+  });
 }
 
 /// 生成一份够大的 ASS：每行约 70 字符，3000 行约 200KB。

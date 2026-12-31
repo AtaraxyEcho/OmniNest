@@ -404,7 +404,11 @@ class _SeriesMetadataSheetBodyState
             overview: _overview.text.trim(),
             seriesType: widget.series.seriesType,
             firstAirDate:
-                year == null ? null : DateTime(year, DateTime.january, 1),
+                year == null
+                    ? null
+                    : (widget.series.firstAirDate?.year == year
+                        ? widget.series.firstAirDate
+                        : DateTime(year, DateTime.january, 1)),
             rating: rating,
             genres: _split(_genre.text),
             cast: _split(_cast.text),

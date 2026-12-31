@@ -135,21 +135,39 @@ public class MovieScrapeExecutionService {
         FileNameGuess guess = new FileNameGuess(event.title(), event.year(), event.seasonNumber(), event.episodeNumber());
         String preferredProvider = hasText(event.provider()) ? event.provider().trim() : null;
         String preferredExternalId = hasText(event.externalId()) ? event.externalId().trim() : null;
-        // 用户指定候选时只接受该候选，否则同名作品会让「已应用」换成别的片。
+        boolean preferTv = MediaType.EPISODE.getValue().equalsIgnoreCase(item.getMediaType())
+                || guess.seasonNumber() != null
+                || guess.episodeNumber() != null;
+        // 用户指定外部 ID 时优先直拉完整详情（避免自定义关键词重搜漏掉或非首条候选缺少详情字段），
+        // 提供器不支持直拉时再回退到关键词搜索按 externalId 过滤。
         Optional<ScrapeCandidateDto> candidateOpt;
         try {
-            candidateOpt = metadataProviders.stream()
+            List<MetadataProvider> eligibleProviders = metadataProviders.stream()
                     .filter(provider -> preferredProvider == null
                             || preferredProvider.equalsIgnoreCase(provider.providerName()))
-                    .flatMap(provider -> {
-                        log.info("调用元数据提供器: provider={}", provider.providerName());
-                        List<ScrapeCandidateDto> results = provider.search(guess);
-                        log.info("元数据提供器返回: provider={}, candidates={}", provider.providerName(), results.size());
-                        return results.stream();
-                    })
-                    .filter(candidate -> preferredExternalId == null
-                            || preferredExternalId.equals(candidate.externalId()))
-                    .findFirst();
+                    .toList();
+            candidateOpt = Optional.empty();
+            if (preferredExternalId != null) {
+                for (MetadataProvider provider : eligibleProviders) {
+                    Optional<ScrapeCandidateDto> direct = provider.fetchByExternalId(preferredExternalId, preferTv);
+                    if (direct.isPresent()) {
+                        candidateOpt = direct;
+                        break;
+                    }
+                }
+            }
+            if (candidateOpt.isEmpty()) {
+                candidateOpt = eligibleProviders.stream()
+                        .flatMap(provider -> {
+                            log.info("调用元数据提供器: provider={}", provider.providerName());
+                            List<ScrapeCandidateDto> results = provider.search(guess);
+                            log.info("元数据提供器返回: provider={}, candidates={}", provider.providerName(), results.size());
+                            return results.stream();
+                        })
+                        .filter(candidate -> preferredExternalId == null
+                                || preferredExternalId.equals(candidate.externalId()))
+                        .findFirst();
+            }
         } catch (MetadataProviderUnavailableException ex) {
             // 不能落到 finishUnmatched：否则任务会被标成「没有匹配到元数据」。
             log.warn("元数据提供器不可达，刮削任务终止: taskId={}, provider={}",
@@ -197,13 +215,14 @@ public class MovieScrapeExecutionService {
 
         log.info("匹配到元数据: taskId={}, provider={}, externalId={}, title={}, originalTitle={}, releaseDate={}, runtime={}",
                 event.taskId(), candidate.provider(), candidate.externalId(), candidate.title(),
-                candidate.originalTitle(), candidate.runtimeMinutes());
+                candidate.originalTitle(), candidate.releaseDate(), candidate.runtimeMinutes());
 
         boolean isEpisode = MediaType.EPISODE.getValue().equals(item.getMediaType());
+        boolean force = event.force();
         ScrapeAssetPlan plan = transactionTemplate.execute(status -> {
             MediaVideoItem txItem = reloadVideoItem(item);
             return isEpisode
-                    ? prepareEpisodeTargets(txItem, candidate)
+                    ? prepareEpisodeTargets(txItem, candidate, force)
                     : prepareMovieTargets(txItem, candidate);
         });
 
@@ -461,11 +480,21 @@ public class MovieScrapeExecutionService {
     }
 
     private ScrapeAssetPlan prepareMovieTargets(MediaVideoItem item, ScrapeCandidateDto candidate) {
-        // 扫描已经建立电影实体时直接补充该实体，避免同一个本地文件形成两部电影。
-        MediaMovie movie = item.getMovieId() == null
-                ? findOrCreateMovie(item.getOwnerUserId(), candidate)
-                : movieRepository.findByIdAndOwnerUserId(item.getMovieId(), item.getOwnerUserId())
-                        .orElseGet(() -> findOrCreateMovie(item.getOwnerUserId(), candidate));
+        // 若同账号已存在对应 TMDB 规范电影记录，直接合并复用，避免改写扫描占位行的 tmdbId 时撞 uk_movie_owner_tmdb 唯一约束。
+        Integer candidateTmdbId = parsePositiveInt(candidate.externalId());
+        MediaMovie canonicalByTmdb = candidateTmdbId == null
+                ? null
+                : movieRepository.findFirstByTmdbIdAndOwnerUserIdOrderByCreatedAtAsc(
+                        candidateTmdbId, item.getOwnerUserId()).orElse(null);
+        MediaMovie movie;
+        if (canonicalByTmdb != null) {
+            movie = canonicalByTmdb;
+        } else if (item.getMovieId() != null) {
+            movie = movieRepository.findByIdAndOwnerUserId(item.getMovieId(), item.getOwnerUserId())
+                    .orElseGet(() -> findOrCreateMovie(item.getOwnerUserId(), candidate));
+        } else {
+            movie = findOrCreateMovie(item.getOwnerUserId(), candidate);
+        }
         applyMovieCandidate(movie, candidate);
         movieRepository.save(movie);
 
@@ -490,12 +519,12 @@ public class MovieScrapeExecutionService {
         );
     }
 
-    private ScrapeAssetPlan prepareEpisodeTargets(MediaVideoItem item, ScrapeCandidateDto candidate) {
+    private ScrapeAssetPlan prepareEpisodeTargets(MediaVideoItem item, ScrapeCandidateDto candidate, boolean force) {
         // 扫描阶段已经建立 Series/Season/Episode 层级，刮削只更新 Series，不按 Episode 再次搜索。
         MediaTvSeries series = resolveSeries(item, candidate);
-        // 只有还没有海报的系列才需要外部图片；判断必须在落库前取，资产同步在事务外进行。
-        boolean seriesNeedsAssets = series.getPosterFileId() == null;
-        applySeriesCandidate(series, candidate);
+        // 强制重刮或还没有海报的系列需要拉取外部图片；判断必须在落库前取，资产同步在事务外进行。
+        boolean seriesNeedsAssets = force || series.getPosterFileId() == null;
+        applySeriesCandidate(series, candidate, force);
         tvSeriesRepository.save(series);
 
         // 查找或创建 MediaTvSeason
@@ -595,10 +624,22 @@ public class MovieScrapeExecutionService {
     }
 
     /**
-     * 优先沿用扫描阶段建立的系列，避免刮削另建无 librarySourceId 的系列
-     * 导致剧集/动漫从 seriesByType 查询中消失。
+     * 优先沿用扫描阶段建立的系列；若目标 TMDB ID 已被同账号另一条规范系列占用，
+     * 改为复用规范系列以避免写入 tmdbId 触发 uk_series_owner_tmdb 唯一约束崩溃。
      */
     private MediaTvSeries resolveSeries(MediaVideoItem item, ScrapeCandidateDto candidate) {
+        Integer candidateTmdbId = parsePositiveInt(candidate.externalId());
+        if (candidateTmdbId != null) {
+            MediaTvSeries canonical = tvSeriesRepository
+                    .findFirstByTmdbIdAndOwnerUserIdOrderByCreatedAtAsc(candidateTmdbId, item.getOwnerUserId())
+                    .orElse(null);
+            if (canonical != null) {
+                if (canonical.getLibrarySourceId() == null && item.getLibrarySourceId() != null) {
+                    canonical.setLibrarySourceId(item.getLibrarySourceId());
+                }
+                return canonical;
+            }
+        }
         if (item.getSeriesId() != null) {
             MediaTvSeries existing = tvSeriesRepository
                     .findByIdAndOwnerUserId(item.getSeriesId(), item.getOwnerUserId())
@@ -608,6 +649,18 @@ public class MovieScrapeExecutionService {
             }
         }
         return findOrCreateSeries(item.getOwnerUserId(), candidate, item.getLibrarySourceId());
+    }
+
+    private Integer parsePositiveInt(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            int value = Integer.parseInt(raw.trim());
+            return value > 0 ? value : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private MediaTvSeries findOrCreateSeries(
@@ -677,8 +730,12 @@ public class MovieScrapeExecutionService {
     }
 
     private String detectSeriesType(List<String> genres, String originalLanguage) {
-        if (genres != null && genres.contains("Animation")
-                && "ja".equalsIgnoreCase(originalLanguage)) {
+        boolean isAnimation = genres != null && genres.stream().anyMatch(g ->
+                g != null && ("Animation".equalsIgnoreCase(g.trim())
+                        || "动画".equals(g.trim())
+                        || "動畫".equals(g.trim())
+                        || "アニメーション".equals(g.trim())));
+        if (isAnimation && "ja".equalsIgnoreCase(originalLanguage)) {
             return SeriesType.ANIME.getValue();
         }
         return SeriesType.TV.getValue();
@@ -821,14 +878,18 @@ public class MovieScrapeExecutionService {
         }
         movie.setLastScrapedAt(Instant.now());
         movie.setMetadataStatus(MetadataStatus.MATCHED.getValue());
-        Map<String, Object> externalIds = movie.getExternalIds();
+        Map<String, Object> externalIds = movie.getExternalIds() == null
+                ? new LinkedHashMap<>()
+                : new LinkedHashMap<>(movie.getExternalIds());
         externalIds.put("provider", candidate.provider());
         externalIds.put("externalId", candidate.externalId());
         if (candidate.imdbId() != null && !candidate.imdbId().isBlank()) {
             externalIds.put("imdbId", candidate.imdbId());
         }
         movie.setExternalIds(externalIds);
-        Map<String, Object> metadata = movie.getMetadata();
+        Map<String, Object> metadata = movie.getMetadata() == null
+                ? new LinkedHashMap<>()
+                : new LinkedHashMap<>(movie.getMetadata());
         metadata.put("provider", candidate.provider());
         metadata.put("externalId", candidate.externalId());
         metadata.put("providerPosterUrl", candidate.posterUrl());
@@ -845,7 +906,7 @@ public class MovieScrapeExecutionService {
         movie.setMetadata(metadata);
     }
 
-    private void applySeriesCandidate(MediaTvSeries series, ScrapeCandidateDto candidate) {
+    private void applySeriesCandidate(MediaTvSeries series, ScrapeCandidateDto candidate, boolean force) {
         if (candidate.title() != null && !candidate.title().isBlank()) {
             series.setTitle(candidate.title());
             series.setSortTitle(candidate.title());
@@ -905,8 +966,8 @@ public class MovieScrapeExecutionService {
                 && !SeriesType.ANIME.getValue().equals(series.getSeriesType())) {
             series.setSeriesType(detectSeriesType(candidate.genres(), candidate.originalLanguage()));
         }
-        // 剧集刮削按集触发：演员表仅在没有数据时补齐，避免每集刮削重复下载全部头像。
-        if ((series.getCastMembers() == null || series.getCastMembers().isEmpty())
+        // 剧集刮削按集触发：非强制模式下演职员仅在没有数据时补齐，强制重刮时完整替换。
+        if ((force || series.getCastMembers() == null || series.getCastMembers().isEmpty())
                 && candidate.castMembers() != null && !candidate.castMembers().isEmpty()) {
             List<Map<String, Object>> castMaps = new ArrayList<>();
             for (var member : candidate.castMembers()) {
@@ -921,7 +982,7 @@ public class MovieScrapeExecutionService {
             }
             series.setCastMembers(castMaps);
         }
-        if ((series.getCrewMembers() == null || series.getCrewMembers().isEmpty())
+        if ((force || series.getCrewMembers() == null || series.getCrewMembers().isEmpty())
                 && candidate.crewMembers() != null && !candidate.crewMembers().isEmpty()) {
             List<Map<String, Object>> crewMaps = new ArrayList<>();
             for (var member : candidate.crewMembers()) {

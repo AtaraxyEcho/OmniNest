@@ -85,12 +85,16 @@ List<DesktopNavItem> desktopNavItems(AppLocalizations l10n) => [
   ),
 ];
 
-/// 判断某条路由是否属于该导航项：模块的二级页仍高亮所属空间。
+/// 判断某条路由是否属于该导航项：模块的二级页及带查询参数页仍高亮所属空间。
 bool desktopNavIsActive(String path, String route) {
+  final cleanPath = Uri.tryParse(path)?.path ?? path;
   if (route == '/portal') {
-    return path == '/' || path == '/portal';
+    return cleanPath == '/' || cleanPath == '/portal';
   }
-  return path == route || path.startsWith('$route/');
+  if (route == DesktopRoutes.movies && cleanPath == '/tablet/movies') {
+    return true;
+  }
+  return cleanPath == route || cleanPath.startsWith('$route/');
 }
 
 /// 静谧侧边栏（样例 `quiet.css:25-37, 144-145, 223-243`）：

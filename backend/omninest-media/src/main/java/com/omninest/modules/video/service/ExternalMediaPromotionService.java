@@ -89,7 +89,7 @@ public class ExternalMediaPromotionService {
             mediaContentAccessService.requireDownloadableVideo(requesterUserId, item);
         }
         TaskRecord active = taskRecordService.findActiveResourceTask(
-                        MODE_IN_PLACE.equals(effectiveMode) ? item.getOwnerUserId() : requesterUserId,
+                        requesterUserId,
                         TASK_TYPE,
                         "FILE_NODE",
                         item.getFileNodeId(),
@@ -177,24 +177,30 @@ public class ExternalMediaPromotionService {
                         "sizeBytes", result.sizeBytes(),
                         "mode", result.mode()
                 ));
-                // SyncEventService 要求在显式事务中落库（Propagation.MANDATORY），此处用独立短事务记录，
-                // 既不拉长上游网络传输期的事务锁，也避免在任务已完成之后误判失败进死信队列。
-                TransactionTemplate syncTx = new TransactionTemplate(transactionManager);
-                syncTx.executeWithoutResult(status -> syncEventService.record(
-                        item.getOwnerUserId(),
-                        SyncScope.VIDEO,
-                        "VIDEO_ITEM",
-                        item.getId().toString(),
-                        SyncAction.UPDATED,
-                        item.getVersion(),
-                        Map.of("promoted", MODE_IN_PLACE.equals(result.mode()))
-                ));
+                if (MODE_IN_PLACE.equals(result.mode())) {
+                    // SyncEventService 要求在显式事务中落库（Propagation.MANDATORY），独立 catch
+                    // 防止任务已完成之后因同步事件写入抖动被误判失败或进入重试队列。
+                    try {
+                        TransactionTemplate syncTx = new TransactionTemplate(transactionManager);
+                        syncTx.executeWithoutResult(status -> syncEventService.record(
+                                item.getOwnerUserId(),
+                                SyncScope.VIDEO,
+                                "VIDEO_ITEM",
+                                item.getId().toString(),
+                                SyncAction.UPDATED,
+                                item.getVersion(),
+                                Map.of("promoted", true)
+                        ));
+                    } catch (RuntimeException syncEx) {
+                        log.warn("外部视频晋升完成后记录同步事件失败（不影响已完成任务）: videoItemId={}, message={}",
+                                event.videoItemId(), syncEx.getMessage());
+                    }
+                }
                 log.info("外部视频复制完成: videoItemId={}, mode={}, targetFileNodeId={}, sizeBytes={}",
                         event.videoItemId(), result.mode(), result.fileNodeId(), result.sizeBytes());
-            } catch (RuntimeException exception) {
-                taskRecordService.markFailed(event.taskId(), exception.getMessage());
-                throw exception;
             }
+            // 不在此处提前 markFailed：异常抛给 ExternalMediaPromotionConsumer 后由
+            // TaskFailureRetryService 原子裁决重试或死信；提前置终态会彻底废掉瞬态重试。
         } finally {
             distributedLock.unlock(lockKey, lockToken);
         }

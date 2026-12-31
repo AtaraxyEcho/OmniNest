@@ -250,10 +250,10 @@ public class LocalMediaLibraryClassifier {
     ) {
         MediaMovie existing = releaseDate == null
                 ? movieRepository
-                        .findFirstByOwnerUserIdAndLibrarySourceIdAndTitleAndReleaseDateIsNullOrderByCreatedAtAsc(
+                        .findFirstByOwnerUserIdAndLibrarySourceIdAndTitleIgnoreCaseAndReleaseDateIsNullOrderByCreatedAtAsc(
                                 ownerUserId, sourceId, title).orElse(null)
                 : movieRepository
-                        .findFirstByOwnerUserIdAndLibrarySourceIdAndTitleAndReleaseDateOrderByCreatedAtAsc(
+                        .findFirstByOwnerUserIdAndLibrarySourceIdAndTitleIgnoreCaseAndReleaseDateOrderByCreatedAtAsc(
                                 ownerUserId, sourceId, title, releaseDate).orElse(null);
         if (existing != null) {
             return existing;
@@ -532,6 +532,10 @@ public class LocalMediaLibraryClassifier {
             return Integer.parseInt(dash.group(1));
         }
         String cleaned = BRACKETED_TAG.matcher(base).replaceAll(" ");
+        // 先剥离编码/位深/帧率/声道等技术标签，避免 x265/10bit/60fps/5.1 被误认作集号。
+        cleaned = cleaned.replaceAll(
+                "(?i)(?:x264|x265|h\\.?264|h\\.?265|av1|\\d+bit|\\d+fps|\\d+k|\\d+\\.\\d+(?:ch)?|(?:480|720|1080|2160)p)",
+                " ");
         Matcher number = STANDALONE_NUMBER.matcher(cleaned);
         Integer candidate = null;
         while (number.find()) {
@@ -555,7 +559,7 @@ public class LocalMediaLibraryClassifier {
             return fileGuess.title();
         }
         String base = BRACKETED_TAG.matcher(stripExtension(fileName)).replaceAll(" ");
-        base = base.replaceFirst("(?i)(?:[ ._-]+(?:e|ep)?[ ._-]*" + episode + ")(?:v\\d+)?(?:[ ._-]*)$", " ");
+        base = base.replaceFirst("(?i)(?:[ ._-]+(?:e|ep)?[ ._-]*0*" + episode + ")(?:v\\d+)?(?:[ ._-]*)$", " ");
         String title = base.replace('.', ' ').replace('_', ' ').replace('-', ' ')
                 .replaceAll("\\s+", " ").trim();
         return title.isBlank() ? fileGuess.title() : title;

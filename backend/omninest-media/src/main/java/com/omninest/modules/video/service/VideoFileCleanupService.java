@@ -208,7 +208,24 @@ public class VideoFileCleanupService implements
             List<MediaVideoItem> videos,
             PurgeContributionWriter writer
     ) {
-        List<UUID> videoIds = videos.stream().map(MediaVideoItem::getId).toList();
+        List<MediaVideoItem> allVideos = expandWithDerivedVersions(context.ownerUserId(), videos);
+        List<UUID> videoIds = allVideos.stream().map(MediaVideoItem::getId).toList();
+        // 收集转码派生版本（AUDIO_ONLY/H265/WEB_OPTIMIZED）的 DERIVED 文件节点，防止彻底删除原片后永久泄漏对象存储。
+        Set<UUID> sourceIds = videos.stream().map(MediaVideoItem::getId).collect(Collectors.toSet());
+        List<UUID> derivedVideoFileNodeIds = allVideos.stream()
+                .filter(v -> !sourceIds.contains(v.getId()))
+                .map(MediaVideoItem::getFileNodeId)
+                .filter(Objects::nonNull)
+                .toList();
+        addDerivedFileNodes(writer, derivedVideoFileNodeIds);
+        // 收集导出的 NFO 派生文件节点（exportPath 存的是派生 FileNode UUID）。
+        List<UUID> nfoFileNodeIds = nfoExportRepository
+                .findByOwnerUserIdAndVideoItemIdIn(context.ownerUserId(), videoIds)
+                .stream()
+                .map(export -> parseUuidOrNull(export.getExportPath()))
+                .filter(Objects::nonNull)
+                .toList();
+        addDerivedFileNodes(writer, nfoFileNodeIds);
         // 内嵌字幕提取出的 DERIVED 节点只被字幕轨道的 fileNodeId 引用：finalizePurge
         // 会直接删掉轨道行，这里不收集就会留下 deleted=false 的永久孤儿（连孤儿扫描器
         // 也不会回收，因为它只处理已标记删除的节点）。
@@ -220,8 +237,39 @@ public class VideoFileCleanupService implements
                 .toList();
         addDerivedFileNodes(writer, subtitleFileNodeIds);
         addContentAssetFiles(writer, context.ownerUserId(), ResourceType.VIDEO_ITEM, videoIds);
-        contributeMovieAssets(context, writer, videos, videoIds);
-        contributeEpisodeAndSeriesAssets(context, writer, videos, videoIds);
+        contributeMovieAssets(context, writer, allVideos, videoIds);
+        contributeEpisodeAndSeriesAssets(context, writer, allVideos, videoIds);
+    }
+
+    private List<MediaVideoItem> expandWithDerivedVersions(UUID ownerUserId, List<MediaVideoItem> videos) {
+        if (videos.isEmpty()) {
+            return videos;
+        }
+        List<UUID> sourceIds = videos.stream().map(MediaVideoItem::getId).toList();
+        List<MediaVideoItem> derived = videoItemRepository
+                .findByOwnerUserIdAndSourceVideoItemIdIn(ownerUserId, sourceIds);
+        if (derived == null || derived.isEmpty()) {
+            return videos;
+        }
+        Map<UUID, MediaVideoItem> merged = new LinkedHashMap<>();
+        for (MediaVideoItem video : videos) {
+            merged.put(video.getId(), video);
+        }
+        for (MediaVideoItem derivedVideo : derived) {
+            merged.putIfAbsent(derivedVideo.getId(), derivedVideo);
+        }
+        return List.copyOf(merged.values());
+    }
+
+    private UUID parseUuidOrNull(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     /**
@@ -279,19 +327,24 @@ public class VideoFileCleanupService implements
                 .map(track -> track.getOwnerUserId())
                 .filter(Objects::nonNull)
                 .forEach(owners::add);
-        owners.forEach(ownerUserId -> syncEventService.invalidate(
-                ownerUserId,
-                SyncScope.VIDEO,
-                "VIDEO_LIBRARY",
-                Map.of("reason", "FILE_VISIBILITY_CHANGED")
-        ));
+        owners.forEach(ownerUserId -> {
+            VideoDashboardCacheInvalidator.invalidateAfterCommit(readThroughCache, ownerUserId);
+            syncEventService.invalidate(
+                    ownerUserId,
+                    SyncScope.VIDEO,
+                    "VIDEO_LIBRARY",
+                    Map.of("reason", "FILE_VISIBILITY_CHANGED")
+            );
+        });
     }
 
     private void deleteOwnedRows(UUID ownerUserId, List<MediaVideoItem> videos) {
         if (videos.isEmpty()) {
             return;
         }
-        List<UUID> videoItemIds = videos.stream().map(MediaVideoItem::getId).toList();
+        // 连同指向源条目的派生转码版本一并清理，否则残留的派生行既泄漏记录又会阻塞孤立父级（Movie/Series）回收。
+        List<MediaVideoItem> allVideos = expandWithDerivedVersions(ownerUserId, videos);
+        List<UUID> videoItemIds = allVideos.stream().map(MediaVideoItem::getId).toList();
         List<String> videoKeys = videoItemIds.stream().map(UUID::toString).toList();
         // 续播进度按观看者归属：共享或公共影视条目会被其他成员观看，
         // 只删条目所有者那一份会在别人「继续观看」里留下死条目。
@@ -309,7 +362,7 @@ public class VideoFileCleanupService implements
         Set<UUID> movieIds = new HashSet<>();
         Set<UUID> episodeIds = new HashSet<>();
         Set<UUID> seriesIds = new HashSet<>();
-        for (MediaVideoItem video : videos) {
+        for (MediaVideoItem video : allVideos) {
             if (video.getMovieId() != null) {
                 movieIds.add(video.getMovieId());
             }
@@ -321,7 +374,7 @@ public class VideoFileCleanupService implements
             }
         }
 
-        videoItemRepository.deleteAllInBatch(videos);
+        videoItemRepository.deleteAllInBatch(allVideos);
         cleanupOrphanedMovieParents(ownerUserId, movieIds);
         cleanupOrphanedTvParents(ownerUserId, episodeIds, seriesIds);
         // 条目删除改变影视库各类统计，延迟至事务提交后失效 dashboard 缓存。

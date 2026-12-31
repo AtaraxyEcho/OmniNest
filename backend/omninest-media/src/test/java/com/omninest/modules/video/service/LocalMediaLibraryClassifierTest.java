@@ -112,6 +112,14 @@ class LocalMediaLibraryClassifierTest {
         assertThat(special.episodeNumber()).isEqualTo(1);
         assertThat(explicit.seasonNumber()).isEqualTo(2);
         assertThat(explicit.episodeNumber()).isEqualTo(1);
+
+        LocalMediaLibraryClassifier.PreviewIdentity codecTagged = classifier.preview(
+                anime,
+                "Anime/Show Name/Season 01/Show.Name.x265.10bit.60fps.5.1.08.mkv",
+                "Show.Name.x265.10bit.60fps.5.1.08.mkv"
+        );
+        assertThat(codecTagged.seasonNumber()).isEqualTo(1);
+        assertThat(codecTagged.episodeNumber()).isEqualTo(8);
     }
 
     @Test

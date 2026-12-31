@@ -139,9 +139,11 @@ class MovieCenterState {
     if (section == MovieSection.anime) {
       return animeSeries.expand((s) => s.genres).toSet();
     }
+    if (section == MovieSection.tvShows) {
+      return tvSeries.expand((s) => s.genres).toSet();
+    }
     final source = switch (section) {
       MovieSection.movies => movies.where((item) => item.mediaType == 'MOVIE'),
-      MovieSection.tvShows => movies.where((item) => item.mediaType != 'MOVIE'),
       _ => movies,
     };
     return source.expand((item) => item.genres).toSet();
@@ -154,9 +156,11 @@ class MovieCenterState {
           .whereType<int>()
           .toSet();
     }
+    if (section == MovieSection.tvShows) {
+      return tvSeries.map((s) => s.firstAirDate?.year).whereType<int>().toSet();
+    }
     final source = switch (section) {
       MovieSection.movies => movies.where((item) => item.mediaType == 'MOVIE'),
-      MovieSection.tvShows => movies.where((item) => item.mediaType != 'MOVIE'),
       _ => movies,
     };
     return source
@@ -191,6 +195,9 @@ class MovieCenterState {
             return y != null && y <= yearTo!;
           }).toList();
     }
+    if (minRating != null) {
+      result = result.where((s) => (s.rating ?? 0) >= minRating!).toList();
+    }
     result = switch (filter) {
       MovieLibraryFilter.all => result,
       MovieLibraryFilter.matched =>
@@ -205,7 +212,9 @@ class MovieCenterState {
         return bd.compareTo(ad);
       }),
     };
-    result = _sortSeries(result);
+    if (filter != MovieLibraryFilter.recent) {
+      result = _sortSeries(result);
+    }
     if (query.isEmpty) {
       return result;
     }
@@ -268,6 +277,8 @@ class MovieCenterState {
           }
           return animeSeries.any((s) => s.id == item.seriesId);
         }).toList(),
+      MovieSection.continueWatching =>
+        movies.where((item) => item.mediaType == 'MOVIE').toList(),
       MovieSection.recent => recentItems,
       MovieSection.favorites => favoriteItems,
       // 影片管理展示全部条目（电影 + 剧集/动漫分集）。

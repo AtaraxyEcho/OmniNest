@@ -342,6 +342,15 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
       if (!mounted) {
         return;
       }
+      try {
+        final _ = await ref.refresh(seriesFavoriteProvider(series.id).future);
+      } on Object {
+        // 服务端已写入成功，仅刷新查询失败时保留当前乐观覆盖。
+      }
+      if (!mounted) {
+        return;
+      }
+      actions.clearFavoriteOverride();
       showOmniFeedback(
         context,
         current ? l10n.favoriteRemoved : l10n.favoriteAdded,

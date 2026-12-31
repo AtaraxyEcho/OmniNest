@@ -113,7 +113,8 @@ class _FavoriteApiAdapter implements HttpClientAdapter {
   ) async {
     if (options.path == '/video/items/video-1/favorite') {
       favoriteCalls++;
-      _favorited = options.queryParameters['favorite'] == 'true';
+      final rawFavorite = options.queryParameters['favorite'];
+      _favorited = rawFavorite == true || rawFavorite == 'true';
       return _ok({'videoItemId': 'video-1', 'favorite': _favorited});
     }
     if (options.path == '/video/items/video-1/favorite/status') {

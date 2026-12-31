@@ -21,10 +21,12 @@ void main() {
       expect(clampMovieSeekSeconds(const Duration(seconds: 30), 60), 30);
     });
 
-    test('播放完成使用片尾二十秒窗口', () {
+    test('播放完成使用片尾二十秒窗口且不误判短视频 0 秒完播', () {
       expect(isMoviePlaybackCompleted(79, 100), isFalse);
       expect(isMoviePlaybackCompleted(80, 100), isTrue);
       expect(isMoviePlaybackCompleted(100, 0), isFalse);
+      expect(isMoviePlaybackCompleted(0, 15), isFalse);
+      expect(isMoviePlaybackCompleted(6900, 7200), isTrue);
     });
 
     test('续播进度在片尾 95% 以上归零且切集不继承主条目进度', () {

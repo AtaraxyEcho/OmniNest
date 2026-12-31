@@ -382,16 +382,18 @@ class MovieCenterController extends AsyncNotifier<MovieCenterState> {
         section: liveSection,
         dashboard: next.dashboard,
         movies: next.movies,
-        // 实时刷新时 seriesByType 失败会得到空列表；已有数据时保留旧值，
+        // 带关键词检索时允许空结果生效；非检索实时刷新若 seriesByType 失败则保留旧值，
         // 避免刮削后网络/序列化异常把剧集/动漫分区清空。
         tvSeries:
-            next.tvSeries.isNotEmpty
+            (_searchKeyword.isNotEmpty || next.tvSeries.isNotEmpty)
                 ? next.tvSeries
                 : current?.tvSeries ?? next.tvSeries,
         animeSeries:
-            next.animeSeries.isNotEmpty
+            (_searchKeyword.isNotEmpty || next.animeSeries.isNotEmpty)
                 ? next.animeSeries
                 : current?.animeSeries ?? next.animeSeries,
+        tvSeriesPaging: next.tvSeriesPaging,
+        animeSeriesPaging: next.animeSeriesPaging,
         recentItems: next.recentItems,
         continueWatching: next.continueWatching,
         // 懒加载分区列表（收藏/历史/合集/任务）保留刷新前旧值：
@@ -846,6 +848,7 @@ extension MovieCenterCommands on MovieCenterController {
 
   void selectSection(MovieSection section) {
     _searchDebounce?.cancel();
+    final hadSearchKeyword = _searchKeyword.isNotEmpty;
     _searchKeyword = '';
     centerRef.read(movieCenterSectionProvider.notifier).select(section);
     final current = centerState.asData?.value;
@@ -867,7 +870,12 @@ extension MovieCenterCommands on MovieCenterController {
         clearMinRating: true,
       ),
     );
-    unawaited(_loadSection(section));
+    if (hadSearchKeyword) {
+      // 切栏清空服务端检索词后必须重拉未筛选列表，否则已加载分区仍滞留旧检索结果。
+      unawaited(refresh());
+    } else {
+      unawaited(_loadSection(section));
+    }
   }
 
   void setSearchQuery(String query) {
@@ -1533,16 +1541,22 @@ extension MovieCenterPaging on MovieCenterController {
     if (!paging.hasMore || paging.isLoadingMore) {
       return;
     }
+    final generation = _refreshGeneration;
     onPaging(paging.copyWith(isLoadingMore: true));
     try {
       final next = await fetch(paging.page + 1);
+      if (!centerRef.mounted || generation != _refreshGeneration) {
+        return;
+      }
       final seen = currentItems.map(keyOf).toSet();
       apply(<T>[
         ...currentItems,
         ...next.items.where((item) => !seen.contains(keyOf(item))),
       ], _pagingOf(next));
     } on Exception {
-      onPaging(paging);
+      if (centerRef.mounted && generation == _refreshGeneration) {
+        onPaging(paging);
+      }
     }
   }
 

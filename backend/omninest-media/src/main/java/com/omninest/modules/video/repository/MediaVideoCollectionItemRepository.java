@@ -47,6 +47,8 @@ public interface MediaVideoCollectionItemRepository extends JpaRepository<MediaV
 
     void deleteByOwnerUserIdAndCollectionId(UUID ownerUserId, UUID collectionId);
 
+    void deleteByOwnerUserId(UUID ownerUserId);
+
     void deleteByOwnerUserIdAndCollectionIdAndVideoItemId(UUID ownerUserId, UUID collectionId, UUID videoItemId);
 
     @Query("""

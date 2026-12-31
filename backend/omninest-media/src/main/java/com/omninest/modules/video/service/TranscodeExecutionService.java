@@ -264,6 +264,8 @@ public class TranscodeExecutionService {
         derivedItem.setEpisodeNumber(sourceItem.getEpisodeNumber());
         derivedItem.setMovieId(sourceItem.getMovieId());
         derivedItem.setEpisodeId(sourceItem.getEpisodeId());
+        derivedItem.setLibrarySourceId(sourceItem.getLibrarySourceId());
+        derivedItem.setDurationSeconds(sourceItem.getDurationSeconds());
         derivedItem.setVersionLabel(versionLabel);
         derivedItem.setDefaultVersion(false);
         derivedItem.setVideoCodec(videoCodec);

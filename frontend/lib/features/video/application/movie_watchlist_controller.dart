@@ -16,48 +16,68 @@ final movieWatchlistProvider = NotifierProvider.autoDispose<
 
 class MovieWatchlistController extends Notifier<List<MovieVideoItem>> {
   int _stateRevision = 0;
-  bool _actionInFlight = false;
+  bool _initialLoadInFlight = false;
+  final Set<String> _inFlightIds = <String>{};
   Future<void> _initialLoad = Future<void>.value();
 
   @override
   List<MovieVideoItem> build() {
     ref.watch(sessionEpochProvider);
     ref.keepAlive();
+    _inFlightIds.clear();
     _initialLoad = _load(++_stateRevision);
     unawaited(_initialLoad);
     return const <MovieVideoItem>[];
   }
 
   Future<void> _load(int revision) async {
-    _actionInFlight = true;
+    _initialLoadInFlight = true;
     try {
       var items =
           await ref.read(movieEngagementActionsProvider).watchlistItems();
-      if (ref.mounted && revision == _stateRevision) {
-        state = items;
+      if (!ref.mounted || revision != _stateRevision) {
+        return;
       }
+      state = items;
       final preferences = await SharedPreferences.getInstance();
       final legacyIds = preferences.getStringList(_legacyWatchlistKey);
       if (legacyIds == null || legacyIds.isEmpty) {
         return;
       }
+      // 先清除遗留无账号隔离的本地键，避免某条 403/404 中断后在切换账号时串味导入另一用户。
+      await preferences.remove(_legacyWatchlistKey);
+      if (!ref.mounted || revision != _stateRevision) {
+        return;
+      }
       final knownIds = items.map((item) => item.id).toSet();
       final actions = ref.read(movieEngagementActionsProvider);
+      var migratedAny = false;
       for (final id in legacyIds.toSet()) {
+        if (!ref.mounted || revision != _stateRevision) {
+          return;
+        }
         if (knownIds.contains(id)) {
           continue;
         }
-        await actions.setWatchlist(id, watchlisted: true);
+        try {
+          await actions.setWatchlist(id, watchlisted: true);
+          migratedAny = true;
+        } on Object {
+          // 跳过已删除或无权限的旧条目，继续迁移剩余项。
+        }
       }
-      items = await actions.watchlistItems();
-      if (ref.mounted && revision == _stateRevision) {
-        state = items;
+      if (migratedAny && ref.mounted && revision == _stateRevision) {
+        items = await actions.watchlistItems();
+        if (ref.mounted && revision == _stateRevision) {
+          state = items;
+        }
       }
-      await preferences.remove(_legacyWatchlistKey);
     } on Object {
       // 首次加载失败保留当前值，后续用户动作会显示可见的失败反馈。
     } finally {
-      _actionInFlight = false;
+      if (revision == _stateRevision) {
+        _initialLoadInFlight = false;
+      }
     }
   }
 
@@ -65,13 +85,13 @@ class MovieWatchlistController extends Notifier<List<MovieVideoItem>> {
 
   /// 目标状态落到服务端后返回 true（加入）或 false（移除）。
   Future<bool?> toggle(MovieVideoItem item) async {
-    if (_actionInFlight) {
+    if (_initialLoadInFlight) {
       await _initialLoad;
     }
-    if (!ref.mounted || _actionInFlight) {
+    if (!ref.mounted || _inFlightIds.contains(item.id)) {
       return null;
     }
-    _actionInFlight = true;
+    _inFlightIds.add(item.id);
     final revision = ++_stateRevision;
     final previous = state;
     final added = !contains(item.id);
@@ -100,7 +120,7 @@ class MovieWatchlistController extends Notifier<List<MovieVideoItem>> {
       }
       rethrow;
     } finally {
-      _actionInFlight = false;
+      _inFlightIds.remove(item.id);
     }
   }
 }

@@ -43,4 +43,6 @@ public interface MediaVideoCollectionRepository extends JpaRepository<MediaVideo
     List<MediaVideoCollection> findAllByIdInAndOwnerUserId(Collection<UUID> ids, UUID ownerUserId);
 
     void deleteByOwnerUserIdAndIdIn(UUID ownerUserId, Collection<UUID> ids);
+
+    void deleteByOwnerUserId(UUID ownerUserId);
 }

@@ -16,6 +16,9 @@ import org.springframework.data.repository.query.Param;
 public interface MediaVideoItemRepository extends JpaRepository<MediaVideoItem, UUID> {
     long countByLibrarySourceId(UUID librarySourceId);
 
+    List<MediaVideoItem> findByOwnerUserIdAndSourceVideoItemIdIn(
+            UUID ownerUserId, Collection<UUID> sourceVideoItemIds);
+
     // 库列表查询：排除派生版本（sourceVideoItemId IS NULL = 仅原始条目）
 
     @Query("""

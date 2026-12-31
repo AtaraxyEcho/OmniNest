@@ -32,10 +32,11 @@ String movieRedesignFormatDuration(int seconds) {
   if (seconds <= 0) {
     return '';
   }
-  final hours = seconds ~/ 3600;
-  final minutes = (seconds % 3600) / 60;
+  final totalMinutes = (seconds / 60).round();
+  final hours = totalMinutes ~/ 60;
+  final minutes = totalMinutes % 60;
   if (hours <= 0) {
-    return '${minutes.round()}m';
+    return '${minutes}m';
   }
-  return '${hours}h ${minutes.round()}m';
+  return '${hours}h ${minutes}m';
 }

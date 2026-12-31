@@ -244,6 +244,9 @@ public class MediaLibraryReviewService {
         if (selected == 0) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "请至少选择一个可入库候选项");
         }
+        if ("PARTIAL".equals(run.getStatus()) || "FAILED".equals(run.getStatus())) {
+            candidateRepository.resetSelectedFailures(catalogOwnerId, runId);
+        }
         VideoLibrarySource source = requireSource(operatorUserId, run.getLibrarySourceId());
         UUID taskId = UUID.randomUUID();
         run.setApplyTaskId(taskId);
@@ -292,6 +295,12 @@ public class MediaLibraryReviewService {
             throw new BusinessException(ErrorCode.CONFLICT, "只有正在入库的运行可以暂停");
         }
         run.setStatus("PAUSED");
+        // 将来源状态移出 APPLYING，避免暂停后永久阻塞编辑/删除或重新扫描。
+        VideoLibrarySource source = requireSource(ownerUserId, run.getLibrarySourceId());
+        if ("APPLYING".equals(source.getScanStatus()) || "QUEUED".equals(source.getScanStatus())) {
+            source.setScanStatus("PARTIAL");
+            sourceRepository.save(source);
+        }
         return toDto(runRepository.save(run));
     }
 

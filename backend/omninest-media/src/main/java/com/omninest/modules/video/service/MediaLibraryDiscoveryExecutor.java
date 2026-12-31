@@ -135,7 +135,8 @@ public class MediaLibraryDiscoveryExecutor {
                 markFailed(event, exception);
                 throw exception;
             }
-            String lockKey = "lock:media-discovery:" + source.getStorageLocationId();
+            // 按来源 ID 加锁：同挂载根下 Movie/TV/Anime 共享 storageLocationId 且目录互斥，按位置加锁会互相误杀。
+            String lockKey = "lock:media-discovery:" + source.getId();
             String lockToken = distributedLock.newToken();
             if (!distributedLock.tryLock(lockKey, lockToken, DISCOVERY_LOCK_TTL)) {
                 // 抢锁失败时同步收敛运行与来源状态，避免 MediaScanRun/VideoLibrarySource 永久滞留 QUEUED 锁死后续操作。

@@ -87,9 +87,13 @@ class VideoSyncHandler implements RealtimeScopeHandler {
     if (ref.exists(subtitles)) {
       refreshes.add(ref.refresh(subtitles.future));
     }
-    final favorite = movieFavoriteProvider(resourceId);
+    final favorite = videoFavoriteStatusProvider(resourceId);
     if (ref.exists(favorite)) {
       refreshes.add(ref.refresh(favorite.future));
+    }
+    final legacyFavorite = movieFavoriteProvider(resourceId);
+    if (ref.exists(legacyFavorite)) {
+      refreshes.add(ref.refresh(legacyFavorite.future));
     }
     final assets = movieItemAssetsProvider(resourceId);
     if (ref.exists(assets)) {
@@ -106,6 +110,10 @@ class VideoSyncHandler implements RealtimeScopeHandler {
     final series = movieSeriesDetailProvider(resourceId);
     if (ref.exists(series)) {
       refreshes.add(ref.refresh(series.future));
+    }
+    final seriesPlayIntent = seriesPlayIntentProvider(resourceId);
+    if (ref.exists(seriesPlayIntent)) {
+      refreshes.add(ref.refresh(seriesPlayIntent.future));
     }
     final seriesFavorite = seriesFavoriteProvider(resourceId);
     if (ref.exists(seriesFavorite)) {

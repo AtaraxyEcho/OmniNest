@@ -74,7 +74,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -457,7 +456,7 @@ public class VideoLibraryController {
     }
 
     @Operation(summary = "设为默认播放版本", description = "将指定原始视频版本持久化设为该影片或单集的默认播放版本")
-    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
+    @PreAuthorize("hasAnyAuthority('" + Permissions.MEDIA_WRITE + "','" + Permissions.MEDIA_LIBRARY_MANAGE + "')")
     @PutMapping("/api/v1/video/items/{videoItemId}/default-version")
     ApiResponse<MovieFilesDto> setDefaultVersion(@PathVariable UUID videoItemId) {
         UUID userId = currentUserContext.requireCurrentUserId();
@@ -762,7 +761,7 @@ public class VideoLibraryController {
 
     @Operation(summary = "创建转码任务", description = "为指定视频创建转码任务，支持仅音频转码模式")
     @PostMapping("/api/v1/video/items/{videoItemId}/transcode/tasks")
-    @PreAuthorize("hasAuthority('" + Permissions.MEDIA_WRITE + "')")
+    @PreAuthorize("hasAnyAuthority('" + Permissions.MEDIA_WRITE + "','" + Permissions.MEDIA_LIBRARY_MANAGE + "')")
     ApiResponse<ScrapeTaskDto> createTranscodeTask(
             @PathVariable UUID videoItemId,
             @RequestParam(defaultValue = "false") boolean audioOnly) {

@@ -40,6 +40,9 @@ public interface MediaMovieRepository extends JpaRepository<MediaMovie, UUID> {
     Optional<MediaMovie> findFirstByOwnerUserIdAndLibrarySourceIdAndTitleAndReleaseDateOrderByCreatedAtAsc(
             UUID ownerUserId, UUID librarySourceId, String title, LocalDate releaseDate);
 
+    Optional<MediaMovie> findFirstByOwnerUserIdAndLibrarySourceIdAndTitleIgnoreCaseAndReleaseDateOrderByCreatedAtAsc(
+            UUID ownerUserId, UUID librarySourceId, String title, LocalDate releaseDate);
+
     /**
      * 按媒体库来源与标题匹配上映日期为空的电影。
      *
@@ -49,6 +52,9 @@ public interface MediaMovieRepository extends JpaRepository<MediaMovie, UUID> {
      * @return 最早创建的匹配电影
      */
     Optional<MediaMovie> findFirstByOwnerUserIdAndLibrarySourceIdAndTitleAndReleaseDateIsNullOrderByCreatedAtAsc(
+            UUID ownerUserId, UUID librarySourceId, String title);
+
+    Optional<MediaMovie> findFirstByOwnerUserIdAndLibrarySourceIdAndTitleIgnoreCaseAndReleaseDateIsNullOrderByCreatedAtAsc(
             UUID ownerUserId, UUID librarySourceId, String title);
 
     List<MediaMovie> findAllByIdInAndOwnerUserId(Collection<UUID> ids, UUID ownerUserId);

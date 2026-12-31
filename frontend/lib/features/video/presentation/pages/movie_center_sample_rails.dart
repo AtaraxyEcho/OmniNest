@@ -298,9 +298,8 @@ class _FilmQuickLookSheetState extends ConsumerState<_FilmQuickLookSheet> {
     final item = widget.item;
     final canWriteActivity =
         ref.watch(userCapabilitiesProvider).canManageOwnActivity;
-    final centerState = ref.watch(movieCenterControllerProvider).asData?.value;
     final favorited =
-        centerState?.favoriteItems.any((entry) => entry.id == item.id) ?? false;
+        ref.watch(videoFavoriteStatusProvider(item.id)).asData?.value ?? false;
     final watchlisted = ref
         .watch(movieWatchlistProvider)
         .any((entry) => entry.id == item.id);

@@ -39,6 +39,8 @@ public interface MediaSeriesFavoriteRepository extends JpaRepository<MediaSeries
 
     void deleteByOwnerUserIdAndSeriesIdIn(UUID ownerUserId, Collection<UUID> seriesIds);
 
+    void deleteByOwnerUserId(UUID ownerUserId);
+
     /**
      * 删除所有用户对指定系列的收藏：系列被彻底删除后，
      * 其他成员的收藏会变成指向不存在系列的悬空引用。

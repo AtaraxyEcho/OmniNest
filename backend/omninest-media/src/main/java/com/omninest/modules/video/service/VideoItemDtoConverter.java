@@ -21,9 +21,11 @@ import com.omninest.modules.video.repository.MediaTvSeriesRepository;
 import com.omninest.modules.video.service.MediaLibraryAccessService.LibrarySourceSummary;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -143,14 +145,20 @@ public class VideoItemDtoConverter {
                     seriesBackdropAssetMap
             );
         }
+        Map<UUID, Map<UUID, String>> resolvedUrlsByOwner = preloadResolvedUrls(
+                List.of(item), movieMap, seriesMap,
+                moviePosterAssetMap, movieBackdropAssetMap,
+                seriesPosterAssetMap, seriesBackdropAssetMap
+        );
         BatchIndex index = new BatchIndex(movieMap, episodeMap, seriesMap,
                 moviePosterAssetMap, movieBackdropAssetMap,
                 seriesPosterAssetMap, seriesBackdropAssetMap,
                 loadAvailability(List.of(item.getFileNodeId())),
                 loadStorageSourceKinds(List.of(item.getFileNodeId())),
-                buildSeriesCast(seriesMap),
-                buildSeriesCrew(seriesMap),
-                loadLibrarySourceMap(List.of(item)));
+                buildSeriesCast(seriesMap, resolvedUrlsByOwner),
+                buildSeriesCrew(seriesMap, resolvedUrlsByOwner),
+                loadLibrarySourceMap(List.of(item)),
+                resolvedUrlsByOwner);
         return toVideoDto(
                 requesterUserId,
                 item,
@@ -171,7 +179,9 @@ public class VideoItemDtoConverter {
             // 同一季的 N 集共享同一条剧集记录：演职员与头像 URL 只解析一次，避免 N 倍查库。
             Map<UUID, List<CastMemberDto>> seriesCast,
             Map<UUID, List<CrewMemberDto>> seriesCrew,
-            Map<UUID, LibrarySourceSummary> librarySourceMap
+            Map<UUID, LibrarySourceSummary> librarySourceMap,
+            // 按片主一次批量预签名海报、背景图与演职员头像，消除列表序列化 N+1。
+            Map<UUID, Map<UUID, String>> resolvedUrlsByOwner
     ) {}
 
     private BatchIndex buildBatchIndex(List<MediaVideoItem> items) {
@@ -235,14 +245,90 @@ public class VideoItemDtoConverter {
         );
 
         List<UUID> fileNodeIds = items.stream().map(MediaVideoItem::getFileNodeId).toList();
+        Map<UUID, Map<UUID, String>> resolvedUrlsByOwner = preloadResolvedUrls(
+                items, movieMap, seriesMap,
+                moviePosterAssetMap, movieBackdropAssetMap,
+                seriesPosterAssetMap, seriesBackdropAssetMap
+        );
         return new BatchIndex(movieMap, episodeMap, seriesMap,
                 moviePosterAssetMap, movieBackdropAssetMap,
                 seriesPosterAssetMap, seriesBackdropAssetMap,
                 loadAvailability(fileNodeIds),
                 loadStorageSourceKinds(fileNodeIds),
-                buildSeriesCast(seriesMap),
-                buildSeriesCrew(seriesMap),
-                loadLibrarySourceMap(items));
+                buildSeriesCast(seriesMap, resolvedUrlsByOwner),
+                buildSeriesCrew(seriesMap, resolvedUrlsByOwner),
+                loadLibrarySourceMap(items),
+                resolvedUrlsByOwner);
+    }
+
+    private Map<UUID, Map<UUID, String>> preloadResolvedUrls(
+            List<MediaVideoItem> items,
+            Map<UUID, MediaMovie> movieMap,
+            Map<UUID, MediaTvSeries> seriesMap,
+            Map<UUID, UUID> moviePosterAssetMap,
+            Map<UUID, UUID> movieBackdropAssetMap,
+            Map<UUID, UUID> seriesPosterAssetMap,
+            Map<UUID, UUID> seriesBackdropAssetMap
+    ) {
+        Map<UUID, Set<UUID>> idsByOwner = new LinkedHashMap<>();
+        for (MediaVideoItem item : items) {
+            UUID ownerId = item.getOwnerUserId();
+            if (ownerId == null) {
+                continue;
+            }
+            Set<UUID> ownerIds = idsByOwner.computeIfAbsent(ownerId, k -> new LinkedHashSet<>());
+            if (item.getLibrarySourceId() == null) {
+                if (item.getMovieId() != null) {
+                    MediaMovie movie = movieMap.get(item.getMovieId());
+                    UUID poster = moviePosterAssetMap.get(item.getMovieId());
+                    if (poster == null && movie != null) {
+                        poster = movie.getPosterFileId();
+                    }
+                    UUID backdrop = movieBackdropAssetMap.get(item.getMovieId());
+                    if (backdrop == null && movie != null) {
+                        backdrop = movie.getBackdropFileId();
+                    }
+                    if (poster != null) ownerIds.add(poster);
+                    if (backdrop != null) ownerIds.add(backdrop);
+                }
+                if (item.getSeriesId() != null) {
+                    MediaTvSeries series = seriesMap.get(item.getSeriesId());
+                    UUID poster = seriesPosterAssetMap.get(item.getSeriesId());
+                    if (poster == null && series != null) {
+                        poster = series.getPosterFileId();
+                    }
+                    UUID backdrop = seriesBackdropAssetMap.get(item.getSeriesId());
+                    if (backdrop == null && series != null) {
+                        backdrop = series.getBackdropFileId();
+                    }
+                    if (poster != null) ownerIds.add(poster);
+                    if (backdrop != null) ownerIds.add(backdrop);
+                }
+            }
+        }
+        movieMap.values().forEach(movie -> {
+            if (movie.getOwnerUserId() != null) {
+                Set<UUID> ownerIds = idsByOwner.computeIfAbsent(
+                        movie.getOwnerUserId(), k -> new LinkedHashSet<>());
+                ownerIds.addAll(catalogMappers.collectProfileFileIds(movie.getCastMembers()));
+                ownerIds.addAll(catalogMappers.collectProfileFileIds(movie.getCrewMembers()));
+            }
+        });
+        seriesMap.values().forEach(series -> {
+            if (series.getOwnerUserId() != null) {
+                Set<UUID> ownerIds = idsByOwner.computeIfAbsent(
+                        series.getOwnerUserId(), k -> new LinkedHashSet<>());
+                ownerIds.addAll(catalogMappers.collectProfileFileIds(series.getCastMembers()));
+                ownerIds.addAll(catalogMappers.collectProfileFileIds(series.getCrewMembers()));
+            }
+        });
+        Map<UUID, Map<UUID, String>> resolved = new LinkedHashMap<>();
+        idsByOwner.forEach((ownerId, fileIds) -> {
+            if (!fileIds.isEmpty()) {
+                resolved.put(ownerId, catalogMappers.resolveFileUrls(ownerId, fileIds));
+            }
+        });
+        return resolved;
     }
 
     private Map<UUID, String> loadStorageSourceKinds(List<UUID> fileNodeIds) {
@@ -263,17 +349,29 @@ public class VideoItemDtoConverter {
         return result == null ? Map.of() : result;
     }
 
-    private Map<UUID, List<CastMemberDto>> buildSeriesCast(Map<UUID, MediaTvSeries> seriesMap) {
+    private Map<UUID, List<CastMemberDto>> buildSeriesCast(
+            Map<UUID, MediaTvSeries> seriesMap,
+            Map<UUID, Map<UUID, String>> resolvedUrlsByOwner
+    ) {
         Map<UUID, List<CastMemberDto>> result = new LinkedHashMap<>();
         seriesMap.forEach((seriesId, series) -> result.put(seriesId,
-                catalogMappers.toCastDtos(series.getOwnerUserId(), series.getCastMembers())));
+                catalogMappers.toCastDtos(
+                        series.getCastMembers(),
+                        resolvedUrlsByOwner.getOrDefault(series.getOwnerUserId(), Map.of())
+                )));
         return result;
     }
 
-    private Map<UUID, List<CrewMemberDto>> buildSeriesCrew(Map<UUID, MediaTvSeries> seriesMap) {
+    private Map<UUID, List<CrewMemberDto>> buildSeriesCrew(
+            Map<UUID, MediaTvSeries> seriesMap,
+            Map<UUID, Map<UUID, String>> resolvedUrlsByOwner
+    ) {
         Map<UUID, List<CrewMemberDto>> result = new LinkedHashMap<>();
         seriesMap.forEach((seriesId, series) -> result.put(seriesId,
-                catalogMappers.toCrewDtos(series.getOwnerUserId(), series.getCrewMembers())));
+                catalogMappers.toCrewDtos(
+                        series.getCrewMembers(),
+                        resolvedUrlsByOwner.getOrDefault(series.getOwnerUserId(), Map.of())
+                )));
         return result;
     }
 
@@ -358,8 +456,10 @@ public class VideoItemDtoConverter {
             contentRating = movie.getContentRating();
             tagline = movie.getTagline();
             genres = catalogMappers.extractGenreNames(movie.getGenres());
-            castMembers = catalogMappers.toCastDtos(catalogOwnerUserId, movie.getCastMembers());
-            crewMembers = catalogMappers.toCrewDtos(catalogOwnerUserId, movie.getCrewMembers());
+            Map<UUID, String> ownerResolvedUrls =
+                    index.resolvedUrlsByOwner().getOrDefault(catalogOwnerUserId, Map.of());
+            castMembers = catalogMappers.toCastDtos(movie.getCastMembers(), ownerResolvedUrls);
+            crewMembers = catalogMappers.toCrewDtos(movie.getCrewMembers(), ownerResolvedUrls);
             posterFileId = index.moviePosterAssetMap().get(movie.getId());
             backdropFileId = index.movieBackdropAssetMap().get(movie.getId());
             if (posterFileId == null) {
@@ -420,8 +520,8 @@ public class VideoItemDtoConverter {
         if (item.getLibrarySourceId() != null && (posterFileId != null || backdropFileId != null)) {
             assetToken = mediaPlaybackTokenService.issueAsset(requesterUserId, item.getId());
         }
-        String posterUrl = resolveAssetUrl(item, posterFileId, assetToken);
-        String backdropUrl = resolveAssetUrl(item, backdropFileId, assetToken);
+        String posterUrl = resolveAssetUrl(item, posterFileId, assetToken, index);
+        String backdropUrl = resolveAssetUrl(item, backdropFileId, assetToken, index);
         if (posterUrl == null && movie != null) {
             posterUrl = MovieMetadataService.posterSourceUrl(movie);
         }
@@ -544,7 +644,7 @@ public class VideoItemDtoConverter {
                 runtimeSeconds,
                 item.getMetadataStatus(),
                 item.getUpdatedAt(),
-                resolveAssetUrl(item, posterFileId, assetToken),
+                resolveAssetUrl(item, posterFileId, assetToken, index),
                 genres,
                 rating,
                 item.getSeriesId(),
@@ -568,12 +668,17 @@ public class VideoItemDtoConverter {
     private String resolveAssetUrl(
             MediaVideoItem item,
             UUID fileNodeId,
-            MediaPlaybackTokenService.IssuedMediaToken token
+            MediaPlaybackTokenService.IssuedMediaToken token,
+            BatchIndex index
     ) {
         if (fileNodeId == null) {
             return null;
         }
         if (item.getLibrarySourceId() == null) {
+            Map<UUID, String> preResolved = index.resolvedUrlsByOwner().get(item.getOwnerUserId());
+            if (preResolved != null && preResolved.containsKey(fileNodeId)) {
+                return preResolved.get(fileNodeId);
+            }
             return catalogMappers.resolveFileUrl(item.getOwnerUserId(), fileNodeId);
         }
         return "/api/v1/public/video/items/" + item.getId()

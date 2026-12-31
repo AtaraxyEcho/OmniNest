@@ -641,21 +641,42 @@ public class VideoProbeService {
         if (!streams.isArray()) {
             return;
         }
+        JsonNode selectedVideo = null;
+        JsonNode selectedAudio = null;
         List<MediaSubtitleTrack> embeddedSubtitles = new ArrayList<>();
 
         for (int i = 0; i < streams.size(); i++) {
             JsonNode stream = streams.get(i);
             String codecType = stream.path("codec_type").asString(null);
             if ("video".equals(codecType)) {
-                applyVideoStream(item, stream);
+                // 内嵌封面（attached_pic=1，如 mjpeg/png）不是正片视频轨，忽略以免覆盖正片编码与分辨率。
+                if (stream.path("disposition").path("attached_pic").asInt(0) == 1) {
+                    continue;
+                }
+                if (selectedVideo == null
+                        || (stream.path("disposition").path("default").asInt(0) == 1
+                                && selectedVideo.path("disposition").path("default").asInt(0) != 1)) {
+                    selectedVideo = stream;
+                }
             } else if ("audio".equals(codecType)) {
-                applyAudioStream(item, stream);
+                // 多音轨优先保留默认轨或首条主音轨，避免被末尾评论轨覆盖。
+                if (selectedAudio == null
+                        || (stream.path("disposition").path("default").asInt(0) == 1
+                                && selectedAudio.path("disposition").path("default").asInt(0) != 1)) {
+                    selectedAudio = stream;
+                }
             } else if ("subtitle".equals(codecType)) {
                 MediaSubtitleTrack track = buildEmbeddedSubtitle(item, stream, i);
                 if (track != null) {
                     embeddedSubtitles.add(track);
                 }
             }
+        }
+        if (selectedVideo != null) {
+            applyVideoStream(item, selectedVideo);
+        }
+        if (selectedAudio != null) {
+            applyAudioStream(item, selectedAudio);
         }
         JsonNode format = probeResult.path("format");
         if (format.isObject()) {
@@ -790,6 +811,7 @@ public class VideoProbeService {
         }
         String label = (title != null && !title.isBlank()) ? title : language + " #" + (index + 1);
 
+        int streamIndex = stream.hasNonNull("index") ? stream.path("index").asInt(index) : index;
         MediaSubtitleTrack track = new MediaSubtitleTrack();
         track.setId(UUID.randomUUID());
         track.setOwnerUserId(item.getOwnerUserId());
@@ -798,8 +820,8 @@ public class VideoProbeService {
         track.setLanguage(language);
         track.setLabel(label);
         track.setTrackKind("SUBTITLE");
-        track.setStreamIndex(index);
-        track.setSortOrder(100 + index);
+        track.setStreamIndex(streamIndex);
+        track.setSortOrder(100 + streamIndex);
         return track;
     }
 }

@@ -1228,10 +1228,11 @@ class _SeriesEpisodeGrid extends StatelessWidget {
     final watched = historyByItem[episode.id]?.completed == true;
     final now = nextUpId != null && episode.id == nextUpId;
     final available = episode.available;
+    final episodeNumber = episode.episodeNumber ?? (index + 1);
     return Semantics(
       button: true,
-      // 原型 `aria-label={`${tr("Episode")} ${i + 1}`}`，中文终值是「第几集」。
-      label: '${l10n.seriesEpisodeAriaLabel} ${index + 1}',
+      // 原型 `aria-label={`${tr("Episode")} ${episodeNumber}`}`，中文终值是「第几集」。
+      label: '${l10n.seriesEpisodeAriaLabel} $episodeNumber',
       child: Material(
         color:
             now
@@ -1258,7 +1259,7 @@ class _SeriesEpisodeGrid extends StatelessWidget {
               ),
             ),
             child: Text(
-              '${index + 1}',
+              '$episodeNumber',
               style: TextStyle(
                 fontSize: AppTypography.bodyMedium,
                 fontWeight: now ? FontWeight.w700 : FontWeight.w400,

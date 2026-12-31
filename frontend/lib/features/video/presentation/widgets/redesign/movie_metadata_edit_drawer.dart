@@ -97,7 +97,9 @@ class _MovieMetadataEditPanelState
     _originalTitleController = TextEditingController(
       text: item.originalTitle ?? '',
     );
-    _yearController = TextEditingController(text: item.year);
+    _yearController = TextEditingController(
+      text: item.releaseDate?.year.toString() ?? '',
+    );
     _runtimeController = TextEditingController(
       text:
           item.runtimeSeconds != null && item.runtimeSeconds! > 0
@@ -134,8 +136,8 @@ class _MovieMetadataEditPanelState
             detail.originalTitle != null) {
           _originalTitleController.text = detail.originalTitle!;
         }
-        if (_yearController.text.isEmpty) {
-          _yearController.text = detail.year;
+        if (_yearController.text.isEmpty && detail.releaseDate != null) {
+          _yearController.text = detail.releaseDate!.year.toString();
         }
         if (_runtimeController.text.isEmpty &&
             detail.runtimeSeconds != null &&
@@ -190,18 +192,21 @@ class _MovieMetadataEditPanelState
   Future<void> _save() async {
     final item = widget.item;
     final title = _titleController.text.trim();
-    final year = int.tryParse(_yearController.text.trim());
-    final rating = double.tryParse(_ratingController.text.trim());
+    final yearText = _yearController.text.trim();
+    final year = yearText.isEmpty ? null : int.tryParse(yearText);
+    final ratingText = _ratingController.text.trim();
+    final rating = ratingText.isEmpty ? null : double.tryParse(ratingText);
     final runtimeSeconds = _parseRuntime(_runtimeController.text);
+    final yearValid =
+        yearText.isEmpty || (yearText.length == 4 && year != null);
+    final ratingValid =
+        ratingText.isEmpty ||
+        (rating != null && rating.isFinite && rating >= 0 && rating <= 10);
     if (title.isEmpty ||
         _saving ||
         (_isMovie &&
-            (_yearController.text.trim().length != 4 ||
-                year == null ||
-                rating == null ||
-                !rating.isFinite ||
-                rating < 0 ||
-                rating > 10 ||
+            (!yearValid ||
+                !ratingValid ||
                 (_runtimeController.text.trim().isNotEmpty &&
                     runtimeSeconds == null)))) {
       return;
@@ -209,6 +214,19 @@ class _MovieMetadataEditPanelState
     final l10n = AppLocalizations.of(context);
     setState(() => _saving = true);
     try {
+      final preservedReleaseDate =
+          year == null
+              ? null
+              : (item.releaseDate?.year == year
+                  ? item.releaseDate
+                  : DateTime(year));
+      final posterUrlText = _posterUrlController.text.trim();
+      final hadManualPoster =
+          (item.metadata['manualPosterUrl']?.toString() ?? '')
+              .trim()
+              .isNotEmpty;
+      final shouldClearPoster =
+          _isMovie && posterUrlText.isEmpty && hadManualPoster;
       await ref
           .read(movieMetadataCommandsProvider)
           .updateMetadata(
@@ -218,24 +236,23 @@ class _MovieMetadataEditPanelState
                 _originalTitleController.text.trim().isEmpty
                     ? item.originalTitle
                     : _originalTitleController.text.trim(),
-            releaseDate: year == null ? item.releaseDate : DateTime(year),
+            releaseDate: preservedReleaseDate,
             overview: _overviewController.text.trim(),
-            posterFileId: item.posterFileId,
+            posterFileId: shouldClearPoster ? null : item.posterFileId,
             backdropFileId: item.backdropFileId,
             runtimeSeconds:
                 _isMovie && _runtimeController.text.trim().isEmpty
                     ? null
                     : runtimeSeconds ?? item.runtimeSeconds,
             clearRuntime: _isMovie && _runtimeController.text.trim().isEmpty,
+            clearPoster: shouldClearPoster,
             genres:
                 _isMovie ? _splitCommaSeparated(_genreController.text) : null,
             rating: _isMovie ? rating : null,
             cast: _isMovie ? _splitCommaSeparated(_castController.text) : null,
             posterUrl:
-                _isMovie
-                    ? (_posterUrlController.text.trim().isNotEmpty
-                        ? _posterUrlController.text.trim()
-                        : item.metadata['manualPosterUrl']?.toString())
+                _isMovie && !shouldClearPoster && posterUrlText.isNotEmpty
+                    ? posterUrlText
                     : null,
             metadataStatus: item.metadataStatus,
           );
@@ -348,21 +365,25 @@ class _MovieMetadataEditPanelState
     final l10n = AppLocalizations.of(context);
     final panelWidth =
         MediaQuery.sizeOf(context).width.clamp(0, 520).toDouble();
-    final parsedYear = int.tryParse(_yearController.text.trim());
-    final parsedRating = double.tryParse(_ratingController.text.trim());
+    final yearText = _yearController.text.trim();
+    final parsedYear = yearText.isEmpty ? null : int.tryParse(yearText);
+    final ratingText = _ratingController.text.trim();
+    final parsedRating =
+        ratingText.isEmpty ? null : double.tryParse(ratingText);
     final runtimeValid =
         _runtimeController.text.trim().isEmpty ||
         _parseRuntime(_runtimeController.text) != null;
+    final yearValid =
+        yearText.isEmpty || (yearText.length == 4 && parsedYear != null);
+    final ratingValid =
+        ratingText.isEmpty ||
+        (parsedRating != null &&
+            parsedRating.isFinite &&
+            parsedRating >= 0 &&
+            parsedRating <= 10);
     final canSave =
         _titleController.text.trim().isNotEmpty &&
-        (!_isMovie ||
-            (_yearController.text.trim().length == 4 &&
-                parsedYear != null &&
-                parsedRating != null &&
-                parsedRating.isFinite &&
-                parsedRating >= 0 &&
-                parsedRating <= 10 &&
-                runtimeValid));
+        (!_isMovie || (yearValid && ratingValid && runtimeValid));
     return SizedBox(
       width: panelWidth,
       height: double.infinity,

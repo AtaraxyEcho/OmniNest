@@ -34,8 +34,9 @@ public class VideoCoverContributor implements MediaCoverContributor {
 
     @Override
     public void contribute(UUID ownerUserId, List<UUID> fileNodeIds, Map<UUID, UUID> covers) {
-        List<MediaVideoItem> items = videoItemRepository
-                .findByOwnerUserIdAndFileNodeIdIn(ownerUserId, fileNodeIds);
+        // 文件浏览器会浏览共享空间与公共媒体库文件：调用方已做文件级可读鉴权，
+        // 这里按 fileNodeId 集合查询，避免非所有者成员看不到影视海报缩略图。
+        List<MediaVideoItem> items = videoItemRepository.findByFileNodeIdIn(fileNodeIds);
         if (items.isEmpty()) {
             return;
         }

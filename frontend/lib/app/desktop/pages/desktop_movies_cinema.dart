@@ -200,6 +200,11 @@ class _CinemaState extends ConsumerState<_Cinema> {
       if (!mounted || _paused) {
         return;
       }
+      // 被详情页/播放页遮挡或窗口暂停动画时停止轮播，避免后台空转重绘。
+      if (!TickerMode.valuesOf(context).enabled ||
+          !(ModalRoute.of(context)?.isCurrent ?? true)) {
+        return;
+      }
       _setIndex((_index + 1) % widget.items.length);
     });
   }
@@ -270,6 +275,8 @@ class _CinemaState extends ConsumerState<_Cinema> {
                               active: i == _index,
                               child: DesktopCover(
                                 url:
+                                    widget.items[i].backdropImageUrl ??
+                                    widget.items[i].posterImageUrl ??
                                     widget.items[i].backdropUrl ??
                                     widget.items[i].posterUrl,
                                 kind: DesktopCoverKind.network,

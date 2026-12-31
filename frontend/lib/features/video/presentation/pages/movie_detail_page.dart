@@ -215,7 +215,16 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
       if (!mounted) {
         return;
       }
-      ref.invalidate(videoFavoriteStatusProvider(widget.item.id));
+      try {
+        final _ = await ref.refresh(
+          videoFavoriteStatusProvider(widget.item.id).future,
+        );
+      } on Object {
+        // 服务端已写入成功，仅刷新查询失败时保留当前乐观覆盖。
+      }
+      if (mounted) {
+        actions.clearFavoriteOverride();
+      }
     } on Object catch (error) {
       if (!mounted) {
         return;
@@ -1002,5 +1011,6 @@ MovieVideoItem _resumeAsItem(MovieContinueWatching entry) => MovieVideoItem(
   nfoStatus: '',
   updatedAt: null,
   metadata: const {},
+  seriesId: entry.seriesId,
   posterUrl: entry.posterUrl,
 );

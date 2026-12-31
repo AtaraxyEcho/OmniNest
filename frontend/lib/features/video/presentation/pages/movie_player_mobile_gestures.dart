@@ -5,6 +5,8 @@ enum _MobileGestureMode { none, brightness, volume, seek }
 /// 移动端播放器零依赖触屏手势、软件暗膜亮度、防误触锁屏与选集底部抽屉。
 extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
   static const double _maxDimOpacity = 0.80;
+  // 留出系统侧滑返回与顶部状态栏下拉的安全边缘，防止手势误触抢占系统导航。
+  static const double _edgeGestureExclusion = 32.0;
 
   /// 应用内软件暗膜亮度覆盖层（0%~80% 暗度，零第三方依赖）。
   Widget _buildBrightnessDimOverlay() {
@@ -52,7 +54,7 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
         onVerticalDragCancel: enableTouchGestures ? _resetTouchGesture : null,
         onHorizontalDragStart:
             enableTouchGestures
-                ? (details) => _onHorizontalGestureStart(plan, details)
+                ? (details) => _onHorizontalGestureStart(context, plan, details)
                 : null,
         onHorizontalDragUpdate:
             enableTouchGestures
@@ -83,9 +85,17 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
       _gestureMode = _MobileGestureMode.none;
       return;
     }
-    final width = MediaQuery.sizeOf(context).width;
-    _gestureStartY = details.localPosition.dy;
-    if (details.localPosition.dx < width / 2) {
+    final size = MediaQuery.sizeOf(context);
+    final pos = details.localPosition;
+    if (pos.dx < _edgeGestureExclusion ||
+        pos.dx > size.width - _edgeGestureExclusion ||
+        pos.dy < _edgeGestureExclusion ||
+        pos.dy > size.height - _edgeGestureExclusion) {
+      _gestureMode = _MobileGestureMode.none;
+      return;
+    }
+    _gestureStartY = pos.dy;
+    if (pos.dx < size.width / 2) {
       _gestureMode = _MobileGestureMode.brightness;
       _gestureStartValue = _brightnessDim.value;
     } else {
@@ -131,6 +141,9 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
       );
       _volume = nextVolume;
       _isMuted = nextVolume <= 0;
+      if (nextVolume > 0) {
+        _volumeBeforeMute = nextVolume;
+      }
       _volumeListenable.value = nextVolume;
       unawaited(_player.setVolume(nextVolume));
       _showTopOsd(
@@ -152,8 +165,18 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
     return _player.state.duration;
   }
 
-  void _onHorizontalGestureStart(PlaybackPlan plan, DragStartDetails details) {
+  void _onHorizontalGestureStart(
+    BuildContext context,
+    PlaybackPlan plan,
+    DragStartDetails details,
+  ) {
     if (!_canRunTouchGesture) {
+      _gestureMode = _MobileGestureMode.none;
+      return;
+    }
+    final width = MediaQuery.sizeOf(context).width;
+    if (details.localPosition.dx < _edgeGestureExclusion ||
+        details.localPosition.dx > width - _edgeGestureExclusion) {
       _gestureMode = _MobileGestureMode.none;
       return;
     }
@@ -235,11 +258,16 @@ extension _MoviePlayerMobileGestures on _MoviePlayerPageState {
   }
 
   void _resetTouchGesture() {
+    if (_gestureMode == _MobileGestureMode.volume) {
+      _schedulePersistVolume(_isMuted ? _volumeBeforeMute : _volume, _isMuted);
+    }
     _gestureMode = _MobileGestureMode.none;
   }
 
   void _onLongPressSpeedStart() {
-    if (!_canRunTouchGesture || _longPressSpeedActive) {
+    if (!_canRunTouchGesture ||
+        _longPressSpeedActive ||
+        !_player.state.playing) {
       return;
     }
     _speedBeforeLongPress = _playbackSpeed;

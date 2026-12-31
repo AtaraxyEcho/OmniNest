@@ -534,11 +534,17 @@ class MoviePlayerBottomBar extends StatelessWidget {
     final colors = context.videoColors;
     return ValueListenableBuilder<Duration>(
       valueListenable: polledPosition,
-      builder: (context, position, _) {
+      builder: (context, polled, _) {
         final duration =
             plan.durationSeconds > 0
                 ? Duration(seconds: plan.durationSeconds)
                 : playerDuration;
+        final position =
+            isSeeking
+                ? Duration(
+                  milliseconds: (seekValue * duration.inMilliseconds).round(),
+                )
+                : polled;
         return Text(
           compact
               ? '${formatDuration(position)} / ${formatDuration(duration)}'

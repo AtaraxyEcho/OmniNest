@@ -37,6 +37,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -54,6 +56,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MoviePlaybackService {
 
+
+    private static final int MAX_CONCURRENT_ON_DEMAND_SUBTITLE_EXTRACTS = 2;
+    private static final long ON_DEMAND_SUBTITLE_WAIT_SECONDS = 10L;
+
+    /** 限制未提取内嵌字幕的在线 FFmpeg 提取并发数，避免无界全片暂存与线程耗尽。 */
+    private final Semaphore onDemandSubtitleExtractSlots =
+            new Semaphore(MAX_CONCURRENT_ON_DEMAND_SUBTITLE_EXTRACTS, true);
 
     private final MediaVideoItemRepository videoItemRepository;
     private final MediaMovieRepository movieRepository;
@@ -606,15 +615,22 @@ public class MoviePlaybackService {
                             "远程外部视频暂不支持在线提取内嵌字幕，请使用外挂字幕、客户端原生解码内嵌字幕或先复制到 OmniNest"
                     );
                 }
-                Path vttFile = videoTranscodeService.extractSubtitleToWebVtt(
-                        catalogOwnerId, videoFileNodeId, videoItemId, subtitleStreamIndex);
+                if (!onDemandSubtitleExtractSlots.tryAcquire(ON_DEMAND_SUBTITLE_WAIT_SECONDS, TimeUnit.SECONDS)) {
+                    throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "内嵌字幕提取繁忙，请稍后重试");
+                }
                 try {
-                    if (Files.size(vttFile) > processingLimits.getMaxSubtitleBytes()) {
-                        throw new BusinessException(ErrorCode.FILE_SIZE_EXCEEDED, "字幕文件超过大小限制");
+                    Path vttFile = videoTranscodeService.extractSubtitleToWebVtt(
+                            catalogOwnerId, videoFileNodeId, videoItemId, subtitleStreamIndex);
+                    try {
+                        if (Files.size(vttFile) > processingLimits.getMaxSubtitleBytes()) {
+                            throw new BusinessException(ErrorCode.FILE_SIZE_EXCEEDED, "字幕文件超过大小限制");
+                        }
+                        Files.copy(vttFile, out);
+                    } finally {
+                        Files.deleteIfExists(vttFile);
                     }
-                    Files.copy(vttFile, out);
                 } finally {
-                    Files.deleteIfExists(vttFile);
+                    onDemandSubtitleExtractSlots.release();
                 }
             } else {
                 throw new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "字幕轨道无可用内容");
@@ -629,7 +645,11 @@ public class MoviePlaybackService {
     }
 
     private long safeDuration(MediaVideoItem item) {
-        // 优先使用元数据时长（TMDB 等来源）
+        // 优先使用 ffprobe 探测到的实际文件时长（精确到秒，避免导演剪辑版/加长版与 TMDB 分钟估算偏差）
+        if (item.getDurationSeconds() != null && item.getDurationSeconds() > 0) {
+            return item.getDurationSeconds().longValue();
+        }
+        // 未探测时回退元数据时长（TMDB 等来源）
         if (item.getMovieId() != null) {
             long movieDur = movieRepository.findById(item.getMovieId())
                     .map(m -> m.getRuntimeSeconds() == null ? 0L : (long) m.getRuntimeSeconds())
@@ -642,8 +662,7 @@ public class MoviePlaybackService {
                     .orElse(0L);
             if (episodeDur > 0) return episodeDur;
         }
-        // 回退到 ffprobe 探测的视频文件时长
-        return item.getDurationSeconds() == null ? 0L : item.getDurationSeconds().longValue();
+        return 0L;
     }
 
     private String playbackMode(String container, String videoCodec, String audioCodec) {
@@ -665,10 +684,12 @@ public class MoviePlaybackService {
         if (webmFamily && webmVideo && webmAudio) {
             return "DIRECT_PLAY";
         }
+        // ffprobe 对标准 MP4/M4V 返回复合容器名 "mov,mp4,m4a,3gp,3g2,mj2"；按逗号分词匹配 mp4/m4v，
+        // 同时保持纯 webm 仅在非 matroska 复合名时进入直放，避免 MKV+H264 绕过浏览器容器兼容检查。
         boolean directContainer = normalizedContainer == null
-                || normalizedContainer.equals("mp4")
-                || normalizedContainer.equals("m4v")
-                || normalizedContainer.equals("webm");
+                || normalizedContainer.equals("webm")
+                || containsContainerToken(normalizedContainer, "mp4")
+                || containsContainerToken(normalizedContainer, "m4v");
         // hevc/h265: Chrome 107+ 支持硬件解码（需 GPU + 硬件加速），Safari 原生支持
         boolean directVideo = normalizedVideo == null
                 || normalizedVideo.equals("h264")
@@ -682,6 +703,15 @@ public class MoviePlaybackService {
                 || normalizedAudio.equals("mp3")
                 || normalizedAudio.equals("opus");
         return directContainer && directVideo && directAudio ? "DIRECT_PLAY" : "TRANSCODE_REQUIRED";
+    }
+
+    private boolean containsContainerToken(String normalizedContainer, String token) {
+        for (String part : normalizedContainer.split(",")) {
+            if (token.equals(part.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String normalize(String value) {

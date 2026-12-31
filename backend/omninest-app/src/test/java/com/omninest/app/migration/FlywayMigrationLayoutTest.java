@@ -55,7 +55,8 @@ class FlywayMigrationLayoutTest {
                 "V016__photos_music_perf_and_integrity_indexes.sql",
                 "V017__reader_status_collections_and_query_indexes.sql",
                 "V018__reader_goals_and_activity_indexes.sql",
-                "V019__reader_opds_tokens_and_config.sql"
+                "V019__reader_opds_tokens_and_config.sql",
+                "V020__video_index_and_scan_hardening.sql"
         );
         Assertions.assertThat(scriptNames)
                 .allMatch(name -> MIGRATION_NAME.matcher(name).matches());

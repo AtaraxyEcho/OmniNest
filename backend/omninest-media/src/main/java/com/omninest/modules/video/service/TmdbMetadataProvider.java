@@ -199,7 +199,7 @@ public class TmdbMetadataProvider implements MetadataProvider {
             log.debug("TMDB API Key / Access Token 未配置，跳过搜索");
             return List.of();
         }
-        boolean tv = guess.seasonNumber() != null;
+        boolean tv = guess.seasonNumber() != null || guess.episodeNumber() != null;
         // 检索词只能从文件名推导，日志是事后唯一能还原「搜了什么」的证据。
         log.info("TMDB 开始搜索: type={}, title={}, year={}, season={}, episode={}",
                 tv ? "TV" : "MOVIE", guess.title(), guess.year(),
@@ -432,6 +432,129 @@ public class TmdbMetadataProvider implements MetadataProvider {
         return candidates;
     }
 
+    @Override
+    public Optional<ScrapeCandidateDto> fetchByExternalId(String externalId, boolean tv) {
+        if (!enabled() || externalId == null || externalId.isBlank()) {
+            return Optional.empty();
+        }
+        String normalizedId = externalId.trim();
+        if (!normalizedId.chars().allMatch(Character::isDigit)) {
+            return Optional.empty();
+        }
+        TmdbCredential credential = credential();
+        if (!credential.configured()) {
+            return Optional.empty();
+        }
+        try {
+            String path = tv ? "/tv/" + normalizedId : "/movie/" + normalizedId;
+            StringBuilder query = new StringBuilder();
+            if (!credential.useBearer()) {
+                query.append("api_key=").append(url(credential.apiKey())).append("&");
+            }
+            query.append("language=").append(url(language()));
+            URI uri = apiUri(path, query);
+            HttpRequest request = requestBuilder(uri, credential).GET().build();
+            BoundedResponse response = sendBounded(request);
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.warn("TMDB 按外部 ID 拉取详情失败: status={}, externalId={}, tv={}",
+                        response.statusCode(), normalizedId, tv);
+                return Optional.empty();
+            }
+            JsonNode detail = JsonSupport.readTree(response.body());
+            String title = text(detail, tv ? "name" : "title");
+            if (title.isBlank()) {
+                return Optional.empty();
+            }
+            LocalDate releaseDate = parseDate(text(detail, tv ? "first_air_date" : "release_date"));
+            ScrapeCandidateDto stub = new ScrapeCandidateDto(
+                    providerName(),
+                    normalizedId,
+                    title,
+                    text(detail, tv ? "original_name" : "original_title"),
+                    releaseDate,
+                    releaseDate != null ? releaseDate.getYear() : null,
+                    text(detail, "overview"),
+                    posterUrl(text(detail, "poster_path")),
+                    backdropUrl(text(detail, "backdrop_path")),
+                    null,
+                    detail.hasNonNull("vote_average") ? detail.path("vote_average").asDouble() : null,
+                    null,
+                    null, null, null, null, null, null, null, null, null, null, null
+            );
+            return Optional.of(buildEnrichedCandidate(stub, detail, credential, tv));
+        } catch (IOException ex) {
+            throw new MetadataProviderUnavailableException(providerName(), "TMDB 详情拉取网络异常", ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new MetadataProviderUnavailableException(providerName(), "TMDB 详情拉取被中断", ex);
+        } catch (Exception ex) {
+            log.warn("TMDB 按外部 ID 解析详情异常: externalId={}, message={}", normalizedId, ex.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private ScrapeCandidateDto buildEnrichedCandidate(
+            ScrapeCandidateDto top,
+            JsonNode detail,
+            TmdbCredential credential,
+            boolean tv
+    ) {
+        Integer runtime = null;
+        if (tv) {
+            JsonNode episodeRunTime = detail.path("episode_run_time");
+            if (episodeRunTime.isArray() && !episodeRunTime.isEmpty()) {
+                runtime = episodeRunTime.hasNonNull(0) ? episodeRunTime.get(0).asInt() : null;
+            }
+        } else {
+            runtime = detail.hasNonNull("runtime") ? detail.path("runtime").asInt() : null;
+        }
+        String imdbId = text(detail, "imdb_id");
+        ImageFallback imageFallback = imageFallback(top, credential, tv);
+        String posterUrl = posterUrl(text(detail, "poster_path"));
+        String backdropUrl = backdropUrl(text(detail, "backdrop_path"));
+
+        List<String> genres = TmdbMetadataJson.extractGenreNames(detail.path("genres"));
+        String tagline = detail.path("tagline").asString(null);
+        Integer voteCount = detail.hasNonNull("vote_count") ? detail.path("vote_count").asInt() : null;
+        Double popularity = detail.hasNonNull("popularity") ? detail.path("popularity").asDouble() : null;
+        String originalLanguage = text(detail, "original_language");
+        List<Map<String, Object>> studios = TmdbMetadataJson.parseStudios(
+                detail.path("production_companies"), detail.path("networks"));
+        List<Map<String, Object>> countries = TmdbMetadataJson.parseCountries(
+                detail.path("production_countries"), detail.path("origin_country"));
+        String status = TmdbMetadataJson.parseStatus(detail);
+        List<CastMemberDto> cast = List.of();
+        List<CrewMemberDto> crew = List.of();
+        try {
+            var credits = fetchCredits(top.externalId(), credential, tv);
+            cast = credits.cast();
+            crew = credits.crew();
+        } catch (Exception ex) {
+            log.warn("TMDB 演职员获取异常: externalId={}, message={}", top.externalId(), ex.getMessage());
+        }
+        String contentRating = fetchContentRating(top.externalId(), credential, tv);
+        List<String> screenshotUrls = fetchScreenshots(top.externalId(), credential, tv);
+
+        return new ScrapeCandidateDto(
+                top.provider(),
+                top.externalId(),
+                top.title(),
+                text(detail, tv ? "original_name" : "original_title"),
+                top.releaseDate(),
+                top.year(),
+                text(detail, "overview"),
+                posterUrl == null ? imageFallback.posterUrl() : posterUrl,
+                backdropUrl == null ? imageFallback.backdropUrl() : backdropUrl,
+                runtime,
+                detail.hasNonNull("vote_average") ? detail.path("vote_average").asDouble() : null,
+                imdbId.isBlank() ? null : imdbId,
+                genres, cast, crew, voteCount,
+                contentRating,
+                tagline == null || tagline.isBlank() ? null : tagline,
+                popularity, originalLanguage, studios, countries, screenshotUrls, status
+        );
+    }
+
     private List<ScrapeCandidateDto> enrichDetail(List<ScrapeCandidateDto> candidates, TmdbCredential credential, boolean tv) {
         if (candidates.isEmpty()) {
             return candidates;
@@ -451,65 +574,16 @@ public class TmdbMetadataProvider implements MetadataProvider {
                 String body = response.body();
                 JsonNode detail = JsonSupport.readTree(body);
                 log.info("TMDB 详情返回: externalId={}, bodyLength={}", top.externalId(), body.length());
-                Integer runtime = null;
-                if (tv) {
-                    JsonNode episodeRunTime = detail.path("episode_run_time");
-                    if (episodeRunTime.isArray() && !episodeRunTime.isEmpty()) {
-                        runtime = episodeRunTime.hasNonNull(0) ? episodeRunTime.get(0).asInt() : null;
-                    }
-                } else {
-                    runtime = detail.hasNonNull("runtime") ? detail.path("runtime").asInt() : null;
-                }
-                String imdbId = text(detail, "imdb_id");
-                ImageFallback imageFallback = imageFallback(top, credential, tv);
-                String posterUrl = posterUrl(text(detail, "poster_path"));
-                String backdropUrl = backdropUrl(text(detail, "backdrop_path"));
-
-                List<String> genres = TmdbMetadataJson.extractGenreNames(detail.path("genres"));
-                String tagline = detail.path("tagline").asString(null);
-                Integer voteCount = detail.hasNonNull("vote_count") ? detail.path("vote_count").asInt() : null;
-                Double popularity = detail.hasNonNull("popularity") ? detail.path("popularity").asDouble() : null;
-                String originalLanguage = text(detail, "original_language");
-                List<Map<String, Object>> studios = TmdbMetadataJson.parseStudios(
-                        detail.path("production_companies"), detail.path("networks"));
-                List<Map<String, Object>> countries = TmdbMetadataJson.parseCountries(
-                        detail.path("production_countries"), detail.path("origin_country"));
-                String status = TmdbMetadataJson.parseStatus(detail);
-                List<CastMemberDto> cast = List.of();
-                List<CrewMemberDto> crew = List.of();
-                try {
-                    var credits = fetchCredits(top.externalId(), credential, tv);
-                    cast = credits.cast();
-                    crew = credits.crew();
-                } catch (Exception ex) {
-                    log.warn("TMDB 演职员获取异常: externalId={}, message={}", top.externalId(), ex.getMessage());
-                }
-                String contentRating = fetchContentRating(top.externalId(), credential, tv);
-                List<String> screenshotUrls = fetchScreenshots(top.externalId(), credential, tv);
-
-                ScrapeCandidateDto enriched = new ScrapeCandidateDto(
-                        top.provider(),
-                        top.externalId(),
-                        top.title(),
-                        text(detail, tv ? "original_name" : "original_title"),
-                        top.releaseDate(),
-                        top.year(),
-                        text(detail, "overview"),
-                        posterUrl == null ? imageFallback.posterUrl() : posterUrl,
-                        backdropUrl == null ? imageFallback.backdropUrl() : backdropUrl,
-                        runtime,
-                        detail.hasNonNull("vote_average") ? detail.path("vote_average").asDouble() : null,
-                        imdbId.isBlank() ? null : imdbId,
-                        genres, cast, crew, voteCount,
-                        contentRating,
-                        tagline == null || tagline.isBlank() ? null : tagline,
-                        popularity, originalLanguage, studios, countries, screenshotUrls, status
-                );
+                ScrapeCandidateDto enriched = buildEnrichedCandidate(top, detail, credential, tv);
                 List<ScrapeCandidateDto> enrichedList = new ArrayList<>();
                 enrichedList.add(enriched);
                 enrichedList.addAll(candidates.subList(1, candidates.size()));
                 log.info("TMDB 详情补充完成: externalId={}, runtime={}, imdbId={}, genres={}, cast={}, crew={}, contentRating={}",
-                        top.externalId(), runtime, imdbId, genres.size(), cast.size(), crew.size(), contentRating);
+                        top.externalId(), enriched.runtimeMinutes(), enriched.imdbId(),
+                        enriched.genres() == null ? 0 : enriched.genres().size(),
+                        enriched.castMembers() == null ? 0 : enriched.castMembers().size(),
+                        enriched.crewMembers() == null ? 0 : enriched.crewMembers().size(),
+                        enriched.contentRating());
                 return enrichedList;
             }
             log.warn("TMDB 详情请求失败: status={}, externalId={}", response.statusCode(), top.externalId());

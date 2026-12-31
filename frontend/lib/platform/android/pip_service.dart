@@ -25,6 +25,7 @@ class PipService {
   static PipService? _instance;
 
   final List<_PipListener> _listeners = <_PipListener>[];
+  final Set<String> _activeOwners = <String>{};
   bool _pipMode = false;
 
   /// 当前是否处于 PiP 模式。
@@ -36,15 +37,25 @@ class PipService {
 
   /// 标记视频播放页活跃：退后台时允许进入 PiP。
   ///
+  /// 按 [owner] 引用计数管理活跃态，避免切集时旧页 dispose 关闭新页刚启用的 PiP。
   /// Android 12+ 由原生 `setAutoEnterEnabled` 自动进入；更早版本在
   /// `onUserLeaveHint` 手动进入。调用后同步一次 [isInPipMode]。
-  Future<void> setVideoPlaybackActive({required bool active}) async {
+  Future<void> setVideoPlaybackActive({
+    required bool active,
+    String owner = 'default',
+  }) async {
+    if (active) {
+      _activeOwners.add(owner);
+    } else {
+      _activeOwners.remove(owner);
+    }
+    final effectiveActive = _activeOwners.isNotEmpty;
     if (!PlatformCapabilities.current().supportsPictureInPicture) {
       return;
     }
     try {
       await _channel.invokeMethod<bool>('setVideoPlaybackActive', {
-        'active': active,
+        'active': effectiveActive,
       });
       await refreshPipMode();
     } on PlatformException {

@@ -15,6 +15,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 本地影视库发现/入库任务进入死信或心跳超时终态时，将扫描运行记录与来源状态收敛为 FAILED。
@@ -33,7 +34,7 @@ public class LocalVideoLibraryTaskFailureConvergence implements DomainTaskFailur
     private static final String TASK_TYPE_DISCOVERY = "LOCAL_VIDEO_LIBRARY_DISCOVERY";
     private static final String TASK_TYPE_APPLY = "LOCAL_VIDEO_LIBRARY_APPLY";
     private static final Set<String> TERMINAL_RUN_STATUSES = Set.of(
-            "COMPLETED", "READY_FOR_REVIEW", "FAILED", "CANCELLED"
+            "COMPLETED", "READY", "PARTIAL", "FAILED", "CANCELLED"
     );
     private static final Set<String> ACTIVE_SOURCE_STATUSES = Set.of(
             "QUEUED", "DISCOVERING", "SCANNING", "APPLYING"
@@ -49,6 +50,7 @@ public class LocalVideoLibraryTaskFailureConvergence implements DomainTaskFailur
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void converge(UUID taskId, String reason) {
         UUID runId = resolveRunId(taskId);
         if (runId == null) {
@@ -59,8 +61,8 @@ public class LocalVideoLibraryTaskFailureConvergence implements DomainTaskFailur
             return;
         }
         String errorCode = truncate(reason == null ? "TASK_FAILED" : reason, 80);
+        // 保留原有 phase（DISCOVERY/APPLY），chk_media_scan_runs_phase 约束仅允许这两种值。
         run.setStatus("FAILED");
-        run.setPhase("FAILED");
         run.setFinishedAt(Instant.now());
         runRepository.save(run);
 
@@ -83,7 +85,9 @@ public class LocalVideoLibraryTaskFailureConvergence implements DomainTaskFailur
             return record.getResourceId();
         }
         Map<String, Object> payload = taskRecordService.taskPayload(taskId);
-        Object rawRunId = payload != null ? payload.get("runId") : null;
+        Object rawRunId = payload != null
+                ? (payload.get("scanRunId") != null ? payload.get("scanRunId") : payload.get("runId"))
+                : null;
         if (rawRunId != null) {
             try {
                 return UUID.fromString(rawRunId.toString());

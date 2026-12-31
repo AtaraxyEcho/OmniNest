@@ -141,8 +141,16 @@ class _DesktopMovieDetailPageState
                 item
             : item;
     final history =
-        ref.watch(movieItemHistoryProvider(activeItem.id)).asData?.value ??
-        ref.watch(movieItemHistoryProvider(widget.videoItemId)).asData?.value;
+        _selectedVersionId != null
+            ? ref.watch(movieItemHistoryProvider(activeItem.id)).asData?.value
+            : (ref
+                    .watch(movieItemHistoryProvider(activeItem.id))
+                    .asData
+                    ?.value ??
+                ref
+                    .watch(movieItemHistoryProvider(widget.videoItemId))
+                    .asData
+                    ?.value);
     final favorite =
         ref
             .watch(videoFavoriteStatusProvider(widget.videoItemId))
@@ -345,6 +353,9 @@ class _DesktopMovieDetailPageState
         return;
       }
       ref.invalidate(movieItemHistoryProvider(item.id));
+      if (item.id != widget.videoItemId) {
+        ref.invalidate(movieItemHistoryProvider(widget.videoItemId));
+      }
       ref.invalidate(movieDashboardProvider);
       ref.invalidate(movieCenterControllerProvider);
       showDesktopToast(
@@ -1771,26 +1782,35 @@ class _SubtitlesState extends ConsumerState<_Subtitles> {
 
   Future<void> _pickAndUpload() async {
     final l10n = AppLocalizations.of(context);
-    final picked = await FilePick.pickFiles(
-      allowedExtensions: const ['srt', 'vtt'],
-    );
-    final file = picked.singleOrNull;
-    if (file == null || !mounted) return;
-    final length = await file.length();
-    if (!mounted) return;
-    if (length != null && length > maxLocalSubtitleBytes) {
-      showDesktopToast(
-        context,
-        l10n.videoSubtitleFileTooLarge,
-        kind: DesktopToastKind.error,
-        icon: DesktopIcons.info,
-      );
-      return;
-    }
-    final bytes = await file.readBytes();
-    if (!mounted || bytes.isEmpty) return;
-    setState(() => _uploading = true);
     try {
+      final picked = await FilePick.pickFiles(
+        allowedExtensions: const ['srt', 'vtt'],
+      );
+      final file = picked.singleOrNull;
+      if (file == null || !mounted) return;
+      final length = await file.length();
+      if (!mounted) return;
+      if (length != null && length > maxLocalSubtitleBytes) {
+        showDesktopToast(
+          context,
+          l10n.videoSubtitleFileTooLarge,
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+        return;
+      }
+      final bytes = await file.readBytes();
+      if (!mounted || bytes.isEmpty) return;
+      if (bytes.length > maxLocalSubtitleBytes) {
+        showDesktopToast(
+          context,
+          l10n.videoSubtitleFileTooLarge,
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+        return;
+      }
+      setState(() => _uploading = true);
       await ref
           .read(movieCenterControllerProvider.notifier)
           .uploadSubtitle(
@@ -1798,7 +1818,7 @@ class _SubtitlesState extends ConsumerState<_Subtitles> {
             fileName: file.name,
             bytes: bytes,
             mimeType: _subtitleMime(file.extension),
-            language: 'und',
+            language: inferSubtitleLanguage(file.name),
           );
       if (!mounted) return;
       ref.invalidate(movieSubtitlesProvider(widget.videoItemId));

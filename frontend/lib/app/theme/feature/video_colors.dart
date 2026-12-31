@@ -82,8 +82,6 @@ class VideoColors extends ThemeExtension<VideoColors> {
     );
   }
 
-  static const List<VideoColors> values = [];
-
   @override
   VideoColors copyWith({
     Color? surface,

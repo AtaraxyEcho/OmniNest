@@ -47,3 +47,41 @@ class VideoSubtitleScaleController extends AsyncNotifier<double> {
         .saveSubtitleScale(clamped);
   }
 }
+
+final videoPlaybackPreferencesProvider = AsyncNotifierProvider<
+  VideoPlaybackPreferencesController,
+  VideoPlaybackPreferences
+>(VideoPlaybackPreferencesController.new);
+
+/// 持久化播放器的音量、静音与倍速偏好，跨影片会话自动恢复。
+class VideoPlaybackPreferencesController
+    extends AsyncNotifier<VideoPlaybackPreferences> {
+  @override
+  Future<VideoPlaybackPreferences> build() {
+    return ref
+        .read(videoLocalPreferenceStoreProvider)
+        .loadPlaybackPreferences();
+  }
+
+  Future<void> setVolume(double volume) async {
+    final clamped = volume.clamp(0.0, 100.0).toDouble();
+    final current = state.asData?.value ?? const VideoPlaybackPreferences();
+    state = AsyncData(current.copyWith(volume: clamped));
+    await ref.read(videoLocalPreferenceStoreProvider).saveVolume(clamped);
+  }
+
+  Future<void> setMuted(bool muted) async {
+    final current = state.asData?.value ?? const VideoPlaybackPreferences();
+    state = AsyncData(current.copyWith(muted: muted));
+    await ref.read(videoLocalPreferenceStoreProvider).saveMuted(muted);
+  }
+
+  Future<void> setPlaybackSpeed(double speed) async {
+    final clamped = speed.clamp(0.5, 2.0).toDouble();
+    final current = state.asData?.value ?? const VideoPlaybackPreferences();
+    state = AsyncData(current.copyWith(playbackSpeed: clamped));
+    await ref
+        .read(videoLocalPreferenceStoreProvider)
+        .savePlaybackSpeed(clamped);
+  }
+}

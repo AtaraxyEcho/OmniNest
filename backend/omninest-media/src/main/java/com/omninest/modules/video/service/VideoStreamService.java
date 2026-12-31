@@ -521,16 +521,17 @@ public class VideoStreamService {
      */
     List<String> buildTranscodeArgs(String demuxer, String inputUrl, long startSeconds) {
         List<String> args = new ArrayList<>(inputArgs(demuxer, inputUrl, startSeconds));
-        // 不映射字幕流：字幕通过独立的 /vtt 端点按需提取为 WebVTT
+        // 0:V:0 排除内嵌封面（attached_pic），0:a:0? 仅映射主音轨且兼容无音轨视频。
         args.addAll(List.of(
-                "-map", "0:v",
-                "-map", "0:a"
+                "-map", "0:V:0",
+                "-map", "0:a:0?"
         ));
         // 视频流直接 copy（零编码开销），浏览器负责解码
         // hevc/h265: Chrome 107+ 支持硬件解码，Safari 原生支持
         args.addAll(List.of("-c:v", "copy"));
+        // 统一降混双声道 AAC-LC，避免 5.1/7.1 环绕声在浏览器解码无声或丢对白。
         args.addAll(List.of(
-                "-c:a", "aac", "-b:a", "192k",
+                "-c:a", "aac", "-b:a", "192k", "-ac", "2",
                 "-f", "mp4",
                 "-movflags", "frag_keyframe+empty_moov",
                 "pipe:1"
@@ -550,7 +551,7 @@ public class VideoStreamService {
         // 派生音频固定为 ADTS AAC，同样不允许自动探测。
         args.addAll(inputArgs("aac", audioUrl, startSeconds));
         args.addAll(List.of(
-                "-map", "0:v", "-map", "1:a"
+                "-map", "0:V:0", "-map", "1:a:0?"
         ));
         // 视频流直接 copy（零编码开销），浏览器负责解码
         args.addAll(List.of("-c:v", "copy"));

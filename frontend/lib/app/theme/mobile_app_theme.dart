@@ -160,8 +160,13 @@ abstract final class MobileAppTheme {
         surfaceContainer: colors.surfaceContainer,
         surfaceContainerHigh: colors.surfaceContainerHigh,
         surfaceContainerHighest: colors.surfaceContainerHighest,
+        primary: colors.primary,
+        primaryContainer: colors.primaryContainer,
+        onPrimary: colors.onPrimary,
+        onPrimaryContainer: colors.onPrimaryContainer,
         onSurface: colors.onSurface,
         onSurfaceVariant: colors.onSurfaceVariant,
+        tertiary: colors.accentWarm,
         outlineVariant: colors.outlineVariant,
       ),
       ReaderColors value => value.copyWith(

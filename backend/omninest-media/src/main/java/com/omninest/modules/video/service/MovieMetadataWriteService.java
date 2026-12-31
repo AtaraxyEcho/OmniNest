@@ -14,6 +14,7 @@ import com.omninest.modules.video.domain.MediaMovie;
 import com.omninest.modules.video.domain.MediaTvEpisode;
 import com.omninest.modules.video.domain.MediaTvSeries;
 import com.omninest.modules.video.domain.MediaVideoItem;
+import com.omninest.modules.video.domain.SeriesType;
 import com.omninest.modules.video.dto.MovieDtos.MovieMetadataUpdateRequest;
 import com.omninest.modules.video.dto.MovieDtos.UpdateSeriesMetadataRequest;
 import com.omninest.modules.video.repository.MediaMovieRepository;
@@ -157,7 +158,12 @@ public class MovieMetadataWriteService {
                         series.setOverview(request.overview());
                     }
                     if (request.seriesType() != null && !request.seriesType().isBlank()) {
-                        series.setSeriesType(request.seriesType().trim());
+                        String normalizedType = request.seriesType().trim().toUpperCase(Locale.ROOT);
+                        if (!SeriesType.TV.getValue().equals(normalizedType)
+                                && !SeriesType.ANIME.getValue().equals(normalizedType)) {
+                            throw new BusinessException(ErrorCode.PARAM_ERROR, "不支持的剧集类型");
+                        }
+                        series.setSeriesType(normalizedType);
                     }
                     if (request.firstAirDate() != null) {
                         series.setFirstAirDate(request.firstAirDate());
@@ -242,6 +248,7 @@ public class MovieMetadataWriteService {
                         series.getVersion(),
                         Map.of("manualEdited", true)
                 );
+                VideoDashboardCacheInvalidator.invalidateAfterCommit(readThroughCache, catalogOwnerId);
                 return series;
             });
         } catch (RuntimeException exception) {

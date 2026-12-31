@@ -694,7 +694,12 @@ public class MovieLibraryService {
         } else {
             allVersions = List.of(item);
         }
-        return videoItemDtoConverter.toVideoDtos(ownerUserId, allVersions);
+        // 按当前请求者过滤兄弟版本可见性，防止通过共享/公共库条目枚举片主私有库或个人网盘同片版本。
+        List<MediaVideoItem> readableVersions = allVersions.stream()
+                .filter(candidate -> candidate.getId().equals(item.getId())
+                        || mediaContentAccessService.findReadableVideo(ownerUserId, candidate.getId()).isPresent())
+                .toList();
+        return videoItemDtoConverter.toVideoDtos(ownerUserId, readableVersions);
     }
 
     @Transactional(readOnly = true)
@@ -1042,7 +1047,8 @@ public class MovieLibraryService {
         MediaPlaybackTokenService.IssuedMediaToken token =
                 mediaPlaybackTokenService.issueAsset(ownerUserId, videoItemId);
         return assets.stream().map(asset -> {
-            String url = asset.fileNodeId() == null ? null
+            // 仅当存在内部文件节点时改写为短期令牌代理路径；纯外部回退 URL 保持原值不清空。
+            String url = asset.fileNodeId() == null ? asset.url()
                     : "/api/v1/public/video/items/" + videoItemId
                     + "/assets/" + asset.fileNodeId() + "?token=" + token.token();
             return new MovieContentAssetDto(
@@ -1093,7 +1099,7 @@ public class MovieLibraryService {
                 Map.Entry::getKey,
                 entry -> {
                     MovieContentAssetDto asset = entry.getValue();
-                    String url = asset.fileNodeId() == null ? null
+                    String url = asset.fileNodeId() == null ? asset.url()
                             : "/api/v1/public/video/series/" + series.getId()
                             + "/assets/" + asset.fileNodeId() + "?token=" + token.token();
                     return new MovieContentAssetDto(

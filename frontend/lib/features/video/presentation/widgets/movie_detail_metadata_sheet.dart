@@ -291,11 +291,17 @@ class _MovieMetadataSheetBodyState
       }
       final shouldClearPoster = _clearPoster && uploadedPosterFileId == null;
       final posterUrlChanged = posterUrl != _initialPosterUrl.trim();
+      final preservedReleaseDate =
+          year == null
+              ? null
+              : (widget.item.releaseDate?.year == year
+                  ? widget.item.releaseDate
+                  : DateTime(year));
       await commands.updateMetadata(
         videoItemId: widget.item.id,
         title: title,
         originalTitle: widget.item.originalTitle,
-        releaseDate: year != null ? DateTime(year) : widget.item.releaseDate,
+        releaseDate: preservedReleaseDate,
         overview: _overview.text.trim(),
         posterFileId:
             shouldClearPoster

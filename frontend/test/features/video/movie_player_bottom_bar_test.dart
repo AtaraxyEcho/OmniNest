@@ -263,6 +263,21 @@ void main() {
     expect(find.byKey(const Key('moviePlayerControlsCompact')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('桌面端拖动进度条时时间标签实时跟随 seekValue 更新', (tester) async {
+    await _pumpBottomBar(
+      tester,
+      size: const Size(1500, 800),
+      isMobile: false,
+      isSeeking: true,
+      seekValue: 0.5,
+    );
+
+    // 总时长 120s，拖动到 50% 应显示 00:60 / 00:120 而不是旧 polledPosition 00:12 / 00:120。
+    expect(find.text('00:60  /  00:120'), findsOneWidget);
+    expect(find.text('00:12  /  00:120'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> _pumpBottomBar(
@@ -270,6 +285,8 @@ Future<void> _pumpBottomBar(
   required Size size,
   required bool isMobile,
   bool isFullscreen = false,
+  bool isSeeking = false,
+  double seekValue = 0,
   TextScaler textScaler = TextScaler.noScaling,
 }) async {
   await tester.binding.setSurfaceSize(size);
@@ -308,8 +325,8 @@ Future<void> _pumpBottomBar(
                 polledPosition: position,
                 playerDuration: const Duration(seconds: 120),
                 bufferProgress: ValueNotifier<double>(0.4),
-                isSeeking: false,
-                seekValue: 0,
+                isSeeking: isSeeking,
+                seekValue: seekValue,
                 onSeekStart: (_) {},
                 onSeeking: (_) {},
                 onSeekEnd: (_) {},

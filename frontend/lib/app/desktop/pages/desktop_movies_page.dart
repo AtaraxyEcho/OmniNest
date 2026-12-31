@@ -37,6 +37,7 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/errors/error_message.dart';
+import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/features/files/media_import_ui.dart'
     show MediaImportButton, MediaImportButtonState;
 import 'package:omninest/features/files/application/file_browser_controller.dart';
@@ -103,9 +104,10 @@ class DesktopMoviesPage extends ConsumerStatefulWidget {
 DesktopMoviesTab desktopMoviesTabFromSection(String? section) {
   return switch (section) {
     'history' => DesktopMoviesTab.history,
+    'continueWatching' || 'continue' => DesktopMoviesTab.continueWatching,
     'favorites' => DesktopMoviesTab.favorites,
     'watchlist' => DesktopMoviesTab.watchlist,
-    'series' => DesktopMoviesTab.series,
+    'series' || 'tvShows' => DesktopMoviesTab.series,
     'anime' => DesktopMoviesTab.anime,
     'library' || 'movies' => DesktopMoviesTab.movies,
     _ => DesktopMoviesTab.forYou,
@@ -667,8 +669,13 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
     final initialLoading =
         (dashboard == null && dashboardState.isLoading) ||
         (center == null && centerState.isLoading);
+    final loadError =
+        !initialLoading &&
+        ((dashboard == null && dashboardState.hasError) ||
+            (center == null && centerState.hasError));
     final tabLoading =
         !initialLoading && _isDesktopMoviesTabLoading(center, _tab);
+    final capabilities = ref.watch(userCapabilitiesProvider);
     final activeTabCount = switch (_tab) {
       DesktopMoviesTab.continueWatching => continueWatching.length,
       DesktopMoviesTab.movies => movies.length,
@@ -676,7 +683,10 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
       DesktopMoviesTab.anime => anime.length,
       DesktopMoviesTab.favorites => favorites.length + favoriteSeries.length,
       DesktopMoviesTab.watchlist => watchlistItems.length,
-      DesktopMoviesTab.history => history.length,
+      DesktopMoviesTab.history =>
+        (center?.historyPaging.total ?? -1) > history.length
+            ? center!.historyPaging.total
+            : history.length,
       DesktopMoviesTab.forYou => movies.length + series.length + anime.length,
     };
     final activeTabTitle = switch (_tab) {
@@ -804,6 +814,29 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
               ),
             )
             : anime;
+    final activeFilterCount =
+        (_status != _MoviesQuickStatus.all ? 1 : 0) +
+        (_genre != null ? 1 : 0) +
+        (_country != null ? 1 : 0) +
+        (activeYearOption != null ? 1 : 0);
+    final hasLocalFilter =
+        activeFilterCount > 0 || _search.text.trim().isNotEmpty;
+    final authoritativeMoviesCount =
+        !hasLocalFilter &&
+                dashboard != null &&
+                dashboard.stats.movieCount > visibleMovies.length
+            ? dashboard.stats.movieCount
+            : visibleMovies.length;
+    final authoritativeSeriesCount =
+        !hasLocalFilter &&
+                (center?.tvSeriesPaging.total ?? -1) > visibleSeries.length
+            ? center!.tvSeriesPaging.total
+            : visibleSeries.length;
+    final authoritativeAnimeCount =
+        !hasLocalFilter &&
+                (center?.animeSeriesPaging.total ?? -1) > visibleAnime.length
+            ? center!.animeSeriesPaging.total
+            : visibleAnime.length;
     final statsTotal =
         dashboard != null
             ? dashboard.stats.movieCount + dashboard.stats.seriesCount
@@ -813,20 +846,15 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
     final headerCount = switch (_tab) {
       DesktopMoviesTab.forYou =>
         totalTitleCount > 0 ? '$totalTitleCount' : null,
-      DesktopMoviesTab.movies => '${visibleMovies.length}',
-      DesktopMoviesTab.series => '${visibleSeries.length}',
-      DesktopMoviesTab.anime => '${visibleAnime.length}',
+      DesktopMoviesTab.movies => '$authoritativeMoviesCount',
+      DesktopMoviesTab.series => '$authoritativeSeriesCount',
+      DesktopMoviesTab.anime => '$authoritativeAnimeCount',
       _ => activeTabCount > 0 ? '$activeTabCount' : null,
     };
-    final activeFilterCount =
-        (_status != _MoviesQuickStatus.all ? 1 : 0) +
-        (_genre != null ? 1 : 0) +
-        (_country != null ? 1 : 0) +
-        (activeYearOption != null ? 1 : 0);
     final visibleLibraryCount = switch (_tab) {
-      DesktopMoviesTab.movies => visibleMovies.length,
-      DesktopMoviesTab.series => visibleSeries.length,
-      DesktopMoviesTab.anime => visibleAnime.length,
+      DesktopMoviesTab.movies => authoritativeMoviesCount,
+      DesktopMoviesTab.series => authoritativeSeriesCount,
+      DesktopMoviesTab.anime => authoritativeAnimeCount,
       _ => 0,
     };
 
@@ -837,7 +865,10 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
       showBack: isPersonalTab,
       onBack: () => _openTab(DesktopMoviesTab.forYou),
       onChanged: _openTab,
-      importAction: _importAction(context, l10n),
+      importAction:
+          capabilities.canManageMediaLibrary
+              ? _importAction(context, l10n)
+              : const SizedBox.shrink(),
     );
 
     return DesktopSliverPage(
@@ -878,14 +909,30 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
               countries: availableCountries,
               yearOptions: availableYearOptions,
               activeFilterCount: activeFilterCount,
-              onSearchChanged: () => setState(() {}),
+              onSearchChanged: () {
+                setState(() {});
+                ref
+                    .read(movieCenterControllerProvider.notifier)
+                    .setSearchQuery(_search.text);
+              },
               onSortChanged: (v) {
                 setState(() => _sort = v);
                 PageStorage.maybeOf(
                   context,
                 )?.writeState(context, v, identifier: _sortStorageKey);
               },
-              onStatusChanged: (v) => setState(() => _status = v),
+              onStatusChanged: (v) {
+                setState(() => _status = v);
+                if (v == _MoviesQuickStatus.watched ||
+                    v == _MoviesQuickStatus.unwatched) {
+                  // 桌面「已看/未看」筛选依赖观看历史，首次选择时按需拉取，避免空历史导致已看恒为 0。
+                  unawaited(
+                    ref
+                        .read(movieCenterControllerProvider.notifier)
+                        .ensureSectionLoaded(MovieSection.history),
+                  );
+                }
+              },
               onGenreChanged: (v) => setState(() => _genre = v),
               onCountryChanged: (v) => setState(() => _country = v),
               onYearChanged: (v) => setState(() => _yearKey = v),
@@ -904,21 +951,41 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                   identifier: _filtersExpandedStorageKey,
                 );
               },
-              onClearFilters:
-                  () => setState(() {
-                    _search.clear();
-                    _genre = null;
-                    _country = null;
-                    _yearKey = null;
-                    _status = _MoviesQuickStatus.all;
-                  }),
+              onClearFilters: () {
+                final hadSearch = _search.text.trim().isNotEmpty;
+                setState(() {
+                  _search.clear();
+                  _genre = null;
+                  _country = null;
+                  _yearKey = null;
+                  _status = _MoviesQuickStatus.all;
+                });
+                if (hadSearch) {
+                  ref
+                      .read(movieCenterControllerProvider.notifier)
+                      .setSearchQuery('');
+                }
+              },
             ),
           ),
         SliverToBoxAdapter(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (initialLoading || tabLoading)
+              if (loadError)
+                DesktopEmpty(
+                  icon: DesktopIcons.info,
+                  message: userFacingErrorText(
+                    dashboardState.error ?? centerState.error ?? '',
+                  ),
+                  actionLabel: l10n.coreRetry,
+                  onAction: () {
+                    ref.invalidate(movieDashboardProvider);
+                    ref.invalidate(movieCenterControllerProvider);
+                  },
+                  large: true,
+                )
+              else if (initialLoading || tabLoading)
                 _MoviesLoadingTracks(tab: _tab)
               else if (_tab == DesktopMoviesTab.forYou) ...[
                 if (continueWatching.isNotEmpty)
@@ -957,7 +1024,8 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                   ),
                 const _DesktopCollectionsSection(),
               ] else if (_tab == DesktopMoviesTab.history &&
-                  history.isNotEmpty) ...[
+                  history.isNotEmpty &&
+                  capabilities.canManageOwnActivity) ...[
                 Padding(
                   padding: const EdgeInsets.only(bottom: 14),
                   child: Align(
@@ -1066,9 +1134,15 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
             ),
           _SeriesSliverGrid(items: _sortedSeries(favoriteSeries)),
         ],
-        if (!initialLoading && _tab == DesktopMoviesTab.watchlist)
+        if (!initialLoading &&
+            !tabLoading &&
+            !loadError &&
+            _tab == DesktopMoviesTab.watchlist &&
+            watchlistItems.isNotEmpty)
           _PosterSliverGrid(items: _sorted(watchlistItems)),
         if (!initialLoading &&
+            !tabLoading &&
+            !loadError &&
             _tab == DesktopMoviesTab.series &&
             visibleSeries.isNotEmpty)
           _viewMode == _MoviesViewMode.showcase
@@ -1081,6 +1155,8 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                 progressBySeriesId: seriesProgressById,
               ),
         if (!initialLoading &&
+            !tabLoading &&
+            !loadError &&
             _tab == DesktopMoviesTab.anime &&
             visibleAnime.isNotEmpty)
           _viewMode == _MoviesViewMode.showcase
@@ -1093,11 +1169,14 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                 progressBySeriesId: seriesProgressById,
               ),
         if (!initialLoading &&
+            !tabLoading &&
+            !loadError &&
             _tab == DesktopMoviesTab.history &&
             history.isNotEmpty)
           _HistorySliverGrid(entries: history),
         if (!initialLoading &&
             !tabLoading &&
+            !loadError &&
             !dashboardState.isLoading &&
             !centerState.isLoading &&
             _isEmptyTab(
@@ -1249,7 +1328,10 @@ List<MovieVideoItem> _buildDesktopHeroItems({
   required List<MovieSeries> anime,
 }) {
   final featured =
-      recentItems.where((item) => item.backdropUrl != null).take(3).toList();
+      recentItems
+          .where((item) => item.backdropImageUrl != null)
+          .take(3)
+          .toList();
   if (featured.isNotEmpty) {
     return featured;
   }
@@ -1258,8 +1340,8 @@ List<MovieVideoItem> _buildDesktopHeroItems({
   }
   final allSeries = [...series, ...anime];
   allSeries.sort((a, b) {
-    final aHasArt = (a.backdropUrl ?? a.posterUrl) != null ? 1 : 0;
-    final bHasArt = (b.backdropUrl ?? b.posterUrl) != null ? 1 : 0;
+    final aHasArt = (a.backdropImageUrl ?? a.posterImageUrl) != null ? 1 : 0;
+    final bHasArt = (b.backdropImageUrl ?? b.posterImageUrl) != null ? 1 : 0;
     return bHasArt.compareTo(aHasArt);
   });
   return [
@@ -1272,8 +1354,8 @@ List<MovieVideoItem> _buildDesktopHeroItems({
         originalTitle: s.originalTitle,
         releaseDate: s.firstAirDate,
         overview: s.overview,
-        backdropUrl: s.backdropUrl ?? s.posterUrl,
-        posterUrl: s.posterUrl,
+        backdropUrl: s.backdropImageUrl ?? s.posterImageUrl,
+        posterUrl: s.posterImageUrl,
         rating: s.rating,
         genres: s.genres,
         seriesId: s.id,
@@ -1582,7 +1664,11 @@ void _showSeriesQuickLook(
           kind: 'film',
           title: series.title,
           subtitle: subtitle.isEmpty ? l10n.videoSectionSeries : subtitle,
-          imageUrl: series.backdropUrl ?? series.posterUrl,
+          imageUrl:
+              series.backdropImageUrl ??
+              series.posterImageUrl ??
+              series.backdropUrl ??
+              series.posterUrl,
           badge:
               series.rating != null
                   ? '★ ${series.rating!.toStringAsFixed(1)}'

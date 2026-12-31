@@ -58,8 +58,14 @@ class MovieProgressSyncService {
     });
   }
 
-  /// 取消周期同步。
-  void stop() {
+  /// 取消周期同步；传入 [videoItemId] 时仅在当前活跃条目匹配时停止，
+  /// 防止切集转场期间旧页 dispose 误杀新集已启动的同步定时器。
+  void stop({String? videoItemId}) {
+    if (videoItemId != null &&
+        _videoItemId != null &&
+        _videoItemId != videoItemId) {
+      return;
+    }
     _timer?.cancel();
     _timer = null;
     _videoItemId = null;

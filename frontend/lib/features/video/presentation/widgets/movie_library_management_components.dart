@@ -71,14 +71,16 @@ class _VideoLibrarySourceDialogState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final mountsAsync = ref.watch(videoTrustedMountsProvider);
-    final mounts = mountsAsync.asData?.value ?? const <VideoTrustedMount>[];
+    final canQueryMounts =
+        widget.source == null && _hasMountDirectPermission(watch: true);
+    final mounts =
+        canQueryMounts
+            ? (ref.watch(videoTrustedMountsProvider).asData?.value ??
+                const <VideoTrustedMount>[])
+            : const <VideoTrustedMount>[];
     final availableMounts = mounts.where((mount) => mount.available).toList();
     // 编辑态固定走位置模式；关闭本地挂载时无可用挂载点，自动回退到远程存储位置模式。
-    final mountAllowed =
-        widget.source == null &&
-        _hasMountDirectPermission(watch: true) &&
-        availableMounts.isNotEmpty;
+    final mountAllowed = canQueryMounts && availableMounts.isNotEmpty;
     final effectiveMountMode = _isMountMode(mounts, watch: true);
     if (!effectiveMountMode &&
         (_locationId.isEmpty || widget.locations.isEmpty)) {

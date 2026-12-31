@@ -100,4 +100,29 @@ class SimpleFileNameParserTest {
         assertThat(second.year()).isEqualTo(2023);
         assertThat(second.seasonNumber()).isNull();
     }
+
+    @Test
+    void parsesMultiEpisodeBracketedAnimeChineseNumbersAndExtendedVideoFormats() {
+        FileNameGuess multiEp = parser.parse("Breaking.Bad.S01E01E02.1080p.WEB-DL.mkv");
+        assertThat(multiEp.seasonNumber()).isEqualTo(1);
+        assertThat(multiEp.episodeNumber()).isEqualTo(1);
+
+        FileNameGuess animeBracket = parser.parse("[SubGroup] Frieren [05][1080p][x265 10bit].mkv");
+        assertThat(animeBracket.title()).isEqualTo("Frieren");
+        assertThat(animeBracket.episodeNumber()).isEqualTo(5);
+
+        FileNameGuess chineseThirteen = parser.parse("海贼王 第十三季 第十二集.mp4");
+        assertThat(chineseThirteen.seasonNumber()).isEqualTo(13);
+        assertThat(chineseThirteen.episodeNumber()).isEqualTo(12);
+
+        FileNameGuess bareWithSeason = parser.parse("Show.Name.第二季.08.mkv");
+        assertThat(bareWithSeason.seasonNumber()).isEqualTo(2);
+        assertThat(bareWithSeason.episodeNumber()).isEqualTo(8);
+
+        assertThat(parser.isVideoFile("clip.rmvb", null)).isTrue();
+        assertThat(parser.isVideoFile("home.wmv", null)).isTrue();
+        assertThat(parser.isVideoFile("mobile.3gp", null)).isTrue();
+        assertThat(parser.isVideoFile("dvd.vob", null)).isTrue();
+        assertThat(parser.isVideoFile("poster.jpg", "image/jpeg")).isFalse();
+    }
 }

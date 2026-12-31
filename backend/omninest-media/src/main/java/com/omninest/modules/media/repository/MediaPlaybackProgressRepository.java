@@ -166,4 +166,6 @@ public interface MediaPlaybackProgressRepository extends JpaRepository<MediaPlay
             @Param("mediaType") String mediaType,
             @Param("mediaKeys") Collection<String> mediaKeys
     );
+
+    void deleteByOwnerUserId(UUID ownerUserId);
 }

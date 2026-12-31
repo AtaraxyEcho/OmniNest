@@ -3,6 +3,7 @@ package com.omninest.modules.video.service;
 import com.omninest.modules.file.service.FileQueryService;
 import com.omninest.modules.video.dto.MovieDtos.CastMemberDto;
 import com.omninest.modules.video.dto.MovieDtos.CrewMemberDto;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -39,28 +40,48 @@ public class VideoCatalogMappers {
     }
 
     /**
+     * 批量解析同一所有者的多个文件下载地址，消除列表序列化阶段逐条签名 N+1。
+     */
+    public Map<UUID, String> resolveFileUrls(UUID ownerUserId, Collection<UUID> fileIds) {
+        if (ownerUserId == null || fileIds == null || fileIds.isEmpty()) {
+            return Map.of();
+        }
+        List<UUID> distinct = fileIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinct.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            return fileQueryService.createDownloadUrlsAs(ownerUserId, distinct).entrySet().stream()
+                    .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().downloadUrl()));
+        } catch (RuntimeException ex) {
+            log.debug("批量解析对象存储资源 URL 失败，降级处理: count={}, message={}",
+                    distinct.size(), ex.getMessage());
+            return Map.of();
+        }
+    }
+
+    /**
+     * 提取演职员列表中的全部 profileFileId，供调用方按片主合并一次批量签名。
+     */
+    public List<UUID> collectProfileFileIds(List<Map<String, Object>> members) {
+        if (members == null || members.isEmpty()) {
+            return List.of();
+        }
+        return members.stream()
+                .map(VideoCatalogMappers::profileFileId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+    }
+
+    /**
      * 一次批量解析演职员头像地址。
      *
      * <p>逐条签名会让一部片的 10-20 名演职员变成 10-20 次文件查询与签名，
      * 列表分页下就是几百次；批量接口一次取回，解析不到的条目降级到外部 URL。</p>
      */
     private Map<UUID, String> resolveProfileUrls(UUID ownerUserId, List<Map<String, Object>> members) {
-        List<UUID> fileIds = members.stream()
-                .map(VideoCatalogMappers::profileFileId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        if (fileIds.isEmpty()) {
-            return Map.of();
-        }
-        try {
-            return fileQueryService.createDownloadUrlsAs(ownerUserId, fileIds).entrySet().stream()
-                    .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().downloadUrl()));
-        } catch (RuntimeException ex) {
-            log.debug("批量解析演职员头像失败，降级到外部 URL: count={}, message={}",
-                    fileIds.size(), ex.getMessage());
-            return Map.of();
-        }
+        return resolveFileUrls(ownerUserId, collectProfileFileIds(members));
     }
 
     private static UUID profileFileId(Map<String, Object> member) {
@@ -87,12 +108,22 @@ public class VideoCatalogMappers {
         if (castMembers == null || castMembers.isEmpty()) {
             return List.of();
         }
-        Map<UUID, String> resolvedUrls = resolveProfileUrls(ownerUserId, castMembers);
+        return toCastDtos(castMembers, resolveProfileUrls(ownerUserId, castMembers));
+    }
+
+    public List<CastMemberDto> toCastDtos(
+            List<Map<String, Object>> castMembers,
+            Map<UUID, String> resolvedUrls
+    ) {
+        if (castMembers == null || castMembers.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, String> safeUrls = resolvedUrls == null ? Map.of() : resolvedUrls;
         return castMembers.stream()
                 .map(m -> new CastMemberDto(
                         (String) m.get("name"),
                         (String) m.get("character"),
-                        profileUrlOf(m, resolvedUrls),
+                        profileUrlOf(m, safeUrls),
                         m.get("order") instanceof Number n ? n.intValue() : null
                 ))
                 .toList();
@@ -103,13 +134,23 @@ public class VideoCatalogMappers {
         if (crewMembers == null || crewMembers.isEmpty()) {
             return List.of();
         }
-        Map<UUID, String> resolvedUrls = resolveProfileUrls(ownerUserId, crewMembers);
+        return toCrewDtos(crewMembers, resolveProfileUrls(ownerUserId, crewMembers));
+    }
+
+    public List<CrewMemberDto> toCrewDtos(
+            List<Map<String, Object>> crewMembers,
+            Map<UUID, String> resolvedUrls
+    ) {
+        if (crewMembers == null || crewMembers.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, String> safeUrls = resolvedUrls == null ? Map.of() : resolvedUrls;
         return crewMembers.stream()
                 .map(m -> new CrewMemberDto(
                         (String) m.get("name"),
                         (String) m.get("job"),
                         (String) m.get("department"),
-                        profileUrlOf(m, resolvedUrls)
+                        profileUrlOf(m, safeUrls)
                 ))
                 .toList();
     }

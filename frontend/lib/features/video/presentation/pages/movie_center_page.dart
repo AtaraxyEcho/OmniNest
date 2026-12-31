@@ -248,11 +248,37 @@ class _MovieContent extends ConsumerWidget {
                         ? await showMobileConfirmSheet(
                           context,
                           title: l10n.videoClearHistory,
-                          message: l10n.videoClearHistory,
+                          message: l10n.videoClearHistoryConfirm,
                           confirmLabel: l10n.coreClear,
                           destructive: true,
                         )
-                        : true;
+                        : await showDialog<bool>(
+                              context: context,
+                              builder:
+                                  (dialogContext) => AlertDialog(
+                                    title: Text(l10n.videoClearHistory),
+                                    content: Text(
+                                      l10n.videoClearHistoryConfirm,
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed:
+                                            () => Navigator.of(
+                                              dialogContext,
+                                            ).pop(false),
+                                        child: Text(l10n.coreCancel),
+                                      ),
+                                      FilledButton(
+                                        onPressed:
+                                            () => Navigator.of(
+                                              dialogContext,
+                                            ).pop(true),
+                                        child: Text(l10n.coreClear),
+                                      ),
+                                    ],
+                                  ),
+                            ) ??
+                            false;
                 if (!confirmed || !context.mounted) {
                   return;
                 }
@@ -268,18 +294,27 @@ class _MovieContent extends ConsumerWidget {
                     onAction:
                         snapshot.isEmpty
                             ? null
-                            : () => unawaited(
-                              historyController.restoreHistory(snapshot).then((
-                                _,
-                              ) {
+                            : () => unawaited(() async {
+                              try {
+                                await historyController.restoreHistory(
+                                  snapshot,
+                                );
                                 if (context.mounted) {
                                   showMovieFeedback(
                                     context,
                                     l10n.videoHistoryRestored,
                                   );
                                 }
-                              }),
-                            ),
+                              } on Object catch (error) {
+                                if (context.mounted) {
+                                  showMovieFeedback(
+                                    context,
+                                    movieErrorMessage(error, l10n),
+                                    isError: true,
+                                  );
+                                }
+                              }
+                            }()),
                   );
                 } on Exception catch (error) {
                   if (context.mounted) {

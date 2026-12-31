@@ -9,6 +9,7 @@ import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
+import 'package:omninest/core/widgets/mobile_shell_scope.dart';
 import 'package:omninest/core/utils/status_labels.dart';
 import 'package:omninest/features/video/domain/movie_models.dart'
     hide SubtitleTrack;
@@ -378,7 +379,9 @@ void showPlaybackInfo({
         value:
             audioMode == 'cached'
                 ? l10n.videoCompatibleAudioAac
-                : l10n.videoOriginalAudioLabel(l10n.videoUnknown),
+                : l10n.videoOriginalAudioLabel(
+                  plan.audioCodec ?? l10n.videoUnknown,
+                ),
       ),
     InfoRow(
       label: l10n.videoSubtitleTrack,
@@ -411,7 +414,9 @@ Future<void> _showPlayerPanel({
   String? emptyMessage,
 }) async {
   final useBottomSheet =
-      isMobilePlatform || MediaQuery.sizeOf(context).width < 700;
+      isMobilePlatform ||
+      MobileShellScope.isHosted(context) ||
+      MediaQuery.sizeOf(context).width < 700;
   final reducedMotion = MediaQuery.disableAnimationsOf(context);
   Widget builder(BuildContext panelContext) => _PlayerPanelFrame(
     title: title,

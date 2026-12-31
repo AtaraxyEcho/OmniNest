@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/theme/app_typography.dart';
@@ -44,7 +46,35 @@ class MoviePlayerProgressBar extends StatefulWidget {
 }
 
 class _MoviePlayerProgressBarState extends State<MoviePlayerProgressBar> {
+  static const Duration _previewFrameDebounce = Duration(milliseconds: 150);
+
   double? _hoverFraction;
+  int? _debouncedPreviewSecond;
+  Timer? _previewDebounceTimer;
+
+  @override
+  void dispose() {
+    _previewDebounceTimer?.cancel();
+    super.dispose();
+  }
+
+  void _schedulePreviewSecond(int targetSecond) {
+    if (_debouncedPreviewSecond == null) {
+      // 首次悬停立即触发，无需等待首轮防抖。
+      _debouncedPreviewSecond = targetSecond;
+      return;
+    }
+    if (_debouncedPreviewSecond == targetSecond) {
+      return;
+    }
+    _previewDebounceTimer?.cancel();
+    _previewDebounceTimer = Timer(_previewFrameDebounce, () {
+      if (!mounted) return;
+      if (_debouncedPreviewSecond != targetSecond) {
+        setState(() => _debouncedPreviewSecond = targetSecond);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +105,16 @@ class _MoviePlayerProgressBarState extends State<MoviePlayerProgressBar> {
           builder: (context, constraints) {
             final previewFraction =
                 widget.isSeeking ? widget.seekValue : _hoverFraction;
+            final targetPreviewSecond =
+                previewFraction != null && duration.inMilliseconds > 0
+                    ? _quantizePreviewSecond(
+                      (duration.inSeconds * previewFraction).round(),
+                      duration.inSeconds,
+                    )
+                    : null;
+            if (targetPreviewSecond != null) {
+              _schedulePreviewSecond(targetPreviewSecond);
+            }
             return MouseRegion(
               onHover: (event) {
                 final fraction = (event.localPosition.dx / constraints.maxWidth)
@@ -84,7 +124,13 @@ class _MoviePlayerProgressBarState extends State<MoviePlayerProgressBar> {
                 }
                 widget.onMouseActivity();
               },
-              onExit: (_) => setState(() => _hoverFraction = null),
+              onExit: (_) {
+                _previewDebounceTimer?.cancel();
+                setState(() {
+                  _hoverFraction = null;
+                  _debouncedPreviewSecond = null;
+                });
+              },
               child: SizedBox(
                 height: 34,
                 child: Stack(
@@ -101,14 +147,14 @@ class _MoviePlayerProgressBarState extends State<MoviePlayerProgressBar> {
                       onSeekEnd: widget.onSeekEnd,
                       onMouseActivity: widget.onMouseActivity,
                     ),
-                    if (previewFraction != null && duration.inMilliseconds > 0)
+                    if (previewFraction != null &&
+                        duration.inMilliseconds > 0 &&
+                        targetPreviewSecond != null)
                       _TimePreview(
                         fraction: previewFraction,
                         availableWidth: constraints.maxWidth,
-                        previewSecond: _quantizePreviewSecond(
-                          (duration.inSeconds * previewFraction).round(),
-                          duration.inSeconds,
-                        ),
+                        previewSecond:
+                            _debouncedPreviewSecond ?? targetPreviewSecond,
                         previewFrameUrlTemplate: widget.previewFrameUrlTemplate,
                         label: widget.formatDuration(
                           Duration(
@@ -352,6 +398,31 @@ class _TimePreview extends StatelessWidget {
                   fit: BoxFit.cover,
                   cacheWidth: 320,
                   gaplessPlayback: true,
+                  loadingBuilder: (context, child, loadingProgress) {
+                    if (loadingProgress == null) {
+                      return child;
+                    }
+                    return DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Colors.white.withValues(alpha: 0.06),
+                            Colors.white.withValues(alpha: 0.14),
+                            Colors.white.withValues(alpha: 0.06),
+                          ],
+                        ),
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          Icons.movie_outlined,
+                          size: 20,
+                          color: Colors.white38,
+                        ),
+                      ),
+                    );
+                  },
                   errorBuilder: (_, _, _) => const SizedBox.expand(),
                 ),
               ),

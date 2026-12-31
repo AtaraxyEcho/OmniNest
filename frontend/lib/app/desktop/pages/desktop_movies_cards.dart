@@ -269,7 +269,7 @@ class _PosterCardState extends ConsumerState<_PosterCard> {
             fit: StackFit.expand,
             children: [
               DesktopCover(
-                url: item.posterUrl ?? item.backdropUrl,
+                url: item.posterImageUrl ?? item.backdropImageUrl,
                 kind: DesktopCoverKind.network,
                 fallbackIcon: DesktopIcons.film,
                 cacheKey: 'desktop-poster-${item.id}',
@@ -278,7 +278,7 @@ class _PosterCardState extends ConsumerState<_PosterCard> {
               ),
               DesktopHoverPreview(
                 active: _hovered,
-                imageUrl: item.backdropUrl ?? item.posterUrl,
+                imageUrl: item.backdropImageUrl ?? item.posterImageUrl,
                 videoItemId: item.id,
                 durationSeconds: item.runtimeSeconds,
               ),
@@ -522,7 +522,7 @@ class _SeriesPosterState extends ConsumerState<_SeriesPoster> {
             fit: StackFit.expand,
             children: [
               DesktopCover(
-                url: series.posterUrl ?? series.backdropUrl,
+                url: series.posterImageUrl ?? series.backdropImageUrl,
                 kind: DesktopCoverKind.network,
                 fallbackIcon: DesktopIcons.film,
                 cacheKey: 'desktop-series-${series.id}',
@@ -531,7 +531,7 @@ class _SeriesPosterState extends ConsumerState<_SeriesPoster> {
               ),
               DesktopHoverPreview(
                 active: _hovered,
-                imageUrl: series.backdropUrl ?? series.posterUrl,
+                imageUrl: series.backdropImageUrl ?? series.posterImageUrl,
                 seriesId: series.id,
               ),
               const _PosterShade(),
@@ -956,6 +956,8 @@ class _HistoryPosterState extends ConsumerState<_HistoryPoster> {
       return;
     }
     final l10n = AppLocalizations.of(context);
+    final canManageOwnActivity =
+        ref.read(userCapabilitiesProvider).canManageOwnActivity;
     final detailRoute = movieDetailRouteFromIds(
       videoItemId: entry.videoItemId,
       seriesId: entry.seriesId,
@@ -1001,6 +1003,15 @@ class _HistoryPosterState extends ConsumerState<_HistoryPoster> {
         icon: DesktopIcons.info,
         onPressed: () => desktopPush(context, detailRoute),
       ),
+      if (canManageOwnActivity) ...[
+        const DesktopMenuItem.separator(),
+        DesktopMenuItem(
+          label: l10n.videoRemoveHistoryEntry,
+          icon: DesktopIcons.trash,
+          danger: true,
+          onPressed: () => unawaited(_removeHistoryEntry(context, ref, entry)),
+        ),
+      ],
     ]);
   }
 
@@ -1319,6 +1330,36 @@ Future<void> _editHistoryMetadata(
     return;
   }
   await _editMovieMetadataById(context, ref, entry.videoItemId);
+}
+
+Future<void> _removeHistoryEntry(
+  BuildContext context,
+  WidgetRef ref,
+  MovieWatchHistory entry,
+) async {
+  final l10n = AppLocalizations.of(context);
+  try {
+    await ref
+        .read(movieCenterControllerProvider.notifier)
+        .deleteHistoryItem(entry);
+    if (!context.mounted) return;
+    ref.invalidate(movieItemHistoryProvider(entry.videoItemId));
+    ref.invalidate(movieDashboardProvider);
+    showDesktopToast(
+      context,
+      l10n.videoRemoveHistoryEntry,
+      kind: DesktopToastKind.info,
+      icon: DesktopIcons.trash,
+    );
+  } on Object catch (error) {
+    if (!context.mounted) return;
+    showDesktopToast(
+      context,
+      failureToast(l10n, l10n.videoRemoveHistoryEntry, error),
+      kind: DesktopToastKind.error,
+      icon: DesktopIcons.info,
+    );
+  }
 }
 
 Future<void> _editSeriesMetadataById(

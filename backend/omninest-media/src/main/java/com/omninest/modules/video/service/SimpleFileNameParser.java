@@ -21,21 +21,25 @@ public class SimpleFileNameParser {
     private static final Pattern CN_PART_PATTERN = Pattern.compile(
             "第([一二三四五六七八九十百\\d]+)部");
 
-    /** 中文集: 第01集、第1话、第2話、第3回 等，支持 1~4 位长篇集号 */
+    /** 中文集: 第01集、第一集、第十二话、第2話、第3回 等，支持阿拉伯数字与中文数字 */
     private static final Pattern CN_EPISODE_PATTERN = Pattern.compile(
-            "第(\\d{1,4})[集话話回]");
+            "第([一二三四五六七八九十百\\d]{1,4})[集话話回]");
 
     /** 中文季+集组合: 第1季03、第1季EP02 等；末尾必须不是字母或数字，避免吃掉年份前三位。 */
     private static final Pattern CN_SEASON_EPISODE_PATTERN = Pattern.compile(
             "第([一二三四五六七八九十百\\d]+)[季部][\\s.\\-_]*(?:[Ee][Pp]?)?(\\d{1,4})(?![\\dA-Za-z])");
 
-    /** 西方格式: S01E02、s1e2、S01.E02、S01EP105 等，集号放宽至 1~4 位 */
+    /** 西方格式: S01E02、s1e2、S01.E02、S01EP105、S01E01E02 多集连写，集号放宽至 1~4 位 */
     private static final Pattern WESTERN_EPISODE_PATTERN = Pattern.compile(
-            "(?i)[Ss](\\d{1,2})[ ._-]?[Ee][Pp]?(\\d{1,4})(?![\\dA-Za-z])");
+            "(?i)[Ss](\\d{1,2})[ ._-]?[Ee][Pp]?(\\d{1,4})(?=$|[^\\dA-Za-z]|[Ee]\\d)");
 
     /** 显式单集格式: EP01、E01、EP 1089、E12v2 等（无季号时识别为分集） */
     private static final Pattern EXPLICIT_EPISODE_PATTERN = Pattern.compile(
             "(?i)(?:^|[\\s.\\-_\\[【(])(?:ep|e)[\\s.\\-_]?(\\d{1,4})(?:v\\d+)?(?=$|[\\s.\\-_\\]】)])");
+
+    /** 字幕组方括号纯集号: [SubGroup][Title][01][1080p] */
+    private static final Pattern BRACKETED_EPISODE_PATTERN = Pattern.compile(
+            "[\\[【]\\s*(\\d{1,4})(?:v\\d+)?\\s*[\\]】]");
 
     /** 字幕组短横线集号格式: [Fansub] Title - 01 [1080p]、Title - 12v2 等 */
     private static final Pattern FANSUB_DASH_EPISODE_PATTERN = Pattern.compile(
@@ -88,10 +92,10 @@ public class SimpleFileNameParser {
             }
         }
 
-        // 3. 中文集（独立，无季信息时）
+        // 3. 中文集（独立，无季信息时；兼容「第一集」「第十二话」等中文数字）
         Matcher cnEpMatcher = CN_EPISODE_PATTERN.matcher(baseName);
         if (cnEpMatcher.find()) {
-            episode = Integer.parseInt(cnEpMatcher.group(1));
+            episode = parseChineseNumber(cnEpMatcher.group(1));
             if (season == null) {
                 season = 1;
             }
@@ -137,6 +141,19 @@ public class SimpleFileNameParser {
                 if (!isYearOrResolution(candidate)) {
                     episode = candidate;
                     titleEnd = Math.min(titleEnd, dashMatcher.start());
+                    break;
+                }
+            }
+        }
+
+        // 7b. 字幕组方括号纯集号格式 [SubGroup][Title][01][1080p]
+        if (episode == null) {
+            Matcher bracketEpMatcher = BRACKETED_EPISODE_PATTERN.matcher(baseName);
+            while (bracketEpMatcher.find()) {
+                int candidate = Integer.parseInt(bracketEpMatcher.group(1));
+                if (!isYearOrResolution(candidate)) {
+                    episode = candidate;
+                    titleEnd = Math.min(titleEnd, bracketEpMatcher.start());
                     break;
                 }
             }
@@ -200,7 +217,15 @@ public class SimpleFileNameParser {
                 || lower.endsWith(".webm")
                 || lower.endsWith(".ts")
                 || lower.endsWith(".m2ts")
-                || lower.endsWith(".flv");
+                || lower.endsWith(".flv")
+                || lower.endsWith(".wmv")
+                || lower.endsWith(".3gp")
+                || lower.endsWith(".rmvb")
+                || lower.endsWith(".mpg")
+                || lower.endsWith(".mpeg")
+                || lower.endsWith(".vob")
+                || lower.endsWith(".ogv")
+                || lower.endsWith(".f4v");
     }
 
     private boolean isYearOrResolution(int value) {
@@ -225,6 +250,18 @@ public class SimpleFileNameParser {
                 return Integer.parseInt(trimmed);
             } catch (NumberFormatException ignored) {
                 log.debug("忽略超长数字季号: {}", trimmed);
+            }
+        }
+        // 支持十三..九十九等组合中文数字（如「第十三季」「第二十四集」）。
+        int tenIndex = trimmed.indexOf('十');
+        if (tenIndex >= 0) {
+            int tens = tenIndex == 0 ? 1 : CN_DIGITS.getOrDefault(trimmed.substring(0, tenIndex), 0);
+            int ones = tenIndex == trimmed.length() - 1
+                    ? 0
+                    : CN_DIGITS.getOrDefault(trimmed.substring(tenIndex + 1), 0);
+            int combined = tens * 10 + ones;
+            if (combined > 0) {
+                return combined;
             }
         }
         return 1;

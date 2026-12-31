@@ -9,6 +9,7 @@ enum MovieRedesignStatus { matched, pending, failed }
 MovieRedesignStatus movieRedesignStatusFrom(String? metadataStatus) {
   switch (metadataStatus?.toUpperCase()) {
     case 'MATCHED':
+    case 'MANUAL':
       return MovieRedesignStatus.matched;
     case 'FAILED':
       return MovieRedesignStatus.failed;

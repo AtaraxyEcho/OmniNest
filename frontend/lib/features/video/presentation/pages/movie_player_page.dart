@@ -88,9 +88,11 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   int _subtitleGeneration = 0;
 
   // 播放器状态
+  final FocusNode _playerFocusNode = FocusNode(debugLabel: 'MoviePlayerFocus');
   bool _showControls = true;
   Timer? _hideTimer;
   Timer? _feedbackTimer;
+  Timer? _volumePersistTimer;
   final MoviePlayerCommandGate _playPauseGate = MoviePlayerCommandGate();
   bool _playPausePending = false;
 
@@ -113,7 +115,9 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   List<SubtitleCue> _subtitleCues = [];
   // 仅在活动字幕变化时触发 overlay 重建，避免每帧刷新导致视频卡顿
   final ValueNotifier<int> _activeCueIndex = ValueNotifier<int>(-1);
+  final ValueNotifier<String> _activeSubtitleText = ValueNotifier<String>('');
   StreamSubscription<Duration>? _subtitlePositionSub;
+  VoidCallback? _subtitlePolledListener;
   double? _aspectRatio; // null = 原始比例
   bool _isFill = false;
   // 音频模式：'cached' = 使用缓存 AAC，'original' = 使用原始音频（实时转码）
@@ -127,8 +131,15 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   /// 正常退出已同步过最终进度；dispose 不再重复发同一次请求。
   bool _finalProgressSynced = false;
   bool _exiting = false;
+  bool _switchingEpisode = false;
   // seek 后保留起始位置，防止 _openIfNeeded 重新从头打开
   int _seekStart = 0;
+  // Web 服务端转码流（ffmpeg -ss <start>）的 PTS 从 0 开始，必须叠加起始偏移还原真实时间轴。
+  Duration _streamBaseOffset = Duration.zero;
+  // 初始续播 seek 尚未落位前禁止上报 0 秒进度，防止刚开播即把服务端续播点清零。
+  bool _initialSeekSettled = false;
+  late final void Function(bool) _webFullscreenListener;
+  bool _desktopFullscreenToggled = false;
 
   // 音量状态
   double _volume = 100;
@@ -185,7 +196,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   bool _isInPipMode = false;
 
   static const _hideDelay = Duration(milliseconds: 3200);
-  static const _speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+  static const _speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
   /// 手动方向锁：null=跟随系统；true=锁横屏；false=锁竖屏。
   /// 设备物理方向追上手动选择时自动释放（收敛模型），退出页面兜底释放。
@@ -199,9 +210,13 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   @override
   void initState() {
     super.initState();
-    if (!isWebPlatform && isMobilePlatform) {
-      WidgetsBinding.instance.addObserver(this);
-    }
+    WidgetsBinding.instance.addObserver(this);
+    _webFullscreenListener = (_) {
+      if (mounted) {
+        setState(() {});
+      }
+    };
+    fs.addFullscreenChangeListener(_webFullscreenListener);
     _player = createOmniNestMediaPlayer();
     registerActiveMediaPlayer(_player);
     _controller = VideoController(_player);
@@ -211,6 +226,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     // 显式设置音量，确保有声音
     unawaited(_player.setVolume(_volume));
     unawaited(_loadPersistedSubtitleScale());
+    unawaited(_loadPersistedPlayerPreferences());
     _startHideTimer();
     if (isMobilePlatform) {
       // 租约会同步修改 Provider 状态，延迟到首帧后获取。
@@ -222,7 +238,6 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
       });
     }
 
-    unawaited(PipService.instance().setVideoPlaybackActive(active: true));
     _pipListenerDisposer = PipService.instance().addListener((inPipMode) {
       if (!mounted) return;
       setState(() {
@@ -247,14 +262,54 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      unawaited(_syncCurrentProgress(allowWhileSeeking: true));
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant MoviePlayerPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.videoItemId != widget.videoItemId) {
       _onLongPressSpeedEnd();
+      _progressSyncService.stop(videoItemId: oldWidget.videoItemId);
+      unawaited(
+        PipService.instance().setVideoPlaybackActive(
+          active: false,
+          owner: oldWidget.videoItemId,
+        ),
+      );
       _playbackSessionLease?.dispose();
       _playbackSessionLease = null;
       _pendingRetryResumeSeconds = null;
       _autoRefreshTriedForCurrentUrl = false;
+      _loadedUrl = null;
+      _seekStart = 0;
+      _streamBaseOffset = Duration.zero;
+      _initialSeekSettled = false;
+      _switchingEpisode = false;
+      _initialAudioModeResolved = false;
+      _finalProgressSynced = false;
+      _subtitleCues = const [];
+      _activeSubtitleId = null;
+      _activeCueIndex.value = -1;
+      _activeSubtitleText.value = '';
+      _polledPosition.value = Duration.zero;
+      _bufferProgress.value = 0;
+      _availableAudioTracks = const [];
+      _availableEmbeddedSubtitles = const [];
+      _activeAudioTrackId = null;
+      _cancelEpisodeAutoplay();
+      final cachedPlan = ref.read(
+        moviePlaybackPlanProvider(widget.videoItemId),
+      );
+      if (cachedPlan is AsyncData<PlaybackPlan>) {
+        _openIfNeeded(cachedPlan.value);
+      }
     }
   }
 
@@ -263,12 +318,14 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     _openGeneration++;
     _seekGeneration++;
     _subtitleGeneration++;
-    _progressSyncService.stop();
+    _progressSyncService.stop(videoItemId: widget.videoItemId);
     _playbackSessionLease?.dispose();
     _playbackSessionLease = null;
     _hideTimer?.cancel();
     _feedbackTimer?.cancel();
+    _volumePersistTimer?.cancel();
     _flashTimer?.cancel();
+    _playerFocusNode.dispose();
     _tracksSub?.cancel();
     _bufferingSub?.cancel();
     _playingSub?.cancel();
@@ -276,9 +333,14 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     _bufferPollTimer?.cancel();
     _positionPollTimer?.cancel();
     _subtitlePositionSub?.cancel();
+    if (_subtitlePolledListener != null) {
+      _polledPosition.removeListener(_subtitlePolledListener!);
+      _subtitlePolledListener = null;
+    }
     _completedSub?.cancel();
     _autoplayTimer?.cancel();
     _activeCueIndex.dispose();
+    _activeSubtitleText.dispose();
     _feedbackNotifier.dispose();
     _bufferProgress.dispose();
     _polledPosition.dispose();
@@ -287,16 +349,23 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     _brightnessDim.value = 0.0;
     _brightnessDim.dispose();
     if (!_finalProgressSynced) {
-      unawaited(_syncCurrentProgress());
+      unawaited(_syncCurrentProgress(allowWhileSeeking: true));
     }
-    unawaited(PipService.instance().setVideoPlaybackActive(active: false));
+    unawaited(
+      PipService.instance().setVideoPlaybackActive(
+        active: false,
+        owner: widget.videoItemId,
+      ),
+    );
     _pipListenerDisposer?.call();
+    fs.removeFullscreenChangeListener(_webFullscreenListener);
+    if (isWebPlatform && fs.isFullscreen) {
+      fs.toggleFullscreen();
+    }
     unawaited(stopAndDisposeMediaPlayer(_player));
     _windowChromeLease?.release();
     _releaseOrientationLockOnExit();
-    if (!isWebPlatform && isMobilePlatform) {
-      WidgetsBinding.instance.removeObserver(this);
-    }
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
@@ -393,6 +462,14 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     if (_exiting) return;
     _exiting = true;
     _brightnessDim.value = 0.0;
+    if (isDesktopPlatform &&
+        _desktopFullscreenToggled &&
+        ref.read(windowChromeControllerProvider).isFullscreen) {
+      _desktopFullscreenToggled = false;
+      unawaited(_windowChromeController.toggleFullscreen());
+    } else if (isWebPlatform && fs.isFullscreen) {
+      fs.toggleFullscreen();
+    }
     await _syncAndRefreshHistory();
     if (!mounted) {
       return;
@@ -516,6 +593,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     // KeyboardListener 会抢占焦点，鼠标移出播放器区域时焦点丢失导致视频暂停。
     // Focus + autofocus 确保键盘事件正常工作，同时不干扰视频播放焦点。
     return Focus(
+      focusNode: _playerFocusNode,
       autofocus: true,
       onKeyEvent: (node, event) {
         return _handleKey(
@@ -555,31 +633,12 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                       backgroundColor: Colors.black.withValues(alpha: 0.667),
                     ),
                   );
-                  if (_isFill) {
-                    return Video(
-                      controller: _controller,
-                      controls: NoVideoControls,
-                      fit: BoxFit.cover,
-                      subtitleViewConfiguration: subtitleConfig,
-                    );
-                  }
-                  if (_aspectRatio != null) {
-                    return Center(
-                      child: AspectRatio(
-                        aspectRatio: _aspectRatio!,
-                        child: Video(
-                          controller: _controller,
-                          controls: NoVideoControls,
-                          fit: BoxFit.contain,
-                          subtitleViewConfiguration: subtitleConfig,
-                        ),
-                      ),
-                    );
-                  }
+                  // 固定单层 Video 树结构，切画幅/铺满时不销毁重建 VideoState 避免画面黑闪。
                   return Video(
                     controller: _controller,
                     controls: NoVideoControls,
-                    fit: BoxFit.contain,
+                    aspectRatio: _isFill ? null : _aspectRatio,
+                    fit: _isFill ? BoxFit.cover : BoxFit.contain,
                     subtitleViewConfiguration: subtitleConfig,
                   );
                 },
@@ -592,6 +651,7 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
               SubtitleOverlay(
                 cues: _subtitleCues,
                 activeCueIndex: _activeCueIndex,
+                activeSubtitleText: _activeSubtitleText,
                 controlsVisible: _showControls && !_isInPipMode,
                 isMobile: _useMobilePlayerChrome(context),
                 fontScale: _subtitleScale,
@@ -709,8 +769,15 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                                     onVolumeChanged: (v) {
                                       _volume = v;
                                       _isMuted = v <= 0;
+                                      if (v > 0) {
+                                        _volumeBeforeMute = v;
+                                      }
                                       // 音量滑块本身由 _volumeListenable 重建，无需整页 setState。
                                       _volumeListenable.value = v;
+                                      _schedulePersistVolume(
+                                        _isMuted ? _volumeBeforeMute : _volume,
+                                        _isMuted,
+                                      );
                                     },
                                     setPlayerVolume: _player.setVolume,
                                     playbackSpeed: _playbackSpeed,
@@ -941,7 +1008,10 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
-    if (_controlPanelOpen || _isTextInputFocused()) {
+    if (_controlPanelOpen ||
+        _screenLocked ||
+        _playbackError != null ||
+        _isTextInputFocused()) {
       return KeyEventResult.ignored;
     }
     if (HardwareKeyboard.instance.isControlPressed ||
@@ -1030,14 +1100,15 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
   }
 
   Future<void> _requestPlayPause() async {
-    if (_playPausePending || _isBuffering) {
+    final wasPlaying = _player.state.playing;
+    // 缓冲中允许用户主动暂停，仅拦截重复点击与尚未起播时的二次缓冲 play。
+    if (_playPausePending || (_isBuffering && !wasPlaying)) {
       return;
     }
     if (!_playPauseGate.accept(DateTime.now())) {
       return;
     }
     _playPausePending = true;
-    final wasPlaying = _player.state.playing;
     // 样例 `Movies.tsx:144` 的 `doFlash(p ? "pause" : "play")`：切换瞬间
     // 画面正中闪一枚动作图标，和 `.v-flash` 的 .7s 淡出同步。
     _showCenterFlash(
@@ -1164,6 +1235,55 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     }
   }
 
+  Future<void> _loadPersistedPlayerPreferences() async {
+    try {
+      final prefs = await ref.read(videoPlaybackPreferencesProvider.future);
+      if (!mounted) return;
+      final restoredVolume = prefs.muted ? 0.0 : prefs.volume;
+      _updateState(() {
+        _volumeBeforeMute = prefs.volume > 0 ? prefs.volume : 80.0;
+        _isMuted = prefs.muted || restoredVolume <= 0;
+        _volume = restoredVolume;
+        _playbackSpeed = prefs.playbackSpeed;
+      });
+      _volumeListenable.value = _volume;
+      unawaited(_player.setVolume(_volume));
+      if (_playbackSpeed != 1.0) {
+        unawaited(_player.setRate(_playbackSpeed));
+      }
+    } on Object {
+      // 测试或本地存储不可用时静默保留默认音量与 1.0x 倍速。
+    }
+  }
+
+  void _schedulePersistVolume(double volume, bool muted) {
+    _volumePersistTimer?.cancel();
+    _volumePersistTimer = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
+      final notifier = ref.read(videoPlaybackPreferencesProvider.notifier);
+      unawaited(notifier.setVolume(volume));
+      unawaited(notifier.setMuted(muted));
+    });
+  }
+
+  void _applyPlaybackSpeed(double speed) {
+    if ((speed - _playbackSpeed).abs() < 0.001) {
+      return;
+    }
+    _updateState(() => _playbackSpeed = speed);
+    unawaited(_player.setRate(speed));
+    unawaited(
+      ref
+          .read(videoPlaybackPreferencesProvider.notifier)
+          .setPlaybackSpeed(speed),
+    );
+    _showTopOsd(
+      icon: Icons.speed_rounded,
+      label:
+          '${speed.toStringAsFixed(speed == speed.roundToDouble() ? 0 : 2)}x',
+    );
+  }
+
   /// 画面上的短时反馈层：中央动作闪现 + 快进/快退文字条。
   /// 构建逻辑放 part 里，避免继续给已登记行数基线的主文件加行。
   List<Widget> _actionOverlays() {
@@ -1214,9 +1334,13 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     _updateState(() {
       _volume = (_volume + delta).clamp(0.0, 100.0);
       _isMuted = _volume <= 0;
+      if (_volume > 0) {
+        _volumeBeforeMute = _volume;
+      }
     });
     _volumeListenable.value = _volume;
     unawaited(_player.setVolume(_volume));
+    _schedulePersistVolume(_isMuted ? _volumeBeforeMute : _volume, _isMuted);
     _showTopOsd(
       icon:
           _isMuted
@@ -1230,16 +1354,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
 
   void _changePlaybackSpeed(double delta) {
     final speed = ((_playbackSpeed + delta).clamp(0.5, 2.0) * 4).round() / 4;
-    if (speed == _playbackSpeed) {
-      return;
-    }
-    _updateState(() => _playbackSpeed = speed);
-    unawaited(_player.setRate(speed));
-    _showTopOsd(
-      icon: Icons.speed_rounded,
-      label:
-          '${speed.toStringAsFixed(speed == speed.roundToDouble() ? 0 : 2)}x',
-    );
+    _applyPlaybackSpeed(speed);
   }
 
   void _showAudioPanel(PlaybackPlan plan) {
@@ -1289,15 +1404,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
       context: context,
       currentSpeed: _playbackSpeed,
       speedOptions: _MoviePlayerPageState._speedOptions,
-      onSelect: (speed) {
-        _updateState(() => _playbackSpeed = speed);
-        unawaited(_player.setRate(speed));
-        _showTopOsd(
-          icon: Icons.speed_rounded,
-          label:
-              '${speed.toStringAsFixed(speed == speed.roundToDouble() ? 0 : 2)}x',
-        );
-      },
+      onSelect: _applyPlaybackSpeed,
       onClosed: _onPanelClosed,
     );
   }
@@ -1326,13 +1433,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
       (s) => (s - _playbackSpeed).abs() < 0.01,
     );
     final nextSpeed = options[(currentIdx + 1) % options.length];
-    _updateState(() => _playbackSpeed = nextSpeed);
-    unawaited(_player.setRate(nextSpeed));
-    _showTopOsd(
-      icon: Icons.speed_rounded,
-      label:
-          '${nextSpeed.toStringAsFixed(nextSpeed == nextSpeed.roundToDouble() ? 0 : 2)}x',
-    );
+    _applyPlaybackSpeed(nextSpeed);
   }
 
   void _showSettingsPanel(PlaybackPlan plan) {
@@ -1350,15 +1451,7 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
         activeSubtitleId: _activeSubtitleId,
         subtitleScale: _subtitleScale,
         isMuted: _isMuted,
-        onSelectSpeed: (speed) {
-          _updateState(() => _playbackSpeed = speed);
-          unawaited(_player.setRate(speed));
-          _showTopOsd(
-            icon: Icons.speed_rounded,
-            label:
-                '${speed.toStringAsFixed(speed == speed.roundToDouble() ? 0 : 2)}x',
-          );
-        },
+        onSelectSpeed: _applyPlaybackSpeed,
         onSelectAspectRatio: (option) {
           _updateState(() {
             _aspectRatio = option.ratio;
@@ -1425,6 +1518,10 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     }
     if (!_controlPanelOpen) {
       _showControlsAndRestartTimer();
+      if (mounted) {
+        // 面板关闭后主动收回播放器焦点，避免空格/方向键继续留在刚刚关闭的按钮上。
+        _playerFocusNode.requestFocus();
+      }
     }
   }
 
@@ -1462,13 +1559,21 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     if (currentIndex < 0) {
       return (previous: null, next: null);
     }
-    return (
-      previous: currentIndex > 0 ? episodes[currentIndex - 1] : null,
-      next:
-          currentIndex < episodes.length - 1
-              ? episodes[currentIndex + 1]
-              : null,
-    );
+    MovieVideoItem? previous;
+    for (var i = currentIndex - 1; i >= 0; i--) {
+      if (episodes[i].available) {
+        previous = episodes[i];
+        break;
+      }
+    }
+    MovieVideoItem? next;
+    for (var i = currentIndex + 1; i < episodes.length; i++) {
+      if (episodes[i].available) {
+        next = episodes[i];
+        break;
+      }
+    }
+    return (previous: previous, next: next);
   }
 
   String? _episodeContext(MovieVideoItem? item) {
@@ -1516,6 +1621,8 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
   }
 
   Future<void> _playEpisode(MovieVideoItem episode) async {
+    if (_switchingEpisode) return;
+    _switchingEpisode = true;
     _onLongPressSpeedEnd();
     await _syncAndRefreshHistory();
     if (mounted) {
@@ -1602,6 +1709,8 @@ extension _MoviePlayerPageAutoplay on _MoviePlayerPageState {
       if (!mounted || !completed) {
         return;
       }
+      // 电影或季末集播完时立即落盘完成态，避免仅靠 20s 定时上报丢失完播记录。
+      unawaited(_syncCurrentProgress(forceCompleted: true));
       _onEpisodeFinished();
     });
   }
@@ -1679,20 +1788,35 @@ extension _MoviePlayerPageAutoplay on _MoviePlayerPageState {
 
 /// 播放进度上报：退出前补一次同步，播放期间由同步服务定时上报。
 extension _MoviePlayerPageProgress on _MoviePlayerPageState {
-  Future<void> _syncCurrentProgress() async {
-    if (_loadedUrl == null || _isSeeking) return;
-    final position = _player.state.position.inSeconds;
+  Duration _effectivePosition() {
+    return _streamBaseOffset + _player.state.position;
+  }
+
+  Future<void> _syncCurrentProgress({
+    bool forceCompleted = false,
+    bool allowWhileSeeking = false,
+  }) async {
+    if (_loadedUrl == null) return;
+    if (_isSeeking && !allowWhileSeeking && !forceCompleted) return;
+    if (!_initialSeekSettled && !forceCompleted) return;
+    final rawPos =
+        (_isSeeking && allowWhileSeeking)
+            ? _polledPosition.value
+            : _effectivePosition();
     final playerDur = _player.state.duration.inSeconds;
     // fMP4 流的 duration 不可靠，优先使用播放计划的时长
     final duration =
         _currentDurationSeconds > 0 ? _currentDurationSeconds : playerDur;
+    final position =
+        forceCompleted && duration > 0 ? duration : rawPos.inSeconds;
     if (position <= 0 && duration <= 0) return;
     try {
       await _playbackService.updateProgress(
         videoItemId: widget.videoItemId,
         positionSeconds: position,
         durationSeconds: duration,
-        completed: isMoviePlaybackCompleted(position, duration),
+        completed:
+            forceCompleted || isMoviePlaybackCompleted(position, duration),
       );
     } catch (_) {
       devLog('播放进度同步失败');
@@ -1721,7 +1845,7 @@ extension _MoviePlayerPageProgress on _MoviePlayerPageState {
     _progressSyncService.start(
       videoItemId: widget.videoItemId,
       interval: const Duration(seconds: 20),
-      readPositionSeconds: () => _player.state.position.inSeconds,
+      readPositionSeconds: () => _effectivePosition().inSeconds,
       readDurationSeconds: () {
         final playerDuration = _player.state.duration.inSeconds;
         // 与 _syncCurrentProgress 保持一致：fMP4 流的 playerDuration 常为已缓冲长度，
@@ -1730,7 +1854,7 @@ extension _MoviePlayerPageProgress on _MoviePlayerPageState {
       },
       computeCompleted:
           (position, duration) => isMoviePlaybackCompleted(position, duration),
-      shouldSkip: () => _isSeeking,
+      shouldSkip: () => _isSeeking || !_initialSeekSettled,
       onSyncFailed: _notifyProgressSyncDeferred,
       onSyncSucceeded: _clearProgressSyncWarning,
     );
@@ -1758,10 +1882,11 @@ extension _MoviePlayerPageProgress on _MoviePlayerPageState {
 
   void _seekRelative(int seconds) {
     // 连续点击 ±10s 时优先基于上次目标位置累加，避免 libmpv 异步更新滞后吞掉连点偏移。
-    final base = _isSeeking ? _polledPosition.value : _player.state.position;
+    final base = _isSeeking ? _polledPosition.value : _effectivePosition();
     final target = _clampSeekTarget(base + Duration(seconds: seconds));
     _polledPosition.value = target;
     _isSeeking = true;
+    _initialSeekSettled = true;
     _seekToPosition(target);
   }
 
@@ -1796,16 +1921,35 @@ extension _MoviePlayerPageProgress on _MoviePlayerPageState {
       clampedTarget,
       plan.durationSeconds,
     );
+    // 服务端转码流起点 > 0 时，直接按目标秒数重开流，避免向相对 0 点的 MSE 媒体元素错误 seek。
+    if (_streamBaseOffset > Duration.zero &&
+        targetSeconds < _streamBaseOffset.inSeconds) {
+      _polledPosition.value = Duration(seconds: targetSeconds);
+      _updateState(() {
+        _seekStart = targetSeconds;
+        _loadedUrl = null;
+      });
+      final currentPlan = _readPlaybackPlan();
+      if (currentPlan is AsyncData<PlaybackPlan>) {
+        _openIfNeeded(currentPlan.value);
+      } else {
+        _updateState(() => _isSeeking = false);
+      }
+      return;
+    }
+    final relativeTargetSeconds = (targetSeconds - _streamBaseOffset.inSeconds)
+        .clamp(0, targetSeconds);
     final positionBeforeSeek = _player.state.position;
-    await _player.seek(Duration(seconds: targetSeconds));
+    await _player.seek(Duration(seconds: relativeTargetSeconds));
     // 用「首个位置事件」代替固定 800ms 盲等：拖条的迟滞几乎全花在这段死等上，
     // 流恢复推进通常在几十毫秒内；探测上限仍是 800ms，判定口径不变。
     await _awaitSeekProgress(positionBeforeSeek);
     if (!mounted || generation != _seekGeneration) return;
-    final posAfter = _player.state.position;
-    final driftMs = (posAfter.inMilliseconds - targetSeconds * 1000).abs();
+    final effectiveAfter = _effectivePosition();
+    final driftMs =
+        (effectiveAfter.inMilliseconds - targetSeconds * 1000).abs();
     if (driftMs < 5000) {
-      _polledPosition.value = posAfter;
+      _polledPosition.value = effectiveAfter;
       _updateState(() {
         _isSeeking = false;
       });
@@ -1833,8 +1977,8 @@ extension _MoviePlayerPageProgress on _MoviePlayerPageState {
 extension _MoviePlayerPageTracks on _MoviePlayerPageState {
   void _switchAudioMode(String mode) {
     if (_audioMode == mode) return;
-    // 切换音轨前记录当前播放秒数，重开流后原地续播不跳回片头或旧断点。
-    final currentSeconds = _player.state.position.inSeconds;
+    // 切换音轨前记录当前真实播放秒数（含转码流偏移），重开流后原地续播不跳回片头或旧断点。
+    final currentSeconds = _effectivePosition().inSeconds;
     _updateState(() => _audioMode = mode);
     _loadedUrl = null;
     final plan = _readPlaybackPlan();
@@ -1955,23 +2099,9 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
       _initialAudioModeResolved = true;
       _audioMode = plan.hasAudioCache ? 'cached' : 'original';
     }
-    // Web 端有 streamUrl 时使用转码流，否则使用原始 URL
-    final playbackUrl = _resolvePlaybackUrl(plan);
-    devLog(
-      '[_openIfNeeded] mode=${plan.mode}, '
-      'hasStreamUrl=${plan.streamUrl?.isNotEmpty == true}, '
-      'audioMode=$_audioMode, '
-      'isWeb=$isWebPlatform',
-    );
-    if (_loadedUrl == playbackUrl || playbackUrl.isEmpty) return;
-    _loadedUrl = playbackUrl;
-    final generation = ++_openGeneration;
-
-    // 续播：优先使用重试保留的当前位置，其次使用播放计划自带的已存进度；
-    // 仅主条目套用进度，播放器内切集不携带主条目位置；
-    // 进度接近片尾（≥95%）视为已看完，从头播放。
+    // 先算清续播/拖拽目标秒数再拼播放 URL：Web 端转码流通过 start 参数由服务端定位，
+    // 若先拼 URL 再算 resumeSeconds，Web 端转码续播/切音轨/重试全部退回 00:00。
     final retryResume = _pendingRetryResumeSeconds;
-    _pendingRetryResumeSeconds = null;
     final isMainItem = plan.videoItemId == widget.videoItemId;
     final resumeSeconds =
         overrideResumeSeconds ??
@@ -1983,6 +2113,38 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
               positionSeconds: plan.positionSeconds,
               durationSeconds: plan.durationSeconds,
             ));
+    final streamStartApplied =
+        isWebPlatform && plan.streamUrl?.isNotEmpty == true;
+    final effectiveStartSeconds =
+        _seekStart > 0 ? _seekStart : (streamStartApplied ? resumeSeconds : 0);
+
+    // Web 端有 streamUrl 时使用转码流，否则使用原始 URL
+    final playbackUrl = _resolvePlaybackUrl(
+      plan,
+      startSeconds: effectiveStartSeconds,
+    );
+    devLog(
+      '[_openIfNeeded] mode=${plan.mode}, '
+      'hasStreamUrl=${plan.streamUrl?.isNotEmpty == true}, '
+      'audioMode=$_audioMode, '
+      'startSeconds=$effectiveStartSeconds, '
+      'isWeb=$isWebPlatform',
+    );
+    if (_loadedUrl == playbackUrl || playbackUrl.isEmpty) return;
+    _loadedUrl = playbackUrl;
+    _pendingRetryResumeSeconds = null;
+    _streamBaseOffset =
+        streamStartApplied
+            ? Duration(seconds: effectiveStartSeconds)
+            : Duration.zero;
+    _initialSeekSettled =
+        (widget.fromStart && isMainItem) ||
+        (resumeSeconds <= 0 && _seekStart <= 0) ||
+        streamStartApplied;
+    if (streamStartApplied && effectiveStartSeconds > 0) {
+      _polledPosition.value = Duration(seconds: effectiveStartSeconds);
+    }
+    final generation = ++_openGeneration;
 
     // Web 端遇到远程外部视频且浏览器无法硬解时（后端返回 webFallbackReason），
     // 直接释放既有租约并给出清晰指引，不再挂起无用的 Redis 播放会话。
@@ -2042,7 +2204,7 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
           lower.contains('failed to open');
       if (shouldAutoRefresh && !_autoRefreshTriedForCurrentUrl) {
         _autoRefreshTriedForCurrentUrl = true;
-        final currentSec = _player.state.position.inSeconds;
+        final currentSec = _effectivePosition().inSeconds;
         _pendingRetryResumeSeconds = currentSec > 0 ? currentSec : null;
         _loadedUrl = null;
         _invalidatePlaybackPlan();
@@ -2065,6 +2227,12 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
     _playingSub = _player.stream.playing.listen((playing) {
       if (!mounted || generation != _openGeneration) return;
       _playbackSessionLease?.notifyPlayingChanged(playing);
+      unawaited(
+        PipService.instance().setVideoPlaybackActive(
+          active: playing,
+          owner: widget.videoItemId,
+        ),
+      );
       if (playing) {
         _pauseBackgroundMusic();
       }
@@ -2117,15 +2285,21 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
       if (!mounted || generation != _openGeneration) {
         return;
       }
+      if (_playbackSpeed != 1.0) {
+        await _player.setRate(_playbackSpeed);
+        if (!mounted || generation != _openGeneration) {
+          return;
+        }
+      }
 
       // 监听缓冲状态
       _bufferingSub?.cancel();
       _bufferingSub = _player.stream.buffering.listen((buffering) {
-        if (!mounted) return;
-        if (buffering) {
-          // 缓冲开始：记录当前播放状态
+        if (!mounted || generation != _openGeneration) return;
+        if (buffering && !_isBuffering) {
+          // 仅在由非缓冲切入缓冲的瞬间记录播放态，避免连续两次 buffering(true) 覆盖为 false。
           _wasPlayingBeforeBuffering = _player.state.playing;
-        } else if (_wasPlayingBeforeBuffering) {
+        } else if (!buffering && _wasPlayingBeforeBuffering) {
           // 缓冲结束且之前正在播放：自动恢复播放
           _wasPlayingBeforeBuffering = false;
           _player.play();
@@ -2137,9 +2311,12 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
       _bufferPollTimer?.cancel();
       _bufferPollTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
         if (!mounted) return;
-        // 暂停且不在缓冲时浏览器不会继续消费流，轮询只会制造无意义的重建。
-        if (!_player.state.playing && !_isBuffering) return;
-        final buffer = _player.state.buffer;
+        if (!_player.state.playing &&
+            !_isBuffering &&
+            _bufferProgress.value >= 0.999) {
+          return;
+        }
+        final buffer = _streamBaseOffset + _player.state.buffer;
         // fMP4 流的 duration 不可靠，优先使用播放计划的时长
         final durationMs =
             plan.durationSeconds > 0
@@ -2159,7 +2336,10 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
         _,
       ) {
         if (!mounted || _isSeeking || !_player.state.playing) return;
-        final pos = _player.state.position;
+        final pos = _effectivePosition();
+        if (!_initialSeekSettled && pos.inSeconds > 0) {
+          _initialSeekSettled = true;
+        }
         if (pos > Duration.zero && _autoRefreshTriedForCurrentUrl) {
           // 播放已实际推进，说明新一轮计划有效，恢复后续过期自动续刷额度。
           _autoRefreshTriedForCurrentUrl = false;
@@ -2177,8 +2357,6 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
 
       // 优先 seek 到用户拖拽目标（_seekStart），其次恢复上次播放进度。
       // Web 转码流已在 URL 的 start 参数上完成定位，不能再对 MSE 时间轴 seek。
-      final streamStartApplied =
-          isWebPlatform && plan.streamUrl?.isNotEmpty == true;
       if (_seekStart > 0) {
         if (!streamStartApplied) {
           await _player.seek(Duration(seconds: _seekStart));
@@ -2187,6 +2365,7 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
           }
         }
         _polledPosition.value = Duration(seconds: _seekStart);
+        _initialSeekSettled = true;
         _updateState(() {
           _isSeeking = false;
         });
@@ -2198,22 +2377,22 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
         if (!mounted || generation != _openGeneration) {
           return;
         }
+        _polledPosition.value = Duration(seconds: resumeSeconds);
+        _initialSeekSettled = true;
       }
-      await _syncCurrentProgress();
-      if (!mounted || generation != _openGeneration) {
-        return;
-      }
+      // 不在 open() 刚返回时立即上报进度：原生端 libmpv 初始 start seek 异步完成前
+      // position 仍为 0，立刻上报会把服务端续播点清零；交由周期同步与退出同步在落位后上报。
       _startProgressSync(plan);
     });
   }
 
   /// 解析实际播放 URL：Web 端有 streamUrl 时优先使用服务端转码流
-  String _resolvePlaybackUrl(PlaybackPlan plan) {
+  String _resolvePlaybackUrl(PlaybackPlan plan, {int? startSeconds}) {
     return _playbackService.resolvePlaybackUrl(
       plan,
       useWebStream: isWebPlatform,
       audioMode: _audioMode,
-      startSeconds: _seekStart,
+      startSeconds: startSeconds ?? _seekStart,
     );
   }
 
@@ -2509,17 +2688,36 @@ extension _MoviePlayerSubtitles on _MoviePlayerPageState {
   void _displaySubtitleCues(List<SubtitleCue> cues, int generation) {
     if (!mounted || generation != _subtitleGeneration) return;
     _subtitlePositionSub?.cancel();
+    if (_subtitlePolledListener != null) {
+      _polledPosition.removeListener(_subtitlePolledListener!);
+      _subtitlePolledListener = null;
+    }
     _updateState(() => _subtitleCues = cues);
     _activeCueIndex.value = -1;
+    _activeSubtitleText.value = '';
     var lastIndex = -1;
-    _subtitlePositionSub = _player.stream.position.listen((position) {
+    var lastText = '';
+    void syncAt(Duration position) {
       if (!mounted || _subtitleCues.isEmpty) return;
       final newIndex = findActiveSubtitleCueIndex(_subtitleCues, position);
       if (newIndex != lastIndex) {
         lastIndex = newIndex;
         _activeCueIndex.value = newIndex;
       }
+      final newText = findActiveSubtitleText(_subtitleCues, position);
+      if (newText != lastText) {
+        lastText = newText;
+        _activeSubtitleText.value = newText;
+      }
+    }
+
+    // 同步监听 _polledPosition（含转码流偏移，250ms 平滑刷新）与原生 position 事件。
+    _subtitlePolledListener = () => syncAt(_polledPosition.value);
+    _polledPosition.addListener(_subtitlePolledListener!);
+    _subtitlePositionSub = _player.stream.position.listen((_) {
+      syncAt(_effectivePosition());
     });
+    syncAt(_effectivePosition());
   }
 
   void _toggleSubtitle(PlaybackPlan plan) {
@@ -2550,6 +2748,7 @@ extension _MoviePlayerChrome on _MoviePlayerPageState {
     });
     _volumeListenable.value = _volume;
     unawaited(_player.setVolume(_volume));
+    _schedulePersistVolume(_isMuted ? _volumeBeforeMute : _volume, _isMuted);
     _showTopOsd(
       icon: _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
       label: '${_volume.round()}%',
@@ -2559,6 +2758,8 @@ extension _MoviePlayerChrome on _MoviePlayerPageState {
   void _toggleFullscreen() {
     if (isDesktopPlatform) {
       // 桌面全屏走手动全屏统一入口；本页租约仅移动端表达沉浸态。
+      _desktopFullscreenToggled =
+          !ref.read(windowChromeControllerProvider).isFullscreen;
       unawaited(_windowChromeController.toggleFullscreen());
       return;
     }

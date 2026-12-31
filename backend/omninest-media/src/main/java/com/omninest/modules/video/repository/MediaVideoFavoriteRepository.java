@@ -34,6 +34,8 @@ public interface MediaVideoFavoriteRepository extends JpaRepository<MediaVideoFa
 
     void deleteByOwnerUserIdAndVideoItemIdIn(UUID ownerUserId, Collection<UUID> videoItemIds);
 
+    void deleteByOwnerUserId(UUID ownerUserId);
+
     /**
      * 按 videoItemId 删除所有用户的收藏（共享空间文件清理用）。
      */

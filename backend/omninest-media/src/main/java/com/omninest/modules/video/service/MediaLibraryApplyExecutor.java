@@ -136,9 +136,8 @@ public class MediaLibraryApplyExecutor {
                 throw new BusinessException(ErrorCode.CONFLICT, "当前媒体发现运行不能开始入库");
             }
             candidateRepository.resetInterruptedCandidates(event.ownerUserId(), event.scanRunId());
-            if ("PARTIAL".equals(run.getStatus())) {
-                candidateRepository.resetSelectedFailures(event.ownerUserId(), event.scanRunId());
-            }
+            // 入队前状态已被切到 QUEUED，此处无条件复位已选失败候选以支持 PARTIAL/FAILED 续跑。
+            candidateRepository.resetSelectedFailures(event.ownerUserId(), event.scanRunId());
             VideoLibrarySource source = requireSource(event.ownerUserId(), event.sourceId());
             run.setStatus("APPLYING");
             run.setPhase("APPLY");
@@ -170,6 +169,9 @@ public class MediaLibraryApplyExecutor {
             MediaScanRun current = requireRun(event.ownerUserId(), event.scanRunId());
             if ("CANCELLED".equals(current.getStatus()) || taskRecordService.isCancelled(event.taskId())) {
                 taskRecordService.markCancelled(event.taskId());
+                if (!"CANCELLED".equals(current.getStatus())) {
+                    convergeCancelled(event);
+                }
                 return false;
             }
             if ("PAUSED".equals(current.getStatus())) {
@@ -402,6 +404,25 @@ public class MediaLibraryApplyExecutor {
                 applied,
                 failed
         );
+    }
+
+    private void convergeCancelled(LocalVideoLibraryApplyRequestedEvent event) {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        transaction.executeWithoutResult(status -> {
+            runRepository.findByIdAndOwnerUserId(event.scanRunId(), event.ownerUserId()).ifPresent(run -> {
+                if (!List.of("COMPLETED", "CANCELLED").contains(run.getStatus())) {
+                    run.setStatus("CANCELLED");
+                    run.setFinishedAt(Instant.now());
+                    runRepository.save(run);
+                }
+            });
+            sourceRepository.findByIdAndOwnerUserId(event.sourceId(), event.ownerUserId()).ifPresent(source -> {
+                if ("APPLYING".equals(source.getScanStatus()) || "QUEUED".equals(source.getScanStatus())) {
+                    source.setScanStatus("CANCELLED");
+                    sourceRepository.save(source);
+                }
+            });
+        });
     }
 
     private void markFailed(LocalVideoLibraryApplyRequestedEvent event, RuntimeException exception) {

@@ -50,4 +50,17 @@ public class MediaPlaybackCleanupService {
         }
         playbackProgressRepository.deleteByMediaTypeAndMediaKeyIn(mediaType.value(), mediaKeys);
     }
+
+    /**
+     * 删除指定用户的全部媒体播放进度（账号注销清理用）。
+     *
+     * @param ownerUserId 所有者用户 ID
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteAllByOwnerUserId(UUID ownerUserId) {
+        if (ownerUserId == null) {
+            return;
+        }
+        playbackProgressRepository.deleteByOwnerUserId(ownerUserId);
+    }
 }

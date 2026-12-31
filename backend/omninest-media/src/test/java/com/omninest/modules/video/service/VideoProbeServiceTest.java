@@ -245,6 +245,32 @@ class VideoProbeServiceTest {
         assertEquals("matroska", reloaded.getContainerFormat());
     }
 
+    @Test
+    void probeIgnoresAttachedPicCoverAndKeepsPrimaryAudioStream() throws Exception {
+        enableLocalProbe();
+        String json = """
+                {"streams":[
+                  {"index":0,"codec_type":"video","codec_name":"hevc","width":3840,"height":2160,"disposition":{"default":1,"attached_pic":0}},
+                  {"index":1,"codec_type":"audio","codec_name":"aac","disposition":{"default":1}},
+                  {"index":2,"codec_type":"audio","codec_name":"ac3","disposition":{"default":0}},
+                  {"index":3,"codec_type":"video","codec_name":"mjpeg","width":600,"height":900,"disposition":{"attached_pic":1}},
+                  {"index":5,"codec_type":"subtitle","codec_name":"srt","tags":{"language":"chi","title":"中字"}}
+                ],"format":{"format_name":"mov,mp4,m4a,3gp,3g2,mj2","duration":"7200.5"}}
+                """;
+        stubProbeOutput(json, json);
+        stubContentReadable();
+        MediaVideoItem item = videoItem();
+
+        service.probe(item);
+
+        assertEquals("hevc", item.getVideoCodec());
+        assertEquals(3840, item.getResolutionWidth());
+        assertEquals(2160, item.getResolutionHeight());
+        assertEquals("aac", item.getAudioCodec());
+        assertEquals(1, trackStore.size());
+        assertEquals(5, trackStore.get(0).getStreamIndex());
+    }
+
     private void enableLocalProbe() throws Exception {
         when(processExecutor.execute(eq(List.of("ffprobe", "-version")), any()))
                 .thenReturn(new VideoProcessExecutor.Result(0, "", false, false));

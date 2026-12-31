@@ -23,6 +23,8 @@ class _EpisodesTabState extends ConsumerState<_EpisodesTab> {
   final GlobalKey _anchorRowKey = GlobalKey(debugLabel: 'series-anchor-ep');
   final Set<int> _expandedSeasons = <int>{};
   bool _initializedExpanded = false;
+  bool _userToggledSeason = false;
+  int? _appliedResumeSeason;
   String? _busyEpisodeId;
   String? _scrolledAnchorSignature;
 
@@ -32,6 +34,8 @@ class _EpisodesTabState extends ConsumerState<_EpisodesTab> {
     if (oldWidget.detail.series.id != widget.detail.series.id) {
       _expandedSeasons.clear();
       _initializedExpanded = false;
+      _userToggledSeason = false;
+      _appliedResumeSeason = null;
       _scrolledAnchorSignature = null;
       return;
     }
@@ -156,7 +160,17 @@ class _EpisodesTabState extends ConsumerState<_EpisodesTab> {
     );
     if (!_initializedExpanded) {
       _initializedExpanded = true;
+      _appliedResumeSeason = resumeSeasonNumber;
       _expandedSeasons.add(initialSeasonNumber);
+    } else if (!_userToggledSeason &&
+        widget.selectedSeasonNumber == null &&
+        resumeSeasonNumber != null &&
+        resumeSeasonNumber != _appliedResumeSeason) {
+      // 续播意图异步就绪后自动切到对应季，避免首帧锁死在第 1 季。
+      _appliedResumeSeason = resumeSeasonNumber;
+      _expandedSeasons
+        ..clear()
+        ..add(initialSeasonNumber);
     }
     final historyByItem = <String, MovieWatchHistory>{
       for (final h in historyList) h.videoItemId: h,
@@ -185,6 +199,7 @@ class _EpisodesTabState extends ConsumerState<_EpisodesTab> {
               onToggle: () {
                 final seasonNumber = seasons[index].seasonNumber;
                 final willExpand = !_expandedSeasons.contains(seasonNumber);
+                _userToggledSeason = true;
                 setState(() {
                   if (willExpand) {
                     _expandedSeasons.add(seasonNumber);
@@ -1053,6 +1068,15 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
   String? _busyEpisodeId;
   int? _seasonFilter;
 
+  @override
+  void didUpdateWidget(covariant _FilesTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.seriesId != widget.seriesId) {
+      _seasonFilter = null;
+      _busyEpisodeId = null;
+    }
+  }
+
   Future<void> _setDefaultEpisodeVersion(MovieVideoItem episode) async {
     final l10n = AppLocalizations.of(context);
     setState(() => _busyEpisodeId = episode.id);
@@ -1331,26 +1355,35 @@ class _SubtitlesTabState extends ConsumerState<_SubtitlesTab> {
 
   Future<void> _pickAndUploadSubtitle(String videoItemId) async {
     final l10n = AppLocalizations.of(context);
-    final picked = await FilePick.pickFiles(
-      allowedExtensions: const ['srt', 'vtt'],
-    );
-    final file = picked.singleOrNull;
-    if (file == null || !mounted) return;
-    final length = await file.length();
-    if (!mounted) return;
-    if (length != null && length > maxLocalSubtitleBytes) {
-      showDesktopToast(
-        context,
-        l10n.videoSubtitleFileTooLarge,
-        kind: DesktopToastKind.error,
-        icon: DesktopIcons.info,
-      );
-      return;
-    }
-    final bytes = await file.readBytes();
-    if (!mounted || bytes.isEmpty) return;
-    setState(() => _uploading = true);
     try {
+      final picked = await FilePick.pickFiles(
+        allowedExtensions: const ['srt', 'vtt'],
+      );
+      final file = picked.singleOrNull;
+      if (file == null || !mounted) return;
+      final length = await file.length();
+      if (!mounted) return;
+      if (length != null && length > maxLocalSubtitleBytes) {
+        showDesktopToast(
+          context,
+          l10n.videoSubtitleFileTooLarge,
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+        return;
+      }
+      final bytes = await file.readBytes();
+      if (!mounted || bytes.isEmpty) return;
+      if (bytes.length > maxLocalSubtitleBytes) {
+        showDesktopToast(
+          context,
+          l10n.videoSubtitleFileTooLarge,
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+        return;
+      }
+      setState(() => _uploading = true);
       await ref
           .read(movieCenterControllerProvider.notifier)
           .uploadSubtitle(
@@ -1358,7 +1391,7 @@ class _SubtitlesTabState extends ConsumerState<_SubtitlesTab> {
             fileName: file.name,
             bytes: bytes,
             mimeType: _subtitleMime(file.extension),
-            language: 'und',
+            language: inferSubtitleLanguage(file.name),
           );
       if (!mounted) return;
       ref.invalidate(movieSubtitlesProvider(videoItemId));

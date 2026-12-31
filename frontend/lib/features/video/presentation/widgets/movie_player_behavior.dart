@@ -136,8 +136,15 @@ int clampMovieSeekSeconds(Duration target, int durationSeconds) {
 }
 
 /// 判断播放进度是否已进入片尾完成区间。
+///
+/// 要求 positionSeconds > 0（避免 <=20s 短视频在 0 秒误判完播），
+/// 同时对齐 95% 续播清零阈值与片尾 20 秒窗口。
 bool isMoviePlaybackCompleted(int positionSeconds, int durationSeconds) {
-  return durationSeconds > 0 && positionSeconds >= durationSeconds - 20;
+  if (durationSeconds <= 0 || positionSeconds <= 0) {
+    return false;
+  }
+  return positionSeconds >= durationSeconds - 20 ||
+      positionSeconds >= durationSeconds * 0.95;
 }
 
 /// 计算打开播放器时应恢复的秒数。
@@ -183,4 +190,36 @@ int findActiveSubtitleCueIndex(List<SubtitleCue> cues, Duration position) {
     }
   }
   return -1;
+}
+
+/// 查找当前位置全部重叠生效的字幕文本（按出现顺序拼接），支持双人对话与招牌+台词同屏。
+String findActiveSubtitleText(List<SubtitleCue> cues, Duration position) {
+  final positionMs = position.inMilliseconds;
+  if (cues.isEmpty) {
+    return '';
+  }
+  int low = 0;
+  int high = cues.length;
+  while (low < high) {
+    final mid = (low + high) >> 1;
+    if (cues[mid].startMs <= positionMs) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  final active = <String>[];
+  // 向前扫描重叠区间（通常极短，遇到间隔超过 2 分钟的早先条目提前止步兼顾长文件性能）。
+  for (var index = low - 1; index >= 0; index--) {
+    final cue = cues[index];
+    if (positionMs <= cue.endMs) {
+      active.add(cue.text);
+    } else if (positionMs - cue.startMs > 120000) {
+      break;
+    }
+  }
+  if (active.isEmpty) {
+    return '';
+  }
+  return active.reversed.join('\n');
 }

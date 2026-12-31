@@ -476,6 +476,9 @@ public class MovieEngagementService {
     public void deleteCollection(UUID ownerUserId, UUID collectionId) {
         MediaVideoCollection collection = collectionRepository.findByIdAndOwnerUserId(collectionId, ownerUserId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "合集不存在"));
+        if ("WATCHLIST".equalsIgnoreCase(collection.getCollectionType())) {
+            throw new BusinessException(ErrorCode.CONFLICT, "系统内置待看清单不允许删除");
+        }
         collectionItemRepository.deleteByOwnerUserIdAndCollectionId(ownerUserId, collectionId);
         collectionRepository.delete(collection);
         invalidateDashboardCache(ownerUserId);
@@ -494,12 +497,14 @@ public class MovieEngagementService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteHistoryItem(UUID ownerUserId, UUID historyId) {
         historyRepository.deleteByOwnerUserIdAndId(ownerUserId, historyId);
+        invalidateDashboardCache(ownerUserId);
         recordEvent(ownerUserId, "VIDEO_HISTORY", historyId, SyncAction.DELETED, Map.of());
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void clearHistory(UUID ownerUserId) {
         historyRepository.deleteByOwnerUserId(ownerUserId);
+        invalidateDashboardCache(ownerUserId);
         syncEventService.invalidate(ownerUserId, SyncScope.VIDEO, "VIDEO_HISTORY", Map.of());
     }
 
