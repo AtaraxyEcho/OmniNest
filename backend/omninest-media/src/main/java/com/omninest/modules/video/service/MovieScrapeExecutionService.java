@@ -520,12 +520,18 @@ public class MovieScrapeExecutionService {
     }
 
     private ScrapeAssetPlan prepareEpisodeTargets(MediaVideoItem item, ScrapeCandidateDto candidate, boolean force) {
+        UUID previousSeriesId = item.getSeriesId();
         // 扫描阶段已经建立 Series/Season/Episode 层级，刮削只更新 Series，不按 Episode 再次搜索。
         MediaTvSeries series = resolveSeries(item, candidate);
         // 强制重刮或还没有海报的系列需要拉取外部图片；判断必须在落库前取，资产同步在事务外进行。
         boolean seriesNeedsAssets = force || series.getPosterFileId() == null;
         applySeriesCandidate(series, candidate, force);
         tvSeriesRepository.save(series);
+
+        // 若从扫描占位系列合并到已有 TMDB 规范系列，同步迁走旧系列下的同剧兄弟分集，避免整部剧分裂成两套。
+        if (previousSeriesId != null && !previousSeriesId.equals(series.getId())) {
+            migrateMergedSeriesSiblings(item, previousSeriesId, series.getId());
+        }
 
         // 查找或创建 MediaTvSeason
         Integer seasonNumber = item.getSeasonNumber();
@@ -626,6 +632,9 @@ public class MovieScrapeExecutionService {
     /**
      * 优先沿用扫描阶段建立的系列；若目标 TMDB ID 已被同账号另一条规范系列占用，
      * 改为复用规范系列以避免写入 tmdbId 触发 uk_series_owner_tmdb 唯一约束崩溃。
+     *
+     * <p>不原地改写规范系列的 {@code librarySourceId}，防止与尚未合并清理的扫描占位系列
+     * 冲突触发 {@code uk_media_tv_series_local_identity}。</p>
      */
     private MediaTvSeries resolveSeries(MediaVideoItem item, ScrapeCandidateDto candidate) {
         Integer candidateTmdbId = parsePositiveInt(candidate.externalId());
@@ -634,9 +643,6 @@ public class MovieScrapeExecutionService {
                     .findFirstByTmdbIdAndOwnerUserIdOrderByCreatedAtAsc(candidateTmdbId, item.getOwnerUserId())
                     .orElse(null);
             if (canonical != null) {
-                if (canonical.getLibrarySourceId() == null && item.getLibrarySourceId() != null) {
-                    canonical.setLibrarySourceId(item.getLibrarySourceId());
-                }
                 return canonical;
             }
         }
@@ -649,6 +655,38 @@ public class MovieScrapeExecutionService {
             }
         }
         return findOrCreateSeries(item.getOwnerUserId(), candidate, item.getLibrarySourceId());
+    }
+
+    private void migrateMergedSeriesSiblings(MediaVideoItem currentItem, UUID oldSeriesId, UUID canonicalSeriesId) {
+        List<MediaVideoItem> siblings = videoItemRepository
+                .findByOwnerUserIdAndSeriesIdOrderBySeasonNumberAscEpisodeNumberAsc(
+                        currentItem.getOwnerUserId(), oldSeriesId)
+                .stream()
+                .filter(sibling -> !sibling.getId().equals(currentItem.getId()))
+                .toList();
+        if (siblings.isEmpty()) {
+            return;
+        }
+        for (MediaVideoItem sibling : siblings) {
+            sibling.setSeriesId(canonicalSeriesId);
+            Integer sNum = sibling.getSeasonNumber();
+            if (sNum != null) {
+                MediaTvSeason targetSeason = findOrCreateSeason(
+                        currentItem.getOwnerUserId(), canonicalSeriesId, sNum);
+                sibling.setSeasonId(targetSeason.getId());
+                if (sibling.getEpisodeNumber() != null) {
+                    MediaTvEpisode targetEp = findOrCreateEpisode(
+                            currentItem.getOwnerUserId(),
+                            canonicalSeriesId,
+                            targetSeason.getId(),
+                            sNum,
+                            sibling.getEpisodeNumber()
+                    );
+                    sibling.setEpisodeId(targetEp.getId());
+                }
+            }
+        }
+        videoItemRepository.saveAll(siblings);
     }
 
     private Integer parsePositiveInt(String raw) {

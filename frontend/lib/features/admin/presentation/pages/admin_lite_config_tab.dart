@@ -105,6 +105,7 @@ class _AdminLiteConfigTabState extends ConsumerState<_AdminLiteConfigTab> {
 
         Future<void> refreshConfigs() async {
           ref.invalidate(adminConfigsProvider);
+          ref.invalidate(readerTtsConfigStatusProvider);
           await ref.read(adminConfigsProvider.future);
         }
 
@@ -123,6 +124,20 @@ class _AdminLiteConfigTabState extends ConsumerState<_AdminLiteConfigTab> {
               modifiedCount: modifiedCount,
               restartCount: restartCount,
             );
+
+            final showReaderTtsCard =
+                visible.any((item) => item.category == 'reader') &&
+                (effectiveGroup != null ||
+                    q.contains('tts') ||
+                    q.contains('语音'));
+            final readerTtsCard =
+                showReaderTtsCard
+                    ? _AdminPanelCard(
+                      showDividers: false,
+                      padding: const EdgeInsets.all(16),
+                      children: const [AdminReaderTtsSection()],
+                    )
+                    : null;
 
             final itemsPanel =
                 visible.isEmpty
@@ -195,7 +210,13 @@ class _AdminLiteConfigTabState extends ConsumerState<_AdminLiteConfigTab> {
                               child: ListView(
                                 physics: const AlwaysScrollableScrollPhysics(),
                                 padding: EdgeInsets.only(bottom: bottomPad),
-                                children: [itemsPanel],
+                                children: [
+                                  if (readerTtsCard != null) ...[
+                                    readerTtsCard,
+                                    const SizedBox(height: 12),
+                                  ],
+                                  itemsPanel,
+                                ],
                               ),
                             ),
                           ),
@@ -236,6 +257,10 @@ class _AdminLiteConfigTabState extends ConsumerState<_AdminLiteConfigTab> {
                     },
                   ),
                   const SizedBox(height: 12),
+                  if (readerTtsCard != null) ...[
+                    readerTtsCard,
+                    const SizedBox(height: 12),
+                  ],
                   itemsPanel,
                 ],
               ),

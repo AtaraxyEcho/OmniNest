@@ -8,6 +8,7 @@ import 'package:omninest/app/appearance/application/desktop_appearance_controlle
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_theme.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/app/theme/feature/video_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/widgets/mobile_sheet_semantics.dart';
@@ -106,6 +107,10 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   Timer? _flashTimer;
   double _playbackSpeed = 1.0;
   double _subtitleScale = 1.0;
+  double _subtitleOffsetSeconds = 0.0;
+  String _subtitleColor = 'white';
+  double _subtitleBgOpacity = 0.6;
+  bool _autoplayNextEnabled = true;
   int? _activeSubtitleId;
   List<AudioTrack> _availableAudioTracks = const [];
   List<SubtitleTrack> _availableEmbeddedSubtitles = const [];
@@ -132,8 +137,8 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
   bool _finalProgressSynced = false;
   bool _exiting = false;
   bool _switchingEpisode = false;
-  // seek 后保留起始位置，防止 _openIfNeeded 重新从头打开
-  int _seekStart = 0;
+  // seek 后保留起始位置（可空，确保 0 秒目标不会与「无待处理 seek」混淆）
+  int? _seekStart;
   // Web 服务端转码流（ffmpeg -ss <start>）的 PTS 从 0 开始，必须叠加起始偏移还原真实时间轴。
   Duration _streamBaseOffset = Duration.zero;
   // 初始续播 seek 尚未落位前禁止上报 0 秒进度，防止刚开播即把服务端续播点清零。
@@ -288,14 +293,25 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
       _pendingRetryResumeSeconds = null;
       _autoRefreshTriedForCurrentUrl = false;
       _loadedUrl = null;
-      _seekStart = 0;
+      _seekStart = null;
       _streamBaseOffset = Duration.zero;
       _initialSeekSettled = false;
       _switchingEpisode = false;
       _initialAudioModeResolved = false;
       _finalProgressSynced = false;
+      _subtitleGeneration++;
+      _subtitlePositionSub?.cancel();
+      _subtitlePositionSub = null;
+      if (_subtitlePolledListener != null) {
+        _polledPosition.removeListener(_subtitlePolledListener!);
+        _subtitlePolledListener = null;
+      }
       _subtitleCues = const [];
       _activeSubtitleId = null;
+      _subtitleOffsetSeconds = 0.0;
+      if (!isWebPlatform) {
+        unawaited(setOmniNestNativePlayerProperty(_player, 'sub-delay', '0'));
+      }
       _activeCueIndex.value = -1;
       _activeSubtitleText.value = '';
       _polledPosition.value = Duration.zero;
@@ -339,6 +355,10 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     }
     _completedSub?.cancel();
     _autoplayTimer?.cancel();
+    if (!_finalProgressSynced) {
+      // 在释放 _polledPosition 前同步最终进度，避免读取已销毁的 ValueNotifier。
+      unawaited(_syncCurrentProgress(allowWhileSeeking: true));
+    }
     _activeCueIndex.dispose();
     _activeSubtitleText.dispose();
     _feedbackNotifier.dispose();
@@ -348,9 +368,6 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
     _seekListenable.dispose();
     _brightnessDim.value = 0.0;
     _brightnessDim.dispose();
-    if (!_finalProgressSynced) {
-      unawaited(_syncCurrentProgress(allowWhileSeeking: true));
-    }
     unawaited(
       PipService.instance().setVideoPlaybackActive(
         active: false,
@@ -628,9 +645,9 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                           (isMobilePlatform ? 28.0 : 32.0) * _subtitleScale,
                       letterSpacing: 0.0,
                       wordSpacing: 0.0,
-                      color: Colors.white,
+                      color: _resolvedSubtitleTextColor,
                       fontWeight: FontWeight.normal,
-                      backgroundColor: Colors.black.withValues(alpha: 0.667),
+                      backgroundColor: _resolvedSubtitleBgColor,
                     ),
                   );
                   // 固定单层 Video 树结构，切画幅/铺满时不销毁重建 VideoState 避免画面黑闪。
@@ -655,6 +672,8 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                 controlsVisible: _showControls && !_isInPipMode,
                 isMobile: _useMobilePlayerChrome(context),
                 fontScale: _subtitleScale,
+                textColor: _resolvedSubtitleTextColor,
+                backgroundOpacity: _subtitleBgOpacity,
               ),
             // Web 端转码模式提示
             if (isWebPlatform && plan.streamUrl != null && _showStreamNotice)
@@ -934,9 +953,9 @@ class _MoviePlayerPageState extends ConsumerState<MoviePlayerPage>
                                         MobileEnvPalette.dark.onAccent,
                                   ),
                                   onPressed: () {
-                                    // 记录当前播放位置并强制刷新播放计划，避免重试继续复用已过期的令牌或预签名地址。
+                                    // 记录当前真实播放位置（含转码流偏移）并强制刷新播放计划，避免重试继续复用已过期的令牌或退回片头。
                                     final currentSec =
-                                        _player.state.position.inSeconds;
+                                        _effectivePosition().inSeconds;
                                     setState(() {
                                       _playbackError = null;
                                       _loadedUrl = null;
@@ -1070,6 +1089,12 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
         break;
       case MoviePlayerKeyboardAction.cycleAspectRatio:
         _cycleAspectRatio();
+        break;
+      case MoviePlayerKeyboardAction.subtitleDelayEarlier:
+        _setSubtitleOffset(_subtitleOffsetSeconds - 0.5);
+        break;
+      case MoviePlayerKeyboardAction.subtitleDelayLater:
+        _setSubtitleOffset(_subtitleOffsetSeconds + 0.5);
         break;
       case MoviePlayerKeyboardAction.previousEpisode:
         if (previousEpisode != null) {
@@ -1235,6 +1260,14 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     }
   }
 
+  Color get _resolvedSubtitleTextColor =>
+      _subtitleColor == 'yellow' ? VideoColors.subtitleYellow : Colors.white;
+
+  Color get _resolvedSubtitleBgColor =>
+      _subtitleBgOpacity <= 0.01
+          ? Colors.transparent
+          : Colors.black.withValues(alpha: _subtitleBgOpacity.clamp(0.0, 0.9));
+
   Future<void> _loadPersistedPlayerPreferences() async {
     try {
       final prefs = await ref.read(videoPlaybackPreferencesProvider.future);
@@ -1245,6 +1278,9 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
         _isMuted = prefs.muted || restoredVolume <= 0;
         _volume = restoredVolume;
         _playbackSpeed = prefs.playbackSpeed;
+        _subtitleColor = prefs.subtitleColor;
+        _subtitleBgOpacity = prefs.subtitleBgOpacity;
+        _autoplayNextEnabled = prefs.autoplayNextEpisode;
       });
       _volumeListenable.value = _volume;
       unawaited(_player.setVolume(_volume));
@@ -1254,6 +1290,62 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
     } on Object {
       // 测试或本地存储不可用时静默保留默认音量与 1.0x 倍速。
     }
+  }
+
+  void _setSubtitleOffset(double seconds) {
+    final normalized = (seconds.clamp(-10.0, 10.0) * 10).round() / 10.0;
+    _updateState(() => _subtitleOffsetSeconds = normalized);
+    if (!isWebPlatform) {
+      unawaited(
+        setOmniNestNativePlayerProperty(
+          _player,
+          'sub-delay',
+          normalized.toStringAsFixed(1),
+        ),
+      );
+    } else {
+      _subtitlePolledListener?.call();
+    }
+    final formatted =
+        normalized.abs() < 0.05
+            ? '0.0s'
+            : '${normalized > 0 ? '+' : ''}${normalized.toStringAsFixed(1)}s';
+    _showTopOsd(
+      icon: Icons.subtitles_rounded,
+      label: '${AppLocalizations.of(context).videoSubtitleOffset} $formatted',
+    );
+  }
+
+  void _setSubtitleColor(String color) {
+    final normalized = color == 'yellow' ? 'yellow' : 'white';
+    _updateState(() => _subtitleColor = normalized);
+    unawaited(
+      ref
+          .read(videoPlaybackPreferencesProvider.notifier)
+          .setSubtitleColor(normalized),
+    );
+  }
+
+  void _setSubtitleBgOpacity(double opacity) {
+    final clamped = opacity.clamp(0.0, 0.9).toDouble();
+    _updateState(() => _subtitleBgOpacity = clamped);
+    unawaited(
+      ref
+          .read(videoPlaybackPreferencesProvider.notifier)
+          .setSubtitleBgOpacity(clamped),
+    );
+  }
+
+  void _setAutoplayNextEpisode(bool enabled) {
+    _updateState(() => _autoplayNextEnabled = enabled);
+    if (!enabled) {
+      _cancelEpisodeAutoplay();
+    }
+    unawaited(
+      ref
+          .read(videoPlaybackPreferencesProvider.notifier)
+          .setAutoplayNextEpisode(enabled),
+    );
   }
 
   void _schedulePersistVolume(double volume, bool muted) {
@@ -1394,6 +1486,12 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
           ref.read(videoSubtitleScaleProvider.notifier).setScale(scale),
         );
       },
+      subtitleOffsetSeconds: _subtitleOffsetSeconds,
+      onSubtitleOffsetChanged: _setSubtitleOffset,
+      subtitleColor: _subtitleColor,
+      onSubtitleColorChanged: _setSubtitleColor,
+      subtitleBgOpacity: _subtitleBgOpacity,
+      onSubtitleBgOpacityChanged: _setSubtitleBgOpacity,
     );
   }
 
@@ -1450,6 +1548,10 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
         audioMode: _audioMode,
         activeSubtitleId: _activeSubtitleId,
         subtitleScale: _subtitleScale,
+        subtitleOffsetSeconds: _subtitleOffsetSeconds,
+        subtitleColor: _subtitleColor,
+        subtitleBgOpacity: _subtitleBgOpacity,
+        autoplayNextEpisode: _autoplayNextEnabled,
         isMuted: _isMuted,
         onSelectSpeed: _applyPlaybackSpeed,
         onSelectAspectRatio: (option) {
@@ -1468,6 +1570,10 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
             ref.read(videoSubtitleScaleProvider.notifier).setScale(scale),
           );
         },
+        onSubtitleOffsetChanged: _setSubtitleOffset,
+        onSubtitleColorChanged: _setSubtitleColor,
+        onSubtitleBgOpacityChanged: _setSubtitleBgOpacity,
+        onAutoplayNextChanged: _setAutoplayNextEpisode,
         onToggleMute: _toggleMute,
         onInfoTap: () => _showInfoPanel(plan),
         onClosed: _onPanelClosed,
@@ -1481,6 +1587,8 @@ extension _MoviePlayerPageInteractions on _MoviePlayerPageState {
       currentRatioLabel: _currentRatioLabel,
       audioMode: _audioMode,
       activeSubtitleId: _activeSubtitleId,
+      autoplayNextEpisode: _autoplayNextEnabled,
+      onAutoplayNextChanged: _setAutoplayNextEpisode,
       onSpeedTap: _showSpeedPanel,
       onAspectRatioTap: _showAspectRatioPanel,
       onAudioTap: _hasAudioControls(plan) ? () => _showAudioPanel(plan) : null,
@@ -1716,7 +1824,9 @@ extension _MoviePlayerPageAutoplay on _MoviePlayerPageState {
   }
 
   void _onEpisodeFinished() {
-    if (_autoplayDismissed || _autoplayNextEpisode != null) {
+    if (!_autoplayNextEnabled ||
+        _autoplayDismissed ||
+        _autoplayNextEpisode != null) {
       return;
     }
     final item =
@@ -1977,16 +2087,13 @@ extension _MoviePlayerPageProgress on _MoviePlayerPageState {
 extension _MoviePlayerPageTracks on _MoviePlayerPageState {
   void _switchAudioMode(String mode) {
     if (_audioMode == mode) return;
-    // 切换音轨前记录当前真实播放秒数（含转码流偏移），重开流后原地续播不跳回片头或旧断点。
+    // 切换音轨前记录当前真实播放秒数（含 0 秒），重开流后原地续播不跳回旧断点。
     final currentSeconds = _effectivePosition().inSeconds;
     _updateState(() => _audioMode = mode);
     _loadedUrl = null;
     final plan = _readPlaybackPlan();
     if (plan is AsyncData<PlaybackPlan>) {
-      _openIfNeeded(
-        plan.value,
-        overrideResumeSeconds: currentSeconds > 0 ? currentSeconds : null,
-      );
+      _openIfNeeded(plan.value, overrideResumeSeconds: currentSeconds);
     }
   }
 
@@ -2113,10 +2220,11 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
               positionSeconds: plan.positionSeconds,
               durationSeconds: plan.durationSeconds,
             ));
+    final pendingSeek = _seekStart;
     final streamStartApplied =
         isWebPlatform && plan.streamUrl?.isNotEmpty == true;
     final effectiveStartSeconds =
-        _seekStart > 0 ? _seekStart : (streamStartApplied ? resumeSeconds : 0);
+        pendingSeek ?? (streamStartApplied ? resumeSeconds : 0);
 
     // Web 端有 streamUrl 时使用转码流，否则使用原始 URL
     final playbackUrl = _resolvePlaybackUrl(
@@ -2139,9 +2247,9 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
             : Duration.zero;
     _initialSeekSettled =
         (widget.fromStart && isMainItem) ||
-        (resumeSeconds <= 0 && _seekStart <= 0) ||
+        (resumeSeconds <= 0 && pendingSeek == null) ||
         streamStartApplied;
-    if (streamStartApplied && effectiveStartSeconds > 0) {
+    if (streamStartApplied && (effectiveStartSeconds > 0 || pendingSeek == 0)) {
       _polledPosition.value = Duration(seconds: effectiveStartSeconds);
     }
     final generation = ++_openGeneration;
@@ -2291,6 +2399,16 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
           return;
         }
       }
+      if (!isWebPlatform && _subtitleOffsetSeconds.abs() >= 0.05) {
+        await setOmniNestNativePlayerProperty(
+          _player,
+          'sub-delay',
+          _subtitleOffsetSeconds.toStringAsFixed(1),
+        );
+        if (!mounted || generation != _openGeneration) {
+          return;
+        }
+      }
 
       // 监听缓冲状态
       _bufferingSub?.cancel();
@@ -2355,21 +2473,21 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
       // 显式激活音频和字幕轨道
       _activateTracks();
 
-      // 优先 seek 到用户拖拽目标（_seekStart），其次恢复上次播放进度。
+      // 优先 seek 到用户拖拽目标（pendingSeek，含 0 秒），其次恢复上次播放进度。
       // Web 转码流已在 URL 的 start 参数上完成定位，不能再对 MSE 时间轴 seek。
-      if (_seekStart > 0) {
+      if (pendingSeek != null) {
         if (!streamStartApplied) {
-          await _player.seek(Duration(seconds: _seekStart));
+          await _player.seek(Duration(seconds: pendingSeek));
           if (!mounted || generation != _openGeneration) {
             return;
           }
         }
-        _polledPosition.value = Duration(seconds: _seekStart);
+        _polledPosition.value = Duration(seconds: pendingSeek);
         _initialSeekSettled = true;
         _updateState(() {
           _isSeeking = false;
         });
-        _seekStart = 0;
+        _seekStart = null;
       } else if (isWebPlatform && !streamStartApplied && resumeSeconds > 0) {
         // 原生端 Media(start:) 已交由 libmpv 一步定位，无需二次 seek 触发多余远程 Range 丢弃；
         // Web 非转码直连流不识别 Media(start:)，仍需显式 seek 一次。
@@ -2392,7 +2510,7 @@ extension _MoviePlayerPageTracks on _MoviePlayerPageState {
       plan,
       useWebStream: isWebPlatform,
       audioMode: _audioMode,
-      startSeconds: startSeconds ?? _seekStart,
+      startSeconds: startSeconds ?? _seekStart ?? 0,
     );
   }
 
@@ -2652,8 +2770,13 @@ extension _MoviePlayerSubtitles on _MoviePlayerPageState {
       _subtitleCues = [];
     });
     _activeCueIndex.value = -1;
+    _activeSubtitleText.value = '';
     _subtitlePositionSub?.cancel();
     _subtitlePositionSub = null;
+    if (_subtitlePolledListener != null) {
+      _polledPosition.removeListener(_subtitlePolledListener!);
+      _subtitlePolledListener = null;
+    }
     if (!isWebPlatform) {
       unawaited(_player.setSubtitleTrack(SubtitleTrack.no()));
     }
@@ -2699,12 +2822,28 @@ extension _MoviePlayerSubtitles on _MoviePlayerPageState {
     var lastText = '';
     void syncAt(Duration position) {
       if (!mounted || _subtitleCues.isEmpty) return;
-      final newIndex = findActiveSubtitleCueIndex(_subtitleCues, position);
+      // 对齐 libmpv sub-delay 语义：正延迟表示字幕延后出现，按 (t - delay) 查表；
+      // 负时间直接返回无字幕，避免把 00:00 开头的字幕提前拉伸常显。
+      final offsetMs = (_subtitleOffsetSeconds * 1000).round();
+      final adjustedMs = position.inMilliseconds - offsetMs;
+      final newIndex =
+          adjustedMs < 0
+              ? -1
+              : findActiveSubtitleCueIndex(
+                _subtitleCues,
+                Duration(milliseconds: adjustedMs),
+              );
       if (newIndex != lastIndex) {
         lastIndex = newIndex;
         _activeCueIndex.value = newIndex;
       }
-      final newText = findActiveSubtitleText(_subtitleCues, position);
+      final newText =
+          adjustedMs < 0
+              ? ''
+              : findActiveSubtitleText(
+                _subtitleCues,
+                Duration(milliseconds: adjustedMs),
+              );
       if (newText != lastText) {
         lastText = newText;
         _activeSubtitleText.value = newText;

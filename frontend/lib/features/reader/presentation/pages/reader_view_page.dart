@@ -56,7 +56,14 @@ import 'package:omninest/features/reader/presentation/widgets/reader_shortcuts.d
 import 'package:omninest/features/reader/presentation/widgets/reader_view_page_builders.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_page_controls_mixin.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_page_library_actions_mixin.dart';
+import 'package:omninest/features/reader/application/reader_neural_tts_engine.dart';
+import 'package:omninest/features/reader/domain/reader_tts_config.dart';
 import 'package:omninest/features/reader/application/reader_session_recorder.dart';
+import 'package:omninest/features/reader/application/reader_tts_media_session.dart';
+import 'package:omninest/features/reader/application/reader_tts_speed_controller.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_inline_highlight_layer.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_snack_bar.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_tts_immersive_view.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_viewport_metrics.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_comfort_filter.dart';
@@ -99,6 +106,15 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
   VoidCallback? _volumeKeyEventCancel;
   bool _volumeKeyPagingPushed = false;
   bool _ttsPlaybackActive = false;
+  ReaderTtsPlaybackController? _ttsController;
+  bool _ttsImmersiveMode = false;
+  bool _ttsAutoFollowEnabled = true;
+  DateTime _ttsProgrammaticNavUntil = DateTime.fromMillisecondsSinceEpoch(0);
+  int _ttsFollowGeneration = 0;
+  Object? _lastTtsSyncSignature;
+  bool _ttsSyncScheduled = false;
+  ReaderItemDetail? _pendingTtsDetail;
+  ReaderChapterContent? _pendingTtsContent;
   final ReaderChapterLoadCoordinator _chapterLoadCoordinator =
       ReaderChapterLoadCoordinator();
   final ReaderPageLocator _pageLocator = ReaderPageLocator();
@@ -634,6 +650,32 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
     _toggleReaderPanel(ReaderPanelType.annotations);
   }
 
+  @override
+  void onUserManualNavigationDuringTts() {
+    final ctrl = _ttsController;
+    if (!_showTts ||
+        _ttsImmersiveMode ||
+        ctrl == null ||
+        !ctrl.isPlaying ||
+        !_ttsAutoFollowEnabled) {
+      return;
+    }
+    if (DateTime.now().isBefore(_ttsProgrammaticNavUntil)) {
+      return;
+    }
+    if (_isPageMode) {
+      final range = currentPageCharRange();
+      final chunk = ctrl.currentChunk;
+      if (range != null &&
+          chunk != null &&
+          chunk.endOffset > range.$1 &&
+          chunk.startOffset < range.$2) {
+        return;
+      }
+    }
+    _updateState(() => _ttsAutoFollowEnabled = false);
+  }
+
   late ReaderProgressSyncService _progressSync;
 
   @override
@@ -829,6 +871,8 @@ class _ReaderViewPageState extends ConsumerState<ReaderViewPage>
         ),
       );
     }
+    _ttsController?.dispose();
+    _ttsController = null;
     _scrollProgressNotifier.dispose();
     _bookProgressNotifier.dispose();
     _pageCountNotifier.dispose();
@@ -1423,10 +1467,16 @@ extension _ReaderViewPageRootBuild on _ReaderViewPageState {
                 if (!_showTts) {
                   return stage;
                 }
+                _scheduleTtsChapterSync(detail, content);
+                final providerSpeed =
+                    ref.watch(readerTtsSpeedControllerProvider).value;
+                if (providerSpeed != null) {
+                  _ttsController?.syncExternalSpeed(providerSpeed);
+                }
                 return Stack(
                   children: [
                     Positioned.fill(child: stage),
-                    _buildTtsOverlay(detail, content),
+                    ..._buildTtsOverlays(detail, content),
                   ],
                 );
               }

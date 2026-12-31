@@ -273,6 +273,47 @@ public final class ConfigDefinitionCatalog {
         add(values, number("reader.opds.page-size", "50", "reader", ConfigSurface.INTEGRATION,
                 "config.integration.reader.opdsPageSize",
                 "OPDS 目录单页返回条目数上限（10-200）", 10, 200));
+        add(values, enumString("reader.tts.provider", "system", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.ttsProvider",
+                "阅读器新用户默认推荐语音渠道（system=设备系统语音, sidecar=本地AI侧车, azure=微软Azure, openai=OpenAI兼容）",
+                List.of("system", "sidecar", "azure", "openai"), 32));
+        add(values, bool("reader.tts.sidecar.enabled", false, "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.ttsSidecarEnabled",
+                "是否开放本地 AI 侧车（离线 Matcha / Kokoro）语音朗读渠道"));
+        add(values, string("reader.tts.sidecar.voice", "matcha_zh_en", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.ttsSidecarVoice",
+                "本地 AI 侧车默认发音人音色（例如 matcha_zh_en、zf_xiaoxiao、zm_yunxi、zm_yunjian）",
+                false, 128));
+        add(values, bool("reader.tts.azure.enabled", false, "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.ttsAzureEnabled",
+                "是否开放微软 Azure Speech 神经语音朗读渠道（官方 F0 免费层每月 50 万字符免费）"));
+        add(values, string("reader.tts.azure.region", "eastasia", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.ttsAzureRegion",
+                "微软 Azure Speech 区域编码（例如 eastasia、southeastasia、eastus）",
+                false, 64));
+        add(values, sensitive("reader.tts.azure.api-key", "", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.ttsAzureApiKey",
+                "微软 Azure Speech 订阅密钥（F0 免费层每月 50 万字符免费）", 512));
+        add(values, string("reader.tts.azure.voice", "zh-CN-XiaoxiaoNeural", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.ttsAzureVoice",
+                "微软 Azure Speech 默认发音人音色（例如 zh-CN-XiaoxiaoNeural、zh-CN-YunxiNeural）",
+                false, 128));
+        add(values, bool("reader.tts.openai.enabled", false, "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.ttsOpenAiEnabled",
+                "是否启用 OpenAI 兼容神经语音 TTS 代理（支持自托管 Kokoro/Edge-TTS/CosyVoice 容器或云端 API）"));
+        add(values, string("reader.tts.openai.base-url", "", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.ttsOpenAiBaseUrl",
+                "OpenAI 兼容 TTS 服务基础地址（例如 http://127.0.0.1:8880 或 https://api.openai.com）",
+                false, 512));
+        add(values, sensitive("reader.tts.openai.api-key", "", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.ttsOpenAiApiKey",
+                "OpenAI 兼容 TTS 鉴权密钥（可选，自托管无鉴权容器可留空）", 512));
+        add(values, string("reader.tts.openai.model", "tts-1", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.ttsOpenAiModel",
+                "语音合成模型名称（例如 kokoro、tts-1、gpt-4o-mini-tts）", false, 128));
+        add(values, string("reader.tts.openai.voice", "zh-CN-XiaoxiaoNeural", "reader", ConfigSurface.INTEGRATION,
+                "config.integration.reader.ttsOpenAiVoice",
+                "默认发音人音色名称（例如 zf_xiaoxiao、zh-CN-XiaoxiaoNeural、alloy）", false, 128));
 
         // 背景库（大小限制 -> 数量与频次限制）。视频上界低于 spring.servlet.multipart 的 512MB，留出信封开销余量。
         add(values, number("backdrop.max-image-bytes", "20971520", "backdrop", ConfigSurface.GENERAL,
@@ -289,8 +330,9 @@ public final class ConfigDefinitionCatalog {
                 "config.weather.enabled", "是否启用天气服务"));
         add(values, string("weather.location", "北京", "weather", ConfigSurface.INTEGRATION,
                 "config.integration.qweather.location", "天气默认位置", false, 128));
-        add(values, string("weather.qweather.url", "https://devapi.qweather.com", "weather",
-                ConfigSurface.INTEGRATION, "config.integration.qweather.baseUrl", "和风天气 API 地址", false, 512));
+        add(values, string("weather.qweather.url", "", "weather",
+                ConfigSurface.INTEGRATION, "config.integration.qweather.baseUrl",
+                "和风天气专属 API Host（在和风天气控制台查看，例如 https://xxxx.qweatherapi.com）", false, 512));
         add(values, string("weather.qweather.project", "", "weather", ConfigSurface.INTEGRATION,
                 "config.integration.qweather.projectId", "和风天气项目 ID", false, 255));
         add(values, string("weather.qweather.credential", "", "weather", ConfigSurface.INTEGRATION,

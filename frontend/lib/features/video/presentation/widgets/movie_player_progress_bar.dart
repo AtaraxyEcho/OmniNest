@@ -52,6 +52,30 @@ class _MoviePlayerProgressBarState extends State<MoviePlayerProgressBar> {
   int? _debouncedPreviewSecond;
   Timer? _previewDebounceTimer;
 
+  Duration get _effectiveDuration =>
+      widget.durationSeconds > 0
+          ? Duration(seconds: widget.durationSeconds)
+          : widget.playerDuration;
+
+  @override
+  void didUpdateWidget(covariant MoviePlayerProgressBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isSeeking) {
+      final duration = _effectiveDuration;
+      if (duration.inMilliseconds > 0) {
+        final targetSecond = _quantizePreviewSecond(
+          (duration.inSeconds * widget.seekValue).round(),
+          duration.inSeconds,
+        );
+        _schedulePreviewSecond(targetSecond);
+      }
+    } else if (oldWidget.isSeeking && _hoverFraction == null) {
+      // 触控/鼠标拖动结束且未悬停时立即清理防抖状态，避免下次拖动先闪现旧帧。
+      _previewDebounceTimer?.cancel();
+      _debouncedPreviewSecond = null;
+    }
+  }
+
   @override
   void dispose() {
     _previewDebounceTimer?.cancel();
@@ -60,7 +84,7 @@ class _MoviePlayerProgressBarState extends State<MoviePlayerProgressBar> {
 
   void _schedulePreviewSecond(int targetSecond) {
     if (_debouncedPreviewSecond == null) {
-      // 首次悬停立即触发，无需等待首轮防抖。
+      // 首次悬停或拖动立即触发，无需等待首轮防抖。
       _debouncedPreviewSecond = targetSecond;
       return;
     }
@@ -81,10 +105,7 @@ class _MoviePlayerProgressBarState extends State<MoviePlayerProgressBar> {
     return ValueListenableBuilder<Duration>(
       valueListenable: widget.polledPosition,
       builder: (context, polledPosition, _) {
-        final duration =
-            widget.durationSeconds > 0
-                ? Duration(seconds: widget.durationSeconds)
-                : widget.playerDuration;
+        final duration = _effectiveDuration;
         final position =
             widget.isSeeking
                 ? Duration(
@@ -112,13 +133,18 @@ class _MoviePlayerProgressBarState extends State<MoviePlayerProgressBar> {
                       duration.inSeconds,
                     )
                     : null;
-            if (targetPreviewSecond != null) {
-              _schedulePreviewSecond(targetPreviewSecond);
-            }
             return MouseRegion(
               onHover: (event) {
                 final fraction = (event.localPosition.dx / constraints.maxWidth)
                     .clamp(0.0, 1.0);
+                if (duration.inMilliseconds > 0) {
+                  _schedulePreviewSecond(
+                    _quantizePreviewSecond(
+                      (duration.inSeconds * fraction).round(),
+                      duration.inSeconds,
+                    ),
+                  );
+                }
                 if (_hoverFraction != fraction) {
                   setState(() => _hoverFraction = fraction);
                 }
@@ -128,7 +154,9 @@ class _MoviePlayerProgressBarState extends State<MoviePlayerProgressBar> {
                 _previewDebounceTimer?.cancel();
                 setState(() {
                   _hoverFraction = null;
-                  _debouncedPreviewSecond = null;
+                  if (!widget.isSeeking) {
+                    _debouncedPreviewSecond = null;
+                  }
                 });
               },
               child: SizedBox(

@@ -219,11 +219,11 @@ class _MovieDetailViewState extends ConsumerState<_MovieDetailView> {
         final _ = await ref.refresh(
           videoFavoriteStatusProvider(widget.item.id).future,
         );
+        if (mounted) {
+          actions.clearFavoriteOverride();
+        }
       } on Object {
         // 服务端已写入成功，仅刷新查询失败时保留当前乐观覆盖。
-      }
-      if (mounted) {
-        actions.clearFavoriteOverride();
       }
     } on Object catch (error) {
       if (!mounted) {

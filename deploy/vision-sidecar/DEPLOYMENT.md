@@ -79,6 +79,28 @@ curl http://127.0.0.1:8090/ready
 | `AI_OCR_MIN_SCORE` | `0.65` | 常规文字框置信度阈值 |
 | `AI_OCR_SMALL_BOX_MIN_SCORE` | `0.78` | 8–12px 小字框置信度阈值 |
 | `AI_RAM_IDLE_TTL_SECONDS` | `180` | RAM++ 空闲卸载秒数 |
+| `AI_TTS_MODEL_DIR` | `/app/models/kokoro-multi-lang-v1_0` | 高精多音色离线神经语音（Kokoro）模型目录（兼容旧 `kokoro-int8-multi-lang-v1_0`） |
+| `AI_TTS_MATCHA_MODEL_DIR` | `/app/models/matcha-icefall-zh-en` | 极速中英离线神经语音（Matcha-TTS + Vocos）模型目录 |
+| `AI_TTS_KOKORO_PRECISION` | `auto` | Kokoro 精度偏好（`auto` 按 CPU SIMD 自动选：ARM64/AVX-512 VNNI 选 `int8`，普通 AVX2 x86 选 `fp32`；可显式指定 `fp32` / `int8`） |
+| `AI_TTS_IDLE_TTL_SECONDS` | `180` | 离线神经语音空闲卸载秒数（卸载后调用 `malloc_trim(0)` 归还系统内存） |
+| `AI_TTS_NUM_THREADS` | 自适应（FP32 默认 `4` / 无 VNNI int8 默认 `2`） | 离线神经语音 CPU 推理线程数 |
 | `OMP_NUM_THREADS` | `2`（Compose） | OpenMP CPU 线程数 |
+
+## 本地离线神经语音（阅读器 TTS，双档位可选）
+
+侧车内置 `sherpa-onnx` 双档位离线推理引擎，按音色编码自动互斥懒加载（内存中任意时刻最多驻留 1 个 TTS 模型，平时不听书 0 常驻内存，停播 180 秒自动卸载并通过 `malloc_trim(0)` 归还物理内存）：
+
+- **极速档（推荐，普通 CPU / NAS 零停顿）**：`matcha-icefall-zh-en` + `vocos-16khz-univ.onnx`（约 95 MB），对应音色 `matcha_zh_en`。
+- **高精多音色档（桌面 CPU / GPU）**：`kokoro-multi-lang-v1_0`（支持晓晓、云希、云健、英文等多音色），按 CPU 指令集自动选择 FP32/INT8；启用 `VISION_ENABLE_GPU=true` 时自动尝试 CUDA 加速。
+
+首次启用前将模型写入 `omninest-ai-models` 卷（支持 `--model all|matcha|kokoro`）：
+
+```bash
+docker run --rm --volumes-from omninest-vision-sidecar \
+  -v "$PWD/deploy/vision-sidecar/scripts:/scripts:ro" \
+  python:3.11-slim python /scripts/download_tts_model.py
+```
+
+随后在系统管理 → 配置中心（阅读分组）将语音提供方切换为「本地 AI 侧车（离线免费）」即可点击试听。
 
 大图限制应与后端 `OMNINEST_PHOTO_AI_MAX_IMAGE_BYTES` 保持一致或更严格。调整限制后需重新创建容器使环境变量生效。

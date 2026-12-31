@@ -22,6 +22,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -31,6 +32,12 @@ import java.security.PrivateKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
@@ -79,6 +86,14 @@ public class WeatherService {
     private static final int DEFAULT_CITY_SEARCH_LIMIT = 10;
     private static final int MAX_CITY_SEARCH_LIMIT = 20;
     private static final int MAX_CITY_QUERY_LENGTH = 100;
+    private static final int DEFAULT_DAILY_FORECAST_DAYS = 7;
+    private static final int DEFAULT_HOURLY_FORECAST_HOURS = 24;
+    private static final double MPS_TO_KMH = 3.6;
+    private static final LocalTime DEFAULT_SUNRISE = LocalTime.of(6, 0);
+    private static final LocalTime DEFAULT_SUNSET = LocalTime.of(19, 0);
+    private static final DateTimeFormatter HOUR_MINUTE_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
+    private static final Pattern HOUR_MINUTE_PATTERN = Pattern.compile("^\\d{2}:\\d{2}$");
+    private static final Pattern ISO_DATE_PATTERN = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
     /** 坐标格式与控制器同源：{@code 经度,纬度}，整数度（如 116,40）同样合法。 */
     private static final Pattern COORD_PATTERN =
             Pattern.compile("^(-?\\d{1,3}(?:\\.\\d+)?),\\s*(-?\\d{1,3}(?:\\.\\d+)?)$");
@@ -206,20 +221,25 @@ public class WeatherService {
             owned.set(true);
             return CompletableFuture.supplyAsync(() -> {
                 try {
-                    // 预生成 JWT，并行请求外部 API
+                    // 预生成 JWT，并行请求外部 API（和风天气 Weather API v1 与 Air Quality v1 均使用经纬度路径参数）
                     String jwt = generateJwt(config);
                     CompletableFuture<JsonNode> weatherNowFuture = CompletableFuture.supplyAsync(
-                            () -> fetchApi(finalBaseUrl, "/v7/weather/now", finalResolved.weatherLocation(), jwt, apiLang),
+                            () -> fetchWeatherApi(finalBaseUrl, "/weather/v1/current",
+                                    finalResolved.latLon(), "localTime=true&lang=" + apiLang, jwt),
                             weatherExecutor
                     );
                     CompletableFuture<JsonNode> airNowFuture = CompletableFuture.supplyAsync(
                             () -> fetchAirQuality(finalBaseUrl, finalResolved.latLon(), jwt, apiLang), weatherExecutor);
                     CompletableFuture<JsonNode> weather7dFuture = CompletableFuture.supplyAsync(
-                            () -> fetchApi(finalBaseUrl, "/v7/weather/7d", finalResolved.weatherLocation(), jwt, apiLang),
+                            () -> fetchWeatherApi(finalBaseUrl, "/weather/v1/daily",
+                                    finalResolved.latLon(),
+                                    "days=" + DEFAULT_DAILY_FORECAST_DAYS + "&localTime=true&lang=" + apiLang, jwt),
                             weatherExecutor
                     );
                     CompletableFuture<JsonNode> weather24hFuture = CompletableFuture.supplyAsync(
-                            () -> fetchApi(finalBaseUrl, "/v7/weather/24h", finalResolved.weatherLocation(), jwt, apiLang),
+                            () -> fetchWeatherApi(finalBaseUrl, "/weather/v1/hourly",
+                                    finalResolved.latLon(),
+                                    "hours=" + DEFAULT_HOURLY_FORECAST_HOURS + "&localTime=true&lang=" + apiLang, jwt),
                             weatherExecutor
                     );
 
@@ -249,7 +269,8 @@ public class WeatherService {
                             weatherNow, airNow, weather7d, weather24h,
                             finalResolved.locationName() != null && !finalResolved.locationName().isBlank()
                                     ? finalResolved.locationName()
-                                    : effectiveDisplayName);
+                                    : effectiveDisplayName,
+                            apiLang);
                     // 外部接口返回非 200 业务码时 aggregateWeather 返回空对象；
                     // 把空结果写缓存会让一次瞬时故障在整个 TTL 内都表现为"无天气"。
                     // 7 日预报子请求超时降级时也跳过缓存：残缺温度不应锁定整个 TTL。
@@ -545,32 +566,65 @@ public class WeatherService {
      * 拼装并校验出站地址：基址由超级管理员配置，但协议、用户信息段与目标主机必须仍落在基址同源内。
      */
     private URI apiUri(String baseUrl, String relativePath) {
-        return OutboundEndpointRules.requireConfiguredEndpoint(baseUrl, URI.create(baseUrl + relativePath),
-                safeUrlValidator);
+        String normalizedBase = normalizeBaseUrl(baseUrl);
+        return OutboundEndpointRules.requireConfiguredEndpoint(
+                normalizedBase, URI.create(normalizedBase + relativePath), safeUrlValidator);
     }
 
-    private JsonNode fetchApi(String baseUrl, String path, String location, String jwt, String lang) {
+    private static String normalizeBaseUrl(String baseUrl) {
+        if (baseUrl == null) {
+            return "";
+        }
+        String trimmed = baseUrl.trim();
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
+    }
+
+    /**
+     * 将内部归一化坐标 {@code 经度,纬度} 拆为和风 v1 路径所需的 {@code {latitude}/{longitude}}。
+     */
+    private static String toLatLonPathSegment(String latLon) {
+        if (latLon == null) {
+            return null;
+        }
+        String[] parts = latLon.split(",");
+        if (parts.length != 2) {
+            return null;
+        }
+        String lon = parts[0].trim();
+        String lat = parts[1].trim();
+        if (lat.isEmpty() || lon.isEmpty()) {
+            return null;
+        }
+        return lat + "/" + lon;
+    }
+
+    private JsonNode fetchWeatherApi(String baseUrl, String pathPrefix, String latLon, String query, String jwt) {
         try {
-            String encoded = URLEncoder.encode(location, StandardCharsets.UTF_8);
-            URI uri = apiUri(baseUrl, path + "?location=" + encoded + "&lang=" + lang);
+            String coordPath = toLatLonPathSegment(latLon);
+            if (coordPath == null) {
+                return null;
+            }
+            URI uri = apiUri(baseUrl, pathPrefix + "/" + coordPath + "?" + query);
             return httpGet(uri, jwt);
         } catch (Exception e) {
-            log.error("调用天气 API 失败: {}", path, e);
+            log.error("调用天气 API 失败: {}", pathPrefix, e);
             return null;
         }
     }
 
     private JsonNode fetchAirQuality(String baseUrl, String latLon, String jwt, String lang) {
         try {
-            String[] parts = latLon.split(",");
-            if (parts.length != 2) {
+            String coordPath = toLatLonPathSegment(latLon);
+            if (coordPath == null) {
                 return null;
             }
             // 空气质量 v1 接口的 category 与 advice 也是文案，同样按语言请求。
-            URI uri = apiUri(baseUrl, "/airquality/v1/current/" + parts[1].trim() + "/" + parts[0].trim()
-                    + "?lang=" + lang);
+            URI uri = apiUri(baseUrl, "/airquality/v1/current/" + coordPath + "?lang=" + lang);
             JsonNode json = httpGet(uri, jwt);
-            return json != null ? parseAirQualityResponse(json) : null;
+            return json != null && !json.has("error") ? parseAirQualityResponse(json) : null;
         } catch (Exception e) {
             log.error("调用空气质量 API 失败", e);
             return null;
@@ -686,122 +740,409 @@ public class WeatherService {
     }
 
     private WeatherDto aggregateWeather(
-            JsonNode weatherNow,
+            JsonNode weatherCurrent,
             JsonNode airNow,
-            JsonNode weather7d,
-            JsonNode weather24h,
-            String locationName) {
-        if (weatherNow == null || !"200".equals(weatherNow.path("code").asString(null))) {
+            JsonNode weatherDaily,
+            JsonNode weatherHourly,
+            String locationName,
+            String apiLang) {
+        if (!isValidWeatherCurrent(weatherCurrent)) {
             return WeatherDto.empty();
         }
-        JsonNode now = weatherNow.path("now");
-        if (!now.isObject()) return WeatherDto.empty();
 
         JsonNode air = airNow != null && "200".equals(airNow.path("code").asString(null))
                 ? airNow.path("now") : null;
         JsonNode today = null;
         List<WeatherDto.DailyForecast> dailyForecasts = List.of();
-        if (weather7d != null && "200".equals(weather7d.path("code").asString(null))) {
-            JsonNode daily = weather7d.path("daily");
-            if (daily.isArray() && !daily.isEmpty()) {
-                today = daily.get(0);
-                dailyForecasts = parseDailyForecasts(daily);
+        if (weatherDaily != null && !weatherDaily.has("error")) {
+            JsonNode days = weatherDaily.path("days");
+            if (days.isArray() && !days.isEmpty()) {
+                today = days.get(0);
+                dailyForecasts = parseDailyForecasts(days);
             }
         }
+
+        JsonNode astro = today != null ? today.path("astro") : null;
+        String sunriseRaw = astro != null ? astro.path("sunrise").asString(null) : null;
+        String sunsetRaw = astro != null ? astro.path("sunset").asString(null) : null;
+        LocalTime sunriseTime = parseLocalTimeOrDefault(sunriseRaw, DEFAULT_SUNRISE);
+        LocalTime sunsetTime = parseLocalTimeOrDefault(sunsetRaw, DEFAULT_SUNSET);
+
         List<WeatherDto.HourlyForecast> hourlyForecasts = List.of();
-        if (weather24h != null && "200".equals(weather24h.path("code").asString(null))) {
-            hourlyForecasts = parseHourlyForecasts(weather24h.path("hourly"));
+        if (weatherHourly != null && !weatherHourly.has("error")) {
+            hourlyForecasts = parseHourlyForecasts(weatherHourly.path("hours"), sunriseTime, sunsetTime);
         }
 
-        double currentTemp = now.path("temp").asDouble();
+        double currentTemp = roundTemperature(parseDoubleOrNull(weatherCurrent.path("temperature").path("value")));
+        Double rawFeelsLike = parseDoubleOrNull(weatherCurrent.path("feelsLike").path("value"));
+        double feelsLike = rawFeelsLike != null ? roundTemperature(rawFeelsLike) : currentTemp;
+
+        String validTime = getStringSafe(weatherCurrent, "validTime", "");
+        JsonNode condition = weatherCurrent.path("condition");
+        String currentText = getStringSafe(condition, "text", "");
+        String currentCode = resolveTimeAwareIconCode(
+                getStringSafe(condition, "code", "999"), validTime, sunriseTime, sunsetTime);
+
+        JsonNode wind = weatherCurrent.path("wind");
+        Integer uvIndex = getIntOrNull(weatherCurrent, "uvIndex");
+        if (uvIndex == null && today != null) {
+            uvIndex = getIntOrNull(today, "uvIndexMax");
+        }
+
+        // 7 日预报降级时用当前实测温度兜底，不能把最高/最低温显示成 0.0°C。
+        Double todayMaxRaw = today != null ? readDailyTempMax(today) : null;
+        Double todayMinRaw = today != null ? readDailyTempMin(today) : null;
+        double todayTempMax = todayMaxRaw != null ? roundTemperature(todayMaxRaw) : currentTemp;
+        double todayTempMin = todayMinRaw != null ? roundTemperature(todayMinRaw) : currentTemp;
+
         return new WeatherDto(
-            currentTemp, now.path("feelsLike").asDouble(),
-            now.path("text").asString(null), now.path("icon").asString(null),
-            valueWithUnit(now, "humidity", "%"), valueWithUnit(now, "windSpeed", " km/h"),
-            now.path("windDir").asString(null), valueWithUnit(now, "pressure", " hPa"),
-            valueWithUnit(now, "vis", " km"),
-            today != null ? getIntOrNull(today, "uvIndex") : null,
-            today != null ? today.path("sunrise").asString(null) : "--",
-            today != null ? today.path("sunset").asString(null) : "--",
-            air != null ? getIntOrNull(air, "aqi") : null,
-            air != null ? getIntOrNull(air, "pm2p5") : null,
-            air != null ? getStringSafe(air, "category", "--") : "--",
-            weatherNow.path("updateTime").asString(null),
-            air != null ? getStringSafe(air, "advice", "") : "",
-            // 7 日预报降级时用当前实测温度兜底，不能把最高/最低温显示成 0.0°C。
-            today != null ? today.path("tempMax").asDouble() : currentTemp,
-            today != null ? today.path("tempMin").asDouble() : currentTemp,
-            valueWithUnit(now, "precip", " mm"),
-            getStringSafe(now, "windScale", "--"),
-            today != null ? getStringSafe(today, "textDay", "--") : "--",
-            today != null ? getStringSafe(today, "textNight", "--") : "--",
-            hourlyForecasts,
-            dailyForecasts,
-            locationName != null ? locationName : "",
-            WeatherDto.STATUS_OK
+                currentTemp,
+                feelsLike,
+                currentText,
+                currentCode,
+                formatHumidity(weatherCurrent.path("humidity")),
+                formatWindSpeed(wind.path("speed")),
+                formatWindDirection(wind.path("direction").path("compass").asString(null), apiLang),
+                formatPressure(weatherCurrent.path("pressure")),
+                formatVisibility(weatherCurrent.path("visibility")),
+                uvIndex,
+                formatLocalHourMinute(sunriseRaw),
+                formatLocalHourMinute(sunsetRaw),
+                air != null ? getIntOrNull(air, "aqi") : null,
+                air != null ? getIntOrNull(air, "pm2p5") : null,
+                air != null ? getStringSafe(air, "category", "--") : "--",
+                validTime,
+                air != null ? getStringSafe(air, "advice", "") : "",
+                todayTempMax,
+                todayTempMin,
+                formatPrecipitation(weatherCurrent.path("precipitation").path("amount")),
+                formatWindScale(wind.path("scale")),
+                today != null ? getStringSafe(today.path("daytime").path("condition"), "text", "--") : "--",
+                today != null ? getStringSafe(today.path("nighttime").path("condition"), "text", "--") : "--",
+                hourlyForecasts,
+                dailyForecasts,
+                locationName != null ? locationName : "",
+                WeatherDto.STATUS_OK
         );
     }
 
-    /**
-     * 字段缺失时返回 "--" 而不是拼出 "null%"、"null km/h"。
-     */
-    private String valueWithUnit(JsonNode node, String field, String unit) {
-        String value = node.path(field).asString(null);
-        if (value == null || value.isBlank() || "null".equalsIgnoreCase(value)) {
-            return "--";
-        }
-        return value + unit;
+    private boolean isValidWeatherCurrent(JsonNode weatherCurrent) {
+        return weatherCurrent != null
+                && weatherCurrent.isObject()
+                && !weatherCurrent.has("error")
+                && parseDoubleOrNull(weatherCurrent.path("temperature").path("value")) != null;
     }
 
-    private List<WeatherDto.HourlyForecast> parseHourlyForecasts(JsonNode hourly) {
-        if (hourly == null || !hourly.isArray() || hourly.isEmpty()) {
+    private List<WeatherDto.HourlyForecast> parseHourlyForecasts(
+            JsonNode hours, LocalTime sunriseTime, LocalTime sunsetTime) {
+        if (hours == null || !hours.isArray() || hours.isEmpty()) {
             return List.of();
         }
-        int limit = Math.min(hourly.size(), 24);
+        int limit = Math.min(hours.size(), DEFAULT_HOURLY_FORECAST_HOURS);
         ArrayList<WeatherDto.HourlyForecast> items = new ArrayList<>(limit);
         for (int i = 0; i < limit; i++) {
-            JsonNode item = hourly.get(i);
+            JsonNode item = hours.get(i);
             if (item == null || !item.isObject()) {
                 continue;
             }
+            String forecastTime = getStringSafe(item, "forecastTime", "--");
+            Double tempValue = parseDoubleOrNull(item.path("temperature").path("value"));
+            JsonNode condition = item.path("condition");
             items.add(new WeatherDto.HourlyForecast(
-                    getStringSafe(item, "fxTime", "--"),
-                    (int) item.path("temp").asDouble(),
-                    getStringSafe(item, "icon", "999"),
-                    getStringSafe(item, "text", "--")
+                    forecastTime,
+                    tempValue != null ? (int) Math.round(tempValue) : 0,
+                    resolveTimeAwareIconCode(
+                            getStringSafe(condition, "code", "999"), forecastTime, sunriseTime, sunsetTime),
+                    getStringSafe(condition, "text", "--")
             ));
         }
         return List.copyOf(items);
     }
 
-    private List<WeatherDto.DailyForecast> parseDailyForecasts(JsonNode daily) {
-        if (daily == null || !daily.isArray() || daily.isEmpty()) {
+    private List<WeatherDto.DailyForecast> parseDailyForecasts(JsonNode days) {
+        if (days == null || !days.isArray() || days.isEmpty()) {
             return List.of();
         }
-        int limit = Math.min(daily.size(), 7);
+        int limit = Math.min(days.size(), DEFAULT_DAILY_FORECAST_DAYS);
         ArrayList<WeatherDto.DailyForecast> items = new ArrayList<>(limit);
         for (int i = 0; i < limit; i++) {
-            JsonNode item = daily.get(i);
+            JsonNode item = days.get(i);
             if (item == null || !item.isObject()) {
                 continue;
             }
+            JsonNode daytime = item.path("daytime");
+            JsonNode nighttime = item.path("nighttime");
+            Double maxTemp = readDailyTempMax(item);
+            Double minTemp = readDailyTempMin(item);
             items.add(new WeatherDto.DailyForecast(
-                    getStringSafe(item, "fxDate", "--"),
-                    (int) item.path("tempMax").asDouble(),
-                    (int) item.path("tempMin").asDouble(),
-                    getStringSafe(item, "iconDay", "999"),
-                    getStringSafe(item, "textDay", "--"),
-                    getStringSafe(item, "iconNight", "999"),
-                    getStringSafe(item, "textNight", "--")
+                    formatLocalDate(
+                            item.path("forecastStartTime").asString(null),
+                            daytime.path("forecastStartTime").asString(null)),
+                    maxTemp != null ? (int) Math.round(maxTemp) : 0,
+                    minTemp != null ? (int) Math.round(minTemp) : 0,
+                    getStringSafe(daytime.path("condition"), "code", "999"),
+                    getStringSafe(daytime.path("condition"), "text", "--"),
+                    toNightIconCode(getStringSafe(nighttime.path("condition"), "code", "999")),
+                    getStringSafe(nighttime.path("condition"), "text", "--")
             ));
         }
         return List.copyOf(items);
+    }
+
+    private Double readDailyTempMax(JsonNode day) {
+        Double wholeDay = parseDoubleOrNull(day.path("temperatureMax").path("value"));
+        return wholeDay != null ? wholeDay : parseDoubleOrNull(day.path("daytime").path("temperatureMax").path("value"));
+    }
+
+    private Double readDailyTempMin(JsonNode day) {
+        Double wholeDay = parseDoubleOrNull(day.path("temperatureMin").path("value"));
+        return wholeDay != null ? wholeDay : parseDoubleOrNull(day.path("nighttime").path("temperatureMin").path("value"));
+    }
+
+    /**
+     * Weather API v1 温度带小数；前端按整度展示，这里四舍五入为整度，
+     * 避免截断导致首屏与七日预报最高/最低温相差 1°C。
+     */
+    private static double roundTemperature(Double value) {
+        return value == null ? 0.0 : (double) Math.round(value);
+    }
+
+    /**
+     * 相对湿度：v1 返回 {@code [0, 1]} 小数，转为整数百分比以匹配前端展示与数字解析。
+     */
+    private String formatHumidity(JsonNode humidityNode) {
+        Double ratio = parseDoubleOrNull(humidityNode);
+        if (ratio == null) {
+            return "--";
+        }
+        double percent = ratio <= 1.0 ? ratio * 100.0 : ratio;
+        long clamped = Math.max(0L, Math.min(100L, Math.round(percent)));
+        return clamped + "%";
+    }
+
+    /**
+     * 风速：v1 默认单位为 {@code m/s}，按官方换算规则乘以 3.6 转为 {@code km/h}。
+     */
+    private String formatWindSpeed(JsonNode speedNode) {
+        Double value = parseDoubleOrNull(speedNode.path("value"));
+        if (value == null) {
+            return "--";
+        }
+        String unit = speedNode.path("unit").asString("");
+        double kmh = "km/h".equalsIgnoreCase(unit.trim()) ? value : value * MPS_TO_KMH;
+        return Math.round(kmh) + " km/h";
+    }
+
+    /**
+     * 气压：默认 {@code hPa}，四舍五入为整数展示。
+     */
+    private String formatPressure(JsonNode pressureNode) {
+        Double value = parseDoubleOrNull(pressureNode.path("value"));
+        if (value == null) {
+            return "--";
+        }
+        String unit = pressureNode.path("unit").asString("hPa").trim();
+        return Math.round(value) + " " + (unit.isEmpty() ? "hPa" : unit);
+    }
+
+    /**
+     * 能见度：v1 默认单位为米（{@code m}），按官方换算规则除以 1000 转为 {@code km}。
+     */
+    private String formatVisibility(JsonNode visibilityNode) {
+        Double value = parseDoubleOrNull(visibilityNode.path("value"));
+        if (value == null) {
+            return "--";
+        }
+        String unit = visibilityNode.path("unit").asString("m").trim();
+        double km = "km".equalsIgnoreCase(unit) ? value : value / 1000.0;
+        if (km >= 10.0 || Math.abs(km - Math.rint(km)) < 0.05) {
+            return Math.round(km) + " km";
+        }
+        return String.format(Locale.ROOT, "%.1f km", km);
+    }
+
+    /**
+     * 降水量：保留有效小数，去掉无意义尾零。
+     */
+    private String formatPrecipitation(JsonNode amountNode) {
+        Double value = parseDoubleOrNull(amountNode.path("value"));
+        if (value == null) {
+            return "--";
+        }
+        String unit = amountNode.path("unit").asString("mm").trim();
+        BigDecimal decimal = BigDecimal.valueOf(value).stripTrailingZeros();
+        String formatted = decimal.compareTo(BigDecimal.ZERO) == 0 ? "0" : decimal.toPlainString();
+        return formatted + " " + (unit.isEmpty() ? "mm" : unit);
+    }
+
+    private String formatWindScale(JsonNode scaleNode) {
+        if (scaleNode == null || scaleNode.isMissingNode() || scaleNode.isNull()) {
+            return "--";
+        }
+        Integer scale = parseIntOrNull(scaleNode);
+        if (scale != null) {
+            return String.valueOf(scale);
+        }
+        String text = scaleNode.asString(null);
+        return text != null && !text.isBlank() ? text.trim() : "--";
+    }
+
+    /**
+     * 将 v1 风向方位代码（如 {@code sw}、{@code vrb}）映射为界面语言对应的风向文本。
+     */
+    private static String formatWindDirection(String compass, String apiLang) {
+        if (compass == null || compass.isBlank()) {
+            return "--";
+        }
+        String normalized = compass.trim().toLowerCase(Locale.ROOT);
+        if ("zh".equals(apiLang)) {
+            return switch (normalized) {
+                case "n" -> "北风";
+                case "nne" -> "东北偏北风";
+                case "ne" -> "东北风";
+                case "ene" -> "东北偏东风";
+                case "e" -> "东风";
+                case "ese" -> "东南偏东风";
+                case "se" -> "东南风";
+                case "sse" -> "东南偏南风";
+                case "s" -> "南风";
+                case "ssw" -> "西南偏南风";
+                case "sw" -> "西南风";
+                case "wsw" -> "西南偏西风";
+                case "w" -> "西风";
+                case "wnw" -> "西北偏西风";
+                case "nw" -> "西北风";
+                case "nnw" -> "西北偏北风";
+                case "vrb" -> "旋转风";
+                case "none" -> "无持续风向";
+                default -> compass.trim();
+            };
+        }
+        return switch (normalized) {
+            case "none" -> "Calm";
+            case "vrb" -> "VRB";
+            case "n", "nne", "ne", "ene", "e", "ese", "se", "sse",
+                    "s", "ssw", "sw", "wsw", "w", "wnw", "nw", "nnw" -> normalized.toUpperCase(Locale.ROOT);
+            default -> compass.trim();
+        };
+    }
+
+    /**
+     * Weather API v1 的 {@code condition.code} 不再单独区分夜间晴/多云（150~153）；
+     * 前端图标与天象逻辑沿用 150~153 渲染月相，因此按夜间时段映射保持兼容。
+     */
+    private static String toNightIconCode(String code) {
+        if (code == null || code.isBlank()) {
+            return "999";
+        }
+        return switch (code.trim()) {
+            case "100" -> "150";
+            case "101" -> "151";
+            case "102" -> "152";
+            case "103" -> "153";
+            default -> code.trim();
+        };
+    }
+
+    private static String resolveTimeAwareIconCode(
+            String code, String isoTime, LocalTime sunriseTime, LocalTime sunsetTime) {
+        String normalized = (code == null || code.isBlank()) ? "999" : code.trim();
+        LocalTime localTime = parseLocalTimeOrNull(isoTime);
+        if (localTime == null) {
+            return normalized;
+        }
+        boolean isNight = localTime.isBefore(sunriseTime) || !localTime.isBefore(sunsetTime);
+        return isNight ? toNightIconCode(normalized) : normalized;
+    }
+
+    private static LocalTime parseLocalTimeOrDefault(String raw, LocalTime fallback) {
+        LocalTime parsed = parseLocalTimeOrNull(raw);
+        return parsed != null ? parsed : fallback;
+    }
+
+    private static LocalTime parseLocalTimeOrNull(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (HOUR_MINUTE_PATTERN.matcher(trimmed).matches()) {
+            try {
+                return LocalTime.parse(trimmed, HOUR_MINUTE_FORMATTER);
+            } catch (DateTimeParseException ignored) {
+                return null;
+            }
+        }
+        try {
+            return OffsetDateTime.parse(trimmed).toLocalTime();
+        } catch (DateTimeParseException ignored) {
+            // 非带偏移量时间，继续尝试本地日期时间解析。
+        }
+        try {
+            return LocalDateTime.parse(trimmed).toLocalTime();
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * 将 v1 ISO-8601 日出/日落时间格式化为前端所需的 {@code HH:mm}。
+     */
+    private static String formatLocalHourMinute(String raw) {
+        LocalTime time = parseLocalTimeOrNull(raw);
+        return time != null ? time.format(HOUR_MINUTE_FORMATTER) : "--";
+    }
+
+    /**
+     * 从 v1 每日预报起止时间提取本地日期 {@code YYYY-MM-DD}。
+     * 若上游未返回带偏移量的本地时间而是 UTC {@code Z}，优先使用白天起止时间避免跨日偏移。
+     */
+    private static String formatLocalDate(String forecastStartTime, String daytimeStartTime) {
+        String primary = forecastStartTime;
+        if (primary != null && primary.trim().endsWith("Z")
+                && daytimeStartTime != null && !daytimeStartTime.isBlank()) {
+            primary = daytimeStartTime;
+        }
+        String parsed = extractIsoDate(primary);
+        if (parsed != null) {
+            return parsed;
+        }
+        String fallback = extractIsoDate(daytimeStartTime);
+        return fallback != null ? fallback : "--";
+    }
+
+    private static String extractIsoDate(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (ISO_DATE_PATTERN.matcher(trimmed).matches()) {
+            return trimmed;
+        }
+        try {
+            return OffsetDateTime.parse(trimmed).toLocalDate().toString();
+        } catch (DateTimeParseException ignored) {
+            // 继续尝试不带偏移量的日期时间。
+        }
+        try {
+            return LocalDateTime.parse(trimmed).toLocalDate().toString();
+        } catch (DateTimeParseException ignored) {
+            // 继续尝试纯日期前缀。
+        }
+        if (trimmed.length() >= 10 && ISO_DATE_PATTERN.matcher(trimmed.substring(0, 10)).matches()) {
+            try {
+                return LocalDate.parse(trimmed.substring(0, 10)).toString();
+            } catch (DateTimeParseException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     // ==================== JWT 生成 ====================
 
     private boolean hasJwtConfiguration(Map<String, String> config) {
-        return isConfigured(config.get("weather.qweather.project"))
+        return isConfigured(config.get("weather.qweather.url"))
+                && isConfigured(config.get("weather.qweather.project"))
                 && isConfigured(config.get("weather.qweather.credential"))
                 && isConfigured(config.get("weather.qweather.key"));
     }
@@ -897,7 +1238,6 @@ public class WeatherService {
                             .ifPresent(value -> newConfig.put(key, value));
                 }
                 newConfig.putIfAbsent("weather.enabled", "true");
-                newConfig.putIfAbsent("weather.qweather.url", "https://devapi.qweather.com");
                 newConfig.putIfAbsent("weather.location", "北京");
             } catch (Exception e) {
                 // 配置读取抖动不能把"全站天气禁用"写进 5 分钟缓存：
@@ -908,7 +1248,6 @@ public class WeatherService {
                 }
                 return Map.of(
                         "weather.enabled", "true",
-                        "weather.qweather.url", "https://devapi.qweather.com",
                         "weather.location", "北京"
                 );
             }
@@ -940,16 +1279,29 @@ public class WeatherService {
      * "没有数据"呈现成"最好"，比缺省展示更具误导性。</p>
      */
     private Integer getIntOrNull(JsonNode obj, String key) {
-        JsonNode value = obj.path(key);
-        if (value.isMissingNode() || value.isNull()) {
+        return parseIntOrNull(obj.path(key));
+    }
+
+    private Integer parseIntOrNull(JsonNode value) {
+        Double number = parseDoubleOrNull(value);
+        return number != null ? (int) Math.round(number) : null;
+    }
+
+    private Double parseDoubleOrNull(JsonNode value) {
+        if (value == null || value.isMissingNode() || value.isNull()) {
             return null;
+        }
+        if (value.isNumber()) {
+            double number = value.asDouble();
+            return Double.isFinite(number) ? number : null;
         }
         String text = value.asString(null);
         if (text == null || text.isBlank()) {
             return null;
         }
         try {
-            return (int) Double.parseDouble(text);
+            double number = Double.parseDouble(text.trim());
+            return Double.isFinite(number) ? number : null;
         } catch (NumberFormatException exception) {
             return null;
         }

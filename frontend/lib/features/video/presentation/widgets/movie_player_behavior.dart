@@ -17,6 +17,8 @@ enum MoviePlayerKeyboardAction {
   speedDown,
   speedUp,
   cycleAspectRatio,
+  subtitleDelayEarlier,
+  subtitleDelayLater,
   previousEpisode,
   nextEpisode,
   escape,
@@ -74,6 +76,12 @@ MoviePlayerKeyboardAction? resolveMoviePlayerKeyboardAction(
   if (key == LogicalKeyboardKey.keyA) {
     return MoviePlayerKeyboardAction.cycleAspectRatio;
   }
+  if (key == LogicalKeyboardKey.keyG) {
+    return MoviePlayerKeyboardAction.subtitleDelayEarlier;
+  }
+  if (key == LogicalKeyboardKey.keyH) {
+    return MoviePlayerKeyboardAction.subtitleDelayLater;
+  }
   if (shiftPressed && key == LogicalKeyboardKey.keyP) {
     return MoviePlayerKeyboardAction.previousEpisode;
   }
@@ -94,7 +102,9 @@ bool isRepeatableMoviePlayerAction(MoviePlayerKeyboardAction action) {
     MoviePlayerKeyboardAction.seekBackward10 ||
     MoviePlayerKeyboardAction.seekForward10 ||
     MoviePlayerKeyboardAction.volumeUp ||
-    MoviePlayerKeyboardAction.volumeDown => true,
+    MoviePlayerKeyboardAction.volumeDown ||
+    MoviePlayerKeyboardAction.subtitleDelayEarlier ||
+    MoviePlayerKeyboardAction.subtitleDelayLater => true,
     _ => false,
   };
 }

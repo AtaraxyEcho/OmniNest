@@ -785,4 +785,15 @@ public final class MovieDtos {
             String content
     ) {
     }
+
+    /**
+     * 剧集或单季批量已看状态设定结果。
+     */
+    public record MovieSeriesWatchedStateDto(
+            UUID seriesId,
+            Integer seasonNumber,
+            boolean watched,
+            int updatedCount
+    ) {
+    }
 }

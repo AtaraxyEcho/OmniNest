@@ -3,6 +3,9 @@ import 'package:omninest/app/theme/global_theme_colors.dart';
 
 @immutable
 class VideoColors extends ThemeExtension<VideoColors> {
+  /// 播放器字幕暖黄高亮前景色，集中登记在模块主题扩展中避免展示层硬编码色值。
+  static const Color subtitleYellow = Color(0xFFFFE57F);
+
   const VideoColors({
     required this.surface,
     required this.surfaceContainerLow,

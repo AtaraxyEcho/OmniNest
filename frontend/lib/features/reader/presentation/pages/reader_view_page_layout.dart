@@ -34,6 +34,16 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
   }
 
   Widget _buildReader(ReaderItemDetail detail, ReaderChapterContent content) {
+    // 管理员在阅读管理页切换神经语音开关或音色后，已打开的阅读页即时热刷新引擎配置。
+    ref.listen<AsyncValue<ReaderTtsConfigStatus>>(
+      readerTtsConfigStatusProvider,
+      (_, next) {
+        final ctrl = _ttsController;
+        if (ctrl != null && next.hasValue) {
+          unawaited(ctrl.refreshEngineConfig());
+        }
+      },
+    );
     _annotationHandler?.chapters =
         _contentLoader?.allChapters ?? detail.chapters;
 
@@ -120,7 +130,11 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
                   modeKey:
                       'mode-${_settings.readingMode}-${_settings.pageTurnMode}',
                   animationsDisabled: animationsDisabled,
-                  child: _buildContent(content, detail),
+                  child: ReaderTtsHighlightScope(
+                    highlightListenable: _ttsController?.highlightListenable,
+                    accentColor: _settings.accentColor,
+                    child: _buildContent(content, detail),
+                  ),
                 ),
               ),
             ),
@@ -357,42 +371,406 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
     );
   }
 
-  /// 独立于章节骨架分支之外的 TTS 悬浮控制栏：跨未预取章节加载时保持挂载与系统前台服务不断开。
-  Widget _buildTtsOverlay(
+  ReaderTtsPlaybackController _ensureTtsController() {
+    final existing = _ttsController;
+    if (existing != null) return existing;
+    final ttsService = ref.read(readerTtsServiceProvider);
+    final prefStore = ref.read(readerTtsPreferenceStoreProvider);
+    late final ReaderTtsPlaybackController controller;
+    final fallbackEngine = FlutterTtsEngine();
+    final engine = HybridReaderTtsEngine(
+      synthesize:
+          ({required text, required speed, provider, voice, cancelToken}) =>
+              ttsService.synthesize(
+                text: text,
+                speed: speed,
+                provider: provider,
+                voice: voice,
+                cancelToken: cancelToken,
+              ),
+      loadStatus: ttsService.loadConfig,
+      fallbackEngine: fallbackEngine,
+      loadSavedProvider: prefStore.loadPreferredProvider,
+      loadSavedNeuralVoice: prefStore.loadNeuralVoiceOverride,
+      onFallbackToSystem: () {
+        if (!mounted) return;
+        final isZh = Localizations.localeOf(context).languageCode == 'zh';
+        showReaderSnackBar(
+          context,
+          isZh
+              ? '神经语音服务暂不可用，已自动切换为系统语音朗读'
+              : 'Neural TTS unavailable, switched to system voice',
+        );
+      },
+      onStatusChanged: () => controller.notifyEngineStatusChanged(),
+    );
+    unawaited(() async {
+      final savedSystemVoice = await prefStore.loadSystemVoice();
+      if (!mounted || !identical(_ttsController, controller)) return;
+      if (savedSystemVoice != null) {
+        await fallbackEngine.setPreferredVoice(
+          savedSystemVoice.$1,
+          locale: savedSystemVoice.$2,
+          forNeural: false,
+        );
+        if (!mounted || !identical(_ttsController, controller)) return;
+        controller.notifyEngineStatusChanged();
+      }
+    }());
+    controller = ReaderTtsPlaybackController(
+      mediaSessionClient: ReaderTtsMediaSessionClient(
+        artResolver: ref.read(readerTtsCoverArtResolverProvider),
+      ),
+      ownsMediaSessionClient: true,
+      engine: engine,
+      initialSpeed:
+          ref.read(readerTtsSpeedControllerProvider).value ??
+          ReaderTtsSpeedController.defaultSpeed,
+      onChapterComplete: () => tryNavigateChapter(1),
+      onPlaybackActiveChanged: (active) {
+        if (_ttsPlaybackActive != active) {
+          _ttsPlaybackActive = active;
+          syncVolumeKeyPaging();
+        }
+      },
+      onSentenceChanged: (sentenceIndex) {
+        unawaited(_followTtsSentence(sentenceIndex));
+      },
+      onSpeedPersist:
+          (speed) => ref
+              .read(readerTtsSpeedControllerProvider.notifier)
+              .setSpeed(speed),
+      onUnavailable: () {
+        if (!mounted) return;
+        showReaderSnackBar(
+          context,
+          AppLocalizations.of(context).readerTtsUnavailable,
+        );
+      },
+    );
+    _ttsController = controller;
+    unawaited(engine.warmUpConfig());
+    return controller;
+  }
+
+  /// 查询当前可见视口首句的源字符偏移，让 TTS 从读者当前所看位置而非章首起播。
+  int _currentVisibleViewportCharOffset() {
+    if (_isPageMode) {
+      return currentPageCharRange()?.$1 ?? computePageCharOffset(_pageModePage);
+    }
+    if (_scrollController.hasClients) {
+      final topInset =
+          MediaQuery.viewPaddingOf(context).top + (_showControls ? 64.0 : 24.0);
+      final contentY = math.max(0.0, _scrollController.offset + topInset);
+      final resolved = _contentLoader?.contentYToCharOffset(
+        _currentChapterId,
+        contentY,
+        pageWidth: computePageWidth(),
+        settings: _settings,
+        textScale: _lastTextScale,
+      );
+      if (resolved != null) {
+        return resolved;
+      }
+    }
+    return _positionTracker.charOffset;
+  }
+
+  void _scheduleTtsChapterSync(
     ReaderItemDetail detail,
     ReaderChapterContent? content,
-  ) => Positioned(
-    key: const ValueKey('readerTtsControlsOverlay'),
-    bottom: _showControls ? 82 : 0,
-    left: 0,
-    right: 0,
-    child: SafeArea(
-      top: false,
-      child: ReaderTtsControls(
-        text: content != null ? getPlainText(content.content) : '',
+  ) {
+    final chapterData =
+        _contentLoader?.get(_currentChapterId, _settings) ??
+        _contentLoader?.getByChapterId(_currentChapterId);
+    final signature = Object.hash(
+      detail.item.id,
+      detail.item.title,
+      detail.item.authorName,
+      _currentChapterId,
+      _currentChapterTitle,
+      content == null,
+      content?.content.length ?? 0,
+      chapterData?.blocks.length ?? 0,
+    );
+    if (_lastTtsSyncSignature == signature) return;
+    _lastTtsSyncSignature = signature;
+    _pendingTtsDetail = detail;
+    _pendingTtsContent = content;
+    if (_ttsSyncScheduled) return;
+    _ttsSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _ttsSyncScheduled = false;
+      if (!mounted || !_showTts) return;
+      final d = _pendingTtsDetail;
+      final c = _pendingTtsContent;
+      _pendingTtsDetail = null;
+      _pendingTtsContent = null;
+      if (d == null) return;
+      _applyTtsChapterSync(d, c);
+    });
+  }
+
+  void _applyTtsChapterSync(
+    ReaderItemDetail detail,
+    ReaderChapterContent? content,
+  ) {
+    final ctrl = _ensureTtsController();
+    final chapterData =
+        _contentLoader?.get(_currentChapterId, _settings) ??
+        _contentLoader?.getByChapterId(_currentChapterId);
+    String rawText = '';
+    List<int>? sourceOffsets;
+    if (chapterData != null && chapterData.blocks.isNotEmpty) {
+      final corpus = chapterData.searchCorpus;
+      rawText = corpus.plainText;
+      sourceOffsets = corpus.charOffsets;
+    } else if (content != null) {
+      rawText = getPlainText(content.content);
+    }
+    ctrl.updateChapter(
+      chapterId: _currentChapterId,
+      rawText: rawText,
+      sourceCharOffsets: sourceOffsets,
+      metadata: ReaderTtsMediaMetadata(
         itemId: detail.item.id,
         bookTitle: detail.item.title,
         chapterTitle: _currentChapterTitle,
         authorName: detail.item.authorName,
-        chapterLoading: content == null,
-        settings: _settings,
-        onChapterComplete: () => tryNavigateChapter(1),
-        onPlaybackActiveChanged: (active) {
-          if (_ttsPlaybackActive != active) {
-            _ttsPlaybackActive = active;
-            syncVolumeKeyPaging();
-          }
-        },
-        onClose: () {
-          if (_ttsPlaybackActive) {
-            _ttsPlaybackActive = false;
-            syncVolumeKeyPaging();
-          }
-          _updateState(() => _showTts = false);
-        },
       ),
-    ),
-  );
+      chapterLoading: content == null,
+      preferredStartCharOffset: _currentVisibleViewportCharOffset(),
+    );
+  }
+
+  /// 模式 A 智能视口跟随：
+  /// - 滚动模式采用中部舒适死区（视口 22%–72% 内绝不触发滚动，离开后平滑归位到 ~38%）；
+  /// - 翻页/双栏模式在朗读句越出当前页区间时自动翻至目标页；
+  /// - 若用户手动滚离或翻离，暂停自动跟随并展示「回到朗读处」胶囊，直至用户主动回位。
+  Future<void> _followTtsSentence(
+    int sentenceIndex, {
+    bool force = false,
+  }) async {
+    if (!mounted || !_showTts || _ttsImmersiveMode) return;
+    if (!force && !_ttsAutoFollowEnabled) return;
+    final ctrl = _ttsController;
+    if (ctrl == null ||
+        ctrl.chapterId != _currentChapterId ||
+        sentenceIndex < 0 ||
+        sentenceIndex >= ctrl.chunks.length) {
+      return;
+    }
+    final chunk = ctrl.chunks[sentenceIndex];
+    final gen = ++_ttsFollowGeneration;
+
+    if (_isPageMode) {
+      final range = currentPageCharRange();
+      // 句区间与当前页（或跨页双栏）有交集即视为可见，避免跨页长句首次起播意外往回翻页。
+      if (!force &&
+          range != null &&
+          chunk.endOffset > range.$1 &&
+          chunk.startOffset < range.$2) {
+        return;
+      }
+      final chapterData = _contentLoader?.get(_currentChapterId, _settings);
+      if (chapterData == null) return;
+      final targetPage = await findPageByCharOffset(
+        chapterData,
+        chunk.startOffset,
+      );
+      if (!mounted ||
+          gen != _ttsFollowGeneration ||
+          !_isPageMode ||
+          _ttsImmersiveMode ||
+          (!force && !_ttsAutoFollowEnabled) ||
+          targetPage == null) {
+        return;
+      }
+      final metrics = resolveViewportMetrics();
+      final aligned = metrics.alignPageIndex(targetPage);
+      if (aligned != _pageModePage) {
+        _ttsProgrammaticNavUntil = DateTime.now().add(
+          const Duration(milliseconds: 520),
+        );
+        _updateState(() => _pageModePage = aligned);
+        updateProgressFromPage();
+      }
+      return;
+    }
+
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    final viewportH = position.viewportDimension;
+    if (viewportH <= 0) return;
+    final contentY = _contentLoader?.charOffsetToPixelOffset(
+      _currentChapterId,
+      chunk.startOffset,
+      pageWidth: computePageWidth(),
+      settings: _settings,
+      textScale: _lastTextScale,
+    );
+    if (contentY == null) return;
+    final scrollInsets = ReaderChromeLayout.scrollContentInsets(
+      viewportHeight: MediaQuery.sizeOf(context).height,
+      frame:
+          ReaderChromeLayout.resolve(
+            immersiveMode: _settings.immersiveMode,
+            isPageMode: false,
+          ).contentPadding,
+      immersiveMode: _settings.immersiveMode,
+      safePadding: MediaQuery.viewPaddingOf(context),
+    );
+    final listY = scrollInsets.top + contentY;
+    final screenY = listY - _scrollController.offset;
+    final deadZoneTop = viewportH * 0.22;
+    final deadZoneBottom = viewportH * 0.72;
+    if (!force && screenY >= deadZoneTop && screenY <= deadZoneBottom) {
+      return;
+    }
+    final desiredOffset = (listY - viewportH * 0.38).clamp(
+      0.0,
+      position.maxScrollExtent,
+    );
+    if ((desiredOffset - _scrollController.offset).abs() < 4.0) {
+      return;
+    }
+    final dur = MotionToken.reduced(context, MotionToken.normal);
+    _ttsProgrammaticNavUntil = DateTime.now().add(
+      Duration(milliseconds: math.max(380, dur.inMilliseconds + 160)),
+    );
+    if (dur == Duration.zero) {
+      _scrollController.jumpTo(desiredOffset);
+    } else {
+      await _scrollController.animateTo(
+        desiredOffset,
+        duration: dur,
+        curve: MotionToken.curve,
+      );
+    }
+  }
+
+  void _openTtsImmersiveMode() {
+    final ctrl = _ensureTtsController();
+    if (ctrl.isStopped) {
+      ctrl.alignCursorToCharOffset(_currentVisibleViewportCharOffset());
+    }
+    _updateState(() {
+      _panelCoordinator.close();
+      _ttsImmersiveMode = true;
+    });
+  }
+
+  void _exitTtsImmersiveMode() {
+    if (!_ttsImmersiveMode) return;
+    _updateState(() {
+      _ttsImmersiveMode = false;
+      _ttsAutoFollowEnabled = true;
+    });
+    final ctrl = _ttsController;
+    if (ctrl != null && ctrl.hasChunks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_followTtsSentence(ctrl.chunkIndex, force: true));
+        }
+      });
+    }
+  }
+
+  void _closeTts() {
+    final ctrl = _ttsController;
+    if (ctrl != null) {
+      unawaited(ctrl.stop());
+    }
+    if (_ttsPlaybackActive) {
+      _ttsPlaybackActive = false;
+      syncVolumeKeyPaging();
+    }
+    _lastTtsSyncSignature = null;
+    _updateState(() {
+      _ttsImmersiveMode = false;
+      _ttsAutoFollowEnabled = true;
+      _showTts = false;
+    });
+  }
+
+  /// 独立于章节骨架分支之外的双模式 TTS 浮层：
+  /// - 模式 A：阅读内跟随高亮 + 底部轻量控制条 + 离位「回到朗读处」胶囊；
+  /// - 模式 B：全屏歌词式句子级沉浸听书视图（共享同一播控器，零中断切换）。
+  List<Widget> _buildTtsOverlays(
+    ReaderItemDetail detail,
+    ReaderChapterContent? content,
+  ) {
+    final ctrl = _ensureTtsController();
+    final chapters = _chaptersFor(detail);
+    final chapterIdx = chapters.indexWhere((c) => c.id == _currentChapterId);
+    final hasPrevChapter = chapterIdx > 0;
+    final hasNextChapter = chapterIdx >= 0 && chapterIdx < chapters.length - 1;
+    final bottomBarHeight = _showControls ? 82.0 : 0.0;
+    final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
+
+    return [
+      // 模式 A：用户手动滚离/翻离后浮起的「回到朗读处」胶囊
+      if (!_ttsImmersiveMode)
+        Positioned(
+          key: const ValueKey('readerTtsReturnPillSlot'),
+          bottom: bottomBarHeight + safeBottom + 86,
+          left: 16,
+          right: 16,
+          child: ListenableBuilder(
+            listenable: ctrl,
+            builder: (context, _) {
+              final showReturnPill = !_ttsAutoFollowEnabled && ctrl.isActive;
+              if (!showReturnPill) return const SizedBox.shrink();
+              return Center(
+                child: ReaderTtsReturnToSpeakingPill(
+                  settings: _settings,
+                  onTap: () {
+                    _updateState(() => _ttsAutoFollowEnabled = true);
+                    unawaited(_followTtsSentence(ctrl.chunkIndex, force: true));
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+      // 模式 A：底部紧凑朗读控制条
+      if (!_ttsImmersiveMode)
+        Positioned(
+          key: const ValueKey('readerTtsControlsOverlay'),
+          bottom: bottomBarHeight,
+          left: 0,
+          right: 0,
+          child: SafeArea(
+            top: false,
+            child: ReaderTtsControls(
+              controller: ctrl,
+              settings: _settings,
+              onRequestStartCharOffset: _currentVisibleViewportCharOffset,
+              onOpenImmersive: _openTtsImmersiveMode,
+              onClose: _closeTts,
+            ),
+          ),
+        ),
+      // 模式 B：独立「歌词式」句子级沉浸听书视图
+      if (_ttsImmersiveMode)
+        Positioned.fill(
+          key: const ValueKey('readerTtsImmersiveOverlay'),
+          child: ReaderTtsImmersiveView(
+            controller: ctrl,
+            settings: _settings,
+            bookTitle: detail.item.title,
+            chapterTitle: _currentChapterTitle,
+            authorName: detail.item.authorName,
+            hasPreviousChapter: hasPrevChapter,
+            hasNextChapter: hasNextChapter,
+            onPreviousChapter:
+                hasPrevChapter ? () => tryNavigateChapter(-1) : null,
+            onNextChapter: hasNextChapter ? () => tryNavigateChapter(1) : null,
+            onBackToText: _exitTtsImmersiveMode,
+          ),
+        ),
+    ];
+  }
 
   List<Widget> _buildOverlays(
     ReaderItemDetail detail,
@@ -584,10 +962,19 @@ extension _ReaderViewPageBuild on _ReaderViewPageState {
                     onToggleBookshelf: () => toggleBookshelf(detail),
                     onToggleTts: () {
                       _hideTimer?.cancel();
+                      if (_showTts) {
+                        _closeTts();
+                        return;
+                      }
+                      _ensureTtsController();
+                      _lastTtsSyncSignature = null;
                       _updateState(() {
                         _panelCoordinator.close();
-                        _showTts = !_showTts;
+                        _ttsAutoFollowEnabled = true;
+                        _ttsImmersiveMode = false;
+                        _showTts = true;
                       });
+                      _applyTtsChapterSync(detail, content);
                     },
                     onShowAnnotations:
                         () => _toggleReaderPanel(ReaderPanelType.annotations),

@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:omninest/core/media/media_kit_mpv_config_stub.dart'
     if (dart.library.io) 'package:omninest/core/media/media_kit_mpv_config_native.dart';
+export 'package:omninest/core/media/media_kit_mpv_config_stub.dart'
+    if (dart.library.io) 'package:omninest/core/media/media_kit_mpv_config_native.dart'
+    show setOmniNestNativePlayerProperty;
 import 'package:omninest/core/media/media_kit_ready.dart';
 import 'package:omninest/core/utils/platform_helper.dart';
 

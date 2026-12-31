@@ -111,6 +111,20 @@ class SimpleFileNameParserTest {
         assertThat(animeBracket.title()).isEqualTo("Frieren");
         assertThat(animeBracket.episodeNumber()).isEqualTo(5);
 
+        FileNameGuess allBracketedAnime = parser.parse("[SubGroup][Frieren][01][1080p].mkv");
+        assertThat(allBracketedAnime.title()).isEqualTo("Frieren");
+        assertThat(allBracketedAnime.episodeNumber()).isEqualTo(1);
+
+        FileNameGuess movieNotEpisode1 = parser.parse("Movie [1].mkv");
+        assertThat(movieNotEpisode1.episodeNumber()).isNull();
+        FileNameGuess movieNotEpisode42 = parser.parse("[42] Shawshank Redemption (1994).mkv");
+        assertThat(movieNotEpisode42.episodeNumber()).isNull();
+
+        FileNameGuess chineseHundred = parser.parse("海贼王 第一百零五集.mp4");
+        assertThat(chineseHundred.episodeNumber()).isEqualTo(105);
+        FileNameGuess chineseHundredTwenty = parser.parse("海贼王 第一百二十集.mp4");
+        assertThat(chineseHundredTwenty.episodeNumber()).isEqualTo(120);
+
         FileNameGuess chineseThirteen = parser.parse("海贼王 第十三季 第十二集.mp4");
         assertThat(chineseThirteen.seasonNumber()).isEqualTo(13);
         assertThat(chineseThirteen.episodeNumber()).isEqualTo(12);

@@ -21,9 +21,9 @@ public class SimpleFileNameParser {
     private static final Pattern CN_PART_PATTERN = Pattern.compile(
             "第([一二三四五六七八九十百\\d]+)部");
 
-    /** 中文集: 第01集、第一集、第十二话、第2話、第3回 等，支持阿拉伯数字与中文数字 */
+    /** 中文集: 第01集、第一集、第十二话、第一百零五集、第2話、第3回 等，支持阿拉伯数字与中文数字 */
     private static final Pattern CN_EPISODE_PATTERN = Pattern.compile(
-            "第([一二三四五六七八九十百\\d]{1,4})[集话話回]");
+            "第([零〇一二三四五六七八九十百\\d]{1,6})[集话話回]");
 
     /** 中文季+集组合: 第1季03、第1季EP02 等；末尾必须不是字母或数字，避免吃掉年份前三位。 */
     private static final Pattern CN_SEASON_EPISODE_PATTERN = Pattern.compile(
@@ -146,11 +146,21 @@ public class SimpleFileNameParser {
             }
         }
 
-        // 7b. 字幕组方括号纯集号格式 [SubGroup][Title][01][1080p]
+        // 7b. 字幕组方括号纯集号格式 [SubGroup][Title][01][1080p] 或 [SubGroup] Title [05][1080p]。
+        // 要求集号方括号不在片名最开头，且需前导补零或同文件存在其他方括号标签，避免将 Movie [1] 或 [42] Movie 误判为剧集。
         if (episode == null) {
+            int bracketCount = countBracketedSegments(baseName);
             Matcher bracketEpMatcher = BRACKETED_EPISODE_PATTERN.matcher(baseName);
             while (bracketEpMatcher.find()) {
-                int candidate = Integer.parseInt(bracketEpMatcher.group(1));
+                if (bracketEpMatcher.start() == 0) {
+                    continue;
+                }
+                String rawDigits = bracketEpMatcher.group(1);
+                boolean zeroPadded = rawDigits.length() >= 2 && rawDigits.startsWith("0");
+                if (!zeroPadded && bracketCount < 2) {
+                    continue;
+                }
+                int candidate = Integer.parseInt(rawDigits);
                 if (!isYearOrResolution(candidate)) {
                     episode = candidate;
                     titleEnd = Math.min(titleEnd, bracketEpMatcher.start());
@@ -187,14 +197,21 @@ public class SimpleFileNameParser {
             titleEnd = Math.min(titleEnd, yearStart);
         }
 
-        // 提取标题（先剥离方括号字幕组/清晰度标签）
-        String title = BRACKETED_TAG_PATTERN.matcher(baseName.substring(0, titleEnd)).replaceAll(" ")
+        // 提取标题（先剥离方括号字幕组/清晰度标签；若全在方括号内如 [SubGroup][Title]，取最后一个非字幕组片段）
+        String rawTitlePrefix = baseName.substring(0, titleEnd);
+        String title = BRACKETED_TAG_PATTERN.matcher(rawTitlePrefix).replaceAll(" ")
                 .replace('.', ' ')
                 .replace('_', ' ')
                 .replace('-', ' ');
         title = TAG_PATTERN.matcher(title).replaceAll(" ");
         title = title.replaceAll("\\s+", " ").trim();
 
+        if (title.isEmpty()) {
+            String bracketTitle = extractBracketedTitleFallback(rawTitlePrefix);
+            if (!bracketTitle.isEmpty()) {
+                title = bracketTitle;
+            }
+        }
         if (title.isEmpty()) {
             title = removeExtension(fileName == null ? "" : fileName).replaceAll("[._-]+", " ").trim();
         }
@@ -252,19 +269,72 @@ public class SimpleFileNameParser {
                 log.debug("忽略超长数字季号: {}", trimmed);
             }
         }
-        // 支持十三..九十九等组合中文数字（如「第十三季」「第二十四集」）。
-        int tenIndex = trimmed.indexOf('十');
-        if (tenIndex >= 0) {
-            int tens = tenIndex == 0 ? 1 : CN_DIGITS.getOrDefault(trimmed.substring(0, tenIndex), 0);
-            int ones = tenIndex == trimmed.length() - 1
-                    ? 0
-                    : CN_DIGITS.getOrDefault(trimmed.substring(tenIndex + 1), 0);
-            int combined = tens * 10 + ones;
+        // 支持一百..九百九十九及十三..九十九组合中文数字（如「第十三季」「第一百二十集」「第一百零五集」）。
+        int hundredIndex = trimmed.indexOf('百');
+        if (hundredIndex >= 0) {
+            int hundreds = hundredIndex == 0 ? 1 : CN_DIGITS.getOrDefault(trimmed.substring(0, hundredIndex), 0);
+            String remainder = trimmed.substring(hundredIndex + 1).replace("零", "");
+            int tail = remainder.isEmpty() ? 0 : parseChineseUnderHundred(remainder);
+            int combined = hundreds * 100 + tail;
             if (combined > 0) {
                 return combined;
             }
         }
-        return 1;
+        int underHundred = parseChineseUnderHundred(trimmed);
+        return underHundred > 0 ? underHundred : 1;
+    }
+
+    private int parseChineseUnderHundred(String text) {
+        if (text == null || text.isBlank()) {
+            return 0;
+        }
+        Integer direct = CN_DIGITS.get(text);
+        if (direct != null) {
+            return direct;
+        }
+        int tenIndex = text.indexOf('十');
+        if (tenIndex >= 0) {
+            int tens = tenIndex == 0 ? 1 : CN_DIGITS.getOrDefault(text.substring(0, tenIndex), 0);
+            int ones = tenIndex == text.length() - 1
+                    ? 0
+                    : CN_DIGITS.getOrDefault(text.substring(tenIndex + 1), 0);
+            return tens * 10 + ones;
+        }
+        return 0;
+    }
+
+    private int countBracketedSegments(String text) {
+        Matcher matcher = BRACKETED_TAG_PATTERN.matcher(text);
+        int count = 0;
+        while (matcher.find()) {
+            count++;
+        }
+        return count;
+    }
+
+    private String extractBracketedTitleFallback(String prefix) {
+        Matcher matcher = BRACKETED_TAG_PATTERN.matcher(prefix);
+        String first = "";
+        String last = "";
+        int count = 0;
+        while (matcher.find()) {
+            String segment = matcher.group();
+            String inner = segment.substring(1, segment.length() - 1)
+                    .replace('.', ' ')
+                    .replace('_', ' ')
+                    .replace('-', ' ');
+            inner = TAG_PATTERN.matcher(inner).replaceAll(" ").replaceAll("\\s+", " ").trim();
+            if (inner.isEmpty() || inner.chars().allMatch(Character::isDigit)) {
+                continue;
+            }
+            if (count == 0) {
+                first = inner;
+            }
+            last = inner;
+            count++;
+        }
+        // [SubGroup][Title] 场景取后面的标题段；仅有单段方括号时退回该段。
+        return count >= 2 ? last : first;
     }
 
     private String removeExtension(String fileName) {

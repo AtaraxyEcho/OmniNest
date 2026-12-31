@@ -45,7 +45,6 @@ import 'package:omninest/features/files/application/media_import_queue_controlle
 import 'package:omninest/features/files/application/media_import_service.dart'
     show MediaImportBatchResult;
 import 'package:omninest/features/video/application/media_import_task_waiter.dart';
-import 'package:omninest/features/video/domain/series_play_target.dart';
 import 'package:omninest/features/video/presentation/widgets/movie_collections.dart';
 import 'package:omninest/features/video/video_dashboard.dart';
 
@@ -185,13 +184,20 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
   void didUpdateWidget(DesktopMoviesPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialTab != widget.initialTab) {
+      final hadSearch = _search.text.trim().isNotEmpty;
       _tab = widget.initialTab;
       _genre = null;
       _country = null;
       _yearKey = null;
       _status = _MoviesQuickStatus.all;
+      if (hadSearch) {
+        _search.clear();
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        if (hadSearch) {
+          ref.read(movieCenterControllerProvider.notifier).setSearchQuery('');
+        }
         _ensureDesktopMoviesTabData(ref, _tab);
         if (_scroll.hasClients) {
           _scroll.jumpTo(0);
@@ -203,16 +209,24 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
   void _openTab(DesktopMoviesTab tab) {
     final tabChanged = _tab != tab;
     if (tabChanged) {
+      final hadSearch = _search.text.trim().isNotEmpty;
       setState(() {
         _tab = tab;
         _genre = null;
         _country = null;
         _yearKey = null;
         _status = _MoviesQuickStatus.all;
+        if (hadSearch) {
+          _search.clear();
+        }
       });
       PageStorage.maybeOf(
         context,
       )?.writeState(context, tab, identifier: _tabStorageKey);
+      if (hadSearch) {
+        // 切换分区时同步清空共享控制器的服务端检索词，避免「为你推荐」等隐藏搜索栏的页签残留旧筛选结果。
+        ref.read(movieCenterControllerProvider.notifier).setSearchQuery('');
+      }
       _ensureDesktopMoviesTabData(ref, tab);
       // 跨分区切换时内容总高会突变（例如从「为你推荐」长页切到 1 部电影的短页），
       // 必须立即归零滚动位，避免 400ms animateTo 与 maxScrollExtent 收缩互搏引发反复回弹。
@@ -1081,10 +1095,14 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
           ),
         ),
         if (!initialLoading &&
+            !tabLoading &&
+            !loadError &&
             _tab == DesktopMoviesTab.continueWatching &&
             continueWatching.isNotEmpty)
           _WideSliverGrid(items: continueWatching),
         if (!initialLoading &&
+            !tabLoading &&
+            !loadError &&
             _tab == DesktopMoviesTab.movies &&
             visibleMovies.isNotEmpty)
           _viewMode == _MoviesViewMode.showcase
@@ -1097,6 +1115,8 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
                 progressById: movieProgressById,
               ),
         if (!initialLoading &&
+            !tabLoading &&
+            !loadError &&
             _tab == DesktopMoviesTab.favorites &&
             favorites.isNotEmpty) ...[
           if (favoriteSeries.isNotEmpty)
@@ -1116,6 +1136,8 @@ class _DesktopMoviesPageState extends ConsumerState<DesktopMoviesPage> {
           _PosterSliverGrid(items: _sorted(favorites)),
         ],
         if (!initialLoading &&
+            !tabLoading &&
+            !loadError &&
             _tab == DesktopMoviesTab.favorites &&
             favoriteSeries.isNotEmpty) ...[
           if (favorites.isNotEmpty)

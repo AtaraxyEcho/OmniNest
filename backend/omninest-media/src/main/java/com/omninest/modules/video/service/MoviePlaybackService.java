@@ -578,14 +578,47 @@ public class MoviePlaybackService {
     }
 
     /**
-     * 流式写出字幕文件内容。
-     * 外挂字幕：从 File 模块受控内容流拷贝（SRT/ASS/VTT）。
-     * 内嵌字幕：从 File 读取探测时提取的 WebVTT；若未提取则实时提取。
+     * 延迟获取输出流的函数式接口：允许在所有鉴权、并发槽位与文件大小校验通过后再设置响应头并打开输出流。
+     */
+    @FunctionalInterface
+    public interface OutputStreamOpener {
+        OutputStream open() throws IOException;
+    }
+
+    /**
+     * 通过短期媒体令牌写出字幕内容（支持延迟打开响应流，确保 503/413 等错误仍可按 JSON 返回）。
+     */
+    public void writeSubtitleContentByToken(
+            String token,
+            UUID videoItemId,
+            UUID subtitleId,
+            OutputStreamOpener outOpener
+    ) throws IOException {
+        MediaContentAccessService.TokenVideoAccess access =
+                mediaContentAccessService.requireTokenVideoAccess(token, videoItemId);
+        MediaSubtitleTrack track = subtitleTrackRepository.findById(subtitleId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "字幕轨道不存在"));
+        if (!access.item().getId().equals(track.getVideoItemId())) {
+            throw new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "字幕轨道不属于当前视频");
+        }
+        writeSubtitleContent(access.requesterUserId(), subtitleId, outOpener);
+    }
+
+    /**
+     * 流式写出字幕文件内容（兼容既有直接传入 OutputStream 的调用方）。
+     */
+    public void writeSubtitleContent(UUID requesterUserId, UUID subtitleId, OutputStream out)
+            throws IOException {
+        writeSubtitleContent(requesterUserId, subtitleId, () -> out);
+    }
+
+    /**
+     * 流式写出字幕文件内容，在所有业务校验、限流获取及抽帧大小校验通过后才打开输出流。
      *
      * <p>不开事务的理由同 {@link #writeSubtitleContentByToken}：内嵌字幕在没提取过时要现场
      * 跑 ffmpeg，时长量级是分钟而不是毫秒，绝不能把它包在持库连接的事务里。
      */
-    public void writeSubtitleContent(UUID requesterUserId, UUID subtitleId, OutputStream out)
+    public void writeSubtitleContent(UUID requesterUserId, UUID subtitleId, OutputStreamOpener outOpener)
             throws IOException {
         MediaSubtitleTrack track = subtitleTrackRepository.findById(subtitleId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "字幕轨道不存在"));
@@ -605,7 +638,7 @@ public class MoviePlaybackService {
                     if (content.sizeBytes() > processingLimits.getMaxSubtitleBytes()) {
                         throw new BusinessException(ErrorCode.FILE_SIZE_EXCEEDED, "字幕文件超过大小限制");
                     }
-                    content.inputStream().transferTo(out);
+                    content.inputStream().transferTo(outOpener.open());
                 }
             } else if (subtitleStreamIndex != null) {
                 // 门禁 5：外部引用视频禁止在线 ffmpeg 提取内嵌字幕，避免为单条字幕下载整片远端原文件。
@@ -625,7 +658,7 @@ public class MoviePlaybackService {
                         if (Files.size(vttFile) > processingLimits.getMaxSubtitleBytes()) {
                             throw new BusinessException(ErrorCode.FILE_SIZE_EXCEEDED, "字幕文件超过大小限制");
                         }
-                        Files.copy(vttFile, out);
+                        Files.copy(vttFile, outOpener.open());
                     } finally {
                         Files.deleteIfExists(vttFile);
                     }
@@ -635,6 +668,9 @@ public class MoviePlaybackService {
             } else {
                 throw new BusinessException(ErrorCode.MEDIA_NOT_FOUND, "字幕轨道无可用内容");
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "内嵌字幕提取被中断，请稍后重试");
         } catch (BusinessException e) {
             throw e;
         } catch (IOException e) {

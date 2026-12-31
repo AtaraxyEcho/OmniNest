@@ -97,6 +97,34 @@ void main() {
         ),
         isNull,
       );
+      expect(
+        resolveMoviePlayerKeyboardAction(
+          LogicalKeyboardKey.keyG,
+          shiftPressed: false,
+          isWeb: false,
+        ),
+        MoviePlayerKeyboardAction.subtitleDelayEarlier,
+      );
+      expect(
+        resolveMoviePlayerKeyboardAction(
+          LogicalKeyboardKey.keyH,
+          shiftPressed: false,
+          isWeb: true,
+        ),
+        MoviePlayerKeyboardAction.subtitleDelayLater,
+      );
+      expect(
+        isRepeatableMoviePlayerAction(
+          MoviePlayerKeyboardAction.subtitleDelayEarlier,
+        ),
+        isTrue,
+      );
+      expect(
+        isRepeatableMoviePlayerAction(
+          MoviePlayerKeyboardAction.subtitleDelayLater,
+        ),
+        isTrue,
+      );
     });
 
     test('播放切换命令在冷却时间内只接受一次', () {

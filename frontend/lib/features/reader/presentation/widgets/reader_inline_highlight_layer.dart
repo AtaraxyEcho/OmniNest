@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show PointerHoverEvent, kPrimaryButton;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,7 @@ import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
 import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/animated_switcher_semantics.dart';
+import 'package:omninest/features/reader/application/reader_tts_playback_controller.dart';
 import 'package:omninest/features/reader/domain/reader_highlight_palette.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_annotation_handler.dart';
@@ -29,6 +31,21 @@ Color resolveAnnotationInkColor(Color baseColor, {required bool isDark}) {
   return hsl
       .withLightness((hsl.lightness - 0.17).clamp(0.32, 0.58))
       .withSaturation((hsl.saturation + 0.10).clamp(0.34, 0.76))
+      .toColor();
+}
+
+/// 调制 TTS 阅读内跟随高亮的通透柔光色，避免低明度强调色直接叠加暖黄纸面产生发灰脏感。
+Color _resolveTtsGlowColor(Color accentColor, {required bool isDark}) {
+  final hsl = HSLColor.fromColor(accentColor);
+  if (isDark) {
+    return hsl
+        .withLightness(hsl.lightness.clamp(0.58, 0.78))
+        .withSaturation(hsl.saturation.clamp(0.30, 0.62))
+        .toColor();
+  }
+  return hsl
+      .withLightness(math.max(hsl.lightness, 0.50).clamp(0.50, 0.64))
+      .withSaturation(hsl.saturation.clamp(0.34, 0.58))
       .toColor();
 }
 
@@ -223,15 +240,56 @@ class ReaderMarginNotesScope extends InheritedWidget {
       !identical(oldWidget.hoveredAnnotationId, hoveredAnnotationId);
 }
 
-/// 基于真实 `RenderParagraph` 的统一行盒标注与选区绘制层（水彩荧光笔触 / 直线 / 波浪线 + 等高齐平选区 + 缓动双向悬停聚光）。
+/// 段落内一段连续可绘制文本在 UTF-16 与章节源字符域之间的坐标映射。
 ///
-/// - 标注与实时选区均直接向子级已排版的 `RenderParagraph` 请求 `ui.BoxHeightStyle.strut` 选区盒并逐行合并，
+/// 供 TTS 跟随高亮直接把章节 `charOffset` 换算为 `RenderParagraph` 的本地选区，
+/// 避免改写 `TextSpan` 触发整段文本重排。
+class ReaderTextSourceSpan {
+  const ReaderTextSourceSpan({
+    required this.utf16Start,
+    required this.utf16End,
+    required this.sourceStart,
+    required this.sourceEnd,
+  });
+
+  final int utf16Start;
+  final int utf16End;
+  final int sourceStart;
+  final int sourceEnd;
+}
+
+/// 向下广播当前 TTS 句/词高亮信号的轻量作用域（仅命中区间的单个段落局部重绘，零树重建）。
+class ReaderTtsHighlightScope extends InheritedWidget {
+  const ReaderTtsHighlightScope({
+    required this.highlightListenable,
+    required this.accentColor,
+    required super.child,
+    super.key,
+  });
+
+  final ValueListenable<ReaderTtsHighlightState?>? highlightListenable;
+  final Color accentColor;
+
+  static ReaderTtsHighlightScope? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<ReaderTtsHighlightScope>();
+  }
+
+  @override
+  bool updateShouldNotify(ReaderTtsHighlightScope oldWidget) =>
+      !identical(oldWidget.highlightListenable, highlightListenable) ||
+      oldWidget.accentColor != accentColor;
+}
+
+/// 基于真实 `RenderParagraph` 的统一行盒标注与选区绘制层（水彩荧光笔触 / 直线 / 波浪线 + 等高齐平选区 + 缓动双向悬停聚光 + TTS 句/词平滑胶囊）。
+///
+/// - 标注、TTS 朗读跟随与实时选区均直接向子级已排版的 `RenderParagraph` 请求 `ui.BoxHeightStyle.strut` 选区盒并逐行合并，
 ///   彻底根除中英混排、破折号（——）与书名号（《》）造成的选区与高亮凹凸不齐；
 /// - 传入 [selectionColor] 时自动通过 `DefaultSelectionStyle` 将原生紧贴字形选区置透明，
 ///   由本层统一绘制齐平选区，同时完整保留原生拖拽、双击、移动端手柄与复制能力；
 /// - 背景高亮与前景划线分别在 `super.paint` 前后独立获取 `context.canvas`，兼容 `SelectionArea`
 ///   内合成图层（`needsCompositing`）导致的 `PictureRecorder` 切换；
-/// - 响应 [ReaderMarginNotesScope.hoveredAnnotationId]，通过 `AnimationController` 驱动 60fps 丝滑聚光过渡；
+/// - 响应 [ReaderMarginNotesScope.hoveredAnnotationId] 与 [ReaderTtsHighlightScope]，均走局部重绘与 60fps 丝滑过渡；
 /// - 支持直接轻点正文中的已有标注弹出轻浮卡，并通过 [ReaderPointerClaimScope] 拦截外层翻页热区。
 class ReaderInlineHighlightLayer extends StatefulWidget {
   const ReaderInlineHighlightLayer({
@@ -239,6 +297,8 @@ class ReaderInlineHighlightLayer extends StatefulWidget {
     required this.isDark,
     required this.highlightRanges,
     required this.child,
+    this.chapterId,
+    this.sourceSpans = const [],
     this.selectionColor,
     this.showNoteCues = false,
     this.showInterlinearMarkers = false,
@@ -249,6 +309,10 @@ class ReaderInlineHighlightLayer extends StatefulWidget {
   final double fontSize;
   final bool isDark;
   final List<ReaderHighlightSpanRange> highlightRanges;
+
+  /// 当前段落所属章节 ID 与源字符映射表（用于 TTS 阅读内跟随高亮的零重排命中）。
+  final String? chapterId;
+  final List<ReaderTextSourceSpan> sourceSpans;
 
   /// 非空时接管该段落的文本选区绘制，使用统一 strut 行盒消除原生紧贴字形选区的凹凸锯齿。
   final Color? selectionColor;
@@ -268,11 +332,20 @@ class ReaderInlineHighlightLayer extends StatefulWidget {
 }
 
 class _ReaderInlineHighlightLayerState extends State<ReaderInlineHighlightLayer>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final GlobalKey _renderKey = GlobalKey();
   final Object _marginSourceKey = Object();
   ReaderMarginNotesController? _marginController;
   ValueNotifier<String?>? _hoverNotifier;
+  ValueListenable<ReaderTtsHighlightState?>? _ttsHighlightListenable;
+  Color? _ttsAccentColor;
+  int _minSourceOffset = 0;
+  int _maxSourceOffset = 0;
+  TextSelection? _ttsSentenceSelection;
+  TextSelection? _ttsWordSelection;
+  bool _ttsIsPlaying = false;
+  AnimationController? _ttsWordSlideController;
+  AnimationController? _ttsFadeController;
   bool _hasExternalSidenotes = false;
   String? _localHoveredAnnotationId;
   bool _hoveringInteractiveAnnotation = false;
@@ -295,6 +368,182 @@ class _ReaderInlineHighlightLayerState extends State<ReaderInlineHighlightLayer>
   static const Duration _doubleClickWindow = Duration(milliseconds: 360);
 
   @override
+  void initState() {
+    super.initState();
+    _recomputeSourceBounds();
+  }
+
+  void _recomputeSourceBounds() {
+    final spans = widget.sourceSpans;
+    if (spans.isEmpty) {
+      _minSourceOffset = 0;
+      _maxSourceOffset = 0;
+      return;
+    }
+    var minOff = spans.first.sourceStart;
+    var maxOff = spans.first.sourceEnd;
+    for (var i = 1; i < spans.length; i++) {
+      if (spans[i].sourceStart < minOff) minOff = spans[i].sourceStart;
+      if (spans[i].sourceEnd > maxOff) maxOff = spans[i].sourceEnd;
+    }
+    _minSourceOffset = minOff;
+    _maxSourceOffset = maxOff;
+  }
+
+  TextSelection? _mapSourceRangeToUtf16(int start, int end) {
+    final spans = widget.sourceSpans;
+    if (spans.isEmpty || end <= start) return null;
+    if (end <= _minSourceOffset || start >= _maxSourceOffset) return null;
+    int? utfStart;
+    int? utfEnd;
+    for (final span in spans) {
+      if (span.sourceEnd <= start || span.sourceStart >= end) continue;
+      final overlapStart = math.max(span.sourceStart, start);
+      final overlapEnd = math.min(span.sourceEnd, end);
+      if (overlapEnd <= overlapStart) continue;
+      final localStart = (span.utf16Start + (overlapStart - span.sourceStart))
+          .clamp(span.utf16Start, span.utf16End);
+      final localEnd = (span.utf16Start + (overlapEnd - span.sourceStart))
+          .clamp(span.utf16Start, span.utf16End);
+      if (localEnd <= localStart) continue;
+      if (utfStart == null || localStart < utfStart) {
+        utfStart = localStart;
+      }
+      if (utfEnd == null || localEnd > utfEnd) {
+        utfEnd = localEnd;
+      }
+    }
+    if (utfStart == null || utfEnd == null || utfEnd <= utfStart) return null;
+    return TextSelection(baseOffset: utfStart, extentOffset: utfEnd);
+  }
+
+  AnimationController _ensureTtsWordSlideController() {
+    return _ttsWordSlideController ??= AnimationController(
+      vsync: this,
+      duration: MotionToken.fast,
+      value: 1.0,
+    )..addListener(_syncTtsVisualToRenderBox);
+  }
+
+  AnimationController _ensureTtsFadeController() {
+    return _ttsFadeController ??=
+        AnimationController(
+            vsync: this,
+            duration: MotionToken.fast,
+            reverseDuration: MotionToken.fast,
+            value: 0.0,
+          )
+          ..addListener(_syncTtsVisualToRenderBox)
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.dismissed &&
+                _ttsSentenceSelection == null) {
+              _syncTtsVisualToRenderBox();
+            }
+          });
+  }
+
+  void _syncTtsVisualToRenderBox() {
+    final slideT =
+        _ttsWordSlideController == null
+            ? 1.0
+            : MotionToken.curve.transform(_ttsWordSlideController!.value);
+    final fadeT =
+        _ttsFadeController == null
+            ? (_ttsSentenceSelection != null ? 1.0 : 0.0)
+            : MotionToken.curve.transform(_ttsFadeController!.value);
+    _renderBox?.updateTtsHighlight(
+      sentence: fadeT > 0.002 ? _ttsSentenceSelection : null,
+      word: _ttsWordSelection,
+      accentColor: _ttsAccentColor,
+      isPlaying: _ttsIsPlaying,
+      fadeProgress: fadeT,
+      wordSlideProgress: slideT,
+    );
+  }
+
+  void _handleTtsHighlightChanged({bool animateWordSlide = true}) {
+    if (!mounted) return;
+    final state = _ttsHighlightListenable?.value;
+    final hadSentence = _ttsSentenceSelection != null;
+    final prevSentence = _ttsSentenceSelection;
+    final prevWord = _ttsWordSelection;
+    final prevIsPlaying = _ttsIsPlaying;
+
+    TextSelection? nextSentence;
+    TextSelection? nextWord;
+    var nextPlaying = false;
+    if (state != null &&
+        widget.sourceSpans.isNotEmpty &&
+        (widget.chapterId == null || state.chapterId == widget.chapterId) &&
+        state.sentenceEnd > _minSourceOffset &&
+        state.sentenceStart < _maxSourceOffset) {
+      nextSentence = _mapSourceRangeToUtf16(
+        state.sentenceStart,
+        state.sentenceEnd,
+      );
+      if (nextSentence != null) {
+        nextPlaying = state.isPlaying;
+        if (state.hasWordRange) {
+          nextWord = _mapSourceRangeToUtf16(state.wordStart!, state.wordEnd!);
+        }
+      }
+    }
+
+    if (!hadSentence && nextSentence == null) {
+      return;
+    }
+    if (nextSentence == prevSentence &&
+        nextWord == prevWord &&
+        nextPlaying == prevIsPlaying) {
+      return;
+    }
+
+    final wordChangedInSameSentence =
+        animateWordSlide &&
+        nextSentence != null &&
+        nextSentence == prevSentence &&
+        prevWord != null &&
+        nextWord != null &&
+        prevWord != nextWord;
+    final sentenceChanged = nextSentence != prevSentence;
+
+    _ttsSentenceSelection = nextSentence;
+    _ttsWordSelection = nextWord;
+    _ttsIsPlaying = nextPlaying;
+
+    if (sentenceChanged) {
+      final dur = MotionToken.resolve(context, MotionToken.fast);
+      if (nextSentence != null) {
+        if (animateWordSlide && dur > Duration.zero) {
+          final fade = _ensureTtsFadeController();
+          fade.duration = dur;
+          fade.forward(from: hadSentence ? 0.35 : 0.0);
+        } else {
+          _ttsFadeController?.value = 1.0;
+        }
+      } else {
+        // 退场直接复位，避免下一句已经亮起时旧句残留重叠。
+        _ttsFadeController?.value = 0.0;
+      }
+    }
+
+    if (wordChangedInSameSentence) {
+      final dur = MotionToken.resolve(context, MotionToken.fast);
+      if (dur > Duration.zero) {
+        _renderBox?.capturePreviousTtsWordRect();
+        final controller = _ensureTtsWordSlideController();
+        controller.duration = dur;
+        controller.forward(from: 0.0);
+        _syncTtsVisualToRenderBox();
+        return;
+      }
+    }
+    _renderBox?.clearPreviousTtsWordRect();
+    _ttsWordSlideController?.value = 1.0;
+    _syncTtsVisualToRenderBox();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final scope = ReaderMarginNotesScope.maybeScopeOf(context);
@@ -311,6 +560,19 @@ class _ReaderInlineHighlightLayerState extends State<ReaderInlineHighlightLayer>
       _hoverNotifier = nextHover;
       _hoverNotifier?.addListener(_handleExternalHoverChanged);
       _handleExternalHoverChanged();
+    }
+    final ttsScope = ReaderTtsHighlightScope.maybeOf(context);
+    final nextTtsListenable = ttsScope?.highlightListenable;
+    final nextTtsAccent = ttsScope?.accentColor;
+    final accentChanged = nextTtsAccent != _ttsAccentColor;
+    _ttsAccentColor = nextTtsAccent;
+    if (!identical(_ttsHighlightListenable, nextTtsListenable)) {
+      _ttsHighlightListenable?.removeListener(_handleTtsHighlightChanged);
+      _ttsHighlightListenable = nextTtsListenable;
+      _ttsHighlightListenable?.addListener(_handleTtsHighlightChanged);
+      _handleTtsHighlightChanged(animateWordSlide: false);
+    } else if (accentChanged && _ttsSentenceSelection != null) {
+      _syncTtsVisualToRenderBox();
     }
     final nextRegistrar = SelectionContainer.maybeOf(context);
     if (!identical(_parentRegistrar, nextRegistrar)) {
@@ -329,6 +591,11 @@ class _ReaderInlineHighlightLayerState extends State<ReaderInlineHighlightLayer>
   @override
   void didUpdateWidget(ReaderInlineHighlightLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.sourceSpans, widget.sourceSpans) ||
+        oldWidget.chapterId != widget.chapterId) {
+      _recomputeSourceBounds();
+      _handleTtsHighlightChanged(animateWordSlide: false);
+    }
     if (widget.highlightRanges.isEmpty &&
         oldWidget.highlightRanges.isNotEmpty) {
       _marginController?.removeSource(_marginSourceKey);
@@ -346,6 +613,12 @@ class _ReaderInlineHighlightLayerState extends State<ReaderInlineHighlightLayer>
     _hoverNotifier?.removeListener(_handleExternalHoverChanged);
     _hoverController?.dispose();
     _hoverController = null;
+    _ttsHighlightListenable?.removeListener(_handleTtsHighlightChanged);
+    _ttsHighlightListenable = null;
+    _ttsWordSlideController?.dispose();
+    _ttsWordSlideController = null;
+    _ttsFadeController?.dispose();
+    _ttsFadeController = null;
     _selectionRegistrar?.detachListeners();
     _selectionRegistrar = null;
     _marginController?.removeSource(_marginSourceKey);
@@ -518,7 +791,9 @@ class _ReaderInlineHighlightLayerState extends State<ReaderInlineHighlightLayer>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.highlightRanges.isEmpty && widget.selectionColor == null) {
+    if (widget.highlightRanges.isEmpty &&
+        widget.selectionColor == null &&
+        (_ttsHighlightListenable == null || widget.sourceSpans.isEmpty)) {
       return widget.child;
     }
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
@@ -549,6 +824,14 @@ class _ReaderInlineHighlightLayerState extends State<ReaderInlineHighlightLayer>
         _hoverController == null
             ? 0.0
             : MotionToken.curve.transform(_hoverController!.value);
+    final wordSlideT =
+        _ttsWordSlideController == null
+            ? 1.0
+            : MotionToken.curve.transform(_ttsWordSlideController!.value);
+    final ttsFadeT =
+        _ttsFadeController == null
+            ? (_ttsSentenceSelection != null ? 1.0 : 0.0)
+            : MotionToken.curve.transform(_ttsFadeController!.value);
 
     final decorated = _ParagraphDecorationRenderWidget(
       key: _renderKey,
@@ -563,6 +846,12 @@ class _ReaderInlineHighlightLayerState extends State<ReaderInlineHighlightLayer>
       hoveredAnnotationId: _displayHoveredId,
       hoverProgress: hoverT,
       ranges: widget.highlightRanges,
+      ttsSentenceSelection: _ttsSentenceSelection,
+      ttsWordSelection: _ttsWordSelection,
+      ttsAccentColor: _ttsAccentColor,
+      ttsIsPlaying: _ttsIsPlaying,
+      ttsFadeProgress: ttsFadeT,
+      ttsWordSlideProgress: wordSlideT,
       onMarginAnchorsMeasured:
           (_marginController == null || widget.highlightRanges.isEmpty)
               ? null
@@ -652,6 +941,12 @@ class _ParagraphDecorationRenderWidget extends SingleChildRenderObjectWidget {
     this.selectionRangesProvider,
     this.hoveredAnnotationId,
     this.hoverProgress = 0.0,
+    this.ttsSentenceSelection,
+    this.ttsWordSelection,
+    this.ttsAccentColor,
+    this.ttsIsPlaying = false,
+    this.ttsFadeProgress = 1.0,
+    this.ttsWordSlideProgress = 1.0,
     this.onMarginAnchorsMeasured,
     super.key,
   });
@@ -667,6 +962,12 @@ class _ParagraphDecorationRenderWidget extends SingleChildRenderObjectWidget {
   final String? hoveredAnnotationId;
   final double hoverProgress;
   final List<ReaderHighlightSpanRange> ranges;
+  final TextSelection? ttsSentenceSelection;
+  final TextSelection? ttsWordSelection;
+  final Color? ttsAccentColor;
+  final bool ttsIsPlaying;
+  final double ttsFadeProgress;
+  final double ttsWordSlideProgress;
   final ValueChanged<List<ReaderMarginNoteAnchor>>? onMarginAnchorsMeasured;
 
   @override
@@ -683,6 +984,12 @@ class _ParagraphDecorationRenderWidget extends SingleChildRenderObjectWidget {
       hoveredAnnotationId: hoveredAnnotationId,
       hoverProgress: hoverProgress,
       ranges: ranges,
+      ttsSentenceSelection: ttsSentenceSelection,
+      ttsWordSelection: ttsWordSelection,
+      ttsAccentColor: ttsAccentColor,
+      ttsIsPlaying: ttsIsPlaying,
+      ttsFadeProgress: ttsFadeProgress,
+      ttsWordSlideProgress: ttsWordSlideProgress,
       onMarginAnchorsMeasured: onMarginAnchorsMeasured,
     );
   }
@@ -702,6 +1009,14 @@ class _ParagraphDecorationRenderWidget extends SingleChildRenderObjectWidget {
       ..showInterlinearMarkers = showInterlinearMarkers
       ..paintDottedCue = paintDottedCue
       ..updateHoverVisual(hoveredAnnotationId, hoverProgress)
+      ..updateTtsHighlight(
+        sentence: ttsSentenceSelection,
+        word: ttsWordSelection,
+        accentColor: ttsAccentColor,
+        isPlaying: ttsIsPlaying,
+        fadeProgress: ttsFadeProgress,
+        wordSlideProgress: ttsWordSlideProgress,
+      )
       ..ranges = ranges
       ..onMarginAnchorsMeasured = onMarginAnchorsMeasured;
   }
@@ -752,6 +1067,12 @@ class _RenderParagraphDecorationBox extends RenderProxyBox {
     List<TextSelection> Function()? selectionRangesProvider,
     String? hoveredAnnotationId,
     double hoverProgress = 0.0,
+    TextSelection? ttsSentenceSelection,
+    TextSelection? ttsWordSelection,
+    Color? ttsAccentColor,
+    bool ttsIsPlaying = false,
+    double ttsFadeProgress = 1.0,
+    double ttsWordSlideProgress = 1.0,
     ValueChanged<List<ReaderMarginNoteAnchor>>? onMarginAnchorsMeasured,
   }) : _fontSize = fontSize,
        _textScale = textScale,
@@ -763,6 +1084,12 @@ class _RenderParagraphDecorationBox extends RenderProxyBox {
        _paintDottedCue = paintDottedCue,
        _hoveredAnnotationId = hoveredAnnotationId,
        _hoverProgress = hoverProgress,
+       _ttsSentenceSelection = ttsSentenceSelection,
+       _ttsWordSelection = ttsWordSelection,
+       _ttsAccentColor = ttsAccentColor,
+       _ttsIsPlaying = ttsIsPlaying,
+       _ttsFadeProgress = ttsFadeProgress,
+       _ttsWordSlideProgress = ttsWordSlideProgress,
        _ranges = ranges,
        _onMarginAnchorsMeasured = onMarginAnchorsMeasured;
 
@@ -840,6 +1167,56 @@ class _RenderParagraphDecorationBox extends RenderProxyBox {
     }
     _hoveredAnnotationId = hoveredId;
     _hoverProgress = clamped;
+    markNeedsPaint();
+  }
+
+  TextSelection? _ttsSentenceSelection;
+  TextSelection? _ttsWordSelection;
+  Color? _ttsAccentColor;
+  bool _ttsIsPlaying;
+  double _ttsFadeProgress;
+  double _ttsWordSlideProgress;
+  Rect? _prevTtsWordLocalRect;
+  Rect? _lastTtsWordLocalRect;
+
+  void capturePreviousTtsWordRect() {
+    _prevTtsWordLocalRect = _lastTtsWordLocalRect;
+  }
+
+  void clearPreviousTtsWordRect() {
+    _prevTtsWordLocalRect = null;
+    _lastTtsWordLocalRect = null;
+  }
+
+  /// 更新 TTS 句/词局部高亮（仅触发本段落 Canvas 重绘，零布局抖动）。
+  void updateTtsHighlight({
+    required TextSelection? sentence,
+    required TextSelection? word,
+    required Color? accentColor,
+    required bool isPlaying,
+    required double fadeProgress,
+    required double wordSlideProgress,
+  }) {
+    final clampedFade = fadeProgress.clamp(0.0, 1.0);
+    final clampedSlide = wordSlideProgress.clamp(0.0, 1.0);
+    if (_ttsSentenceSelection == sentence &&
+        _ttsWordSelection == word &&
+        _ttsAccentColor == accentColor &&
+        _ttsIsPlaying == isPlaying &&
+        (_ttsFadeProgress - clampedFade).abs() < 0.002 &&
+        (_ttsWordSlideProgress - clampedSlide).abs() < 0.002) {
+      return;
+    }
+    if (sentence == null) {
+      _prevTtsWordLocalRect = null;
+      _lastTtsWordLocalRect = null;
+    }
+    _ttsSentenceSelection = sentence;
+    _ttsWordSelection = word;
+    _ttsAccentColor = accentColor;
+    _ttsIsPlaying = isPlaying;
+    _ttsFadeProgress = clampedFade;
+    _ttsWordSlideProgress = clampedSlide;
     markNeedsPaint();
   }
 
@@ -1194,7 +1571,9 @@ class _RenderParagraphDecorationBox extends RenderProxyBox {
             ? const <TextSelection>[]
             : _selectionRangesProvider!();
 
-    if (_ranges.isEmpty && activeSelections.isEmpty) {
+    if (_ranges.isEmpty &&
+        activeSelections.isEmpty &&
+        _ttsSentenceSelection == null) {
       super.paint(context, offset);
       _onMarginAnchorsMeasured?.call(const []);
       return;
@@ -1215,8 +1594,171 @@ class _RenderParagraphDecorationBox extends RenderProxyBox {
     var hasForegroundStrokes = false;
     var hasInterlinearMarkers = false;
 
-    // 第 1 遍：在文字下方绘制轻水彩荧光笔触（以及直线/波浪线在悬停聚光态下的柔光底晕）。
+    // 第 0.5 遍：TTS 阅读内跟随高亮——单层通透软光胶囊（去竖线、去底线、零文本重排）。
     Canvas? bgCanvas;
+    final ttsSentence = _ttsSentenceSelection;
+    final ttsAccent = _ttsAccentColor;
+    if (ttsSentence != null && ttsAccent != null && _ttsFadeProgress > 0.002) {
+      final strutBoxes = paragraph.getBoxesForSelection(
+        ttsSentence,
+        boxHeightStyle: ui.BoxHeightStyle.strut,
+      );
+      final maxBoxes = paragraph.getBoxesForSelection(
+        ttsSentence,
+        boxHeightStyle: ui.BoxHeightStyle.max,
+      );
+      final ttsLines = _mergeStrutBoxesByLine(
+        strutBoxes,
+        maxBoxes,
+        paragraphOffset,
+      );
+      if (ttsLines.isNotEmpty) {
+        bgCanvas ??= context.canvas;
+        final glowColor = _resolveTtsGlowColor(ttsAccent, isDark: _isDark);
+        final baseAlpha =
+            (_isDark
+                ? (_ttsIsPlaying ? 0.17 : 0.10)
+                : (_ttsIsPlaying ? 0.15 : 0.09)) *
+            _ttsFadeProgress;
+
+        for (var i = 0; i < ttsLines.length; i++) {
+          final line = ttsLines[i];
+          final band = _resolveOpticalBandVertical(
+            strutTop: line.top,
+            strutBottom: line.bottom,
+            glyphTop: line.glyphTop,
+            glyphBottom: line.glyphBottom,
+            glyphH: glyphH,
+            extraTopPad: 1.0,
+            extraBottomPad: 1.0,
+          );
+          final isFirst = i == 0;
+          final isLast = i == ttsLines.length - 1;
+          final rect = Rect.fromLTRB(
+            offset.dx + math.max(0.0, line.left - (isFirst ? 4.0 : 1.5)),
+            offset.dy + band.top,
+            offset.dx + math.min(size.width, line.right + (isLast ? 4.0 : 1.5)),
+            offset.dy + band.bottom,
+          );
+          final leftR =
+              isFirst ? const Radius.circular(8.0) : const Radius.circular(4.0);
+          final rightR =
+              isLast ? const Radius.circular(8.0) : const Radius.circular(4.0);
+          final rrect = RRect.fromRectAndCorners(
+            rect,
+            topLeft: leftR,
+            bottomLeft: leftR,
+            topRight: rightR,
+            bottomRight: rightR,
+          );
+          // 柔和纵向微光渐变 + 0.55px 亚像素柔边，呈纸面轻扫柔光质感而非生硬色块。
+          final shader = ui.Gradient.linear(
+            Offset(rect.left, rect.top),
+            Offset(rect.left, rect.bottom),
+            [
+              glowColor.withValues(alpha: (baseAlpha * 0.82).clamp(0.0, 1.0)),
+              glowColor.withValues(alpha: (baseAlpha * 1.04).clamp(0.0, 1.0)),
+              glowColor.withValues(alpha: (baseAlpha * 0.90).clamp(0.0, 1.0)),
+            ],
+            const [0.0, 0.52, 1.0],
+          );
+          bgCanvas.drawRRect(
+            rrect,
+            Paint()
+              ..style = PaintingStyle.fill
+              ..isAntiAlias = true
+              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.55)
+              ..shader = shader,
+          );
+        }
+
+        // 逐词滑动胶囊（仅底层平台触发真实 onProgress 时启用，零文字变色与零重排）。
+        final ttsWord = _ttsWordSelection;
+        if (ttsWord != null && _ttsIsPlaying) {
+          final wordStrut = paragraph.getBoxesForSelection(
+            ttsWord,
+            boxHeightStyle: ui.BoxHeightStyle.strut,
+          );
+          final wordMax = paragraph.getBoxesForSelection(
+            ttsWord,
+            boxHeightStyle: ui.BoxHeightStyle.max,
+          );
+          final wordLines = _mergeStrutBoxesByLine(
+            wordStrut,
+            wordMax,
+            paragraphOffset,
+          );
+          if (wordLines.isNotEmpty) {
+            final wordPaint =
+                Paint()
+                  ..style = PaintingStyle.fill
+                  ..isAntiAlias = true
+                  ..color = glowColor.withValues(
+                    alpha: (_isDark ? 0.28 : 0.24) * _ttsFadeProgress,
+                  );
+            if (wordLines.length == 1) {
+              final line = wordLines.first;
+              final band = _resolveOpticalBandVertical(
+                strutTop: line.top,
+                strutBottom: line.bottom,
+                glyphTop: line.glyphTop,
+                glyphBottom: line.glyphBottom,
+                glyphH: glyphH,
+                extraTopPad: 0.6,
+                extraBottomPad: 0.6,
+              );
+              final localRect = Rect.fromLTRB(
+                math.max(0.0, line.left - 2.0),
+                band.top,
+                math.min(size.width, line.right + 2.0),
+                band.bottom,
+              );
+              _lastTtsWordLocalRect = localRect;
+              final prev = _prevTtsWordLocalRect;
+              final animatedLocal =
+                  (prev != null &&
+                          _ttsWordSlideProgress < 1.0 &&
+                          (prev.center.dy - localRect.center.dy).abs() <
+                              glyphH * 1.6)
+                      ? Rect.lerp(prev, localRect, _ttsWordSlideProgress)!
+                      : localRect;
+              bgCanvas.drawRRect(
+                RRect.fromRectAndRadius(
+                  animatedLocal.shift(offset),
+                  const Radius.circular(6.0),
+                ),
+                wordPaint,
+              );
+            } else {
+              _lastTtsWordLocalRect = null;
+              for (final line in wordLines) {
+                final band = _resolveOpticalBandVertical(
+                  strutTop: line.top,
+                  strutBottom: line.bottom,
+                  glyphTop: line.glyphTop,
+                  glyphBottom: line.glyphBottom,
+                  glyphH: glyphH,
+                  extraTopPad: 0.6,
+                  extraBottomPad: 0.6,
+                );
+                final rect = Rect.fromLTRB(
+                  offset.dx + math.max(0.0, line.left - 2.0),
+                  offset.dy + band.top,
+                  offset.dx + math.min(size.width, line.right + 2.0),
+                  offset.dy + band.bottom,
+                );
+                bgCanvas.drawRRect(
+                  RRect.fromRectAndRadius(rect, const Radius.circular(5.5)),
+                  wordPaint,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 第 1 遍：在文字下方绘制轻水彩荧光笔触（以及直线/波浪线在悬停聚光态下的柔光底晕）。
     for (final seg in segments) {
       final band = _resolveOpticalBandVertical(
         strutTop: seg.strutTop,

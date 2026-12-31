@@ -1215,6 +1215,24 @@ mixin MovieApiPlayback on MovieApiBase {
     ensureEnvelopeSuccess(response.data, fallbackMessage: '清空观看历史失败');
   }
 
+  /// 批量设定整部剧集或指定单季的已看状态（单请求事务落库，替代逐集 N 次写入）。
+  Future<int> setSeriesWatched({
+    required String seriesId,
+    int? seasonNumber,
+    required bool watched,
+  }) async {
+    apiClient.requirePermission(activityWritePermission);
+    final response = await apiClient.dio.put<Map<String, dynamic>>(
+      '/video/series/$seriesId/watched',
+      queryParameters: <String, dynamic>{
+        'watched': watched,
+        if (seasonNumber != null) 'seasonNumber': seasonNumber,
+      },
+    );
+    final data = parseData(response.data);
+    return (data['updatedCount'] as num?)?.toInt() ?? 0;
+  }
+
   Future<PlaybackPlan> playbackPlan(String videoItemId) async {
     final response = await apiClient.dio.get<Map<String, dynamic>>(
       '/video/items/$videoItemId/playback',

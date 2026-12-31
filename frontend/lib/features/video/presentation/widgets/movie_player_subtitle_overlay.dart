@@ -11,6 +11,8 @@ class SubtitleOverlay extends StatelessWidget {
     required this.isMobile,
     this.activeSubtitleText,
     this.fontScale = 1.0,
+    this.textColor,
+    this.backgroundOpacity,
     super.key,
   });
 
@@ -20,6 +22,8 @@ class SubtitleOverlay extends StatelessWidget {
   final bool controlsVisible;
   final bool isMobile;
   final double fontScale;
+  final Color? textColor;
+  final double? backgroundOpacity;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +32,16 @@ class SubtitleOverlay extends StatelessWidget {
         controlsVisible
             ? (screenHeight * 0.22).clamp(112.0, 200.0)
             : (screenHeight * 0.09).clamp(28.0, 72.0);
+    final effectiveTextColor =
+        textColor ?? context.videoColors.playerControlForeground;
+    final effectiveBgColor =
+        backgroundOpacity != null
+            ? (backgroundOpacity! <= 0.01
+                ? Colors.transparent
+                : Colors.black.withValues(
+                  alpha: backgroundOpacity!.clamp(0.0, 0.9),
+                ))
+            : context.videoColors.subtitleBg;
     Widget buildCueBox(String text) {
       final hasCue = text.isNotEmpty;
       return Opacity(
@@ -38,14 +52,14 @@ class SubtitleOverlay extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 960),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
             decoration: BoxDecoration(
-              color: context.videoColors.subtitleBg,
+              color: effectiveBgColor,
               borderRadius: BorderRadius.circular(5),
             ),
             child: Text(
               text,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: context.videoColors.playerControlForeground,
+                color: effectiveTextColor,
                 fontSize: (isMobile ? 18 : 21) * fontScale,
                 fontWeight: FontWeight.w500,
                 height: 1.35,
@@ -53,7 +67,7 @@ class SubtitleOverlay extends StatelessWidget {
                   Shadow(
                     offset: Offset(1, 1),
                     blurRadius: 3,
-                    color: Colors.black54,
+                    color: Colors.black87,
                   ),
                 ],
               ),

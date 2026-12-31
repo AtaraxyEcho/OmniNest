@@ -35,4 +35,16 @@ class MovieEngagementActions {
       requireWritePermission: true,
     );
   }
+
+  Future<int> setSeriesWatched({
+    required String seriesId,
+    int? seasonNumber,
+    required bool watched,
+  }) {
+    return _api.setSeriesWatched(
+      seriesId: seriesId,
+      seasonNumber: seasonNumber,
+      watched: watched,
+    );
+  }
 }

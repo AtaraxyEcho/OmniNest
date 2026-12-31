@@ -56,7 +56,11 @@ class FlywayMigrationLayoutTest {
                 "V017__reader_status_collections_and_query_indexes.sql",
                 "V018__reader_goals_and_activity_indexes.sql",
                 "V019__reader_opds_tokens_and_config.sql",
-                "V020__video_index_and_scan_hardening.sql"
+                "V020__video_index_and_scan_hardening.sql",
+                "V021__reader_tts_openai_config.sql",
+                "V022__reader_tts_multi_provider_config.sql",
+                "V023__qweather_api_host_default.sql",
+                "V024__reader_tts_independent_channels.sql"
         );
         Assertions.assertThat(scriptNames)
                 .allMatch(name -> MIGRATION_NAME.matcher(name).matches());

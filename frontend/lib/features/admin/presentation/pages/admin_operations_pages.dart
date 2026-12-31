@@ -37,6 +37,7 @@ import 'package:omninest/features/admin/domain/admin_paging.dart';
 import 'package:omninest/features/admin/domain/admin_user.dart';
 import 'package:omninest/features/admin/presentation/widgets/admin_common_widgets.dart';
 import 'package:omninest/features/admin/presentation/widgets/admin_permission_tree.dart';
+import 'package:omninest/features/admin/presentation/widgets/admin_reader_tts_section.dart';
 import 'package:omninest/features/admin/presentation/widgets/admin_redesign_components.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';

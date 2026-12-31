@@ -6,6 +6,7 @@ import com.omninest.common.ai.ImageAnalysisGateway.ContentObservation;
 import com.omninest.common.config.AiSidecarProperties;
 import com.omninest.common.json.JsonSupport;
 import com.omninest.common.processing.TempStagingPort;
+import com.omninest.common.security.BoundedHttpResponses;
 import com.omninest.common.security.OutboundEndpointRules;
 import com.omninest.common.security.SafeUrlValidator;
 import java.io.ByteArrayOutputStream;
@@ -24,7 +25,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -43,9 +47,10 @@ import tools.jackson.databind.JsonNode;
  */
 @Slf4j
 @Component
-public class AiSidecarClient implements ImageAnalysisGateway {
+public class AiSidecarClient implements ImageAnalysisGateway, SpeechSynthesisGateway {
 
     private static final int BUFFER_SIZE = 8192;
+    private static final int MAX_TTS_AUDIO_BYTES = 8 * 1024 * 1024;
     private static final int MAX_ERROR_SUMMARY_CHARS = 512;
     private static final long PIPELINE_VERSION_CACHE_MILLIS = 60_000L;
     private static final long PIPELINE_VERSION_FAILURE_CACHE_MILLIS = 5_000L;
@@ -153,6 +158,72 @@ public class AiSidecarClient implements ImageAnalysisGateway {
                 .toUri();
         String responseBody = sendMultipart(uri, imageBytes, safeFilename(filename), timeoutSeconds);
         return parseContentAnalysis(JsonSupport.readTree(responseBody));
+    }
+
+    @Override
+    public SynthesizedSpeech synthesizeSpeech(
+            String text,
+            String voice,
+            double speed,
+            String endpoint,
+            int timeoutSeconds
+    ) {
+        if (text == null || text.isBlank()) {
+            throw new IllegalArgumentException("语音合成文本不能为空");
+        }
+        String normalizedEndpoint = requireEndpoint(endpoint);
+        URI uri = UriComponentsBuilder.fromUriString(normalizedEndpoint)
+                .path("/tts/synthesize")
+                .build()
+                .encode()
+                .toUri();
+        Map<String, Object> bodyMap = new LinkedHashMap<>();
+        bodyMap.put("text", text.trim());
+        if (voice != null && !voice.isBlank()) {
+            bodyMap.put("voice", voice.trim());
+        }
+        double safeSpeed = Double.isFinite(speed) ? Math.max(0.5, Math.min(2.0, speed)) : 1.0;
+        bodyMap.put("speed", safeSpeed);
+        String jsonBody = JsonSupport.toJson(bodyMap);
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(uri)
+                .timeout(Duration.ofSeconds(Math.clamp(timeoutSeconds, 5, 120)))
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .header("Accept", "audio/wav, audio/mpeg")
+                .headers(authHeaders("POST", uri.getPath(), uri.getRawQuery()))
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8))
+                .build();
+        try {
+            HttpResponse<InputStream> response = httpClient.send(
+                    request,
+                    HttpResponse.BodyHandlers.ofInputStream()
+            );
+            try (InputStream body = response.body()) {
+                int status = response.statusCode();
+                if (status < 200 || status >= 300) {
+                    String errBody = readTruncatedUtf8(body, 2048);
+                    requireSuccessfulResponse(status, errBody);
+                }
+                byte[] audioBytes = BoundedHttpResponses.readBytes(body, MAX_TTS_AUDIO_BYTES);
+                if (audioBytes.length < 44) {
+                    throw new IllegalStateException("本地 AI 侧车未返回有效音频数据");
+                }
+                String rawContentType = response.headers()
+                        .firstValue("Content-Type")
+                        .map(v -> v.split(";")[0].trim().toLowerCase(Locale.ROOT))
+                        .orElse("");
+                String contentType = resolveValidatedSpeechMimeType(rawContentType, audioBytes);
+                return new SynthesizedSpeech(audioBytes, contentType);
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("本地 AI 侧车语音合成被中断", exception);
+        } catch (IllegalStateException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new IllegalStateException("本地 AI 侧车语音合成失败", exception);
+        }
     }
 
     private String probePipelineVersion(String endpoint, int timeoutSeconds) {
@@ -393,7 +464,7 @@ public class AiSidecarClient implements ImageAnalysisGateway {
     }
 
     private void requireSuccessfulResponse(int statusCode, String responseBody) {
-        if (statusCode < 400) {
+        if (statusCode >= 200 && statusCode < 300) {
             return;
         }
         String responseSummary = summarizeErrorResponse(responseBody);
@@ -407,6 +478,47 @@ public class AiSidecarClient implements ImageAnalysisGateway {
                 "图像分析侧车调用失败，状态码=" + statusCode
                         + (responseSummary.isEmpty() ? "" : "，响应摘要=" + responseSummary)
         );
+    }
+
+    private static String resolveValidatedSpeechMimeType(String rawContentType, byte[] payload) {
+        boolean isWav = payload.length >= 12
+                && payload[0] == 'R' && payload[1] == 'I' && payload[2] == 'F' && payload[3] == 'F'
+                && payload[8] == 'W' && payload[9] == 'A' && payload[10] == 'V' && payload[11] == 'E';
+        boolean isMp3 = payload.length >= 3
+                && ((payload[0] == 'I' && payload[1] == 'D' && payload[2] == '3')
+                || ((payload[0] & 0xFF) == 0xFF && (payload[1] & 0xE0) == 0xE0));
+        if (!isWav && !isMp3) {
+            throw new IllegalStateException("本地 AI 侧车返回了非音频数据");
+        }
+        if ("audio/wav".equals(rawContentType) || "audio/x-wav".equals(rawContentType)) {
+            if (!isWav) {
+                throw new IllegalStateException("本地 AI 侧车声明 WAV 但内容魔数不匹配");
+            }
+            return "audio/wav";
+        }
+        if ("audio/mpeg".equals(rawContentType) || "audio/mp3".equals(rawContentType)) {
+            if (!isMp3) {
+                throw new IllegalStateException("本地 AI 侧车声明 MP3 但内容魔数不匹配");
+            }
+            return "audio/mpeg";
+        }
+        if (rawContentType.isEmpty() || "application/octet-stream".equals(rawContentType)) {
+            return isWav ? "audio/wav" : "audio/mpeg";
+        }
+        throw new IllegalStateException("本地 AI 侧车返回了非法音频内容类型: " + rawContentType);
+    }
+
+    private String readTruncatedUtf8(InputStream input, int maxBytes) throws IOException {
+        byte[] buf = new byte[Math.max(1, maxBytes)];
+        int offset = 0;
+        while (offset < buf.length) {
+            int read = input.read(buf, offset, buf.length - offset);
+            if (read == -1) {
+                break;
+            }
+            offset += read;
+        }
+        return new String(buf, 0, offset, StandardCharsets.UTF_8);
     }
 
     private String readBoundedUtf8(InputStream input, int maxBytes) throws IOException {

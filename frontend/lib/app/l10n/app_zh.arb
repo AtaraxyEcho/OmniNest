@@ -8485,5 +8485,16 @@
   "errorMusicPlatformAuthExpired": "音乐平台授权已过期，请重新登录",
   "errorBookNotFound": "阅读条目不存在",
   "errorBackdropNotFound": "背景素材不存在",
-  "errorDownloadSizeExceeded": "文件大小超出下载上限"
+  "errorDownloadSizeExceeded": "文件大小超出下载上限",
+  "videoSubtitleSize": "字幕字号",
+  "videoSubtitleOffset": "字幕偏移",
+  "videoSubtitleOffsetReset": "归零",
+  "videoSubtitleColor": "字幕颜色",
+  "videoSubtitleColorWhite": "白色",
+  "videoSubtitleColorYellow": "暖黄",
+  "videoSubtitleBackground": "字幕背景",
+  "videoSubtitleBgNone": "无",
+  "videoSubtitleBgTranslucent": "半透",
+  "videoSubtitleBgSolid": "深底",
+  "videoAutoplayNext": "自动连播下一集"
 }

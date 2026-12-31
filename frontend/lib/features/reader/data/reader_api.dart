@@ -10,6 +10,7 @@ import 'package:omninest/core/network/api_client.dart';
 import 'package:omninest/core/network/capability_gate_interceptor.dart';
 import 'package:omninest/features/reader/data/reader_file_downloader.dart';
 import 'package:omninest/features/reader/domain/reader_models.dart';
+import 'package:omninest/features/reader/domain/reader_tts_config.dart';
 import 'package:omninest/features/tasks/domain/task_record.dart';
 
 /// 文本书籍解析任务状态，对应后端 TextManifestDto.parseTask。
@@ -1240,6 +1241,287 @@ class ReaderApi with _ReaderEnvelopeParsing {
       },
     );
     return ReaderDuplicateMergeResult.fromJson(parseData(response.data));
+  }
+
+  // ─── Neural TTS Proxy ────────────────────────────────────────
+
+  /// 查询服务端神经语音（OpenAI 兼容 TTS）启用状态与默认音色（不含敏感凭据）。
+  Future<ReaderTtsConfigStatus> ttsConfig() async {
+    final response = await apiClient.dio.get<Map<String, dynamic>>(
+      '/reader/tts/config',
+    );
+    return ReaderTtsConfigStatus.fromJson(parseData(response.data));
+  }
+
+  /// 通过服务端安全代理合成单句神经语音音频（MP3）。
+  Future<ReaderTtsAudioClip> synthesizeTts({
+    required String text,
+    double speed = 1.0,
+    String? provider,
+    String? voice,
+    CancelToken? cancelToken,
+  }) async {
+    try {
+      final response = await apiClient.dio.post<List<int>>(
+        '/reader/tts/synthesize',
+        data: <String, Object?>{
+          'text': text,
+          'speed': speed.clamp(0.5, 2.0),
+          if (provider != null && provider.trim().isNotEmpty)
+            'provider': provider.trim(),
+          if (voice != null && voice.trim().isNotEmpty) 'voice': voice.trim(),
+        },
+        cancelToken: cancelToken,
+        options: Options(
+          responseType: ResponseType.bytes,
+          receiveTimeout: const Duration(seconds: 30),
+          sendTimeout: const Duration(seconds: 10),
+        ),
+      );
+      final bytes = _asUint8List(response.data);
+      final contentType =
+          response.headers.value('content-type')?.split(';').first.trim() ??
+          'audio/mpeg';
+      return ReaderTtsAudioClip(bytes: bytes, contentType: contentType);
+    } on DioException catch (error) {
+      _rethrowDecodedBytesError(error);
+    }
+  }
+
+  /// 管理员配置中心试听测试神经语音连通性与音色（支持本地侧车 / Azure / OpenAI 兼容草稿即时验证）。
+  Future<ReaderTtsAudioClip> testTts({
+    String? provider,
+    String? text,
+    String? baseUrl,
+    String? azureRegion,
+    String? apiKey,
+    String? model,
+    String? voice,
+    double? speed,
+  }) async {
+    try {
+      final response = await apiClient.dio.post<List<int>>(
+        '/reader/tts/test',
+        data: <String, Object?>{
+          if (provider != null && provider.trim().isNotEmpty)
+            'provider': provider.trim(),
+          if (text != null && text.trim().isNotEmpty) 'text': text.trim(),
+          if (baseUrl != null && baseUrl.trim().isNotEmpty)
+            'baseUrl': baseUrl.trim(),
+          if (azureRegion != null && azureRegion.trim().isNotEmpty)
+            'azureRegion': azureRegion.trim(),
+          if (apiKey != null && apiKey.trim().isNotEmpty)
+            'apiKey': apiKey.trim(),
+          if (model != null && model.trim().isNotEmpty) 'model': model.trim(),
+          if (voice != null && voice.trim().isNotEmpty) 'voice': voice.trim(),
+          if (speed != null) 'speed': speed.clamp(0.5, 2.0),
+        },
+        options: Options(
+          responseType: ResponseType.bytes,
+          receiveTimeout: const Duration(seconds: 30),
+          sendTimeout: const Duration(seconds: 10),
+        ),
+      );
+      final bytes = _asUint8List(response.data);
+      final contentType =
+          response.headers.value('content-type')?.split(';').first.trim() ??
+          'audio/mpeg';
+      return ReaderTtsAudioClip(bytes: bytes, contentType: contentType);
+    } on DioException catch (error) {
+      _rethrowDecodedBytesError(error);
+    }
+  }
+
+  /// `ResponseType.bytes` 下 4xx/5xx 的后端 JSON 错误体以字节数组形式留在 `error.response.data`，
+  /// 主动解包成标准 [AppException]，确保界面展示后端精准诊断文案而非笼统网络错误。
+  Never _rethrowDecodedBytesError(DioException error) {
+    final raw = error.response?.data;
+    if (raw is List<int> && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(utf8.decode(raw, allowMalformed: true));
+        if (decoded is Map) {
+          final map = Map<String, dynamic>.from(decoded);
+          final message = map['message']?.toString().trim();
+          final errorCode = map['errorCode']?.toString().trim();
+          if (message != null && message.isNotEmpty) {
+            throw AppException(
+              code:
+                  (errorCode != null && errorCode.isNotEmpty)
+                      ? errorCode
+                      : 'TTS_REQUEST_FAILED',
+              message: message,
+            );
+          }
+        }
+      } on AppException {
+        rethrow;
+      } on Object {
+        // 非 JSON 响应体继续交由原始 DioException 向上传播。
+      }
+    }
+    throw error;
+  }
+
+  /// 读取管理端多源 TTS 运行时配置（无管理员权限时安全返回 `canManage = false`）。
+  Future<ReaderTtsAdminConfig> getTtsAdminConfig() async {
+    try {
+      final response = await apiClient.dio.get<Map<String, dynamic>>(
+        '/admin/configs/detail',
+      );
+      final data = parseData(response.data);
+      final rawItems = data['items'];
+      if (rawItems is! List) {
+        return const ReaderTtsAdminConfig(canManage: true);
+      }
+      final entries = <String, Map<String, dynamic>>{};
+      for (final raw in rawItems.whereType<Map>()) {
+        final map = Map<String, dynamic>.from(raw);
+        final key = map['key']?.toString();
+        if (key != null && key.startsWith('reader.tts.')) {
+          entries[key] = map;
+        }
+      }
+      String val(String key, String fallback) {
+        final v = entries[key]?['value']?.toString().trim();
+        return (v == null || v.isEmpty) ? fallback : v;
+      }
+
+      bool isSensitiveReady(String key) {
+        final entry = entries[key];
+        return entry?['sensitiveConfigured'] == true ||
+            ((entry?['value']?.toString().trim() ?? '').isNotEmpty);
+      }
+
+      bool boolVal(String key, bool fallback) {
+        final v = entries[key]?['value']?.toString().trim().toLowerCase();
+        if (v == null || v.isEmpty) return fallback;
+        return v == 'true';
+      }
+
+      final rawProvider =
+          entries['reader.tts.provider']?['value']
+              ?.toString()
+              .trim()
+              .toLowerCase() ??
+          '';
+      final openAiBaseUrl =
+          entries['reader.tts.openai.base-url']?['value']?.toString().trim() ??
+          '';
+      final openAiEnabled = boolVal('reader.tts.openai.enabled', false);
+      var defaultProvider = rawProvider.isEmpty ? 'system' : rawProvider;
+      if (rawProvider.isEmpty && openAiEnabled && openAiBaseUrl.isNotEmpty) {
+        defaultProvider = 'openai';
+      }
+      final sidecarEnabled = boolVal(
+        'reader.tts.sidecar.enabled',
+        defaultProvider == 'sidecar',
+      );
+      final azureEnabled = boolVal(
+        'reader.tts.azure.enabled',
+        defaultProvider == 'azure',
+      );
+
+      return ReaderTtsAdminConfig(
+        canManage: true,
+        defaultProvider: defaultProvider,
+        sidecarEnabled: sidecarEnabled,
+        sidecarVoice: val('reader.tts.sidecar.voice', 'matcha_zh_en'),
+        azureEnabled: azureEnabled,
+        azureRegion: val('reader.tts.azure.region', 'eastasia'),
+        azureApiKeyConfigured: isSensitiveReady('reader.tts.azure.api-key'),
+        azureVoice: val('reader.tts.azure.voice', 'zh-CN-XiaoxiaoNeural'),
+        openAiEnabled: openAiEnabled,
+        openAiBaseUrl: openAiBaseUrl,
+        openAiApiKeyConfigured: isSensitiveReady('reader.tts.openai.api-key'),
+        openAiModel: val('reader.tts.openai.model', 'tts-1'),
+        openAiVoice: val('reader.tts.openai.voice', 'zh-CN-XiaoxiaoNeural'),
+      );
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      if (status == 401 || status == 403) {
+        return const ReaderTtsAdminConfig(canManage: false);
+      }
+      rethrow;
+    }
+  }
+
+  /// 保存多渠道 TTS 运行时配置（各渠道独立开关、互不互斥；仅暂停正在轮换密钥的对应渠道）。
+  Future<void> saveTtsAdminConfig({
+    required String defaultProvider,
+    required bool sidecarEnabled,
+    required String sidecarVoice,
+    required bool azureEnabled,
+    required String azureRegion,
+    required String azureVoice,
+    String? azureApiKey,
+    bool clearAzureApiKey = false,
+    required bool openAiEnabled,
+    required String openAiBaseUrl,
+    required String openAiModel,
+    required String openAiVoice,
+    String? openAiApiKey,
+    bool clearOpenAiApiKey = false,
+  }) async {
+    Future<void> putKey(String key, String value) async {
+      final response = await apiClient.dio.put<Map<String, dynamic>>(
+        '/admin/configs/detail/${Uri.encodeComponent(key)}',
+        data: <String, Object?>{
+          'value': value,
+          'reason': 'reader neural tts settings',
+        },
+      );
+      parseData(response.data);
+    }
+
+    final normalizedDefault = switch (defaultProvider.trim().toLowerCase()) {
+      'sidecar' => 'sidecar',
+      'azure' => 'azure',
+      'openai' => 'openai',
+      _ => 'system',
+    };
+    final trimmedAzureKey = azureApiKey?.trim() ?? '';
+    final trimmedOpenAiKey = openAiApiKey?.trim() ?? '';
+    final rotatingAzure = clearAzureApiKey || trimmedAzureKey.isNotEmpty;
+    final rotatingOpenAi = clearOpenAiApiKey || trimmedOpenAiKey.isNotEmpty;
+
+    // 密钥轮换前仅临时暂停目标渠道，不影响其他并行开放的渠道。
+    if (rotatingAzure) {
+      await putKey('reader.tts.azure.enabled', 'false');
+    }
+    if (rotatingOpenAi) {
+      await putKey('reader.tts.openai.enabled', 'false');
+    }
+
+    // 1. 本地 AI 侧车渠道
+    await putKey('reader.tts.sidecar.voice', sidecarVoice.trim());
+    await putKey(
+      'reader.tts.sidecar.enabled',
+      sidecarEnabled ? 'true' : 'false',
+    );
+
+    // 2. 微软 Azure Speech 渠道
+    if (clearAzureApiKey) {
+      await putKey('reader.tts.azure.api-key', '');
+    } else if (trimmedAzureKey.isNotEmpty) {
+      await putKey('reader.tts.azure.api-key', trimmedAzureKey);
+    }
+    await putKey('reader.tts.azure.region', azureRegion.trim().toLowerCase());
+    await putKey('reader.tts.azure.voice', azureVoice.trim());
+    await putKey('reader.tts.azure.enabled', azureEnabled ? 'true' : 'false');
+
+    // 3. OpenAI 兼容渠道
+    if (clearOpenAiApiKey) {
+      await putKey('reader.tts.openai.api-key', '');
+    } else if (trimmedOpenAiKey.isNotEmpty) {
+      await putKey('reader.tts.openai.api-key', trimmedOpenAiKey);
+    }
+    await putKey('reader.tts.openai.base-url', openAiBaseUrl.trim());
+    await putKey('reader.tts.openai.model', openAiModel.trim());
+    await putKey('reader.tts.openai.voice', openAiVoice.trim());
+    await putKey('reader.tts.openai.enabled', openAiEnabled ? 'true' : 'false');
+
+    // 4. 新用户默认推荐渠道
+    await putKey('reader.tts.provider', normalizedDefault);
   }
 
   Uint8List _asUint8List(List<int>? bytes) {

@@ -82,18 +82,19 @@ class WeatherServiceTest {
     @DisplayName("出站地址：元数据服务基址在请求前被拒绝")
     void apiUriRejectsMetadataBaseUrl() {
         assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
-                weatherService, "apiUri", "http://169.254.169.254", "/v7/weather/now"))
+                weatherService, "apiUri", "http://169.254.169.254", "/weather/v1/current/39.92/116.41"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("元数据服务");
     }
 
     @Test
-    @DisplayName("出站地址：管理员配置的内网代理仍可请求")
+    @DisplayName("出站地址：管理员配置的内网代理仍可请求并剥离末尾斜杠")
     void apiUriKeepsConfiguredProxyOrigin() {
         URI uri = ReflectionTestUtils.invokeMethod(
-                weatherService, "apiUri", "http://weather-proxy.lan:8080", "/v7/weather/now?location=1");
+                weatherService, "apiUri", "http://weather-proxy.lan:8080/", "/weather/v1/current/39.92/116.41?lang=zh");
 
-        assertThat(uri).isEqualTo(URI.create("http://weather-proxy.lan:8080/v7/weather/now?location=1"));
+        assertThat(uri).isEqualTo(
+                URI.create("http://weather-proxy.lan:8080/weather/v1/current/39.92/116.41?lang=zh"));
     }
 
     @Test
@@ -104,7 +105,7 @@ class WeatherServiceTest {
                 .requireSelfHostedSafeHost(any(URI.class));
 
         assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
-                weatherService, "apiUri", "http://weather-cache.internal", "/v7/weather/now"))
+                weatherService, "apiUri", "http://weather-cache.internal", "/weather/v1/current/39.92/116.41"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("内网地址");
     }
@@ -146,11 +147,11 @@ class WeatherServiceTest {
     private Map<String, String> baseConfigs() {
         return Map.of(
             "weather.enabled", "true",
-            "weather.qweather.base-url", "https://devapi.qweather.com",
+            "weather.qweather.url", "https://abc.def.qweatherapi.com",
             "weather.location", "116.41,39.92",
-            "weather.qweather.project-id", "test-project",
-            "weather.qweather.credential-id", "test-cred",
-            "weather.qweather.private-key", generateTestEd25519Key()
+            "weather.qweather.project", "test-project",
+            "weather.qweather.credential", "test-cred",
+            "weather.qweather.key", generateTestEd25519Key()
         );
     }
 
@@ -250,6 +251,23 @@ class WeatherServiceTest {
         }
 
         @Test
+        @DisplayName("未配置专属 API Host 时直接降级且不回退已停服域名")
+        void degradesWhenApiHostMissing() {
+            stubConfigs(Map.of(
+                    "weather.enabled", "true",
+                    "weather.location", "116.41,39.92",
+                    "weather.qweather.project", "test-project",
+                    "weather.qweather.credential", "test-cred",
+                    "weather.qweather.key", generateTestEd25519Key()
+            ));
+
+            WeatherDto result = weatherService.getRealtimeWeather("116.41,39.92");
+
+            assertThat(result.status()).isEqualTo(WeatherDto.STATUS_UPSTREAM_ERROR);
+            verify(restTemplate, never()).execute(any(URI.class), any(HttpMethod.class), any(), any());
+        }
+
+        @Test
         @DisplayName("保留配置中心的 API 地址和默认位置")
         void keepsConfiguredEndpointAndLocation() {
             Map<String, String> configs = Map.of(
@@ -271,50 +289,92 @@ class WeatherServiceTest {
     }
 
     @Nested
-    @DisplayName("聚合天气数据时（经纬度输入）")
+    @DisplayName("聚合天气数据时（经纬度输入，Weather API v1）")
     class AggregationWithLatLon {
 
         @Test
-        @DisplayName("正确聚合实时天气 + 空气质量 + 预报")
+        @DisplayName("正确聚合实时天气 + 空气质量 + 预报，并完成 v1 单位与格式换算")
         void aggregatesAllThreeApis() {
             stubConfigs(baseConfigs());
             stubJwtCache();
 
             Map<String, String> responses = new HashMap<>();
-            responses.put("/v7/weather/now", """
+            responses.put("/weather/v1/current/", """
                 {
-                  "code":"200",
-                  "updateTime":"2025-06-01T12:00:00+08:00",
-                  "now":{
-                    "temp":"28","feelsLike":"30","text":"晴","icon":"100","humidity":"45",
-                    "windSpeed":"12","windDir":"南风","pressure":"1013","vis":"25"
-                  }
+                  "validTime":"2025-06-01T12:00+08:00",
+                  "condition":{"text":"晴","code":"100"},
+                  "temperature":{"value":28.4,"unit":"°C"},
+                  "feelsLike":{"value":29.6,"unit":"°C"},
+                  "humidity":0.45,
+                  "wind":{
+                    "direction":{"degree":226,"compass":"sw"},
+                    "speed":{"value":4.74,"unit":"m/s"},
+                    "scale":3
+                  },
+                  "precipitation":{"amount":{"value":0.5,"unit":"mm"},"type":"rain"},
+                  "pressure":{"value":1012.6,"unit":"hPa"},
+                  "visibility":{"value":25000,"unit":"m"},
+                  "uvIndex":7
                 }
                 """);
             responses.put("/airquality/v1/current/", AIR_QUALITY_V1_RESPONSE);
-            responses.put("/v7/weather/7d", """
+            responses.put("/weather/v1/daily/", """
                 {
-                  "code":"200",
-                  "daily":[
+                  "days":[
                     {
-                      "fxDate":"2025-06-01","sunrise":"04:50","sunset":"19:30","uvIndex":"7",
-                      "tempMax":"30","tempMin":"22","iconDay":"100","textDay":"晴",
-                      "iconNight":"150","textNight":"晴"
+                      "forecastStartTime":"2025-06-01T00:00+08:00",
+                      "forecastEndTime":"2025-06-02T00:00+08:00",
+                      "astro":{
+                        "sunrise":"2025-06-01T04:50+08:00",
+                        "sunset":"2025-06-01T19:30+08:00"
+                      },
+                      "temperatureMax":{"value":29.94,"unit":"°C"},
+                      "temperatureMin":{"value":21.6,"unit":"°C"},
+                      "uvIndexMax":8,
+                      "daytime":{
+                        "forecastStartTime":"2025-06-01T07:00+08:00",
+                        "condition":{"text":"晴","code":"100"}
+                      },
+                      "nighttime":{
+                        "forecastStartTime":"2025-06-01T19:00+08:00",
+                        "condition":{"text":"晴","code":"100"}
+                      }
                     },
                     {
-                      "fxDate":"2025-06-02","sunrise":"04:49","sunset":"19:31","uvIndex":"6",
-                      "tempMax":"29","tempMin":"21","iconDay":"101","textDay":"多云",
-                      "iconNight":"151","textNight":"多云"
+                      "forecastStartTime":"2025-06-02T00:00+08:00",
+                      "forecastEndTime":"2025-06-03T00:00+08:00",
+                      "astro":{
+                        "sunrise":"2025-06-02T04:49+08:00",
+                        "sunset":"2025-06-02T19:31+08:00"
+                      },
+                      "temperatureMax":{"value":29.1,"unit":"°C"},
+                      "temperatureMin":{"value":20.8,"unit":"°C"},
+                      "uvIndexMax":6,
+                      "daytime":{
+                        "forecastStartTime":"2025-06-02T07:00+08:00",
+                        "condition":{"text":"多云","code":"101"}
+                      },
+                      "nighttime":{
+                        "forecastStartTime":"2025-06-02T19:00+08:00",
+                        "condition":{"text":"多云","code":"101"}
+                      }
                     }
                   ]
                 }
                 """);
-            responses.put("/v7/weather/24h", """
+            responses.put("/weather/v1/hourly/", """
                 {
-                  "code":"200",
-                  "hourly":[
-                    {"fxTime":"2025-06-01T13:00+08:00","temp":"28","icon":"100","text":"晴"},
-                    {"fxTime":"2025-06-01T14:00+08:00","temp":"29","icon":"100","text":"晴"}
+                  "hours":[
+                    {
+                      "forecastTime":"2025-06-01T13:00+08:00",
+                      "condition":{"text":"晴","code":"100"},
+                      "temperature":{"value":28.2,"unit":"°C"}
+                    },
+                    {
+                      "forecastTime":"2025-06-01T22:00+08:00",
+                      "condition":{"text":"晴","code":"100"},
+                      "temperature":{"value":23.7,"unit":"°C"}
+                    }
                   ]
                 }
                 """);
@@ -325,49 +385,93 @@ class WeatherServiceTest {
             assertThat(result.temp()).isEqualTo(28.0);
             assertThat(result.feelsLike()).isEqualTo(30.0);
             assertThat(result.text()).isEqualTo("晴");
+            assertThat(result.icon()).isEqualTo("100");
             assertThat(result.humidity()).isEqualTo("45%");
+            assertThat(result.windSpeed()).isEqualTo("17 km/h");
+            assertThat(result.windDir()).isEqualTo("西南风");
+            assertThat(result.windScale()).isEqualTo("3");
+            assertThat(result.pressure()).isEqualTo("1013 hPa");
+            assertThat(result.visibility()).isEqualTo("25 km");
+            assertThat(result.precip()).isEqualTo("0.5 mm");
             assertThat(result.aqi()).isEqualTo(46);
             assertThat(result.aqiCategory()).isEqualTo("Good");
+            assertThat(result.pm2p5()).isEqualTo(11);
+            assertThat(result.sunrise()).isEqualTo("04:50");
+            assertThat(result.sunset()).isEqualTo("19:30");
+            assertThat(result.uvIndex()).isEqualTo(7);
+            assertThat(result.tempMax()).isEqualTo(30.0);
+            assertThat(result.tempMin()).isEqualTo(22.0);
             assertThat(result.hourly()).hasSize(2);
             assertThat(result.hourly().get(0).time()).isEqualTo("2025-06-01T13:00+08:00");
             assertThat(result.hourly().get(0).temp()).isEqualTo(28);
+            assertThat(result.hourly().get(0).icon()).isEqualTo("100");
+            // 夜间小时（22:00 晚于日落 19:30）将晴 100 映射为晴夜 150，保留前端月相图标。
+            assertThat(result.hourly().get(1).temp()).isEqualTo(24);
+            assertThat(result.hourly().get(1).icon()).isEqualTo("150");
             assertThat(result.daily()).hasSize(2);
             assertThat(result.daily().get(0).date()).isEqualTo("2025-06-01");
             assertThat(result.daily().get(0).tempMax()).isEqualTo(30);
+            assertThat(result.daily().get(0).tempMin()).isEqualTo(22);
+            assertThat(result.daily().get(0).iconDay()).isEqualTo("100");
+            assertThat(result.daily().get(0).iconNight()).isEqualTo("150");
             assertThat(result.daily().get(0).textDay()).isEqualTo("晴");
-            assertThat(result.pm2p5()).isEqualTo(11);
-            assertThat(result.sunrise()).isEqualTo("04:50");
-            assertThat(result.uvIndex()).isEqualTo(7);
+            assertThat(result.daily().get(1).iconNight()).isEqualTo("151");
         }
 
         @Test
-        @DisplayName("空气质量请求失败时仍返回天气数据")
+        @DisplayName("空气质量请求失败时仍返回天气数据，且实况缺 uvIndex 时回退当日 uvIndexMax")
         void returnsWeatherWhenAirFails() {
             stubConfigs(baseConfigs());
             stubJwtCache();
 
             Map<String, String> responses = new HashMap<>();
-            responses.put("/v7/weather/now", """
+            responses.put("/weather/v1/current/", """
                 {
-                  "code":"200",
-                  "updateTime":"2025-06-01T12:00:00+08:00",
-                  "now":{
-                    "temp":"25","feelsLike":"26","text":"多云","icon":"101","humidity":"60",
-                    "windSpeed":"8","windDir":"东风","pressure":"1010","vis":"20"
-                  }
+                  "validTime":"2025-06-01T21:00+08:00",
+                  "condition":{"text":"多云","code":"101"},
+                  "temperature":{"value":25.0,"unit":"°C"},
+                  "feelsLike":{"value":26.0,"unit":"°C"},
+                  "humidity":0.60,
+                  "wind":{
+                    "direction":{"degree":90,"compass":"e"},
+                    "speed":{"value":2.2,"unit":"m/s"},
+                    "scale":2
+                  },
+                  "pressure":{"value":1010.0,"unit":"hPa"},
+                  "visibility":{"value":1500,"unit":"m"}
                 }
                 """);
-            responses.put("/v7/weather/7d", """
-                {"code":"200","daily":[{"fxDate":"2025-06-01","sunrise":"04:50","sunset":"19:30","uvIndex":"5"}]}
+            responses.put("/weather/v1/daily/", """
+                {
+                  "days":[
+                    {
+                      "forecastStartTime":"2025-06-01T00:00+08:00",
+                      "astro":{"sunrise":"2025-06-01T04:50+08:00","sunset":"2025-06-01T19:30+08:00"},
+                      "temperatureMax":{"value":28.0,"unit":"°C"},
+                      "temperatureMin":{"value":20.0,"unit":"°C"},
+                      "uvIndexMax":5,
+                      "daytime":{"condition":{"text":"多云","code":"101"}},
+                      "nighttime":{"condition":{"text":"阴","code":"104"}}
+                    }
+                  ]
+                }
                 """);
-            responses.put("/v7/weather/24h", """
-                {"code":"200","hourly":[{"fxTime":"2025-06-01T13:00+08:00","temp":"25","icon":"101","text":"多云"}]}
+            responses.put("/weather/v1/hourly/", """
+                {
+                  "hours":[
+                    {"forecastTime":"2025-06-01T13:00+08:00","temperature":{"value":25.0},"condition":{"code":"101","text":"多云"}}
+                  ]
+                }
                 """);
             stubRestTemplateWithResponses(responses);
 
             WeatherDto result = weatherService.getRealtimeWeather("116.41,39.92");
 
             assertThat(result.temp()).isEqualTo(25.0);
+            assertThat(result.icon()).isEqualTo("151");
+            assertThat(result.visibility()).isEqualTo("1.5 km");
+            assertThat(result.uvIndex()).isEqualTo(5);
+            assertThat(result.daily().get(0).iconNight()).isEqualTo("104");
             // 空气质量接口缺失时必须是 null：0 会被读成"空气优"。
             assertThat(result.aqi()).isNull();
             assertThat(result.pm2p5()).isNull();
@@ -375,18 +479,27 @@ class WeatherServiceTest {
         }
 
         @Test
-        @DisplayName("实时天气请求失败时返回空数据")
+        @DisplayName("实时天气返回 v1 error 对象时返回空数据")
         void returnsEmptyWhenWeatherNowFails() {
             stubConfigs(baseConfigs());
             stubJwtCache();
 
             Map<String, String> responses = new HashMap<>();
-            responses.put("/v7/weather/now", "{\"code\":\"500\"}");
+            responses.put("/weather/v1/current/", """
+                {
+                  "error":{
+                    "status":403,
+                    "title":"Invalid Host",
+                    "detail":"Invalid API host"
+                  }
+                }
+                """);
             stubRestTemplateWithResponses(responses);
 
             WeatherDto result = weatherService.getRealtimeWeather("116.41,39.92");
 
             assertThat(result.text()).isEmpty();
+            assertThat(result.status()).isEqualTo(WeatherDto.STATUS_UPSTREAM_ERROR);
         }
     }
 
@@ -452,8 +565,13 @@ class WeatherServiceTest {
             stubJwtCache();
             Map<String, String> responses = new HashMap<>();
             responses.put("/geo/v2/city/lookup", GEO_API_RESPONSE);
-            responses.put("/v7/weather/now", """
-                {"code":"200","now":{"temp":"22","feelsLike":"22","text":"多云","icon":"101"}}
+            responses.put("/weather/v1/current/", """
+                {
+                  "validTime":"2025-06-01T12:00+08:00",
+                  "condition":{"text":"多云","code":"101"},
+                  "temperature":{"value":22.0,"unit":"°C"},
+                  "feelsLike":{"value":22.0,"unit":"°C"}
+                }
                 """);
             stubRestTemplateWithResponses(responses);
 
@@ -465,7 +583,7 @@ class WeatherServiceTest {
         }
 
         @Test
-        @DisplayName("LocationID 通过 GeoAPI 转换为经纬度后调用空气质量 API")
+        @DisplayName("LocationID 通过 GeoAPI 转换为经纬度后调用 Weather v1 与空气质量 API")
         void locationIdConvertedViaGeoApi() {
             Map<String, String> configs = new HashMap<>(baseConfigs());
             configs.put("weather.location", "贵阳");
@@ -473,24 +591,37 @@ class WeatherServiceTest {
             stubJwtCache();
 
             Map<String, String> responses = new HashMap<>();
-            // GeoAPI 响应
             responses.put("/geo/v2/city/lookup", GEO_API_RESPONSE);
-            // 天气 API 响应（使用 LocationID）
-            responses.put("/v7/weather/now", """
+            responses.put("/weather/v1/current/26.65/106.71", """
                 {
-                  "code":"200",
-                  "updateTime":"2025-06-01T12:00:00",
-                  "now":{
-                    "temp":"22","feelsLike":"22","text":"多云","icon":"101","humidity":"65",
-                    "windSpeed":"6","windDir":"东风","pressure":"1012","vis":"15"
-                  }
+                  "validTime":"2025-06-01T12:00+08:00",
+                  "condition":{"text":"多云","code":"101"},
+                  "temperature":{"value":22.0,"unit":"°C"},
+                  "feelsLike":{"value":22.0,"unit":"°C"},
+                  "humidity":0.65,
+                  "wind":{
+                    "direction":{"degree":90,"compass":"e"},
+                    "speed":{"value":1.7,"unit":"m/s"},
+                    "scale":2
+                  },
+                  "pressure":{"value":1012.0,"unit":"hPa"},
+                  "visibility":{"value":15000,"unit":"m"}
                 }
                 """);
-            responses.put("/v7/weather/7d", """
-                {"code":"200","daily":[{"fxDate":"2025-06-01","sunrise":"06:00","sunset":"19:30","uvIndex":"5"}]}
+            responses.put("/weather/v1/daily/26.65/106.71", """
+                {
+                  "days":[
+                    {
+                      "forecastStartTime":"2025-06-01T00:00+08:00",
+                      "astro":{"sunrise":"2025-06-01T06:00+08:00","sunset":"2025-06-01T19:30+08:00"},
+                      "temperatureMax":{"value":25.0,"unit":"°C"},
+                      "temperatureMin":{"value":18.0,"unit":"°C"},
+                      "uvIndexMax":5
+                    }
+                  ]
+                }
                 """);
-            // 空气质量 API 响应（经纬度路径参数）
-            responses.put("/airquality/v1/current/", AIR_QUALITY_V1_RESPONSE);
+            responses.put("/airquality/v1/current/26.65/106.71", AIR_QUALITY_V1_RESPONSE);
             stubRestTemplateWithResponses(responses);
 
             WeatherDto result = weatherService.getRealtimeWeather("101260501");
@@ -564,24 +695,30 @@ class WeatherServiceTest {
         }
 
         @Test
-        @DisplayName("端到端：配置加载 + JWT 生成 + API 调用")
+        @DisplayName("端到端：配置加载 + JWT 生成 + Weather v1 API 调用")
         void endToEndWeatherFetch() {
             stubConfigs(baseConfigs());
             stubJwtCache();
 
             Map<String, String> responses = new HashMap<>();
-            responses.put("/v7/weather/now", """
+            responses.put("/weather/v1/current/", """
                     {
-                      "code":"200",
-                      "updateTime":"2025-06-01T12:00:00",
-                      "now":{
-                        "temp":"10","feelsLike":"10","text":"晴","icon":"100","humidity":"50",
-                        "windSpeed":"5","windDir":"北风","pressure":"1013","vis":"10"
-                      }
+                      "validTime":"2025-06-01T12:00+08:00",
+                      "condition":{"text":"晴","code":"100"},
+                      "temperature":{"value":10.0,"unit":"°C"},
+                      "feelsLike":{"value":10.0,"unit":"°C"},
+                      "humidity":0.50,
+                      "wind":{
+                        "direction":{"degree":0,"compass":"n"},
+                        "speed":{"value":1.4,"unit":"m/s"},
+                        "scale":1
+                      },
+                      "pressure":{"value":1013.0,"unit":"hPa"},
+                      "visibility":{"value":10000,"unit":"m"}
                     }
                     """);
             responses.put("/airquality/v1/current/", AIR_QUALITY_V1_RESPONSE);
-            responses.put("/v7/weather/7d", "{\"code\":\"200\",\"daily\":[]}");
+            responses.put("/weather/v1/daily/", "{\"days\":[]}");
             stubRestTemplateWithResponses(responses);
 
             WeatherDto result = weatherService.getRealtimeWeather("116.41,39.92");
@@ -595,27 +732,32 @@ class WeatherServiceTest {
     @DisplayName("按界面语言请求与缓存")
     class LanguageAndCacheKey {
 
-        private static final String NOW_RESPONSE = """
+        private static final String CURRENT_RESPONSE = """
             {
-              "code":"200",
-              "updateTime":"2025-06-01T12:00:00+08:00",
-              "now":{
-                "temp":"28","feelsLike":"30","text":"晴","icon":"100","humidity":"45",
-                "windSpeed":"12","windDir":"南风","pressure":"1013","vis":"25"
-              }
+              "validTime":"2025-06-01T12:00+08:00",
+              "condition":{"text":"Clear","code":"100"},
+              "temperature":{"value":28.0,"unit":"°C"},
+              "feelsLike":{"value":30.0,"unit":"°C"},
+              "humidity":0.45,
+              "wind":{
+                "direction":{"degree":225,"compass":"sw"},
+                "speed":{"value":3.3,"unit":"m/s"},
+                "scale":2
+              },
+              "pressure":{"value":1013.0,"unit":"hPa"},
+              "visibility":{"value":25000,"unit":"m"}
             }
             """;
 
         /** 以指定语言发起一次聚合查询，返回全部出站 URI。 */
-        @SuppressWarnings("unchecked")
         private List<String> requestedUris(String lang) {
             stubConfigs(baseConfigs());
             stubJwtCache();
             Map<String, String> responses = new HashMap<>();
-            responses.put("/v7/weather/now", NOW_RESPONSE);
-            // 7 日预报完整才写缓存：缓存键用例必须提供非空 daily 才能命中保存分支。
-            responses.put("/v7/weather/7d",
-                    "{\"code\":\"200\",\"daily\":[{\"fxDate\":\"2025-06-01\"}]}");
+            responses.put("/weather/v1/current/", CURRENT_RESPONSE);
+            // 7 日预报完整才写缓存：缓存键用例必须提供非空 days 才能命中保存分支。
+            responses.put("/weather/v1/daily/",
+                    "{\"days\":[{\"forecastStartTime\":\"2025-06-01T00:00+08:00\"}]}");
             stubRestTemplateWithResponses(responses);
 
             weatherService.getRealtimeWeather("116.41,39.92", null, lang);
@@ -627,17 +769,31 @@ class WeatherServiceTest {
         }
 
         @Test
-        @DisplayName("带文案的四个调用都带上请求语言")
+        @DisplayName("带文案的五个调用都带上请求语言，且天气 v1 接口携带经纬度与 localTime=true")
         void passesLangOnEveryTextBearingCall() {
             List<String> uris = requestedUris("en");
 
             assertThat(uris).hasSize(5);
             assertThat(uris).allSatisfy(uri -> assertThat(uri).endsWith("lang=en"));
             assertThat(uris).anyMatch(uri -> uri.contains("/geo/v2/city/lookup"));
-            assertThat(uris).anyMatch(uri -> uri.contains("/v7/weather/now"));
-            assertThat(uris).anyMatch(uri -> uri.contains("/v7/weather/7d"));
-            assertThat(uris).anyMatch(uri -> uri.contains("/v7/weather/24h"));
-            assertThat(uris).anyMatch(uri -> uri.contains("/airquality/v1/current/"));
+            assertThat(uris).anyMatch(uri -> uri.contains("/weather/v1/current/39.92/116.41?localTime=true&lang=en"));
+            assertThat(uris).anyMatch(uri -> uri.contains("/weather/v1/daily/39.92/116.41?days=7&localTime=true&lang=en"));
+            assertThat(uris).anyMatch(uri -> uri.contains("/weather/v1/hourly/39.92/116.41?hours=24&localTime=true&lang=en"));
+            assertThat(uris).anyMatch(uri -> uri.contains("/airquality/v1/current/39.92/116.41?lang=en"));
+        }
+
+        @Test
+        @DisplayName("英文界面下风向方位代码格式化为英文缩写")
+        void formatsWindDirectionInEnglish() {
+            stubConfigs(baseConfigs());
+            stubJwtCache();
+            Map<String, String> responses = new HashMap<>();
+            responses.put("/weather/v1/current/", CURRENT_RESPONSE);
+            stubRestTemplateWithResponses(responses);
+
+            WeatherDto result = weatherService.getRealtimeWeather("116.41,39.92", null, "en");
+
+            assertThat(result.windDir()).isEqualTo("SW");
         }
 
         @Test

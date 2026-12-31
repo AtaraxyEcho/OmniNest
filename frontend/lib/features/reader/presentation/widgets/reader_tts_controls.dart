@@ -1,130 +1,41 @@
-import 'dart:async' show Timer, unawaited;
-import 'dart:math' as math;
+import 'dart:async' show unawaited;
 
-import 'package:audio_service/audio_service.dart' show AudioProcessingState;
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kDebugMode, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/app_typography.dart';
+import 'package:omninest/core/theme/motion_token.dart';
 import 'package:omninest/core/widgets/app_slider.dart';
 import 'package:omninest/features/reader/application/reader_tts_media_session.dart';
+import 'package:omninest/features/reader/application/reader_tts_playback_controller.dart';
 import 'package:omninest/features/reader/application/reader_tts_speed_controller.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_snack_bar.dart';
+import 'package:omninest/features/reader/presentation/widgets/reader_tts_voice_sheet.dart';
 import 'package:omninest/features/reader/presentation/widgets/reader_view_settings.dart';
-import 'package:omninest/features/reader/reader_debug_log.dart';
 
-/// 单条可朗读语句切片：保留在章节纯文本内的字符起止偏移，规避 Android 4000 字上限与 Web 15s 截断。
-class TtsSentenceChunk {
-  const TtsSentenceChunk({
-    required this.text,
-    required this.startOffset,
-    required this.endOffset,
-  });
+export 'package:omninest/features/reader/application/reader_tts_playback_controller.dart'
+    show
+        FlutterTtsEngine,
+        ReaderTtsEngine,
+        ReaderTtsHighlightState,
+        ReaderTtsPlaybackController,
+        TtsSentenceChunk,
+        TtsSleepTimerMode,
+        TtsState,
+        findSentenceIndexForCharOffset,
+        normalizeTtsSpeechRate,
+        splitTtsSentences;
 
-  final String text;
-  final int startOffset;
-  final int endOffset;
-}
-
-/// 定时停止档位。
-enum TtsSleepTimerMode { off, minutes15, minutes30, endOfChapter }
-
-final RegExp _sentenceTerminatorPattern = RegExp(
-  r'(?:[。！？!?;；\n]+|\.(?=\s|$))',
-);
-final RegExp _softSplitPattern = RegExp(r'[，,、：\s]+');
-
-/// 将整章纯文本按句切分为长度受控的朗读队列（单条不超过 [maxChunkChars] 字符）。
-List<TtsSentenceChunk> splitTtsSentences(
-  String text, {
-  int maxChunkChars = 480,
-}) {
-  if (text.trim().isEmpty) {
-    return const <TtsSentenceChunk>[];
-  }
-  final chunks = <TtsSentenceChunk>[];
-  var cursor = 0;
-
-  void emitSlice(int rawStart, int rawEnd) {
-    var s = rawStart;
-    var e = rawEnd;
-    while (s < e && text[s].trim().isEmpty) {
-      s++;
-    }
-    while (e > s && text[e - 1].trim().isEmpty) {
-      e--;
-    }
-    if (s >= e) return;
-    if (e - s <= maxChunkChars) {
-      chunks.add(
-        TtsSentenceChunk(
-          text: text.substring(s, e),
-          startOffset: s,
-          endOffset: e,
-        ),
-      );
-      return;
-    }
-    // 超长无句号段落：按逗号/空白或硬切上限拆段，避免单次 speak 超长被底层引擎静默截断。
-    var subStart = s;
-    while (subStart < e) {
-      final limit = math.min(subStart + maxChunkChars, e);
-      if (limit >= e) {
-        emitSlice(subStart, e);
-        break;
-      }
-      final window = text.substring(subStart, limit);
-      final matches = _softSplitPattern.allMatches(window).toList();
-      final splitAt =
-          matches.isNotEmpty && matches.last.end >= (maxChunkChars ~/ 3)
-              ? subStart + matches.last.end
-              : limit;
-      emitSlice(subStart, splitAt);
-      subStart = splitAt;
-    }
-  }
-
-  for (final match in _sentenceTerminatorPattern.allMatches(text)) {
-    emitSlice(cursor, match.end);
-    cursor = match.end;
-  }
-  if (cursor < text.length) {
-    emitSlice(cursor, text.length);
-  }
-  return chunks;
-}
-
-/// 将阅读器 0.5x–2.0x 展示倍速归一化到各平台 `flutter_tts` 的底层语速口径。
+/// 阅读器模式 A（阅读内跟随）底部分句式 TTS 语音朗读控制条。
 ///
-/// Android / iOS 的 `flutter_tts` 以 `0.5` 为 1.0x 基准、上限 `1.0`；
-/// Windows / Web / Linux / macOS 直接采用 `1.0` 为 1.0x 基准。
-double normalizeTtsSpeechRate(
-  double displayRate, {
-  TargetPlatform? platform,
-  bool? isWebOverride,
-}) {
-  final clamped = displayRate.clamp(0.5, 2.0);
-  final web = isWebOverride ?? kIsWeb;
-  if (web) {
-    return clamped;
-  }
-  final resolved = platform ?? defaultTargetPlatform;
-  if (resolved == TargetPlatform.android || resolved == TargetPlatform.iOS) {
-    return (clamped * 0.5).clamp(0.25, 1.0);
-  }
-  return clamped;
-}
-
-/// 阅读器分句式 TTS 语音朗读控制栏。
-///
-/// 支持按句切分防截断、上一句/下一句跳转、实时变速即时重播当前句、
-/// 定时停止（15/30 分钟或本章末）与章末自动续读下一章。
+/// 优先复用外层共享的 [controller]，保证与模式 B（歌词式沉浸听书）无缝切换零中断；
+/// 未传 [controller] 时退回组件自持控制器以兼容独立挂件测试。
 class ReaderTtsControls extends ConsumerStatefulWidget {
   const ReaderTtsControls({
-    required this.text,
+    this.controller,
+    this.text = '',
+    this.chapterId = '',
+    this.sourceCharOffsets,
     this.itemId,
     this.bookTitle,
     this.chapterTitle,
@@ -133,12 +44,18 @@ class ReaderTtsControls extends ConsumerStatefulWidget {
     this.settings,
     this.onChapterComplete,
     this.onPlaybackActiveChanged,
+    this.onRequestStartCharOffset,
+    this.onOpenImmersive,
     this.onClose,
     this.mediaSessionClient,
     super.key,
   });
 
+  /// 外层共享播控器；为 null 时由本组件按传入的 [text] 自行创建并管理生命周期。
+  final ReaderTtsPlaybackController? controller;
   final String text;
+  final String chapterId;
+  final List<int>? sourceCharOffsets;
   final String? itemId;
   final String? bookTitle;
   final String? chapterTitle;
@@ -154,7 +71,13 @@ class ReaderTtsControls extends ConsumerStatefulWidget {
   /// 播放状态变化回调（true = 正在发声）：Android 据此释放音量键翻页拦截以调节朗读音量。
   final ValueChanged<bool>? onPlaybackActiveChanged;
 
-  /// 收起朗读条回调。
+  /// 停止态首次点按播放时向阅读器查询当前可见视口首句的字符偏移。
+  final int? Function()? onRequestStartCharOffset;
+
+  /// 进入模式 B（歌词式沉浸听书视图）回调。
+  final VoidCallback? onOpenImmersive;
+
+  /// 收起并停止朗读条回调。
   final VoidCallback? onClose;
 
   /// 可选外部注入的系统媒体会话客户端（用于测试隔离）。
@@ -165,431 +88,111 @@ class ReaderTtsControls extends ConsumerStatefulWidget {
 }
 
 class _ReaderTtsControlsState extends ConsumerState<ReaderTtsControls> {
-  final FlutterTts _tts = FlutterTts();
-  late final ReaderTtsMediaSessionClient _mediaSessionClient;
-  late final bool _ownsMediaSessionClient;
-  TtsState _state = TtsState.stopped;
-  late List<TtsSentenceChunk> _chunks = splitTtsSentences(widget.text);
-  int _chunkIndex = 0;
+  ReaderTtsPlaybackController? _ownedController;
 
-  /// 单调递增语音会话代次：防止切句/变速/切章/异步重入时旧引擎回调错把新句推进两格。
-  int _speakEpoch = 0;
-
-  /// 当前正在由底层 TTS 引擎播报的语句代次，完成回调仅匹配最新代次才允许推进。
-  int _activeUtteranceEpoch = -1;
-  bool _waitingNextChapter = false;
-  bool _iosSharedSessionConfigured = false;
-  Timer? _speedDebounce;
-  Timer? _sleepTicker;
-  TtsSleepTimerMode _sleepMode = TtsSleepTimerMode.off;
-  DateTime? _sleepDeadline;
+  ReaderTtsPlaybackController get _controller =>
+      widget.controller ?? _ownedController!;
 
   @override
   void initState() {
     super.initState();
-    _ownsMediaSessionClient = widget.mediaSessionClient == null;
-    _mediaSessionClient =
-        widget.mediaSessionClient ??
-        ReaderTtsMediaSessionClient(
-          artResolver: ref.read(readerTtsCoverArtResolverProvider),
-        );
-    _tts.setCompletionHandler(_handleChunkCompleted);
-    _tts.setPauseHandler(() {
-      if (!mounted) return;
-      _setStateAndNotify(TtsState.paused);
-      _syncMediaPlaybackState();
-    });
-    _tts.setContinueHandler(() {
-      if (!mounted) return;
-      _setStateAndNotify(TtsState.playing);
-      _syncMediaPlaybackState();
-    });
-  }
-
-  ReaderTtsMediaMetadata _currentMetadata() => ReaderTtsMediaMetadata(
-    itemId: widget.itemId ?? '',
-    bookTitle: widget.bookTitle ?? '',
-    chapterTitle: widget.chapterTitle,
-    authorName: widget.authorName,
-  );
-
-  ReaderTtsMediaCallbacks _mediaCallbacks() => ReaderTtsMediaCallbacks(
-    onPlay: _play,
-    onPause: _pause,
-    onStop: _stop,
-    onNextSentence: () => _stepSentence(1),
-    onPreviousSentence: () => _stepSentence(-1),
-    onPlayPauseToggle: _toggle,
-  );
-
-  double _currentDisplaySpeed() =>
-      ref.read(readerTtsSpeedControllerProvider).value ??
-      ReaderTtsSpeedController.defaultSpeed;
-
-  Future<void> _syncMediaSession({
-    required bool playing,
-    bool claimFocus = false,
-  }) async {
-    await _mediaSessionClient.syncSession(
-      metadata: _currentMetadata(),
-      playing: playing,
-      speed: _currentDisplaySpeed(),
-      sentenceIndex: _chunkIndex,
-      totalSentences: _chunks.length,
-      callbacks: _mediaCallbacks(),
-      claimFocus: claimFocus,
-    );
-  }
-
-  void _syncMediaPlaybackState({
-    double? explicitSpeed,
-    AudioProcessingState processingState = AudioProcessingState.ready,
-  }) {
-    _mediaSessionClient.syncPlaybackState(
-      playing: _state == TtsState.playing || _waitingNextChapter,
-      speed: explicitSpeed ?? _currentDisplaySpeed(),
-      sentenceIndex: _chunkIndex,
-      totalSentences: _chunks.length,
-      processingState: processingState,
-    );
-  }
-
-  void _setStateAndNotify(TtsState next) {
-    final wasPlaying = _state == TtsState.playing;
-    final isPlaying = next == TtsState.playing;
-    if (mounted) {
-      setState(() => _state = next);
-    } else {
-      _state = next;
-    }
-    if (wasPlaying != isPlaying) {
-      widget.onPlaybackActiveChanged?.call(isPlaying);
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant ReaderTtsControls oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.chapterLoading) {
-      // 下一章正文仍在异步加载：维持缓冲态与前台服务不断开，等正文就绪再重启朗读。
-      return;
-    }
-    final textChanged = widget.text != oldWidget.text;
-    final finishedLoadingForAutoResume =
-        oldWidget.chapterLoading && _waitingNextChapter;
-    final metaChanged =
-        widget.itemId != oldWidget.itemId ||
-        widget.bookTitle != oldWidget.bookTitle ||
-        widget.chapterTitle != oldWidget.chapterTitle ||
-        widget.authorName != oldWidget.authorName;
-    if (textChanged || finishedLoadingForAutoResume) {
-      _chunks = splitTtsSentences(widget.text);
-      _chunkIndex = 0;
-      if (_state != TtsState.stopped || _waitingNextChapter) {
-        _waitingNextChapter = false;
-        unawaited(_restartForNewText());
-      }
-    } else if (metaChanged && _state != TtsState.stopped) {
-      unawaited(_syncMediaSession(playing: _state == TtsState.playing));
-    }
-  }
-
-  void _handleChunkCompleted() {
-    if (!mounted ||
-        _state != TtsState.playing ||
-        _activeUtteranceEpoch != _speakEpoch) {
-      return;
-    }
-    if (_sleepDeadline != null && !DateTime.now().isBefore(_sleepDeadline!)) {
-      _clearSleepTimer();
-      unawaited(_stop());
-      return;
-    }
-    if (_chunkIndex + 1 < _chunks.length) {
-      setState(() => _chunkIndex++);
-      _syncMediaPlaybackState();
-      unawaited(_speakCurrentChunk());
-      return;
-    }
-    // 本章所有语句播完：若设定「本章末停止」则停住，否则回调自动切至下一章续读。
-    if (_sleepMode == TtsSleepTimerMode.endOfChapter) {
-      _clearSleepTimer();
-      _setStateAndNotify(TtsState.stopped);
-      unawaited(_mediaSessionClient.deactivate());
-      return;
-    }
-    final advanced = widget.onChapterComplete?.call() ?? false;
-    if (advanced) {
-      // 章间过渡保持 playing=true + buffering，避免 Android 12+ 息屏下撤掉前台服务后无法重启。
-      _waitingNextChapter = true;
-      _activeUtteranceEpoch = -1;
-      _syncMediaPlaybackState(processingState: AudioProcessingState.buffering);
-      return;
-    }
-    _waitingNextChapter = false;
-    _chunkIndex = 0;
-    _setStateAndNotify(TtsState.stopped);
-    unawaited(_mediaSessionClient.deactivate());
-  }
-
-  Future<void> _restartForNewText() async {
-    final epoch = ++_speakEpoch;
-    _activeUtteranceEpoch = -1;
-    try {
-      await _tts.stop();
-      if (!mounted || epoch != _speakEpoch) return;
-      if (_chunks.isEmpty) {
-        _waitingNextChapter = false;
-        _setStateAndNotify(TtsState.stopped);
-        await _mediaSessionClient.deactivate();
-        return;
-      }
-      _chunkIndex = 0;
-      await _applyEngineConfig();
-      if (!mounted || epoch != _speakEpoch) return;
-      _setStateAndNotify(TtsState.playing);
-      await _syncMediaSession(playing: true, claimFocus: true);
-      if (!mounted || epoch != _speakEpoch) return;
-      await _speakCurrentChunk(expectedEpoch: epoch);
-    } on Exception catch (e) {
-      if (kDebugMode) readerDebugLog('TTS: restart failed: $e');
-      if (epoch == _speakEpoch) {
-        _reportUnavailable();
-      }
-    }
-  }
-
-  Future<void> _applyEngineConfig([double? explicitDisplayRate]) async {
-    if (!_iosSharedSessionConfigured &&
-        !kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.iOS) {
-      _iosSharedSessionConfigured = true;
-      try {
-        await _tts.setSharedInstance(true);
-      } on Object catch (error) {
-        if (kDebugMode) {
-          readerDebugLog('TTS: iOS shared session setup failed: $error');
-        }
-      }
-      if (!mounted) return;
-    }
-    final displayRate =
-        explicitDisplayRate ??
-        ref.read(readerTtsSpeedControllerProvider).value ??
-        ReaderTtsSpeedController.defaultSpeed;
-    await _tts.setSpeechRate(normalizeTtsSpeechRate(displayRate));
-    if (!mounted) return;
-    await _tts.setLanguage(_detectLanguage(widget.text));
-  }
-
-  Future<void> _speakCurrentChunk({int? expectedEpoch}) async {
-    if (_chunks.isEmpty) return;
-    final index = _chunkIndex.clamp(0, _chunks.length - 1);
-    _chunkIndex = index;
-    final epoch = expectedEpoch ?? ++_speakEpoch;
-    _activeUtteranceEpoch = epoch;
-    try {
-      final chunk = _chunks[index];
-      await _tts.speak(chunk.text);
-      if (!mounted || epoch != _speakEpoch) return;
-    } on Exception catch (e) {
-      if (kDebugMode) readerDebugLog('TTS: speak chunk failed: $e');
-      if (epoch == _speakEpoch) {
-        _reportUnavailable();
-      }
-    }
-  }
-
-  /// 根据文本内容自动检测语言，中文返回 zh-CN，日文返回 ja-JP，其他返回 en-US。
-  String _detectLanguage(String text) {
-    if (RegExp(r'[\u3040-\u30FF]').hasMatch(text)) return 'ja-JP';
-    if (RegExp(r'[\u4E00-\u9FFF]').hasMatch(text)) return 'zh-CN';
-    return 'en-US';
-  }
-
-  Future<void> _play() async {
-    if (!mounted || _chunks.isEmpty || _state == TtsState.playing) return;
-    final epoch = ++_speakEpoch;
-    _waitingNextChapter = false;
-    try {
-      _setStateAndNotify(TtsState.playing);
-      await _syncMediaSession(playing: true, claimFocus: true);
-      if (!mounted || epoch != _speakEpoch) return;
-      await _applyEngineConfig();
-      if (!mounted || epoch != _speakEpoch) return;
-      _syncMediaPlaybackState();
-      await _speakCurrentChunk(expectedEpoch: epoch);
-    } on Exception catch (e) {
-      if (kDebugMode) readerDebugLog('TTS: play failed: $e');
-      if (epoch == _speakEpoch) {
-        _reportUnavailable();
-      }
-    }
-  }
-
-  Future<void> _pause() async {
-    _speakEpoch++;
-    _activeUtteranceEpoch = -1;
-    _waitingNextChapter = false;
-    if (!mounted || _state != TtsState.playing) return;
-    try {
-      await _tts.stop();
-      if (mounted) {
-        _setStateAndNotify(TtsState.paused);
-        _syncMediaPlaybackState();
-      }
-    } on Exception catch (e) {
-      if (kDebugMode) readerDebugLog('TTS: pause failed: $e');
-      _reportUnavailable();
-    }
-  }
-
-  Future<void> _toggle() async {
-    if (!mounted || _chunks.isEmpty) return;
-    if (_state == TtsState.playing) {
-      await _pause();
-    } else {
-      await _play();
-    }
-  }
-
-  Future<void> _stepSentence(int delta) async {
-    if (!mounted || _chunks.isEmpty) return;
-    final next = (_chunkIndex + delta).clamp(0, _chunks.length - 1);
-    if (next == _chunkIndex && _state != TtsState.playing) return;
-    setState(() => _chunkIndex = next);
-    _syncMediaPlaybackState();
-    if (_state == TtsState.playing) {
-      final epoch = ++_speakEpoch;
-      _activeUtteranceEpoch = -1;
-      try {
-        await _tts.stop();
-        if (!mounted || epoch != _speakEpoch) return;
-        await _speakCurrentChunk(expectedEpoch: epoch);
-      } on Exception catch (e) {
-        if (kDebugMode) readerDebugLog('TTS: step sentence failed: $e');
-        if (epoch == _speakEpoch) {
-          _reportUnavailable();
-        }
-      }
-    }
-  }
-
-  void _cycleSleepTimer() {
-    final modes = TtsSleepTimerMode.values;
-    final next = modes[(modes.indexOf(_sleepMode) + 1) % modes.length];
-    _sleepTicker?.cancel();
-    _sleepTicker = null;
-    setState(() {
-      _sleepMode = next;
-      _sleepDeadline = switch (next) {
-        TtsSleepTimerMode.minutes15 => DateTime.now().add(
-          const Duration(minutes: 15),
-        ),
-        TtsSleepTimerMode.minutes30 => DateTime.now().add(
-          const Duration(minutes: 30),
-        ),
-        _ => null,
-      };
-    });
-    if (_sleepDeadline != null) {
-      _sleepTicker = Timer.periodic(const Duration(seconds: 20), (_) {
-        if (!mounted) return;
-        if (_sleepDeadline != null &&
-            !DateTime.now().isBefore(_sleepDeadline!)) {
-          _clearSleepTimer();
-          unawaited(_stop());
-        } else {
-          setState(() {});
-        }
-      });
-    }
-  }
-
-  void _clearSleepTimer() {
-    _sleepTicker?.cancel();
-    _sleepTicker = null;
-    _sleepDeadline = null;
-    if (mounted) {
-      setState(() => _sleepMode = TtsSleepTimerMode.off);
-    } else {
-      _sleepMode = TtsSleepTimerMode.off;
-    }
-  }
-
-  String _sleepLabel(bool isZh) {
-    final deadline = _sleepDeadline;
-    if (deadline != null) {
-      final mins = math.max(
-        1,
-        deadline.difference(DateTime.now()).inMinutes + 1,
+    if (widget.controller == null) {
+      final ownsMedia = widget.mediaSessionClient == null;
+      final mediaClient =
+          widget.mediaSessionClient ??
+          ReaderTtsMediaSessionClient(
+            artResolver: ref.read(readerTtsCoverArtResolverProvider),
+          );
+      final initialSpeed =
+          ref.read(readerTtsSpeedControllerProvider).value ??
+          ReaderTtsSpeedController.defaultSpeed;
+      _ownedController = ReaderTtsPlaybackController(
+        mediaSessionClient: mediaClient,
+        ownsMediaSessionClient: ownsMedia,
+        initialSpeed: initialSpeed,
+        onChapterComplete: widget.onChapterComplete,
+        onPlaybackActiveChanged: widget.onPlaybackActiveChanged,
+        onSpeedPersist:
+            (v) =>
+                ref.read(readerTtsSpeedControllerProvider.notifier).setSpeed(v),
+        onUnavailable: _showUnavailableSnackBar,
       );
-      return '${mins}m';
+      _syncOwnedControllerChapter();
     }
-    return switch (_sleepMode) {
-      TtsSleepTimerMode.off => isZh ? '定时' : 'Timer',
-      TtsSleepTimerMode.endOfChapter => isZh ? '本章末' : 'Ch end',
-      TtsSleepTimerMode.minutes15 => '15m',
-      TtsSleepTimerMode.minutes30 => '30m',
-    };
   }
 
-  /// TTS 不可用时恢复按钮态并给出可理解提示（禁止透出原始异常）。
-  void _reportUnavailable() {
-    if (!mounted) {
-      return;
-    }
-    if (_state != TtsState.stopped) {
-      _setStateAndNotify(TtsState.stopped);
-    }
-    unawaited(_mediaSessionClient.deactivate());
+  void _syncOwnedControllerChapter() {
+    final owned = _ownedController;
+    if (owned == null) return;
+    owned.updateChapter(
+      chapterId: widget.chapterId,
+      rawText: widget.text,
+      sourceCharOffsets: widget.sourceCharOffsets,
+      metadata: ReaderTtsMediaMetadata(
+        itemId: widget.itemId ?? '',
+        bookTitle: widget.bookTitle ?? '',
+        chapterTitle: widget.chapterTitle,
+        authorName: widget.authorName,
+      ),
+      chapterLoading: widget.chapterLoading,
+    );
+  }
+
+  void _showUnavailableSnackBar() {
+    if (!mounted) return;
     showReaderSnackBar(
       context,
       AppLocalizations.of(context).readerTtsUnavailable,
     );
   }
 
-  Future<void> _stop() async {
-    _speakEpoch++;
-    _waitingNextChapter = false;
-    try {
-      await _tts.stop();
-      if (mounted) {
-        _chunkIndex = 0;
-        _setStateAndNotify(TtsState.stopped);
-      }
-    } on Exception catch (e) {
-      if (kDebugMode) readerDebugLog('TTS: stop failed: $e');
-    } finally {
-      await _mediaSessionClient.deactivate();
+  @override
+  void didUpdateWidget(covariant ReaderTtsControls oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_ownedController != null) {
+      _ownedController!
+        ..onChapterComplete = widget.onChapterComplete
+        ..onPlaybackActiveChanged = widget.onPlaybackActiveChanged;
+      _syncOwnedControllerChapter();
     }
   }
 
-  Future<void> _onSpeedChanged(double v) async {
-    if (!mounted) return;
-    await ref.read(readerTtsSpeedControllerProvider.notifier).setSpeed(v);
-    if (!mounted) return;
-    _syncMediaPlaybackState(explicitSpeed: v);
-    if (_state == TtsState.playing) {
-      // 防抖后重启当前句，让新倍速在 Android/Windows/Web 均即时生效而非等到下一章。
-      _speedDebounce?.cancel();
-      _speedDebounce = Timer(const Duration(milliseconds: 180), () {
-        if (!mounted || _state != TtsState.playing) return;
-        unawaited(() async {
-          final epoch = ++_speakEpoch;
-          _activeUtteranceEpoch = -1;
-          try {
-            await _tts.stop();
-            if (!mounted || epoch != _speakEpoch) return;
-            await _applyEngineConfig(v);
-            if (!mounted || epoch != _speakEpoch) return;
-            await _speakCurrentChunk(expectedEpoch: epoch);
-          } on Exception catch (e) {
-            if (kDebugMode) readerDebugLog('TTS: speed restart failed: $e');
-          }
-        }());
-      });
+  @override
+  void dispose() {
+    _ownedController?.dispose();
+    _ownedController = null;
+    super.dispose();
+  }
+
+  static const List<double> _speedPresets = <double>[
+    0.5,
+    0.75,
+    1.0,
+    1.25,
+    1.5,
+    1.75,
+    2.0,
+  ];
+
+  void _cycleSpeed(double current) {
+    var next = _speedPresets.first;
+    for (final preset in _speedPresets) {
+      if (preset > current + 0.05) {
+        next = preset;
+        break;
+      }
     }
+    unawaited(_controller.setSpeed(next));
+  }
+
+  Future<void> _handleTogglePlay() async {
+    final ctrl = _controller;
+    if (ctrl.isStopped) {
+      final anchor = widget.onRequestStartCharOffset?.call();
+      await ctrl.play(startCharOffset: anchor);
+      return;
+    }
+    await ctrl.toggle();
   }
 
   @override
@@ -600,198 +203,623 @@ class _ReaderTtsControlsState extends ConsumerState<ReaderTtsControls> {
     final scheme = Theme.of(context).colorScheme;
     final surface =
         settings?.controlSurfaceColor ??
-        scheme.surfaceContainerHighest.withValues(alpha: 0.94);
+        scheme.surfaceContainerHighest.withValues(alpha: 0.96);
     final fg = settings?.onSurfaceColor ?? scheme.onSurface;
     final muted = settings?.onSurfaceVariantColor ?? scheme.onSurfaceVariant;
     final accent = settings?.accentColor ?? scheme.primary;
     final line =
-        settings?.lineColor ?? scheme.outlineVariant.withValues(alpha: 0.25);
+        settings?.lineColor ?? scheme.outlineVariant.withValues(alpha: 0.28);
+    final shadow = settings?.shadowColor ?? scheme.shadow;
+    final onAccent =
+        accent.computeLuminance() > 0.55 ? scheme.onPrimary : Colors.white;
 
-    final speed =
-        ref.watch(readerTtsSpeedControllerProvider).value ??
-        ReaderTtsSpeedController.defaultSpeed;
-    final hasChunks = _chunks.isNotEmpty;
-    final displayIndex =
-        hasChunks ? (_chunkIndex.clamp(0, _chunks.length - 1) + 1) : 0;
+    final providerSpeed = ref.watch(readerTtsSpeedControllerProvider).value;
+    if (providerSpeed != null && _ownedController != null) {
+      _ownedController!.syncExternalSpeed(providerSpeed);
+    }
+
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        final ctrl = _controller;
+        final speed = ctrl.displaySpeed;
+        final hasChunks = ctrl.hasChunks;
+        final total = ctrl.chunks.length;
+        final displayIndex = hasChunks ? (ctrl.chunkIndex + 1) : 0;
+        final isPlaying = ctrl.isPlaying;
+        final sleepActive = ctrl.sleepMode != TtsSleepTimerMode.off;
+        final sleepText = ctrl.sleepLabel(isZh: isZh);
+        final immersiveLabel = isZh ? '沉浸听书' : 'Listen';
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 640;
+
+            final playButton = Tooltip(
+              message: isPlaying ? l10n.readerTtsPause : l10n.readerTtsPlay,
+              child: InkWell(
+                key: const ValueKey('readerTtsPlayToggle'),
+                customBorder: const CircleBorder(),
+                onTap: hasChunks ? () => unawaited(_handleTogglePlay()) : null,
+                child: AnimatedContainer(
+                  duration: MotionToken.reduced(context, MotionToken.fast),
+                  width: wide ? 36 : 34,
+                  height: wide ? 36 : 34,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: hasChunks ? accent : muted.withValues(alpha: 0.22),
+                  ),
+                  child: Icon(
+                    isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    size: 21,
+                    color: hasChunks ? onAccent : muted,
+                  ),
+                ),
+              ),
+            );
+
+            final sleepPill = InkWell(
+              key: const ValueKey('readerTtsSleepButton'),
+              borderRadius: BorderRadius.circular(999),
+              onTap: ctrl.cycleSleepTimer,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color:
+                      sleepActive
+                          ? accent.withValues(alpha: 0.14)
+                          : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: sleepActive ? accent.withValues(alpha: 0.48) : line,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.timer_outlined,
+                      size: 13,
+                      color: sleepActive ? accent : muted,
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      sleepText,
+                      style: TextStyle(
+                        color: sleepActive ? accent : muted,
+                        fontSize: AppTypography.labelMicro,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+
+            final immersiveButton =
+                widget.onOpenImmersive == null
+                    ? null
+                    : Tooltip(
+                      message: immersiveLabel,
+                      child: InkWell(
+                        key: const ValueKey('readerTtsImmersiveButton'),
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: hasChunks ? widget.onOpenImmersive : null,
+                        child: Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: wide ? 11 : 8,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: accent.withValues(alpha: 0.34),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.graphic_eq_rounded,
+                                size: 15,
+                                color: accent,
+                              ),
+                              if (wide) ...[
+                                const SizedBox(width: 5),
+                                Text(
+                                  immersiveLabel,
+                                  style: TextStyle(
+                                    color: accent,
+                                    fontSize: AppTypography.labelSmall,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+
+            if (!wide) {
+              // 移动端/窄窗：紧凑单行高辨识度控制台，320px 下零溢出。
+              final veryCompact = constraints.maxWidth < 380;
+              return Material(
+                color: surface,
+                elevation: 8,
+                shadowColor: shadow.withValues(alpha: 0.24),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: line)),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: veryCompact ? 4 : 10,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          constraints: BoxConstraints.tightFor(
+                            width: veryCompact ? 26 : 30,
+                            height: veryCompact ? 26 : 30,
+                          ),
+                          padding: EdgeInsets.zero,
+                          icon: Icon(
+                            Icons.skip_previous_rounded,
+                            size: veryCompact ? 18 : 19,
+                            color:
+                                hasChunks && ctrl.chunkIndex > 0
+                                    ? fg
+                                    : muted.withValues(alpha: 0.45),
+                          ),
+                          tooltip: l10n.readerPreviousPage,
+                          onPressed:
+                              hasChunks && ctrl.chunkIndex > 0
+                                  ? () => unawaited(ctrl.stepSentence(-1))
+                                  : null,
+                        ),
+                        SizedBox(width: veryCompact ? 1 : 2),
+                        playButton,
+                        SizedBox(width: veryCompact ? 1 : 2),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          constraints: BoxConstraints.tightFor(
+                            width: veryCompact ? 26 : 30,
+                            height: veryCompact ? 26 : 30,
+                          ),
+                          padding: EdgeInsets.zero,
+                          icon: Icon(
+                            Icons.skip_next_rounded,
+                            size: veryCompact ? 18 : 19,
+                            color:
+                                hasChunks && ctrl.chunkIndex + 1 < total
+                                    ? fg
+                                    : muted.withValues(alpha: 0.45),
+                          ),
+                          tooltip: l10n.readerNextPage,
+                          onPressed:
+                              hasChunks && ctrl.chunkIndex + 1 < total
+                                  ? () => unawaited(ctrl.stepSentence(1))
+                                  : null,
+                        ),
+                        if (hasChunks && !veryCompact) ...[
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              '$displayIndex/$total',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: AppTypography.labelMicro,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (ctrl.isUsingNeuralVoice) ...[
+                          const SizedBox(width: 4),
+                          Tooltip(
+                            message: isZh ? '神经语音朗读' : 'Neural TTS',
+                            child: Icon(
+                              Icons.auto_awesome_rounded,
+                              key: const ValueKey('readerTtsNeuralCompactIcon'),
+                              size: 13,
+                              color:
+                                  (settings?.isDark ??
+                                          Theme.of(context).brightness ==
+                                              Brightness.dark)
+                                      ? accent
+                                      : Color.lerp(accent, fg, 0.28) ?? accent,
+                            ),
+                          ),
+                        ],
+                        const Spacer(),
+                        InkWell(
+                          key: const ValueKey('readerTtsSpeedCycleButton'),
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => _cycleSpeed(speed),
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: veryCompact ? 6 : 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: line),
+                            ),
+                            child: Text(
+                              '${speed.toStringAsFixed(speed % 0.5 == 0 ? 1 : 2)}x',
+                              style: TextStyle(
+                                color: fg,
+                                fontSize: AppTypography.labelMicro,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: veryCompact ? 2 : 4),
+                        IconButton(
+                          key: const ValueKey('readerTtsVoiceButton'),
+                          visualDensity: VisualDensity.compact,
+                          constraints: BoxConstraints.tightFor(
+                            width: veryCompact ? 24 : 28,
+                            height: veryCompact ? 24 : 28,
+                          ),
+                          padding: EdgeInsets.zero,
+                          icon: Icon(
+                            Icons.record_voice_over_rounded,
+                            size: veryCompact ? 15 : 16,
+                            color: ctrl.isUsingNeuralVoice ? accent : muted,
+                          ),
+                          tooltip: isZh ? '朗读音色' : 'Voice',
+                          onPressed:
+                              () => unawaited(
+                                showReaderTtsVoiceSheet(
+                                  context: context,
+                                  controller: ctrl,
+                                  settings: settings,
+                                ),
+                              ),
+                        ),
+                        if (!veryCompact) ...[
+                          const SizedBox(width: 2),
+                          sleepPill,
+                        ],
+                        if (immersiveButton != null) ...[
+                          const SizedBox(width: 4),
+                          immersiveButton,
+                        ],
+                        if (widget.onClose != null) ...[
+                          const SizedBox(width: 2),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 28,
+                              height: 28,
+                            ),
+                            padding: EdgeInsets.zero,
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: muted,
+                            ),
+                            tooltip: l10n.coreClose,
+                            onPressed: () {
+                              unawaited(ctrl.stop());
+                              widget.onClose!.call();
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            // 桌面/平板宽屏：居中悬浮圆润胶囊条，与阅读页面留白浑然一体。
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: Material(
+                    color: surface,
+                    elevation: 12,
+                    shadowColor: shadow.withValues(alpha: 0.22),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: BorderSide(color: line),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 7,
+                      ),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              Icons.skip_previous_rounded,
+                              size: 20,
+                              color:
+                                  hasChunks && ctrl.chunkIndex > 0
+                                      ? fg
+                                      : muted.withValues(alpha: 0.45),
+                            ),
+                            tooltip: l10n.readerPreviousPage,
+                            onPressed:
+                                hasChunks && ctrl.chunkIndex > 0
+                                    ? () => unawaited(ctrl.stepSentence(-1))
+                                    : null,
+                          ),
+                          playButton,
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              Icons.skip_next_rounded,
+                              size: 20,
+                              color:
+                                  hasChunks && ctrl.chunkIndex + 1 < total
+                                      ? fg
+                                      : muted.withValues(alpha: 0.45),
+                            ),
+                            tooltip: l10n.readerNextPage,
+                            onPressed:
+                                hasChunks && ctrl.chunkIndex + 1 < total
+                                    ? () => unawaited(ctrl.stepSentence(1))
+                                    : null,
+                          ),
+                          if (ctrl.isActive)
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              icon: Icon(
+                                Icons.stop_rounded,
+                                size: 19,
+                                color: muted,
+                              ),
+                              tooltip: l10n.readerTtsStop,
+                              onPressed: () => unawaited(ctrl.stop()),
+                            ),
+                          const SizedBox(width: 6),
+                          if (hasChunks)
+                            Text(
+                              '$displayIndex / $total',
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: AppTypography.labelMicro,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          if (ctrl.isUsingNeuralVoice) ...[
+                            const SizedBox(width: 8),
+                            Builder(
+                              builder: (context) {
+                                final isDark =
+                                    settings?.isDark ??
+                                    Theme.of(context).brightness ==
+                                        Brightness.dark;
+                                final badgeFg =
+                                    isDark
+                                        ? accent
+                                        : Color.lerp(accent, fg, 0.28) ??
+                                            accent;
+                                return Container(
+                                  key: const ValueKey('readerTtsNeuralBadge'),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: badgeFg.withValues(
+                                      alpha: isDark ? 0.14 : 0.10,
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: badgeFg.withValues(alpha: 0.28),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    isZh ? '神经语音' : 'Neural',
+                                    style: TextStyle(
+                                      color: badgeFg,
+                                      fontSize: AppTypography.labelMicro,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                activeTrackColor: accent,
+                                inactiveTrackColor: fg.withValues(alpha: 0.15),
+                                thumbColor: accent,
+                                overlayColor: accent.withValues(alpha: 0.14),
+                                trackHeight: 3,
+                                thumbShape: const RoundSliderThumbShape(
+                                  enabledThumbRadius: 6,
+                                ),
+                              ),
+                              child: AppSlider(
+                                value: speed,
+                                min: 0.5,
+                                max: 2.0,
+                                divisions: 6,
+                                label: '${speed.toStringAsFixed(1)}x',
+                                onChanged: (v) => unawaited(ctrl.setSpeed(v)),
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 38,
+                            child: Text(
+                              '${speed.toStringAsFixed(1)}x',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                color: fg,
+                                fontSize: AppTypography.labelSmall,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          InkWell(
+                            key: const ValueKey('readerTtsVoiceButton'),
+                            borderRadius: BorderRadius.circular(999),
+                            onTap:
+                                () => unawaited(
+                                  showReaderTtsVoiceSheet(
+                                    context: context,
+                                    controller: ctrl,
+                                    settings: settings,
+                                  ),
+                                ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: line),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.record_voice_over_rounded,
+                                    size: 13,
+                                    color:
+                                        ctrl.isUsingNeuralVoice
+                                            ? accent
+                                            : muted,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 72,
+                                    ),
+                                    child: Text(
+                                      ctrl.activeVoiceLabel ??
+                                          (isZh ? '音色' : 'Voice'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: fg,
+                                        fontSize: AppTypography.labelMicro,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          sleepPill,
+                          if (immersiveButton != null) ...[
+                            const SizedBox(width: 8),
+                            immersiveButton,
+                          ],
+                          if (widget.onClose != null) ...[
+                            const SizedBox(width: 4),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              icon: Icon(
+                                Icons.close_rounded,
+                                size: 18,
+                                color: muted,
+                              ),
+                              tooltip: l10n.coreClose,
+                              onPressed: () {
+                                unawaited(ctrl.stop());
+                                widget.onClose!.call();
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// 用户在 TTS 朗读期间手动滚离或翻离当前朗读位置后出现的轻量「回到朗读处」悬浮胶囊。
+class ReaderTtsReturnToSpeakingPill extends StatelessWidget {
+  const ReaderTtsReturnToSpeakingPill({
+    required this.settings,
+    required this.onTap,
+    super.key,
+  });
+
+  final ReaderViewSettings settings;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final accent = settings.accentColor;
+    final surface = settings.controlSurfaceColor;
+    final shadow = settings.shadowColor;
 
     return Material(
       color: surface,
-      elevation: 6,
-      child: DecoratedBox(
-        decoration: BoxDecoration(border: Border(top: BorderSide(color: line))),
+      elevation: 8,
+      shadowColor: shadow.withValues(alpha: 0.25),
+      shape: StadiumBorder(
+        side: BorderSide(color: accent.withValues(alpha: 0.42)),
+      ),
+      child: InkWell(
+        key: const ValueKey('readerTtsReturnToSpeakingPill'),
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: Icon(Icons.skip_previous_rounded, size: 20, color: fg),
-                tooltip: l10n.readerPreviousPage,
-                onPressed:
-                    hasChunks && _chunkIndex > 0
-                        ? () => unawaited(_stepSentence(-1))
-                        : null,
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: Icon(
-                  _state == TtsState.playing
-                      ? Icons.pause_circle_filled_rounded
-                      : Icons.play_circle_filled_rounded,
-                  size: 28,
-                  color: hasChunks ? accent : muted,
-                ),
-                tooltip:
-                    _state == TtsState.playing
-                        ? l10n.readerTtsPause
-                        : l10n.readerTtsPlay,
-                onPressed: hasChunks ? _toggle : null,
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: Icon(Icons.skip_next_rounded, size: 20, color: fg),
-                tooltip: l10n.readerNextPage,
-                onPressed:
-                    hasChunks && _chunkIndex + 1 < _chunks.length
-                        ? () => unawaited(_stepSentence(1))
-                        : null,
-              ),
-              if (_state != TtsState.stopped)
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.stop_rounded, size: 20, color: muted),
-                  tooltip: l10n.readerTtsStop,
-                  onPressed: _stop,
-                ),
-              const SizedBox(width: 4),
-              if (hasChunks)
-                Text(
-                  '$displayIndex/${_chunks.length}',
-                  style: TextStyle(
-                    color: muted,
-                    fontSize: AppTypography.labelMicro,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
+              Icon(Icons.my_location_rounded, size: 15, color: accent),
               const SizedBox(width: 6),
-              Expanded(
-                child: SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    activeTrackColor: accent,
-                    inactiveTrackColor: fg.withValues(alpha: 0.16),
-                    thumbColor: accent,
-                    overlayColor: accent.withValues(alpha: 0.14),
-                    trackHeight: 3,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 6,
-                    ),
-                  ),
-                  child: AppSlider(
-                    value: speed,
-                    min: 0.5,
-                    max: 2.0,
-                    divisions: 6,
-                    label: '${speed.toStringAsFixed(1)}x',
-                    onChanged: _onSpeedChanged,
-                  ),
-                ),
-              ),
               Text(
-                '${speed.toStringAsFixed(1)}x',
+                isZh ? '回到朗读处' : 'Back to speaking',
                 style: TextStyle(
-                  color: fg,
+                  color: accent,
                   fontSize: AppTypography.labelSmall,
                   fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              const SizedBox(width: 6),
-              InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: _cycleSleepTimer,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color:
-                        _sleepMode == TtsSleepTimerMode.off
-                            ? Colors.transparent
-                            : accent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color:
-                          _sleepMode == TtsSleepTimerMode.off
-                              ? line
-                              : accent.withValues(alpha: 0.5),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.timer_outlined,
-                        size: 13,
-                        color:
-                            _sleepMode == TtsSleepTimerMode.off
-                                ? muted
-                                : accent,
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        _sleepLabel(isZh),
-                        style: TextStyle(
-                          color:
-                              _sleepMode == TtsSleepTimerMode.off
-                                  ? muted
-                                  : accent,
-                          fontSize: AppTypography.labelMicro,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (widget.onClose != null) ...[
-                const SizedBox(width: 2),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.close_rounded, size: 18, color: muted),
-                  tooltip: l10n.coreClose,
-                  onPressed: () {
-                    unawaited(_stop());
-                    widget.onClose!.call();
-                  },
-                ),
-              ],
             ],
           ),
         ),
       ),
     );
   }
-
-  @override
-  void dispose() {
-    _speedDebounce?.cancel();
-    _sleepTicker?.cancel();
-    if (_state == TtsState.playing) {
-      widget.onPlaybackActiveChanged?.call(false);
-    }
-    _tts.setCompletionHandler(() {});
-    _tts.setPauseHandler(() {});
-    _tts.setContinueHandler(() {});
-    unawaited(_tts.stop());
-    if (_ownsMediaSessionClient) {
-      unawaited(_mediaSessionClient.dispose());
-    } else {
-      unawaited(_mediaSessionClient.deactivate());
-    }
-    super.dispose();
-  }
 }
-
-enum TtsState { playing, paused, stopped }

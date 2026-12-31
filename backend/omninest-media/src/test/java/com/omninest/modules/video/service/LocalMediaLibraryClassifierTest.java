@@ -120,6 +120,14 @@ class LocalMediaLibraryClassifierTest {
         );
         assertThat(codecTagged.seasonNumber()).isEqualTo(1);
         assertThat(codecTagged.episodeNumber()).isEqualTo(8);
+
+        LocalMediaLibraryClassifier.PreviewIdentity yearDotEpisode = classifier.preview(
+                anime,
+                "Anime/Show Name/Season 01/Show.Name.2024.08.1080p.mkv",
+                "Show.Name.2024.08.1080p.mkv"
+        );
+        assertThat(yearDotEpisode.seasonNumber()).isEqualTo(1);
+        assertThat(yearDotEpisode.episodeNumber()).isEqualTo(8);
     }
 
     @Test

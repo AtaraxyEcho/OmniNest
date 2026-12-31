@@ -92,8 +92,7 @@ class MovieWatchlistController extends Notifier<List<MovieVideoItem>> {
       return null;
     }
     _inFlightIds.add(item.id);
-    final revision = ++_stateRevision;
-    final previous = state;
+    ++_stateRevision;
     final added = !contains(item.id);
     state =
         added
@@ -101,26 +100,40 @@ class MovieWatchlistController extends Notifier<List<MovieVideoItem>> {
             : state
                 .where((entry) => entry.id != item.id)
                 .toList(growable: false);
+    var succeeded = false;
     try {
       await ref
           .read(movieEngagementActionsProvider)
           .setWatchlist(item.id, watchlisted: added);
-      if (!ref.mounted) {
-        return added;
-      }
-      final refreshed =
-          await ref.read(movieEngagementActionsProvider).watchlistItems();
-      if (ref.mounted && revision == _stateRevision) {
-        state = refreshed;
-      }
+      succeeded = true;
       return added;
     } on Object {
-      if (ref.mounted && revision == _stateRevision) {
-        state = previous;
+      // 并发切换多条目时仅回滚当前失败条目的差量，避免覆盖其他在途条目的乐观状态。
+      if (ref.mounted) {
+        state =
+            added
+                ? state
+                    .where((entry) => entry.id != item.id)
+                    .toList(growable: false)
+                : (contains(item.id) ? state : [...state, item]);
       }
       rethrow;
     } finally {
       _inFlightIds.remove(item.id);
+      if (succeeded && ref.mounted && _inFlightIds.isEmpty) {
+        final syncRevision = _stateRevision;
+        try {
+          final refreshed =
+              await ref.read(movieEngagementActionsProvider).watchlistItems();
+          if (ref.mounted &&
+              syncRevision == _stateRevision &&
+              _inFlightIds.isEmpty) {
+            state = refreshed;
+          }
+        } on Object {
+          // 服务端已写入成功且本地乐观态已一致，静默忽略后台刷新失败。
+        }
+      }
     }
   }
 }

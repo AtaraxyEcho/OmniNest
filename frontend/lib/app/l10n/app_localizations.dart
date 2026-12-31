@@ -33803,6 +33803,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'File exceeds the maximum download size limit'**
   String get errorDownloadSizeExceeded;
+
+  /// No description provided for @videoSubtitleSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitle size'**
+  String get videoSubtitleSize;
+
+  /// No description provided for @videoSubtitleOffset.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitle timing'**
+  String get videoSubtitleOffset;
+
+  /// No description provided for @videoSubtitleOffsetReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get videoSubtitleOffsetReset;
+
+  /// No description provided for @videoSubtitleColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitle color'**
+  String get videoSubtitleColor;
+
+  /// No description provided for @videoSubtitleColorWhite.
+  ///
+  /// In en, this message translates to:
+  /// **'White'**
+  String get videoSubtitleColorWhite;
+
+  /// No description provided for @videoSubtitleColorYellow.
+  ///
+  /// In en, this message translates to:
+  /// **'Yellow'**
+  String get videoSubtitleColorYellow;
+
+  /// No description provided for @videoSubtitleBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitle background'**
+  String get videoSubtitleBackground;
+
+  /// No description provided for @videoSubtitleBgNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get videoSubtitleBgNone;
+
+  /// No description provided for @videoSubtitleBgTranslucent.
+  ///
+  /// In en, this message translates to:
+  /// **'Dim'**
+  String get videoSubtitleBgTranslucent;
+
+  /// No description provided for @videoSubtitleBgSolid.
+  ///
+  /// In en, this message translates to:
+  /// **'Solid'**
+  String get videoSubtitleBgSolid;
+
+  /// No description provided for @videoAutoplayNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-play next episode'**
+  String get videoAutoplayNext;
 }
 
 class _AppLocalizationsDelegate

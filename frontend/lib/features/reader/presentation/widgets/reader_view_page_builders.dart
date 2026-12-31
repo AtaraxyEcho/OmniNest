@@ -164,6 +164,9 @@ mixin ReaderViewPageBuilders on ConsumerState<ReaderViewPage> {
   /// 打开批注面板（供页边旁批溢出胶囊直达全部批注列表）。
   void openAnnotationsPanel();
 
+  /// 用户在 TTS 朗读期间手动滚动或翻页时调用：暂停自动跟随并提示「回到朗读处」。
+  void onUserManualNavigationDuringTts();
+
   // ── 页面尺寸（单一几何事实源，dispose 期安全读缓存） ──
 
   ReaderViewportMetrics resolveViewportMetrics({
@@ -205,9 +208,9 @@ mixin ReaderViewPageBuilders on ConsumerState<ReaderViewPage> {
 
   PageSlice? _cachedSliceAt(int pageIndex) {
     if (pageIndex < 0) return null;
-    return contentLoader?.get(currentChapterId, settings)?.cachedPageSlice(
-      pageIndex,
-    );
+    return contentLoader
+        ?.get(currentChapterId, settings)
+        ?.cachedPageSlice(pageIndex);
   }
 
   /// 返回当前翻页切片（双栏含右页）覆盖的字符区间 `[start, end)`，供页级多书签判定。
@@ -778,6 +781,7 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
               final pageChanged = pageModePage != normalizedIndex;
               if (pageChanged) {
                 pageModePage = normalizedIndex;
+                onUserManualNavigationDuringTts();
               }
               final nextSlice = _cachedSliceAt(normalizedIndex);
               final nextBookmarked =
@@ -1043,10 +1047,16 @@ extension ReaderViewPageBuildersContent on ReaderViewPageBuilders {
           onPointerSignal: (event) {
             if (event is PointerScrollEvent) {
               lastPointerDownTime = DateTime.now();
+              onUserManualNavigationDuringTts();
             }
           },
           child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
+              if (notification.depth == 0 &&
+                  notification is ScrollStartNotification &&
+                  notification.dragDetails != null) {
+                onUserManualNavigationDuringTts();
+              }
               // 章首向上越界 / 章底向下越界（含封面页等 maxScrollExtent == 0 短章）：
               // 统一兼容 Clamping（OverscrollNotification）与 Bouncing（超界拖动）。
               if (notification.depth == 0) {

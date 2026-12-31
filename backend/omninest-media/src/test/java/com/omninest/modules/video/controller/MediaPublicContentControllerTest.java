@@ -85,4 +85,23 @@ class MediaPublicContentControllerTest {
         verify(videoStreamService).acquireStreamSlot(VIDEO_ITEM_ID);
         verify(videoStreamService).releaseStreamSlotForRequest();
     }
+
+    @Test
+    @DisplayName("字幕按需提取槽位已满：在固定 text/plain 响应头之前抛出 503")
+    void subtitleFailsBeforeCommittingHeadersWhenSlotUnavailable() throws Exception {
+        UUID subtitleId = UUID.fromString("40000000-0000-0000-0000-0000000000d4");
+        doThrow(new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "内嵌字幕提取繁忙，请稍后重试"))
+                .when(moviePlaybackService)
+                .writeSubtitleContentByToken(
+                        eq(TOKEN),
+                        eq(VIDEO_ITEM_ID),
+                        eq(subtitleId),
+                        any(MoviePlaybackService.OutputStreamOpener.class));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> controller.subtitle(VIDEO_ITEM_ID, subtitleId, TOKEN, response))
+                .isInstanceOf(BusinessException.class);
+
+        assertThat(response.getContentType()).isNull();
+    }
 }

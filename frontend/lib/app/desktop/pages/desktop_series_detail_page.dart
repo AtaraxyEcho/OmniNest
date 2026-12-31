@@ -29,6 +29,7 @@ import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
 import 'package:omninest/core/auth/auth_controller.dart';
+import 'package:omninest/core/auth/user_capabilities.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 import 'package:omninest/core/errors/error_message.dart';
 import 'package:omninest/core/utils/route_exit.dart';
@@ -83,6 +84,7 @@ class _DesktopSeriesDetailPageState
   late String? _focusEpisodeId = widget.initialEpisodeId;
   bool _playing = false;
   bool _savingFavorite = false;
+  bool _markingAllWatched = false;
   String? _lastSyncedAmbientCover;
 
   @override
@@ -190,6 +192,27 @@ class _DesktopSeriesDetailPageState
         );
         final favorite =
             favoriteAsync.asData?.value ?? detail.series.isFavorite;
+        final canWriteActivity =
+            ref.watch(userCapabilitiesProvider).canManageOwnActivity;
+        final allEpisodes =
+            ref
+                .watch(movieSeriesEpisodesProvider(widget.seriesId))
+                .asData
+                ?.value ??
+            const <MovieVideoItem>[];
+        final seriesHistory =
+            ref
+                .watch(movieSeriesHistoryProvider(widget.seriesId))
+                .asData
+                ?.value ??
+            const <MovieWatchHistory>[];
+        final completedIds = <String>{
+          for (final entry in seriesHistory)
+            if (entry.completed) entry.videoItemId,
+        };
+        final allWatched =
+            allEpisodes.isNotEmpty &&
+            allEpisodes.every((ep) => completedIds.contains(ep.id));
         final series = detail.series;
         final playIntent =
             ref.watch(seriesPlayIntentProvider(widget.seriesId)).asData?.value;
@@ -244,7 +267,8 @@ class _DesktopSeriesDetailPageState
                     series: series,
                     seasonsList: detail.seasons,
                     favorite: favorite,
-                    busy: _playing || _savingFavorite,
+                    allWatched: allWatched,
+                    busy: _playing || _savingFavorite || _markingAllWatched,
                     resumeProgress: resumeProgress,
                     onBack:
                         () => exitDetailRoute(context, fallbackRoute: '/video'),
@@ -261,6 +285,10 @@ class _DesktopSeriesDetailPageState
                               ),
                             ),
                     onToggleFavorite: () => _toggleFavorite(favorite),
+                    onToggleAllWatched:
+                        canWriteActivity && detail.seasons.isNotEmpty
+                            ? () => _toggleAllWatched(!allWatched)
+                            : null,
                   ),
                   const SizedBox(height: 16),
                   Align(
@@ -421,6 +449,41 @@ class _DesktopSeriesDetailPageState
       if (mounted) setState(() => _savingFavorite = false);
     }
   }
+
+  Future<void> _toggleAllWatched(bool targetWatched) async {
+    if (_markingAllWatched) return;
+    final l10n = AppLocalizations.of(context);
+    setState(() => _markingAllWatched = true);
+    try {
+      await ref
+          .read(movieEngagementActionsProvider)
+          .setSeriesWatched(seriesId: widget.seriesId, watched: targetWatched);
+      if (!mounted) return;
+      ref.invalidate(movieSeriesHistoryProvider(widget.seriesId));
+      ref.invalidate(seriesPlayIntentProvider(widget.seriesId));
+      ref.invalidate(movieDashboardProvider);
+      ref.invalidate(movieCenterControllerProvider);
+      showDesktopToast(
+        context,
+        targetWatched
+            ? l10n.desktopMoviesMarkAllWatched
+            : l10n.desktopMoviesMarkAllUnwatched,
+        kind: DesktopToastKind.success,
+        icon: DesktopIcons.check,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(l10n, l10n.videoWatched, error),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _markingAllWatched = false);
+    }
+  }
 }
 
 /// 影院级剧集沉浸剧照顶幕（方案 A）：
@@ -435,6 +498,8 @@ class _SeriesHero extends StatelessWidget {
     required this.onBack,
     required this.onPlay,
     required this.onToggleFavorite,
+    this.allWatched = false,
+    this.onToggleAllWatched,
     this.onOpenEpisodes,
     this.resumeProgress = 0,
     this.onFromStart,
@@ -443,10 +508,12 @@ class _SeriesHero extends StatelessWidget {
   final MovieSeries series;
   final List<MovieSeason> seasonsList;
   final bool favorite;
+  final bool allWatched;
   final bool busy;
   final VoidCallback onBack;
   final VoidCallback onPlay;
   final VoidCallback onToggleFavorite;
+  final VoidCallback? onToggleAllWatched;
   final VoidCallback? onOpenEpisodes;
   final double resumeProgress;
   final VoidCallback? onFromStart;
@@ -515,6 +582,18 @@ class _SeriesHero extends StatelessWidget {
         tooltip: l10n.videoFavorite,
         onPressed: busy ? null : onToggleFavorite,
       ),
+      if (onToggleAllWatched != null)
+        DesktopButton.iconOnly(
+          icon: DesktopIcons.check,
+          variant: DesktopButtonVariant.glass,
+          large: true,
+          active: allWatched,
+          tooltip:
+              allWatched
+                  ? l10n.desktopMoviesMarkAllUnwatched
+                  : l10n.desktopMoviesMarkAllWatched,
+          onPressed: busy ? null : onToggleAllWatched,
+        ),
     ];
 
     return DesktopCinemaHero(

@@ -9,6 +9,10 @@ import com.omninest.common.sync.SyncAction;
 import com.omninest.common.sync.SyncScope;
 import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.service.FileQueryService;
+import com.omninest.modules.media.domain.MediaPlaybackProgress;
+import com.omninest.modules.media.domain.MediaPlaybackType;
+import com.omninest.modules.media.service.MediaPlaybackCleanupService;
+import com.omninest.modules.media.service.MediaPlaybackProgressService;
 import com.omninest.modules.media.service.MediaSyncEventService;
 import com.omninest.modules.video.domain.MediaSeriesFavorite;
 import com.omninest.modules.video.domain.MediaVideoCollection;
@@ -20,6 +24,7 @@ import com.omninest.modules.video.dto.MovieDtos.MovieCollectionDto;
 import com.omninest.modules.video.dto.MovieDtos.MovieCollectionItemRequest;
 import com.omninest.modules.video.dto.MovieDtos.MovieCollectionRequest;
 import com.omninest.modules.video.dto.MovieDtos.MovieFavoriteStateDto;
+import com.omninest.modules.video.dto.MovieDtos.MovieSeriesWatchedStateDto;
 import com.omninest.modules.video.dto.MovieDtos.MovieWatchlistStateDto;
 import com.omninest.modules.video.dto.MovieDtos.MovieVideoItemDto;
 import com.omninest.modules.video.dto.MovieDtos.MovieWatchHistoryDto;
@@ -29,6 +34,7 @@ import com.omninest.modules.video.repository.MediaVideoCollectionRepository;
 import com.omninest.modules.video.repository.MediaVideoFavoriteRepository;
 import com.omninest.modules.video.repository.MediaVideoItemRepository;
 import com.omninest.modules.video.repository.MediaWatchHistoryRepository;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -64,6 +70,8 @@ public class MovieEngagementService {
     private final MediaContentAccessService mediaContentAccessService;
     private final FileQueryService fileQueryService;
     private final ReadThroughCache readThroughCache;
+    private final MediaPlaybackProgressService progressService;
+    private final MediaPlaybackCleanupService playbackCleanupService;
 
     /** 首页摘要类列表的上限；完整列表走对应的分页方法。 */
     private static final int SUMMARY_LIST_LIMIT = 200;
@@ -506,6 +514,87 @@ public class MovieEngagementService {
         historyRepository.deleteByOwnerUserId(ownerUserId);
         invalidateDashboardCache(ownerUserId);
         syncEventService.invalidate(ownerUserId, SyncScope.VIDEO, "VIDEO_HISTORY", Map.of());
+    }
+
+    /**
+     * 批量标记整部剧集或指定单季为已看/未看，避免客户端按集逐条发起 N 次写入请求。
+     *
+     * @param ownerUserId 当前用户 ID
+     * @param seriesId 剧集系列 ID
+     * @param seasonNumber 指定季号；为 {@code null} 时作用于该系列全部可读分集
+     * @param watched {@code true} 标记已看，{@code false} 重置为未看
+     * @return 更新后的系列/单季观看状态与受影响分集数
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public MovieSeriesWatchedStateDto setSeriesWatched(
+            UUID ownerUserId,
+            UUID seriesId,
+            Integer seasonNumber,
+            boolean watched
+    ) {
+        mediaContentAccessService.requireReadableSeries(ownerUserId, seriesId);
+        var scope = mediaLibraryAccessService.visibilityScope(ownerUserId);
+        List<MediaVideoItem> episodes = seasonNumber == null
+                ? videoItemRepository.findReadableBySeriesId(
+                        ownerUserId, scope.sharedSpaceReadable(), SpaceType.SHARED, scope.librarySourceIds(), seriesId)
+                : videoItemRepository.findReadableBySeriesIdAndSeasonNumber(
+                        ownerUserId,
+                        scope.sharedSpaceReadable(),
+                        SpaceType.SHARED,
+                        scope.librarySourceIds(),
+                        seriesId,
+                        seasonNumber
+                );
+        if (!episodes.isEmpty()) {
+            if (watched) {
+                Instant now = Instant.now();
+                for (MediaVideoItem episode : episodes) {
+                    long duration = safeEpisodeDuration(episode);
+                    MediaPlaybackProgress saved = progressService.save(
+                            ownerUserId,
+                            MediaPlaybackType.VIDEO,
+                            episode.getId().toString(),
+                            duration,
+                            duration,
+                            true,
+                            null,
+                            null
+                    );
+                    historyRepository.upsertWatched(
+                            UUID.randomUUID(),
+                            ownerUserId,
+                            episode.getId(),
+                            saved.getPositionSeconds(),
+                            saved.getDurationSeconds(),
+                            saved.isCompleted(),
+                            now
+                    );
+                }
+            } else {
+                // 标记未看时直接清理进度与历史，而非写入 0 秒未完成记录，
+                // 避免挤占「继续观看」Top24 槽位或把未看分集刷入观看历史。
+                List<UUID> episodeIds = episodes.stream().map(MediaVideoItem::getId).toList();
+                List<String> episodeKeys = episodeIds.stream().map(UUID::toString).toList();
+                playbackCleanupService.deleteOwned(ownerUserId, MediaPlaybackType.VIDEO, episodeKeys);
+                historyRepository.deleteByOwnerUserIdAndVideoItemIdIn(ownerUserId, episodeIds);
+            }
+        }
+        invalidateDashboardCache(ownerUserId);
+        Map<String, Object> hints = new LinkedHashMap<>();
+        hints.put("watched", watched);
+        hints.put("updatedCount", episodes.size());
+        if (seasonNumber != null) {
+            hints.put("seasonNumber", seasonNumber);
+        }
+        recordEvent(ownerUserId, "VIDEO_SERIES", seriesId, SyncAction.UPDATED, hints);
+        return new MovieSeriesWatchedStateDto(seriesId, seasonNumber, watched, episodes.size());
+    }
+
+    private static long safeEpisodeDuration(MediaVideoItem item) {
+        if (item.getDurationSeconds() != null && item.getDurationSeconds() > 0) {
+            return item.getDurationSeconds().longValue();
+        }
+        return 0L;
     }
 
     /**

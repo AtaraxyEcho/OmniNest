@@ -39,6 +39,14 @@ void showMergedMobileSettingsSheet({
   required VoidCallback onToggleMute,
   required VoidCallback onInfoTap,
   required VoidCallback onClosed,
+  double subtitleOffsetSeconds = 0.0,
+  ValueChanged<double>? onSubtitleOffsetChanged,
+  String subtitleColor = 'white',
+  ValueChanged<String>? onSubtitleColorChanged,
+  double subtitleBgOpacity = 0.6,
+  ValueChanged<double>? onSubtitleBgOpacityChanged,
+  bool autoplayNextEpisode = true,
+  ValueChanged<bool>? onAutoplayNextChanged,
 }) {
   final l10n = AppLocalizations.of(context);
   final aspectOptions = AspectRatioOption.options(context);
@@ -66,12 +74,20 @@ void showMergedMobileSettingsSheet({
                 audioMode: audioMode,
                 activeSubtitleId: activeSubtitleId,
                 subtitleScale: subtitleScale,
+                initialSubtitleOffset: subtitleOffsetSeconds,
+                initialSubtitleColor: subtitleColor,
+                initialSubtitleBgOpacity: subtitleBgOpacity,
+                initialAutoplayNext: autoplayNextEpisode,
                 initialMuted: isMuted,
                 onSelectSpeed: onSelectSpeed,
                 onSelectAspectRatio: onSelectAspectRatio,
                 onAudioTap: onAudioTap,
                 onSubtitleTap: onSubtitleTap,
                 onSubtitleScaleChanged: onSubtitleScaleChanged,
+                onSubtitleOffsetChanged: onSubtitleOffsetChanged,
+                onSubtitleColorChanged: onSubtitleColorChanged,
+                onSubtitleBgOpacityChanged: onSubtitleBgOpacityChanged,
+                onAutoplayNextChanged: onAutoplayNextChanged,
                 onToggleMute: onToggleMute,
                 onInfoTap: onInfoTap,
               ),
@@ -93,12 +109,20 @@ class _MergedMobileSettingsSheet extends ConsumerStatefulWidget {
     required this.audioMode,
     required this.activeSubtitleId,
     required this.subtitleScale,
+    required this.initialSubtitleOffset,
+    required this.initialSubtitleColor,
+    required this.initialSubtitleBgOpacity,
+    required this.initialAutoplayNext,
     required this.initialMuted,
     required this.onSelectSpeed,
     required this.onSelectAspectRatio,
     required this.onAudioTap,
     required this.onSubtitleTap,
     required this.onSubtitleScaleChanged,
+    required this.onSubtitleOffsetChanged,
+    required this.onSubtitleColorChanged,
+    required this.onSubtitleBgOpacityChanged,
+    required this.onAutoplayNextChanged,
     required this.onToggleMute,
     required this.onInfoTap,
   });
@@ -113,12 +137,20 @@ class _MergedMobileSettingsSheet extends ConsumerStatefulWidget {
   final String audioMode;
   final int? activeSubtitleId;
   final double subtitleScale;
+  final double initialSubtitleOffset;
+  final String initialSubtitleColor;
+  final double initialSubtitleBgOpacity;
+  final bool initialAutoplayNext;
   final bool initialMuted;
   final void Function(double) onSelectSpeed;
   final void Function(AspectRatioOption) onSelectAspectRatio;
   final VoidCallback? onAudioTap;
   final VoidCallback onSubtitleTap;
   final ValueChanged<double> onSubtitleScaleChanged;
+  final ValueChanged<double>? onSubtitleOffsetChanged;
+  final ValueChanged<String>? onSubtitleColorChanged;
+  final ValueChanged<double>? onSubtitleBgOpacityChanged;
+  final ValueChanged<bool>? onAutoplayNextChanged;
   final VoidCallback onToggleMute;
   final VoidCallback onInfoTap;
 
@@ -140,6 +172,16 @@ class _MergedMobileSettingsSheetState
   late bool _fill = widget.initialFill;
   late bool _muted = widget.initialMuted;
   late double _subScale = widget.subtitleScale;
+  late double _subOffset = widget.initialSubtitleOffset;
+  late String _subColor = widget.initialSubtitleColor;
+  late double _subBgOpacity = widget.initialSubtitleBgOpacity;
+  late bool _autoplayNext = widget.initialAutoplayNext;
+
+  String _formatOffset(double seconds) {
+    if (seconds.abs() < 0.05) return '0.0s';
+    final prefix = seconds > 0 ? '+' : '';
+    return '$prefix${seconds.toStringAsFixed(1)}s';
+  }
 
   bool _isAspectSelected(AspectRatioOption option) {
     if (option.isFill) return _fill;
@@ -372,16 +414,18 @@ class _MergedMobileSettingsSheetState
                     ),
                     Row(
                       children: [
-                        Text(
-                          Localizations.localeOf(context).languageCode == 'zh'
-                              ? '字幕大小'
-                              : 'Subtitle size',
-                          style: TextStyle(
-                            color: sheetPalette.inkMuted,
-                            fontSize: AppTypography.bodySmall,
+                        Expanded(
+                          child: Text(
+                            l10n.videoSubtitleSize,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: sheetPalette.inkMuted,
+                              fontSize: AppTypography.bodySmall,
+                            ),
                           ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 8),
                         for (final preset in _sizePresets) ...[
                           if (preset != _sizePresets.first)
                             const SizedBox(width: 6),
@@ -400,6 +444,159 @@ class _MergedMobileSettingsSheetState
                         ],
                       ],
                     ),
+                    if (widget.onSubtitleOffsetChanged != null) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l10n.videoSubtitleOffset,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: sheetPalette.inkMuted,
+                                fontSize: AppTypography.bodySmall,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 52,
+                            height: 36,
+                            child: gridButton(
+                              label: '-0.5s',
+                              selected: false,
+                              onTap: () {
+                                final next =
+                                    ((_subOffset - 0.5).clamp(-10.0, 10.0) * 10)
+                                        .round() /
+                                    10.0;
+                                setState(() => _subOffset = next);
+                                widget.onSubtitleOffsetChanged!(next);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          SizedBox(
+                            width: 56,
+                            height: 36,
+                            child: gridButton(
+                              label: _formatOffset(_subOffset),
+                              selected: _subOffset.abs() >= 0.05,
+                              onTap: () {
+                                setState(() => _subOffset = 0.0);
+                                widget.onSubtitleOffsetChanged!(0.0);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          SizedBox(
+                            width: 52,
+                            height: 36,
+                            child: gridButton(
+                              label: '+0.5s',
+                              selected: false,
+                              onTap: () {
+                                final next =
+                                    ((_subOffset + 0.5).clamp(-10.0, 10.0) * 10)
+                                        .round() /
+                                    10.0;
+                                setState(() => _subOffset = next);
+                                widget.onSubtitleOffsetChanged!(next);
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (widget.onSubtitleColorChanged != null) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l10n.videoSubtitleColor,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: sheetPalette.inkMuted,
+                                fontSize: AppTypography.bodySmall,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 56,
+                            height: 36,
+                            child: gridButton(
+                              label: l10n.videoSubtitleColorWhite,
+                              selected: _subColor != 'yellow',
+                              onTap: () {
+                                setState(() => _subColor = 'white');
+                                widget.onSubtitleColorChanged!('white');
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          SizedBox(
+                            width: 56,
+                            height: 36,
+                            child: gridButton(
+                              label: l10n.videoSubtitleColorYellow,
+                              selected: _subColor == 'yellow',
+                              onTap: () {
+                                setState(() => _subColor = 'yellow');
+                                widget.onSubtitleColorChanged!('yellow');
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (widget.onSubtitleBgOpacityChanged != null) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l10n.videoSubtitleBackground,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: sheetPalette.inkMuted,
+                                fontSize: AppTypography.bodySmall,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          for (final option in [
+                            (label: l10n.videoSubtitleBgNone, value: 0.0),
+                            (
+                              label: l10n.videoSubtitleBgTranslucent,
+                              value: 0.6,
+                            ),
+                            (label: l10n.videoSubtitleBgSolid, value: 0.9),
+                          ]) ...[
+                            if (option.value != 0.0) const SizedBox(width: 6),
+                            SizedBox(
+                              width: 50,
+                              height: 36,
+                              child: gridButton(
+                                label: option.label,
+                                selected:
+                                    (_subBgOpacity - option.value).abs() < 0.15,
+                                onTap: () {
+                                  setState(() => _subBgOpacity = option.value);
+                                  widget.onSubtitleBgOpacityChanged!(
+                                    option.value,
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
                   ],
                 );
                 final audioSection = Column(
@@ -455,6 +652,29 @@ class _MergedMobileSettingsSheetState
                         knobOff: sheetPalette.ink,
                       ),
                     ),
+                    if (widget.onAutoplayNextChanged != null)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          Icons.skip_next_rounded,
+                          color: _autoplayNext ? accent : sheetPalette.inkMuted,
+                        ),
+                        title: Text(
+                          l10n.videoAutoplayNext,
+                          style: TextStyle(color: sheetPalette.ink),
+                        ),
+                        trailing: MobilePillSwitch(
+                          value: _autoplayNext,
+                          onChanged: (next) {
+                            setState(() => _autoplayNext = next);
+                            widget.onAutoplayNextChanged!(next);
+                          },
+                          trackOn: accent,
+                          trackOff: sheetPalette.line15,
+                          knobOn: sheetPalette.onButtonInk,
+                          knobOff: sheetPalette.ink,
+                        ),
+                      ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: OmniIcon(

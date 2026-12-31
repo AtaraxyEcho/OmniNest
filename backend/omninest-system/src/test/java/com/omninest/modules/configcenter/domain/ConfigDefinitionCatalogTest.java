@@ -11,17 +11,31 @@ class ConfigDefinitionCatalogTest {
     void catalogContainsOnlyTheApprovedRuntimeSettings() {
         var definitions = ConfigDefinitionCatalog.definitions();
 
-        // 含阅读器本地元数据提取与多源在线刮削配置：总计 84（GENERAL 31 + INTEGRATION 53）。
-        assertThat(definitions).hasSize(84);
+        // 含阅读器本地元数据提取、多源在线刮削、OPDS 与多渠道独立神经语音配置：总计 98（GENERAL 31 + INTEGRATION 67）。
+        assertThat(definitions).hasSize(98);
         assertThat(definitions).extracting(ConfigDefinition::key).doesNotHaveDuplicates();
         assertThat(definitions)
                 .filteredOn(definition -> definition.surface() == ConfigSurface.GENERAL)
                 .hasSize(31);
         assertThat(definitions)
                 .filteredOn(definition -> definition.surface() == ConfigSurface.INTEGRATION)
-                .hasSize(53);
+                .hasSize(67);
         assertThat(definitions).extracting(ConfigDefinition::key)
-                .contains("media.tmdb.image-url", "media.tmdb.proxy-url")
+                .contains(
+                        "media.tmdb.image-url",
+                        "media.tmdb.proxy-url",
+                        "reader.opds.enabled",
+                        "reader.tts.provider",
+                        "reader.tts.sidecar.enabled",
+                        "reader.tts.sidecar.voice",
+                        "reader.tts.azure.enabled",
+                        "reader.tts.azure.region",
+                        "reader.tts.azure.api-key",
+                        "reader.tts.azure.voice",
+                        "reader.tts.openai.enabled",
+                        "reader.tts.openai.base-url",
+                        "reader.tts.openai.api-key"
+                )
                 .doesNotContain("auth.two-factor.required-roles");
     }
 
@@ -153,7 +167,13 @@ class ConfigDefinitionCatalogTest {
                 .hasValueSatisfying(definition -> assertThat(definition.defaultValue()).isEqualTo("false"));
         assertThat(ConfigDefinitionCatalog.find("rate-limit.default-limit")).isEmpty();
         assertThat(ConfigDefinitionCatalog.find("media.tmdb.url")).isPresent();
-        assertThat(ConfigDefinitionCatalog.find("weather.qweather.url")).isPresent();
+        assertThat(ConfigDefinitionCatalog.find("weather.qweather.url"))
+                .hasValueSatisfying(definition -> {
+                    assertThat(definition.defaultValue()).isEmpty();
+                    assertThat(definition.normalize("")).isEmpty();
+                    assertThat(definition.normalize("https://abc.def.qweatherapi.com"))
+                            .isEqualTo("https://abc.def.qweatherapi.com");
+                });
         assertThat(ConfigDefinitionCatalog.find("weather.location")).isPresent();
         assertThat(ConfigDefinitionCatalog.find("music.netease.url")).isPresent();
         // QQ 音乐平台已下线：相关配置项不再出现在目录中。

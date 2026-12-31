@@ -180,7 +180,7 @@ class BuiltinCatalogFlywayMigrationTest {
 
     @Test
     void catalogContainsCompleteRuntimeConfigurationDirectory() throws SQLException {
-        Assertions.assertThat(countObjects("SELECT count(*) FROM omni.config_entries")).isEqualTo(93);
+        Assertions.assertThat(countObjects("SELECT count(*) FROM omni.config_entries")).isEqualTo(105);
         Assertions.assertThat(countObjects("""
                 SELECT count(*)
                 FROM (
@@ -211,6 +211,18 @@ class BuiltinCatalogFlywayMigrationTest {
                         ('reader.scrape.custom.api-key'),
                         ('reader.opds.enabled'),
                         ('reader.opds.page-size'),
+                        ('reader.tts.provider'),
+                        ('reader.tts.sidecar.enabled'),
+                        ('reader.tts.sidecar.voice'),
+                        ('reader.tts.azure.enabled'),
+                        ('reader.tts.azure.region'),
+                        ('reader.tts.azure.api-key'),
+                        ('reader.tts.azure.voice'),
+                        ('reader.tts.openai.enabled'),
+                        ('reader.tts.openai.base-url'),
+                        ('reader.tts.openai.api-key'),
+                        ('reader.tts.openai.model'),
+                        ('reader.tts.openai.voice'),
                         ('photo.geo.rate'),
                         ('photo.geo.offline'),
                         ('photo.geo.nominatim'),
@@ -294,10 +306,12 @@ class BuiltinCatalogFlywayMigrationTest {
                     'weather.qweather.key',
                     'notification.email.password',
                     'reader.scrape.google-books.api-key',
-                    'reader.scrape.custom.api-key'
+                    'reader.scrape.custom.api-key',
+                    'reader.tts.azure.api-key',
+                    'reader.tts.openai.api-key'
                   )
                   AND config_value = ''
-                """)).isEqualTo(6);
+                """)).isEqualTo(8);
     }
 
     @Test

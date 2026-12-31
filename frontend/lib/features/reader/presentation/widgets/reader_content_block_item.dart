@@ -274,11 +274,7 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
   @override
   Widget build(BuildContext context) {
     return switch (widget.block) {
-      HeadingBlock(:final text, :final level, :final align) => _heading(
-        text,
-        level,
-        align,
-      ),
+      HeadingBlock block => _heading(block),
       ParagraphBlock block => _paragraphBlock(block),
       ImageBlock block => Listener(
         behavior: HitTestBehavior.translucent,
@@ -305,7 +301,10 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
     };
   }
 
-  Widget _heading(String text, int level, TextAlign? bookAlign) {
+  Widget _heading(HeadingBlock block) {
+    final text = block.text;
+    final level = block.level;
+    final bookAlign = block.align;
     final style = ReaderContentBlockItem.headingStyle(widget.settings, level);
     final textWidget = Text(
       text,
@@ -330,6 +329,18 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
       child: ReaderInlineHighlightLayer(
         fontSize: style.fontSize ?? widget.settings.fontSize,
         isDark: widget.settings.isDark,
+        chapterId: widget.chapterId,
+        sourceSpans:
+            text.isEmpty
+                ? const []
+                : [
+                  ReaderTextSourceSpan(
+                    utf16Start: 0,
+                    utf16End: text.length,
+                    sourceStart: block.startOffset,
+                    sourceEnd: block.startOffset + text.length,
+                  ),
+                ],
         selectionColor: widget.settings.selectionColor,
         highlightRanges: const [],
         child: textWidget,
@@ -473,6 +484,8 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
     return ReaderInlineHighlightLayer(
       fontSize: widget.settings.fontSize * fontSizeScale,
       isDark: widget.settings.isDark,
+      chapterId: widget.chapterId,
+      sourceSpans: built.sourceSpans,
       selectionColor: widget.settings.selectionColor,
       highlightRanges: built.highlights,
       showNoteCues: _useMarginMode,
@@ -482,7 +495,11 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
     );
   }
 
-  ({List<InlineSpan> spans, List<ReaderHighlightSpanRange> highlights})
+  ({
+    List<InlineSpan> spans,
+    List<ReaderHighlightSpanRange> highlights,
+    List<ReaderTextSourceSpan> sourceSpans,
+  })
   _buildRichSpansWithHighlights(
     List<LineData> lines, {
     double textScale = 1,
@@ -492,6 +509,7 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
     final continuation = isBlockContinuation ?? widget.isFirstBlockContinuation;
     final allSpans = <InlineSpan>[];
     final highlights = <ReaderHighlightSpanRange>[];
+    final sourceSpans = <ReaderTextSourceSpan>[];
 
     var utf16Cursor = 0;
 
@@ -529,6 +547,7 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
         line.spans,
         utf16Cursor: utf16Cursor,
         highlights: highlights,
+        sourceSpans: sourceSpans,
         interlinearIndexById: interlinearIndexById,
       );
       if (line.spans.isNotEmpty) {
@@ -540,11 +559,33 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
         final trimmedDelta = beforeTrim - afterTrim;
         if (trimmedDelta > 0) {
           utf16Cursor -= trimmedDelta;
+          if (sourceSpans.isNotEmpty) {
+            final lastSrc = sourceSpans.last;
+            final nextEnd = (lastSrc.utf16End - trimmedDelta).clamp(
+              lastSrc.utf16Start,
+              lastSrc.utf16End,
+            );
+            final nextSrcEnd = (lastSrc.sourceEnd - trimmedDelta).clamp(
+              lastSrc.sourceStart,
+              lastSrc.sourceEnd,
+            );
+            if (nextEnd > lastSrc.utf16Start &&
+                nextSrcEnd > lastSrc.sourceStart) {
+              sourceSpans[sourceSpans.length - 1] = ReaderTextSourceSpan(
+                utf16Start: lastSrc.utf16Start,
+                utf16End: nextEnd,
+                sourceStart: lastSrc.sourceStart,
+                sourceEnd: nextSrcEnd,
+              );
+            } else {
+              sourceSpans.removeLast();
+            }
+          }
         }
       }
     }
 
-    return (spans: allSpans, highlights: highlights);
+    return (spans: allSpans, highlights: highlights, sourceSpans: sourceSpans);
   }
 
   /// 本条目正在绘制的块是否为引用块：引用块的字号比正文大 1px。
@@ -555,6 +596,7 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
     List<ReaderInlineSpan> spans, {
     required int utf16Cursor,
     required List<ReaderHighlightSpanRange> highlights,
+    required List<ReaderTextSourceSpan> sourceSpans,
     Map<String, int>? interlinearIndexById,
   }) {
     var cursor = utf16Cursor;
@@ -564,6 +606,16 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
       // 不再向 TextSpan 写入 backgroundColor，彻底消灭字符高低锯齿与两端对齐叠缝。
       var style = ReaderContentBlockItem.spanStyle(span, widget.settings);
       final spanLen = span.text.length;
+      if (spanLen > 0) {
+        sourceSpans.add(
+          ReaderTextSourceSpan(
+            utf16Start: cursor,
+            utf16End: cursor + spanLen,
+            sourceStart: span.startOffset,
+            sourceEnd: span.startOffset + spanLen,
+          ),
+        );
+      }
       final highlightColor = span.backgroundColor ?? style.backgroundColor;
       if (highlightColor != null && spanLen > 0) {
         final ann = span.annotation;
@@ -755,6 +807,8 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
               return ReaderInlineHighlightLayer(
                 fontSize: widget.settings.baseFontSize(blockquote: true),
                 isDark: widget.settings.isDark,
+                chapterId: widget.chapterId,
+                sourceSpans: built.sourceSpans,
                 selectionColor: widget.settings.selectionColor,
                 highlightRanges: built.highlights,
                 showNoteCues: _useMarginMode,
@@ -845,11 +899,13 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
                       }
                       final out = <InlineSpan>[];
                       final itemHighlights = <ReaderHighlightSpanRange>[];
+                      final itemSourceSpans = <ReaderTextSourceSpan>[];
                       _collectSpans(
                         out,
                         block.items[i].spans,
                         utf16Cursor: 0,
                         highlights: itemHighlights,
+                        sourceSpans: itemSourceSpans,
                         interlinearIndexById: itemIndexById,
                       );
                       final textWidget = Text.rich(
@@ -862,6 +918,8 @@ class _ReaderContentBlockItemState extends State<ReaderContentBlockItem> {
                       final layeredText = ReaderInlineHighlightLayer(
                         fontSize: widget.settings.fontSize,
                         isDark: widget.settings.isDark,
+                        chapterId: widget.chapterId,
+                        sourceSpans: itemSourceSpans,
                         selectionColor: widget.settings.selectionColor,
                         highlightRanges: itemHighlights,
                         showNoteCues: _useMarginMode,

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
+import 'package:omninest/core/media/omni_soloud_engine.dart';
 import 'package:omninest/features/music/application/music_realtime_spectrum_mapper.dart';
 import 'package:omninest/features/music/application/music_spectrum_frame.dart';
 import 'package:omninest/features/music/domain/music_models.dart';
@@ -487,18 +488,7 @@ class MusicAudioPlayer implements MusicAudioPlayback {
   }
 
   Future<void> _ensureInitialized() async {
-    final isDesktop =
-        !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.macOS ||
-            defaultTargetPlatform == TargetPlatform.linux);
-    if (!_soLoud.isInitialized) {
-      if (isDesktop) {
-        await _soLoud.init(bufferSize: 1024, lowLatency: false);
-      } else {
-        await _soLoud.init(bufferSize: 512, lowLatency: true);
-      }
-    }
+    await ensureOmniSoLoudInitialized(_soLoud);
     _soLoud.setGlobalVolume(1.0);
   }
 

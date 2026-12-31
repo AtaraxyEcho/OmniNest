@@ -9174,5 +9174,16 @@
   "errorMusicPlatformAuthExpired": "Music platform authorization expired; please sign in again",
   "errorBookNotFound": "Book or comic not found",
   "errorBackdropNotFound": "Backdrop asset not found",
-  "errorDownloadSizeExceeded": "File exceeds the maximum download size limit"
+  "errorDownloadSizeExceeded": "File exceeds the maximum download size limit",
+  "videoSubtitleSize": "Subtitle size",
+  "videoSubtitleOffset": "Subtitle timing",
+  "videoSubtitleOffsetReset": "Reset",
+  "videoSubtitleColor": "Subtitle color",
+  "videoSubtitleColorWhite": "White",
+  "videoSubtitleColorYellow": "Yellow",
+  "videoSubtitleBackground": "Subtitle background",
+  "videoSubtitleBgNone": "None",
+  "videoSubtitleBgTranslucent": "Dim",
+  "videoSubtitleBgSolid": "Solid",
+  "videoAutoplayNext": "Auto-play next episode"
 }

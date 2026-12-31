@@ -31,6 +31,12 @@ void showSubtitleSheet({
   required VoidCallback onClosed,
   double subtitleScale = 1.0,
   ValueChanged<double>? onSubtitleScaleChanged,
+  double subtitleOffsetSeconds = 0.0,
+  ValueChanged<double>? onSubtitleOffsetChanged,
+  String subtitleColor = 'white',
+  ValueChanged<String>? onSubtitleColorChanged,
+  double subtitleBgOpacity = 0.6,
+  ValueChanged<double>? onSubtitleBgOpacityChanged,
 }) {
   final l10n = AppLocalizations.of(context);
   final items = <Widget>[
@@ -124,11 +130,20 @@ void showSubtitleSheet({
             ),
       ),
       footer:
-          onSubtitleScaleChanged == null
+          (onSubtitleScaleChanged == null &&
+                  onSubtitleOffsetChanged == null &&
+                  onSubtitleColorChanged == null &&
+                  onSubtitleBgOpacityChanged == null)
               ? null
-              : _SubtitleSizeSelector(
+              : _SubtitleAppearanceFooter(
                 initialScale: subtitleScale,
-                onChanged: onSubtitleScaleChanged,
+                onScaleChanged: onSubtitleScaleChanged,
+                initialOffsetSeconds: subtitleOffsetSeconds,
+                onOffsetChanged: onSubtitleOffsetChanged,
+                initialColor: subtitleColor,
+                onColorChanged: onSubtitleColorChanged,
+                initialBgOpacity: subtitleBgOpacity,
+                onBgOpacityChanged: onSubtitleBgOpacityChanged,
               ),
       items: items,
     ).whenComplete(onClosed),
@@ -287,6 +302,8 @@ void showSettingsSheet({
   required VoidCallback onSubtitleTap,
   required VoidCallback onInfoTap,
   required VoidCallback onClosed,
+  bool autoplayNextEpisode = true,
+  ValueChanged<bool>? onAutoplayNextChanged,
 }) {
   final l10n = AppLocalizations.of(context);
   final items = <Widget>[
@@ -336,6 +353,13 @@ void showSettingsSheet({
         _closePanelThen(panelContext, onSubtitleTap);
       },
     ),
+    if (onAutoplayNextChanged != null)
+      _PlayerToggleTile(
+        icon: Icons.skip_next_rounded,
+        title: l10n.videoAutoplayNext,
+        initialValue: autoplayNextEpisode,
+        onChanged: onAutoplayNextChanged,
+      ),
     _PlayerNavigationTile(
       icon: Icons.info_outline_rounded,
       title: l10n.videoPlaybackInfo,
@@ -490,20 +514,121 @@ Future<void> _showPlayerPanel({
   );
 }
 
-class _SubtitleSizeSelector extends StatefulWidget {
-  const _SubtitleSizeSelector({
-    required this.initialScale,
+class _PlayerToggleTile extends StatefulWidget {
+  const _PlayerToggleTile({
+    required this.icon,
+    required this.title,
+    required this.initialValue,
     required this.onChanged,
   });
 
-  final double initialScale;
-  final ValueChanged<double> onChanged;
+  final IconData icon;
+  final String title;
+  final bool initialValue;
+  final ValueChanged<bool> onChanged;
 
   @override
-  State<_SubtitleSizeSelector> createState() => _SubtitleSizeSelectorState();
+  State<_PlayerToggleTile> createState() => _PlayerToggleTileState();
 }
 
-class _SubtitleSizeSelectorState extends State<_SubtitleSizeSelector> {
+class _PlayerToggleTileState extends State<_PlayerToggleTile> {
+  late bool _value = widget.initialValue;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.videoColors;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          final next = !_value;
+          setState(() => _value = next);
+          widget.onChanged(next);
+        },
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Icon(widget.icon, size: 18, color: colors.playerControlMuted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.playerControlForeground,
+                    fontSize: AppTypography.bodyMedium,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              AnimatedContainer(
+                duration: MotionToken.reduced(
+                  context,
+                  const Duration(milliseconds: 140),
+                ),
+                width: 34,
+                height: 20,
+                padding: const EdgeInsets.all(2),
+                alignment:
+                    _value ? Alignment.centerRight : Alignment.centerLeft,
+                decoration: BoxDecoration(
+                  color:
+                      _value
+                          ? colors.playerControlForeground
+                          : colors.playerControlHover,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Container(
+                  width: 16,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color:
+                        _value
+                            ? colors.playerPanelSurface
+                            : colors.playerControlMuted,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SubtitleAppearanceFooter extends StatefulWidget {
+  const _SubtitleAppearanceFooter({
+    required this.initialScale,
+    required this.onScaleChanged,
+    required this.initialOffsetSeconds,
+    required this.onOffsetChanged,
+    required this.initialColor,
+    required this.onColorChanged,
+    required this.initialBgOpacity,
+    required this.onBgOpacityChanged,
+  });
+
+  final double initialScale;
+  final ValueChanged<double>? onScaleChanged;
+  final double initialOffsetSeconds;
+  final ValueChanged<double>? onOffsetChanged;
+  final String initialColor;
+  final ValueChanged<String>? onColorChanged;
+  final double initialBgOpacity;
+  final ValueChanged<double>? onBgOpacityChanged;
+
+  @override
+  State<_SubtitleAppearanceFooter> createState() =>
+      _SubtitleAppearanceFooterState();
+}
+
+class _SubtitleAppearanceFooterState extends State<_SubtitleAppearanceFooter> {
   static const List<({String label, double scale})> _presets = [
     (label: 'S', scale: 0.85),
     (label: 'M', scale: 1.0),
@@ -511,13 +636,31 @@ class _SubtitleSizeSelectorState extends State<_SubtitleSizeSelector> {
   ];
 
   late double _scale = widget.initialScale;
+  late double _offset = widget.initialOffsetSeconds;
+  late String _color = widget.initialColor;
+  late double _bgOpacity = widget.initialBgOpacity;
+
+  String _formatOffset(double seconds) {
+    if (seconds.abs() < 0.05) return '0.0s';
+    final prefix = seconds > 0 ? '+' : '';
+    return '$prefix${seconds.toStringAsFixed(1)}s';
+  }
+
+  void _stepOffset(double delta) {
+    final next = ((_offset + delta).clamp(-10.0, 10.0) * 10).round() / 10.0;
+    setState(() => _offset = next);
+    widget.onOffsetChanged?.call(next);
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.videoColors;
-    final isZh = Localizations.localeOf(
-      context,
-    ).languageCode.toLowerCase().startsWith('zh');
+    final l10n = AppLocalizations.of(context);
+    final labelStyle = TextStyle(
+      color: colors.playerControlMuted,
+      fontSize: AppTypography.bodySmall,
+      fontWeight: FontWeight.w600,
+    );
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       decoration: BoxDecoration(
@@ -527,26 +670,141 @@ class _SubtitleSizeSelectorState extends State<_SubtitleSizeSelector> {
           ),
         ),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            isZh ? '字幕字号' : 'Subtitle size',
-            style: TextStyle(
-              color: colors.playerControlMuted,
-              fontSize: AppTypography.bodySmall,
-              fontWeight: FontWeight.w600,
+          if (widget.onScaleChanged != null)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.videoSubtitleSize,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: labelStyle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                for (final preset in _presets) ...[
+                  if (preset != _presets.first) const SizedBox(width: 6),
+                  _SubtitleOptionChip(
+                    label: preset.label,
+                    selected: (_scale - preset.scale).abs() < 0.05,
+                    onTap: () {
+                      setState(() => _scale = preset.scale);
+                      widget.onScaleChanged!(preset.scale);
+                    },
+                  ),
+                ],
+              ],
             ),
-          ),
-          const Spacer(),
-          for (final preset in _presets) ...[
-            if (preset != _presets.first) const SizedBox(width: 6),
-            _SubtitleSizeChip(
-              label: preset.label,
-              selected: (_scale - preset.scale).abs() < 0.05,
-              onTap: () {
-                setState(() => _scale = preset.scale);
-                widget.onChanged(preset.scale);
-              },
+          if (widget.onOffsetChanged != null) ...[
+            if (widget.onScaleChanged != null) const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.videoSubtitleOffset,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: labelStyle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _SubtitleOptionChip(
+                  label: '-0.5s',
+                  minWidth: 44,
+                  selected: false,
+                  onTap: () => _stepOffset(-0.5),
+                ),
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: l10n.videoSubtitleOffsetReset,
+                  child: _SubtitleOptionChip(
+                    label: _formatOffset(_offset),
+                    minWidth: 48,
+                    selected: _offset.abs() >= 0.05,
+                    onTap: () {
+                      setState(() => _offset = 0.0);
+                      widget.onOffsetChanged!(0.0);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 6),
+                _SubtitleOptionChip(
+                  label: '+0.5s',
+                  minWidth: 44,
+                  selected: false,
+                  onTap: () => _stepOffset(0.5),
+                ),
+              ],
+            ),
+          ],
+          if (widget.onColorChanged != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.videoSubtitleColor,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: labelStyle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _SubtitleOptionChip(
+                  label: l10n.videoSubtitleColorWhite,
+                  minWidth: 44,
+                  selected: _color != 'yellow',
+                  onTap: () {
+                    setState(() => _color = 'white');
+                    widget.onColorChanged!('white');
+                  },
+                ),
+                const SizedBox(width: 6),
+                _SubtitleOptionChip(
+                  label: l10n.videoSubtitleColorYellow,
+                  minWidth: 44,
+                  selected: _color == 'yellow',
+                  onTap: () {
+                    setState(() => _color = 'yellow');
+                    widget.onColorChanged!('yellow');
+                  },
+                ),
+              ],
+            ),
+          ],
+          if (widget.onBgOpacityChanged != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.videoSubtitleBackground,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: labelStyle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                for (final option in [
+                  (label: l10n.videoSubtitleBgNone, value: 0.0),
+                  (label: l10n.videoSubtitleBgTranslucent, value: 0.6),
+                  (label: l10n.videoSubtitleBgSolid, value: 0.9),
+                ]) ...[
+                  if (option.value != 0.0) const SizedBox(width: 6),
+                  _SubtitleOptionChip(
+                    label: option.label,
+                    minWidth: 42,
+                    selected: (_bgOpacity - option.value).abs() < 0.15,
+                    onTap: () {
+                      setState(() => _bgOpacity = option.value);
+                      widget.onBgOpacityChanged!(option.value);
+                    },
+                  ),
+                ],
+              ],
             ),
           ],
         ],
@@ -555,16 +813,18 @@ class _SubtitleSizeSelectorState extends State<_SubtitleSizeSelector> {
   }
 }
 
-class _SubtitleSizeChip extends StatelessWidget {
-  const _SubtitleSizeChip({
+class _SubtitleOptionChip extends StatelessWidget {
+  const _SubtitleOptionChip({
     required this.label,
     required this.selected,
     required this.onTap,
+    this.minWidth = 34,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final double minWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -577,8 +837,8 @@ class _SubtitleSizeChip extends StatelessWidget {
           context,
           const Duration(milliseconds: 140),
         ),
-        width: 34,
-        height: 28,
+        constraints: BoxConstraints(minWidth: minWidth, minHeight: 28),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color:

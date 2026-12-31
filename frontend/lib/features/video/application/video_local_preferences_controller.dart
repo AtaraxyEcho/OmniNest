@@ -84,4 +84,30 @@ class VideoPlaybackPreferencesController
         .read(videoLocalPreferenceStoreProvider)
         .savePlaybackSpeed(clamped);
   }
+
+  Future<void> setSubtitleColor(String color) async {
+    final normalized = color == 'yellow' ? 'yellow' : 'white';
+    final current = state.asData?.value ?? const VideoPlaybackPreferences();
+    state = AsyncData(current.copyWith(subtitleColor: normalized));
+    await ref
+        .read(videoLocalPreferenceStoreProvider)
+        .saveSubtitleColor(normalized);
+  }
+
+  Future<void> setSubtitleBgOpacity(double opacity) async {
+    final clamped = opacity.clamp(0.0, 0.9).toDouble();
+    final current = state.asData?.value ?? const VideoPlaybackPreferences();
+    state = AsyncData(current.copyWith(subtitleBgOpacity: clamped));
+    await ref
+        .read(videoLocalPreferenceStoreProvider)
+        .saveSubtitleBgOpacity(clamped);
+  }
+
+  Future<void> setAutoplayNextEpisode(bool enabled) async {
+    final current = state.asData?.value ?? const VideoPlaybackPreferences();
+    state = AsyncData(current.copyWith(autoplayNextEpisode: enabled));
+    await ref
+        .read(videoLocalPreferenceStoreProvider)
+        .saveAutoplayNextEpisode(enabled);
+  }
 }

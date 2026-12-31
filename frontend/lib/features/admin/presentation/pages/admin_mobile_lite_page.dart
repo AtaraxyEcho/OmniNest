@@ -29,6 +29,8 @@ import 'package:omninest/features/admin/application/admin_console_controller.dar
 import 'package:omninest/features/admin/application/admin_operations_controller.dart';
 import 'package:omninest/features/admin/domain/admin_console_summary.dart';
 import 'package:omninest/features/admin/domain/admin_operations.dart';
+import 'package:omninest/features/admin/presentation/widgets/admin_reader_tts_section.dart';
+import 'package:omninest/features/reader/application/reader_neural_tts_engine.dart';
 import 'package:omninest/features/admin/presentation/pages/admin_operations_pages.dart'
     show
         adminConfigDescription,
@@ -126,6 +128,7 @@ class _AdminMobileLitePageState extends ConsumerState<AdminMobileLitePage> {
         ref.invalidate(adminLoginAuditProvider);
       case _AdminLiteTab.config:
         ref.invalidate(adminConfigsProvider);
+        ref.invalidate(readerTtsConfigStatusProvider);
     }
   }
 

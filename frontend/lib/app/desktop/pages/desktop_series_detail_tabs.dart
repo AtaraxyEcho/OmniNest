@@ -26,6 +26,7 @@ class _EpisodesTabState extends ConsumerState<_EpisodesTab> {
   bool _userToggledSeason = false;
   int? _appliedResumeSeason;
   String? _busyEpisodeId;
+  int? _markingSeasonNumber;
   String? _scrolledAnchorSignature;
 
   @override
@@ -196,6 +197,7 @@ class _EpisodesTabState extends ConsumerState<_EpisodesTab> {
               allEpisodes: allEpisodes,
               anchorRowKey: _anchorRowKey,
               busyEpisodeId: _busyEpisodeId,
+              anySeasonMarking: _markingSeasonNumber != null,
               onToggle: () {
                 final seasonNumber = seasons[index].seasonNumber;
                 final willExpand = !_expandedSeasons.contains(seasonNumber);
@@ -211,6 +213,15 @@ class _EpisodesTabState extends ConsumerState<_EpisodesTab> {
                   widget.onSelectSeason(seasonNumber);
                 }
               },
+              onSetSeasonWatched:
+                  ref.watch(userCapabilitiesProvider).canManageOwnActivity
+                      ? (watched) => unawaited(
+                        _setSeasonWatched(
+                          seasons[index].seasonNumber,
+                          watched: watched,
+                        ),
+                      )
+                      : null,
               onScheduleScroll: _scheduleAnchorScroll,
               onPlay: widget.onPlay,
               onProbe: (ep) => unawaited(_probeEpisode(ep)),
@@ -219,6 +230,48 @@ class _EpisodesTabState extends ConsumerState<_EpisodesTab> {
           ),
       ],
     );
+  }
+
+  Future<void> _setSeasonWatched(
+    int seasonNumber, {
+    required bool watched,
+  }) async {
+    if (_markingSeasonNumber != null) return;
+    final l10n = AppLocalizations.of(context);
+    setState(() => _markingSeasonNumber = seasonNumber);
+    try {
+      await ref
+          .read(movieEngagementActionsProvider)
+          .setSeriesWatched(
+            seriesId: widget.detail.series.id,
+            seasonNumber: seasonNumber,
+            watched: watched,
+          );
+      if (!mounted) return;
+      ref.invalidate(movieSeriesHistoryProvider(widget.detail.series.id));
+      ref.invalidate(seriesPlayIntentProvider(widget.detail.series.id));
+      ref.invalidate(movieDashboardProvider);
+      ref.invalidate(movieCenterControllerProvider);
+      showDesktopToast(
+        context,
+        watched
+            ? l10n.desktopMoviesMarkSeasonWatched
+            : l10n.desktopMoviesMarkSeasonUnwatched,
+        kind: DesktopToastKind.success,
+        icon: DesktopIcons.check,
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showDesktopToast(
+          context,
+          failureToast(l10n, l10n.videoWatched, error),
+          kind: DesktopToastKind.error,
+          icon: DesktopIcons.info,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _markingSeasonNumber = null);
+    }
   }
 
   Future<void> _probeEpisode(MovieVideoItem episode) async {
@@ -610,7 +663,9 @@ class _SeasonAccordionCard extends ConsumerStatefulWidget {
     required this.allEpisodes,
     required this.anchorRowKey,
     required this.busyEpisodeId,
+    required this.anySeasonMarking,
     required this.onToggle,
+    required this.onSetSeasonWatched,
     required this.onScheduleScroll,
     required this.onPlay,
     required this.onProbe,
@@ -627,7 +682,9 @@ class _SeasonAccordionCard extends ConsumerStatefulWidget {
   final List<MovieVideoItem> allEpisodes;
   final GlobalKey anchorRowKey;
   final String? busyEpisodeId;
+  final bool anySeasonMarking;
   final VoidCallback onToggle;
+  final ValueChanged<bool>? onSetSeasonWatched;
   final ValueChanged<String> onScheduleScroll;
   final ValueChanged<MovieVideoItem> onPlay;
   final ValueChanged<MovieVideoItem> onProbe;
@@ -914,6 +971,26 @@ class _SeasonAccordionCardState extends ConsumerState<_SeasonAccordionCard>
                               ),
                             ),
                             const SizedBox(width: 12),
+                            if (widget.onSetSeasonWatched != null &&
+                                totalCount > 0) ...[
+                              DesktopIconButton(
+                                icon: DesktopIcons.check,
+                                active:
+                                    totalCount > 0 &&
+                                    watchedCount >= totalCount,
+                                tooltip:
+                                    watchedCount >= totalCount
+                                        ? l10n.desktopMoviesMarkSeasonUnwatched
+                                        : l10n.desktopMoviesMarkSeasonWatched,
+                                onPressed:
+                                    widget.anySeasonMarking
+                                        ? null
+                                        : () => widget.onSetSeasonWatched!(
+                                          watchedCount < totalCount,
+                                        ),
+                              ),
+                              const SizedBox(width: 4),
+                            ],
                             RotationTransition(
                               turns: _chevronTurns,
                               child: Icon(

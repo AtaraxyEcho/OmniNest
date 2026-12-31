@@ -22,6 +22,7 @@ import com.omninest.modules.video.dto.MovieDtos.MovieFilesDto;
 import com.omninest.modules.video.dto.MovieDtos.MovieScanRequest;
 import com.omninest.modules.video.dto.MovieDtos.MovieSeasonDetailDto;
 import com.omninest.modules.video.dto.MovieDtos.MovieSeriesDto;
+import com.omninest.modules.video.dto.MovieDtos.MovieSeriesWatchedStateDto;
 import com.omninest.modules.video.dto.MovieDtos.UpdateSeriesMetadataRequest;
 import com.omninest.modules.video.dto.MovieDtos.MovieSeriesDetailDto;
 import com.omninest.modules.video.dto.MovieDtos.MovieTaskDto;
@@ -376,6 +377,18 @@ public class VideoLibraryController {
         return ApiResponse.success(Map.of("favorite", favorite));
     }
 
+    @Operation(summary = "批量标记剧集或单季已看状态", description = "传 seasonNumber 时仅更新该季分集，不传则更新整个剧集全部可读分集")
+    @PreAuthorize("hasAuthority('" + Permissions.ACTIVITY_WRITE + "')")
+    @PutMapping("/api/v1/video/series/{seriesId}/watched")
+    ApiResponse<MovieSeriesWatchedStateDto> setSeriesWatched(
+            @PathVariable UUID seriesId,
+            @RequestParam(required = false) Integer seasonNumber,
+            @RequestParam(defaultValue = "true") boolean watched
+    ) {
+        return ApiResponse.success(movieEngagementService.setSeriesWatched(
+                currentUserContext.requireCurrentUserId(), seriesId, seasonNumber, watched));
+    }
+
     @Operation(summary = "获取合集列表", description = "返回用户的所有视频合集")
     @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
     @GetMapping("/api/v1/video/collections")
@@ -591,12 +604,13 @@ public class VideoLibraryController {
     @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
     @GetMapping("/api/v1/video/subtitles/{subtitleId}/content")
     void subtitleContent(@PathVariable UUID subtitleId, HttpServletResponse response) throws IOException {
-        // 先校验字幕与影片权限，再固定 text/plain 响应头；否则 404/403 会进入
-        // 全局异常处理器时已被流式 Content-Type 占位，无法写出标准 JSON 错误体。
+        // 先校验字幕与影片权限，待限流、抽取与大小校验全部通过后再固定 text/plain 并打开输出流。
         UUID userId = currentUserContext.requireCurrentUserId();
         moviePlaybackService.requireSubtitleContentAccess(userId, subtitleId);
-        response.setContentType("text/plain; charset=utf-8");
-        moviePlaybackService.writeSubtitleContent(userId, subtitleId, response.getOutputStream());
+        moviePlaybackService.writeSubtitleContent(userId, subtitleId, () -> {
+            response.setContentType("text/plain; charset=utf-8");
+            return response.getOutputStream();
+        });
     }
 
     @Operation(summary = "获取刮削候选", description = "从已启用的元数据提供器获取指定文件的候选条目，支持自定义关键词、年份与来源过滤")

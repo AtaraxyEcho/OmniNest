@@ -532,9 +532,10 @@ public class LocalMediaLibraryClassifier {
             return Integer.parseInt(dash.group(1));
         }
         String cleaned = BRACKETED_TAG.matcher(base).replaceAll(" ");
-        // 先剥离编码/位深/帧率/声道等技术标签，避免 x265/10bit/60fps/5.1 被误认作集号。
+        // 先剥离编码/位深/帧率/常见声道布局标签，避免 x265/10bit/60fps/5.1 被误认作集号，
+        // 同时不伤及 2024.08（年份.集号）或 01.08 这类点分命名。
         cleaned = cleaned.replaceAll(
-                "(?i)(?:x264|x265|h\\.?264|h\\.?265|av1|\\d+bit|\\d+fps|\\d+k|\\d+\\.\\d+(?:ch)?|(?:480|720|1080|2160)p)",
+                "(?i)(?:x264|x265|h\\.?264|h\\.?265|av1|\\d+bit|\\d+fps|\\d+k|(?<![\\d.])(?:2\\.0|2\\.1|5\\.1|6\\.1|7\\.1)(?:ch)?(?![\\d.])|(?:480|720|1080|2160)p)",
                 " ");
         Matcher number = STANDALONE_NUMBER.matcher(cleaned);
         Integer candidate = null;

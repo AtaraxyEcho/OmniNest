@@ -206,6 +206,30 @@ class _DesktopConfigPanelState extends ConsumerState<_DesktopConfigPanel> {
                                 ),
                               ),
                               Divider(height: 1, color: skin.line),
+                              if (entry.value.first.category == 'reader' &&
+                                  _search.text.trim().isEmpty &&
+                                  _filter == _ConfigFilter.all) ...[
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    16,
+                                    20,
+                                    16,
+                                  ),
+                                  child: AdminReaderTtsSection(
+                                    isDesktop: true,
+                                    onConfigSaved: () {
+                                      setState(() {
+                                        _draft.removeWhere(
+                                          (key, _) =>
+                                              key.startsWith('reader.tts.'),
+                                        );
+                                      });
+                                    },
+                                  ),
+                                ),
+                                Divider(height: 1, color: skin.line),
+                              ],
                               for (var i = 0; i < matched.length; i++) ...[
                                 if (i > 0) Divider(height: 1, color: skin.line),
                                 _row(context, l10n, skin, matched[i], all),
@@ -1701,6 +1725,20 @@ String _configTitle(AppLocalizations l10n, AdminConfigEntry entry) {
         'reader.scrape.open-library.url': l10n.adminConfigReaderOpenLibraryUrl,
         'reader.scrape.custom.base-url': l10n.adminConfigReaderCustomBaseUrl,
         'reader.scrape.custom.api-key': l10n.adminConfigReaderCustomApiKey,
+        'reader.opds.enabled': 'OPDS 外部书库目录服务',
+        'reader.opds.page-size': 'OPDS 单页条目上限',
+        'reader.tts.provider': '阅读器默认推荐语音渠道',
+        'reader.tts.sidecar.enabled': '本地 AI 侧车离线语音开关',
+        'reader.tts.sidecar.voice': '本地 AI 侧车默认音色',
+        'reader.tts.azure.enabled': '微软 Azure Speech 语音开关',
+        'reader.tts.azure.region': '微软 Azure Speech 区域',
+        'reader.tts.azure.api-key': '微软 Azure Speech 订阅密钥',
+        'reader.tts.azure.voice': '微软 Azure Speech 默认音色',
+        'reader.tts.openai.enabled': 'OpenAI 兼容语音渠道开关',
+        'reader.tts.openai.base-url': 'OpenAI 兼容 TTS 服务地址',
+        'reader.tts.openai.api-key': 'OpenAI 兼容 TTS 鉴权密钥',
+        'reader.tts.openai.model': 'OpenAI 兼容 TTS 模型名称',
+        'reader.tts.openai.voice': 'OpenAI 兼容 TTS 默认音色',
         'music.musicbrainz.enabled': l10n.adminConfigMusicBrainzEnabled,
         'music.metadata-provider.musicbrainz.enabled':
             l10n.adminConfigMusicBrainzEnabled,
@@ -1929,6 +1967,25 @@ String _configDescription(AppLocalizations l10n, AdminConfigEntry entry) {
         'reader.scrape.custom.base-url':
             l10n.adminConfigReaderCustomBaseUrlDescription,
         'reader.scrape.custom.api-key': l10n.adminConfigCredentialDescription,
+        'reader.opds.enabled':
+            '启用后对外提供 OPDS 1.2/2.0 目录（设备访问令牌请在「阅读 → 阅读管理」中签发）',
+        'reader.opds.page-size': 'OPDS 目录分页单页最大返回书籍条数（10–200）',
+        'reader.tts.provider':
+            '选择服务端语音引擎：system=设备系统语音、sidecar=本地 AI 侧车离线 Kokoro、azure=微软 Azure Speech、openai=自定义 OpenAI 兼容',
+        'reader.tts.sidecar.voice':
+            '本地 AI 侧车 Kokoro-int8 默认音色（如 zf_xiaoxiao、zm_yunxi、zm_yunjian）',
+        'reader.tts.azure.region':
+            '微软 Azure Speech 区域编码（如 eastasia、southeastasia）',
+        'reader.tts.azure.api-key': l10n.adminConfigCredentialDescription,
+        'reader.tts.azure.voice':
+            '微软 Azure Speech 默认神经音色（如 zh-CN-XiaoxiaoNeural、zh-CN-YunxiNeural）',
+        'reader.tts.openai.enabled': '旧版 OpenAI 兼容开关（现由「阅读器神经语音提供方」统一接管）',
+        'reader.tts.openai.base-url': l10n.adminConfigEndpointDescription,
+        'reader.tts.openai.api-key': l10n.adminConfigCredentialDescription,
+        'reader.tts.openai.model':
+            '语音合成模型标识（如 tts-1、FunAudioLLM/CosyVoice2-0.5B）',
+        'reader.tts.openai.voice':
+            '默认发音人音色（如 alloy、FunAudioLLM/CosyVoice2-0.5B:alex）',
         'music.import.enabled': l10n.adminConfigMusicAutoImportDescription,
         'music.auto-import.enabled': l10n.adminConfigMusicAutoImportDescription,
         'photo.geo.rate': l10n.adminConfigPhotoGeoRateDescription,
@@ -2054,6 +2111,8 @@ bool _isSensitiveConfigEntry(AdminConfigEntry entry) {
     'config.integration.mail.password',
     'config.integration.reader.googleBooksApiKey',
     'config.integration.reader.customApiKey',
+    'config.integration.reader.ttsAzureApiKey',
+    'config.integration.reader.ttsOpenAiApiKey',
   };
   const sensitiveKeys = {
     'media.tmdb.key',
@@ -2061,6 +2120,8 @@ bool _isSensitiveConfigEntry(AdminConfigEntry entry) {
     'reader.gbooks.key',
     'reader.scrape.google-books.api-key',
     'reader.scrape.custom.api-key',
+    'reader.tts.azure.api-key',
+    'reader.tts.openai.api-key',
     'weather.qweather.key',
     'media.metadata-provider.tmdb.api-key',
     'media.metadata-provider.tmdb.access-token',

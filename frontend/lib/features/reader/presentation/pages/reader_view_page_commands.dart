@@ -191,8 +191,12 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
       _clearActiveSearch();
       return;
     }
+    if (_ttsImmersiveMode) {
+      _exitTtsImmersiveMode();
+      return;
+    }
     if (_showTts) {
-      _updateState(() => _showTts = false);
+      _closeTts();
       return;
     }
     final inFullscreen =
@@ -233,7 +237,12 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
     _updateState(() {
       _panelCoordinator.toggle(panel);
       _showControls = isDesktopShell ? true : false;
-      _showTts = false;
+      if (_ttsImmersiveMode) {
+        _ttsImmersiveMode = false;
+      }
+      if (!(_ttsController?.isActive ?? false)) {
+        _showTts = false;
+      }
     });
   }
 
@@ -455,10 +464,7 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
     );
   }
 
-  void _openReaderSearchResult(
-    int offset, {
-    bool keepSearchHighlight = false,
-  }) {
+  void _openReaderSearchResult(int offset, {bool keepSearchHighlight = false}) {
     _closeReaderPanel(clearSearch: !keepSearchHighlight);
     _pendingRestoreCharOffset = offset;
     _isRestoringProgress = true;
@@ -592,7 +598,9 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
     }
     if (!isCancelled() && mounted) {
       _updateState(() {
-        _activeSearchMatches = List<ReaderBookSearchMatch>.unmodifiable(results);
+        _activeSearchMatches = List<ReaderBookSearchMatch>.unmodifiable(
+          results,
+        );
         _activeSearchMatchIndex = results.isEmpty ? -1 : 0;
       });
     }
@@ -601,7 +609,8 @@ extension _ReaderViewPageCommands on _ReaderViewPageState {
 
   void _openReaderBookSearchResult(ReaderBookSearchMatch result) {
     final matchIdx = _activeSearchMatches.indexWhere(
-      (m) => m.chapterId == result.chapterId && m.charOffset == result.charOffset,
+      (m) =>
+          m.chapterId == result.chapterId && m.charOffset == result.charOffset,
     );
     if (matchIdx >= 0) {
       _activeSearchMatchIndex = matchIdx;

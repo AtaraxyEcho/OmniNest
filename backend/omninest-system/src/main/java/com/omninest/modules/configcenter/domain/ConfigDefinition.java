@@ -56,7 +56,8 @@ public record ConfigDefinition(
             "reader.scrape.bangumi.url",
             "reader.scrape.google-books.url",
             "reader.scrape.open-library.url",
-            "reader.scrape.custom.base-url"
+            "reader.scrape.custom.base-url",
+            "reader.tts.openai.base-url"
     );
 
     /** 出站代理地址：JDK HttpClient 只支持 HTTP CONNECT，因此比普通 URL 更严。 */
@@ -155,7 +156,8 @@ public record ConfigDefinition(
                 || key.startsWith("weather.qweather.")
                 || key.startsWith("clamav.")
                 || key.startsWith("notification.email.")
-                || key.startsWith("reader.scrape.");
+                || key.startsWith("reader.scrape.")
+                || key.startsWith("reader.tts.");
     }
 
     private String normalizeString(String rawValue) {

@@ -6,3 +6,4 @@ onnxruntime==1.26.0
 rapidocr-onnxruntime==1.4.4
 Pillow==12.2.0
 python-multipart==0.0.32
+sherpa-onnx==2.0.4

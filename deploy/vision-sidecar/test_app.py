@@ -579,5 +579,116 @@ class SlotReleaseAndExtremeAspectTest(unittest.TestCase):
         self.assertEqual([], ran_decode)
 
 
+class LocalOfflineTtsTest(unittest.TestCase):
+    """验证侧车本地离线 Kokoro-int8 TTS 懒加载、WAV 编码与空闲卸载。"""
+
+    def test_resolve_kokoro_sid_maps_named_and_numeric_voices(self):
+        self.assertEqual(47, app._resolve_kokoro_sid("zf_xiaoxiao"))
+        self.assertEqual(50, app._resolve_kokoro_sid("ZM_YUNXI"))
+        self.assertEqual(3, app._resolve_kokoro_sid("af_heart"))
+        self.assertEqual(45, app._resolve_kokoro_sid("45"))
+        # 未知、越界或非 ASCII 上标数字安全回落默认晓晓
+        self.assertEqual(47, app._resolve_kokoro_sid("unknown_voice"))
+        self.assertEqual(47, app._resolve_kokoro_sid("999"))
+        self.assertEqual(47, app._resolve_kokoro_sid("²"))
+
+    def test_pcm_float_to_wav_bytes_produces_valid_riff_wave(self):
+        samples = np.array([0.0, 0.5, -0.5, 1.5, -1.5, np.nan, np.inf, -np.inf], dtype=np.float32)
+        wav_bytes = app._pcm_float_to_wav_bytes(samples, 24000)
+        self.assertTrue(wav_bytes.startswith(b"RIFF"))
+        self.assertEqual(b"WAVE", wav_bytes[8:12])
+        self.assertEqual(44 + 8 * 2, len(wav_bytes))
+        pcm = np.frombuffer(wav_bytes[44:], dtype="<i2")
+        self.assertEqual(0, int(pcm[5]))
+        self.assertEqual(32767, int(pcm[6]))
+        self.assertEqual(-32767, int(pcm[7]))
+        with self.assertRaises(ValueError):
+            app._pcm_float_to_wav_bytes(samples, 0)
+
+    def test_trim_tts_silence_removes_excess_padding_and_keeps_margins(self):
+        sr = 16000
+        # 500ms 前导静音 + 300ms 语音 + 600ms 尾部静音 = 1.4s
+        lead = np.zeros(int(sr * 0.5), dtype=np.float32)
+        voice = np.full(int(sr * 0.3), 0.25, dtype=np.float32)
+        tail = np.zeros(int(sr * 0.6), dtype=np.float32)
+        combined = np.concatenate([lead, voice, tail])
+        trimmed = app._trim_tts_silence(combined, sr)
+        # 应裁成 30ms 前导 + 300ms 语音 + 70ms 尾气 = 0.40s
+        self.assertAlmostEqual(0.40, trimmed.size / sr, delta=0.02)
+
+    def test_select_tts_engine_kind_routes_matcha_and_kokoro(self):
+        with patch.object(app, "_matcha_model_ready", return_value=True), patch.object(
+            app, "_kokoro_model_ready", return_value=True
+        ):
+            self.assertEqual("matcha", app._select_tts_engine_kind("matcha_zh_en"))
+            self.assertEqual("matcha", app._select_tts_engine_kind(None))
+            self.assertEqual("kokoro", app._select_tts_engine_kind("zf_xiaoxiao"))
+            self.assertEqual("kokoro", app._select_tts_engine_kind("zm_yunxi"))
+        # 仅安装其一时自动回退到已就绪引擎
+        with patch.object(app, "_matcha_model_ready", return_value=False), patch.object(
+            app, "_kokoro_model_ready", return_value=True
+        ):
+            self.assertEqual("kokoro", app._select_tts_engine_kind("matcha_zh_en"))
+        with patch.object(app, "_matcha_model_ready", return_value=True), patch.object(
+            app, "_kokoro_model_ready", return_value=False
+        ):
+            self.assertEqual("matcha", app._select_tts_engine_kind("zf_xiaoxiao"))
+
+    def test_evict_idle_models_unloads_tts_engine_after_ttl(self):
+        manager = app.ModelLifecycleManager()
+        manager._tts_engine = object()
+        manager._tts_last_used = time.monotonic() - (app.TTS_IDLE_TTL_SECONDS + 5)
+        with patch.object(app, "_trim_native_heap") as trim_mock:
+            manager.evict_idle_models()
+        self.assertIsNone(manager._tts_engine)
+        trim_mock.assert_called_once()
+
+    def test_evict_idle_models_skips_tts_when_synthesis_lock_is_held(self):
+        manager = app.ModelLifecycleManager()
+        sentinel = object()
+        manager._tts_engine = sentinel
+        manager._tts_last_used = time.monotonic() - (app.TTS_IDLE_TTL_SECONDS + 5)
+        with manager._tts_inference_lock:
+            manager.evict_idle_models()
+        self.assertIs(sentinel, manager._tts_engine)
+
+    def test_tts_middleware_rejects_unauthenticated_and_oversized_payloads(self):
+        secret = "0123456789abcdef0123456789abcdef"
+        called = []
+
+        async def fake_call_next(_request):
+            called.append(True)
+            return app.JSONResponse(status_code=200, content={"ok": True})
+
+        with patch.object(app, "SIDECAR_SECRET", secret):
+            unauth_req = SimpleNamespace(
+                method="POST",
+                url=SimpleNamespace(path="/tts/synthesize", query=""),
+                headers={"content-length": "128"},
+                state=SimpleNamespace(),
+            )
+            resp = asyncio.run(app.guard_analysis_uploads(unauth_req, fake_call_next))
+            self.assertEqual(401, resp.status_code)
+            self.assertEqual([], called)
+
+            ts = int(time.time())
+            nonce = "tts-oversized-nonce-0001"
+            sig = app._sidecar_signature(ts, "POST", "/tts/synthesize", "", nonce)
+            oversized_req = SimpleNamespace(
+                method="POST",
+                url=SimpleNamespace(path="/tts/synthesize", query=""),
+                headers={
+                    "content-length": str(app.TTS_MAX_REQUEST_BYTES + 1),
+                    app.SIDECAR_TIMESTAMP_HEADER: str(ts),
+                    app.SIDECAR_SIGNATURE_HEADER: sig,
+                    app.SIDECAR_NONCE_HEADER: nonce,
+                },
+                state=SimpleNamespace(),
+            )
+            resp2 = asyncio.run(app.guard_analysis_uploads(oversized_req, fake_call_next))
+            self.assertEqual(413, resp2.status_code)
+            self.assertEqual([], called)
+
+
 if __name__ == "__main__":
     unittest.main()

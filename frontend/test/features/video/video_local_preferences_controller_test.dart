@@ -67,5 +67,24 @@ void main() {
     expect(persisted.volume, 100.0);
     expect(persisted.muted, isTrue);
     expect(persisted.playbackSpeed, 2.0);
+    expect(persisted.subtitleColor, 'white');
+    expect(persisted.subtitleBgOpacity, 0.6);
+    expect(persisted.autoplayNextEpisode, isTrue);
+
+    final reloadedNotifier = reloaded.read(
+      videoPlaybackPreferencesProvider.notifier,
+    );
+    await reloadedNotifier.setSubtitleColor('yellow');
+    await reloadedNotifier.setSubtitleBgOpacity(0.9);
+    await reloadedNotifier.setAutoplayNextEpisode(false);
+
+    final reloadedAgain = ProviderContainer.test();
+    addTearDown(reloadedAgain.dispose);
+    final updatedStyle = await reloadedAgain.read(
+      videoPlaybackPreferencesProvider.future,
+    );
+    expect(updatedStyle.subtitleColor, 'yellow');
+    expect(updatedStyle.subtitleBgOpacity, 0.9);
+    expect(updatedStyle.autoplayNextEpisode, isFalse);
   });
 }

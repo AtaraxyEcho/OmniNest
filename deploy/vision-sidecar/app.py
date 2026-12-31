@@ -12,9 +12,11 @@ import hmac
 import io
 import logging
 import os
+import platform
 import re
 import threading
 import time
+import wave
 from asyncio import Semaphore, to_thread
 from contextlib import asynccontextmanager
 from typing import Annotated, Dict, List, Optional, Tuple
@@ -23,10 +25,15 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 from rapidocr_onnxruntime import RapidOCR
+
+try:
+    import sherpa_onnx  # type: ignore[import-not-found]
+except ImportError:
+    sherpa_onnx = None
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("omninest-vision-sidecar")
@@ -133,6 +140,277 @@ RAM_TAGS_PATH = os.environ.get(
     os.path.join(MODEL_DIR, "ram_tag_list_zh_en.txt"),
 )
 RAM_IDLE_TTL_SECONDS = max(30, int(os.environ.get("AI_RAM_IDLE_TTL_SECONDS", "180")))
+TTS_MODEL_DIR = os.environ.get(
+    "AI_TTS_MODEL_DIR",
+    os.path.join(MODEL_DIR, "kokoro-multi-lang-v1_0"),
+)
+TTS_LEGACY_KOKORO_DIR = os.path.join(MODEL_DIR, "kokoro-int8-multi-lang-v1_0")
+TTS_MATCHA_MODEL_DIR = os.environ.get(
+    "AI_TTS_MATCHA_MODEL_DIR",
+    os.path.join(MODEL_DIR, "matcha-icefall-zh-en"),
+)
+TTS_IDLE_TTL_SECONDS = max(30, int(os.environ.get("AI_TTS_IDLE_TTL_SECONDS", "180")))
+TTS_KOKORO_PRECISION = os.environ.get("AI_TTS_KOKORO_PRECISION", "auto").strip().lower()
+TTS_SLOT_WAIT_TIMEOUT_SEC = max(SIDECAR_SLOT_WAIT_TIMEOUT_SEC, 35.0)
+TTS_MAX_TEXT_CHARS = 1200
+
+
+def _host_has_fast_int8_simd() -> bool:
+    """判断当前 CPU 是否具备高效 int8 SIMD（ARM64 NEON 或 x86 AVX-512 VNNI）。
+
+    仅支持 AVX2 而无 AVX-512 VNNI 的主流桌面/NAS x86 处理器运行 int8 动态量化算子时
+    会退化为慢速路径，往往比原生 FP32 慢 3~5 倍。
+    """
+    machine = platform.machine().lower()
+    if machine in ("aarch64", "arm64"):
+        return True
+    try:
+        with open("/proc/cpuinfo", "r", encoding="utf-8", errors="ignore") as handle:
+            for line in handle:
+                if line.lower().startswith("flags"):
+                    flags = set(line.split(":", 1)[-1].split())
+                    return "avx512_vnni" in flags
+    except OSError:
+        pass
+    return False
+
+
+def _prefer_int8_kokoro() -> bool:
+    if TTS_KOKORO_PRECISION == "int8":
+        return True
+    if TTS_KOKORO_PRECISION == "fp32":
+        return False
+    return _host_has_fast_int8_simd()
+
+
+def _resolve_tts_num_threads(is_int8_model: bool) -> int:
+    explicit = os.environ.get("AI_TTS_NUM_THREADS", "").strip()
+    if explicit:
+        return max(1, int(explicit))
+    # int8 无 VNNI 时 2 线程最优（避免 OpenMP 争用）；FP32（Matcha / Kokoro FP32）使用 4 线程加速明显。
+    if is_int8_model and not _host_has_fast_int8_simd():
+        return ORT_INTRA_THREADS
+    return min(4, max(ORT_INTRA_THREADS, (os.cpu_count() or 4) // 2))
+
+
+# 极速中英离线音色标识（底层路由至 Matcha-TTS + Vocos，普通 CPU RTF 约 0.1~0.25）。
+MATCHA_VOICE_ID = "matcha_zh_en"
+
+# Kokoro multi-lang v1.0 官方说话人编码映射（覆盖常用中文与英文音色）。
+KOKORO_VOICE_TO_SID: Dict[str, int] = {
+    "af_alloy": 0,
+    "af_aoede": 1,
+    "af_bella": 2,
+    "af_heart": 3,
+    "af_jessica": 4,
+    "af_kore": 5,
+    "af_nicole": 6,
+    "af_nova": 7,
+    "af_river": 8,
+    "af_sarah": 9,
+    "af_sky": 10,
+    "am_adam": 11,
+    "am_echo": 12,
+    "am_eric": 13,
+    "am_fenrir": 14,
+    "am_liam": 15,
+    "am_michael": 16,
+    "am_onyx": 17,
+    "am_puck": 18,
+    "am_santa": 19,
+    "bf_alice": 20,
+    "bf_emma": 21,
+    "bf_isabella": 22,
+    "bf_lily": 23,
+    "bm_daniel": 24,
+    "bm_fable": 25,
+    "bm_george": 26,
+    "bm_lewis": 27,
+    "jf_alpha": 37,
+    "jm_kumo": 41,
+    "zf_xiaobei": 45,
+    "zf_xiaoni": 46,
+    "zf_xiaoxiao": 47,
+    "zf_xiaoyi": 48,
+    "zm_yunjian": 49,
+    "zm_yunxi": 50,
+    "zm_yunxia": 51,
+    "zm_yunyang": 52,
+}
+DEFAULT_KOKORO_VOICE = "zf_xiaoxiao"
+DEFAULT_SIDECAR_VOICE = MATCHA_VOICE_ID
+
+
+def _collect_rule_fsts(base_dir: str) -> str:
+    fsts = [
+        os.path.join(base_dir, name)
+        for name in ("date-zh.fst", "number-zh.fst", "phone-zh.fst")
+        if os.path.isfile(os.path.join(base_dir, name))
+    ]
+    return ",".join(fsts)
+
+
+def _resolve_matcha_model_paths() -> Tuple[str, str, str, str, str, str, str]:
+    base = TTS_MATCHA_MODEL_DIR
+    acoustic = os.path.join(base, "model-steps-3.onnx")
+    vocoder = os.path.join(base, "vocos-16khz-univ.onnx")
+    tokens = os.path.join(base, "tokens.txt")
+    lexicon = os.path.join(base, "lexicon.txt")
+    data_dir = os.path.join(base, "espeak-ng-data")
+    dict_dir = os.path.join(base, "dict")
+    return (
+        acoustic,
+        vocoder,
+        tokens,
+        lexicon if os.path.isfile(lexicon) else "",
+        data_dir if os.path.isdir(data_dir) else "",
+        dict_dir if os.path.isdir(dict_dir) else "",
+        _collect_rule_fsts(base),
+    )
+
+
+def _resolve_kokoro_model_paths() -> Tuple[str, str, str, str, str, str, str, bool]:
+    prefer_int8 = _prefer_int8_kokoro()
+    candidates = [TTS_MODEL_DIR]
+    if TTS_LEGACY_KOKORO_DIR not in candidates:
+        candidates.append(TTS_LEGACY_KOKORO_DIR)
+
+    # 先按本机 SIMD 偏好顺序寻找精确匹配的模型文件（非 VNNI 优先 FP32，ARM/VNNI 优先 INT8）。
+    preferred_names = ("model.int8.onnx", "model.onnx") if prefer_int8 else ("model.onnx", "model.int8.onnx")
+    chosen_dir = TTS_MODEL_DIR
+    chosen_model = os.path.join(TTS_MODEL_DIR, preferred_names[0])
+    chosen_is_int8 = preferred_names[0].endswith(".int8.onnx")
+    found = False
+    for model_name in preferred_names:
+        for directory in candidates:
+            candidate_model = os.path.join(directory, model_name)
+            if (
+                os.path.isfile(candidate_model)
+                and os.path.isfile(os.path.join(directory, "voices.bin"))
+                and os.path.isfile(os.path.join(directory, "tokens.txt"))
+            ):
+                chosen_dir = directory
+                chosen_model = candidate_model
+                chosen_is_int8 = model_name.endswith(".int8.onnx")
+                found = True
+                break
+        if found:
+            break
+
+    voices_path = os.path.join(chosen_dir, "voices.bin")
+    tokens_path = os.path.join(chosen_dir, "tokens.txt")
+    data_dir = os.path.join(chosen_dir, "espeak-ng-data")
+    dict_dir = os.path.join(chosen_dir, "dict")
+    lexicon_candidates = [
+        os.path.join(chosen_dir, name)
+        for name in ("lexicon-us-en.txt", "lexicon-zh.txt")
+        if os.path.isfile(os.path.join(chosen_dir, name))
+    ]
+    return (
+        chosen_model,
+        voices_path,
+        tokens_path,
+        data_dir if os.path.isdir(data_dir) else "",
+        dict_dir if os.path.isdir(dict_dir) else "",
+        ",".join(lexicon_candidates),
+        _collect_rule_fsts(chosen_dir),
+        chosen_is_int8,
+    )
+
+
+def _matcha_model_ready() -> bool:
+    if sherpa_onnx is None:
+        return False
+    acoustic, vocoder, tokens, _, _, _, _ = _resolve_matcha_model_paths()
+    return (
+        os.path.isfile(acoustic)
+        and os.path.isfile(vocoder)
+        and os.path.isfile(tokens)
+    )
+
+
+def _kokoro_model_ready() -> bool:
+    if sherpa_onnx is None:
+        return False
+    model_path, voices_path, tokens_path, _, _, _, _, _ = _resolve_kokoro_model_paths()
+    return (
+        os.path.isfile(model_path)
+        and os.path.isfile(voices_path)
+        and os.path.isfile(tokens_path)
+    )
+
+
+def _tts_model_ready() -> bool:
+    return _matcha_model_ready() or _kokoro_model_ready()
+
+
+def _select_tts_engine_kind(voice: Optional[str]) -> str:
+    """根据音色编码与本地已安装模型决定使用极速 Matcha 还是高精多音色 Kokoro。"""
+    normalized = (voice or "").strip().lower()
+    wants_matcha = not normalized or normalized == MATCHA_VOICE_ID or normalized.startswith("matcha")
+    matcha_ok = _matcha_model_ready()
+    kokoro_ok = _kokoro_model_ready()
+    if wants_matcha:
+        return "matcha" if matcha_ok or not kokoro_ok else "kokoro"
+    return "kokoro" if kokoro_ok or not matcha_ok else "matcha"
+
+
+def _resolve_kokoro_sid(voice: Optional[str]) -> int:
+    if not voice:
+        return KOKORO_VOICE_TO_SID[DEFAULT_KOKORO_VOICE]
+    normalized = voice.strip().lower()
+    if normalized in KOKORO_VOICE_TO_SID:
+        return KOKORO_VOICE_TO_SID[normalized]
+    if normalized.isascii() and normalized.isdigit():
+        sid = int(normalized)
+        if 0 <= sid <= 52:
+            return sid
+    return KOKORO_VOICE_TO_SID[DEFAULT_KOKORO_VOICE]
+
+
+def _trim_tts_silence(samples: np.ndarray, sample_rate: int) -> np.ndarray:
+    """裁去模型句首/句尾过长空白静音（保留 30ms 前导 + 70ms 自然尾气），显著收紧句间衔接。"""
+    min_trim_samples = int(sample_rate * 0.25)
+    if samples.size <= min_trim_samples:
+        return samples
+    active = np.flatnonzero(np.abs(samples) > 0.008)
+    if active.size == 0:
+        return samples
+    lead_margin = int(sample_rate * 0.03)
+    tail_margin = int(sample_rate * 0.07)
+    start = max(0, int(active[0]) - lead_margin)
+    end = min(samples.size, int(active[-1]) + 1 + tail_margin)
+    if end - start < int(sample_rate * 0.08):
+        return samples
+    trimmed = samples[start:end].copy()
+    fade = min(int(sample_rate * 0.005), trimmed.size // 4)
+    if fade > 1:
+        ramp = np.linspace(0.0, 1.0, fade, dtype=np.float32)
+        trimmed[:fade] *= ramp
+        trimmed[-fade:] *= ramp[::-1]
+    return trimmed
+
+
+def _pcm_float_to_wav_bytes(samples: np.ndarray, sample_rate: int) -> bytes:
+    arr = np.asarray(samples, dtype=np.float32).reshape(-1)
+    if arr.size == 0:
+        raise ValueError("TTS 模型未生成有效音频样本")
+    if isinstance(sample_rate, bool) or not isinstance(sample_rate, (int, np.integer)):
+        raise ValueError("TTS 模型采样率非法")
+    rate = int(sample_rate)
+    if rate <= 0 or rate > 192000:
+        raise ValueError(f"TTS 模型采样率越界: {rate}")
+    sanitized = np.nan_to_num(arr, nan=0.0, posinf=1.0, neginf=-1.0)
+    clipped = np.clip(sanitized, -1.0, 1.0)
+    trimmed = _trim_tts_silence(clipped, rate)
+    pcm16 = (trimmed * 32767.0).astype("<i2")
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(rate)
+        wav_file.writeframes(pcm16.tobytes())
+    return buffer.getvalue()
 
 
 def _vision_model_state(profile: str) -> str:
@@ -255,6 +533,10 @@ class ModelLifecycleManager:
         self._ram_session: Optional[ort.InferenceSession] = None
         self._ram_tags: List[Tuple[str, str]] = []
         self._ram_last_used: float = 0.0
+        self._tts_inference_lock = threading.Lock()
+        self._tts_engine = None
+        self._tts_engine_kind: Optional[str] = None
+        self._tts_last_used: float = 0.0
         self._lw_missing_logged = False
         self._ram_missing_logged = False
 
@@ -380,22 +662,211 @@ class ModelLifecycleManager:
                 logger.info("RAM++ ONNX 加载完成，耗时 %.2fs", time.monotonic() - started_at)
             return self._ram_session, self._ram_tags
 
-    def evict_idle_models(self) -> None:
+    def _build_offline_tts(self, model_cfg_builder, rule_fsts: str):
+        providers = ("cuda", "cpu") if VISION_ENABLE_GPU else ("cpu",)
+        last_err: Optional[Exception] = None
+        for provider in providers:
+            try:
+                model_cfg = model_cfg_builder(provider)
+                tts_kwargs = {"model": model_cfg}
+                if rule_fsts:
+                    tts_kwargs["rule_fsts"] = rule_fsts
+                tts_cfg = sherpa_onnx.OfflineTtsConfig(**tts_kwargs)
+                return sherpa_onnx.OfflineTts(tts_cfg)
+            except Exception as err:
+                last_err = err
+                if provider == "cuda":
+                    logger.warning("TTS CUDA 加速初始化失败，自动回落 CPU 推理: %s", err)
+                    continue
+                raise
+        raise last_err or RuntimeError("TTS 引擎初始化失败")
+
+    def acquire_tts_engine(self, engine_kind: str = "matcha"):
+        """按需互斥懒加载本地离线神经语音引擎（matcha 极速档 / kokoro 高精多音色档）。
+
+        内存中同时最多仅驻留一个 TTS 模型；切换档位时主动卸载旧模型并归还物理内存。
+        """
+        if sherpa_onnx is None:
+            raise HTTPException(
+                status_code=503,
+                detail="侧车未安装 sherpa-onnx 运行时，请重建 vision-sidecar 镜像",
+            )
         with self._lock:
-            if self._ram_session is not None and (
-                time.monotonic() - self._ram_last_used
-            ) >= RAM_IDLE_TTL_SECONDS:
+            if self._tts_engine is not None and self._tts_engine_kind == engine_kind:
+                self._tts_last_used = time.monotonic()
+                return self._tts_engine
+            # 切换档位时先释放旧模型，确保任意时刻仅驻留一份权重。
+            if self._tts_engine is not None and self._tts_engine_kind != engine_kind:
+                logger.info(
+                    "切换本地离线 TTS 引擎 (%s -> %s)，卸载旧引擎并归还内存",
+                    self._tts_engine_kind,
+                    engine_kind,
+                )
+                self._tts_engine = None
+                self._tts_engine_kind = None
+                gc.collect()
+                _trim_native_heap()
+
+        started_at = time.monotonic()
+        if engine_kind == "matcha":
+            acoustic, vocoder, tokens, lexicon, data_dir, dict_dir, rule_fsts = (
+                _resolve_matcha_model_paths()
+            )
+            if not (
+                os.path.isfile(acoustic)
+                and os.path.isfile(vocoder)
+                and os.path.isfile(tokens)
+            ):
+                raise HTTPException(
+                    status_code=503,
+                    detail=(
+                        f"本地极速语音模型尚未准备就绪（缺失 {TTS_MATCHA_MODEL_DIR}），"
+                        "请先运行 deploy/vision-sidecar/scripts/download_tts_model.py 下载离线语音模型"
+                    ),
+                )
+            num_threads = _resolve_tts_num_threads(is_int8_model=False)
+            logger.info(
+                "按需懒加载本地极速 Matcha-TTS 引擎: %s (threads=%d)",
+                acoustic,
+                num_threads,
+            )
+            matcha_kwargs = {
+                "acoustic_model": acoustic,
+                "vocoder": vocoder,
+                "tokens": tokens,
+            }
+            if lexicon:
+                matcha_kwargs["lexicon"] = lexicon
+            if data_dir:
+                matcha_kwargs["data_dir"] = data_dir
+            if dict_dir:
+                matcha_kwargs["dict_dir"] = dict_dir
+            try:
+                loaded_engine = self._build_offline_tts(
+                    lambda prov: sherpa_onnx.OfflineTtsModelConfig(
+                        matcha=sherpa_onnx.OfflineTtsMatchaModelConfig(**matcha_kwargs),
+                        num_threads=num_threads,
+                        provider=prov,
+                        debug=False,
+                    ),
+                    rule_fsts,
+                )
+            except Exception as err:
+                logger.exception("Matcha-TTS 模型初始化失败")
+                raise HTTPException(status_code=503, detail=f"本地极速语音模型加载失败: {err}")
+            logger.info("Matcha-TTS 加载完成，耗时 %.2fs", time.monotonic() - started_at)
+        else:
+            model_path, voices_path, tokens_path, data_dir, dict_dir, lexicon, rule_fsts, is_int8 = (
+                _resolve_kokoro_model_paths()
+            )
+            if not (
+                os.path.isfile(model_path)
+                and os.path.isfile(voices_path)
+                and os.path.isfile(tokens_path)
+            ):
+                raise HTTPException(
+                    status_code=503,
+                    detail=(
+                        f"本地离线语音模型尚未准备就绪（缺失 {TTS_MODEL_DIR}），"
+                        "请先运行 deploy/vision-sidecar/scripts/download_tts_model.py 下载离线语音模型"
+                    ),
+                )
+            num_threads = _resolve_tts_num_threads(is_int8_model=is_int8)
+            logger.info(
+                "按需懒加载本地高精 Kokoro TTS 引擎: %s (int8=%s, threads=%d)",
+                model_path,
+                is_int8,
+                num_threads,
+            )
+            kokoro_kwargs = {
+                "model": model_path,
+                "voices": voices_path,
+                "tokens": tokens_path,
+            }
+            if data_dir:
+                kokoro_kwargs["data_dir"] = data_dir
+            if dict_dir:
+                kokoro_kwargs["dict_dir"] = dict_dir
+            if lexicon:
+                kokoro_kwargs["lexicon"] = lexicon
+            try:
+                loaded_engine = self._build_offline_tts(
+                    lambda prov: sherpa_onnx.OfflineTtsModelConfig(
+                        kokoro=sherpa_onnx.OfflineTtsKokoroModelConfig(**kokoro_kwargs),
+                        num_threads=num_threads,
+                        provider=prov,
+                        debug=False,
+                    ),
+                    rule_fsts,
+                )
+            except Exception as err:
+                logger.exception("Kokoro TTS 模型初始化失败")
+                raise HTTPException(status_code=503, detail=f"本地离线语音模型加载失败: {err}")
+            logger.info("Kokoro TTS 加载完成，耗时 %.2fs", time.monotonic() - started_at)
+
+        with self._lock:
+            self._tts_engine = loaded_engine
+            self._tts_engine_kind = engine_kind
+            self._tts_last_used = time.monotonic()
+            return self._tts_engine
+
+    def synthesize_tts_wav(self, text: str, voice: Optional[str], speed: float) -> bytes:
+        """串行执行本地离线语音合成（自动路由 Matcha 极速档 / Kokoro 高精档），输出 16-bit WAV。"""
+        with self._tts_inference_lock:
+            engine_kind = _select_tts_engine_kind(voice)
+            engine = self.acquire_tts_engine(engine_kind)
+            with self._lock:
+                self._tts_last_used = time.monotonic()
+            sid = 0 if engine_kind == "matcha" else _resolve_kokoro_sid(voice)
+            try:
+                audio = engine.generate(text, sid=sid, speed=speed)
+                samples = getattr(audio, "samples", None)
+                sample_rate = getattr(audio, "sample_rate", 16000 if engine_kind == "matcha" else 24000)
+                if samples is None or len(samples) == 0:
+                    raise HTTPException(status_code=503, detail="本地离线语音合成未生成有效音频")
+                return _pcm_float_to_wav_bytes(samples, sample_rate)
+            except HTTPException:
+                raise
+            except Exception as err:
+                logger.exception("本地离线 TTS 合成失败 (engine=%s)", engine_kind)
+                raise HTTPException(status_code=503, detail=f"本地离线语音合成失败: {err}")
+            finally:
+                with self._lock:
+                    self._tts_last_used = time.monotonic()
+
+    def evict_idle_models(self) -> None:
+        evicted = False
+        now = time.monotonic()
+        with self._lock:
+            if self._ram_session is not None and (now - self._ram_last_used) >= RAM_IDLE_TTL_SECONDS:
                 logger.info(
                     "RAM++ 空闲超过 %ss，卸载 Session 并执行 malloc_trim(0)",
                     RAM_IDLE_TTL_SECONDS,
                 )
                 self._ram_session = None
+                evicted = True
+            if (
+                self._tts_engine is not None
+                and not self._tts_inference_lock.locked()
+                and (now - self._tts_last_used) >= TTS_IDLE_TTL_SECONDS
+            ):
+                logger.info(
+                    "本地离线 TTS (%s) 空闲超过 %ss，卸载引擎并执行 malloc_trim(0)",
+                    self._tts_engine_kind or "unknown",
+                    TTS_IDLE_TTL_SECONDS,
+                )
+                self._tts_engine = None
+                self._tts_engine_kind = None
+                evicted = True
+            if evicted:
                 gc.collect()
                 _trim_native_heap()
 
     def shutdown(self) -> None:
         with self._lock:
             self._ram_session = None
+            self._tts_engine = None
+            self._tts_engine_kind = None
             self._lw_session = None
             self._lw_text_embeds = None
             self._lw_image_mean = self.DEFAULT_IMAGE_MEAN.copy()
@@ -882,14 +1353,34 @@ app = FastAPI(
 # 多部分表单在进入路由函数前就会被 Starlette 解析：并发槽必须包住整个请求，
 # 否则排队请求会在槽外各自把请求体落盘，槽位只限制推理而限制不到上传。
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
+TTS_MAX_REQUEST_BYTES = 32 * 1024
+
+
+def _synthesize_tts_sync_with_release(
+    text: str,
+    voice: Optional[str],
+    speed: float,
+    loop: asyncio.AbstractEventLoop,
+    cancel_event: Optional[threading.Event],
+) -> Optional[bytes]:
+    try:
+        if cancel_event is not None and cancel_event.is_set():
+            return None
+        return model_manager.synthesize_tts_wav(text, voice, speed)
+    finally:
+        try:
+            loop.call_soon_threadsafe(inference_slots.release)
+        except RuntimeError:
+            pass
 
 
 @app.middleware("http")
 async def guard_analysis_uploads(request: Request, call_next):
-    if request.url.path != "/analyze-content":
+    path = request.url.path
+    if path not in ("/analyze-content", "/tts/synthesize"):
         return await call_next(request)
     # 鉴权必须先于并发槽与请求体解析：路由依赖在手写中间件之后才执行，
-    # 未签名请求若能先占住唯一的推理槽，慢速 Multipart 就能把合法分析全部饿死。
+    # 未签名请求若能先占住唯一的推理槽，慢速请求就能把合法推理全部饿死。
     try:
         _require_sidecar_auth(
             request,
@@ -903,23 +1394,52 @@ async def guard_analysis_uploads(request: Request, call_next):
             content={"detail": exception.detail},
             headers=dict(exception.headers or {}),
         )
+    max_body_bytes = (
+        TTS_MAX_REQUEST_BYTES
+        if path == "/tts/synthesize"
+        else MAX_IMAGE_BYTES + MULTIPART_OVERHEAD_BYTES
+    )
     declared_length = request.headers.get("content-length")
     if declared_length is not None:
         try:
             declared = int(declared_length)
         except ValueError:
             return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"})
-        if declared > MAX_IMAGE_BYTES + MULTIPART_OVERHEAD_BYTES:
-            return JSONResponse(status_code=413, content={"detail": "Image exceeds size limit"})
+        if declared > max_body_bytes:
+            detail = (
+                "TTS payload exceeds size limit"
+                if path == "/tts/synthesize"
+                else "Image exceeds size limit"
+            )
+            return JSONResponse(status_code=413, content={"detail": detail})
+    elif path == "/tts/synthesize":
+        # 无 Content-Length 的分块请求也在进入 JSON 解析前按 32 KB 硬上限流式校验并缓存到 request._body。
+        chunks: list[bytes] = []
+        total = 0
+        async for chunk in request.stream():
+            total += len(chunk)
+            if total > max_body_bytes:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": "TTS payload exceeds size limit"},
+                )
+            chunks.append(chunk)
+        request._body = b"".join(chunks)
+    slot_timeout = (
+        TTS_SLOT_WAIT_TIMEOUT_SEC
+        if path == "/tts/synthesize"
+        else SIDECAR_SLOT_WAIT_TIMEOUT_SEC
+    )
     try:
         await asyncio.wait_for(
             inference_slots.acquire(),
-            timeout=SIDECAR_SLOT_WAIT_TIMEOUT_SEC,
+            timeout=slot_timeout,
         )
     except asyncio.TimeoutError:
         logger.warning(
-            "推理并发槽等待超时 (timeout=%.1fs)，拒绝当前请求",
-            SIDECAR_SLOT_WAIT_TIMEOUT_SEC,
+            "推理并发槽等待超时 (path=%s, timeout=%.1fs)，拒绝当前请求",
+            path,
+            slot_timeout,
         )
         return JSONResponse(
             status_code=503,
@@ -1003,3 +1523,69 @@ async def analyze_content(
             cancel_event.set()
             raise
     return await to_thread(_analyze_content_sync, contents, hint.upper(), skip_ocr)
+
+
+class TtsSynthesizePayload(BaseModel):
+    text: str = Field(min_length=1, max_length=TTS_MAX_TEXT_CHARS)
+    voice: Optional[str] = Field(default=DEFAULT_SIDECAR_VOICE, max_length=128)
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+
+
+@app.get("/tts/status", dependencies=[Depends(_require_sidecar_auth)])
+async def tts_status():
+    return {
+        "runtimeInstalled": sherpa_onnx is not None,
+        "modelReady": _tts_model_ready(),
+        "matchaReady": _matcha_model_ready(),
+        "kokoroReady": _kokoro_model_ready(),
+        "defaultVoice": DEFAULT_SIDECAR_VOICE,
+    }
+
+
+@app.post("/tts/synthesize", dependencies=[Depends(_require_sidecar_auth)])
+async def synthesize_tts(request: Request, payload: TtsSynthesizePayload):
+    text = payload.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="待朗读文本不能为空")
+    started_at = time.monotonic()
+    request_state = getattr(request, "state", None)
+    loop = getattr(request_state, "inference_slot_loop", None)
+    if request_state is not None and loop is not None:
+        cancel_event = threading.Event()
+        future = loop.run_in_executor(
+            None,
+            _synthesize_tts_sync_with_release,
+            text,
+            payload.voice,
+            float(payload.speed),
+            loop,
+            cancel_event,
+        )
+        future.add_done_callback(_consume_future_exception)
+        request_state.inference_slot_handed_off = True
+        try:
+            wav_bytes = await asyncio.shield(future)
+        except asyncio.CancelledError:
+            cancel_event.set()
+            raise
+    else:
+        wav_bytes = await to_thread(
+            model_manager.synthesize_tts_wav,
+            text,
+            payload.voice,
+            float(payload.speed),
+        )
+    if wav_bytes is None:
+        raise HTTPException(status_code=499, detail="TTS request cancelled")
+    logger.debug(
+        "本地离线 TTS 合成完成: voice=%s, chars=%d, bytes=%d, elapsed=%.2fs",
+        payload.voice,
+        len(text),
+        len(wav_bytes),
+        time.monotonic() - started_at,
+    )
+    return Response(
+        content=wav_bytes,
+        media_type="audio/wav",
+        headers={"Cache-Control": "no-store"},
+    )

@@ -54,7 +54,8 @@ class OutboundExecutorRegistryTest {
             "omninest-file/src/main/java/com/omninest/modules/file/service/RemoteMediaDiscoveryService.java",
             "omninest-media/src/main/java/com/omninest/modules/music/service/MusicOutboundHttpClient.java",
             "omninest-media/src/main/java/com/omninest/modules/music/service/MusicStreamGatewayService.java",
-            "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderOutboundHttpClient.java"
+            "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderOutboundHttpClient.java",
+            "omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderTtsSynthesisService.java"
     );
 
     private static final Set<String> ADDRESS_GATES = Set.of(
@@ -115,6 +116,8 @@ class OutboundExecutorRegistryTest {
                     "OutboundEndpointRules.requireConfiguredEndpoint"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderOutboundHttpClient.java",
                     "OutboundEndpointRules.requireConfiguredEndpoint + SafeUrlValidator.requireSafeHttpUrl + Redirect.NEVER"),
+            Map.entry("omninest-media/src/main/java/com/omninest/modules/reader/service/ReaderTtsSynthesisService.java",
+                    "OutboundEndpointRules.requireConfiguredEndpoint + Redirect.NEVER，管理员配置的 OpenAI 兼容 TTS 接口代理"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/photos/service/PhotoGeoService.java",
                     "硬编码 Nominatim 端点，仅追加数值坐标"),
             Map.entry("omninest-worker/src/main/java/com/omninest/worker/photos/PhotoVideoPosterService.java",
@@ -142,8 +145,8 @@ class OutboundExecutorRegistryTest {
             Map.entry("omninest-media/src/main/java/com/omninest/modules/backdrop/service/BackdropVideoThumbnailExtractor.java",
                     "ffmpeg 截帧；优先读本地 staging 文件"),
             Map.entry("omninest-media/src/main/java/com/omninest/modules/weather/service/WeatherService.java",
-                    "RestTemplate 端点来自 config-center 的 weather.qweather.url（管理员维护，默认公共 API）；"
-                            + "仅拼接固定天气/GeoAPI 路径与编码后的位置或城市查询参数"),
+                    "RestTemplate 端点来自 config-center 的 weather.qweather.url（管理员维护的专属 API Host）；"
+                            + "仅拼接固定 Weather v1 / Air Quality v1 / GeoAPI 路径与归一化经纬度或编码后的查询参数"),
             Map.entry("omninest-infrastructure/src/main/java/com/omninest/common/security/ClamAvScanner.java",
                     "TCP Socket 连接 clamd；主机与端口来自 config-center 的 clamav.* （内网自建服务属认可形态）"),
             Map.entry("omninest-worker/src/main/java/com/omninest/worker/runtime/WorkerRuntimeReporter.java",

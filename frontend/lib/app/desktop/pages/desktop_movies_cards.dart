@@ -1447,35 +1447,23 @@ Future<void> _setSeriesWatched(
 ) async {
   final l10n = AppLocalizations.of(context);
   try {
-    final intent = await ref.read(seriesPlayIntentProvider(series.id).future);
-    final episodes = await ref.read(
-      movieSeriesEpisodesProvider(series.id).future,
-    );
-    if (!context.mounted) return;
-    final targetId =
-        intent.kind == SeriesPlayIntentKind.resume
-            ? intent.videoItemId
-            : pickSeriesPlayEpisodeId(
-              orderedEpisodes: sortEpisodesForPlay(episodes),
-              afterVideoItemId: intent.afterVideoItemId,
-            );
-    final episode = episodes.where((item) => item.id == targetId).firstOrNull;
-    if (targetId == null || targetId.isEmpty || episode == null) {
-      showDesktopToast(
-        context,
-        l10n.videoDetailNoPlayableEpisode,
-        kind: DesktopToastKind.warn,
-        icon: DesktopIcons.info,
-      );
-      return;
-    }
-    await _setMovieWatched(
+    final succeeded = await ref
+        .read(movieDetailActionProvider.notifier)
+        .engage(
+          () => ref
+              .read(movieEngagementActionsProvider)
+              .setSeriesWatched(seriesId: series.id, watched: true),
+        );
+    if (!context.mounted || !succeeded) return;
+    ref.invalidate(movieSeriesHistoryProvider(series.id));
+    ref.invalidate(seriesPlayIntentProvider(series.id));
+    ref.invalidate(movieDashboardProvider);
+    ref.invalidate(movieCenterControllerProvider);
+    showDesktopToast(
       context,
-      ref,
-      targetId,
-      episode.title,
-      durationSeconds: episode.runtimeSeconds ?? 0,
-      toggle: false,
+      l10n.desktopMoviesMarkedWatched(series.title),
+      kind: DesktopToastKind.success,
+      icon: DesktopIcons.check,
     );
   } on Object catch (error) {
     if (!context.mounted) return;

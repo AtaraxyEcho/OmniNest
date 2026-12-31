@@ -18752,4 +18752,37 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get errorDownloadSizeExceeded =>
       'File exceeds the maximum download size limit';
+
+  @override
+  String get videoSubtitleSize => 'Subtitle size';
+
+  @override
+  String get videoSubtitleOffset => 'Subtitle timing';
+
+  @override
+  String get videoSubtitleOffsetReset => 'Reset';
+
+  @override
+  String get videoSubtitleColor => 'Subtitle color';
+
+  @override
+  String get videoSubtitleColorWhite => 'White';
+
+  @override
+  String get videoSubtitleColorYellow => 'Yellow';
+
+  @override
+  String get videoSubtitleBackground => 'Subtitle background';
+
+  @override
+  String get videoSubtitleBgNone => 'None';
+
+  @override
+  String get videoSubtitleBgTranslucent => 'Dim';
+
+  @override
+  String get videoSubtitleBgSolid => 'Solid';
+
+  @override
+  String get videoAutoplayNext => 'Auto-play next episode';
 }

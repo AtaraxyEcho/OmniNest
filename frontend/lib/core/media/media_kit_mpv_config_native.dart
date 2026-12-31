@@ -33,3 +33,20 @@ void configureOmniNestNativePlayer(Player player, {required bool isMobile}) {
     );
   }
 }
+
+/// 为原生平台（Desktop / Android）的 libmpv 实例动态设置单个属性（如 `sub-delay`）。
+Future<void> setOmniNestNativePlayerProperty(
+  Player player,
+  String name,
+  String value,
+) async {
+  final platform = player.platform;
+  if (platform is! NativePlayer) {
+    return;
+  }
+  try {
+    await platform.setProperty(name, value);
+  } on Object catch (error) {
+    devLog('[MediaKitPlayerFactory] 动态设置 $name 失败: $error');
+  }
+}

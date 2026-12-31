@@ -4,11 +4,11 @@ import com.omninest.modules.file.service.FileQueryService;
 import com.omninest.modules.video.dto.MovieDtos.CastMemberDto;
 import com.omninest.modules.video.dto.MovieDtos.CrewMemberDto;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -51,8 +51,13 @@ public class VideoCatalogMappers {
             return Map.of();
         }
         try {
-            return fileQueryService.createDownloadUrlsAs(ownerUserId, distinct).entrySet().stream()
-                    .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().downloadUrl()));
+            Map<UUID, String> result = new LinkedHashMap<>();
+            fileQueryService.createDownloadUrlsAs(ownerUserId, distinct).forEach((id, urlDto) -> {
+                if (id != null && urlDto != null && urlDto.downloadUrl() != null) {
+                    result.put(id, urlDto.downloadUrl());
+                }
+            });
+            return result;
         } catch (RuntimeException ex) {
             log.debug("批量解析对象存储资源 URL 失败，降级处理: count={}, message={}",
                     distinct.size(), ex.getMessage());

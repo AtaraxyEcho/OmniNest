@@ -14,6 +14,7 @@ import 'package:omninest/features/admin/domain/admin_operations.dart';
 import 'package:omninest/features/admin/domain/admin_paging.dart';
 import 'package:omninest/features/admin/domain/admin_section.dart';
 import 'package:omninest/features/portal/application/weather_provider.dart';
+import 'package:omninest/features/reader/application/reader_neural_tts_engine.dart';
 import 'package:omninest/features/video/application/movie_controller.dart';
 
 final adminSearchProvider = NotifierProvider<AdminSearchNotifier, String>(
@@ -564,6 +565,9 @@ class AdminOperationsActions {
       await _api.updateConfig(key, value, reason);
       if (!ref.mounted) return;
       ref.invalidate(adminConfigsProvider);
+      if (key.startsWith('reader.tts.')) {
+        ref.invalidate(readerTtsConfigStatusProvider);
+      }
       // 天气由后端代理读取配置中心；配置写入后强制重读实时天气。
       ref.invalidate(realtimeWeatherProvider);
     });
@@ -687,6 +691,9 @@ class AdminOperationsActions {
     final entry = await _api.rollbackConfig(historyId);
     ref.invalidate(adminConfigsProvider);
     ref.invalidate(adminConfigHistoryProvider(entry.key));
+    if (entry.key.startsWith('reader.tts.')) {
+      ref.invalidate(readerTtsConfigStatusProvider);
+    }
     ref.invalidate(realtimeWeatherProvider);
     return entry;
   }

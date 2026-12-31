@@ -170,13 +170,15 @@ public class MediaPublicContentController {
             @RequestParam String token,
             HttpServletResponse response
     ) throws IOException {
-        // 先校验令牌与轨道归属，再设置媒体响应头；否则 401/404 会因响应已固定为
-        // text/plain 而无法交给全局异常处理器写标准 JSON。
+        // 先校验令牌与轨道归属，并在所有并发槽位与大小校验通过后才设置 text/plain 并打开输出流，
+        // 避免 401/404/413/503 被已固定的文本响应头阻断导致无法输出标准 JSON 错误体。
         moviePlaybackService.requireSubtitleTrackByToken(token, videoItemId, subtitleId);
-        response.setContentType("text/plain; charset=utf-8");
-        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         moviePlaybackService.writeSubtitleContentByToken(
-                token, videoItemId, subtitleId, response.getOutputStream());
+                token, videoItemId, subtitleId, () -> {
+                    response.setContentType("text/plain; charset=utf-8");
+                    response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+                    return response.getOutputStream();
+                });
     }
 
     @Operation(summary = "读取影片派生资源", description = "校验影片令牌和资源归属后转发海报或背景图")

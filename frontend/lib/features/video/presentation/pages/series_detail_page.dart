@@ -344,19 +344,20 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
       }
       try {
         final _ = await ref.refresh(seriesFavoriteProvider(series.id).future);
+        if (mounted) {
+          actions.clearFavoriteOverride();
+        }
       } on Object {
         // 服务端已写入成功，仅刷新查询失败时保留当前乐观覆盖。
       }
       if (!mounted) {
         return;
       }
-      actions.clearFavoriteOverride();
       showOmniFeedback(
         context,
         current ? l10n.favoriteRemoved : l10n.favoriteAdded,
         severity: OmniFeedbackSeverity.success,
       );
-      ref.invalidate(seriesFavoriteProvider(series.id));
     } on Object catch (error) {
       if (!mounted) {
         return;
@@ -379,41 +380,18 @@ class _SeriesDetailViewState extends ConsumerState<_SeriesDetailView> {
     final l10n = AppLocalizations.of(context);
     setState(() => _bulkHistoryBusy = true);
     try {
-      final episodes = await ref.read(
-        movieSeriesEpisodesProvider(series.id).future,
-      );
+      await ref
+          .read(movieEngagementActionsProvider)
+          .setSeriesWatched(
+            seriesId: series.id,
+            seasonNumber: seasonNumber,
+            watched: watched,
+          );
       if (!mounted) {
         return;
-      }
-      final history = await ref.read(
-        movieSeriesHistoryProvider(series.id).future,
-      );
-      if (!mounted) {
-        return;
-      }
-      final completedIds = {
-        for (final entry in history)
-          if (entry.completed) entry.videoItemId,
-      };
-      final targets = episodes.where((episode) {
-        if (seasonNumber != null && episode.seasonNumber != seasonNumber) {
-          return false;
-        }
-        return completedIds.contains(episode.id) != watched;
-      });
-      for (final episode in targets) {
-        await ref
-            .read(movieEngagementActionsProvider)
-            .setWatched(
-              videoItemId: episode.id,
-              watched: watched,
-              durationSeconds: episode.runtimeSeconds ?? 0,
-            );
-        if (!mounted) {
-          return;
-        }
       }
       ref.invalidate(movieSeriesHistoryProvider(series.id));
+      ref.invalidate(movieDashboardProvider);
       ref.invalidate(movieCenterControllerProvider);
       ref.invalidate(seriesPlayIntentProvider(series.id));
       final isSeasonAction = seasonNumber != null;

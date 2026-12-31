@@ -18076,4 +18076,37 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get errorDownloadSizeExceeded => '文件大小超出下载上限';
+
+  @override
+  String get videoSubtitleSize => '字幕字号';
+
+  @override
+  String get videoSubtitleOffset => '字幕偏移';
+
+  @override
+  String get videoSubtitleOffsetReset => '归零';
+
+  @override
+  String get videoSubtitleColor => '字幕颜色';
+
+  @override
+  String get videoSubtitleColorWhite => '白色';
+
+  @override
+  String get videoSubtitleColorYellow => '暖黄';
+
+  @override
+  String get videoSubtitleBackground => '字幕背景';
+
+  @override
+  String get videoSubtitleBgNone => '无';
+
+  @override
+  String get videoSubtitleBgTranslucent => '半透';
+
+  @override
+  String get videoSubtitleBgSolid => '深底';
+
+  @override
+  String get videoAutoplayNext => '自动连播下一集';
 }
