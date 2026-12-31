@@ -309,15 +309,51 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
     }
   }
 
+  /// 同步桌面端分页照片流与相册缓存（按存在性守卫，避免误唤醒未访问过的标签接口）。
+  void _syncDesktopPagedPhotoViews({
+    Set<String>? removedPhotoIds,
+    bool refreshLists = false,
+    bool invalidateAlbums = false,
+  }) {
+    if (!ref.mounted) return;
+    if (removedPhotoIds != null && removedPhotoIds.isNotEmpty) {
+      if (ref.exists(photoListProvider)) {
+        ref.read(photoListProvider.notifier).removePhotosLocal(removedPhotoIds);
+      }
+      if (ref.exists(photoFavoritesProvider)) {
+        ref
+            .read(photoFavoritesProvider.notifier)
+            .removePhotosLocal(removedPhotoIds);
+      }
+    }
+    if (refreshLists) {
+      if (ref.exists(photoListProvider)) {
+        unawaited(ref.read(photoListProvider.notifier).refreshSilently());
+      }
+      if (ref.exists(photoFavoritesProvider)) {
+        unawaited(ref.read(photoFavoritesProvider.notifier).refreshSilently());
+      }
+    }
+    if (invalidateAlbums && ref.exists(photoAlbumsProvider)) {
+      ref.invalidate(photoAlbumsProvider);
+    }
+  }
+
   /// 将照片移入回收站。
   Future<void> movePhotoToTrash(String photoId) async {
     try {
       await _repo.movePhotoToTrash(photoId);
-      _removePhotosOptimistically(<String>{photoId});
+      if (!ref.mounted) return;
+      final removed = <String>{photoId};
+      _removePhotosOptimistically(removed);
+      _syncDesktopPagedPhotoViews(removedPhotoIds: removed);
       await refresh();
+      if (!ref.mounted) return;
       await loadTrashPage(force: true);
     } on Exception catch (e) {
-      _setError(userFacingErrorText(e));
+      if (ref.mounted) {
+        _setError(userFacingErrorText(e));
+      }
       rethrow;
     }
   }
@@ -326,9 +362,14 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   Future<void> movePhotosToTrash(List<String> photoIds) async {
     try {
       await _repo.movePhotosToTrash(photoIds);
-      _removePhotosOptimistically(photoIds.toSet());
+      if (!ref.mounted) return;
+      final removed = photoIds.toSet();
+      _removePhotosOptimistically(removed);
+      _syncDesktopPagedPhotoViews(removedPhotoIds: removed);
       await refresh();
+      if (!ref.mounted) return;
       await loadTrashPage(force: true);
+      if (!ref.mounted) return;
       final current = state.asData?.value;
       if (current != null) {
         state = AsyncData(
@@ -336,7 +377,9 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
         );
       }
     } on Exception catch (error) {
-      _setError(userFacingErrorText(error));
+      if (ref.mounted) {
+        _setError(userFacingErrorText(error));
+      }
       rethrow;
     }
   }
@@ -350,11 +393,15 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
     if (!force && current.trashPhotos.isNotEmpty) {
       return;
     }
+    final epoch = ref.read(sessionEpochProvider);
     state = AsyncData(
       current.copyWith(isLoadingTrash: true, clearTrashPageError: true),
     );
     try {
       final page = await _repo.listTrash();
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+        return;
+      }
       final next = state.asData?.value;
       if (next == null) {
         return;
@@ -368,6 +415,9 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
         ),
       );
     } on Exception catch (e) {
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+        return;
+      }
       final next = state.asData?.value;
       if (next == null) {
         return;
@@ -389,9 +439,13 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
         current.isLoadingMoreTrash) {
       return;
     }
+    final epoch = ref.read(sessionEpochProvider);
     state = AsyncData(current.copyWith(isLoadingMoreTrash: true));
     try {
       final page = await _repo.listTrash(page: current.trashPage + 1);
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+        return;
+      }
       final next = state.asData?.value;
       if (next == null) {
         return;
@@ -409,6 +463,9 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
         ),
       );
     } on Exception catch (e) {
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+        return;
+      }
       final next = state.asData?.value;
       if (next == null) {
         return;
@@ -430,9 +487,13 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
         current.isLoadingMoreAlbums) {
       return;
     }
+    final epoch = ref.read(sessionEpochProvider);
     state = AsyncData(current.copyWith(isLoadingMoreAlbums: true));
     try {
       final page = await _repo.listAlbumsPage(page: current.albumsPage + 1);
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+        return;
+      }
       final next = state.asData?.value;
       if (next == null) {
         return;
@@ -450,6 +511,9 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
         ),
       );
     } on Exception {
+      if (!ref.mounted || ref.read(sessionEpochProvider) != epoch) {
+        return;
+      }
       final next = state.asData?.value;
       if (next == null) {
         return;
@@ -469,10 +533,14 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
         name: name,
         description: description,
       );
+      if (!ref.mounted) return album;
+      _syncDesktopPagedPhotoViews(invalidateAlbums: true);
       await refresh();
       return album;
     } on Exception catch (e) {
-      _setError(userFacingErrorText(e));
+      if (ref.mounted) {
+        _setError(userFacingErrorText(e));
+      }
       rethrow;
     }
   }
@@ -481,9 +549,13 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   Future<void> deleteAlbum(String albumId) async {
     try {
       await _repo.deleteAlbum(albumId);
+      if (!ref.mounted) return;
+      _syncDesktopPagedPhotoViews(invalidateAlbums: true);
       await refresh();
     } on Exception catch (e) {
-      _setError(userFacingErrorText(e));
+      if (ref.mounted) {
+        _setError(userFacingErrorText(e));
+      }
       rethrow;
     }
   }
@@ -495,10 +567,15 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   }) async {
     try {
       await _repo.addPhotosToAlbum(albumId: albumId, photoIds: photoIds);
+      if (!ref.mounted) return;
+      _syncDesktopPagedPhotoViews(invalidateAlbums: true);
       await refresh();
+      if (!ref.mounted) return;
       ref.invalidate(photoAlbumDetailProvider(albumId));
     } on Exception catch (e) {
-      _setError(userFacingErrorText(e));
+      if (ref.mounted) {
+        _setError(userFacingErrorText(e));
+      }
       rethrow;
     }
   }
@@ -530,10 +607,15 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
   }) async {
     try {
       await _repo.removePhotoFromAlbum(albumId: albumId, photoId: photoId);
+      if (!ref.mounted) return;
+      _syncDesktopPagedPhotoViews(invalidateAlbums: true);
       await refresh();
+      if (!ref.mounted) return;
       ref.invalidate(photoAlbumDetailProvider(albumId));
     } on Exception catch (e) {
-      _setError(userFacingErrorText(e));
+      if (ref.mounted) {
+        _setError(userFacingErrorText(e));
+      }
       rethrow;
     }
   }
@@ -780,6 +862,7 @@ mixin PhotoCenterControllerCommands on AsyncNotifier<PhotoCenterState> {
     try {
       await _repo.restorePhoto(photoId);
       if (!ref.mounted) return;
+      _syncDesktopPagedPhotoViews(refreshLists: true);
       await refresh();
       if (!ref.mounted) return;
       await loadTrashPage(force: true);

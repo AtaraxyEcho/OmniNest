@@ -325,7 +325,7 @@ class PhotoEditServiceTest {
                 .thenReturn(versionsWithEvictedFile(photoId, ownerUserId, evictedFileId));
         when(fileMetadataQueryService.findById(evictedFileId))
                 .thenReturn(Optional.of(descriptorWithSize(ownerUserId, evictedFileId, 4096L)));
-        when(photoThumbnailService.findStoredThumbnailFileNodeId(ownerUserId, evictedFileId))
+        when(photoThumbnailService.findRegisteredThumbnailFileNodeId(ownerUserId, evictedFileId))
                 .thenReturn(Optional.of(evictedThumbnailId));
         when(storageService.deleteOwned(ownerUserId, evictedFileId)).thenReturn(true);
         when(storageService.deleteOwned(ownerUserId, evictedThumbnailId)).thenReturn(true);

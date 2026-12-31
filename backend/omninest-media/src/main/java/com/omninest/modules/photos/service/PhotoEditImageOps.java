@@ -8,6 +8,7 @@ import java.awt.image.ConvolveOp;
 import java.awt.image.DataBufferInt;
 import java.awt.image.Kernel;
 import java.awt.image.LookupOp;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -57,7 +58,7 @@ final class PhotoEditImageOps {
 
     /** 饱和度调整：factor 1 为原图，0 为灰度，2 为两倍饱和度。 */
     static BufferedImage applySaturation(BufferedImage image, Map<String, Object> params) {
-        float factor = ((Number) params.getOrDefault("factor", 1.0f)).floatValue();
+        float factor = safeFactor(params, 1.0f);
         BufferedImage result = copyToIntRgb(image);
         int[] pixels = pixelData(result);
         for (int index = 0; index < pixels.length; index++) {
@@ -75,7 +76,7 @@ final class PhotoEditImageOps {
     }
 
     static BufferedImage applyBrightness(BufferedImage image, Map<String, Object> params) {
-        float factor = ((Number) params.getOrDefault("factor", 1.0f)).floatValue();
+        float factor = safeFactor(params, 1.0f);
         byte[] lookup = new byte[256];
         for (int i = 0; i < 256; i++) {
             lookup[i] = (byte) Math.min(255, Math.max(0, (int) (i * factor)));
@@ -85,7 +86,7 @@ final class PhotoEditImageOps {
     }
 
     static BufferedImage applyContrast(BufferedImage image, Map<String, Object> params) {
-        float factor = ((Number) params.getOrDefault("factor", 1.0f)).floatValue();
+        float factor = safeFactor(params, 1.0f);
         byte[] lookup = new byte[256];
         for (int i = 0; i < 256; i++) {
             int val = (int) (((i - 128) * factor) + 128);
@@ -96,14 +97,39 @@ final class PhotoEditImageOps {
     }
 
     static BufferedImage applyFilter(BufferedImage image, Map<String, Object> params) {
-        String filterName = (String) params.getOrDefault("name", "none");
-        return switch (filterName.toLowerCase()) {
+        Object rawName = params == null ? null : params.get("name");
+        String filterName = rawName == null ? "none" : rawName.toString();
+        return switch (filterName.toLowerCase(Locale.ROOT)) {
             case "grayscale" -> applyGrayscale(image);
             case "sepia" -> applySepia(image);
             case "blur" -> applyBlur(image);
             case "sharpen" -> applySharpen(image);
             default -> image;
         };
+    }
+
+    private static float safeFactor(Map<String, Object> params, float fallback) {
+        if (params == null) {
+            return fallback;
+        }
+        Object raw = params.get("factor");
+        if (raw == null) {
+            return fallback;
+        }
+        float value;
+        if (raw instanceof Number number) {
+            value = number.floatValue();
+        } else {
+            try {
+                value = Float.parseFloat(raw.toString().trim());
+            } catch (NumberFormatException exception) {
+                return fallback;
+            }
+        }
+        if (!Float.isFinite(value)) {
+            return fallback;
+        }
+        return Math.max(0.0f, Math.min(4.0f, value));
     }
 
     private static BufferedImage applyGrayscale(BufferedImage image) {

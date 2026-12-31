@@ -281,6 +281,12 @@ void main() {
     expect(find.byType(DesktopEmpty), findsWidgets);
     expect(find.text(l10n.desktopMusicEmptyAlbums), findsOneWidget);
     expect(find.text(l10n.desktopMusicEmptyPlaylists), findsOneWidget);
+    // 首页已拆分独立 Sliver 虚拟化：滚至底部以验证屏外「接下来播放」空态按需挂载。
+    await tester.scrollUntilVisible(
+      find.text(l10n.desktopMusicEmptyQueue),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text(l10n.desktopMusicEmptyQueue), findsOneWidget);
   });
 

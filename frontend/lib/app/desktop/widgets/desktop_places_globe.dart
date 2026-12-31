@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_keyboard_scope.dart';
+import 'package:omninest/app/desktop_smooth_scroll.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
 import 'package:omninest/app/l10n/app_localizations.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
@@ -178,8 +179,19 @@ class _DesktopPlacesGlobeState extends State<DesktopPlacesGlobe>
     _turn
       ..addListener(_handleTurnTick)
       ..addStatusListener(_handleTurnStatus);
+    DesktopScrollMotion.wheelScrollingListenable.addListener(
+      _onWheelScrollingChanged,
+    );
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     _facePlace(_selectedPlace, animate: false);
+  }
+
+  void _onWheelScrollingChanged() {
+    if (!mounted) {
+      return;
+    }
+    _syncPing();
+    _syncLoopTicker();
   }
 
   @override
@@ -208,11 +220,15 @@ class _DesktopPlacesGlobeState extends State<DesktopPlacesGlobe>
   }
 
   void _syncPing() {
-    if (widget.selected == null || _reduceMotion) {
+    if (widget.selected == null ||
+        _reduceMotion ||
+        DesktopScrollMotion.isWheelScrolling) {
       if (_ping.isAnimating) {
         _ping.stop();
       }
-      _ping.value = 0;
+      if (widget.selected == null || _reduceMotion) {
+        _ping.value = 0;
+      }
       return;
     }
     if (!_ping.isAnimating) {
@@ -221,7 +237,7 @@ class _DesktopPlacesGlobeState extends State<DesktopPlacesGlobe>
   }
 
   bool get _needsLoopTicker {
-    if (_reduceMotion) {
+    if (_reduceMotion || DesktopScrollMotion.isWheelScrolling) {
       return false;
     }
     return _auto ||
@@ -492,6 +508,9 @@ class _DesktopPlacesGlobeState extends State<DesktopPlacesGlobe>
 
   @override
   void dispose() {
+    DesktopScrollMotion.wheelScrollingListenable.removeListener(
+      _onWheelScrollingChanged,
+    );
     HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _loopTicker.dispose();
     _turn

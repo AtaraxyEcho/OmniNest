@@ -140,10 +140,12 @@ public class PhotoImportPreparer {
                 ? MetadataStatus.MATCHED.getValue()
                 : MetadataStatus.PENDING.getValue());
         photo.getProviderMetadata().put("contentHash", contentHash);
+        // ThumbnailConsumer / PhotoMotionConsumer 已通过 PhotoSourceFileService 统一支持
+        // 托管、本地挂载与外置对象存储，不再以 currentObjectId != null 拦截后处理入队。
         return new PreparedPhotoImport(
                 photo,
                 motionKind,
-                !raw && file.currentObjectId() != null,
+                !raw,
                 photosRuntimeConfigService.isAiEnabled()
         );
     }

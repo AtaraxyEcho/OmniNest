@@ -74,6 +74,19 @@ public class MusicCoverAssetStore {
             staged = tempStagingPort.createTempFile(
                     "music-cover", "omninest-music-cover-", "." + cover.extension());
             Files.write(staged, cover.bytes());
+            // 共享空间曲目封面写入 SHARED 空间避免非上传成员 403；个人空间沿用默认 7 参签名。
+            if (sourceFile.spaceType() == SpaceType.SHARED) {
+                return derivedAssetStorageService.store(
+                        ownerUserId,
+                        COVER_RESOURCE_TYPE,
+                        sourceFile.id(),
+                        COVER_ASSET_TYPE,
+                        "cover." + cover.extension(),
+                        cover.mimeType(),
+                        staged,
+                        SpaceType.SHARED
+                );
+            }
             return derivedAssetStorageService.store(
                     ownerUserId,
                     COVER_RESOURCE_TYPE,

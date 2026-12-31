@@ -281,10 +281,11 @@ extension _DesktopPhotosActions on _DesktopPhotosPageState {
     final ids = _selection.toList(growable: false);
     // `toggleFavorite` 要真实当前值，否则会把「已在收藏」误判成收藏。
     final visible = <String, PhotoItem>{
-      for (final photo
-          in ref.read(photoFavoritesProvider).asData?.value.items ??
-              const <PhotoItem>[])
-        photo.id: photo,
+      if (ref.exists(photoFavoritesProvider))
+        for (final photo
+            in ref.read(photoFavoritesProvider).asData?.value.items ??
+                const <PhotoItem>[])
+          photo.id: photo,
       for (final photo
           in ref.read(photoListProvider).asData?.value.items ??
               const <PhotoItem>[])
@@ -299,14 +300,21 @@ extension _DesktopPhotosActions on _DesktopPhotosPageState {
       _update(() {
         _selection.clear();
         _selectionMode = false;
+        _lastSelectedPhotoId = null;
       });
+      ref.read(desktopShellProvider.notifier).clearDetail();
       return;
     }
     _update(() => _selectionBusy = true);
+    PhotoItem? currentOptimistic;
+    final repo = ref.read(photoRepositoryProvider);
+    final cache = ref.read(photoDetailMemoryCacheProvider);
     try {
-      final repo = ref.read(photoRepositoryProvider);
-      final cache = ref.read(photoDetailMemoryCacheProvider);
       for (final photo in pending) {
+        if (!mounted) {
+          return;
+        }
+        currentOptimistic = photo;
         if (ref.exists(photoListProvider)) {
           ref
               .read(photoListProvider.notifier)
@@ -325,6 +333,10 @@ extension _DesktopPhotosActions on _DesktopPhotosPageState {
         final cached = cache.get(photo.id);
         cache.put((cached ?? photo).copyWith(favorite: true));
         await repo.addFavorite(photo.id);
+        currentOptimistic = null;
+        if (!mounted) {
+          return;
+        }
         if (ref.exists(photoDetailProvider(photo.id))) {
           ref.invalidate(photoDetailProvider(photo.id));
         }
@@ -335,13 +347,35 @@ extension _DesktopPhotosActions on _DesktopPhotosPageState {
       _update(() {
         _selection.clear();
         _selectionMode = false;
+        _lastSelectedPhotoId = null;
       });
+      ref.read(desktopShellProvider.notifier).clearDetail();
       showDesktopToast(
         context,
         l10n.desktopPhotosFavorited(pending.length),
         icon: DesktopIcons.heart,
       );
     } on Object catch (error) {
+      final failed = currentOptimistic;
+      if (failed != null && mounted) {
+        if (ref.exists(photoListProvider)) {
+          ref
+              .read(photoListProvider.notifier)
+              .applyFavoriteLocal(failed.id, false);
+        }
+        if (ref.exists(photoFavoritesProvider)) {
+          ref
+              .read(photoFavoritesProvider.notifier)
+              .applyFavoriteLocal(failed.id, false);
+        }
+        if (ref.exists(photoCenterControllerProvider)) {
+          ref
+              .read(photoCenterControllerProvider.notifier)
+              .applyFavoriteLocal(failed.id, false, fallbackItem: failed);
+        }
+        final cached = cache.get(failed.id);
+        cache.put((cached ?? failed).copyWith(favorite: false));
+      }
       if (mounted) {
         showDesktopToast(
           context,
@@ -1112,17 +1146,34 @@ extension _DesktopPhotosSingleActions on _DesktopPhotosPageState {
       return;
     }
     try {
+      final repo = ref.read(photoRepositoryProvider);
+      var downloadUrl = url.trim();
+      var sizeBytes = photo.fileSize;
+      if (downloadUrl.isEmpty) {
+        final fresh = await repo.getPhoto(photo.id);
+        if (!mounted) return;
+        downloadUrl = fresh.sourceUrl?.trim() ?? '';
+        sizeBytes = fresh.fileSize;
+      }
+      if (downloadUrl.isEmpty) {
+        showDesktopToast(
+          context,
+          l10n.photosDownloadNeedsOriginal,
+          kind: DesktopToastKind.warn,
+          icon: DesktopIcons.download,
+        );
+        return;
+      }
       final ext = photo.format.isEmpty ? 'jpg' : photo.format.toLowerCase();
       final name = '${photo.title}.$ext';
       final path = await resolvePhotoExportPath(suggestedName: name);
       if (path == null || !mounted) return;
-      await ref
-          .read(photoRepositoryProvider)
-          .downloadPhotoFile(
-            url: url,
-            sizeBytes: photo.fileSize,
-            destinationPath: path,
-          );
+      await repo.downloadPhotoFile(
+        url: downloadUrl,
+        sizeBytes: sizeBytes,
+        destinationPath: path,
+      );
+      if (!mounted) return;
       await deliverPhotoExport(path: path, fileName: name);
       if (!mounted) return;
       showDesktopToast(

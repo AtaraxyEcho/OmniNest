@@ -80,8 +80,8 @@ class MusicLyricScrollModeController extends AsyncNotifier<bool> {
 
 /// 曲目级歌词延迟（设备本地，毫秒）：仅覆盖当前曲目，null 表示未设置，
 /// 生效优先级高于全局视觉设置里的 offsetMs。按曲目 family 隔离。
-final musicTrackLyricOffsetProvider =
-    AsyncNotifierProvider.family<MusicTrackLyricOffsetController, int?, String>(
+final musicTrackLyricOffsetProvider = AsyncNotifierProvider.autoDispose
+    .family<MusicTrackLyricOffsetController, int?, String>(
       MusicTrackLyricOffsetController.new,
     );
 

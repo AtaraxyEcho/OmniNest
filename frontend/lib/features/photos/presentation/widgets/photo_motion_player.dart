@@ -31,9 +31,10 @@ class _PhotoMotionPlayerState extends State<PhotoMotionPlayer> {
     _player = Player(configuration: const PlayerConfiguration(muted: true));
     registerActiveMediaPlayer(_player);
     _controller = VideoController(_player);
-    _errorSubscription = _player.stream.error.listen(
-      (_) => widget.onError?.call(),
-    );
+    _errorSubscription = _player.stream.error.listen((_) {
+      if (!mounted) return;
+      widget.onError?.call();
+    });
     unawaited(_player.setPlaylistMode(PlaylistMode.loop));
     unawaited(_player.open(Media(widget.url)));
   }

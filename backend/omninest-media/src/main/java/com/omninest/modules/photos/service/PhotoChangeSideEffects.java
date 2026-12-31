@@ -13,6 +13,8 @@ import java.util.stream.Collectors;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 照片行变更后的统一收尾副作用：相册落库计数重算、逐张同步事件与看板缓存失效。
@@ -61,12 +63,22 @@ public class PhotoChangeSideEffects {
     }
 
     /**
-     * 失效当前用户的相册看板缓存。
+     * 失效当前用户的相册看板缓存；若处于活跃事务内则延后至提交后执行，避免并发回填提交前脏数据。
      *
      * @param ownerUserId 所有者用户 ID
      */
     public void invalidateDashboardCache(UUID ownerUserId) {
-        readThroughCache.invalidate(DASHBOARD_CACHE_KEY + ownerUserId);
+        String key = DASHBOARD_CACHE_KEY + ownerUserId;
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    readThroughCache.invalidate(key);
+                }
+            });
+            return;
+        }
+        readThroughCache.invalidate(key);
     }
 
     /**

@@ -68,76 +68,78 @@ class _DesktopReaderStatsPageState
     });
     final overview = overviewAsync.asData?.value ?? _lastOverview;
 
-    return SingleChildScrollView(
-      child: DesktopPage(
-        maxWidth: 980,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: DesktopLink(
-                label: l10n.desktopNavReader,
-                icon: DesktopIcons.left,
-                trailing: false,
-                onPressed:
-                    () => exitDetailRoute(
-                      context,
-                      fallbackRoute: DesktopRoutes.reader,
-                    ),
-              ),
-            ),
-          ),
-          DesktopPageHead(
-            eyebrow: l10n.desktopNavReader,
-            title: l10n.readerStatsTitle,
-            subtitle: l10n.readerStatsActivity,
-            actions: [
-              DesktopButton(
-                label: l10n.readerRefresh,
-                icon: DesktopIcons.retry,
-                variant: DesktopButtonVariant.ghost,
-                onPressed: () {
-                  ref.invalidate(readerStatsOverviewProvider);
-                  ref.invalidate(readerStatsProvider);
-                },
-              ),
-            ],
-          ),
-          if (overview != null)
-            _DesktopReaderStatsBody(
-              overview: overview,
-              streak: _streakOf(overview),
-            )
-          else if (overviewAsync.hasError)
-            DesktopErrorView(
-              message:
-                  describeUserFacingError(
-                    overviewAsync.error!,
-                    l10n: l10n,
-                  ).displayMessage,
-              onRetry: () => ref.invalidate(readerStatsOverviewProvider),
-            )
-          else
-            DesktopCard(
-              child: SizedBox(
-                height: 180,
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const AppLoading(),
-                      const SizedBox(height: 12),
-                      Text(
-                        l10n.readerStatsTitle,
-                        style: DesktopType.dense(skin.text3),
+    return DesktopScrollTopFade(
+      child: SingleChildScrollView(
+        child: DesktopPage(
+          maxWidth: 980,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: DesktopLink(
+                  label: l10n.desktopNavReader,
+                  icon: DesktopIcons.left,
+                  trailing: false,
+                  onPressed:
+                      () => exitDetailRoute(
+                        context,
+                        fallbackRoute: DesktopRoutes.reader,
                       ),
-                    ],
-                  ),
                 ),
               ),
             ),
-        ],
+            DesktopPageHead(
+              eyebrow: l10n.desktopNavReader,
+              title: l10n.readerStatsTitle,
+              subtitle: l10n.readerStatsActivity,
+              actions: [
+                DesktopButton(
+                  label: l10n.readerRefresh,
+                  icon: DesktopIcons.retry,
+                  variant: DesktopButtonVariant.ghost,
+                  onPressed: () {
+                    ref.invalidate(readerStatsOverviewProvider);
+                    ref.invalidate(readerStatsProvider);
+                  },
+                ),
+              ],
+            ),
+            if (overview != null)
+              _DesktopReaderStatsBody(
+                overview: overview,
+                streak: _streakOf(overview),
+              )
+            else if (overviewAsync.hasError)
+              DesktopErrorView(
+                message:
+                    describeUserFacingError(
+                      overviewAsync.error!,
+                      l10n: l10n,
+                    ).displayMessage,
+                onRetry: () => ref.invalidate(readerStatsOverviewProvider),
+              )
+            else
+              DesktopCard(
+                child: SizedBox(
+                  height: 180,
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const AppLoading(),
+                        const SizedBox(height: 12),
+                        Text(
+                          l10n.readerStatsTitle,
+                          style: DesktopType.dense(skin.text3),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -506,121 +508,123 @@ class DesktopReaderAdminPage extends ConsumerWidget {
           return percent > 0 && percent < 100;
         }).toList();
 
-    return SingleChildScrollView(
-      child: DesktopPage(
-        maxWidth: 980,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: DesktopLink(
-                label: l10n.desktopNavReader,
-                icon: DesktopIcons.left,
-                trailing: false,
-                onPressed:
-                    () => exitDetailRoute(
-                      context,
-                      fallbackRoute: DesktopRoutes.reader,
-                    ),
+    return DesktopScrollTopFade(
+      child: SingleChildScrollView(
+        child: DesktopPage(
+          maxWidth: 980,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: DesktopLink(
+                  label: l10n.desktopNavReader,
+                  icon: DesktopIcons.left,
+                  trailing: false,
+                  onPressed:
+                      () => exitDetailRoute(
+                        context,
+                        fallbackRoute: DesktopRoutes.reader,
+                      ),
+                ),
               ),
             ),
-          ),
-          DesktopPageHead(
-            eyebrow: l10n.desktopNavReader,
-            title: l10n.readerAdminModuleTitle,
-            subtitle: l10n.readerAdminModuleSubtitle,
-            actions: [
-              DesktopButton(
-                label: l10n.readerRefresh,
-                icon: DesktopIcons.retry,
-                variant: DesktopButtonVariant.ghost,
-                onPressed:
-                    () =>
-                        ref
-                            .read(readerCenterControllerProvider.notifier)
-                            .refresh(),
-              ),
-            ],
-          ),
-          InfiniteScrollTrigger(
-            enabled:
-                (stateAsync.asData?.value.itemsHasMore ?? false) &&
-                !(stateAsync.asData?.value.itemsLoadingMore ?? false),
-            onLoadMore:
-                () =>
-                    ref
-                        .read(readerCenterControllerProvider.notifier)
-                        .loadMoreItems(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                DesktopCard(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      DesktopEyebrow(l10n.readerImports),
-                      const SizedBox(height: 14),
-                      const ImportFromDeviceButton(),
-                      if (importJobs.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        for (final job in importJobs)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: ImportJobRow(job: job),
-                          ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                DesktopCard(
-                  padding: const EdgeInsets.all(20),
-                  child: ImportSection(
-                    onImported:
-                        () =>
-                            ref
-                                .read(readerCenterControllerProvider.notifier)
-                                .refresh(),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                DesktopCard(
-                  padding: const EdgeInsets.all(20),
-                  child: MetadataSection(items: items),
-                ),
-                const SizedBox(height: 16),
-                DesktopCard(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          DesktopEyebrow(l10n.readerHistory),
-                          const SizedBox(width: 8),
-                          DesktopChip('${inProgressItems.length}'),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      if (inProgressItems.isEmpty)
-                        Text(
-                          l10n.adminHistoryEmpty,
-                          style: DesktopType.dense(skin.text3),
-                        )
-                      else
-                        for (var i = 0; i < inProgressItems.length; i++) ...[
-                          if (i > 0) Divider(height: 1, color: skin.line),
-                          _DesktopInProgressRow(item: inProgressItems[i]),
-                        ],
-                    ],
-                  ),
+            DesktopPageHead(
+              eyebrow: l10n.desktopNavReader,
+              title: l10n.readerAdminModuleTitle,
+              subtitle: l10n.readerAdminModuleSubtitle,
+              actions: [
+                DesktopButton(
+                  label: l10n.readerRefresh,
+                  icon: DesktopIcons.retry,
+                  variant: DesktopButtonVariant.ghost,
+                  onPressed:
+                      () =>
+                          ref
+                              .read(readerCenterControllerProvider.notifier)
+                              .refresh(),
                 ),
               ],
             ),
-          ),
-        ],
+            InfiniteScrollTrigger(
+              enabled:
+                  (stateAsync.asData?.value.itemsHasMore ?? false) &&
+                  !(stateAsync.asData?.value.itemsLoadingMore ?? false),
+              onLoadMore:
+                  () =>
+                      ref
+                          .read(readerCenterControllerProvider.notifier)
+                          .loadMoreItems(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DesktopCard(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        DesktopEyebrow(l10n.readerImports),
+                        const SizedBox(height: 14),
+                        const ImportFromDeviceButton(),
+                        if (importJobs.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          for (final job in importJobs)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: ImportJobRow(job: job),
+                            ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  DesktopCard(
+                    padding: const EdgeInsets.all(20),
+                    child: ImportSection(
+                      onImported:
+                          () =>
+                              ref
+                                  .read(readerCenterControllerProvider.notifier)
+                                  .refresh(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  DesktopCard(
+                    padding: const EdgeInsets.all(20),
+                    child: MetadataSection(items: items),
+                  ),
+                  const SizedBox(height: 16),
+                  DesktopCard(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            DesktopEyebrow(l10n.readerHistory),
+                            const SizedBox(width: 8),
+                            DesktopChip('${inProgressItems.length}'),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (inProgressItems.isEmpty)
+                          Text(
+                            l10n.adminHistoryEmpty,
+                            style: DesktopType.dense(skin.text3),
+                          )
+                        else
+                          for (var i = 0; i < inProgressItems.length; i++) ...[
+                            if (i > 0) Divider(height: 1, color: skin.line),
+                            _DesktopInProgressRow(item: inProgressItems[i]),
+                          ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

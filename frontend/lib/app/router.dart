@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omninest/app/boot_gate.dart';
 import 'package:omninest/app/desktop/desktop_shell.dart';
+import 'package:omninest/app/desktop/desktop_workspace_keep_alive.dart';
 import 'package:omninest/app/desktop/pages/desktop_activity_pages.dart';
 import 'package:omninest/app/desktop/pages/desktop_comic_import_page.dart';
 import 'package:omninest/app/desktop/pages/desktop_file_preview_page.dart';
@@ -262,6 +263,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               _isDesktopRouteContext(context)
                   ? DesktopWorkspaceShell(
                     path: state.uri.toString(),
+                    keepAliveModules: _desktopKeepAliveModules,
                     child: child,
                   )
                   : child;
@@ -480,19 +482,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           // 音乐/照片/影视不再占据一级导航，作为全屏模块页从 Library 或
           // 深链进入；移动壳层启用时经 MobileHostedRoute 补挂 scope，模块
           // 页分叉移动形态（样例 module-overlay）且页内弹窗走底部面板。
+          // 桌面端由 DesktopWorkspaceKeepAliveHost 懒挂载保活，切离再切回零冷重建。
           _animatedRoute(
             '/music',
             (state) => const DesktopFormSwitch(
-              desktop: DesktopMusicPage(),
+              desktop: DesktopWorkspaceKeepAliveAnchor(
+                routePath: '/music',
+                fallback: DesktopMusicPage(),
+              ),
               mobile: MobileHostedRoute(child: MusicCenterPage()),
             ),
           ),
           _animatedRoute(
             '/photos',
             (state) => DesktopFormSwitch(
-              desktop: DesktopPhotosPage(
-                initialTab: desktopPhotosTabFromSection(
-                  state.uri.queryParameters['section'],
+              desktop: DesktopWorkspaceKeepAliveAnchor(
+                routePath: '/photos',
+                fallback: DesktopPhotosPage(
+                  initialTab: desktopPhotosTabFromSection(
+                    state.uri.queryParameters['section'],
+                  ),
                 ),
               ),
               mobile: MobileHostedRoute(child: photosPageFromRoute(state)),
@@ -874,6 +883,27 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   });
   return router;
 });
+
+/// 桌面端工作区独立模块（`/music`、`/photos`）懒挂载保活构造表。
+///
+/// 两页在移动端需要 `context.push(...)`，不能迁入 `StatefulShellRoute`；
+/// 在桌面端通过 `DesktopWorkspaceKeepAliveHost` 按需懒挂载并保活，消除切离再切回的冷重建。
+final Map<String, DesktopKeepAliveBuilder> _desktopKeepAliveModules =
+    <String, DesktopKeepAliveBuilder>{
+      '/music':
+          (context, uri, sectionToken) =>
+              routeSurface('/music', const DesktopMusicPage()),
+      '/photos':
+          (context, uri, sectionToken) => routeSurface(
+            '/photos',
+            DesktopPhotosPage(
+              initialTab: desktopPhotosTabFromSection(
+                uri.queryParameters['section'],
+              ),
+              sectionNavigationToken: sectionToken,
+            ),
+          ),
+    };
 
 /// 为 StatefulShellRoute 非活跃分支包裹 `ExcludeSemantics(excluding: index != currentIndex)`
 /// 并在根节点声明 `Semantics(explicitChildNodes: true)`，彻底消除 Windows `Offstage`

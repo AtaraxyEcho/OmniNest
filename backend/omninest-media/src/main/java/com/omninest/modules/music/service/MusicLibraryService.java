@@ -55,6 +55,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -62,6 +63,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 提供本地音乐曲库查询、收藏、历史和资源转换能力。
@@ -524,11 +527,16 @@ public class MusicLibraryService {
         MusicTrack track = requireReadableTrack(ownerUserId, trackId);
         boolean created = favoriteRepository.findByOwnerUserIdAndTrackId(ownerUserId, trackId).isEmpty();
         if (created) {
-            MusicFavorite favorite = new MusicFavorite();
-            favorite.setOwnerUserId(ownerUserId);
-            favorite.setTrackId(trackId);
-            favoriteRepository.save(favorite);
-            recordTrackEvent(ownerUserId, track, SyncAction.UPDATED, Map.of("favorite", true));
+            try {
+                MusicFavorite favorite = new MusicFavorite();
+                favorite.setOwnerUserId(ownerUserId);
+                favorite.setTrackId(trackId);
+                favoriteRepository.save(favorite);
+                recordTrackEvent(ownerUserId, track, SyncAction.UPDATED, Map.of("favorite", true));
+                invalidateDashboardCacheAfterCommit(ownerUserId);
+            } catch (DataIntegrityViolationException ignored) {
+                // 并发双击收藏已落库，幂等返回即可。
+            }
         }
         return toTrackDto(track, true);
     }
@@ -539,7 +547,22 @@ public class MusicLibraryService {
         MusicTrack track = requireReadableTrack(ownerUserId, trackId);
         favoriteRepository.deleteByOwnerUserIdAndTrackId(ownerUserId, trackId);
         recordTrackEvent(ownerUserId, track, SyncAction.UPDATED, Map.of("favorite", false));
+        invalidateDashboardCacheAfterCommit(ownerUserId);
         return toTrackDto(track, false);
+    }
+
+    private void invalidateDashboardCacheAfterCommit(UUID ownerUserId) {
+        String key = "omninest:dashboard:music:" + ownerUserId;
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    readThroughCache.invalidate(key);
+                }
+            });
+            return;
+        }
+        readThroughCache.invalidate(key);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -604,7 +627,7 @@ public class MusicLibraryService {
         }
         history.setPlayDuration(listenedSeconds);
         playHistoryRepository.save(history);
-        readThroughCache.invalidate("omninest:dashboard:music:" + ownerUserId);
+        invalidateDashboardCacheAfterCommit(ownerUserId);
         return listenedSeconds;
     }
 
@@ -1004,11 +1027,11 @@ public class MusicLibraryService {
             return Map.of();
         }
         Map<UUID, String> covers = new LinkedHashMap<>();
-        SpaceType sharedType = sharedVisibility(viewerUserId);
+        boolean includeShared = sharedVisibility(viewerUserId) != null;
         for (int start = 0; start < albumIds.size(); start += IN_BATCH_SIZE) {
             int end = Math.min(start + IN_BATCH_SIZE, albumIds.size());
-            List<MusicTrack> tracks = trackRepository.findVisibleTracksForAlbums(
-                    viewerUserId, sharedType, albumIds.subList(start, end));
+            List<MusicTrack> tracks = trackRepository.findFirstVisibleCoverTracksForAlbums(
+                    viewerUserId, includeShared, albumIds.subList(start, end));
             if (tracks == null) {
                 continue;
             }

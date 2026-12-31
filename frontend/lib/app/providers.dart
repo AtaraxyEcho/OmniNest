@@ -18,6 +18,7 @@ import 'package:omninest/features/files/application/media_import_service.dart';
 import 'package:omninest/features/files/data/file_providers.dart';
 import 'package:omninest/features/music/data/music_api.dart';
 import 'package:omninest/features/music/data/music_cover_cache.dart';
+import 'package:omninest/features/photos/data/photo_grid_thumbnail_fetcher.dart';
 import 'package:omninest/features/music/data/music_progress_repository.dart';
 import 'package:omninest/features/notifications/data/notification_email_admin_api.dart';
 import 'package:omninest/features/notifications/data/notification_type_api.dart';
@@ -56,8 +57,9 @@ final apiClientProvider = Provider<ApiClient>((ref) {
     0,
     CapabilityGateInterceptor(readPermissions: readPermissions),
   );
-  // 封面专域缓存的下载客户端与 ApiClient 同生命周期，重建时刷新引用。
+  // 封面与照片墙微缩图专域缓存的下载客户端与 ApiClient 同生命周期，重建时刷新引用。
   MusicCoverCache.configure(apiClient.dio);
+  PhotoGridThumbnailFetcher.configure(apiClient.dio);
   // 服务器切换会让 Provider 重建，旧客户端的连接池与拦截器必须随之关闭；
   // 新客户端已在重建时重新注册，不会误关当前实例。
   ref.onDispose(() => apiClient.dio.close(force: true));

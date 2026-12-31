@@ -323,6 +323,68 @@ void main() {
     expect(feedback, findsNothing);
   });
 
+  testWidgets('常规单击（按下 120ms 越过 90ms 按压预览阈值但未达 300ms 拖拽）首次点击即打开详情页', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = kDesktopViewport;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final router = GoRouter(
+      initialLocation: '/photos',
+      routes: [
+        GoRoute(
+          path: '/photos',
+          builder: (context, state) => const DesktopPhotosPage(),
+        ),
+        GoRoute(
+          path: '/photos/:photoId',
+          builder:
+              (context, state) => Center(
+                child: Text('viewer:${state.pathParameters['photoId']}'),
+              ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: desktopSeedOverrides(),
+        child: MaterialApp.router(
+          routerConfig: router,
+          theme: DesktopTheme.resolve(isDark: true, accent: DesktopAccent.sage),
+          localizationsDelegates: kOmniNestLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          builder:
+              (context, child) => DesktopRouterScope(
+                router: router,
+                child: child ?? const SizedBox.shrink(),
+              ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 320));
+
+    final target = find.byKey(const ValueKey<String>('desktop-photo-p-1'));
+    final gesture = await tester.startGesture(
+      tester.getCenter(target),
+      kind: PointerDeviceKind.mouse,
+    );
+    // 模拟真实鼠标按住 120ms（越过 90ms photoReorderPressPreview 触发点但未达 300ms 拖拽阈值）。
+    await tester.pump(const Duration(milliseconds: 120));
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    expect(find.text('viewer:p-1'), findsOneWidget);
+  });
+
   testWidgets('收藏页只列收藏的照片', (tester) async {
     await pumpPhotos(tester);
     await tester.tap(find.text('Favorites').last);

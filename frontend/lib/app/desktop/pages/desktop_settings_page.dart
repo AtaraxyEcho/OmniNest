@@ -96,6 +96,7 @@ class DesktopSettingsPage extends ConsumerStatefulWidget {
 }
 
 class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
+  final ScrollController _contentScroll = ScrollController();
   final GlobalKey _weatherCardKey = GlobalKey();
   bool _pendingWeatherScroll = false;
 
@@ -146,10 +147,19 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
   void _selectSection(DesktopSettingsSection next) {
     if (_section != next) {
       setState(() => _section = next);
+      if (_contentScroll.hasClients && _contentScroll.offset > 0) {
+        _contentScroll.jumpTo(0);
+      }
     }
     if (GoRouter.maybeOf(context) != null) {
       desktopGo(context, '/profile?section=${next.name}');
     }
+  }
+
+  @override
+  void dispose() {
+    _contentScroll.dispose();
+    super.dispose();
   }
 
   @override
@@ -295,37 +305,39 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
               builder: (context, constraints) {
                 final narrow = constraints.maxWidth < 900;
                 if (narrow) {
-                  return SingleChildScrollView(
-                    padding: EdgeInsets.only(bottom: bottomClearance),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        header,
-                        wrapNavSurface(
-                          Wrap(
-                            spacing: 4,
-                            runSpacing: 4,
-                            children: [
-                              for (final section
-                                  in DesktopSettingsSection.values)
-                                _NavRow(
-                                  label: labels[section] ?? '',
-                                  icon: icons[section]!,
-                                  active: _section == section,
-                                  compactPill: true,
-                                  liveDot:
-                                      section ==
-                                          DesktopSettingsSection.backdrop &&
-                                      backdropLive,
-                                  onTap: () => _selectSection(section),
-                                ),
-                            ],
+                  return DesktopScrollTopFade(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.only(bottom: bottomClearance),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          header,
+                          wrapNavSurface(
+                            Wrap(
+                              spacing: 4,
+                              runSpacing: 4,
+                              children: [
+                                for (final section
+                                    in DesktopSettingsSection.values)
+                                  _NavRow(
+                                    label: labels[section] ?? '',
+                                    icon: icons[section]!,
+                                    active: _section == section,
+                                    compactPill: true,
+                                    liveDot:
+                                        section ==
+                                            DesktopSettingsSection.backdrop &&
+                                        backdropLive,
+                                    onTap: () => _selectSection(section),
+                                  ),
+                              ],
+                            ),
+                            padding: const EdgeInsets.all(6),
                           ),
-                          padding: const EdgeInsets.all(6),
-                        ),
-                        const SizedBox(height: 16),
-                        sectionContent,
-                      ],
+                          const SizedBox(height: 16),
+                          sectionContent,
+                        ],
+                      ),
                     ),
                   );
                 }
@@ -339,36 +351,47 @@ class _DesktopSettingsPageState extends ConsumerState<DesktopSettingsPage> {
                         children: [
                           SizedBox(
                             width: 224,
-                            child: SingleChildScrollView(
-                              padding: EdgeInsets.only(bottom: bottomClearance),
-                              child: wrapNavSurface(
-                                Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    for (final section
-                                        in DesktopSettingsSection.values)
-                                      _NavRow(
-                                        label: labels[section] ?? '',
-                                        icon: icons[section]!,
-                                        active: _section == section,
-                                        liveDot:
-                                            section ==
-                                                DesktopSettingsSection
-                                                    .backdrop &&
-                                            backdropLive,
-                                        onTap: () => _selectSection(section),
-                                      ),
-                                  ],
+                            child: DesktopScrollTopFade(
+                              fadeSpanPx: 22.0,
+                              child: SingleChildScrollView(
+                                padding: EdgeInsets.only(
+                                  bottom: bottomClearance,
+                                ),
+                                child: wrapNavSurface(
+                                  Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (final section
+                                          in DesktopSettingsSection.values)
+                                        _NavRow(
+                                          label: labels[section] ?? '',
+                                          icon: icons[section]!,
+                                          active: _section == section,
+                                          liveDot:
+                                              section ==
+                                                  DesktopSettingsSection
+                                                      .backdrop &&
+                                              backdropLive,
+                                          onTap: () => _selectSection(section),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                           const SizedBox(width: 24),
                           Expanded(
-                            child: SingleChildScrollView(
-                              padding: EdgeInsets.only(bottom: bottomClearance),
-                              child: sectionContent,
+                            child: DesktopScrollTopFade(
+                              fadeSpanPx: 24.0,
+                              child: SingleChildScrollView(
+                                controller: _contentScroll,
+                                padding: EdgeInsets.only(
+                                  bottom: bottomClearance,
+                                ),
+                                child: sectionContent,
+                              ),
                             ),
                           ),
                         ],

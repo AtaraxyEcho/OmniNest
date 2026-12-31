@@ -50,9 +50,23 @@ class PhotoCoverRecoveryController extends Notifier<int> {
 
   Future<void> _recover() async {
     try {
-      await ref
-          .read(photoCenterControllerProvider.notifier)
-          .refreshForRealtime();
+      final tasks = <Future<void>>[];
+      final hasDesktopPaged =
+          ref.exists(photoListProvider) || ref.exists(photoFavoritesProvider);
+      if (ref.exists(photoCenterControllerProvider) || !hasDesktopPaged) {
+        tasks.add(
+          ref.read(photoCenterControllerProvider.notifier).refreshForRealtime(),
+        );
+      }
+      if (ref.exists(photoListProvider)) {
+        tasks.add(ref.read(photoListProvider.notifier).refreshSilently());
+      }
+      if (ref.exists(photoFavoritesProvider)) {
+        tasks.add(ref.read(photoFavoritesProvider.notifier).refreshSilently());
+      }
+      if (tasks.isNotEmpty) {
+        await Future.wait(tasks);
+      }
     } on Exception catch (error) {
       // 恢复刷新失败不重试：到达次数上限前下一次失败上报会再触发。
       devLog('相册封面自愈刷新失败: $error');

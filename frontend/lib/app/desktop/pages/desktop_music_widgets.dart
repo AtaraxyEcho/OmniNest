@@ -1712,42 +1712,40 @@ class _AlbumCoverWithVinyl extends StatelessWidget {
             return Stack(
               clipBehavior: Clip.none,
               children: [
-                // 悬停从封套右侧平滑滑出并轻微旋转的黑胶盘。
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: AnimatedContainer(
-                        duration: DesktopMotion.of(
-                          context,
-                          const Duration(milliseconds: 340),
-                        ),
-                        curve: DesktopMotion.spring,
-                        transform: Matrix4.translationValues(slideOffset, 0, 0),
-                        child: AnimatedRotation(
-                          turns: hovered ? 0.08 : 0.0,
+                // 悬停时再挂载从封套右侧滑出并微旋的黑胶盘，静止态零隐式动画与径向渐变开销。
+                if (hovered)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween<double>(begin: 0.0, end: 1.0),
                           duration: DesktopMotion.of(
                             context,
-                            const Duration(milliseconds: 420),
+                            DesktopMotion.pane,
                           ),
-                          curve: DesktopMotion.ease,
-                          child: AnimatedOpacity(
-                            duration: DesktopMotion.of(
-                              context,
-                              DesktopMotion.fast,
-                            ),
-                            opacity: hovered ? 1.0 : 0.0,
-                            alwaysIncludeSemantics: true,
-                            child: _AlbumSlideVinyl(
-                              size: discSize,
-                              accent: accent,
-                            ),
+                          curve: DesktopMotion.spring,
+                          builder: (context, t, child) {
+                            return Transform.translate(
+                              offset: Offset(slideOffset * t, 0),
+                              child: Transform.rotate(
+                                angle: 0.08 * 2 * 3.141592653589793 * t,
+                                child: Opacity(
+                                  opacity: t.clamp(0.0, 1.0),
+                                  alwaysIncludeSemantics: true,
+                                  child: child,
+                                ),
+                              ),
+                            );
+                          },
+                          child: _AlbumSlideVinyl(
+                            size: discSize,
+                            accent: accent,
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
                 // 专辑封面主体。
                 Positioned.fill(
                   child: AnimatedContainer(

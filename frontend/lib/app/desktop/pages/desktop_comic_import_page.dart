@@ -85,165 +85,167 @@ class _DesktopComicImportPageState
     });
     final previewPages = _manifest.pages.take(6).toList();
 
-    return SingleChildScrollView(
-      child: DesktopPage(
-        maxWidth: 960,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: DesktopLink(
-                label: l10n.desktopNavReader,
-                icon: DesktopIcons.left,
-                trailing: false,
-                onPressed:
-                    () => context.popOrGo('/reader/items/${widget.itemId}'),
+    return DesktopScrollTopFade(
+      child: SingleChildScrollView(
+        child: DesktopPage(
+          maxWidth: 960,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: DesktopLink(
+                  label: l10n.desktopNavReader,
+                  icon: DesktopIcons.left,
+                  trailing: false,
+                  onPressed:
+                      () => context.popOrGo('/reader/items/${widget.itemId}'),
+                ),
               ),
             ),
-          ),
-          DesktopPageHead(
-            eyebrow: l10n.desktopNavReader,
-            title: l10n.readerComicImportStatusTitle,
-            subtitle: widget.fileName.isNotEmpty ? widget.fileName : null,
-            actions: [
-              DesktopButton(
-                label: l10n.readerRefresh,
-                icon: DesktopIcons.retry,
-                variant: DesktopButtonVariant.soft,
-                busy: _isRefreshing,
-                onPressed: _isRefreshing ? null : _refreshManifest,
-              ),
-              DesktopButton(
-                label: l10n.readerDone,
-                variant: DesktopButtonVariant.primary,
-                onPressed:
-                    () => context.popOrGo('/reader/items/${widget.itemId}'),
-              ),
-            ],
-          ),
-          DesktopCard(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    DesktopChip(
-                      l10n.readerComicSourceCount(_manifest.sources.length),
-                    ),
-                    DesktopChip(
-                      l10n.readerComicCatalogCount(_manifest.catalog.length),
-                    ),
-                    DesktopChip(l10n.readerPageCount(_manifest.totalPages)),
-                  ],
+            DesktopPageHead(
+              eyebrow: l10n.desktopNavReader,
+              title: l10n.readerComicImportStatusTitle,
+              subtitle: widget.fileName.isNotEmpty ? widget.fileName : null,
+              actions: [
+                DesktopButton(
+                  label: l10n.readerRefresh,
+                  icon: DesktopIcons.retry,
+                  variant: DesktopButtonVariant.soft,
+                  busy: _isRefreshing,
+                  onPressed: _isRefreshing ? null : _refreshManifest,
                 ),
-                const SizedBox(height: 14),
-                Text(
-                  l10n.readerComicImportStatusValue(
-                    _localizedImportStatus(l10n, _manifest.importStatus),
-                  ),
-                  style: DesktopType.body(skin.text2),
+                DesktopButton(
+                  label: l10n.readerDone,
+                  variant: DesktopButtonVariant.primary,
+                  onPressed:
+                      () => context.popOrGo('/reader/items/${widget.itemId}'),
                 ),
-                if (_manifest.parseTask case final task?) ...[
-                  const SizedBox(height: 12),
-                  Row(
+              ],
+            ),
+            DesktopCard(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: SizedBox(
-                            height: 6,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                ColoredBox(color: skin.line),
-                                FractionallySizedBox(
-                                  alignment: Alignment.centerLeft,
-                                  widthFactor: (task.progress / 100).clamp(
-                                    0.0,
-                                    1.0,
+                      DesktopChip(
+                        l10n.readerComicSourceCount(_manifest.sources.length),
+                      ),
+                      DesktopChip(
+                        l10n.readerComicCatalogCount(_manifest.catalog.length),
+                      ),
+                      DesktopChip(l10n.readerPageCount(_manifest.totalPages)),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    l10n.readerComicImportStatusValue(
+                      _localizedImportStatus(l10n, _manifest.importStatus),
+                    ),
+                    style: DesktopType.body(skin.text2),
+                  ),
+                  if (_manifest.parseTask case final task?) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: SizedBox(
+                              height: 6,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  ColoredBox(color: skin.line),
+                                  FractionallySizedBox(
+                                    alignment: Alignment.centerLeft,
+                                    widthFactor: (task.progress / 100).clamp(
+                                      0.0,
+                                      1.0,
+                                    ),
+                                    child: ColoredBox(color: skin.accent),
                                   ),
-                                  child: ColoredBox(color: skin.accent),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        '${task.progress}%',
-                        style: DesktopType.mono(skin.text2),
-                      ),
-                    ],
-                  ),
+                        const SizedBox(width: 12),
+                        Text(
+                          '${task.progress}%',
+                          style: DesktopType.mono(skin.text2),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          DesktopCard(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                DesktopEyebrow(l10n.readerComicCatalogPreview),
-                const SizedBox(height: 12),
-                if (_manifest.catalog.isEmpty)
-                  Text(
-                    l10n.readerComicCatalogPending,
-                    style: DesktopType.dense(skin.text3),
-                  )
-                else
-                  ComicCatalogTree(
-                    nodes: _manifest.catalog,
-                    pages: _manifest.pages,
-                    sources: _manifest.sources,
-                    shrinkWrap: true,
-                  ),
-              ],
+            DesktopCard(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DesktopEyebrow(l10n.readerComicCatalogPreview),
+                  const SizedBox(height: 12),
+                  if (_manifest.catalog.isEmpty)
+                    Text(
+                      l10n.readerComicCatalogPending,
+                      style: DesktopType.dense(skin.text3),
+                    )
+                  else
+                    ComicCatalogTree(
+                      nodes: _manifest.catalog,
+                      pages: _manifest.pages,
+                      sources: _manifest.sources,
+                      shrinkWrap: true,
+                    ),
+                ],
+              ),
             ),
-          ),
-          DesktopCard(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                DesktopEyebrow(l10n.readerComicPagePreview),
-                const SizedBox(height: 12),
-                if (previewPages.isEmpty)
-                  Text(
-                    l10n.readerComicPagesPending,
-                    style: DesktopType.dense(skin.text3),
-                  )
-                else
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 6,
-                          childAspectRatio: 0.72,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 10,
-                        ),
-                    itemCount: previewPages.length,
-                    itemBuilder: (context, index) {
-                      return ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: _DesktopComicPageThumb(
-                          itemId: widget.itemId,
-                          page: previewPages[index],
-                        ),
-                      );
-                    },
-                  ),
-              ],
+            DesktopCard(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DesktopEyebrow(l10n.readerComicPagePreview),
+                  const SizedBox(height: 12),
+                  if (previewPages.isEmpty)
+                    Text(
+                      l10n.readerComicPagesPending,
+                      style: DesktopType.dense(skin.text3),
+                    )
+                  else
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 6,
+                            childAspectRatio: 0.72,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 10,
+                          ),
+                      itemCount: previewPages.length,
+                      itemBuilder: (context, index) {
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: _DesktopComicPageThumb(
+                            itemId: widget.itemId,
+                            page: previewPages[index],
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

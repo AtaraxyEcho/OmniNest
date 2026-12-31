@@ -1,9 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:omninest/app/desktop/desktop_backdrop_scope.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
+import 'package:omninest/app/desktop_smooth_scroll.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/core/widgets/backdrop_visual_scope.dart';
 import 'package:omninest/core/window/window_chrome_controller.dart';
@@ -50,14 +54,19 @@ class DesktopBackdropLayer extends ConsumerStatefulWidget {
   const DesktopBackdropLayer({
     required this.path,
     this.suppressed = false,
+    this.pauseOnly = false,
     super.key,
   });
 
   /// 当前工作区路径，用于判定「首页与音乐」范围。
   final String path;
 
-  /// 当前是否被沉浸路由（播放页、查看器、阅读器等）覆盖；置真时立即隐藏并暂停解码。
+  /// 当前是否被沉浸路由（播放页、查看器、阅读器等）覆盖；置真时隐藏并暂停解码。
   final bool suppressed;
+
+  /// 仅暂停视频/动态壁纸解码但保持画面不离屏隐藏：用于半透明渐入的照片查看器，
+  /// 避免在黑幕尚未淡入的第 0 帧直接把壁纸撤掉造成整屏黑闪。
+  final bool pauseOnly;
 
   @override
   ConsumerState<DesktopBackdropLayer> createState() =>
@@ -65,20 +74,68 @@ class DesktopBackdropLayer extends ConsumerStatefulWidget {
 }
 
 class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
+  static const Duration _scrollResumeDelay = Duration(milliseconds: 180);
+
   bool? _effectiveActive;
   int _pauseScheduleSeq = 0;
   bool _modalOpen = desktopModalOpenCountNotifier.value > 0;
+  bool _scrollPaused = DesktopScrollMotion.isWheelScrolling;
+  Timer? _scrollResumeTimer;
 
   @override
   void initState() {
     super.initState();
     desktopModalOpenCountNotifier.addListener(_onModalCountChanged);
+    DesktopScrollMotion.wheelScrollingListenable.addListener(
+      _onScrollMotionChanged,
+    );
   }
 
   @override
   void dispose() {
+    _scrollResumeTimer?.cancel();
     desktopModalOpenCountNotifier.removeListener(_onModalCountChanged);
+    DesktopScrollMotion.wheelScrollingListenable.removeListener(
+      _onScrollMotionChanged,
+    );
     super.dispose();
+  }
+
+  void _onScrollMotionChanged() {
+    if (!mounted) {
+      return;
+    }
+    if (DesktopScrollMotion.isWheelScrolling) {
+      _scrollResumeTimer?.cancel();
+      _scrollResumeTimer = null;
+      if (!_scrollPaused) {
+        _setScrollPausedSafe(true);
+      }
+      return;
+    }
+    _scrollResumeTimer?.cancel();
+    _scrollResumeTimer = Timer(_scrollResumeDelay, () {
+      if (!mounted || DesktopScrollMotion.isWheelScrolling) {
+        return;
+      }
+      if (_scrollPaused) {
+        _setScrollPausedSafe(false);
+      }
+    });
+  }
+
+  void _setScrollPausedSafe(bool value) {
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scrollPaused != value) {
+          setState(() => _scrollPaused = value);
+        }
+      });
+      return;
+    }
+    setState(() => _scrollPaused = value);
   }
 
   void _onModalCountChanged() {
@@ -105,7 +162,20 @@ class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
       return;
     }
     if (desiredActive) {
-      // 切入壁纸作用域时立即恢复活跃，同时作废此前排队的延后暂停回调。
+      // 从非壁纸页切入壁纸作用域（如切入 /music）时，延后 1 帧再唤醒视频/动态壁纸解码，
+      // 避免与目标页首帧布局/封面解码和 D3D11 光栅化争抢渲染线程。
+      if (!current) {
+        final seq = ++_pauseScheduleSeq;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || seq != _pauseScheduleSeq) {
+            return;
+          }
+          if (_effectiveActive != true) {
+            setState(() => _effectiveActive = true);
+          }
+        });
+        return;
+      }
       _pauseScheduleSeq++;
       _effectiveActive = true;
       return;
@@ -174,11 +244,20 @@ class _DesktopBackdropLayerState extends ConsumerState<DesktopBackdropLayer> {
       windowChromeControllerProvider.select((s) => s.isMinimized),
     );
     final visible = inScope && !widget.suppressed;
-    // 桌面弹层打开时底层已被全窗 BackdropFilter(blur: 6) 遮罩覆盖，暂停动态壁纸解码
-    // 可避免 Windows Impeller 下 30-60fps 视频帧持续触发全窗模糊重算与黑闪。
+    // 桌面弹层打开、活跃滚轮滚动或半透明查看器覆盖时暂停 4K 动态壁纸解码，
+    // 保持末帧可见不撤层：既释放核显视频解码/纹理上传带宽，又彻底避免画面黑闪。
     final desiredActive =
-        visible && motionAllowed && routeCurrent && !isMinimized && !_modalOpen;
-    _syncActiveState(desiredActive, immediatePause: widget.suppressed);
+        visible &&
+        !widget.pauseOnly &&
+        !_scrollPaused &&
+        motionAllowed &&
+        routeCurrent &&
+        !isMinimized &&
+        !_modalOpen;
+    _syncActiveState(
+      desiredActive,
+      immediatePause: widget.suppressed || _scrollPaused,
+    );
 
     // 切出壁纸作用域时不再返回空盒子：那样会把 AppBackdropSurface 连同
     // media_kit 的视频纹理整棵树卸载，点回首页再从零挂载，跨栏那一下的

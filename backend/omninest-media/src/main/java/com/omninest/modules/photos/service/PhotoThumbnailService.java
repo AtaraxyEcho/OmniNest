@@ -7,12 +7,20 @@ import com.omninest.modules.file.service.FileLifecycleGuard;
 import com.omninest.modules.media.domain.AssetType;
 import com.omninest.modules.media.domain.ResourceType;
 import com.omninest.modules.video.service.WebpThumbnailEncoder;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import javax.imageio.ImageIO;
 import lombok.extern.slf4j.Slf4j;
 import net.coobird.thumbnailator.Thumbnails;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,11 +51,15 @@ public class PhotoThumbnailService {
     private static final int MAX_THUMBNAIL_HEIGHT = 1024;
     private static final double JPEG_QUALITY = 0.82;
     private static final int WEBP_QUALITY = 82;
+    private static final int GRID_THUMB_MAX_EDGE_PX = 360;
+    private static final double GRID_THUMB_JPEG_QUALITY = 0.78;
 
     private static final String WEBP_MIME_TYPE = "image/webp";
     private static final String WEBP_FILE_NAME = "thumb.webp";
     private static final String JPEG_MIME_TYPE = "image/jpeg";
     private static final String JPEG_FILE_NAME = "thumb.jpg";
+    /** 照片墙网格专用 360px 轻量微缩图文件名（由 Worker 同步双产，历史存量由 {@link PhotoGridThumbnailService} 按需兜底）。 */
+    public static final String GRID_THUMB_FILE_NAME = "grid-thumb-360.jpg";
 
     /**
      * 兼容不启用 FFmpeg WebP 编码器的单元测试构造函数。
@@ -80,20 +92,25 @@ public class PhotoThumbnailService {
     }
 
     /**
-     * 检查指定源照片的缩略图元数据和物理对象是否可用。
+     * 检查指定源照片的缩略图元数据和物理对象是否可用（同时兼容 .webp 与历史/降级 .jpg）。
      *
      * @param ownerUserId 所有者用户 ID
      * @param fileNodeId 源照片文件节点 ID
      * @return 缩略图可用时返回 true
      */
     public boolean hasStoredThumbnail(UUID ownerUserId, UUID fileNodeId) {
-        return derivedAssetStorageService.isAvailable(
-                ownerUserId,
-                ResourceType.PHOTO_ITEM.getValue(),
-                fileNodeId,
-                AssetType.POSTER.getValue(),
-                preferredFileName()
-        );
+        for (String fileName : candidateFileNames()) {
+            if (derivedAssetStorageService.isAvailable(
+                    ownerUserId,
+                    ResourceType.PHOTO_ITEM.getValue(),
+                    fileNodeId,
+                    AssetType.POSTER.getValue(),
+                    fileName
+            )) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -104,26 +121,70 @@ public class PhotoThumbnailService {
      * @return 缩略图派生文件节点 ID；不可用时返回空
      */
     public Optional<UUID> findStoredThumbnailFileNodeId(UUID ownerUserId, UUID fileNodeId) {
-        return derivedAssetStorageService.findStoredFileNodeId(
-                ownerUserId,
-                ResourceType.PHOTO_ITEM.getValue(),
-                fileNodeId,
-                AssetType.POSTER.getValue(),
-                preferredFileName()
-        );
+        for (String fileName : candidateFileNames()) {
+            Optional<UUID> found = derivedAssetStorageService.findStoredFileNodeId(
+                    ownerUserId,
+                    ResourceType.PHOTO_ITEM.getValue(),
+                    fileNodeId,
+                    AssetType.POSTER.getValue(),
+                    fileName
+            );
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        return Optional.empty();
     }
 
     /**
      * 仅按数据库登记记录查询缩略图文件节点，不触发对象存储 HEAD 远程 IO，适合在事务内调用。
      */
     public Optional<UUID> findRegisteredThumbnailFileNodeId(UUID ownerUserId, UUID fileNodeId) {
-        return derivedAssetStorageService.findRegisteredFileNodeId(
+        for (String fileName : candidateFileNames()) {
+            Optional<UUID> found = derivedAssetStorageService.findRegisteredFileNodeId(
+                    ownerUserId,
+                    ResourceType.PHOTO_ITEM.getValue(),
+                    fileNodeId,
+                    AssetType.POSTER.getValue(),
+                    fileName
+            );
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * 仅按数据库登记记录收集源照片下全部候选格式的缩略图节点 ID（供彻底删除回收，避免 .jpg/.webp 双残留）。
+     */
+    public List<UUID> findAllRegisteredThumbnailFileNodeIds(UUID ownerUserId, UUID fileNodeId) {
+        List<UUID> ids = new ArrayList<>(3);
+        for (String fileName : candidateFileNames()) {
+            derivedAssetStorageService.findRegisteredFileNodeId(
+                    ownerUserId,
+                    ResourceType.PHOTO_ITEM.getValue(),
+                    fileNodeId,
+                    AssetType.POSTER.getValue(),
+                    fileName
+            ).ifPresent(ids::add);
+        }
+        derivedAssetStorageService.findRegisteredFileNodeId(
                 ownerUserId,
                 ResourceType.PHOTO_ITEM.getValue(),
                 fileNodeId,
                 AssetType.POSTER.getValue(),
-                preferredFileName()
-        );
+                GRID_THUMB_FILE_NAME
+        ).ifPresent(ids::add);
+        return ids;
+    }
+
+    private List<String> candidateFileNames() {
+        String preferred = preferredFileName();
+        String fallback = WEBP_FILE_NAME.equals(preferred)
+                ? JPEG_FILE_NAME
+                : WEBP_FILE_NAME;
+        return List.of(preferred, fallback);
     }
 
     /**
@@ -208,7 +269,7 @@ public class PhotoThumbnailService {
                 log.info("源文件在缩略图生成期间进入永久删除流程，放弃写入: fileNodeId={}", fileNodeId);
                 return null;
             }
-            return derivedAssetStorageService.store(
+            UUID storedCoverId = derivedAssetStorageService.store(
                     ownerUserId,
                     ResourceType.PHOTO_ITEM.getValue(),
                     fileNodeId,
@@ -217,6 +278,11 @@ public class PhotoThumbnailService {
                     targetMimeType,
                     outputFile
             );
+            if (storedCoverId != null) {
+                Path gridSource = intermediatePng != null ? intermediatePng : outputFile;
+                generateAndStoreGridThumbnailBestEffort(ownerUserId, fileNodeId, gridSource);
+            }
+            return storedCoverId;
         } catch (BusinessException ex) {
             log.warn("缩略图输入校验失败: fileNodeId={}, error={}", fileNodeId, ex.getMessage());
             return null;
@@ -231,6 +297,71 @@ public class PhotoThumbnailService {
 
     private boolean isWebpEnabled() {
         return webpThumbnailEncoder != null && webpThumbnailEncoder.isAvailable();
+    }
+
+    /**
+     * 在 Worker 生成 1024px 缩略图的同时，利用已转正且缩放后的中间图顺带产出 360px 网格微缩图；
+     * 属于最佳努力加速项，失败不影响主缩略图流程，小图（长边 ≤ 360px）不重复存储。
+     */
+    private void generateAndStoreGridThumbnailBestEffort(
+            UUID ownerUserId,
+            UUID fileNodeId,
+            Path alreadyRotatedCoverFile
+    ) {
+        if (alreadyRotatedCoverFile == null || !Files.exists(alreadyRotatedCoverFile)) {
+            return;
+        }
+        try {
+            if (!fileLifecycleGuard.isOwnedProcessable(ownerUserId, fileNodeId)) {
+                return;
+            }
+            BufferedImage decoded = ImageIO.read(alreadyRotatedCoverFile.toFile());
+            if (decoded == null
+                    || (decoded.getWidth() <= GRID_THUMB_MAX_EDGE_PX
+                    && decoded.getHeight() <= GRID_THUMB_MAX_EDGE_PX)) {
+                return;
+            }
+            BufferedImage opaque = toOpaqueRgb(decoded);
+            ByteArrayOutputStream jpegOut = new ByteArrayOutputStream(16 * 1024);
+            Thumbnails.of(opaque)
+                    .size(GRID_THUMB_MAX_EDGE_PX, GRID_THUMB_MAX_EDGE_PX)
+                    .keepAspectRatio(true)
+                    .outputFormat("jpg")
+                    .outputQuality(GRID_THUMB_JPEG_QUALITY)
+                    .toOutputStream(jpegOut);
+            byte[] jpegBytes = jpegOut.toByteArray();
+            if (jpegBytes.length == 0 || !fileLifecycleGuard.isOwnedProcessable(ownerUserId, fileNodeId)) {
+                return;
+            }
+            derivedAssetStorageService.store(
+                    ownerUserId,
+                    ResourceType.PHOTO_ITEM.getValue(),
+                    fileNodeId,
+                    AssetType.POSTER.getValue(),
+                    GRID_THUMB_FILE_NAME,
+                    JPEG_MIME_TYPE,
+                    new ByteArrayInputStream(jpegBytes)
+            );
+        } catch (Exception ex) {
+            log.debug("Worker 同步生成 360px 网格微缩图失败，留待按需兜底: fileNodeId={}, message={}",
+                    fileNodeId, ex.getMessage());
+        }
+    }
+
+    private static BufferedImage toOpaqueRgb(BufferedImage source) {
+        if (source.getType() == BufferedImage.TYPE_INT_RGB && !source.getColorModel().hasAlpha()) {
+            return source;
+        }
+        BufferedImage rgb = new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = rgb.createGraphics();
+        try {
+            g.setColor(Color.BLACK);
+            g.fillRect(0, 0, source.getWidth(), source.getHeight());
+            g.drawImage(source, 0, 0, null);
+        } finally {
+            g.dispose();
+        }
+        return rgb;
     }
 
     private String preferredFileName() {

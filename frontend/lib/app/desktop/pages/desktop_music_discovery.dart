@@ -1043,6 +1043,8 @@ class _RecentQuickTile extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
                     radius: 14,
                     blur: 14,
+                    // 6 张密集小卡片关闭独立 BackdropFilter，消除音乐首页首帧 6 次离屏模糊。
+                    enableBlur: false,
                     child: Row(
                       children: [
                         SizedBox(
@@ -1341,19 +1343,29 @@ extension on _DesktopMusicPageState {
     required Set<String> seededTrackIds,
     bool shuffle = false,
   }) async {
-    final controller = ref.read(musicCenterControllerProvider.notifier);
+    // 使用容器级引用继续流式追加并校验队列来源，避免切到正在播放页中断流或快速连点串队。
+    final container = ProviderScope.containerOf(context, listen: false);
+    final controller = container.read(musicCenterControllerProvider.notifier);
     final knownIds = <String>{...seededTrackIds};
-    while (mounted) {
-      final current = ref.read(musicCenterControllerProvider).asData?.value;
-      if (current?.selectedAlbum?.id != albumId) return;
-      final paging = current!.detailPaging;
+    while (true) {
+      final current =
+          container.read(musicCenterControllerProvider).asData?.value;
+      if (current == null ||
+          current.selectedAlbum?.id != albumId ||
+          current.queueSource.kind != MusicQueueSourceKind.album ||
+          current.queueSource.id != albumId) {
+        return;
+      }
+      final paging = current.detailPaging;
       if (!paging.hasMore || paging.loadingMore) return;
       final beforeCount = current.selectedAlbumTracks.length;
       await controller.loadMoreAlbumTracks();
-      if (!mounted) return;
-      final latest = ref.read(musicCenterControllerProvider).asData?.value;
+      final latest =
+          container.read(musicCenterControllerProvider).asData?.value;
       if (latest == null ||
           latest.selectedAlbum?.id != albumId ||
+          latest.queueSource.kind != MusicQueueSourceKind.album ||
+          latest.queueSource.id != albumId ||
           latest.selectedAlbumTracks.length <= beforeCount) {
         return;
       }
@@ -1372,22 +1384,35 @@ extension on _DesktopMusicPageState {
     required OnlinePlaylist playlist,
     required Set<String> seededSongIds,
   }) async {
-    final library = ref.read(musicPlatformLibraryProvider.notifier);
-    final controller = ref.read(musicCenterControllerProvider.notifier);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final library = container.read(musicPlatformLibraryProvider.notifier);
+    final controller = container.read(musicCenterControllerProvider.notifier);
+    final playlistKey = '${playlist.platform}:${playlist.playlistId}';
     final knownIds = <String>{...seededSongIds};
-    while (mounted) {
-      final current = ref.read(musicPlatformLibraryProvider).asData?.value;
-      final page =
-          current
-              ?.playlistTracks['${playlist.platform}:${playlist.playlistId}'];
-      if (page == null || !page.hasMore) return;
+    while (true) {
+      final current =
+          container.read(musicPlatformLibraryProvider).asData?.value;
+      final musicState =
+          container.read(musicCenterControllerProvider).asData?.value;
+      final page = current?.playlistTracks[playlistKey];
+      if (page == null ||
+          !page.hasMore ||
+          musicState == null ||
+          musicState.queueSource.id != playlistKey) {
+        return;
+      }
       final beforeCount = page.items.length;
       await library.loadMorePlaylistTracks(playlist);
-      if (!mounted) return;
-      final latest = ref.read(musicPlatformLibraryProvider).asData?.value;
-      final next =
-          latest?.playlistTracks['${playlist.platform}:${playlist.playlistId}'];
-      if (next == null || next.items.length <= beforeCount) return;
+      final latest = container.read(musicPlatformLibraryProvider).asData?.value;
+      final latestMusic =
+          container.read(musicCenterControllerProvider).asData?.value;
+      final next = latest?.playlistTracks[playlistKey];
+      if (next == null ||
+          latestMusic == null ||
+          latestMusic.queueSource.id != playlistKey ||
+          next.items.length <= beforeCount) {
+        return;
+      }
       final additions = next.items
           .where((track) => knownIds.add(track.songId))
           .map(_safeOnlinePlayableItem)
@@ -1401,13 +1426,16 @@ extension on _DesktopMusicPageState {
     required Set<String> seededSongIds,
     required String startSongId,
   }) async {
-    final library = ref.read(musicPlatformLibraryProvider.notifier);
-    final controller = ref.read(musicCenterControllerProvider.notifier);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final library = container.read(musicPlatformLibraryProvider.notifier);
+    final controller = container.read(musicCenterControllerProvider.notifier);
     final knownIds = <String>{...seededSongIds};
-    while (mounted) {
-      final current = ref.read(musicPlatformLibraryProvider).asData?.value;
+    while (true) {
+      final current =
+          container.read(musicPlatformLibraryProvider).asData?.value;
       final page = current?.likedTracksByPlatform[platform];
-      final musicState = ref.read(musicCenterControllerProvider).asData?.value;
+      final musicState =
+          container.read(musicCenterControllerProvider).asData?.value;
       if (page == null ||
           !page.hasMore ||
           musicState == null ||
@@ -1418,10 +1446,18 @@ extension on _DesktopMusicPageState {
       }
       final beforeCount = page.items.length;
       await library.loadMoreLikedTracks(<String>[platform]);
-      if (!mounted) return;
-      final latest = ref.read(musicPlatformLibraryProvider).asData?.value;
+      final latest = container.read(musicPlatformLibraryProvider).asData?.value;
+      final latestMusic =
+          container.read(musicCenterControllerProvider).asData?.value;
       final next = latest?.likedTracksByPlatform[platform];
-      if (next == null || next.items.length <= beforeCount) return;
+      if (next == null ||
+          latestMusic == null ||
+          !latestMusic.playbackItems.any(
+            (item) => item.playableKey == 'online:$platform:$startSongId',
+          ) ||
+          next.items.length <= beforeCount) {
+        return;
+      }
       final additions = next.items
           .where((track) => knownIds.add(track.songId))
           .map(_safeOnlinePlayableItem)

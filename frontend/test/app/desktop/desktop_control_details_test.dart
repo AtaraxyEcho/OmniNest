@@ -1,15 +1,19 @@
-import 'dart:ui' show Tristate;
+import 'dart:ui' show PointerDeviceKind, Tristate;
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omninest/app/desktop_smooth_scroll.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_fields.dart';
 import 'package:omninest/app/desktop/widgets/desktop_press.dart';
 import 'package:omninest/app/desktop/widgets/desktop_surfaces.dart';
-import 'package:omninest/app/desktop/widgets/desktop_top_fade.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
 import 'package:omninest/app/theme/desktop/desktop_type.dart';
+import 'package:omninest/core/theme/low_perf_scope.dart';
+import 'package:omninest/core/widgets/desktop_shell_scope.dart';
 
 import 'desktop_test_harness.dart';
 
@@ -356,5 +360,259 @@ void main() {
       ),
       isTrue,
     );
+  });
+
+  testWidgets('壁纸态下滚动过程中顶部羽化全程保持 ShaderMaskLayer 连续生效，不因滚轮活跃而消失', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      wrapDesktop(
+        DesktopShellScope(
+          hosted: true,
+          backdropActive: true,
+          child: DesktopSmoothWheelScope(
+            child: DesktopSliverPage(
+              controller: controller,
+              slivers: [
+                const DesktopStickySliver(
+                  child: DesktopPageHead(title: 'Music', sticky: true),
+                ),
+                SliverList.builder(
+                  itemCount: 40,
+                  itemBuilder:
+                      (context, index) =>
+                          SizedBox(height: 72, child: Text('Track $index')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final fadeWidgetFinder = find.byType(DesktopContentTopFade);
+    expect(fadeWidgetFinder, findsOneWidget);
+
+    // 模拟真实鼠标滚轮向下滚动，触发 DesktopSmoothWheelScope 活跃滚动期。
+    final center = tester.getCenter(find.byType(CustomScrollView));
+    tester.binding.handlePointerEvent(
+      PointerScrollEvent(
+        position: center,
+        kind: PointerDeviceKind.mouse,
+        scrollDelta: const Offset(0, 120),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 32));
+    await tester.pump(const Duration(milliseconds: 32));
+
+    expect(controller.offset, greaterThan(0));
+    expect(DesktopScrollMotion.isWheelScrolling, isTrue);
+
+    final topFade = tester.widget<DesktopContentTopFade>(fadeWidgetFinder);
+    expect(topFade.strength, greaterThan(0.5));
+    expect(topFade.fadeSpanPx, 28.0);
+
+    // 关键回归断言：活跃滚轮期间羽化 RenderObject 实际合成层仍为 ShaderMaskLayer，
+    // 不得退化为 ClipRectLayer 导致羽化在滚动瞬间消失。
+    final fadeElement = tester.element(fadeWidgetFinder);
+    RenderObject? maskRender;
+    void visit(Element element) {
+      if (element.renderObject?.runtimeType.toString() ==
+          '_RenderDesktopTopFadeMask') {
+        maskRender = element.renderObject;
+        return;
+      }
+      element.visitChildren(visit);
+    }
+
+    fadeElement.visitChildren(visit);
+    expect(maskRender, isNotNull);
+    expect(maskRender!.debugLayer, isA<ShaderMaskLayer>());
+
+    // 滚动落稳后同样持续保持 ShaderMaskLayer 羽化。
+    await tester.pumpAndSettle();
+    expect(DesktopScrollMotion.isWheelScrolling, isFalse);
+    expect(maskRender!.debugLayer, isA<ShaderMaskLayer>());
+  });
+
+  testWidgets('无吸顶头的 DesktopSliverPage 与 DesktopScrollTopFade 在滚动后均启用顶部柔羽化', (
+    tester,
+  ) async {
+    final sliverController = ScrollController();
+    addTearDown(sliverController.dispose);
+    await tester.pumpWidget(
+      wrapDesktop(
+        DesktopShellScope(
+          hosted: true,
+          backdropActive: true,
+          child: DesktopSliverPage(
+            controller: sliverController,
+            slivers: [
+              SliverList.builder(
+                itemCount: 30,
+                itemBuilder:
+                    (context, index) =>
+                        SizedBox(height: 80, child: Text('HomeCard $index')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    DesktopContentTopFade sliverFade() => tester.widget<DesktopContentTopFade>(
+      find.byType(DesktopContentTopFade),
+    );
+    expect(sliverFade().strength, 0.0);
+    expect(sliverFade().fadeStartPx, 0.0);
+    expect(sliverFade().fadeSpanPx, 26.0);
+
+    sliverController.jumpTo(60);
+    await tester.pump();
+    expect(sliverFade().strength, 1.0);
+
+    final scrollController = ScrollController();
+    addTearDown(scrollController.dispose);
+    await tester.pumpWidget(
+      wrapDesktop(
+        DesktopShellScope(
+          hosted: true,
+          backdropActive: true,
+          child: DesktopScrollTopFade(
+            child: SingleChildScrollView(
+              controller: scrollController,
+              child: const SizedBox(height: 1600, width: 800),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(sliverFade().strength, 0.0);
+
+    scrollController.jumpTo(48);
+    await tester.pump();
+    expect(sliverFade().strength, 1.0);
+
+    scrollController.jumpTo(0);
+    await tester.pump();
+    expect(sliverFade().strength, 0.0);
+  });
+
+  testWidgets('固定顶栏在滚入后拦截不可见区域点击穿透，且 Solid + 壁纸态保留羽化、切换吸顶态不重挂滚动视图', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    var ghostHits = 0;
+    var showSticky = true;
+    var itemCount = 40;
+    late StateSetter rebuildHost;
+
+    await tester.pumpWidget(
+      wrapDesktop(
+        LowPerfScope(
+          enabled: false,
+          solidSurface: true,
+          child: DesktopShellScope(
+            hosted: true,
+            backdropActive: true,
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                rebuildHost = setState;
+                return DesktopSliverPage(
+                  controller: controller,
+                  slivers: [
+                    if (showSticky)
+                      const DesktopStickySliver(
+                        child: DesktopPageHead(title: 'Music', sticky: true),
+                      ),
+                    SliverList.builder(
+                      itemCount: itemCount,
+                      itemBuilder:
+                          (context, index) => GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => ghostHits++,
+                            child: SizedBox(
+                              height: 72,
+                              child: Text('Row $index'),
+                            ),
+                          ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final initialScrollState = tester.state<ScrollableState>(
+      find.byType(Scrollable),
+    );
+
+    // 向下滚动 240px 后，点击固定顶栏区域（y = 32）绝不能穿透触发背后隐身行的 onTap。
+    controller.jumpTo(240);
+    await tester.pump();
+
+    await tester.tapAt(const Offset(500, 32));
+    await tester.pump();
+    expect(ghostHits, 0);
+
+    // Solid 实底材质 + 壁纸态必须仍走 ShaderMaskLayer 羽化，不退化为硬裁切。
+    final fadeElement = tester.element(find.byType(DesktopContentTopFade));
+    RenderObject? maskRender;
+    void visit(Element element) {
+      if (element.renderObject?.runtimeType.toString() ==
+          '_RenderDesktopTopFadeMask') {
+        maskRender = element.renderObject;
+        return;
+      }
+      element.visitChildren(visit);
+    }
+
+    fadeElement.visitChildren(visit);
+    expect(maskRender, isNotNull);
+    expect(maskRender!.debugLayer, isA<ShaderMaskLayer>());
+
+    // 切换 topSticky（模拟进入/退出音乐专辑详情）不得卸载重挂 CustomScrollView。
+    rebuildHost(() => showSticky = false);
+    await tester.pump();
+    expect(
+      identical(
+        tester.state<ScrollableState>(find.byType(Scrollable)),
+        initialScrollState,
+      ),
+      isTrue,
+    );
+
+    rebuildHost(() => showSticky = true);
+    await tester.pump();
+    expect(
+      identical(
+        tester.state<ScrollableState>(find.byType(Scrollable)),
+        initialScrollState,
+      ),
+      isTrue,
+    );
+
+    // 列表突然收缩到无滚动空间（maxScrollExtent == 0）时，通过 ScrollMetricsNotification
+    // 即时将羽化强度归零，避免首屏顶部永久卡死在羽化态。
+    rebuildHost(() => itemCount = 2);
+    await tester.pump();
+    await tester.pump();
+    expect(controller.offset, 0.0);
+    final topFade = tester.widget<DesktopContentTopFade>(
+      find.byType(DesktopContentTopFade),
+    );
+    expect(topFade.strength, 0.0);
   });
 }

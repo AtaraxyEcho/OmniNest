@@ -352,35 +352,48 @@ public class MusicScrapeService {
         mergeExternalIdsForProvider(track.getExternalIds(), providerKey, request.externalId(), externalIds);
         track.getProviderMetadata().put("provider", request.provider());
         track.getProviderMetadata().put(providerKey, providerMetadata);
-        if (applyCover && hasText(effectiveCoverUrl)) {
+        // 仅当远端封面通过校验或为受信任 http(s) 地址时才写入 providerMetadata，阻断 javascript:/data: 等非法 URL 注入。
+        if (applyCover && hasText(effectiveCoverUrl)
+                && (coverFileId != null || isHttpCoverUrl(effectiveCoverUrl))) {
             track.getProviderMetadata().put("coverUrl", effectiveCoverUrl.trim());
         }
         if (request.score() != null) {
             track.getProviderMetadata().put(providerKey + "Score", request.score());
         }
         track.setMetadataStatus(MetadataStatus.MATCHED.getValue());
-        trackRepository.save(track);
+        boolean coverChanged = applyCover && coverFileId != null && !coverFileId.equals(previousCoverFileId);
+        if (coverChanged) {
+            track.setCoverFileId(coverFileId);
+        }
+        MusicTrack saved = trackRepository.save(track);
 
         // 仅回收非快照保护的旧中间封面，确保「恢复原始元数据」仍能读回原封面。
-        if (applyCover && coverFileId != null) {
-            applyDownloadedCover(track, coverFileId, protectedOriginalCoverFileId);
+        if (coverChanged
+                && previousCoverFileId != null
+                && !previousCoverFileId.equals(protectedOriginalCoverFileId)) {
+            releaseCoverQuietly(saved.getOwnerUserId(), previousCoverFileId);
         }
 
         if (catalogChanged) {
-            catalogService.refreshStatistics(ownerUserId, previousArtistId, previousAlbumId, track);
+            catalogService.refreshStatistics(ownerUserId, previousArtistId, previousAlbumId, saved);
         }
         if (syncEventService != null) {
             syncEventService.record(
                     ownerUserId,
                     SyncScope.MUSIC,
                     "MUSIC_TRACK",
-                    track.getId().toString(),
+                    saved.getId().toString(),
                     SyncAction.UPDATED,
-                    track.getVersion(),
+                    saved.getVersion(),
                     Map.of()
             );
         }
-        return musicLibraryService.toTrackDto(track, isFavorite(ownerUserId, trackId));
+        return musicLibraryService.toTrackDto(saved, isFavorite(ownerUserId, trackId));
+    }
+
+    private static boolean isHttpCoverUrl(String url) {
+        String trimmed = url.trim().toLowerCase(Locale.ROOT);
+        return trimmed.startsWith("https://") || trimmed.startsWith("http://");
     }
 
     private UUID storeRemoteCover(UUID ownerUserId, UUID trackId, String coverUrl) {
@@ -420,6 +433,9 @@ public class MusicScrapeService {
                 return null;
             }
             return coverFileId;
+        } catch (BusinessException ex) {
+            deleteDerivedCoverQuietly(ownerUserId, coverFileId);
+            throw ex;
         } catch (RuntimeException ex) {
             deleteDerivedCoverQuietly(ownerUserId, coverFileId);
             log.warn("[封面下载失败] trackId={}, errorType={}", trackId, ex.getClass().getSimpleName());
@@ -870,15 +886,32 @@ public class MusicScrapeService {
             track.getProviderMetadata().put(providerKey + "Score", candidate.score());
         }
 
+        // 批量刮削覆盖前同样保留原始快照，保证 force=true 后用户仍可一键恢复原元数据与原封面。
+        MusicMetadataService.captureOriginal(track);
+        UUID previousCoverFileId = track.getCoverFileId();
+        UUID protectedOriginalCoverFileId = MusicMetadataService.originalCoverFileId(track);
+
         // 批量刮削时自动通过 LRCLIB 补齐缺失歌词（已有本地或手工歌词时不覆盖）。
         maybeAutoFetchLyrics(track);
 
+        // 先下载或命中缓存封面，再一次性 save(track)，彻底消除无事务场景下二次 save 触发的
+        // ObjectOptimisticLockingFailureException（首 save 递增 @Version 后丢弃返回值，次 save 必撞乐观锁）。
+        UUID resolvedCoverFileId = resolveBatchCoverFileId(ownerUserId, track, hdCoverUrl, force, coverCache);
+        boolean coverChanged = resolvedCoverFileId != null && !resolvedCoverFileId.equals(previousCoverFileId);
+        if (coverChanged) {
+            track.setCoverFileId(resolvedCoverFileId);
+        }
+
         track.setMetadataStatus(MetadataStatus.MATCHED.getValue());
-        trackRepository.save(track);
+        track = trackRepository.save(track);
         log.info("[刮削应用] trackId={}, provider={}, score={}, hasCover={}",
                 track.getId(), candidate.provider(), candidate.score(), hasText(hdCoverUrl));
 
-        downloadCover(ownerUserId, track, hdCoverUrl, force, coverCache);
+        if (coverChanged
+                && previousCoverFileId != null
+                && !previousCoverFileId.equals(protectedOriginalCoverFileId)) {
+            releaseCoverQuietly(track.getOwnerUserId(), previousCoverFileId);
+        }
 
         if (previousArtistId != null) {
             affectedArtistIds.add(previousArtistId);
@@ -1011,6 +1044,41 @@ public class MusicScrapeService {
 
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private UUID resolveBatchCoverFileId(
+            UUID ownerUserId,
+            MusicTrack track,
+            String coverUrl,
+            boolean overwriteExisting,
+            Map<String, UUID> coverCache
+    ) {
+        if (coverUrl == null || coverUrl.isBlank()) {
+            return null;
+        }
+        if (!overwriteExisting && track.getCoverFileId() != null) {
+            log.debug("封面已存在，跳过下载: trackId={}, coverFileId={}", track.getId(), track.getCoverFileId());
+            return null;
+        }
+        String cacheKey = coverUrl.trim();
+        UUID cached = coverCache == null ? null : coverCache.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+        UUID coverFileId;
+        try {
+            coverFileId = storeRemoteCover(ownerUserId, track.getId(), cacheKey);
+        } catch (BusinessException ex) {
+            log.warn("[批量封面校验拒绝] trackId={}, error={}", track.getId(), ex.getMessage());
+            return null;
+        }
+        if (coverFileId != null && coverCache != null) {
+            coverCache.put(cacheKey, coverFileId);
+        }
+        if (coverFileId != null) {
+            log.info("[封面下载] trackId={}, coverFileId={}", track.getId(), coverFileId);
+        }
+        return coverFileId;
     }
 
     private void downloadCover(

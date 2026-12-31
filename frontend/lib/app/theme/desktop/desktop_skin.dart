@@ -741,11 +741,13 @@ class DesktopChromeGlassStyle {
     }
     if (skin.isDark) {
       // Dark Glass over ANY wallpaper (`legible.css:376-413`)
+      // saturation=1.0 跳过 ImageFilter.compose 第二层离屏 Pass，
+      // 让顶栏与侧栏在同组 BackdropGroup 内折叠为单 Pass 模糊。
       return DesktopChromeGlassStyle(
         useGlass: true,
         lightInkOnDarkBackdrop: true,
         blur: blur,
-        saturation: 1.22,
+        saturation: 1.0,
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -789,7 +791,7 @@ class DesktopChromeGlassStyle {
         useGlass: true,
         lightInkOnDarkBackdrop: true,
         blur: blur,
-        saturation: 1.24,
+        saturation: 1.0,
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -836,7 +838,7 @@ class DesktopChromeGlassStyle {
       useGlass: true,
       lightInkOnDarkBackdrop: false,
       blur: blur,
-      saturation: 1.20,
+      saturation: 1.0,
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,

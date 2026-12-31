@@ -235,6 +235,8 @@ public class MusicAdminService {
             job.setStatus(TaskStatus.COMPLETED.getValue());
             job.setScannedFiles(imported);
             job.setMessage("音乐库扫描完成，已处理 " + imported + " 个音频文件");
+            // 先落库扫描领域终态再标记 sys_tasks 完成，防止中途异常导致任务中心 COMPLETED 而领域行停在 RUNNING。
+            job = scanJobRepository.save(job);
             taskRecordService.markCompleted(jobId, Map.of("imported", imported));
             // 扫描入库改变音乐仪表盘统计与最近列表，需失效缓存；共享曲目同时影响所有者。
             Set<UUID> affectedOwners = new LinkedHashSet<>(session.affectedArtistsByOwner.keySet());
@@ -284,7 +286,6 @@ public class MusicAdminService {
             }
             throw new IllegalStateException("音乐扫描失败", e);
         }
-        scanJobRepository.save(job);
     }
 
     /**
@@ -415,9 +416,18 @@ public class MusicAdminService {
             if (match == null) {
                 continue;
             }
-            SidecarLyricFiles existing = target.getOrDefault(match.basePathKey(), SidecarLyricFiles.EMPTY);
-            target.put(match.basePathKey(), existing.merge(match.kind(), node));
+            // 按空间类型隔离歌词映射键，防止个人空间的同名歌词跨空间错挂到共享空间音频（或反之）。
+            String scopedKey = scopedLyricKey(node, match.basePathKey());
+            SidecarLyricFiles existing = target.getOrDefault(scopedKey, SidecarLyricFiles.EMPTY);
+            target.put(scopedKey, existing.merge(match.kind(), node));
         }
+    }
+
+    private String scopedLyricKey(FileDescriptor node, String basePathKey) {
+        if (node.spaceType() == SpaceType.SHARED) {
+            return "SHARED:" + basePathKey;
+        }
+        return "PERSONAL:" + node.ownerUserId() + ":" + basePathKey;
     }
 
     private List<FileDescriptor> filterViewable(List<FileDescriptor> nodes, UUID ownerUserId) {
@@ -852,10 +862,11 @@ public class MusicAdminService {
             Map<String, SidecarLyricFiles> lyricFilesByBasePath,
             Semaphore ioPermits
     ) throws IOException {
+        String scopedKey = scopedLyricKey(file, MusicMetadataParser.basePathKey(file.normalizedPath()));
         return prefetchAudio(
                 file,
                 scannerUserId,
-                lyricFilesByBasePath.getOrDefault(MusicMetadataParser.basePathKey(file.normalizedPath()), SidecarLyricFiles.EMPTY),
+                lyricFilesByBasePath.getOrDefault(scopedKey, SidecarLyricFiles.EMPTY),
                 ioPermits);
     }
 

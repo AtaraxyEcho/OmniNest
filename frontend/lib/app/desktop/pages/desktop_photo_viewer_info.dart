@@ -388,12 +388,23 @@ class _ViewerStage extends StatelessWidget {
     required double imageRadius,
   }) {
     final skin = DesktopSkin.of(context);
-    final source = target.coverUrl;
+    final coverSource = target.coverUrl?.trim();
+    final fullSource = target.sourceUrl?.trim();
+    final hasCover = coverSource != null && coverSource.isNotEmpty;
+    final hasFull =
+        fullSource != null &&
+        fullSource.isNotEmpty &&
+        fullSource != coverSource;
     final radius = BorderRadius.circular(imageRadius);
     final hideForFlight =
         DesktopPhotoTransitionFlightScope.shouldHideStageImage(context);
     final warmTileCacheWidth =
         DesktopPhotoTransitionFlightScope.warmTileCacheWidthFor(
+          context,
+          target.id,
+        );
+    final stageCacheWidth =
+        DesktopPhotoTransitionFlightScope.stageCacheWidthFor(
           context,
           target.id,
         );
@@ -403,16 +414,17 @@ class _ViewerStage extends StatelessWidget {
         child: Icon(DesktopIcons.image, size: 28, color: skin.text3),
       ),
     );
-    // 飞行期间暂缓舞台高清图解码，把 GPU/解码带宽全部让给 520ms 共享元素飞行；
-    // 落地瞬间以相册网格已在内存中的 warmTileCacheWidth 位图做零闪烁兜底，高清图就绪后无缝覆盖。
+    // 恒定 3 层 Stack 拓扑（彻底杜绝落地或详情返回 sourceUrl 时改变树深卸载重建 coverStage）：
+    // - 底层：0ms 同步克隆网格 360px GPU 纹理（永不闪出灰底图标）；
+    // - 中层：1024px 封面常驻不卸载，飞行期即预挂载共享 ImageCache；
+    // - 顶层：落地后按需叠加原图（加载中透明透出中层，就绪后无感覆盖）。
     Widget content;
-    if (hideForFlight) {
-      content = const SizedBox.expand();
-    } else if (source != null && source.isNotEmpty) {
-      final warmFallback =
-          warmTileCacheWidth != null
+    if (hasCover || hasFull) {
+      final primaryFallbackUrl = hasCover ? coverSource : fullSource!;
+      final legacyWarmFallback =
+          hasCover && warmTileCacheWidth != null
               ? DesktopCover(
-                url: source,
+                url: coverSource,
                 kind: DesktopCoverKind.network,
                 fit: BoxFit.contain,
                 cacheKey: 'desktop-photo-${target.id}',
@@ -420,18 +432,41 @@ class _ViewerStage extends StatelessWidget {
                 fallback: iconFallback,
               )
               : iconFallback;
-      content = DesktopCover(
-        url: source,
+      final warmLayer = WarmPhotoGridSnapshot(
+        photoId: target.id,
+        fit: BoxFit.contain,
+        fallback: legacyWarmFallback,
+      );
+      final coverStage = DesktopCover(
+        key: ValueKey<String>('viewer-stage-cover-${target.id}'),
+        url: primaryFallbackUrl,
         kind: DesktopCoverKind.network,
         fit: BoxFit.contain,
-        cacheKey: 'desktop-photo-${target.id}',
-        // 与飞行卡共用同一量化解码宽度：落地命中的是已经在飞行中解码好的
-        // 那份位图，不再出现「飞行模糊、落地忽然变清晰」的换图感。
-        cacheWidth: DesktopPhotoTransitionFlightScope.stageCacheWidthFor(
-          context,
-          target.id,
-        ),
-        fallback: warmFallback,
+        cacheKey:
+            hasCover
+                ? 'desktop-photo-${target.id}'
+                : 'desktop-photo-full-${target.id}',
+        cacheWidth: stageCacheWidth,
+        onLoadError: () => onImageError(target.id),
+        fallback: const SizedBox.shrink(),
+      );
+      content = Stack(
+        fit: StackFit.expand,
+        children: [
+          warmLayer,
+          coverStage,
+          if (!hideForFlight && hasFull)
+            DesktopCover(
+              key: ValueKey<String>('viewer-stage-full-${target.id}'),
+              url: fullSource,
+              kind: DesktopCoverKind.network,
+              fit: BoxFit.contain,
+              cacheKey: 'desktop-photo-full-${target.id}',
+              cacheWidth: stageCacheWidth,
+              onLoadError: () => onImageError(target.id),
+              fallback: const SizedBox.shrink(),
+            ),
+        ],
       );
     } else {
       content = iconFallback;
@@ -458,8 +493,12 @@ class _ViewerStage extends StatelessWidget {
             !bounds.width.isFinite ||
             !bounds.height.isFinite) {
           return aspectRatio != null && aspectRatio.isFinite && aspectRatio > 0
-              ? AspectRatio(aspectRatio: aspectRatio, child: framed)
-              : framed;
+              ? AspectRatio(
+                key: imageKey,
+                aspectRatio: aspectRatio,
+                child: framed,
+              )
+              : KeyedSubtree(key: imageKey, child: framed);
         }
         final rect = resolvePhotoDisplayRect(
           stageBounds: Offset.zero & bounds,
@@ -472,6 +511,7 @@ class _ViewerStage extends StatelessWidget {
         );
         return Center(
           child: SizedBox(
+            key: imageKey,
             width: rect.width,
             height: rect.height,
             child: framed,
@@ -480,7 +520,6 @@ class _ViewerStage extends StatelessWidget {
       },
     );
     return Opacity(
-      key: imageKey,
       opacity: hideForFlight ? 0.0 : 1.0,
       alwaysIncludeSemantics: true,
       child: sized,

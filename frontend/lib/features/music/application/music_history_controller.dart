@@ -198,16 +198,13 @@ class MusicHistoryController extends AsyncNotifier<MusicHistoryState> {
     List<MusicHistoryDayGroup> existing,
     List<MusicPlayHistoryEntry> additions,
   ) {
+    // Dart 默认 Map 即 LinkedHashMap，直接保持首次插入顺序，避免 O(N²) order.contains 扫描。
     final byDay = <String, List<MusicPlayHistoryEntry>>{};
-    final order = <String>[];
     void addEntry(MusicPlayHistoryEntry entry) {
       final local = entry.playedAt.toLocal();
       final key =
           '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
       byDay.putIfAbsent(key, () => []).add(entry);
-      if (!order.contains(key)) {
-        order.add(key);
-      }
     }
 
     for (final group in existing) {
@@ -218,28 +215,16 @@ class MusicHistoryController extends AsyncNotifier<MusicHistoryState> {
     for (final entry in additions) {
       addEntry(entry);
     }
-    final now = DateTime.now();
-    final todayLocal = DateTime(now.year, now.month, now.day);
     return [
-      for (final key in order)
+      for (final entry in byDay.entries)
         MusicHistoryDayGroup(
           // dayKey 使用本地日零点，避免 DateTime.parse 按 UTC 解析导致日期标签错位。
-          dayKey: DateTime.parse('${key}T00:00:00').toLocal(),
-          label: _dayLabel(key, todayLocal),
+          dayKey: DateTime.parse('${entry.key}T00:00:00').toLocal(),
+          label: entry.key,
           entries:
-              byDay[key]!..sort((a, b) => b.playedAt.compareTo(a.playedAt)),
+              entry.value..sort((a, b) => b.playedAt.compareTo(a.playedAt)),
         ),
     ];
-  }
-
-  String _dayLabel(String dayKey, DateTime todayLocal) {
-    final day = DateTime.parse('${dayKey}T00:00:00').toLocal();
-    final diff =
-        todayLocal.difference(DateTime(day.year, day.month, day.day)).inDays;
-    if (diff == 0) {
-      return dayKey;
-    }
-    return dayKey;
   }
 
   MusicApi _api() => ref.read(musicApiProvider);

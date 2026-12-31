@@ -150,7 +150,6 @@ class PhotoRepositoryImpl implements PhotoRepository {
   Future<PhotoScanJob> getScanStatus(String jobId) => _api.getScanStatus(jobId);
 
   @override
-  @override
   Future<String> regenerateThumbnails() => _api.regenerateThumbnails();
 
   @override

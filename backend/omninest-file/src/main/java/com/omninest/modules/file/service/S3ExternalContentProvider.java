@@ -23,6 +23,10 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -94,9 +98,77 @@ public class S3ExternalContentProvider implements FileContentProvider {
     @Override
     public FileDownloadUrlDto createDownloadUrl(FileNode node, UUID requesterUserId) {
         ResolvedS3Node resolved = resolveNode(node);
-        if (resolved.location().isDirectAccessible()) {
-            Duration ttl = resolvePresignTtl(resolved.location());
-            URI uri = createSafePresignedUri(resolved.target(), node.getName(), node.getMimeType(), ttl, false);
+        return buildDownloadUrl(node, requesterUserId, resolved.location(), resolved.target());
+    }
+
+    @Override
+    public Map<UUID, FileDownloadUrlDto> createDownloadUrls(
+            UUID requesterUserId,
+            List<FileNode> nodes,
+            Map<UUID, FileContentRef> refsByFileNodeId,
+            Map<UUID, StorageLocation> locationsById,
+            Map<UUID, StorageExternalAccount> externalAccountsById
+    ) {
+        if (nodes == null || nodes.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, FileDownloadUrlDto> results = new LinkedHashMap<>();
+        // 同批次按外部账户复用一次 AES 凭据解密与端点安全校验，避免每个文件重复解密。
+        Map<UUID, Optional<ExternalS3ConfigResolver.PreparedS3Account>> preparedAccounts = new HashMap<>();
+        for (FileNode node : nodes) {
+            try {
+                FileContentRef reference = refsByFileNodeId.get(node.getId());
+                if (reference == null) {
+                    continue;
+                }
+                StorageLocation location = locationsById.get(reference.getStorageLocationId());
+                if (location == null || !location.isEnabled()
+                        || !PROVIDER_TYPE.equals(location.getProviderType())) {
+                    continue;
+                }
+                UUID accountId = location.getExternalAccountId();
+                if (accountId == null) {
+                    continue;
+                }
+                StorageExternalAccount account = externalAccountsById.get(accountId);
+                if (account == null) {
+                    continue;
+                }
+                Optional<ExternalS3ConfigResolver.PreparedS3Account> prepared =
+                        preparedAccounts.computeIfAbsent(accountId, ignored -> {
+                            try {
+                                return Optional.of(s3ConfigResolver.prepareAccountCredentials(account));
+                            } catch (RuntimeException ex) {
+                                log.warn("外部 S3 账户凭据不可用，跳过该账户批量签名: accountId={}", accountId, ex);
+                                return Optional.empty();
+                            }
+                        });
+                if (prepared.isEmpty()) {
+                    continue;
+                }
+                String fullPath = RemoteStoragePathNormalizer.join(
+                        location.getRelativeRoot(),
+                        reference.getRelativePath()
+                );
+                ExternalS3ConfigResolver.ResolvedS3Target target =
+                        s3ConfigResolver.resolveObjectTarget(prepared.get(), fullPath);
+                results.put(node.getId(), buildDownloadUrl(node, requesterUserId, location, target));
+            } catch (RuntimeException ex) {
+                log.warn("外部 S3 文件批量下载地址解析失败，跳过: fileId={}", node.getId(), ex);
+            }
+        }
+        return results;
+    }
+
+    private FileDownloadUrlDto buildDownloadUrl(
+            FileNode node,
+            UUID requesterUserId,
+            StorageLocation location,
+            ExternalS3ConfigResolver.ResolvedS3Target target
+    ) {
+        if (location.isDirectAccessible()) {
+            Duration ttl = resolvePresignTtl(location);
+            URI uri = createSafePresignedUri(target, node.getName(), node.getMimeType(), ttl, false);
             return new FileDownloadUrlDto(node.getId(), node.getName(), uri.toString(), Instant.now().plus(ttl));
         }
         LocalContentAccessTokenService.IssuedAccess issued = tokenService.issue(

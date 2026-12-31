@@ -248,18 +248,18 @@ class _BackdropBaseLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final disablesBlur = LowPerfScope.disablesBlur(context);
     final scaled = Transform.scale(scale: 1.08, child: child);
-    // CSS `filter: blur(8px) saturate(.7)` 是同一条滤镜链；Flutter 侧用
-    // ColorFiltered 承载饱和度、ImageFiltered 承载模糊，两者嵌套保持同一层语义。
+    // CSS `filter: blur(8px) saturate(.7)` 是同一条滤镜链；低性能或实底降级时关闭模糊以保帧率。
     final Widget toned =
-        saturate
+        saturate && !disablesBlur
             ? ColorFiltered(
               colorFilter: const ColorFilter.matrix(_kBackdropDesaturate),
               child: scaled,
             )
             : scaled;
     final Widget layered =
-        sigma > 0
+        sigma > 0 && !disablesBlur
             ? ImageFiltered(
               imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
               child: toned,
@@ -299,7 +299,21 @@ class _MobileAuroraLayerState extends ConsumerState<_MobileAuroraLayer>
       _drift = AnimationController(
         vsync: this,
         duration: const Duration(seconds: 18),
-      )..repeat(reverse: true);
+      );
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final drift = _drift;
+    if (drift == null) return;
+    final shouldPause =
+        LowPerfScope.isLowPerf(context) || MotionToken.prefersReduced(context);
+    if (shouldPause) {
+      if (drift.isAnimating) drift.stop();
+    } else if (!drift.isAnimating) {
+      drift.repeat(reverse: true);
     }
   }
 

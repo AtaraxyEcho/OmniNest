@@ -6,11 +6,21 @@ import 'package:omninest/features/music/domain/music_cover_paths.dart';
 
 /// 封面取图的应用层出口。
 ///
-/// 只有本地稳定鉴权 API 路径需要专域缓存管理器（拼 baseUrl、附带鉴权头并复用 401
-/// 刷新链）；外部 CDN 地址与未注入下载客户端时返回 null，表现层回退默认缓存路径。
-final musicCoverCacheManagerProvider = Provider.family<CacheManager?, String>(
-  (ref, url) => isMusicCoverApiPath(url) ? MusicCoverCache.maybeInstance : null,
+/// 采用非 family 单例 Provider，避免每滚动一张封面就向 `ProviderContainer` 永久注册一条
+/// family 实例；调用方通过 [resolveMusicCoverCacheManager] 或 [isMusicCoverApiPath] 判定
+/// 仅本地稳定鉴权 API 路径走专域缓存管理器（拼 baseUrl、附带鉴权头并复用 401 刷新链）。
+final musicCoverCacheManagerProvider = Provider<CacheManager?>(
+  (ref) => MusicCoverCache.maybeInstance,
 );
+
+/// 根据封面 URL 返回专域缓存管理器：仅命中本地鉴权 API 路径时返回管理器，其余返回 null。
+CacheManager? resolveMusicCoverCacheManager(WidgetRef ref, String? url) {
+  final trimmed = url?.trim();
+  if (trimmed == null || trimmed.isEmpty || !isMusicCoverApiPath(trimmed)) {
+    return null;
+  }
+  return ref.watch(musicCoverCacheManagerProvider);
+}
 
 /// 与 [musicCoverCacheManagerProvider] 配对的 Web 渲染方式。
 ///

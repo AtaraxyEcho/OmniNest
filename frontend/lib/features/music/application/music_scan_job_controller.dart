@@ -13,7 +13,7 @@ const Duration musicScanJobPollInterval = Duration(seconds: 2);
 const Duration musicScanJobPollTimeout = Duration(minutes: 10);
 
 final musicScanJobControllerProvider =
-    NotifierProvider.autoDispose<MusicScanJobController, MusicScanJobState>(
+    NotifierProvider<MusicScanJobController, MusicScanJobState>(
       MusicScanJobController.new,
     );
 
@@ -88,6 +88,7 @@ class MusicScanJobController extends Notifier<MusicScanJobState> {
       if (!_disposed) {
         state = state.copyWith(errorMessage: userFacingErrorText(error));
       }
+      rethrow;
     }
   }
 

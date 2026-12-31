@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -20,12 +21,14 @@ import 'package:omninest/app/desktop/desktop_dock.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
 import 'package:omninest/app/desktop/desktop_keyboard_scope.dart';
 import 'package:omninest/app/desktop/desktop_overlays.dart';
+import 'package:omninest/app/desktop/desktop_photo_transition.dart';
 import 'package:omninest/app/desktop/desktop_player_bar.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/desktop_routes.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
 import 'package:omninest/app/desktop/desktop_sidebar.dart';
 import 'package:omninest/app/desktop/desktop_toast.dart';
+import 'package:omninest/app/desktop/desktop_workspace_keep_alive.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 import 'package:omninest/app/desktop/widgets/desktop_error_boundary.dart';
@@ -1209,6 +1212,9 @@ class _DesktopShellBodyState extends ConsumerState<_DesktopShellBody> {
     final hostedOrImmersive =
         mode == DesktopShellMode.chrome || mode == DesktopShellMode.immersive;
     final routerManaged = widget.workspaceManagedByRouter;
+    final isTranslucentPhotoViewer = RegExp(
+      r'^(?:/photos|/library/photo)/[^/]+$',
+    ).hasMatch(routePath);
 
     return DesktopShellScope(
       // 双层 Navigator 模式下工作区壳层由 `DesktopWorkspaceShell` 自行声明
@@ -1263,7 +1269,10 @@ class _DesktopShellBodyState extends ConsumerState<_DesktopShellBody> {
                                       DesktopBackdropLayer(
                                         path: widget.path,
                                         suppressed:
-                                            mode == DesktopShellMode.immersive,
+                                            mode ==
+                                                DesktopShellMode.immersive &&
+                                            !isTranslucentPhotoViewer,
+                                        pauseOnly: isTranslucentPhotoViewer,
                                       ),
                                     if (routerManaged)
                                       widget.child
@@ -1331,11 +1340,13 @@ class DesktopWorkspaceShell extends StatelessWidget {
   const DesktopWorkspaceShell({
     required this.path,
     required this.child,
+    this.keepAliveModules = const <String, DesktopKeepAliveBuilder>{},
     super.key,
   });
 
   final String path;
   final Widget child;
+  final Map<String, DesktopKeepAliveBuilder> keepAliveModules;
 
   @override
   Widget build(BuildContext context) {
@@ -1354,18 +1365,30 @@ class DesktopWorkspaceShell extends StatelessWidget {
         valueListenable: workspacePathNotifier,
         child: child,
         builder:
-            (context, workspacePath, child) =>
-                _DesktopWorkspaceContent(path: workspacePath, child: child!),
+            (context, workspacePath, child) => _DesktopWorkspaceContent(
+              path: workspacePath,
+              keepAliveModules: keepAliveModules,
+              child: child!,
+            ),
       );
     }
-    return _DesktopWorkspaceContent(path: path, child: child);
+    return _DesktopWorkspaceContent(
+      path: path,
+      keepAliveModules: keepAliveModules,
+      child: child,
+    );
   }
 }
 
 class _DesktopWorkspaceContent extends ConsumerStatefulWidget {
-  const _DesktopWorkspaceContent({required this.path, required this.child});
+  const _DesktopWorkspaceContent({
+    required this.path,
+    required this.keepAliveModules,
+    required this.child,
+  });
 
   final String path;
+  final Map<String, DesktopKeepAliveBuilder> keepAliveModules;
   final Widget child;
 
   @override
@@ -1410,6 +1433,13 @@ class _DesktopWorkspaceContentState
       DesktopBackdropInk.dark => false,
     };
 
+    final workspace = _Workspace(
+      path: widget.path,
+      sessionEpoch: epoch,
+      keepAliveModules: widget.keepAliveModules,
+      child: widget.child,
+    );
+
     return DesktopShellScope(
       hosted: true,
       backdropActive: backdropActive,
@@ -1417,7 +1447,24 @@ class _DesktopWorkspaceContentState
       forceLightBackdropInk: forceLightBackdropInk,
       child: PageStorage(
         bucket: _storageBucket,
-        child: _Workspace(path: widget.path, child: widget.child),
+        child: ValueListenableBuilder<bool>(
+          valueListenable:
+              DesktopPhotoTransitionRegistry
+                  .instance
+                  .opaqueViewerSettledListenable,
+          child: workspace,
+          // 全屏照片查看器落地后黑幕 100% 不透明，通过零合成层的 _DesktopPaintGate
+          // 跳过底层工作区整树绘制（避免在 BackdropGroup 外挂 Opacity 触发 Windows Impeller
+          // 驱动异常），同时保持布局与锚点坐标鲜活以便退场首帧无缝缩回。
+          builder:
+              (context, occluded, staticWorkspace) => IgnorePointer(
+                ignoring: occluded,
+                child: _DesktopPaintGate(
+                  skipPaint: occluded,
+                  child: staticWorkspace!,
+                ),
+              ),
+        ),
       ),
     );
   }
@@ -1427,11 +1474,15 @@ class _Workspace extends ConsumerWidget {
   const _Workspace({
     required this.path,
     required this.child,
+    this.sessionEpoch = 0,
+    this.keepAliveModules = const <String, DesktopKeepAliveBuilder>{},
     this.suppressRouteEnter = false,
   });
 
   final String path;
   final Widget child;
+  final int sessionEpoch;
+  final Map<String, DesktopKeepAliveBuilder> keepAliveModules;
   final bool suppressRouteEnter;
 
   @override
@@ -1500,7 +1551,12 @@ class _Workspace extends ConsumerWidget {
                               child: _RouteEnter(
                                 path: path,
                                 suppressEnter: suppressRouteEnter,
-                                child: child,
+                                child: DesktopWorkspaceKeepAliveHost(
+                                  path: path,
+                                  sessionEpoch: sessionEpoch,
+                                  builders: keepAliveModules,
+                                  child: child,
+                                ),
                               ),
                             ),
                             Positioned(
@@ -1567,6 +1623,47 @@ class _DesktopPageWidthBridge extends ConsumerWidget {
       compactDensity: compactDensity,
       child: child,
     );
+  }
+}
+
+/// 零离屏合成层的绘制门控：当全屏不透明查看器稳态覆盖窗口时跳过底层工作区绘制，
+/// 但保持布局、滚动偏移与锚点坐标实时更新，且不在 `BackdropGroup` 外挂载 `OpacityLayer`。
+class _DesktopPaintGate extends SingleChildRenderObjectWidget {
+  const _DesktopPaintGate({required this.skipPaint, required super.child});
+
+  final bool skipPaint;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderDesktopPaintGate(skipPaint: skipPaint);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderDesktopPaintGate renderObject,
+  ) {
+    renderObject.skipPaint = skipPaint;
+  }
+}
+
+class _RenderDesktopPaintGate extends RenderProxyBox {
+  _RenderDesktopPaintGate({required bool skipPaint}) : _skipPaint = skipPaint;
+
+  bool _skipPaint;
+
+  set skipPaint(bool value) {
+    if (_skipPaint == value) return;
+    _skipPaint = value;
+    markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_skipPaint) {
+      return;
+    }
+    super.paint(context, offset);
   }
 }
 

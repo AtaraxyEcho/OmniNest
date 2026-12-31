@@ -85,7 +85,7 @@ public class MusicStreamGatewayService {
         }
         HttpResponse<InputStream> upstreamResponse = null;
         try {
-            upstreamResponse = sendWithRedirects(session, range);
+            upstreamResponse = sendWithRedirects(session, range, headRequest);
             if (headRequest) {
                 // HEAD 不会执行 StreamingResponseBody：上游流必须立即关闭，不能挂在响应对象上等回收。
                 closeQuietly(upstreamResponse);
@@ -161,6 +161,34 @@ public class MusicStreamGatewayService {
         }
         long totalBytes = descriptor.get().sizeBytes();
         String contentType = guessContentType("", session.format());
+        if (headRequest) {
+            // HEAD 探测只做权限预检与 Range 边界校验，严禁打开对象存储/文件系统内容流造成无谓 GetObject 往返。
+            try {
+                filePlaybackContentService.requireDownloadable(requester, fileNodeId);
+            } catch (BusinessException exception) {
+                return localFailure(exception);
+            }
+            if (range == null || range.isBlank()) {
+                return localHeadResponse(totalBytes, contentType, HttpStatus.OK, null);
+            }
+            if (totalBytes <= 0) {
+                return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                        .header(HttpHeaders.CONTENT_RANGE, "bytes */0")
+                        .build();
+            }
+            ByteRange parsed = parseRange(range, totalBytes);
+            if (parsed == null) {
+                return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                        .header(HttpHeaders.CONTENT_RANGE, "bytes */" + totalBytes)
+                        .build();
+            }
+            return localHeadResponse(
+                    parsed.length(),
+                    contentType,
+                    HttpStatus.PARTIAL_CONTENT,
+                    "bytes " + parsed.start() + "-" + parsed.end() + "/" + totalBytes
+            );
+        }
         if (range == null || range.isBlank()) {
             FileContentStream content;
             try {
@@ -211,6 +239,25 @@ public class MusicStreamGatewayService {
                 "bytes " + parsed.start() + "-" + parsed.end() + "/" + content.totalBytes(),
                 headRequest
         );
+    }
+
+    private ResponseEntity<StreamingResponseBody> localHeadResponse(
+            long contentLength,
+            String contentType,
+            HttpStatus status,
+            String contentRange
+    ) {
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(status)
+                .header(HttpHeaders.CONTENT_TYPE, contentType)
+                .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                .header(HttpHeaders.CONTENT_LENGTH, Long.toString(contentLength))
+                .header(HttpHeaders.CACHE_CONTROL, "no-store, no-cache, must-revalidate")
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .header("X-Content-Type-Options", "nosniff");
+        if (contentRange != null) {
+            builder.header(HttpHeaders.CONTENT_RANGE, contentRange);
+        }
+        return builder.build();
     }
 
     private ResponseEntity<StreamingResponseBody> localBody(
@@ -353,13 +400,27 @@ public class MusicStreamGatewayService {
 
     private HttpResponse<InputStream> sendWithRedirects(
             MusicPlaybackSession session,
-            String range
+            String range,
+            boolean headRequest
     ) throws IOException, InterruptedException {
         URI current = URI.create(session.sourceUrl());
+        boolean useHead = headRequest;
+        String effectiveRange = range;
         for (int index = 0; index <= MAX_REDIRECT_COUNT; index++) {
             validateSourceUri(session, current);
-            HttpRequest request = requestBuilder(current, range).build();
+            HttpRequest request = requestBuilder(current, effectiveRange, useHead).build();
             HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            if (useHead && (response.statusCode() == HttpStatus.METHOD_NOT_ALLOWED.value()
+                    || response.statusCode() == HttpStatus.NOT_IMPLEMENTED.value())) {
+                // 少数在线音乐 CDN 拒绝 HEAD（405/501）：仅此时回退为 1 字节 Range GET 探测响应头。
+                closeQuietly(response);
+                useHead = false;
+                if (effectiveRange == null || effectiveRange.isBlank()) {
+                    effectiveRange = "bytes=0-0";
+                }
+                HttpRequest fallbackRequest = requestBuilder(current, effectiveRange, false).build();
+                response = httpClient.send(fallbackRequest, HttpResponse.BodyHandlers.ofInputStream());
+            }
             if (!isRedirect(response.statusCode())) {
                 return response;
             }
@@ -373,12 +434,16 @@ public class MusicStreamGatewayService {
         throw new BusinessException(ErrorCode.BAD_REQUEST, "上游重定向次数过多");
     }
 
-    private HttpRequest.Builder requestBuilder(URI uri, String range) {
+    private HttpRequest.Builder requestBuilder(URI uri, String range, boolean headRequest) {
         HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
                 .timeout(REQUEST_TIMEOUT)
                 .header("Referer", resolveReferer(uri))
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-                .GET();
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+        if (headRequest) {
+            builder.method("HEAD", HttpRequest.BodyPublishers.noBody());
+        } else {
+            builder.GET();
+        }
         if (range != null && !range.isBlank()) {
             builder.header("Range", range);
         }

@@ -221,15 +221,17 @@ class MusicLibraryServiceTest {
         var pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "updatedAt"));
         when(albumRepository.findVisibleActiveAlbums(OWNER_ID, SpaceType.SHARED, pageable))
                 .thenReturn(new PageImpl<>(List.of(noCoverAlbum, coveredAlbum), pageable, 2));
-        when(trackRepository.findVisibleTracksForAlbums(OWNER_ID, SpaceType.SHARED, List.of(albumWithoutCoverId)))
-                .thenReturn(List.of(firstTrack, secondTrack));
+        when(trackRepository.findFirstVisibleCoverTracksForAlbums(
+                OWNER_ID, true, List.of(albumWithoutCoverId)))
+                .thenReturn(List.of(firstTrack));
 
         var result = libraryService.albums(OWNER_ID, 0, 20, null);
 
         assertThat(result.getContent()).hasSize(2);
         assertThat(result.getContent().get(0).coverUrl()).isEqualTo("/api/v1/music/covers/" + trackCoverId);
         assertThat(result.getContent().get(1).coverUrl()).isEqualTo("/api/v1/music/covers/" + COVER_FILE_ID);
-        verify(trackRepository).findVisibleTracksForAlbums(OWNER_ID, SpaceType.SHARED, List.of(albumWithoutCoverId));
+        verify(trackRepository).findFirstVisibleCoverTracksForAlbums(
+                OWNER_ID, true, List.of(albumWithoutCoverId));
     }
 
     @Test

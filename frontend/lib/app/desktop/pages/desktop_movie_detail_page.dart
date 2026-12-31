@@ -173,114 +173,116 @@ class _DesktopMovieDetailPageState
           candidate,
     ].take(8).toList(growable: false);
 
-    return SingleChildScrollView(
-      child: DesktopPage(
-        maxWidth: DesktopMetrics.filmDetailMaxWidthFor(
-          MediaQuery.sizeOf(context).width,
-        ),
-        // 样例 `.film-page { padding-top: 14px }` + `.fd-hero { margin: 6px 0 22px }`。
-        topPadding: DesktopMetrics.pageTopPaddingCompact,
-        children: [
-          const SizedBox(height: 6),
-          _Hero(
-            item: activeItem,
-            versions: versions,
-            history: history,
-            favorite: favorite,
-            watched: watched,
-            watchlisted: watchlisted,
-            saving: _savingFavorite,
-            engaging: engagementState.engaging,
-            onBack: () => exitDetailRoute(context, fallbackRoute: '/video'),
-            onPlay:
-                () => desktopPush(
-                  context,
-                  DesktopRoutes.moviePlay(activeItem.id),
-                ),
-            onFromStart:
-                () => desktopPush(
-                  context,
-                  DesktopRoutes.moviePlay(activeItem.id, fromStart: true),
-                ),
-            onSelectVersion:
-                (versionId) => setState(() => _selectedVersionId = versionId),
-            onToggleFavorite: () => _toggleFavorite(item, favorite),
-            onToggleWatched: () => _toggleWatched(activeItem, history),
-            onToggleWatchlist: () => _toggleWatchlist(item),
+    return DesktopScrollTopFade(
+      child: SingleChildScrollView(
+        child: DesktopPage(
+          maxWidth: DesktopMetrics.filmDetailMaxWidthFor(
+            MediaQuery.sizeOf(context).width,
           ),
-          const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: DesktopSeg<_MovieDetailTab>(
-              options: _MovieDetailTab.values,
-              value: _tab,
-              onChanged: (value) => setState(() => _tab = value),
-              labelOf:
-                  (value) => switch (value) {
-                    _MovieDetailTab.overview => l10n.videoDetailTabOverview,
-                    _MovieDetailTab.files => l10n.videoDetailTabFiles,
-                    _MovieDetailTab.subtitles => l10n.desktopSeriesSubtitles,
-                  },
+          // 样例 `.film-page { padding-top: 14px }` + `.fd-hero { margin: 6px 0 22px }`。
+          topPadding: DesktopMetrics.pageTopPaddingCompact,
+          children: [
+            const SizedBox(height: 6),
+            _Hero(
+              item: activeItem,
+              versions: versions,
+              history: history,
+              favorite: favorite,
+              watched: watched,
+              watchlisted: watchlisted,
+              saving: _savingFavorite,
+              engaging: engagementState.engaging,
+              onBack: () => exitDetailRoute(context, fallbackRoute: '/video'),
+              onPlay:
+                  () => desktopPush(
+                    context,
+                    DesktopRoutes.moviePlay(activeItem.id),
+                  ),
+              onFromStart:
+                  () => desktopPush(
+                    context,
+                    DesktopRoutes.moviePlay(activeItem.id, fromStart: true),
+                  ),
+              onSelectVersion:
+                  (versionId) => setState(() => _selectedVersionId = versionId),
+              onToggleFavorite: () => _toggleFavorite(item, favorite),
+              onToggleWatched: () => _toggleWatched(activeItem, history),
+              onToggleWatchlist: () => _toggleWatchlist(item),
             ),
-          ),
-          const SizedBox(height: 20),
-          DesktopTabTransition(
-            tabIndex: _tab.index,
-            minHeight: 380,
-            child: KeyedSubtree(
-              key: ValueKey(_tab),
-              child: switch (_tab) {
-                _MovieDetailTab.overview => _Overview(
-                  item: activeItem,
-                  history: history,
-                  watched: watched,
-                  onOpenFiles:
-                      () => setState(() => _tab = _MovieDetailTab.files),
-                  onOpenSubtitles:
-                      () => setState(() => _tab = _MovieDetailTab.subtitles),
-                ),
-                _MovieDetailTab.files => _MovieFilesTab(
-                  item: item,
-                  activeVersionId: activeItem.id,
-                  originalVersionIds: {
-                    for (final version in versions) version.id,
-                  },
-                  settingDefaultVersionId: _settingDefaultVersionId,
-                  transcoding: _transcoding,
-                  promoting: _promoting,
-                  onSelectVersion:
-                      (versionId) =>
-                          setState(() => _selectedVersionId = versionId),
-                  onPlayFile:
-                      (fileVideoItemId) => desktopPush(
-                        context,
-                        DesktopRoutes.moviePlay(fileVideoItemId),
-                      ),
-                  onSetDefaultVersion:
-                      (versionId) => _setDefaultVersion(item, versionId),
-                  onTranscode: () => _queueTranscode(activeItem),
-                  onPromote: () => _promoteExternal(activeItem),
-                ),
-                _MovieDetailTab.subtitles => _Subtitles(
-                  videoItemId: activeItem.id,
-                ),
-              },
-            ),
-          ),
-          if (related.isNotEmpty) ...[
-            const SizedBox(height: 40),
-            Text(
-              l10n.desktopMoviesMoreLikeThis,
-              style: DesktopType.sectionTitle(
-                DesktopCanvasTextTone.of(context).text,
-              ).copyWith(
-                shadows: DesktopCanvasTextTone.of(context).textShadows,
+            const SizedBox(height: 16),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: DesktopSeg<_MovieDetailTab>(
+                options: _MovieDetailTab.values,
+                value: _tab,
+                onChanged: (value) => setState(() => _tab = value),
+                labelOf:
+                    (value) => switch (value) {
+                      _MovieDetailTab.overview => l10n.videoDetailTabOverview,
+                      _MovieDetailTab.files => l10n.videoDetailTabFiles,
+                      _MovieDetailTab.subtitles => l10n.desktopSeriesSubtitles,
+                    },
               ),
             ),
-            const SizedBox(height: 18),
-            _RelatedRail(items: related),
+            const SizedBox(height: 20),
+            DesktopTabTransition(
+              tabIndex: _tab.index,
+              minHeight: 380,
+              child: KeyedSubtree(
+                key: ValueKey(_tab),
+                child: switch (_tab) {
+                  _MovieDetailTab.overview => _Overview(
+                    item: activeItem,
+                    history: history,
+                    watched: watched,
+                    onOpenFiles:
+                        () => setState(() => _tab = _MovieDetailTab.files),
+                    onOpenSubtitles:
+                        () => setState(() => _tab = _MovieDetailTab.subtitles),
+                  ),
+                  _MovieDetailTab.files => _MovieFilesTab(
+                    item: item,
+                    activeVersionId: activeItem.id,
+                    originalVersionIds: {
+                      for (final version in versions) version.id,
+                    },
+                    settingDefaultVersionId: _settingDefaultVersionId,
+                    transcoding: _transcoding,
+                    promoting: _promoting,
+                    onSelectVersion:
+                        (versionId) =>
+                            setState(() => _selectedVersionId = versionId),
+                    onPlayFile:
+                        (fileVideoItemId) => desktopPush(
+                          context,
+                          DesktopRoutes.moviePlay(fileVideoItemId),
+                        ),
+                    onSetDefaultVersion:
+                        (versionId) => _setDefaultVersion(item, versionId),
+                    onTranscode: () => _queueTranscode(activeItem),
+                    onPromote: () => _promoteExternal(activeItem),
+                  ),
+                  _MovieDetailTab.subtitles => _Subtitles(
+                    videoItemId: activeItem.id,
+                  ),
+                },
+              ),
+            ),
+            if (related.isNotEmpty) ...[
+              const SizedBox(height: 40),
+              Text(
+                l10n.desktopMoviesMoreLikeThis,
+                style: DesktopType.sectionTitle(
+                  DesktopCanvasTextTone.of(context).text,
+                ).copyWith(
+                  shadows: DesktopCanvasTextTone.of(context).textShadows,
+                ),
+              ),
+              const SizedBox(height: 18),
+              _RelatedRail(items: related),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

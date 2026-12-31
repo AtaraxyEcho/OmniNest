@@ -36,7 +36,8 @@ public class PhotoDisplayOrderService {
                 ownerUserId,
                 PageRequest.of(0, MAX_CONTEXTS_PER_USER)
         );
-        if (records == null || records.isEmpty()) {
+        // 仅在旧单测未 stub 分页方法返回 null 时回退，避免无自定义排序用户每次多打一遍全表查询。
+        if (records == null) {
             records = displayOrderRepository.findByOwnerUserId(ownerUserId);
         }
         Map<String, List<UUID>> orders = new LinkedHashMap<>();

@@ -488,7 +488,6 @@ class _DesktopAlbumDetailState extends ConsumerState<_DesktopAlbumDetail> {
         _initialLoadFinished = true;
         _loadError = null;
       });
-      await _loadRemaining(generation: generation);
     } on Object catch (error) {
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
@@ -520,7 +519,7 @@ class _DesktopAlbumDetailState extends ConsumerState<_DesktopAlbumDetail> {
           (entry) => entry.value.id == _photos[entry.key].id,
         );
     if (sameFirstPage) return;
-    final generation = ++_loadGeneration;
+    ++_loadGeneration;
     setState(() {
       _album = detail.album;
       _photos = List<PhotoItem>.of(detail.photos);
@@ -529,10 +528,10 @@ class _DesktopAlbumDetailState extends ConsumerState<_DesktopAlbumDetail> {
       _loadingMore = false;
       _loadError = null;
     });
-    unawaited(_loadRemaining(generation: generation));
   }
 
-  Future<void> _loadRemaining({required int generation}) async {
+  /// 按需加载下一页相册照片，直调 photoRepositoryProvider 避免误唤醒 4 接口 PhotoCenterController。
+  Future<void> _loadNextPage({required int generation}) async {
     final album = _album;
     if (_loadingMore || album == null || _photos.length >= album.photoCount) {
       return;
@@ -542,23 +541,20 @@ class _DesktopAlbumDetailState extends ConsumerState<_DesktopAlbumDetail> {
       _loadError = null;
     });
     try {
-      while (mounted && _photos.length < album.photoCount) {
-        final nextPage = _page + 1;
-        final result = await ref
-            .read(photoCenterControllerProvider.notifier)
-            .listAlbumPhotos(albumId: widget.albumId, page: nextPage);
-        if (!mounted || generation != _loadGeneration) return;
-        final seen = _photos.map((photo) => photo.id).toSet();
-        final added = [
-          for (final photo in result.items)
-            if (seen.add(photo.id)) photo,
-        ];
-        setState(() {
-          _page = result.page;
-          _photos = [..._photos, ...added];
-        });
-        if (result.items.isEmpty || added.isEmpty) break;
-      }
+      final nextPage = _page + 1;
+      final result = await ref
+          .read(photoRepositoryProvider)
+          .listAlbumPhotos(albumId: widget.albumId, page: nextPage);
+      if (!mounted || generation != _loadGeneration) return;
+      final seen = _photos.map((photo) => photo.id).toSet();
+      final added = [
+        for (final photo in result.items)
+          if (seen.add(photo.id)) photo,
+      ];
+      setState(() {
+        _page = result.page;
+        _photos = [..._photos, ...added];
+      });
     } on Object catch (error) {
       if (!mounted || generation != _loadGeneration) return;
       setState(() => _loadError = error);
@@ -908,6 +904,17 @@ class _DesktopAlbumDetailState extends ConsumerState<_DesktopAlbumDetail> {
                                         ),
                                   ),
                                 DesktopButton(
+                                  label: l10n.photosAddToAlbum,
+                                  icon: DesktopIcons.plus,
+                                  variant: DesktopButtonVariant.glass,
+                                  large: true,
+                                  onPressed:
+                                      () => desktopPush(
+                                        context,
+                                        '/photos/albums/${album.id}/add',
+                                      ),
+                                ),
+                                DesktopButton(
                                   label: l10n.filesShare,
                                   icon: DesktopIcons.share,
                                   variant: DesktopButtonVariant.glass,
@@ -956,8 +963,9 @@ class _DesktopAlbumDetailState extends ConsumerState<_DesktopAlbumDetail> {
       );
     }
 
+    final hasMore = _photos.length < album.photoCount;
     final footer =
-        (_loadingMore || _loadError != null)
+        (_loadingMore || _loadError != null || hasMore)
             ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -967,8 +975,8 @@ class _DesktopAlbumDetailState extends ConsumerState<_DesktopAlbumDetail> {
                     child: Center(
                       child: DesktopSpinner(size: 20, strokeWidth: 2),
                     ),
-                  ),
-                if (_loadError != null)
+                  )
+                else if (_loadError != null)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Center(
@@ -977,7 +985,24 @@ class _DesktopAlbumDetailState extends ConsumerState<_DesktopAlbumDetail> {
                         variant: DesktopButtonVariant.soft,
                         onPressed:
                             () => unawaited(
-                              _loadRemaining(generation: _loadGeneration),
+                              _loadNextPage(generation: _loadGeneration),
+                            ),
+                      ),
+                    ),
+                  )
+                else if (hasMore)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Center(
+                      child: DesktopButton(
+                        label: l10n.photosLoadMore(
+                          _photos.length,
+                          album.photoCount,
+                        ),
+                        variant: DesktopButtonVariant.soft,
+                        onPressed:
+                            () => unawaited(
+                              _loadNextPage(generation: _loadGeneration),
                             ),
                       ),
                     ),
@@ -1303,15 +1328,39 @@ class _PhotoFlipTracker {
   final double Function() scrollOffsetOf;
   int epoch = 0;
   String? skipPhotoId;
+  final Map<String, BuildContext> _tileContexts = <String, BuildContext>{};
   final Map<String, Offset> previousPositions = <String, Offset>{};
   final Map<String, Offset> activeVisualOffsets = <String, Offset>{};
 
-  void snapshot(Map<String, GlobalKey<State<StatefulWidget>>> tileKeys) {
+  void register(String photoId, BuildContext context) {
+    _tileContexts[photoId] = context;
+  }
+
+  void unregister(String photoId, BuildContext context) {
+    if (identical(_tileContexts[photoId], context)) {
+      _tileContexts.remove(photoId);
+    }
+  }
+
+  Rect? rectFor(String photoId) {
+    final ctx = _tileContexts[photoId];
+    if (ctx == null || !ctx.mounted) return null;
+    RenderObject? renderObject;
+    try {
+      renderObject = ctx.findRenderObject();
+    } on FlutterError {
+      return null;
+    }
+    if (renderObject is! RenderBox || !renderObject.hasSize) return null;
+    return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+  }
+
+  void snapshot() {
     previousPositions.clear();
     final scrollOffset = scrollOffsetOf();
-    for (final entry in tileKeys.entries) {
-      final ctx = entry.value.currentContext;
-      if (ctx == null || !ctx.mounted) continue;
+    for (final entry in _tileContexts.entries) {
+      final ctx = entry.value;
+      if (!ctx.mounted) continue;
       RenderObject? renderObject;
       try {
         renderObject = ctx.findRenderObject();
@@ -1368,6 +1417,7 @@ class _FlipPhotoTileState extends State<_FlipPhotoTile>
   void initState() {
     super.initState();
     _handledEpoch = widget.epoch;
+    widget.tracker.register(widget.photoId, context);
   }
 
   /// 仅在实际触发拖拽重排 FLIP 时懒创建动画控制器，
@@ -1382,6 +1432,11 @@ class _FlipPhotoTileState extends State<_FlipPhotoTile>
   @override
   void didUpdateWidget(_FlipPhotoTile oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.tracker != widget.tracker ||
+        oldWidget.photoId != widget.photoId) {
+      oldWidget.tracker.unregister(oldWidget.photoId, context);
+      widget.tracker.register(widget.photoId, context);
+    }
     if (oldWidget.photoId != widget.photoId) {
       oldWidget.tracker.activeVisualOffsets.remove(oldWidget.photoId);
       _flipDelta = Offset.zero;
@@ -1453,6 +1508,7 @@ class _FlipPhotoTileState extends State<_FlipPhotoTile>
 
   @override
   void dispose() {
+    widget.tracker.unregister(widget.photoId, context);
     widget.tracker.activeVisualOffsets.remove(widget.photoId);
     _controller
       ?..removeListener(_onTick)

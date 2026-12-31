@@ -56,6 +56,57 @@ abstract base class _PagedPhotoListController extends AsyncNotifier<PhotoPage> {
       if (generation == _generation) _loadingMore = false;
     }
   }
+
+  /// 本地零延迟移出已删除照片，保证桌面相册流/收藏页与回收站操作即刻同步。
+  void removePhotosLocal(Set<String> ids) {
+    if (ids.isEmpty) return;
+    final current = state.asData?.value;
+    if (current == null) return;
+    final remaining = current.items
+        .where((photo) => !ids.contains(photo.id))
+        .toList(growable: false);
+    final removed = current.items.length - remaining.length;
+    if (removed == 0) return;
+    final nextTotal =
+        current.totalElements >= removed ? current.totalElements - removed : 0;
+    state = AsyncData(
+      PhotoPage(
+        items: List<PhotoItem>.unmodifiable(remaining),
+        page: current.page,
+        size: current.size,
+        totalElements: nextTotal,
+        totalPages: current.totalPages,
+      ),
+    );
+  }
+
+  /// 封面签名过期或外部变更时静默拉取首页并按 id 合并刷新，保留用户已翻页长度。
+  Future<void> refreshSilently() async {
+    final current = state.asData?.value;
+    if (current == null) return;
+    final generation = _generation;
+    final refreshed = await loadPage(page: 0, size: current.size);
+    if (!ref.mounted || generation != _generation) return;
+    final live = state.asData?.value;
+    if (live == null) return;
+    final byId = <String, PhotoItem>{
+      for (final item in refreshed.items) item.id: item,
+    };
+    final merged = <PhotoItem>[
+      ...refreshed.items,
+      for (final old in live.items)
+        if (!byId.containsKey(old.id)) old,
+    ];
+    state = AsyncData(
+      PhotoPage(
+        items: List<PhotoItem>.unmodifiable(merged),
+        page: live.page,
+        size: live.size,
+        totalElements: refreshed.totalElements,
+        totalPages: refreshed.totalPages,
+      ),
+    );
+  }
 }
 
 final class PhotoListController extends _PagedPhotoListController {

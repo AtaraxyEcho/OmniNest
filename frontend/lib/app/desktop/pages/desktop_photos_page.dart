@@ -107,11 +107,13 @@ class DesktopPhotosPage extends ConsumerStatefulWidget {
   const DesktopPhotosPage({
     this.initialTab = DesktopPhotosTab.library,
     this.initialAlbumId,
+    this.sectionNavigationToken = 0,
     super.key,
   });
 
   final DesktopPhotosTab initialTab;
   final String? initialAlbumId;
+  final int sectionNavigationToken;
 
   @override
   ConsumerState<DesktopPhotosPage> createState() => _DesktopPhotosPageState();
@@ -123,10 +125,21 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
   late DesktopPhotosTab _tab = widget.initialTab;
   final ScrollController _photosScrollController = ScrollController();
   bool _loadingMorePhotos = false;
+  final ValueNotifier<bool> _loadingMorePhotosNotifier = ValueNotifier<bool>(
+    false,
+  );
   bool _morePhotosCheckScheduled = false;
   Timer? _gateTimer;
   bool _gateReleased = false;
   bool _syncedInitialAmbientPhoto = false;
+  int? _lastAmbientSessionEpoch;
+
+  // 缓存按日分组、排序结果与格式化日期标签，确保翻页/选中/缩放时
+  // `_SliverJustifiedPhotos._cachedLayout` 的 `identical` 校验 100% 命中。
+  List<PhotoItem>? _cachedGroupSourcePhotos;
+  Map<String, List<String>>? _cachedGroupOrders;
+  String? _cachedGroupLocale;
+  _PreparedPhotoLibraryGroups? _preparedGroups;
 
   /// 缩略行高：样例 `.zoom` 的 150–320，默认 210。
   double _density = 210;
@@ -175,6 +188,20 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
   }
 
   @override
+  void didUpdateWidget(covariant DesktopPhotosPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.sectionNavigationToken != oldWidget.sectionNavigationToken) {
+      if (_tab != widget.initialTab ||
+          _selectedAlbumId != widget.initialAlbumId) {
+        setState(() {
+          _tab = widget.initialTab;
+          _selectedAlbumId = widget.initialAlbumId;
+        });
+      }
+    }
+  }
+
+  @override
   void dispose() {
     _gateTimer?.cancel();
     for (final state in _dayHoverStates.values) {
@@ -182,6 +209,7 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
     }
     _dayHoverStates.clear();
     HardwareKeyboard.instance.removeHandler(_handlePageKey);
+    _loadingMorePhotosNotifier.dispose();
     _photosScrollController
       ..removeListener(_maybeLoadMorePhotos)
       ..dispose();
@@ -250,11 +278,33 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
         _loadingMorePhotos ||
         !_photosScrollController.hasClients ||
         (_tab != DesktopPhotosTab.library &&
-            _tab != DesktopPhotosTab.favorites)) {
+            _tab != DesktopPhotosTab.favorites &&
+            _tab != DesktopPhotosTab.trash)) {
       return;
     }
     // 优先做纯数值距离判定，滚出底部 600px 阈值前零 Provider 查询与时间戳分配。
     if (_photosScrollController.position.extentAfter > 600) return;
+
+    if (_tab == DesktopPhotosTab.trash) {
+      final center = ref.read(photoCenterControllerProvider).asData?.value;
+      if (center == null ||
+          !center.hasMoreTrash ||
+          center.isLoadingMoreTrash ||
+          center.isLoadingTrash) {
+        return;
+      }
+      final now = DateTime.now();
+      final lastAttempt = _lastLoadMoreAttemptAt;
+      if (lastAttempt != null &&
+          now.difference(lastAttempt) < _loadMoreThrottle) {
+        return;
+      }
+      _lastLoadMoreAttemptAt = now;
+      _loadingMorePhotos = true;
+      _loadingMorePhotosNotifier.value = true;
+      unawaited(_loadMoreTrashPage());
+      return;
+    }
 
     final favorites = _tab == DesktopPhotosTab.favorites;
     final page =
@@ -272,8 +322,26 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
     }
 
     _lastLoadMoreAttemptAt = now;
-    setState(() => _loadingMorePhotos = true);
+    _loadingMorePhotos = true;
+    _loadingMorePhotosNotifier.value = true;
     unawaited(_loadMorePhotoPage(favorites: favorites));
+  }
+
+  Future<void> _loadMoreTrashPage() async {
+    final l10n = AppLocalizations.of(context);
+    try {
+      await ref.read(photoCenterControllerProvider.notifier).loadMoreTrash();
+    } on Object catch (error) {
+      if (!mounted) return;
+      showDesktopToast(
+        context,
+        failureToast(l10n, l10n.photosTabTrash, error),
+        kind: DesktopToastKind.error,
+      );
+    } finally {
+      _loadingMorePhotos = false;
+      if (mounted) _loadingMorePhotosNotifier.value = false;
+    }
   }
 
   Future<void> _loadMorePhotoPage({required bool favorites}) async {
@@ -292,8 +360,50 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
         kind: DesktopToastKind.error,
       );
     } finally {
-      if (mounted) setState(() => _loadingMorePhotos = false);
+      _loadingMorePhotos = false;
+      if (mounted) _loadingMorePhotosNotifier.value = false;
     }
+  }
+
+  _PreparedPhotoLibraryGroups _resolvePreparedGroups(
+    List<PhotoItem> photos,
+    Map<String, List<String>> orders,
+    String locale,
+  ) {
+    final cached = _preparedGroups;
+    if (cached != null &&
+        identical(_cachedGroupSourcePhotos, photos) &&
+        identical(_cachedGroupOrders, orders) &&
+        _cachedGroupLocale == locale) {
+      return cached;
+    }
+    final groups = _groupPhotosByDay(photos);
+    final dateFormat = DateFormat.yMMMMd(locale);
+    final entries = <_PreparedPhotoDayGroup>[];
+    final browsePhotos = <PhotoItem>[];
+    for (final entry in groups.entries) {
+      final contextKey = photoOrderContextForDay(entry.key);
+      final ordered = applyPhotoDisplayOrder(entry.value, orders[contextKey]);
+      browsePhotos.addAll(ordered);
+      final label = entry.key == null ? '—' : dateFormat.format(entry.key!);
+      entries.add(
+        _PreparedPhotoDayGroup(
+          contextKey: contextKey,
+          label: label,
+          photos: ordered,
+          hasCustomOrder: orders.containsKey(contextKey),
+        ),
+      );
+    }
+    final next = _PreparedPhotoLibraryGroups(
+      days: entries,
+      browsePhotos: List<PhotoItem>.unmodifiable(browsePhotos),
+    );
+    _cachedGroupSourcePhotos = photos;
+    _cachedGroupOrders = orders;
+    _cachedGroupLocale = locale;
+    _preparedGroups = next;
+    return next;
   }
 
   /// ScrollMetricsNotification 防重入锁，避免单帧内高频重复入队回调。
@@ -309,6 +419,14 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final sessionEpoch = ref.watch(sessionEpochProvider);
+    if (_lastAmbientSessionEpoch != sessionEpoch) {
+      if (_lastAmbientSessionEpoch != null) {
+        unawaited(PhotoGridImagePipeline.instance.clearAllCaches());
+      }
+      _lastAmbientSessionEpoch = sessionEpoch;
+      _syncedInitialAmbientPhoto = false;
+    }
     final photoOrders = ref.watch(photoDisplayOrderProvider);
     final dashboardAsync = ref.watch(photoDashboardProvider);
     final dashboard = dashboardAsync.asData?.value;
@@ -384,6 +502,8 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                 'desktop-photos-scroll',
               ),
               topPadding: DesktopMetrics.pageTopPaddingCompact,
+              // 照片墙每张卡片含解码纹理，适度收紧 cacheExtent 至 360px 避免高速滚轮并发解多屏图。
+              scrollCacheExtent: const ScrollCacheExtent.pixels(360),
               slivers: [
                 DesktopStickySliver(
                   child: DesktopPageHead(
@@ -483,6 +603,7 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                                             );
                                         }
                                       });
+                                      _syncPhotoSelectionDetail();
                                     },
                           );
                         }(),
@@ -528,6 +649,14 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                     context: context,
                     photos: page?.items ?? const <PhotoItem>[],
                     displayOrders: photoOrders,
+                    preparedGroups:
+                        (page?.items.isNotEmpty ?? false)
+                            ? _resolvePreparedGroups(
+                              page!.items,
+                              photoOrders,
+                              Localizations.localeOf(context).toString(),
+                            )
+                            : null,
                     loading: libraryLoading,
                     error:
                         page == null && pageAsync.hasError
@@ -734,15 +863,24 @@ class _DesktopPhotosPageState extends ConsumerState<DesktopPhotosPage> {
                       _ => const SizedBox.shrink(),
                     },
                   ),
-                if (_loadingMorePhotos)
-                  const SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 22),
-                      child: Center(
-                        child: DesktopSpinner(size: 18, strokeWidth: 2),
-                      ),
-                    ),
+                SliverToBoxAdapter(
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _loadingMorePhotosNotifier,
+                    builder:
+                        (context, loadingMore, _) =>
+                            loadingMore
+                                ? const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 22),
+                                  child: Center(
+                                    child: DesktopSpinner(
+                                      size: 18,
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                )
+                                : const SizedBox.shrink(),
                   ),
+                ),
               ],
             ),
           ),
@@ -826,6 +964,7 @@ List<Widget> _buildPhotoGroupSlivers({
   required BuildContext context,
   required List<PhotoItem> photos,
   required Map<String, List<String>> displayOrders,
+  _PreparedPhotoLibraryGroups? preparedGroups,
   required bool loading,
   required VoidCallback onRetry,
   String? error,
@@ -871,84 +1010,54 @@ List<Widget> _buildPhotoGroupSlivers({
     ];
   }
 
-  final groups = _groupPhotosByDay(photos);
-  final browsePhotos = applyPhotoLibraryDisplayOrder(photos, displayOrders);
-  final selectionActive = selection.isNotEmpty || selectionMode;
-  final locale = Localizations.localeOf(context).toString();
+  final resolved =
+      preparedGroups ??
+      () {
+        final groups = _groupPhotosByDay(photos);
+        final dateFormat = DateFormat.yMMMMd(
+          Localizations.localeOf(context).toString(),
+        );
+        final days = <_PreparedPhotoDayGroup>[];
+        final browse = <PhotoItem>[];
+        for (final entry in groups.entries) {
+          final contextKey = photoOrderContextForDay(entry.key);
+          final ordered = applyPhotoDisplayOrder(
+            entry.value,
+            displayOrders[contextKey],
+          );
+          browse.addAll(ordered);
+          days.add(
+            _PreparedPhotoDayGroup(
+              contextKey: contextKey,
+              label: entry.key == null ? '—' : dateFormat.format(entry.key!),
+              photos: ordered,
+              hasCustomOrder: displayOrders.containsKey(contextKey),
+            ),
+          );
+        }
+        return _PreparedPhotoLibraryGroups(days: days, browsePhotos: browse);
+      }();
+  final browsePhotos = resolved.browsePhotos;
 
-  final slivers = <Widget>[];
-  var groupIndex = 0;
-  for (final entry in groups.entries) {
-    final isFirstGroup = groupIndex == 0;
-    groupIndex += 1;
-    final contextKey = photoOrderContextForDay(entry.key);
-    final dayPhotos = entry.value;
-    final orderedDayPhotos = applyPhotoDisplayOrder(
-      dayPhotos,
-      displayOrders[contextKey],
-    );
-    final selectedCount =
-        dayPhotos.where((photo) => selection.contains(photo.id)).length;
-    final label =
-        entry.key == null ? '—' : DateFormat.yMMMMd(locale).format(entry.key!);
-    final hoverState = hoverStateOf?.call(contextKey) ?? _PhotoDayHoverState();
-    final ownsHoverState = hoverStateOf == null;
-
-    slivers.add(
-      SliverToBoxAdapter(
-        key: ValueKey<String>('photo-day-head-$contextKey'),
-        child: Semantics(
-          container: true,
-          child: _PhotoDayHeaderHost(
-            hoverState: hoverState,
-            ownsHoverState: ownsHoverState,
-            label: label,
-            count: dayPhotos.length,
-            selectedCount: selectedCount,
-            selectionActive: selectionActive,
-            onToggleDay: () => onSelectMany(dayPhotos),
-            onReset:
-                displayOrders.containsKey(contextKey)
-                    ? () => onResetOrder(contextKey)
-                    : null,
-            trailing: isFirstGroup ? firstHeaderTrailing : null,
-          ),
-        ),
-      ),
-    );
-    slivers.add(
-      _SliverJustifiedPhotos(
-        key: ValueKey<String>('photo-day-grid-$contextKey'),
-        photos: orderedDayPhotos,
-        targetHeight: density,
-        selection: selection,
-        selectionMode: selectionMode,
-        onActivate: (photo, _) => onActivate(photo, browsePhotos),
-        onToggleSelect: onToggleSelect,
-        onToggleFavorite: onToggleFavorite,
-        onSecondaryTap:
-            onSecondaryTap == null
-                ? null
-                : (photo, _, globalPos) =>
-                    onSecondaryTap(photo, browsePhotos, globalPos),
-        onInspect:
-            onInspect == null
-                ? null
-                : (photo, _) => onInspect(photo, browsePhotos),
-        orderContext: contextKey,
-        onOrderChanged: onOrderChanged,
-        onRowHoverEnter: hoverState.enter,
-        onRowHoverExit: hoverState.exit,
-      ),
-    );
-    slivers.add(
-      SliverToBoxAdapter(
-        key: ValueKey<String>('photo-day-gap-$contextKey'),
-        child: const SizedBox(height: 34),
-      ),
-    );
-  }
-  return slivers;
+  return <Widget>[
+    _SliverPhotoDayStream(
+      days: resolved.days,
+      browsePhotos: browsePhotos,
+      targetHeight: density,
+      selection: selection,
+      selectionMode: selectionMode,
+      firstHeaderTrailing: firstHeaderTrailing,
+      onActivate: onActivate,
+      onToggleSelect: onToggleSelect,
+      onToggleFavorite: onToggleFavorite,
+      onSecondaryTap: onSecondaryTap,
+      onInspect: onInspect,
+      onSelectMany: onSelectMany,
+      onOrderChanged: onOrderChanged,
+      onResetOrder: onResetOrder,
+      hoverStateOf: hoverStateOf,
+    ),
+  ];
 }
 
 class _PhotoDayHeaderHost extends StatefulWidget {
@@ -1315,14 +1424,8 @@ class _DensitySlider extends StatelessWidget {
         ],
       ),
     );
-    if (style.useGlassBlur) {
-      capsule = DesktopGlassSurface(
-        borderRadius: radius,
-        blur: style.blur,
-        saturation: style.saturation,
-        child: capsule,
-      );
-    }
+    // 密度滑块位于 CustomScrollView 内部，严禁套 BackdropFilter，
+    // 否则会迫使外层 BackdropGroup 在可见期间每滚动帧对整页滚动区重采样。
     return capsule;
   }
 }
@@ -1379,6 +1482,11 @@ class _PhotoTile extends StatelessWidget {
       borderRadius: radius,
       child: DesktopHover(
         builder: (context, hovered) {
+          // 仅在交互/形变态开启外层 ClipRRect；静止滚动态切至 Clip.none 跳过 GPU 模板裁切通道，
+          // 圆角由 PhotoGridImage 单次 drawRRect + ImageShader 直接绘出，同时保持树深恒定不卸载 GestureDetector。
+          final needsTileClip =
+              hovered || selected || dragging || pressing || reordering;
+          final innerRadius = selected ? 9.0 : radius;
           final content = DecoratedBox(
             decoration: BoxDecoration(
               color:
@@ -1417,7 +1525,9 @@ class _PhotoTile extends StatelessWidget {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(radius),
+              clipBehavior: needsTileClip ? Clip.antiAlias : Clip.none,
               child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: onTap == null ? null : () => onTap!(photo),
                 onSecondaryTapUp:
                     onSecondaryTap == null
@@ -1429,27 +1539,40 @@ class _PhotoTile extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      // 仅在长按提亮时挂载 ColorFiltered（避免常驻 GPU 离屏 saveLayer），
-                      // 仅在选中缩图时挂载内层 ClipRRect，静止态直出 DesktopCover 以保证滚动流畅。
+                      // 仅在长按提亮时挂载 ColorFiltered（避免常驻 GPU 离屏 saveLayer）；
+                      // 网格缩略图直出单 Draw-Call PhotoGridImage，命中内存 LRU 0ms 渲染。
                       () {
-                        Widget cover = DesktopCover(
-                          url: photo.coverUrl,
-                          kind: DesktopCoverKind.network,
-                          fallbackIcon: DesktopIcons.image,
-                          cacheKey: 'desktop-photo-${photo.id}',
+                        Widget cover = PhotoGridImage(
+                          photoId: photo.id,
+                          contentVersion:
+                              '${photo.fileNodeId}:${photo.edited ? 1 : 0}:${photo.fileSize}',
+                          fallbackUrl: photo.coverUrl,
+                          borderRadius: innerRadius,
+                          placeholderColor: skin.raise2,
                           cacheWidth: cacheWidth,
+                          scrollVelocityOf:
+                              () => DesktopScrollMotion.wheelVelocityPxPerSec,
+                          scrollActiveListenable:
+                              DesktopScrollMotion.wheelScrollingListenable,
+                          fallbackBuilder:
+                              (context) => ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  innerRadius,
+                                ),
+                                child: DesktopCover(
+                                  url: photo.coverUrl,
+                                  kind: DesktopCoverKind.network,
+                                  fallbackIcon: DesktopIcons.image,
+                                  cacheKey: 'desktop-photo-${photo.id}',
+                                  cacheWidth: cacheWidth,
+                                ),
+                              ),
                         );
                         if (pressing) {
                           cover = ColorFiltered(
                             colorFilter: ColorFilter.matrix(
                               desktopColorMatrix(brightness: 1.06),
                             ),
-                            child: cover,
-                          );
-                        }
-                        if (selected) {
-                          cover = ClipRRect(
-                            borderRadius: BorderRadius.circular(9),
                             child: cover,
                           );
                         }
@@ -1529,7 +1652,7 @@ class _PhotoTile extends StatelessWidget {
                           ),
                         ),
                       if (showCaption && !dragging)
-                        // 静止态 opacity=0 时 RenderOpacity 直接短路不分配图层，同时保留文本节点供辅助语义与检索。
+                        // 静止态 opacity=0 时 RenderOpacity 跳过绘制层分配，保留标题文本供辅助语义与单测查找。
                         Positioned(
                           left: 12,
                           right: 16,
@@ -1596,17 +1719,15 @@ class _PhotoTile extends StatelessWidget {
               ),
             ),
           );
-          // 合并按压与落位缩放为单一节点，静止态零额外缩放动画器。
+          // 恒定树深：点击进入 90ms 长按预览态时绝不通过切换外层包装器卸载重建
+          // GestureDetector 与 DesktopCover，避免首次点击手势被中途吞掉。
           final outerScale =
               pressing
                   ? (selected && selectionActive ? 0.955 : 0.975)
                   : landed
                   ? 0.985
                   : 1.0;
-          if (outerScale == 1.0 && !pressing && !landed) {
-            return content;
-          }
-          return AnimatedScale(
+          return _LazyPhotoScale(
             scale: outerScale,
             duration: DesktopMotion.of(
               context,
@@ -1718,10 +1839,9 @@ class _SelectCheck extends StatelessWidget {
 
 /// 底部居中的多选操作条（样例 `.sel-bar`）。
 ///
-/// 它是浮层而不是页面流的一段：样例用 `position:absolute; left:50%;
-/// bottom:90px` 把它钉在播放条上方，选中变化时 `translate(-50%,30px) → 0`
-/// 弹入。放进流里会把下面的相片墙整体推下去，选一张就跳一次版。
-class _PhotoSelectionOverlay extends StatelessWidget {
+/// 退场动画完成后彻底卸载 `_PhotoSelectionBar`，消除空选中状态下常驻的
+/// `BackdropFilter.grouped(sigma: 30)` 模糊开销。
+class _PhotoSelectionOverlay extends StatefulWidget {
   const _PhotoSelectionOverlay({
     required this.count,
     required this.busy,
@@ -1741,8 +1861,32 @@ class _PhotoSelectionOverlay extends StatelessWidget {
   final VoidCallback onClear;
 
   @override
+  State<_PhotoSelectionOverlay> createState() => _PhotoSelectionOverlayState();
+}
+
+class _PhotoSelectionOverlayState extends State<_PhotoSelectionOverlay> {
+  bool _mountedBar = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _mountedBar = widget.count > 0;
+  }
+
+  @override
+  void didUpdateWidget(covariant _PhotoSelectionOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.count > 0) {
+      _mountedBar = true;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final visible = count > 0;
+    final visible = widget.count > 0;
+    if (!visible && !_mountedBar) {
+      return const SizedBox.shrink();
+    }
     return IgnorePointer(
       ignoring: !visible,
       child: AnimatedSlide(
@@ -1755,15 +1899,21 @@ class _PhotoSelectionOverlay extends StatelessWidget {
           duration: DesktopMotion.of(context, DesktopMotion.pane),
           curve: DesktopMotion.ease,
           alwaysIncludeSemantics: true,
+          onEnd: () {
+            if (!mounted || widget.count > 0 || !_mountedBar) {
+              return;
+            }
+            setState(() => _mountedBar = false);
+          },
           child: Center(
             child: _PhotoSelectionBar(
-              count: count,
-              busy: busy,
-              onFavorite: onFavorite,
-              onAlbum: onAlbum,
-              onDownload: onDownload,
-              onDelete: onDelete,
-              onClear: onClear,
+              count: widget.count,
+              busy: widget.busy,
+              onFavorite: widget.onFavorite,
+              onAlbum: widget.onAlbum,
+              onDownload: widget.onDownload,
+              onDelete: widget.onDelete,
+              onClear: widget.onClear,
             ),
           ),
         ),
@@ -1885,21 +2035,21 @@ extension _PhotoSelectionActions on _DesktopPhotosPageState {
     final l10n = AppLocalizations.of(context);
     final ids = _selection.toList(growable: false);
     final visible = <String, PhotoItem>{
-      for (final photo
-          in ref.read(photoFavoritesProvider).asData?.value.items ??
-              const <PhotoItem>[])
-        photo.id: photo,
+      if (ref.exists(photoFavoritesProvider))
+        for (final photo
+            in ref.read(photoFavoritesProvider).asData?.value.items ??
+                const <PhotoItem>[])
+          photo.id: photo,
       for (final photo
           in ref.read(photoListProvider).asData?.value.items ??
               const <PhotoItem>[])
         photo.id: photo,
     };
-    final photos = ids
+    final selectedPhotos = ids
         .map((id) => visible[id])
         .whereType<PhotoItem>()
-        .where((photo) => (photo.sourceUrl?.isNotEmpty ?? false))
         .toList(growable: false);
-    if (photos.isEmpty) {
+    if (selectedPhotos.isEmpty) {
       showDesktopToast(
         context,
         l10n.photosDownloadNeedsOriginal,
@@ -1910,24 +2060,35 @@ extension _PhotoSelectionActions on _DesktopPhotosPageState {
     }
     setState(() => _selectionBusy = true);
     var saved = 0;
+    final repo = ref.read(photoRepositoryProvider);
     try {
-      for (final photo in photos) {
+      for (final item in selectedPhotos) {
         if (!mounted) {
           return;
         }
-        final ext = photo.format.isEmpty ? 'jpg' : photo.format.toLowerCase();
-        final name = '${photo.title}.$ext';
+        // 列表不再无条件预签 sourceUrl（或签名可能过期），下载前按需拉取新鲜单图详情。
+        var downloadUrl = item.sourceUrl?.trim();
+        var sizeBytes = item.fileSize;
+        if (downloadUrl == null || downloadUrl.isEmpty) {
+          final fresh = await repo.getPhoto(item.id);
+          if (!mounted) return;
+          downloadUrl = fresh.sourceUrl?.trim();
+          sizeBytes = fresh.fileSize;
+        }
+        if (downloadUrl == null || downloadUrl.isEmpty) {
+          continue;
+        }
+        final ext = item.format.isEmpty ? 'jpg' : item.format.toLowerCase();
+        final name = '${item.title}.$ext';
         final path = await resolvePhotoExportPath(suggestedName: name);
         if (!mounted || path == null) {
           break;
         }
-        await ref
-            .read(photoRepositoryProvider)
-            .downloadPhotoFile(
-              url: photo.sourceUrl!,
-              sizeBytes: photo.fileSize,
-              destinationPath: path,
-            );
+        await repo.downloadPhotoFile(
+          url: downloadUrl,
+          sizeBytes: sizeBytes,
+          destinationPath: path,
+        );
         if (!mounted) {
           return;
         }
@@ -1946,7 +2107,16 @@ extension _PhotoSelectionActions on _DesktopPhotosPageState {
         setState(() {
           _selection.clear();
           _selectionMode = false;
+          _lastSelectedPhotoId = null;
         });
+        ref.read(desktopShellProvider.notifier).clearDetail();
+      } else {
+        showDesktopToast(
+          context,
+          l10n.photosDownloadNeedsOriginal,
+          kind: DesktopToastKind.warn,
+          icon: DesktopIcons.download,
+        );
       }
     } on Object catch (error) {
       if (!mounted) {
@@ -1963,4 +2133,28 @@ extension _PhotoSelectionActions on _DesktopPhotosPageState {
       }
     }
   }
+}
+
+class _PreparedPhotoDayGroup {
+  const _PreparedPhotoDayGroup({
+    required this.contextKey,
+    required this.label,
+    required this.photos,
+    required this.hasCustomOrder,
+  });
+
+  final String contextKey;
+  final String label;
+  final List<PhotoItem> photos;
+  final bool hasCustomOrder;
+}
+
+class _PreparedPhotoLibraryGroups {
+  const _PreparedPhotoLibraryGroups({
+    required this.days,
+    required this.browsePhotos,
+  });
+
+  final List<_PreparedPhotoDayGroup> days;
+  final List<PhotoItem> browsePhotos;
 }

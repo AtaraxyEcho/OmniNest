@@ -58,7 +58,46 @@ public interface MusicPlaylistItemRepository extends JpaRepository<MusicPlaylist
             @Param("playlistIds") Collection<UUID> playlistIds
     );
 
+    /**
+     * 按歌单仅返回排序最前的首条目（PostgreSQL {@code DISTINCT ON} 下推），
+     * 避免歌单列表取回退封面时把所有歌单的全部条目拉入内存。
+     */
+    @Query(value = """
+            SELECT DISTINCT ON (pi.playlist_id) pi.*
+              FROM omni.music_playlist_items pi
+             WHERE pi.owner_user_id = :ownerUserId
+               AND pi.playlist_id IN (:playlistIds)
+             ORDER BY pi.playlist_id ASC, pi.sort_order ASC, pi.created_at ASC
+            """, nativeQuery = true)
+    List<MusicPlaylistItem> findFirstItemsByOwnerAndPlaylistIds(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("playlistIds") Collection<UUID> playlistIds
+    );
+
     long countByOwnerUserIdAndPlaylistId(UUID ownerUserId, UUID playlistId);
+
+    @Query("""
+            select coalesce(max(pi.sortOrder), -1)
+            from MusicPlaylistItem pi
+            where pi.ownerUserId = :ownerUserId and pi.playlistId = :playlistId
+            """)
+    int findMaxSortOrderByOwnerUserIdAndPlaylistId(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("playlistId") UUID playlistId
+    );
+
+    @Query("""
+            select pi.trackId
+            from MusicPlaylistItem pi
+            where pi.ownerUserId = :ownerUserId
+              and pi.playlistId = :playlistId
+              and pi.trackId in :trackIds
+            """)
+    List<UUID> findExistingTrackIdsInPlaylist(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("playlistId") UUID playlistId,
+            @Param("trackIds") Collection<UUID> trackIds
+    );
 
     void deleteByOwnerUserIdAndPlaylistIdAndTrackIdIn(UUID ownerUserId, UUID playlistId, List<UUID> trackIds);
 

@@ -111,7 +111,13 @@ public class MusicMetadataExtractor {
             case "TCON" -> metadata.genre = decodeId3TextFrame(frame);
             case "TRCK" -> metadata.trackNumber = decodeId3TextFrame(frame);
             case "TPOS" -> metadata.discNumber = decodeId3TextFrame(frame);
-            case "TLEN" -> metadata.durationSeconds = parsePositiveInt(decodeId3TextFrame(frame));
+            // ID3v2 TLEN 规范单位为毫秒（常规曲目 >= 10000ms），兼容旧标签直接写秒数的小值。
+            case "TLEN" -> {
+                Integer raw = parsePositiveInt(decodeId3TextFrame(frame));
+                if (raw != null) {
+                    metadata.durationSeconds = raw >= 10_000 ? (int) Math.round(raw / 1000.0) : raw;
+                }
+            }
             case "USLT" -> metadata.lyricsRaw = decodeId3UnsynchronizedLyrics(frame);
             case "APIC" -> metadata.coverDataUrl = decodeId3AttachedPicture(frame);
             default -> { }
@@ -167,11 +173,12 @@ public class MusicMetadataExtractor {
                     int sampleRate = sampleRateTable[sampleRateIndex];
                     metadata.bitrate = bitrate;
                     metadata.sampleRate = sampleRate;
-                    // Layer3 padding 是 1 字节；MPEG2/2.5 每帧 576 采样，帧长系数为 72。
+                    // Layer3 padding 是 1 字节；MPEG1 每帧 1152 采样，MPEG2/2.5 每帧 576 采样。
                     int frameCoefficient = versionBits == 3 ? 144 : 72;
+                    int samplesPerFrame = versionBits == 3 ? 1152 : 576;
                     int frameLength = (frameCoefficient * bitrate * 1000) / sampleRate + padding;
                     metadata.durationSeconds = resolveMp3Duration(
-                            bytes, i, frameLength, bitrate, sampleRate, searchFrom, fileSizeBytes);
+                            bytes, i, frameLength, bitrate, sampleRate, samplesPerFrame, searchFrom, fileSizeBytes);
                     // 命中合法帧头才结束扫描；0xFF 0xE0 也可能是标签或封面里的伪同步字节。
                     return;
                 }
@@ -188,13 +195,13 @@ public class MusicMetadataExtractor {
             int frameLength,
             int bitrate,
             int sampleRate,
+            int samplesPerFrame,
             int audioStart,
             long fileSizeBytes
     ) {
         int frames = findXingFrameCount(bytes, frameStart, frameLength);
         if (frames > 0 && sampleRate > 0) {
-            // MPEG1 Layer3 每帧 1152 个采样。
-            return (int) ((long) frames * 1152 / sampleRate);
+            return (int) ((long) frames * samplesPerFrame / sampleRate);
         }
         long audioBytes = fileSizeBytes - audioStart;
         if (audioBytes > 0 && bitrate > 0) {
@@ -589,12 +596,31 @@ public class MusicMetadataExtractor {
                     parseRiffInfoChunks(bytes, pos + 12, chunkSize - 4, metadata);
                 }
             }
-            // 也检查内嵌的 ID3 标签
+            // 也检查内嵌的 ID3 标签；若 ID3 缺少时长，则继续用 WAV data 段补算精确时长。
             if ("id3 ".equals(chunkId) || "ID3 ".equals(chunkId)) {
                 byte[] id3Bytes = Arrays.copyOfRange(bytes, pos + 8, pos + 8 + chunkSize);
                 if (id3Bytes.length >= 10 && id3Bytes[0] == 'I' && id3Bytes[1] == 'D' && id3Bytes[2] == '3') {
                     Metadata id3 = parseId3v2(id3Bytes, fileName, fileSizeBytes);
                     if (id3.hasAnyValue()) {
+                        if (id3.durationSeconds() != null) {
+                            return id3;
+                        }
+                        Integer computedWav = wavDuration(byteRate, dataStart, dataSize, fileSizeBytes);
+                        if (computedWav != null) {
+                            return new Metadata(
+                                    id3.title(),
+                                    id3.artistName(),
+                                    id3.albumTitle(),
+                                    id3.genre(),
+                                    id3.lyricsRaw(),
+                                    id3.coverDataUrl(),
+                                    id3.trackNumber(),
+                                    id3.discNumber(),
+                                    id3.bitrate(),
+                                    id3.sampleRate(),
+                                    computedWav
+                            );
+                        }
                         return id3;
                     }
                 }
@@ -836,7 +862,7 @@ public class MusicMetadataExtractor {
 
     private String clean(String value) {
         if (value == null) return null;
-        String cleaned = value.replace(" ", "").trim();
+        String cleaned = value.replace("\u0000", "").trim();
         return cleaned.isBlank() ? null : cleaned;
     }
 

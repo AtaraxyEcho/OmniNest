@@ -4,6 +4,7 @@ import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.security.SessionRevocationChecker;
 import com.omninest.common.user.UserAccountQuery;
+import com.omninest.modules.file.domain.FileContentRef;
 import com.omninest.modules.file.domain.FileNode;
 import com.omninest.modules.file.domain.FileObject;
 import com.omninest.modules.file.domain.FilePurgeState;
@@ -11,21 +12,30 @@ import com.omninest.modules.file.domain.MediaContentPurpose;
 import com.omninest.modules.file.domain.NodeType;
 import com.omninest.modules.file.domain.SourceType;
 import com.omninest.modules.file.domain.SpaceType;
+import com.omninest.modules.file.domain.StorageExternalAccount;
+import com.omninest.modules.file.domain.StorageLocation;
 import com.omninest.modules.file.dto.FileContentRange;
 import com.omninest.modules.file.dto.FileContentResource;
 import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.dto.FileDownloadUrlDto;
 import com.omninest.modules.file.dto.FileProcessInput;
 import com.omninest.modules.file.dto.MediaDeliveryTarget;
+import com.omninest.modules.file.repository.FileContentRefRepository;
 import com.omninest.modules.file.repository.FileNodeRepository;
 import com.omninest.modules.file.repository.FileObjectRepository;
+import com.omninest.modules.file.repository.StorageExternalAccountRepository;
+import com.omninest.modules.file.repository.StorageLocationRepository;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +58,9 @@ public class FileContentAccessService {
     private final FileShareRecipientAccessService shareRecipientAccessService;
     private final UserAccountQuery userAccountQuery;
     private final SessionRevocationChecker sessionRevocationChecker;
+    private final FileContentRefRepository fileContentRefRepository;
+    private final StorageLocationRepository storageLocationRepository;
+    private final StorageExternalAccountRepository storageExternalAccountRepository;
 
     @Autowired
     public FileContentAccessService(
@@ -58,7 +71,10 @@ public class FileContentAccessService {
             SharedSpaceService sharedSpaceService,
             FileShareRecipientAccessService shareRecipientAccessService,
             UserAccountQuery userAccountQuery,
-            SessionRevocationChecker sessionRevocationChecker
+            SessionRevocationChecker sessionRevocationChecker,
+            FileContentRefRepository fileContentRefRepository,
+            StorageLocationRepository storageLocationRepository,
+            StorageExternalAccountRepository storageExternalAccountRepository
     ) {
         this.providers = providers;
         this.fileNodeRepository = fileNodeRepository;
@@ -68,6 +84,34 @@ public class FileContentAccessService {
         this.shareRecipientAccessService = shareRecipientAccessService;
         this.userAccountQuery = userAccountQuery;
         this.sessionRevocationChecker = sessionRevocationChecker;
+        this.fileContentRefRepository = fileContentRefRepository;
+        this.storageLocationRepository = storageLocationRepository;
+        this.storageExternalAccountRepository = storageExternalAccountRepository;
+    }
+
+    public FileContentAccessService(
+            List<FileContentProvider> providers,
+            FileNodeRepository fileNodeRepository,
+            FileObjectRepository fileObjectRepository,
+            LocalContentAccessTokenService tokenService,
+            SharedSpaceService sharedSpaceService,
+            FileShareRecipientAccessService shareRecipientAccessService,
+            UserAccountQuery userAccountQuery,
+            SessionRevocationChecker sessionRevocationChecker
+    ) {
+        this(
+                providers,
+                fileNodeRepository,
+                fileObjectRepository,
+                tokenService,
+                sharedSpaceService,
+                shareRecipientAccessService,
+                userAccountQuery,
+                sessionRevocationChecker,
+                null,
+                null,
+                null
+        );
     }
 
     FileContentAccessService(
@@ -85,6 +129,9 @@ public class FileContentAccessService {
                 tokenService,
                 sharedSpaceService,
                 shareRecipientAccessService,
+                null,
+                null,
+                null,
                 null,
                 null
         );
@@ -369,21 +416,31 @@ public class FileContentAccessService {
      */
     public Map<UUID, FileDownloadUrlDto> createDownloadUrls(
             UUID requesterUserId, Collection<FileNode> nodes) {
-        List<UUID> objectIds = nodes.stream()
-                .map(FileNode::getCurrentObjectId)
-                .filter(Objects::nonNull)
-                .toList();
+        if (nodes == null || nodes.isEmpty()) {
+            return Map.of();
+        }
+        List<UUID> objectIds = new ArrayList<>();
+        List<FileNode> nonManagedNodes = new ArrayList<>();
+        for (FileNode node : nodes) {
+            if (node.getCurrentObjectId() != null) {
+                objectIds.add(node.getCurrentObjectId());
+            } else {
+                nonManagedNodes.add(node);
+            }
+        }
         Map<UUID, FileObject> objectsById = objectIds.isEmpty()
                 ? Map.of()
                 : fileObjectRepository.findAllById(objectIds).stream()
-                        .collect(Collectors.toMap(FileObject::getId, object -> object));
+                        .collect(Collectors.toMap(FileObject::getId, Function.identity(), (first, second) -> first));
+        Map<UUID, FileDownloadUrlDto> nonManagedUrls = resolveNonManagedDownloadUrls(
+                requesterUserId, nonManagedNodes);
+
         Map<UUID, FileDownloadUrlDto> result = new LinkedHashMap<>();
         for (FileNode node : nodes) {
             if (node.getCurrentObjectId() == null) {
-                try {
-                    result.put(node.getId(), requireProvider(node).createDownloadUrl(node, requesterUserId));
-                } catch (RuntimeException ex) {
-                    log.warn("本地文件下载地址解析失败，跳过: fileId={}", node.getId(), ex);
+                FileDownloadUrlDto url = nonManagedUrls.get(node.getId());
+                if (url != null) {
+                    result.put(node.getId(), url);
                 }
                 continue;
             }
@@ -398,5 +455,118 @@ public class FileContentAccessService {
             }
         }
         return result;
+    }
+
+    /**
+     * 批量解析非受管节点（本地只读挂载、外部 S3、外部 Rclone）的短期下载地址。
+     *
+     * <p>通过 2-3 次批量查询一次性预加载内容引用、存储位置与外部账户，直接按
+     * {@code StorageLocation.providerType} 分发到对应提供者批量签发，消除每节点
+     * {@code supports()} 探测与逐节点回查数据库的 N+1 开销。</p>
+     */
+    private Map<UUID, FileDownloadUrlDto> resolveNonManagedDownloadUrls(
+            UUID requesterUserId, List<FileNode> nonManagedNodes) {
+        if (nonManagedNodes.isEmpty()) {
+            return Map.of();
+        }
+        if (fileContentRefRepository == null || storageLocationRepository == null) {
+            return resolveNonManagedIndividually(requesterUserId, nonManagedNodes);
+        }
+        List<UUID> fileIds = nonManagedNodes.stream()
+                .map(FileNode::getId)
+                .filter(Objects::nonNull)
+                .toList();
+        if (fileIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, FileContentRef> refsByFileNodeId = fileContentRefRepository.findByFileNodeIdIn(fileIds).stream()
+                .collect(Collectors.toMap(
+                        FileContentRef::getFileNodeId,
+                        Function.identity(),
+                        (first, second) -> first
+                ));
+        Set<UUID> locationIds = refsByFileNodeId.values().stream()
+                .map(FileContentRef::getStorageLocationId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<UUID, StorageLocation> locationsById = locationIds.isEmpty()
+                ? Map.of()
+                : storageLocationRepository.findAllById(locationIds).stream()
+                        .collect(Collectors.toMap(
+                                StorageLocation::getId,
+                                Function.identity(),
+                                (first, second) -> first
+                        ));
+        Set<UUID> accountIds = locationsById.values().stream()
+                .map(StorageLocation::getExternalAccountId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<UUID, StorageExternalAccount> accountsById =
+                (accountIds.isEmpty() || storageExternalAccountRepository == null)
+                        ? Map.of()
+                        : storageExternalAccountRepository.findAllById(accountIds).stream()
+                                .collect(Collectors.toMap(
+                                        StorageExternalAccount::getId,
+                                        Function.identity(),
+                                        (first, second) -> first
+                                ));
+
+        Map<String, FileContentProvider> providersByType = new LinkedHashMap<>();
+        for (FileContentProvider provider : providers) {
+            String type = provider.providerType();
+            if (type != null) {
+                providersByType.putIfAbsent(type, provider);
+            }
+        }
+
+        Map<FileContentProvider, List<FileNode>> grouped = new LinkedHashMap<>();
+        List<FileNode> fallbackNodes = new ArrayList<>();
+        for (FileNode node : nonManagedNodes) {
+            FileContentRef ref = refsByFileNodeId.get(node.getId());
+            StorageLocation location = ref == null ? null : locationsById.get(ref.getStorageLocationId());
+            FileContentProvider provider = location == null ? null : providersByType.get(location.getProviderType());
+            if (provider != null) {
+                grouped.computeIfAbsent(provider, ignored -> new ArrayList<>()).add(node);
+            } else {
+                fallbackNodes.add(node);
+            }
+        }
+
+        Map<UUID, FileDownloadUrlDto> resolved = new LinkedHashMap<>();
+        for (Map.Entry<FileContentProvider, List<FileNode>> entry : grouped.entrySet()) {
+            try {
+                Map<UUID, FileDownloadUrlDto> batch = entry.getKey().createDownloadUrls(
+                        requesterUserId,
+                        entry.getValue(),
+                        refsByFileNodeId,
+                        locationsById,
+                        accountsById
+                );
+                if (batch != null) {
+                    resolved.putAll(batch);
+                }
+            } catch (RuntimeException ex) {
+                log.warn("非受管提供者批量下载地址解析失败，回退逐节点处理: provider={}",
+                        entry.getKey().providerType(), ex);
+                resolved.putAll(resolveNonManagedIndividually(requesterUserId, entry.getValue()));
+            }
+        }
+        if (!fallbackNodes.isEmpty()) {
+            resolved.putAll(resolveNonManagedIndividually(requesterUserId, fallbackNodes));
+        }
+        return resolved;
+    }
+
+    private Map<UUID, FileDownloadUrlDto> resolveNonManagedIndividually(
+            UUID requesterUserId, List<FileNode> nodes) {
+        Map<UUID, FileDownloadUrlDto> resolved = new LinkedHashMap<>();
+        for (FileNode node : nodes) {
+            try {
+                resolved.put(node.getId(), requireProvider(node).createDownloadUrl(node, requesterUserId));
+            } catch (RuntimeException ex) {
+                log.warn("本地文件下载地址解析失败，跳过: fileId={}", node.getId(), ex);
+            }
+        }
+        return resolved;
     }
 }

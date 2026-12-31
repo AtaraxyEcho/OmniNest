@@ -62,7 +62,15 @@ class PhotoSharePolicyTest {
     void applySharePolicy_keepsAllWhenBothEnabled() {
         PhotoItemDto source = dto();
         PhotoItemDto result = PhotoAlbumService.applySharePolicy(source, true, true);
-        assertThat(result).isSameAs(source);
+        assertThat(result.gpsLatitude()).isEqualTo(source.gpsLatitude());
+        assertThat(result.gpsLongitude()).isEqualTo(source.gpsLongitude());
+        assertThat(result.sourceUrl()).isEqualTo(source.sourceUrl());
+        assertThat(result.motionVideoUrl()).isEqualTo(source.motionVideoUrl());
+        assertThat(result.coverUrl()).isEqualTo(source.coverUrl());
+        assertThat(result.providerMetadata()).containsEntry("city", "Beijing");
+        assertThat(result.favorite()).isFalse();
+        assertThat(result.tags()).isEmpty();
+        assertThat(result.contentAnalysis()).isNull();
     }
 
     @Test

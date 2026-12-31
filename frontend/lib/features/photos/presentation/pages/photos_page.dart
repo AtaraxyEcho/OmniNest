@@ -244,7 +244,10 @@ class _PhotosPageState extends ConsumerState<PhotosPage> {
           final now = DateTime.now();
           if (now.difference(_lastRefresh).inMilliseconds > 500) {
             _lastRefresh = now;
-            ref.read(photoCenterControllerProvider.notifier).refresh();
+            // 返回列表页采用无破坏增量刷新（refreshForRealtime），避免将已翻页列表重置回第 0 页。
+            ref
+                .read(photoCenterControllerProvider.notifier)
+                .refreshForRealtime();
           }
         }
       }

@@ -388,12 +388,14 @@ public class PhotoAlbumService {
             boolean includeLocation,
             boolean originalQuality
     ) {
-        if (includeLocation && originalQuality) {
-            return dto;
-        }
         boolean coverIsOriginal = dto.coverFileId() == null
                 || dto.coverFileId().equals(dto.fileNodeId());
         String coverUrl = (!includeLocation && coverIsOriginal) ? null : dto.coverUrl();
+        Map<String, Object> sanitizedMetadata = includeLocation
+                ? stripPrivateMetadata(dto.providerMetadata())
+                : stripLocationMetadata(stripPrivateMetadata(dto.providerMetadata()));
+        // 匿名公开分享一律剥离私密字段（OCR 全文/内容分析、用户私密标签、收藏状态与内部哈希/管线元数据），
+        // 防止通过公开链接泄露住址/证件号/手机号或绕过 includeLocation=false 限制。
         return new PhotoItemDto(
                 dto.id(),
                 dto.fileNodeId(),
@@ -421,16 +423,37 @@ public class PhotoAlbumService {
                 coverUrl,
                 includeLocation && originalQuality ? dto.sourceUrl() : null,
                 dto.metadataStatus(),
-                dto.favorite(),
+                false,
                 dto.createdAt(),
-                dto.tags(),
-                includeLocation ? dto.providerMetadata() : stripLocationMetadata(dto.providerMetadata()),
-                dto.contentAnalysis(),
+                List.of(),
+                sanitizedMetadata,
+                null,
                 dto.motionState(),
                 includeLocation && originalQuality ? dto.motionVideoUrl() : null,
                 dto.edited(),
                 dto.coverFileId()
         );
+    }
+
+    private static final Set<String> PRIVATE_METADATA_KEYS = Set.of(
+            "contenthash", "ocrpipelineversion", "semantictags", "ocrtext", "ocr"
+    );
+
+    private static Map<String, Object> stripPrivateMetadata(Map<String, Object> metadata) {
+        if (metadata == null || metadata.isEmpty()) {
+            return metadata;
+        }
+        Map<String, Object> filtered = new HashMap<>();
+        for (Map.Entry<String, Object> entry : metadata.entrySet()) {
+            String normalized = entry.getKey() == null
+                    ? ""
+                    : entry.getKey().replace("_", "").replace("-", "").toLowerCase(Locale.ROOT);
+            if (PRIVATE_METADATA_KEYS.contains(normalized)) {
+                continue;
+            }
+            filtered.put(entry.getKey(), entry.getValue());
+        }
+        return filtered;
     }
 
     private static final Set<String> LOCATION_METADATA_KEYS = Set.of(

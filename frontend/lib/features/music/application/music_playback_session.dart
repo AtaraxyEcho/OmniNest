@@ -56,6 +56,7 @@ class MusicPlaybackSessionController extends Notifier<MusicPlaybackSession> {
   String? _lastRenewedPlanUrl;
   DateTime? _lastPlanRenewalAttemptAt;
   _PendingSeek? _pendingSeek;
+  String? _primedResumePlayableKey;
   Future<void>? _persistFuture;
   AppLifecycleListener? _lifecycleListener;
   int _lastSavedSecond = -1;
@@ -75,6 +76,7 @@ class MusicPlaybackSessionController extends Notifier<MusicPlaybackSession> {
     // 重建（登出/换号 invalidate）时丢弃上一会话的加载状态，避免旧播放计划签名 URL 残留。
     _loadedUrl = null;
     _loadedItem = null;
+    _primedResumePlayableKey = null;
     _lastSavedSecond = -1;
     _renewingPlan = false;
     _lastRenewedPlanUrl = null;
@@ -370,6 +372,7 @@ class MusicPlaybackSessionController extends Notifier<MusicPlaybackSession> {
         _pendingSeek != null) {
       return;
     }
+    _primedResumePlayableKey = playableKey;
     final MusicPlaybackProgress? progress;
     try {
       progress = await _progressRepository.loadForRestore(playableKey);
@@ -536,6 +539,17 @@ class MusicPlaybackSessionController extends Notifier<MusicPlaybackSession> {
     }
     if (_loadedUrl != plan.url ||
         _loadedItem?.playableKey != item.playableKey) {
+      // 冷启动恢复到「暂停态」且尚未挂载音频句柄时，延后至真正点击播放/恢复/拖动进度条
+      // 再初始化原生 SoLoud 引擎与打开流，消除首次进入音乐页的音频设备冷启阻塞。
+      final hasExplicitResume =
+          _pendingSeek?.playableKey == item.playableKey ||
+          _primedResumePlayableKey == item.playableKey;
+      if (!current.isPlaying && _loadedItem == null && !hasExplicitResume) {
+        return;
+      }
+      if (_primedResumePlayableKey == item.playableKey) {
+        _primedResumePlayableKey = null;
+      }
       await _openItem(item, plan.url, play: current.isPlaying);
       return;
     }

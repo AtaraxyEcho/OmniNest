@@ -546,10 +546,13 @@ class _DesktopPlayerBarState extends ConsumerState<DesktopPlayerBar> {
                   key: const ValueKey('desktop-player-bar-glass'),
                   borderRadius: radius,
                   // 独立于页面 BackdropGroup 采样，避免滚动区 ShaderMask 或页面卡片
-                  // 先行捕获组快照导致播放岛下方封面图完全不模糊透穿。
+                  // 先行捕获组快照导致播放岛下方封面图完全不模糊透穿；
+                  // 活跃滚动期间跳过离屏高斯模糊以释放核显带宽。
                   grouped: false,
+                  pauseBlurDuringScroll: true,
                   blur: 22,
-                  saturation: skin.isDark ? 1.12 : 1.18,
+                  // 去掉饱和度矩阵，避免每滚动帧在 blur 之上额外触发一次 ImageFilter.compose 离屏 Pass。
+                  saturation: 1.0,
                   brightness: 1.0,
                   child: Stack(
                     children: [
@@ -1200,55 +1203,65 @@ class _PlayerSeekBar extends StatelessWidget {
             ? Colors.white.withValues(alpha: 0.22)
             : DesktopPalette.raiseBaseLight.withValues(alpha: 0.22);
     final timeColor = skin.isDark ? skin.text3 : skin.text2;
-    return SizedBox(
-      height: DesktopMetrics.playerBarSeekHeight,
-      child: StreamBuilder<Duration>(
-        stream: timeline.positionStream,
-        initialData: timeline.position,
-        builder: (context, snapshot) {
-          final positionSeconds =
-              scrubSeconds ??
-              (snapshot.data ?? Duration.zero).inMilliseconds / 1000;
-          return Row(
-            children: [
-              if (showTimes) ...[
-                SizedBox(
-                  width: DesktopMetrics.playerBarSeekTimeWidth,
-                  child: Text(
-                    formatDesktopClock(
-                      Duration(milliseconds: (positionSeconds * 1000).round()),
+    return RepaintBoundary(
+      child: SizedBox(
+        height: DesktopMetrics.playerBarSeekHeight,
+        child: StreamBuilder<Duration>(
+          // 播放进度流以 60Hz 推送供逐字歌词消费；底栏进度条按 200ms 步进节流，
+          // 配合独立 RepaintBoundary 避免每 16ms 重绘整条磨砂底栏。
+          stream: timeline.positionStream.distinct(
+            (previous, next) =>
+                (previous.inMilliseconds ~/ 200) ==
+                (next.inMilliseconds ~/ 200),
+          ),
+          initialData: timeline.position,
+          builder: (context, snapshot) {
+            final positionSeconds =
+                scrubSeconds ??
+                (snapshot.data ?? Duration.zero).inMilliseconds / 1000;
+            return Row(
+              children: [
+                if (showTimes) ...[
+                  SizedBox(
+                    width: DesktopMetrics.playerBarSeekTimeWidth,
+                    child: Text(
+                      formatDesktopClock(
+                        Duration(
+                          milliseconds: (positionSeconds * 1000).round(),
+                        ),
+                      ),
+                      textAlign: TextAlign.right,
+                      style: DesktopType.numeric(timeColor).copyWith(height: 1),
                     ),
-                    textAlign: TextAlign.right,
-                    style: DesktopType.numeric(timeColor).copyWith(height: 1),
+                  ),
+                  SizedBox(width: DesktopMetrics.playerBarSeekGap),
+                ],
+                Expanded(
+                  child: DesktopSlider(
+                    height: DesktopMetrics.playerBarSeekHeight,
+                    value: positionSeconds,
+                    max: durationSeconds <= 0 ? 1 : durationSeconds.toDouble(),
+                    trackColor: trackColor,
+                    fillColor: skin.accent,
+                    onChanged: durationSeconds <= 0 ? (_) {} : onScrub,
+                    onCommit: durationSeconds <= 0 ? null : onCommit,
                   ),
                 ),
-                SizedBox(width: DesktopMetrics.playerBarSeekGap),
-              ],
-              Expanded(
-                child: DesktopSlider(
-                  height: DesktopMetrics.playerBarSeekHeight,
-                  value: positionSeconds,
-                  max: durationSeconds <= 0 ? 1 : durationSeconds.toDouble(),
-                  trackColor: trackColor,
-                  fillColor: skin.accent,
-                  onChanged: durationSeconds <= 0 ? (_) {} : onScrub,
-                  onCommit: durationSeconds <= 0 ? null : onCommit,
-                ),
-              ),
-              if (showTimes) ...[
-                SizedBox(width: DesktopMetrics.playerBarSeekGap),
-                SizedBox(
-                  width: DesktopMetrics.playerBarSeekTimeWidth,
-                  child: Text(
-                    formatDesktopClock(Duration(seconds: durationSeconds)),
-                    textAlign: TextAlign.left,
-                    style: DesktopType.numeric(timeColor).copyWith(height: 1),
+                if (showTimes) ...[
+                  SizedBox(width: DesktopMetrics.playerBarSeekGap),
+                  SizedBox(
+                    width: DesktopMetrics.playerBarSeekTimeWidth,
+                    child: Text(
+                      formatDesktopClock(Duration(seconds: durationSeconds)),
+                      textAlign: TextAlign.left,
+                      style: DesktopType.numeric(timeColor).copyWith(height: 1),
+                    ),
                   ),
-                ),
+                ],
               ],
-            ],
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

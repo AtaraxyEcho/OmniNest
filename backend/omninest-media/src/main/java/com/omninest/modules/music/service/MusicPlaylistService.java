@@ -20,10 +20,13 @@ import com.omninest.modules.music.dto.MusicDtos.UpdatePlaylistRequest;
 import com.omninest.modules.music.repository.MusicPlaylistItemRepository;
 import com.omninest.modules.music.repository.MusicPlaylistRepository;
 import com.omninest.modules.music.repository.MusicTrackRepository;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -161,6 +164,7 @@ public class MusicPlaylistService {
         return new PageImpl<>(content, pageable, itemPage.getTotalElements());
     }
 
+    @Transactional(readOnly = true)
     public List<MusicTrackDto> playlistTracks(UUID ownerUserId, UUID playlistId) {
         requirePlaylist(ownerUserId, playlistId);
         List<UUID> trackIds = limitList(
@@ -193,33 +197,48 @@ public class MusicPlaylistService {
     @Transactional(rollbackFor = Exception.class)
     public MusicPlaylistDto addItems(UUID ownerUserId, UUID playlistId, PlaylistItemsRequest request) {
         log.info("添加曲目到播放列表: playlistId={}, count={}", playlistId, request.trackIds().size());
-        requireCustomPlaylist(ownerUserId, playlistId);
-        List<UUID> trackIds = request.trackIds();
+        MusicPlaylist playlist = requireCustomPlaylist(ownerUserId, playlistId);
+        List<UUID> dedupedTrackIds = new ArrayList<>(new LinkedHashSet<>(request.trackIds()));
         Set<UUID> existingTrackIds = trackRepository.findTracksVisibleToUserByIds(
-                        ownerUserId, sharedVisibility(ownerUserId), trackIds)
+                        ownerUserId, sharedVisibility(ownerUserId), dedupedTrackIds)
                 .stream()
                 .map(MusicTrack::getId)
                 .collect(Collectors.toSet());
-        List<UUID> missing = trackIds.stream().filter(id -> !existingTrackIds.contains(id)).toList();
+        List<UUID> missing = dedupedTrackIds.stream().filter(id -> !existingTrackIds.contains(id)).toList();
         if (!missing.isEmpty()) {
             throw new BusinessException(
                     ErrorCode.MEDIA_NOT_FOUND,
                     "曲目不存在: " + missing.get(0)
             );
         }
-        int startOrder = (int) playlistItemRepository.countByOwnerUserIdAndPlaylistId(ownerUserId, playlistId);
-        List<MusicPlaylistItem> items = new ArrayList<>();
-        int offset = 0;
-        for (UUID trackId : trackIds) {
-            MusicPlaylistItem item = new MusicPlaylistItem();
-            item.setOwnerUserId(ownerUserId);
-            item.setPlaylistId(playlistId);
-            item.setTrackId(trackId);
-            item.setSortOrder(startOrder + offset++);
-            items.add(item);
+        List<UUID> alreadyInPlaylistList = playlistItemRepository.findExistingTrackIdsInPlaylist(
+                ownerUserId, playlistId, dedupedTrackIds);
+        Set<UUID> alreadyInPlaylist = alreadyInPlaylistList == null
+                ? Set.of()
+                : new HashSet<>(alreadyInPlaylistList);
+        List<UUID> toInsert = dedupedTrackIds.stream()
+                .filter(id -> !alreadyInPlaylist.contains(id))
+                .toList();
+        if (!toInsert.isEmpty()) {
+            int maxOrder = playlistItemRepository.findMaxSortOrderByOwnerUserIdAndPlaylistId(
+                    ownerUserId, playlistId);
+            int startOrder = maxOrder >= 0
+                    ? maxOrder + 1
+                    : (int) playlistItemRepository.countByOwnerUserIdAndPlaylistId(ownerUserId, playlistId);
+            List<MusicPlaylistItem> items = new ArrayList<>(toInsert.size());
+            int offset = 0;
+            for (UUID trackId : toInsert) {
+                MusicPlaylistItem item = new MusicPlaylistItem();
+                item.setOwnerUserId(ownerUserId);
+                item.setPlaylistId(playlistId);
+                item.setTrackId(trackId);
+                item.setSortOrder(startOrder + offset++);
+                items.add(item);
+            }
+            playlistItemRepository.saveAll(items);
+            playlist.setUpdatedAt(Instant.now());
+            playlist = playlistRepository.save(playlist);
         }
-        playlistItemRepository.saveAll(items);
-        MusicPlaylist playlist = requirePlaylist(ownerUserId, playlistId);
         recordPlaylistEvent(ownerUserId, playlist, SyncAction.UPDATED);
         return toDto(
                 playlist,
@@ -308,13 +327,20 @@ public class MusicPlaylistService {
     }
 
     private Map<UUID, String> firstTrackCovers(UUID ownerUserId, List<MusicPlaylist> playlists) {
-        List<UUID> playlistIds = playlists.stream().map(MusicPlaylist::getId).toList();
+        // 已有自定义封面的歌单无需回查曲目首图。
+        List<UUID> playlistIds = playlists.stream()
+                .filter(playlist -> playlist.getCoverFileId() == null)
+                .map(MusicPlaylist::getId)
+                .toList();
+        if (playlistIds.isEmpty()) {
+            return Map.of();
+        }
         Map<UUID, UUID> firstTrackIds = new LinkedHashMap<>();
         for (int start = 0; start < playlistIds.size(); start += IN_BATCH_SIZE) {
             List<UUID> batch = playlistIds.size() <= IN_BATCH_SIZE
                     ? playlistIds
                     : playlistIds.subList(start, Math.min(start + IN_BATCH_SIZE, playlistIds.size()));
-            for (MusicPlaylistItem item : playlistItemRepository.findOrderedByOwnerAndPlaylistIds(ownerUserId, batch)) {
+            for (MusicPlaylistItem item : playlistItemRepository.findFirstItemsByOwnerAndPlaylistIds(ownerUserId, batch)) {
                 firstTrackIds.putIfAbsent(item.getPlaylistId(), item.getTrackId());
             }
         }

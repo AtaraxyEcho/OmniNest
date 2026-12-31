@@ -134,8 +134,18 @@ Rect resolvePhotoDisplayRect({
     return contain;
   }
   final effectiveDpr = devicePixelRatio.clamp(1.0, 4.0);
-  final rawW = quarterTurns.isOdd ? naturalHeight : naturalWidth;
-  final rawH = quarterTurns.isOdd ? naturalWidth : naturalHeight;
+  var rawW = quarterTurns.isOdd ? naturalHeight : naturalWidth;
+  var rawH = quarterTurns.isOdd ? naturalWidth : naturalHeight;
+  // 若元数据未按 EXIF 交换宽高但已解码位图比例方向相反，自动对齐方向避免误限错轴。
+  if (aspectRatio != null &&
+      aspectRatio.isFinite &&
+      aspectRatio > 0 &&
+      rawW != rawH &&
+      (rawW > rawH) != (aspectRatio > 1.0)) {
+    final swap = rawW;
+    rawW = rawH;
+    rawH = swap;
+  }
   final logicalW = rawW / effectiveDpr;
   final logicalH = rawH / effectiveDpr;
   const maxUpscaleFactor = 2.0;

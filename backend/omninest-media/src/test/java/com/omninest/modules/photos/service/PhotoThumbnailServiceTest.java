@@ -17,6 +17,7 @@ import com.omninest.modules.file.service.FileQueryService;
 import com.omninest.modules.photos.config.PhotoMediaLimitsProperties;
 import com.omninest.modules.video.service.WebpThumbnailEncoder;
 import java.awt.image.BufferedImage;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
@@ -178,6 +179,7 @@ class PhotoThumbnailServiceTest {
         when(fileLifecycleGuard.isOwnedProcessable(ownerUserId, fileNodeId)).thenReturn(true);
         Path source = createImage(4096, 4096, "jpg");
         AtomicReference<Path> storedPath = new AtomicReference<>();
+        AtomicReference<BufferedImage> storedGridThumb = new AtomicReference<>();
         when(storageService.store(
                 eq(ownerUserId),
                 anyString(),
@@ -195,12 +197,28 @@ class PhotoThumbnailServiceTest {
             assertThat(thumbnail.getHeight()).isLessThanOrEqualTo(1024);
             return thumbnailId;
         });
+        when(storageService.store(
+                eq(ownerUserId),
+                eq("PHOTO_ITEM"),
+                eq(fileNodeId),
+                eq("POSTER"),
+                eq(PhotoThumbnailService.GRID_THUMB_FILE_NAME),
+                eq("image/jpeg"),
+                any(InputStream.class)
+        )).thenAnswer(invocation -> {
+            InputStream stream = invocation.getArgument(6);
+            storedGridThumb.set(ImageIO.read(stream));
+            return UUID.randomUUID();
+        });
 
         try {
             UUID result = service.generateAndStoreFile(ownerUserId, fileNodeId, source, "large.jpg");
 
             assertThat(result).isEqualTo(thumbnailId);
             assertThat(storedPath.get()).doesNotExist();
+            assertThat(storedGridThumb.get()).isNotNull();
+            assertThat(storedGridThumb.get().getWidth()).isLessThanOrEqualTo(360);
+            assertThat(storedGridThumb.get().getHeight()).isLessThanOrEqualTo(360);
         } finally {
             Files.deleteIfExists(source);
         }

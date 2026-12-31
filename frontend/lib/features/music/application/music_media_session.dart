@@ -45,7 +45,7 @@ class MusicMediaSessionHandler extends BaseAudioHandler with SeekHandler {
   }) : _callbacks = callbacks,
        _artResolver = artResolver ?? resolveMusicCoverFileUri;
 
-  final MusicMediaCommandCallbacks _callbacks;
+  MusicMediaCommandCallbacks _callbacks;
   final Future<Uri?> Function(String url) _artResolver;
 
   /// 封面地址 → 已落盘的文件地址；解析完成前为 null，避免把系统取不到的地址下发。
@@ -56,9 +56,16 @@ class MusicMediaSessionHandler extends BaseAudioHandler with SeekHandler {
 
   MusicTrack? _lastTrack;
   Duration _lastDuration = Duration.zero;
+  String? _lastEmittedTrackId;
+  Uri? _lastEmittedArtUri;
 
   /// 封面解析结果按曲目累积，超出上限按插入序淘汰。
   static const int _artUriLimit = 64;
+
+  /// 切换账号后热更新命令回调，避免系统锁屏/耳机按键调用已销毁的旧会话 ref。
+  void updateCallbacks(MusicMediaCommandCallbacks callbacks) {
+    _callbacks = callbacks;
+  }
 
   /// 系统媒体卡片元数据（标题/艺人/专辑/封面/时长）。
   Future<void> updateNowPlaying({
@@ -68,7 +75,14 @@ class MusicMediaSessionHandler extends BaseAudioHandler with SeekHandler {
     required Duration duration,
   }) async {
     if (track != null) {
-      _emitMediaItem(track, duration);
+      final resolvedArt = _artUri(track.listCoverUrl);
+      if (_lastEmittedTrackId != track.id ||
+          _lastEmittedArtUri != resolvedArt) {
+        _emitMediaItem(track, duration, artUri: resolvedArt);
+      } else {
+        _lastTrack = track;
+        _lastDuration = duration;
+      }
     }
     playbackState.add(
       playbackState.value.copyWith(
@@ -85,12 +99,23 @@ class MusicMediaSessionHandler extends BaseAudioHandler with SeekHandler {
     );
   }
 
-  void _emitMediaItem(MusicTrack track, Duration fallbackDuration) {
+  void _emitMediaItem(
+    MusicTrack track,
+    Duration fallbackDuration, {
+    Uri? artUri,
+  }) {
     _lastTrack = track;
     _lastDuration = fallbackDuration;
+    final resolvedArt = artUri ?? _artUri(track.listCoverUrl);
+    _lastEmittedTrackId = track.id;
+    _lastEmittedArtUri = resolvedArt;
+    final itemId =
+        track.id.startsWith('online:') || track.id.startsWith('local:')
+            ? track.id
+            : 'local:${track.id}';
     mediaItem.add(
       MediaItem(
-        id: 'local:${track.id}',
+        id: itemId,
         album: track.albumTitle,
         title: track.title,
         artist: track.artistName,
@@ -98,7 +123,7 @@ class MusicMediaSessionHandler extends BaseAudioHandler with SeekHandler {
             track.durationSeconds != null
                 ? Duration(seconds: track.durationSeconds!)
                 : (fallbackDuration > Duration.zero ? fallbackDuration : null),
-        artUri: _artUri(track.listCoverUrl),
+        artUri: resolvedArt,
       ),
     );
   }
@@ -230,6 +255,9 @@ Future<MusicMediaSessionHandler?> ensureMusicMediaSession(
   }
   final existing = _activeHandler;
   if (existing != null) {
+    existing.updateCallbacks(callbacks);
+    final session = await AudioSession.instance;
+    await _bindAudioFocus(session, callbacks);
     return existing;
   }
   final session = await AudioSession.instance;

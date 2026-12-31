@@ -13,6 +13,8 @@ import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.dto.FileDescriptor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.omninest.modules.file.dto.FileDownloadUrlDto;
 import com.omninest.modules.file.event.FileUploadedEvent;
@@ -326,6 +328,9 @@ public class PhotoAdminService {
     public void importSinglePhoto(UUID ownerUserId, UUID fileNodeId) {
         FileDescriptor file = fileMetadataQueryService.findActiveById(fileNodeId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "文件不存在"));
+        if (!ownerUserId.equals(file.ownerUserId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "无权导入他人的照片文件");
+        }
         validatePhotoFormat(file);
         PhotoImportPreparer.PreparedPhotoImport prepared = preparePhotoIfAbsent(ownerUserId, file);
         transactionTemplate.executeWithoutResult(status -> {
@@ -503,10 +508,9 @@ public class PhotoAdminService {
             PhotoImportPreparer.PreparedPhotoImport prepared
     ) {
         if (prepared == null) {
-            // 历史无封面条目（如内容与扩展名不符曾被旧校验拒绝）在重扫时
-            // 补投缩略图任务自愈，避免永久占位。
+            // 历史无封面条目（含本地挂载与外置对象存储）在重扫时补投缩略图任务自愈，避免永久回退原图。
             photoItemRepository.findByOwnerUserIdAndFileNodeId(ownerUserId, file.id())
-                    .filter(present -> present.getCoverFileId() == null && file.currentObjectId() != null)
+                    .filter(present -> present.getCoverFileId() == null)
                     .ifPresent(present -> filePostProcessingTaskService.enqueueThumbnailIfAbsent(
                             thumbnailEvent(file, ownerUserId)));
             return;
@@ -585,7 +589,17 @@ public class PhotoAdminService {
     }
 
     private void invalidateDashboardCache(UUID ownerUserId) {
-        readThroughCache.invalidate("omninest:dashboard:photo:" + ownerUserId);
+        String key = "omninest:dashboard:photo:" + ownerUserId;
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    readThroughCache.invalidate(key);
+                }
+            });
+            return;
+        }
+        readThroughCache.invalidate(key);
     }
 
     /**
@@ -742,6 +756,10 @@ public class PhotoAdminService {
             }
             FileDescriptor file = filesById.get(photo.getFileNodeId());
             if (file == null) {
+                continue;
+            }
+            // 视频条目走独立视频抽帧链路，不拉入静态图片缩略图重生成，避免白下载大视频文件。
+            if (fileDetector.isVideo(file.name())) {
                 continue;
             }
             try (PhotoSourceFileService.StagedPhotoFile source = sourceFileService.stageReadable(

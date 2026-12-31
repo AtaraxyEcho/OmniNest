@@ -251,6 +251,25 @@ public interface PhotoItemRepository extends JpaRepository<PhotoItem, UUID>,
     );
 
     /**
+     * 按 ID 游标分批查询需要图像分析的静态照片 ID（排除视频项与已删项，避免 OFFSET 漂移）。
+     */
+    @Query("""
+            SELECT p.id FROM PhotoItem p
+            JOIN FileNode file ON p.fileNodeId = file.id
+            WHERE p.ownerUserId = :ownerUserId AND file.deleted = false
+              AND p.deletedAt IS NULL
+              AND (p.format IS NULL OR lower(p.format) NOT IN :videoFormats)
+              AND p.id > :afterId
+            ORDER BY p.id ASC
+            """)
+    List<UUID> findPhotoIdsForAiAfter(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("videoFormats") Collection<String> videoFormats,
+            @Param("afterId") UUID afterId,
+            Pageable pageable
+    );
+
+    /**
      * 查询用户近期拍摄的照片（按拍摄时间倒序）
      */
     @Query("""

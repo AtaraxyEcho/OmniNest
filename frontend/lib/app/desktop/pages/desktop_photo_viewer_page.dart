@@ -100,6 +100,8 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
   bool _shareScrimMounted = false;
   bool _motionPlaying = false;
   bool _loadingMoreBrowsePhotos = false;
+  final Set<String> _deletingIds = <String>{};
+  final Set<String> _favoriteInFlightIds = <String>{};
 
   Duration get _kenBurnsDuration =>
       Duration(milliseconds: _slideshowIntervalSeconds * 1000 + 1600);
@@ -830,6 +832,9 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
   }
 
   Future<void> _toggleFavorite(PhotoItem photo) async {
+    if (!_favoriteInFlightIds.add(photo.id)) {
+      return;
+    }
     final l10n = AppLocalizations.of(context);
     try {
       await ref
@@ -845,10 +850,15 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
         kind: DesktopToastKind.error,
         icon: DesktopIcons.info,
       );
+    } finally {
+      _favoriteInFlightIds.remove(photo.id);
     }
   }
 
   Future<void> _moveToTrash(PhotoItem photo) async {
+    if (!_deletingIds.add(photo.id)) {
+      return;
+    }
     final l10n = AppLocalizations.of(context);
     try {
       final container = ProviderScope.containerOf(context, listen: false);
@@ -858,6 +868,7 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
       if (!mounted) {
         return;
       }
+      ref.read(photoBrowseScopeProvider.notifier).removePhoto(photo.id);
       showDesktopToast(
         context,
         l10n.desktopPhotosMovedToTrash(1),
@@ -870,7 +881,7 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
           ref.read(photoListProvider).asData?.value.items ??
           const <PhotoItem>[];
       final sourceList =
-          browseScope.contains(photo.id) ? browseScope.photos : libraryPhotos;
+          browseScope.photos.isNotEmpty ? browseScope.photos : libraryPhotos;
       final remaining = sourceList.where((p) => p.id != photo.id).toList();
       if (remaining.isEmpty) {
         _close();
@@ -887,6 +898,8 @@ class _DesktopPhotoViewerPageState extends ConsumerState<DesktopPhotoViewerPage>
         kind: DesktopToastKind.error,
         icon: DesktopIcons.info,
       );
+    } finally {
+      _deletingIds.remove(photo.id);
     }
   }
 
@@ -1279,69 +1292,106 @@ class _FilmstripState extends State<_Filmstrip> {
                                               item.id == widget.currentPhoto.id;
                                           final accent =
                                               DesktopSkin.of(context).accent;
-                                          return Opacity(
-                                            opacity: active ? 1 : 0.48,
-                                            alwaysIncludeSemantics: true,
-                                            child: MouseRegion(
-                                              cursor: SystemMouseCursors.click,
-                                              child: GestureDetector(
-                                                key: ValueKey<String>(
-                                                  'viewer-thumb-${item.id}',
+                                          // 用前景暗纱替代逐项 Opacity，避免胶片条 15+ 缩略图各自分配离屏 saveLayer。
+                                          return MouseRegion(
+                                            cursor: SystemMouseCursors.click,
+                                            child: GestureDetector(
+                                              key: ValueKey<String>(
+                                                'viewer-thumb-${item.id}',
+                                              ),
+                                              behavior: HitTestBehavior.opaque,
+                                              onTap:
+                                                  () => widget.onPick(item.id),
+                                              child: AnimatedContainer(
+                                                duration: DesktopMotion.of(
+                                                  context,
+                                                  DesktopMotion.fast,
                                                 ),
-                                                behavior:
-                                                    HitTestBehavior.opaque,
-                                                onTap:
-                                                    () =>
-                                                        widget.onPick(item.id),
-                                                child: AnimatedContainer(
+                                                curve: DesktopMotion.spring,
+                                                transform:
+                                                    Matrix4.translationValues(
+                                                      0,
+                                                      active ? -4 : 0,
+                                                      0,
+                                                    ),
+                                                child: AnimatedScale(
+                                                  scale: active ? 1.1 : 1.0,
                                                   duration: DesktopMotion.of(
                                                     context,
                                                     DesktopMotion.fast,
                                                   ),
                                                   curve: DesktopMotion.spring,
-                                                  transform:
-                                                      Matrix4.translationValues(
-                                                        0,
-                                                        active ? -4 : 0,
-                                                        0,
+                                                  child: Container(
+                                                    width: _thumbWidth,
+                                                    height: _thumbHeight,
+                                                    decoration: BoxDecoration(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            8,
+                                                          ),
+                                                      border: Border.all(
+                                                        color:
+                                                            active
+                                                                ? accent
+                                                                : Colors
+                                                                    .transparent,
+                                                        width: 2,
                                                       ),
-                                                  child: AnimatedScale(
-                                                    scale: active ? 1.1 : 1.0,
-                                                    duration: DesktopMotion.of(
-                                                      context,
-                                                      DesktopMotion.fast,
                                                     ),
-                                                    curve: DesktopMotion.spring,
-                                                    child: Container(
-                                                      width: _thumbWidth,
-                                                      height: _thumbHeight,
-                                                      decoration: BoxDecoration(
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              8,
-                                                            ),
-                                                        border: Border.all(
-                                                          color:
-                                                              active
-                                                                  ? accent
-                                                                  : Colors
-                                                                      .transparent,
-                                                          width: 2,
-                                                        ),
-                                                      ),
-                                                      child: ClipRRect(
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              6,
-                                                            ),
-                                                        child: DesktopImage(
-                                                          url: item.coverUrl,
+                                                    child: Stack(
+                                                      fit: StackFit.expand,
+                                                      children: [
+                                                        PhotoGridImage(
+                                                          photoId: item.id,
+                                                          contentVersion:
+                                                              '${item.fileNodeId}:${item.edited ? 1 : 0}:${item.fileSize}',
+                                                          fallbackUrl:
+                                                              item.coverUrl,
+                                                          borderRadius: 6,
+                                                          placeholderColor:
+                                                              DesktopSkin.of(
+                                                                context,
+                                                              ).raise2,
                                                           cacheWidth: 256,
-                                                          fallbackIcon:
-                                                              DesktopIcons
-                                                                  .image,
+                                                          fallbackBuilder:
+                                                              (
+                                                                context,
+                                                              ) => ClipRRect(
+                                                                borderRadius:
+                                                                    BorderRadius.circular(
+                                                                      6,
+                                                                    ),
+                                                                child: DesktopCover(
+                                                                  url:
+                                                                      item.coverUrl,
+                                                                  kind:
+                                                                      DesktopCoverKind
+                                                                          .network,
+                                                                  cacheKey:
+                                                                      'desktop-photo-${item.id}',
+                                                                  cacheWidth:
+                                                                      256,
+                                                                  fallbackIcon:
+                                                                      DesktopIcons
+                                                                          .image,
+                                                                ),
+                                                              ),
                                                         ),
-                                                      ),
+                                                        if (!active)
+                                                          const DecoratedBox(
+                                                            decoration: BoxDecoration(
+                                                              color: Color(
+                                                                0x85000000,
+                                                              ),
+                                                              borderRadius:
+                                                                  BorderRadius.all(
+                                                                    Radius.circular(
+                                                                      6,
+                                                                    ),
+                                                                  ),
+                                                            ),
+                                                          ),
+                                                      ],
                                                     ),
                                                   ),
                                                 ),
@@ -1393,7 +1443,8 @@ class _NavButton extends StatelessWidget {
             duration: DesktopMotion.of(context, DesktopMotion.pane),
             curve: DesktopMotion.ease,
             padding: EdgeInsets.symmetric(horizontal: horizontalInset),
-            // 对齐原型 desktop.css:350 `.vw-nav`：52×52 圆形半透毛玻璃底、静息 0.5 透明、悬停 1.1× 放大。
+            // 对齐原型 desktop.css:350 `.vw-nav`：52×52 圆形半透底、静息半透、悬停 1.1× 放大。
+            // 直接用背景与图标色值透明度替代静息态 AnimatedOpacity(0.5)，消除每帧 2 次离屏 saveLayer。
             child: DesktopHover(
               cursor: SystemMouseCursors.click,
               builder:
@@ -1401,28 +1452,28 @@ class _NavButton extends StatelessWidget {
                     scale: hovered ? 1.1 : 1.0,
                     duration: DesktopMotion.of(context, DesktopMotion.fast),
                     curve: DesktopMotion.ease,
-                    child: AnimatedOpacity(
-                      opacity: hovered ? 1.0 : 0.5,
-                      duration: DesktopMotion.of(context, DesktopMotion.fast),
-                      alwaysIncludeSemantics: true,
-                      child: ClipOval(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
+                    child: ClipOval(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(
+                            alpha: hovered ? 0.22 : 0.08,
+                          ),
+                          border: Border.all(
                             color: Colors.white.withValues(
-                              alpha: hovered ? 0.22 : 0.12,
-                            ),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.18),
+                              alpha: hovered ? 0.24 : 0.11,
                             ),
                           ),
-                          child: DesktopIconButton(
-                            icon: icon,
-                            size: 52,
-                            iconSize: 26,
-                            tooltip: tooltip,
-                            onPressed: onPressed,
+                        ),
+                        child: DesktopIconButton(
+                          icon: icon,
+                          size: 52,
+                          iconSize: 26,
+                          color: Colors.white.withValues(
+                            alpha: hovered ? 1.0 : 0.55,
                           ),
+                          tooltip: tooltip,
+                          onPressed: onPressed,
                         ),
                       ),
                     ),

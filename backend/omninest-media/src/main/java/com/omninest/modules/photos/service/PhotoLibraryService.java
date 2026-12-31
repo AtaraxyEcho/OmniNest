@@ -221,13 +221,13 @@ public class PhotoLibraryService {
             String query
     ) {
         Pageable pageable = photoPageable(page, size, sort);
-        String normalizedQuery = normalizeQuery(query);
-        Page<PhotoListItemProjection> result = normalizedQuery == null
+        String trimmedQuery = query == null ? null : query.trim();
+        Page<PhotoListItemProjection> result = (trimmedQuery == null || trimmedQuery.isEmpty())
                 ? photoItemRepository.findFavoriteListPage(ownerUserId, pageable)
                 : photoItemRepository.searchFavoriteListPage(
                         ownerUserId,
-                        normalizedQuery,
-                        labelCodesFor(normalizedQuery),
+                        normalizeQuery(trimmedQuery),
+                        labelCodesFor(trimmedQuery),
                         pageable
                 );
         return mapListPage(ownerUserId, result, true);

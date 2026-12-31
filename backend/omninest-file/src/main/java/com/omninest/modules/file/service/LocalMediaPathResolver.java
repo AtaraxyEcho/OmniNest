@@ -54,6 +54,20 @@ public class LocalMediaPathResolver {
     }
 
     /**
+     * 在已校验的存储位置根目录下仅做相对路径词法安全校验（零磁盘 I/O）。
+     *
+     * <p>用于批量签发短期访问令牌阶段：挂载根目录在同批次内已通过 {@link #resolveLocationRoot}
+     * 校验，实际读取内容时仍会经 {@link #resolveFile} 执行真实路径与符号链接校验。</p>
+     *
+     * @param locationRoot 已解析的真实存储位置根目录
+     * @param relativePath 文件相对路径
+     */
+    public void validateRelativePathWithinRoot(Path locationRoot, String relativePath) {
+        Path candidate = locationRoot.resolve(normalizeRelativePath(relativePath)).normalize();
+        requireWithin(locationRoot, candidate);
+    }
+
+    /**
      * 解析并校验存储位置内的普通文件。
      *
      * @param location 存储位置

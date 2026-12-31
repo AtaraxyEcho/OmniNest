@@ -180,7 +180,10 @@ public interface PhotoItemRelationQueries {
     @Query("""
             SELECT p.id
               FROM PhotoItem p
+              JOIN FileNode f ON f.id = p.fileNodeId
              WHERE p.ownerUserId = :ownerUserId
+               AND p.deletedAt IS NULL
+               AND f.deleted = false
                AND p.coverFileId IS NULL
                AND p.id > :afterId
              ORDER BY p.id ASC
@@ -191,7 +194,7 @@ public interface PhotoItemRelationQueries {
             Pageable pageable);
 
     /**
-     * 统计缺失封面的照片数量，供任务按百分比上报进度。
+     * 统计缺失封面的活动照片数量，供任务按百分比上报进度。
      *
      * @param ownerUserId 所有者用户 ID
      * @return 数量
@@ -199,7 +202,10 @@ public interface PhotoItemRelationQueries {
     @Query("""
             SELECT count(p.id)
               FROM PhotoItem p
+              JOIN FileNode f ON f.id = p.fileNodeId
              WHERE p.ownerUserId = :ownerUserId
+               AND p.deletedAt IS NULL
+               AND f.deleted = false
                AND p.coverFileId IS NULL
             """)
     long countMissingCover(@Param("ownerUserId") UUID ownerUserId);

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omninest/app/desktop/desktop_photo_transition.dart';
 import 'package:omninest/features/photos/domain/photo.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_viewer_stage_layout.dart';
 
 import 'desktop_test_harness.dart';
 
@@ -454,5 +455,76 @@ void main() {
     expect(find.byType(Transform), findsWidgets);
 
     await tester.pumpAndSettle();
+  });
+
+  test('飞行落点矩形与 PhotoViewerStageLayout + resolvePhotoDisplayRect 零像素误差对齐', () {
+    const viewport = Size(1440, 900);
+    for (final testCase in const [
+      (
+        aspect: 1600 / 1000,
+        naturalW: 1600,
+        naturalH: 1000,
+        hasFilmstrip: true,
+        infoOpen: false,
+      ),
+      (
+        aspect: 1000 / 1600,
+        naturalW: 1000,
+        naturalH: 1600,
+        hasFilmstrip: false,
+        infoOpen: false,
+      ),
+      (
+        aspect: 200 / 150,
+        naturalW: 200,
+        naturalH: 150,
+        hasFilmstrip: true,
+        infoOpen: false,
+      ),
+      (
+        aspect: 1600 / 1000,
+        naturalW: 1600,
+        naturalH: 1000,
+        hasFilmstrip: true,
+        infoOpen: true,
+      ),
+    ]) {
+      final flightTarget =
+          DesktopPhotoTransitionRegistry.computeViewerTargetRect(
+            viewport,
+            aspectRatio: testCase.aspect,
+            infoOpen: testCase.infoOpen,
+            hasFilmstrip: testCase.hasFilmstrip,
+            naturalWidth: testCase.naturalW,
+            naturalHeight: testCase.naturalH,
+            devicePixelRatio: 1.5,
+          );
+      final stageLayout = PhotoViewerStageLayout.resolve(
+        viewportSize: viewport,
+        safePadding: EdgeInsets.zero,
+        isDesktop: true,
+        isTablet: false,
+        chromeVisible: true,
+        hasFilmstrip: testCase.hasFilmstrip,
+        sidePanelOpen: testCase.infoOpen,
+        sidePanelWidth: 326.0,
+      );
+      final stageRect = stageLayout.stagePadding.deflateRect(
+        Offset.zero & viewport,
+      );
+      final expected = resolvePhotoDisplayRect(
+        stageBounds: Offset.zero & stageRect.size,
+        aspectRatio: testCase.aspect,
+        naturalWidth: testCase.naturalW,
+        naturalHeight: testCase.naturalH,
+        devicePixelRatio: 1.5,
+        protectLowResUpscale: true,
+      ).shift(stageRect.topLeft);
+
+      expect(flightTarget.left, closeTo(expected.left, 0.01));
+      expect(flightTarget.top, closeTo(expected.top, 0.01));
+      expect(flightTarget.width, closeTo(expected.width, 0.01));
+      expect(flightTarget.height, closeTo(expected.height, 0.01));
+    }
   });
 }

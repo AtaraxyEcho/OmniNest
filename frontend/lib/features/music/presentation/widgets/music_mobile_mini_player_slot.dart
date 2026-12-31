@@ -242,10 +242,26 @@ class _MusicMobileMiniPlayerSlotState
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(musicCenterControllerProvider, (_, _) => _scheduleSync());
-    final center = ref.watch(musicCenterControllerProvider).asData?.value;
-    final item = center?.currentItem;
-    final track = item?.track ?? center?.activeTrack;
+    ref.listen<(String?, String?, bool)>(
+      musicCenterControllerProvider.select((async) {
+        final value = async.asData?.value;
+        return (
+          value?.currentItem?.playableKey,
+          value?.playbackPlan?.url,
+          value?.isPlaying ?? false,
+        );
+      }),
+      (_, _) => _scheduleSync(),
+    );
+    final (track, playing) = ref.watch(
+      musicCenterControllerProvider.select((async) {
+        final center = async.asData?.value;
+        return (
+          center?.currentItem?.track ?? center?.activeTrack,
+          center?.isPlaying == true,
+        );
+      }),
+    );
     final visible = track != null;
     _notifyVisibility(visible);
     if (!visible) {
@@ -297,7 +313,6 @@ class _MusicMobileMiniPlayerSlotState
       lightOnDarkBackdrop: lightOnDarkBackdrop,
       solid: widget.solidChrome,
     );
-    final playing = center?.isPlaying == true;
     // 样例按曲目给 `--player-ambient`：这里取后端回填的曲目色相，缺省回落主题强调色。
     final ambient = trackHueColor(track.hue, env.accent);
 

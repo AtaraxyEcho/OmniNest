@@ -523,13 +523,25 @@ public class MusicController {
     @PreAuthorize("hasAuthority('" + Permissions.MEDIA_READ + "')")
     @Operation(summary = "下载音乐封面", description = "校验归属后流式返回封面内容，路径稳定可长期缓存")
     @GetMapping("/api/v1/music/covers/{fileId}")
-    ResponseEntity<StreamingResponseBody> downloadMusicCover(@PathVariable UUID fileId) {
+    ResponseEntity<StreamingResponseBody> downloadMusicCover(
+            @PathVariable UUID fileId,
+            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch
+    ) {
         MusicCoverService.CoverStreamDescriptor descriptor = musicCoverService.prepareCoverStream(
                 currentUserContext.requireCurrentUserId(),
                 fileId
         );
+        String etag = coverEtag(descriptor.fileId(), descriptor.sizeBytes());
+        if (etagMatches(ifNoneMatch, etag)) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+                    .eTag(etag)
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header(HttpHeaders.CACHE_CONTROL, IMMUTABLE_CACHE_CONTROL)
+                    .build();
+        }
         StreamingResponseBody body = outputStream -> musicCoverService.streamCover(descriptor, outputStream);
         return ResponseEntity.ok()
+                .eTag(etag)
                 .contentType(MediaType.parseMediaType(descriptor.contentType()))
                 .contentLength(descriptor.sizeBytes())
                 .header("X-Content-Type-Options", "nosniff")
@@ -548,6 +560,7 @@ public class MusicController {
     @GetMapping("/api/v1/music/covers/{fileId}/thumbnail")
     CompletableFuture<ResponseEntity<StreamingResponseBody>> downloadMusicCoverThumbnail(
             @PathVariable UUID fileId,
+            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch,
             HttpServletResponse response
     ) {
         UUID ownerUserId = currentUserContext.requireCurrentUserId();
@@ -558,16 +571,66 @@ public class MusicController {
                     fileId
             );
             MusicCoverService.CoverStreamDescriptor descriptor = thumbnail.descriptor();
+            String cacheControl = coverCacheControl(thumbnail.freshness());
+            String etag = thumbnailEtag(
+                    thumbnail.sourceFileId(),
+                    thumbnail.freshness(),
+                    descriptor.sizeBytes()
+            );
+            if (etagMatches(ifNoneMatch, etag)) {
+                return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+                        .eTag(etag)
+                        .header("X-Content-Type-Options", "nosniff")
+                        .header(HttpHeaders.CACHE_CONTROL, cacheControl)
+                        .build();
+            }
             StreamingResponseBody body = outputStream ->
                     musicCoverService.streamThumbnail(thumbnail, outputStream);
             // 响应头通过 ResponseEntity 交由 Servlet 异步派发线程覆盖写出，禁止在后台线程直接操作 HttpServletResponse。
             return ResponseEntity.ok()
+                    .eTag(etag)
                     .contentType(MediaType.parseMediaType(descriptor.contentType()))
                     .contentLength(descriptor.sizeBytes())
                     .header("X-Content-Type-Options", "nosniff")
-                    .header(HttpHeaders.CACHE_CONTROL, coverCacheControl(thumbnail.freshness()))
+                    .header(HttpHeaders.CACHE_CONTROL, cacheControl)
                     .body(body);
         });
+    }
+
+    private static String coverEtag(UUID fileId, long sizeBytes) {
+        return "\"music-cover-" + fileId + "-" + sizeBytes + "\"";
+    }
+
+    private static String thumbnailEtag(
+            UUID cacheKeyFileId,
+            MusicCoverService.ThumbnailFreshness freshness,
+            long sizeBytes
+    ) {
+        return "\"music-thumb-" + cacheKeyFileId + "-" + freshness.name() + "-" + sizeBytes + "\"";
+    }
+
+    private static boolean etagMatches(String ifNoneMatch, String currentEtag) {
+        if (ifNoneMatch == null || ifNoneMatch.isBlank()) {
+            return false;
+        }
+        String normalizedCurrent = stripWeakPrefix(currentEtag.trim());
+        for (String token : ifNoneMatch.split(",")) {
+            String candidate = token.trim();
+            if ("*".equals(candidate)) {
+                return true;
+            }
+            if (normalizedCurrent.equals(stripWeakPrefix(candidate))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String stripWeakPrefix(String tag) {
+        if (tag.startsWith("W/") || tag.startsWith("w/")) {
+            return tag.substring(2).trim();
+        }
+        return tag;
     }
 
     private static String coverCacheControl(MusicCoverService.ThumbnailFreshness freshness) {

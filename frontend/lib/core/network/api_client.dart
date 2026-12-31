@@ -131,8 +131,8 @@ class ApiClient {
               return;
             }
           }
-          // 全局错误日志（避免未捕获异常导致 UI 崩溃）
-          if (kDebugMode) {
+          // 全局错误日志（避免未捕获异常导致 UI 崩溃）；客户端主动取消（如列表滚出）属正常控制流不刷屏。
+          if (kDebugMode && error.type != DioExceptionType.cancel) {
             devLog(
               'DioError: ${error.type} - ${error.message} '
               '[${error.requestOptions.method} ${error.requestOptions.path}]',

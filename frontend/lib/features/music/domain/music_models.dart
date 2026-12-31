@@ -134,11 +134,32 @@ class MusicTrack {
     return parts.isEmpty ? format.toUpperCase() : parts.join(' / ');
   }
 
-  List<MusicLyricLine> get lyricLines => parseMusicLyrics(
-    lyricsRaw,
-    translation: lyricsTranslation,
-    wordLyrics: lyricsWords,
-  );
+  static const int _lyricParseCacheLimit = 64;
+  static final Map<(String?, String?, String?), List<MusicLyricLine>>
+  _lyricParseCache = <(String?, String?, String?), List<MusicLyricLine>>{};
+
+  List<MusicLyricLine> get lyricLines {
+    final raw = lyricsRaw;
+    final translation = lyricsTranslation;
+    final words = lyricsWords;
+    if ((raw == null || raw.isEmpty) && (words == null || words.isEmpty)) {
+      return const <MusicLyricLine>[];
+    }
+    final key = (raw, translation, words);
+    final cached = _lyricParseCache.remove(key);
+    if (cached != null) {
+      _lyricParseCache[key] = cached;
+      return cached;
+    }
+    final parsed = List<MusicLyricLine>.unmodifiable(
+      parseMusicLyrics(raw, translation: translation, wordLyrics: words),
+    );
+    _lyricParseCache[key] = parsed;
+    if (_lyricParseCache.length > _lyricParseCacheLimit) {
+      _lyricParseCache.remove(_lyricParseCache.keys.first);
+    }
+    return parsed;
+  }
 
   MusicTrack copyWith({
     bool? favorite,

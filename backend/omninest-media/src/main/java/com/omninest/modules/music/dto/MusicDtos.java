@@ -296,7 +296,7 @@ public final class MusicDtos {
     public record MusicFavoriteRequest(boolean favorite) {
     }
 
-    public record MusicPlayHistoryRequest(Integer playDuration) {
+    public record MusicPlayHistoryRequest(@Min(0) Integer playDuration) {
     }
 
     /** 统一音乐播放历史写入请求。 */
@@ -513,16 +513,16 @@ public final class MusicDtos {
      */
     public record UpdateMusicTrackRequest(
             @Size(max = 500, message = "曲目标题过长") String title,
-            String artistName,
-            String albumTitle,
-            String genre,
-            String lyricsRaw,
+            @Size(max = 300, message = "歌手名称过长") String artistName,
+            @Size(max = 500, message = "专辑标题过长") String albumTitle,
+            @Size(max = 120, message = "流派名称过长") String genre,
+            @Size(max = 200_000, message = "歌词内容过长") String lyricsRaw,
             UUID coverFileId,
             Boolean clearCover,
             @Size(max = 2048, message = "封面地址过长") String coverUrl,
             Boolean restoreOriginal,
-            String lyricsTranslation,
-            String lyricsWords
+            @Size(max = 200_000, message = "译文歌词过长") String lyricsTranslation,
+            @Size(max = 200_000, message = "逐字歌词过长") String lyricsWords
     ) {
         /** 保留既有 7 参请求签名，兼容调用点与测试桩。 */
         public UpdateMusicTrackRequest(

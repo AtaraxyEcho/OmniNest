@@ -341,7 +341,7 @@ class _OmniNestAppState extends ConsumerState<OmniNestApp>
     // OfflineBannerLayer，根治离线时同时渲染两条横幅的重复问题。
     final lowPerf = ref.watch(isLowPerfEnabledProvider);
     final layered = LowPerfScope(
-      enabled: mobileForm && lowPerf,
+      enabled: lowPerf,
       solidSurface: solidSurface,
       child: content,
     );

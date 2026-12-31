@@ -83,7 +83,7 @@ class _PhotoGridTileState extends State<PhotoGridTile> {
     final dateText =
         date == null
             ? null
-            : DateFormat.yMMMMd(
+            : _cachedGridDateFormat(
               Localizations.localeOf(context).toString(),
             ).format(date);
 
@@ -351,6 +351,15 @@ class _FavoriteHeart extends StatelessWidget {
       ),
     );
   }
+}
+
+final Map<String, DateFormat> _gridDateFormatCache = <String, DateFormat>{};
+
+DateFormat _cachedGridDateFormat(String locale) {
+  return _gridDateFormatCache.putIfAbsent(
+    locale,
+    () => DateFormat.yMMMMd(locale),
+  );
 }
 
 /// 无封面时的占位图

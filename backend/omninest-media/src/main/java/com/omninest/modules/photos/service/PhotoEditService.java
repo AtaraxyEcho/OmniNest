@@ -637,8 +637,9 @@ public class PhotoEditService {
             long sizeBytes = fileMetadataQueryService.findById(version.getFileId())
                     .map(FileDescriptor::sizeBytes)
                     .orElse(0L);
+            // 事务内禁止触发 S3 HEAD 远程 IO，仅查询数据库登记的派生缩略图节点。
             UUID thumbnailFileId = photoThumbnailService
-                    .findStoredThumbnailFileNodeId(ownerUserId, version.getFileId())
+                    .findRegisteredThumbnailFileNodeId(ownerUserId, version.getFileId())
                     .orElse(null);
             evicted.add(new EvictedVersion(photoId, version.getFileId(), thumbnailFileId, sizeBytes));
         }

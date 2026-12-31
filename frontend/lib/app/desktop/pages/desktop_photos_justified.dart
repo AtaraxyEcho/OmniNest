@@ -34,9 +34,9 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
   ({String contextKey, List<String> order, int movedCount})?
   _pendingCommitOrder;
   late final _PhotoFlipTracker _flipTracker;
-  final Map<String, GlobalKey<State<StatefulWidget>>> _tileKeys = {};
-  late final Ticker _dragTicker;
-  late final AnimationController _settleController;
+  Ticker? _dragTicker;
+  AnimationController? _settleController;
+  bool _keyboardHandlerAttached = false;
   Rect? _settleStartRect;
   Rect? _settleTargetRect;
   OverlayEntry? _ghostOverlay;
@@ -78,12 +78,27 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
   void initState() {
     super.initState();
     _flipTracker = _PhotoFlipTracker(scrollOffsetOf: _currentScrollOffset);
-    _dragTicker = createTicker(_onDragTick);
-    _settleController = AnimationController(
+  }
+
+  Ticker _ensureDragTicker() => _dragTicker ??= createTicker(_onDragTick);
+
+  AnimationController _ensureSettleController() {
+    return _settleController ??= AnimationController(
       vsync: this,
       duration: DesktopMotion.photoReorderSettle,
     )..addListener(_onSettleTick);
+  }
+
+  void _attachKeyHandler() {
+    if (_keyboardHandlerAttached) return;
+    _keyboardHandlerAttached = true;
     HardwareKeyboard.instance.addHandler(_handleKey);
+  }
+
+  void _detachKeyHandler() {
+    if (!_keyboardHandlerAttached) return;
+    _keyboardHandlerAttached = false;
+    HardwareKeyboard.instance.removeHandler(_handleKey);
   }
 
   void _attachGlobalPointer() {
@@ -138,6 +153,7 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
 
   void _abortPress() {
     _detachGlobalPointer();
+    _detachKeyHandler();
     _pressTimer?.cancel();
     _holdTimer?.cancel();
     _pressPointer = null;
@@ -149,13 +165,14 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
 
   void _cleanupImmediate() {
     _detachGlobalPointer();
+    _detachKeyHandler();
     _pressTimer?.cancel();
     _holdTimer?.cancel();
     _landedTimer?.cancel();
     _clickGuardTimer?.cancel();
     _trailingClickGuard = false;
-    if (_dragTicker.isActive) _dragTicker.stop();
-    if (_settleController.isAnimating) _settleController.stop();
+    if (_dragTicker?.isActive == true) _dragTicker!.stop();
+    if (_settleController?.isAnimating == true) _settleController!.stop();
     _removeGhostOverlay();
     _flipTracker.clear();
     _pressPointer = null;
@@ -217,6 +234,7 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
     _pressPointer = event.pointer;
     _pressOrigin = event.position;
     _dragPointer = event.position;
+    _attachKeyHandler();
     final pointerId = event.pointer;
     _pressTimer = Timer(DesktopMotion.photoReorderPressPreview, () {
       if (!mounted || _pressPointer != pointerId || _draggedPhotoId != null) {
@@ -306,7 +324,7 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
 
     // 起拖折叠多选前先拍 FLIP 快照，让兄弟卡片平滑补位。
     _flipTracker.skipPhotoId = livePayload.draggedId;
-    _flipTracker.snapshot(_tileKeys);
+    _flipTracker.snapshot();
 
     _dragPointerSmooth = _dragPointer;
     _grabCenterK = 0.0;
@@ -333,8 +351,9 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
       _lastSwapPointer = null;
     });
 
-    if (!_dragTicker.isActive) {
-      _dragTicker.start();
+    final dragTicker = _ensureDragTicker();
+    if (!dragTicker.isActive) {
+      dragTicker.start();
     }
   }
 
@@ -509,7 +528,7 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
 
     // 同步 FLIP 快照：在 setState 之前记录所有卡片的滚动补偿坐标。
     _flipTracker.skipPhotoId = payload.draggedId;
-    _flipTracker.snapshot(_tileKeys);
+    _flipTracker.snapshot();
 
     setState(() {
       _dragOrder = nextOrder;
@@ -527,7 +546,7 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
       return;
     }
 
-    if (_dragTicker.isActive) _dragTicker.stop();
+    if (_dragTicker?.isActive == true) _dragTicker!.stop();
     _pressTimer?.cancel();
     _holdTimer?.cancel();
     _pressPointer = null;
@@ -573,7 +592,7 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
 
     // 阶段 1：保持 `_draggedPhotoId` 占位态不清空（零双影），延后提交顺序直至落位完成。
     _flipTracker.skipPhotoId = payload.draggedId;
-    _flipTracker.snapshot(_tileKeys);
+    _flipTracker.snapshot();
     _pendingCommitOrder = (
       contextKey: payload.contextKey,
       order: expandedOrder,
@@ -647,8 +666,9 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
       _completeSettle(payload: payload, accepted: accepted);
       return;
     }
-    _settleController.duration = duration;
-    _settleController.forward(from: 0.0).whenComplete(() {
+    final settleController = _ensureSettleController();
+    settleController.duration = duration;
+    settleController.forward(from: 0.0).whenComplete(() {
       if (!mounted || !_settling) return;
       _completeSettle(payload: payload, accepted: accepted);
     });
@@ -657,9 +677,15 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
   void _onSettleTick() {
     final start = _settleStartRect;
     final target = _settleTargetRect;
-    if (start == null || target == null || _ghostOverlay == null) return;
+    final settleController = _settleController;
+    if (start == null ||
+        target == null ||
+        _ghostOverlay == null ||
+        settleController == null) {
+      return;
+    }
     final t = DesktopMotion.photoReorderSettleCurve.transform(
-      _settleController.value.clamp(0.0, 1.0),
+      settleController.value.clamp(0.0, 1.0),
     );
     final rect = Rect.lerp(start, target, t)!;
     _ghostPose.value = _GhostPose(
@@ -675,6 +701,7 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
     required _PhotoDragPayload payload,
     required bool accepted,
   }) {
+    _detachKeyHandler();
     final staleOverlay = _ghostOverlay;
     _ghostOverlay = null;
     _flipTracker.clear();
@@ -725,18 +752,7 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
     }
   }
 
-  Rect? _rectFor(String id) {
-    final tileContext = _tileKeys[id]?.currentContext;
-    if (tileContext == null || !tileContext.mounted) return null;
-    RenderObject? object;
-    try {
-      object = tileContext.findRenderObject();
-    } on FlutterError {
-      return null;
-    }
-    if (object is! RenderBox || !object.hasSize) return null;
-    return object.localToGlobal(Offset.zero) & object.size;
-  }
+  Rect? _rectFor(String id) => _flipTracker.rectFor(id);
 
   List<_PhotoFlyOffset> _computeFanOffsets({
     required Rect? origin,
@@ -769,15 +785,16 @@ mixin _JustifiedPhotosStateMixin<W extends StatefulWidget>
   @override
   void dispose() {
     _detachGlobalPointer();
-    HardwareKeyboard.instance.removeHandler(_handleKey);
+    _detachKeyHandler();
     _pressTimer?.cancel();
     _holdTimer?.cancel();
     _landedTimer?.cancel();
     _clickGuardTimer?.cancel();
     _removeGhostOverlay();
-    _dragTicker.dispose();
+    _flipTracker.clear();
+    _dragTicker?.dispose();
     _settleController
-      ..removeListener(_onSettleTick)
+      ?..removeListener(_onSettleTick)
       ..dispose();
     _ghostPose.dispose();
     super.dispose();
@@ -804,8 +821,6 @@ class _SliverJustifiedPhotos extends StatefulWidget {
     this.showSelectionControls = true,
     this.header,
     this.footer,
-    this.onRowHoverEnter,
-    this.onRowHoverExit,
   });
 
   final List<PhotoItem> photos;
@@ -829,8 +844,6 @@ class _SliverJustifiedPhotos extends StatefulWidget {
   final bool showSelectionControls;
   final Widget? header;
   final Widget? footer;
-  final VoidCallback? onRowHoverEnter;
-  final VoidCallback? onRowHoverExit;
 
   @override
   State<_SliverJustifiedPhotos> createState() => _SliverJustifiedPhotosState();
@@ -1005,6 +1018,8 @@ class _LazyPhotoScaleState extends State<_LazyPhotoScale>
 
   @override
   Widget build(BuildContext context) {
+    // 恒定树深：始终保留 Transform.scale（1.0 为恒等矩阵零离屏开销），
+    // 杜绝悬停/按压态切换时卸载重建内层 DesktopCover 或 GestureDetector。
     return Transform.scale(scale: _currentScale, child: widget.child);
   }
 }
@@ -1012,25 +1027,29 @@ class _LazyPhotoScaleState extends State<_LazyPhotoScale>
 /// 等高流布局行构建与容器包装（从 desktop_photos_justified.dart 拆出）。
 extension _JustifiedPhotosLayout<W extends StatefulWidget>
     on _JustifiedPhotosStateMixin<W> {
-  List<PhotoItem> _resolveOrderedPhotos() {
+  List<PhotoItem> _resolveOrderedPhotosFor(
+    List<PhotoItem> source, {
+    String? contextKey,
+  }) {
     final activeOrder = _dragOrder ?? _settlingOrder;
-    final photos =
-        activeOrder == null
-            ? _photos
-            : applyPhotoDisplayOrder(
-              _photos
-                  .where((photo) => activeOrder.contains(photo.id))
-                  .toList(growable: false),
-              activeOrder,
-            );
-    for (final photo in photos) {
-      _tileKeys.putIfAbsent(
-        photo.id,
-        () => GlobalObjectKey<State<StatefulWidget>>('photo-order-${photo.id}'),
-      );
+    final matchesActiveGroup =
+        activeOrder != null &&
+        (_activeDragPayload == null ||
+            contextKey == null ||
+            _activeDragPayload!.contextKey == contextKey);
+    if (!matchesActiveGroup) {
+      return source;
     }
-    return photos;
+    return applyPhotoDisplayOrder(
+      source
+          .where((photo) => activeOrder.contains(photo.id))
+          .toList(growable: false),
+      activeOrder,
+    );
   }
+
+  List<PhotoItem> _resolveOrderedPhotos() =>
+      _resolveOrderedPhotosFor(_photos, contextKey: _orderContext);
 
   Widget _buildJustifiedRow(
     BuildContext context,
@@ -1040,6 +1059,9 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
     required double dpr,
     required bool isReordering,
     required bool selectionActive,
+    String? orderContextOverride,
+    VoidCallback? rowHoverEnter,
+    VoidCallback? rowHoverExit,
   }) {
     final totalRatio = row.fold<double>(0.0, (sum, item) => sum + item.ratio);
     final availableRowWidth = math.max(0.0, rowWidth - (row.length - 1) * 8.0);
@@ -1049,10 +1071,12 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
         availableRowWidth > 0 &&
         naturalRowWidth > 0 &&
         naturalRowWidth < availableRowWidth * 0.72;
-    final orderContext = _orderContext;
+    final orderContext = orderContextOverride ?? _orderContext;
     final onOrderChanged = _onOrderChanged;
     final canReorder =
         orderContext != null && onOrderChanged != null && photos.length >= 2;
+    final enterCallback = rowHoverEnter ?? _onRowHoverEnter;
+    final exitCallback = rowHoverExit ?? _onRowHoverExit;
 
     final rowWidget = RepaintBoundary(
       child: Padding(
@@ -1078,11 +1102,11 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
                   devicePixelRatio: dpr,
                   step: 128,
                   min: 128,
-                  max: 1024,
+                  max: 640,
                   scale: 1,
                 );
-                // 保持单张照片卡片在拖拽起落全过程节点树恒定，杜绝松手整组重播入场动画；
-                // 行宽直接由外层等比算出，去掉每张卡嵌套 LayoutBuilder 以消除滚动布局开销。
+                // 保持单张照片卡片在点击/长按/拖拽起落全过程节点树恒定，杜绝 90ms 按压预览时
+                // 卸载重建 GestureDetector 导致首次点击丢失；通过 ValueKey + Context 登记替代 GlobalKey。
                 final tile = _PhotoTile(
                   key: ValueKey<String>('desktop-photo-${photo.id}'),
                   photo: photo,
@@ -1118,65 +1142,64 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
                 );
                 Widget child = tile;
                 if (canReorder) {
-                  final tileKey = _tileKeys[photo.id]!;
+                  final listener = Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: (event) {
+                      // 拖拽载荷仅在真实按下时按需构造，消除滚动建帧期间每张照片的 4 份列表分配。
+                      final orderIds = photos
+                          .map((item) => item.id)
+                          .toList(growable: false);
+                      final selectedIds = _selection;
+                      final movingPhotos =
+                          selectedIds.contains(photo.id) &&
+                                  selectedIds.length > 1
+                              ? photos
+                                  .where(
+                                    (item) => selectedIds.contains(item.id),
+                                  )
+                                  .toList(growable: false)
+                              : <PhotoItem>[photo];
+                      final movingIds = movingPhotos
+                          .map((item) => item.id)
+                          .toList(growable: false);
+                      final feedbackWidth =
+                          movingPhotos.length > 1 && tileWidth > 190
+                              ? 190.0
+                              : tileWidth;
+                      final feedbackHeight =
+                          tileWidth > 0
+                              ? _targetHeight * feedbackWidth / tileWidth
+                              : _targetHeight;
+                      final payload = _PhotoDragPayload(
+                        contextKey: orderContext,
+                        orderIds: orderIds,
+                        baseOrderIds: orderIds
+                            .where(
+                              (id) => id == photo.id || !movingIds.contains(id),
+                            )
+                            .toList(growable: false),
+                        draggedId: photo.id,
+                        movingIds: movingIds,
+                        movingPhotos: movingPhotos,
+                        tileWidth: tileWidth,
+                        feedbackWidth: feedbackWidth,
+                        feedbackHeight: feedbackHeight,
+                        fanOffsets: const <_PhotoFlyOffset>[],
+                        grabOffset: event.localPosition,
+                      );
+                      _onTilePointerDown(payload, event, event.localPosition);
+                    },
+                    onPointerMove: _onTilePointerMove,
+                    onPointerUp: _onTilePointerUp,
+                    onPointerCancel: _onTilePointerCancel,
+                    child: tile,
+                  );
                   child = _FlipPhotoTile(
-                    key: tileKey,
+                    key: ValueKey<String>('photo-flip-${photo.id}'),
                     photoId: photo.id,
                     tracker: _flipTracker,
                     epoch: _flipTracker.epoch,
-                    child: Listener(
-                      behavior: HitTestBehavior.translucent,
-                      onPointerDown: (event) {
-                        // 拖拽载荷仅在真实按下时按需构造，消除滚动建帧期间每张照片的 4 份列表分配。
-                        final orderIds = photos
-                            .map((item) => item.id)
-                            .toList(growable: false);
-                        final selectedIds = _selection;
-                        final movingPhotos =
-                            selectedIds.contains(photo.id) &&
-                                    selectedIds.length > 1
-                                ? photos
-                                    .where(
-                                      (item) => selectedIds.contains(item.id),
-                                    )
-                                    .toList(growable: false)
-                                : <PhotoItem>[photo];
-                        final movingIds = movingPhotos
-                            .map((item) => item.id)
-                            .toList(growable: false);
-                        final feedbackWidth =
-                            movingPhotos.length > 1 && tileWidth > 190
-                                ? 190.0
-                                : tileWidth;
-                        final feedbackHeight =
-                            tileWidth > 0
-                                ? _targetHeight * feedbackWidth / tileWidth
-                                : _targetHeight;
-                        final payload = _PhotoDragPayload(
-                          contextKey: orderContext,
-                          orderIds: orderIds,
-                          baseOrderIds: orderIds
-                              .where(
-                                (id) =>
-                                    id == photo.id || !movingIds.contains(id),
-                              )
-                              .toList(growable: false),
-                          draggedId: photo.id,
-                          movingIds: movingIds,
-                          movingPhotos: movingPhotos,
-                          tileWidth: tileWidth,
-                          feedbackWidth: feedbackWidth,
-                          feedbackHeight: feedbackHeight,
-                          fanOffsets: const <_PhotoFlyOffset>[],
-                          grabOffset: event.localPosition,
-                        );
-                        _onTilePointerDown(payload, event, event.localPosition);
-                      },
-                      onPointerMove: _onTilePointerMove,
-                      onPointerUp: _onTilePointerUp,
-                      onPointerCancel: _onTilePointerCancel,
-                      child: tile,
-                    ),
+                    child: listener,
                   );
                 }
                 if (incompleteTrailingRow) {
@@ -1192,13 +1215,13 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
         ),
       ),
     );
-    if (_onRowHoverEnter == null && _onRowHoverExit == null) {
+    if (enterCallback == null && exitCallback == null) {
       return rowWidget;
     }
     return MouseRegion(
       cursor: SystemMouseCursors.basic,
-      onEnter: (_) => _onRowHoverEnter?.call(),
-      onExit: (_) => _onRowHoverExit?.call(),
+      onEnter: (_) => enterCallback?.call(),
+      onExit: (_) => exitCallback?.call(),
       child: rowWidget,
     );
   }
@@ -1321,12 +1344,22 @@ extension _JustifiedPhotosLayout<W extends StatefulWidget>
     final photoWidth = (soloHeight * ratio).clamp(120.0, width);
     final noteWidth = (width - photoWidth - 20).clamp(220.0, 320.0);
     final singleList = <PhotoItem>[photo];
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final soloCacheWidth = quantizedDecodeWidth(
+      logicalWidth: photoWidth,
+      devicePixelRatio: dpr,
+      step: 128,
+      min: 128,
+      max: 640,
+      scale: 1,
+    );
     final tile = SizedBox(
       width: photoWidth,
       height: soloHeight,
       child: _PhotoTile(
         photo: photo,
         height: soloHeight,
+        cacheWidth: soloCacheWidth,
         onTap: (selectedPhoto) => _onActivate(selectedPhoto, singleList),
         onToggleSelect: _onToggleSelect,
         onToggleFavorite: _onToggleFavorite,
@@ -1447,10 +1480,6 @@ class _SliverJustifiedPhotosState extends State<_SliverJustifiedPhotos>
   bool get _showFavorite => widget.showFavorite;
   @override
   bool get _showSelectionControls => widget.showSelectionControls;
-  @override
-  VoidCallback? get _onRowHoverEnter => widget.onRowHoverEnter;
-  @override
-  VoidCallback? get _onRowHoverExit => widget.onRowHoverExit;
 
   @override
   Widget build(BuildContext context) => _buildSliverJustified(
@@ -1458,4 +1487,281 @@ class _SliverJustifiedPhotosState extends State<_SliverJustifiedPhotos>
     header: widget.header,
     footer: widget.footer,
   );
+}
+
+sealed class _PhotoDayStreamEntry {
+  const _PhotoDayStreamEntry();
+}
+
+final class _PhotoDayHeaderEntry extends _PhotoDayStreamEntry {
+  const _PhotoDayHeaderEntry({required this.day, required this.isFirst});
+
+  final _PreparedPhotoDayGroup day;
+  final bool isFirst;
+}
+
+final class _PhotoDayRowEntry extends _PhotoDayStreamEntry {
+  const _PhotoDayRowEntry({
+    required this.day,
+    required this.orderedPhotos,
+    required this.row,
+  });
+
+  final _PreparedPhotoDayGroup day;
+  final List<PhotoItem> orderedPhotos;
+  final List<_SizedPhoto> row;
+}
+
+final class _PhotoDaySoloEntry extends _PhotoDayStreamEntry {
+  const _PhotoDaySoloEntry({required this.day, required this.photo});
+
+  final _PreparedPhotoDayGroup day;
+  final PhotoItem photo;
+}
+
+final class _PhotoDayGapEntry extends _PhotoDayStreamEntry {
+  const _PhotoDayGapEntry({required this.contextKey});
+
+  final String contextKey;
+}
+
+/// 照片库按日分组单 Sliver 虚拟化流：
+///
+/// 将全部日期分组的日期头、等高排布行、单图行与组间距压平为单一 `SliverLayoutBuilder`
+/// + `SliverList.builder`。无论照片库跨多少天（100~1000+ 天），`RenderViewport`
+/// 每帧只需布局 1 个 Sliver 而非 3×N 个 Sliver 与 N 个 `SliverLayoutBuilder`，
+/// 彻底消除大库在办公模式下的每帧视口遍历与布局开销。
+class _SliverPhotoDayStream extends StatefulWidget {
+  const _SliverPhotoDayStream({
+    required this.days,
+    required this.browsePhotos,
+    required this.targetHeight,
+    required this.selection,
+    required this.selectionMode,
+    required this.onActivate,
+    required this.onToggleSelect,
+    required this.onSelectMany,
+    required this.onOrderChanged,
+    required this.onResetOrder,
+    this.firstHeaderTrailing,
+    this.onToggleFavorite,
+    this.onSecondaryTap,
+    this.onInspect,
+    this.hoverStateOf,
+  });
+
+  final List<_PreparedPhotoDayGroup> days;
+  final List<PhotoItem> browsePhotos;
+  final double targetHeight;
+  final Set<String> selection;
+  final bool selectionMode;
+  final Widget? firstHeaderTrailing;
+  final void Function(PhotoItem photo, List<PhotoItem> photos) onActivate;
+  final ValueChanged<PhotoItem> onToggleSelect;
+  final ValueChanged<PhotoItem>? onToggleFavorite;
+  final void Function(
+    PhotoItem photo,
+    List<PhotoItem> photos,
+    Offset globalPosition,
+  )?
+  onSecondaryTap;
+  final void Function(PhotoItem photo, List<PhotoItem> photos)? onInspect;
+  final ValueChanged<List<PhotoItem>> onSelectMany;
+  final _PhotoOrderChanged onOrderChanged;
+  final ValueChanged<String> onResetOrder;
+  final _PhotoDayHoverState Function(String contextKey)? hoverStateOf;
+
+  @override
+  State<_SliverPhotoDayStream> createState() => _SliverPhotoDayStreamState();
+}
+
+class _SliverPhotoDayStreamState extends State<_SliverPhotoDayStream>
+    with
+        TickerProviderStateMixin,
+        _JustifiedPhotosStateMixin<_SliverPhotoDayStream> {
+  final Map<String, _PhotoDayHoverState> _ownedHoverStates =
+      <String, _PhotoDayHoverState>{};
+  List<_PreparedPhotoDayGroup>? _cachedDays;
+  double? _cachedStreamWidth;
+  double? _cachedStreamHeight;
+  List<String>? _cachedDragOrder;
+  List<String>? _cachedSettlingOrder;
+  String? _cachedDragContextKey;
+  List<_PhotoDayStreamEntry>? _cachedEntries;
+
+  @override
+  List<PhotoItem> get _photos => widget.browsePhotos;
+  @override
+  double get _targetHeight => widget.targetHeight;
+  @override
+  Set<String> get _selection => widget.selection;
+  @override
+  void Function(PhotoItem photo, List<PhotoItem> photos) get _onActivate =>
+      (photo, _) => widget.onActivate(photo, widget.browsePhotos);
+  @override
+  ValueChanged<PhotoItem> get _onToggleSelect => widget.onToggleSelect;
+  @override
+  ValueChanged<PhotoItem>? get _onToggleFavorite => widget.onToggleFavorite;
+  @override
+  void Function(PhotoItem photo, List<PhotoItem> photos, Offset globalPosition)?
+  get _onSecondaryTap =>
+      widget.onSecondaryTap == null
+          ? null
+          : (photo, _, globalPos) =>
+              widget.onSecondaryTap!(photo, widget.browsePhotos, globalPos);
+  @override
+  void Function(PhotoItem photo, List<PhotoItem> photos)? get _onInspect =>
+      widget.onInspect == null
+          ? null
+          : (photo, _) => widget.onInspect!(photo, widget.browsePhotos);
+  @override
+  bool get _selectionMode => widget.selectionMode;
+  @override
+  String? get _orderContext => _activeDragPayload?.contextKey;
+  @override
+  _PhotoOrderChanged? get _onOrderChanged => widget.onOrderChanged;
+  @override
+  bool get _showCaption => true;
+  @override
+  bool get _showFavorite => true;
+  @override
+  bool get _showSelectionControls => true;
+
+  _PhotoDayHoverState _resolveHoverState(String contextKey) {
+    final external = widget.hoverStateOf;
+    if (external != null) {
+      return external(contextKey);
+    }
+    return _ownedHoverStates.putIfAbsent(contextKey, _PhotoDayHoverState.new);
+  }
+
+  @override
+  void dispose() {
+    for (final state in _ownedHoverStates.values) {
+      state.dispose();
+    }
+    _ownedHoverStates.clear();
+    super.dispose();
+  }
+
+  List<_PhotoDayStreamEntry> _resolveEntries(double width) {
+    final dragContextKey = _activeDragPayload?.contextKey;
+    final cached = _cachedEntries;
+    if (cached != null &&
+        identical(_cachedDays, widget.days) &&
+        _cachedStreamWidth == width &&
+        _cachedStreamHeight == widget.targetHeight &&
+        identical(_cachedDragOrder, _dragOrder) &&
+        identical(_cachedSettlingOrder, _settlingOrder) &&
+        _cachedDragContextKey == dragContextKey) {
+      return cached;
+    }
+    final entries = <_PhotoDayStreamEntry>[];
+    for (var i = 0; i < widget.days.length; i += 1) {
+      final day = widget.days[i];
+      final ordered = _resolveOrderedPhotosFor(
+        day.photos,
+        contextKey: day.contextKey,
+      );
+      entries.add(_PhotoDayHeaderEntry(day: day, isFirst: i == 0));
+      if (ordered.length == 1) {
+        entries.add(_PhotoDaySoloEntry(day: day, photo: ordered.first));
+      } else if (ordered.length > 1) {
+        final rows = _layout(width, ordered);
+        for (final row in rows) {
+          entries.add(
+            _PhotoDayRowEntry(day: day, orderedPhotos: ordered, row: row),
+          );
+        }
+      }
+      entries.add(_PhotoDayGapEntry(contextKey: day.contextKey));
+    }
+    _cachedDays = widget.days;
+    _cachedStreamWidth = width;
+    _cachedStreamHeight = widget.targetHeight;
+    _cachedDragOrder = _dragOrder;
+    _cachedSettlingOrder = _settlingOrder;
+    _cachedDragContextKey = dragContextKey;
+    _cachedEntries = entries;
+    return entries;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isReordering = _draggedPhotoId != null;
+    final selectionActive = _selection.isNotEmpty || _selectionMode;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.crossAxisExtent;
+        final entries = _resolveEntries(width);
+        return SliverList.builder(
+          itemCount: entries.length,
+          itemBuilder: (context, index) {
+            final entry = entries[index];
+            return switch (entry) {
+              _PhotoDayHeaderEntry(:final day, :final isFirst) => () {
+                final hoverState = _resolveHoverState(day.contextKey);
+                final selectedCount =
+                    _selection.isEmpty
+                        ? 0
+                        : day.photos
+                            .where((photo) => _selection.contains(photo.id))
+                            .length;
+                return Semantics(
+                  key: ValueKey<String>('photo-day-head-${day.contextKey}'),
+                  container: true,
+                  child: _PhotoDayHeaderHost(
+                    hoverState: hoverState,
+                    ownsHoverState: false,
+                    label: day.label,
+                    count: day.photos.length,
+                    selectedCount: selectedCount,
+                    selectionActive: selectionActive,
+                    onToggleDay: () => widget.onSelectMany(day.photos),
+                    onReset:
+                        day.hasCustomOrder
+                            ? () => widget.onResetOrder(day.contextKey)
+                            : null,
+                    trailing: isFirst ? widget.firstHeaderTrailing : null,
+                  ),
+                );
+              }(),
+              _PhotoDaySoloEntry(:final day, :final photo) => () {
+                final hoverState = _resolveHoverState(day.contextKey);
+                return MouseRegion(
+                  cursor: SystemMouseCursors.basic,
+                  onEnter: (_) => hoverState.enter(),
+                  onExit: (_) => hoverState.exit(),
+                  child: _soloLayout(context, photo, width, selectionActive),
+                );
+              }(),
+              _PhotoDayRowEntry(:final day, :final orderedPhotos, :final row) =>
+                () {
+                  final hoverState = _resolveHoverState(day.contextKey);
+                  return _buildJustifiedRow(
+                    context,
+                    row,
+                    orderedPhotos,
+                    rowWidth: width,
+                    dpr: dpr,
+                    isReordering:
+                        isReordering &&
+                        _activeDragPayload?.contextKey == day.contextKey,
+                    selectionActive: selectionActive,
+                    orderContextOverride: day.contextKey,
+                    rowHoverEnter: hoverState.enter,
+                    rowHoverExit: hoverState.exit,
+                  );
+                }(),
+              _PhotoDayGapEntry(:final contextKey) => SizedBox(
+                key: ValueKey<String>('photo-day-gap-$contextKey'),
+                height: 34,
+              ),
+            };
+          },
+        );
+      },
+    );
+  }
 }

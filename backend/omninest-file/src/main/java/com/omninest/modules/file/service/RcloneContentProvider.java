@@ -23,6 +23,9 @@ import com.omninest.modules.file.repository.StorageExternalAccountRepository;
 import com.omninest.modules.file.repository.StorageLocationRepository;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -120,6 +123,51 @@ public class RcloneContentProvider implements FileContentProvider {
     @Override
     public FileDownloadUrlDto createDownloadUrl(FileNode node, UUID requesterUserId) {
         resolveNode(node);
+        return issueDownloadUrl(node, requesterUserId);
+    }
+
+    @Override
+    public Map<UUID, FileDownloadUrlDto> createDownloadUrls(
+            UUID requesterUserId,
+            List<FileNode> nodes,
+            Map<UUID, FileContentRef> refsByFileNodeId,
+            Map<UUID, StorageLocation> locationsById,
+            Map<UUID, StorageExternalAccount> externalAccountsById
+    ) {
+        if (nodes == null || nodes.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, FileDownloadUrlDto> results = new LinkedHashMap<>();
+        for (FileNode node : nodes) {
+            try {
+                FileContentRef reference = refsByFileNodeId.get(node.getId());
+                if (reference == null) {
+                    continue;
+                }
+                StorageLocation location = locationsById.get(reference.getStorageLocationId());
+                if (location == null || !location.isEnabled()
+                        || !PROVIDER_TYPE.equals(location.getProviderType())) {
+                    continue;
+                }
+                UUID accountId = location.getExternalAccountId();
+                if (accountId == null) {
+                    continue;
+                }
+                StorageExternalAccount account = externalAccountsById.get(accountId);
+                if (account == null
+                        || !ExternalStorageStatus.ACTIVE.getValue().equals(account.getStatus())) {
+                    continue;
+                }
+                RemoteStoragePathNormalizer.join(location.getRelativeRoot(), reference.getRelativePath());
+                results.put(node.getId(), issueDownloadUrl(node, requesterUserId));
+            } catch (RuntimeException ex) {
+                log.warn("外部 Rclone 文件批量下载地址解析失败，跳过: fileId={}", node.getId(), ex);
+            }
+        }
+        return results;
+    }
+
+    private FileDownloadUrlDto issueDownloadUrl(FileNode node, UUID requesterUserId) {
         LocalContentAccessTokenService.IssuedAccess issued = tokenService.issue(
                 node.getOwnerUserId(),
                 node.getId(),

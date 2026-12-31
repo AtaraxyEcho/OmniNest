@@ -178,6 +178,7 @@ class DesktopDetailPanel extends StatelessWidget {
     this.padding = const EdgeInsets.all(20),
     this.radius = DesktopMetrics.radiusCard,
     this.blur = 20,
+    this.enableBlur = true,
     this.clipBehavior = Clip.antiAlias,
     super.key,
   });
@@ -186,16 +187,19 @@ class DesktopDetailPanel extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final double radius;
   final double blur;
+
+  /// 小面积密集卡片（如音乐最近听过 6 格）可关闭独立 BackdropFilter，避免单帧多 Pass 模糊。
+  final bool enableBlur;
   final Clip clipBehavior;
 
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final disablesBlur = LowPerfScope.disablesBlur(context);
     final backdropActive = DesktopShellScope.isBackdropActive(context);
     final borderRadius = BorderRadius.circular(radius);
     final decoration =
-        !solidSurface && backdropActive && skin.isDark
+        !disablesBlur && backdropActive && skin.isDark
             ? BoxDecoration(
               color: DesktopPalette.panelSolidDark.withValues(alpha: 0.78),
               borderRadius: borderRadius,
@@ -210,7 +214,7 @@ class DesktopDetailPanel extends StatelessWidget {
               ],
             )
             : skin.cardDecorationFor(
-              solid: solidSurface,
+              solid: disablesBlur,
               backdropActive: backdropActive,
               borderRadius: borderRadius,
             );
@@ -226,11 +230,12 @@ class DesktopDetailPanel extends StatelessWidget {
         ),
       ),
     );
-    if (backdropActive && !solidSurface) {
+    if (enableBlur && backdropActive && !disablesBlur) {
       return DesktopGlassSurface(
         borderRadius: borderRadius,
         blur: blur,
-        saturation: skin.isDark ? 1.28 : 1.34,
+        // 单 Pass blur，避免叠加 ColorFilter.matrix 的第二层离屏合成。
+        saturation: 1.0,
         child: box,
       );
     }
@@ -261,9 +266,9 @@ class DesktopDetailHeroSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = DesktopSkin.of(context);
-    final solidSurface = LowPerfScope.isSolidSurface(context);
+    final disablesBlur = LowPerfScope.disablesBlur(context);
     final backdropActive = DesktopShellScope.isBackdropActive(context);
-    final useGlassHero = backdropActive && !solidSurface;
+    final useGlassHero = backdropActive && !disablesBlur;
     final heroRadius = BorderRadius.circular(DesktopMetrics.radiusHero);
     final solidStart =
         Color.lerp(skin.panelSolid, tintColor, skin.isDark ? 0.24 : 0.20)!;
@@ -310,7 +315,7 @@ class DesktopDetailHeroSurface extends StatelessWidget {
           child: Stack(
             fit: StackFit.passthrough,
             children: [
-              if (hasBackdropCover && !solidSurface)
+              if (hasBackdropCover && !disablesBlur)
                 Positioned.fill(
                   child: IgnorePointer(
                     child: RepaintBoundary(
@@ -318,7 +323,7 @@ class DesktopDetailHeroSurface extends StatelessWidget {
                         opacity: skin.isDark ? 0.30 : 0.16,
                         alwaysIncludeSemantics: true,
                         child: ImageFiltered(
-                          imageFilter: desktopGlassFilter(blur: 24),
+                          imageFilter: desktopGlassFilter(blur: 14),
                           child: Transform.scale(
                             scale: 1.08,
                             child: DesktopCover(
@@ -327,8 +332,8 @@ class DesktopDetailHeroSurface extends StatelessWidget {
                               cacheKey:
                                   backdropCacheKey ??
                                   'desktop-detail-hero-bg-$coverUrl',
-                              cacheWidth: 160,
-                              cacheHeight: 160,
+                              cacheWidth: 96,
+                              cacheHeight: 96,
                               fallback: const SizedBox.shrink(),
                               fit: BoxFit.cover,
                             ),
@@ -381,11 +386,12 @@ class DesktopDetailHeroSurface extends StatelessWidget {
         ),
       ),
     );
-    if (useGlassHero) {
+    // 当英雄卡已有模糊封面氛围底与高不透明度渐变蒙层时，避免再叠加外层全卡 BackdropFilter 双重模糊。
+    if (useGlassHero && !hasBackdropCover) {
       return DesktopGlassSurface(
         borderRadius: heroRadius,
-        blur: 22,
-        saturation: skin.isDark ? 1.32 : 1.38,
+        blur: 18,
+        saturation: 1.0,
         child: surface,
       );
     }

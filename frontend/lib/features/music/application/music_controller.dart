@@ -818,8 +818,6 @@ class MusicCenterState {
     bool? tracksLoadingMore,
     MusicTrackSortSpec? tracksSort,
     MusicDetailPaging? detailPaging,
-    MusicDetailPaging? albumsPaging,
-    MusicDetailPaging? artistsPaging,
     bool clearCurrentTrack = false,
     bool clearPlaybackPlan = false,
     bool clearSelectedPlaylist = false,

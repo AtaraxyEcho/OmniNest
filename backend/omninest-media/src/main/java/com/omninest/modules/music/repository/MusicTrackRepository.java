@@ -122,7 +122,7 @@ public interface MusicTrackRepository extends JpaRepository<MusicTrack, UUID> {
      * @return 匹配曲目
      */
     @Query("""
-            select distinct t from MusicTrack t
+            select t from MusicTrack t
             join FileNode file on t.fileNodeId = file.id
             where file.deleted = false
               and (
@@ -175,6 +175,38 @@ public interface MusicTrackRepository extends JpaRepository<MusicTrack, UUID> {
     List<MusicTrack> findVisibleTracksForAlbums(
             @Param("userId") UUID userId,
             @Param("sharedType") SpaceType sharedType,
+            @Param("albumIds") Collection<UUID> albumIds
+    );
+
+    /**
+     * 按专辑仅返回第一首含封面的可见曲目（PostgreSQL {@code DISTINCT ON} 下推），
+     * 避免专辑列表页把无独立封面专辑的全部曲目（含大歌词与 JSONB）整批拉入 JVM。
+     */
+    @Query(value = """
+            SELECT DISTINCT ON (t.album_id) t.*
+              FROM omni.music_tracks t
+              JOIN omni.file_nodes f ON t.file_node_id = f.id
+             WHERE t.album_id IN (:albumIds)
+               AND f.is_deleted = false
+               AND (
+                 t.owner_user_id = :userId
+                 OR (:includeShared = true AND f.space_type = 'SHARED')
+               )
+               AND (
+                 t.cover_file_id IS NOT NULL
+                 OR nullif(btrim(t.provider_metadata ->> 'coverDataUrl'), '') IS NOT NULL
+                 OR nullif(btrim(t.provider_metadata ->> 'coverUrl'), '') IS NOT NULL
+                 OR nullif(btrim(t.provider_metadata -> 'manual' ->> 'coverUrl'), '') IS NOT NULL
+                 OR nullif(btrim(t.provider_metadata -> 'musicbrainz' ->> 'coverUrl'), '') IS NOT NULL
+               )
+             ORDER BY t.album_id ASC,
+                      t.disc_number ASC NULLS LAST,
+                      t.track_number ASC NULLS LAST,
+                      t.title ASC
+            """, nativeQuery = true)
+    List<MusicTrack> findFirstVisibleCoverTracksForAlbums(
+            @Param("userId") UUID userId,
+            @Param("includeShared") boolean includeShared,
             @Param("albumIds") Collection<UUID> albumIds
     );
 
@@ -472,6 +504,18 @@ public interface MusicTrackRepository extends JpaRepository<MusicTrack, UUID> {
             """)
     long sumDurationSecondsByOwnerUserIdAndAlbumId(@Param("ownerUserId") UUID ownerUserId, @Param("albumId") UUID albumId);
 
+    @Query(value = """
+            SELECT DISTINCT (t.manual_original_metadata ->> 'coverFileId')
+              FROM omni.music_tracks t
+             WHERE t.owner_user_id = :ownerUserId
+               AND t.manual_original_metadata ->> 'coverFileId' IS NOT NULL
+               AND (t.manual_original_metadata ->> 'coverFileId') IN (:coverFileIdStrings)
+            """, nativeQuery = true)
+    List<String> findProtectedOriginalCoverFileIds(
+            @Param("ownerUserId") UUID ownerUserId,
+            @Param("coverFileIdStrings") Collection<String> coverFileIdStrings
+    );
+
     @Query("""
             select count(distinct t.albumId)
             from MusicTrack t
@@ -481,9 +525,10 @@ public interface MusicTrackRepository extends JpaRepository<MusicTrack, UUID> {
 
     /**
      * 分页查询用户可见的所有音乐（个人 + 共享合并），排序由调用方白名单约束。
+     * MusicTrack.fileNodeId 与 FileNode.id 为 1:1 唯一关联，无需 SELECT DISTINCT 对大歌词/JSONB 做整行去重。
      */
     @Query("""
-            SELECT DISTINCT t FROM MusicTrack t
+            SELECT t FROM MusicTrack t
             JOIN FileNode f ON t.fileNodeId = f.id
             WHERE f.deleted = false
             AND (
@@ -507,7 +552,7 @@ public interface MusicTrackRepository extends JpaRepository<MusicTrack, UUID> {
      * @return 可见曲目数
      */
     @Query("""
-            select count(distinct t) from MusicTrack t
+            select count(t) from MusicTrack t
             join FileNode f on t.fileNodeId = f.id
             where f.deleted = false
               and (
@@ -520,7 +565,7 @@ public interface MusicTrackRepository extends JpaRepository<MusicTrack, UUID> {
             @Param("sharedType") SpaceType sharedType);
 
     @Query("""
-            select count(distinct t) from MusicTrack t
+            select count(t) from MusicTrack t
             join FileNode f on t.fileNodeId = f.id
             where f.deleted = false
               and t.createdAt >= :since
@@ -543,7 +588,7 @@ public interface MusicTrackRepository extends JpaRepository<MusicTrack, UUID> {
      * @return 可见曲目
      */
     @Query("""
-            select distinct t from MusicTrack t
+            select t from MusicTrack t
             join FileNode f on t.fileNodeId = f.id
             where f.deleted = false
               and (

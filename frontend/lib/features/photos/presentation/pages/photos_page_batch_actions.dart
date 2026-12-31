@@ -305,9 +305,10 @@ class _BatchActionBar extends StatelessWidget {
     }
     if (selected != null && context.mounted) {
       try {
-        final task = await ref
-            .read(photoCenterControllerProvider.notifier)
-            .createBatchTask(taskType: 'MOVE', params: {'albumId': selected});
+        final task = await notifier.createBatchTask(
+          taskType: 'MOVE',
+          params: {'albumId': selected},
+        );
         if (context.mounted) {
           _showProgressDialog(context, task.id);
         }
@@ -367,8 +368,26 @@ class _BatchActionBar extends StatelessWidget {
             // 原型 Photos.tsx:93 的 Undo：把刚移入回收站的条目逐个还原，
             // 移入本身不弹二次确认，撤销才是唯一的回退路径。
             onAction: () async {
+              var failed = false;
               for (final id in photoIds) {
-                await notifier.restorePhotoFromTrash(id);
+                try {
+                  await notifier.restorePhotoFromTrash(id);
+                } on Exception {
+                  failed = true;
+                }
+              }
+              if (rootContext.mounted) {
+                final l10nRoot = AppLocalizations.of(rootContext);
+                showOmniFeedback(
+                  rootContext,
+                  failed
+                      ? l10nRoot.photosOperationFailed
+                      : l10nRoot.photosTrashRestored,
+                  severity:
+                      failed
+                          ? OmniFeedbackSeverity.error
+                          : OmniFeedbackSeverity.success,
+                );
               }
             },
           );
@@ -390,10 +409,9 @@ class _BatchActionBar extends StatelessWidget {
   }
 
   Future<void> _startBatchDownload(BuildContext context) async {
+    final notifier = ref.read(photoCenterControllerProvider.notifier);
     try {
-      final task = await ref
-          .read(photoCenterControllerProvider.notifier)
-          .createBatchTask(taskType: 'DOWNLOAD');
+      final task = await notifier.createBatchTask(taskType: 'DOWNLOAD');
       if (context.mounted) {
         _showProgressDialog(context, task.id);
       }

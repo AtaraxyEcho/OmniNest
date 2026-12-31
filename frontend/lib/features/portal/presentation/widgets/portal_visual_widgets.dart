@@ -422,9 +422,10 @@ class _AdaptiveCoverImage extends ConsumerWidget {
       }
       // 本地音乐封面走稳定鉴权 API 路径，需要音乐专域的 Dio 缓存管理器；
       // 其他模块的签名直链与非音乐地址返回 null，行为不变。
-      final coverManager = ref.watch(
-        musicCoverCacheManagerProvider(networkCoverUrl!),
-      );
+      final coverManager =
+          isMusicCoverApiPath(networkCoverUrl!)
+              ? ref.watch(musicCoverCacheManagerProvider)
+              : null;
       return _CoverArtScale(
         scale: contentScale,
         child: CachedNetworkImage(
@@ -557,7 +558,10 @@ class _NetworkAdaptiveCoverImage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final fallback = _CoverImageFallback(colors: fallbackColors);
-    final cacheManager = ref.watch(musicCoverCacheManagerProvider(imageUrl));
+    final cacheManager =
+        isMusicCoverApiPath(imageUrl)
+            ? ref.watch(musicCoverCacheManagerProvider)
+            : null;
     void notifyCoverError() {
       // 签名 URL 失效是 hero 封面失败主因：post-frame 通知上层重签，
       // 避免在图片流回调（可发生于 build 期）中直接触发状态改写。

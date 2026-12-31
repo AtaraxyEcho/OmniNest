@@ -358,6 +358,8 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
     final draftFolderName = contentSignature?.draftFolderName;
 
     final solidSurface = LowPerfScope.isSolidSurface(context);
+    final cardFadeColor =
+        (!solidSurface && skin.isDark) ? skin.card : skin.panelSolid;
     final cardRadius = BorderRadius.circular(18);
     Widget buildMainCardBody({required bool showTree}) => Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
@@ -528,47 +530,77 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
           if (section == FileManagerSection.externalStorage) ...[
             const SizedBox(height: 12),
             Expanded(
-              child: _ExternalSection(state: state, controller: controller),
+              child: DesktopScrollTopFade(
+                fadeSpanPx: 20.0,
+                fadeColor: cardFadeColor,
+                child: _ExternalSection(state: state, controller: controller),
+              ),
             ),
           ] else if (section == FileManagerSection.myShares ||
               section == FileManagerSection.shareManagement) ...[
             const SizedBox(height: 12),
             Expanded(
-              child: _SharesSection(
-                state: state,
-                controller: controller,
-                onCopy: (link) => _copyShareLink(controller, link),
+              child: DesktopScrollTopFade(
+                fadeSpanPx: 20.0,
+                fadeColor: cardFadeColor,
+                child: _SharesSection(
+                  state: state,
+                  controller: controller,
+                  onCopy: (link) => _copyShareLink(controller, link),
+                ),
               ),
             ),
           ] else if (section == FileManagerSection.sharedWithMe) ...[
             const SizedBox(height: 12),
             Expanded(
-              child: _WithMeSection(
-                state: state,
-                controller: controller,
-                onDownload:
-                    (node) => unawaited(_openDownload(controller, node)),
+              child: DesktopScrollTopFade(
+                fadeSpanPx: 20.0,
+                fadeColor: cardFadeColor,
+                child: _WithMeSection(
+                  state: state,
+                  controller: controller,
+                  onDownload:
+                      (node) => unawaited(_openDownload(controller, node)),
+                ),
               ),
             ),
           ] else if (section == FileManagerSection.uploadQueue) ...[
             const SizedBox(height: 12),
             Expanded(
-              child: _UploadQueueSection(state: state, controller: controller),
+              child: DesktopScrollTopFade(
+                fadeSpanPx: 20.0,
+                fadeColor: cardFadeColor,
+                child: _UploadQueueSection(
+                  state: state,
+                  controller: controller,
+                ),
+              ),
             ),
           ] else if (section == FileManagerSection.importTasks) ...[
             const SizedBox(height: 12),
             Expanded(
-              child: _ImportTasksSection(state: state, controller: controller),
+              child: DesktopScrollTopFade(
+                fadeSpanPx: 20.0,
+                fadeColor: cardFadeColor,
+                child: _ImportTasksSection(
+                  state: state,
+                  controller: controller,
+                ),
+              ),
             ),
           ] else if (section == FileManagerSection.storageStats) ...[
             const SizedBox(height: 12),
             Expanded(
-              child: SingleChildScrollView(
-                child: _StorageSection(
-                  stats: state?.storageStats ?? stats,
-                  onOpenSection: (next) => _goSection(controller, next),
-                  onStatsChanged:
-                      () => _runNavAction(controller.showStorageStats),
+              child: DesktopScrollTopFade(
+                fadeSpanPx: 20.0,
+                fadeColor: cardFadeColor,
+                child: SingleChildScrollView(
+                  child: _StorageSection(
+                    stats: state?.storageStats ?? stats,
+                    onOpenSection: (next) => _goSection(controller, next),
+                    onStatsChanged:
+                        () => _runNavAction(controller.showStorageStats),
+                  ),
                 ),
               ),
             ),
@@ -610,64 +642,71 @@ class _DesktopFilesPageState extends ConsumerState<DesktopFilesPage> {
                               },
                             ),
                           )
-                          : _FileGrid(
-                            items: items,
-                            draftFolderName:
-                                supportsDraftFolder ? draftFolderName : null,
-                            onDraftSubmit:
-                                (name) => _runNavAction(
-                                  () => controller.commitFolderCreation(name),
-                                ),
-                            onDraftCancel: controller.cancelFolderCreation,
-                            selected: selected,
-                            draggable: section != FileManagerSection.recycleBin,
-                            externalHoverId: _externalHoverId,
-                            folderKeyBuilder: _folderKey,
-                            onDropFiles:
-                                (ids, targetId) => _runNavAction(
-                                  () => controller.moveFilesTo(ids, targetId),
-                                ),
-                            onTap:
-                                (node) => _activate(
-                                  controller,
-                                  node,
-                                  shared: spaceType == 'SHARED',
-                                ),
-                            onSelect:
-                                (node) => _select(
-                                  controller,
-                                  node,
-                                  orderedItems: items,
-                                ),
-                            onToggleSelect:
-                                (node) => _toggleSelect(controller, node),
-                            onMenu:
-                                (node, position) => _openRowMenu(
-                                  context,
-                                  controller,
-                                  state,
-                                  node,
-                                  position,
-                                ),
-                            onFavorite:
-                                section == FileManagerSection.recycleBin ||
-                                        spaceType == 'SHARED'
-                                    ? null
-                                    : (node) => _runNavAction(
-                                      () =>
-                                          node.favorited
-                                              ? controller.removeFavorite(node)
-                                              : controller.addFavorite(node),
-                                    ),
-                            onShare:
-                                section == FileManagerSection.recycleBin ||
-                                        spaceType == 'SHARED'
-                                    ? null
-                                    : (node) => _showShareDialog(
-                                      context,
-                                      controller,
-                                      node,
-                                    ),
+                          : DesktopScrollTopFade(
+                            fadeSpanPx: 20.0,
+                            fadeColor: cardFadeColor,
+                            child: _FileGrid(
+                              items: items,
+                              draftFolderName:
+                                  supportsDraftFolder ? draftFolderName : null,
+                              onDraftSubmit:
+                                  (name) => _runNavAction(
+                                    () => controller.commitFolderCreation(name),
+                                  ),
+                              onDraftCancel: controller.cancelFolderCreation,
+                              selected: selected,
+                              draggable:
+                                  section != FileManagerSection.recycleBin,
+                              externalHoverId: _externalHoverId,
+                              folderKeyBuilder: _folderKey,
+                              onDropFiles:
+                                  (ids, targetId) => _runNavAction(
+                                    () => controller.moveFilesTo(ids, targetId),
+                                  ),
+                              onTap:
+                                  (node) => _activate(
+                                    controller,
+                                    node,
+                                    shared: spaceType == 'SHARED',
+                                  ),
+                              onSelect:
+                                  (node) => _select(
+                                    controller,
+                                    node,
+                                    orderedItems: items,
+                                  ),
+                              onToggleSelect:
+                                  (node) => _toggleSelect(controller, node),
+                              onMenu:
+                                  (node, position) => _openRowMenu(
+                                    context,
+                                    controller,
+                                    state,
+                                    node,
+                                    position,
+                                  ),
+                              onFavorite:
+                                  section == FileManagerSection.recycleBin ||
+                                          spaceType == 'SHARED'
+                                      ? null
+                                      : (node) => _runNavAction(
+                                        () =>
+                                            node.favorited
+                                                ? controller.removeFavorite(
+                                                  node,
+                                                )
+                                                : controller.addFavorite(node),
+                                      ),
+                              onShare:
+                                  section == FileManagerSection.recycleBin ||
+                                          spaceType == 'SHARED'
+                                      ? null
+                                      : (node) => _showShareDialog(
+                                        context,
+                                        controller,
+                                        node,
+                                      ),
+                            ),
                           ))
                       : CustomScrollView(
                         shrinkWrap: false,

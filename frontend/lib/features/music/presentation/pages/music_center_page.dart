@@ -47,15 +47,28 @@ class _MusicCenterPageState extends ConsumerState<MusicCenterPage> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(musicCenterControllerProvider, (previous, next) {
-      _schedulePlaybackSync();
-      final previousError = previous?.asData?.value.errorMessage;
-      final nextError = next.asData?.value.errorMessage;
-      if (nextError != null && nextError != previousError) {
-        _showError(nextError);
-        ref.read(musicCenterControllerProvider.notifier).clearError();
-      }
-    });
+    ref.listen<(String?, String?, bool)>(
+      musicCenterControllerProvider.select((async) {
+        final value = async.asData?.value;
+        return (
+          value?.currentItem?.playableKey,
+          value?.playbackPlan?.url,
+          value?.isPlaying ?? false,
+        );
+      }),
+      (_, _) => _schedulePlaybackSync(),
+    );
+    ref.listen<String?>(
+      musicCenterControllerProvider.select(
+        (async) => async.asData?.value.errorMessage,
+      ),
+      (previousError, nextError) {
+        if (nextError != null && nextError != previousError) {
+          _showError(nextError);
+          ref.read(musicCenterControllerProvider.notifier).clearError();
+        }
+      },
+    );
     ref.listen(musicPlaybackSessionProvider, (previous, next) {
       final previousError = previous?.lastError;
       if (next.lastError != null && next.lastError != previousError) {

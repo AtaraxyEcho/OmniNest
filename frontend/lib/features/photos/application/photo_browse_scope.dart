@@ -44,6 +44,18 @@ class PhotoBrowseScopeNotifier extends Notifier<PhotoBrowseScope> {
       sourceKey: sourceKey,
     );
   }
+
+  /// 查看器中删除/移入回收站后同步剔除当前浏览序列，避免左右翻页切回已删图。
+  void removePhoto(String photoId) {
+    if (!state.contains(photoId)) return;
+    state = PhotoBrowseScope(
+      photos: List.unmodifiable(
+        state.photos.where((photo) => photo.id != photoId),
+      ),
+      source: state.source,
+      sourceKey: state.sourceKey,
+    );
+  }
 }
 
 final photoBrowseScopeProvider =

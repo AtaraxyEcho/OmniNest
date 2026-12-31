@@ -47,6 +47,19 @@ public class ExternalS3ConfigResolver {
         }
         StorageExternalAccount account = externalAccountRepository.findById(accountId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "关联的外部存储账户不存在"));
+        return validateActiveS3Account(account);
+    }
+
+    /**
+     * 校验已批量加载的外部存储账户是否处于激活态且属于 S3/MinIO 兼容类型。
+     *
+     * @param account 外部存储账户
+     * @return 校验通过的外部存储账户
+     */
+    public StorageExternalAccount validateActiveS3Account(StorageExternalAccount account) {
+        if (account == null) {
+            throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "关联的外部存储账户不存在");
+        }
         if (!ExternalStorageStatus.ACTIVE.getValue().equals(account.getStatus())) {
             throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE, "关联的外部存储账户已停用");
         }
@@ -58,6 +71,17 @@ public class ExternalS3ConfigResolver {
     }
 
     /**
+     * 预解密并校验外部 S3 账户凭据，供同批次多个对象复用，避免逐文件重复 AES 解密与端点守卫校验。
+     *
+     * @param account 已校验激活的外部 S3 账户
+     * @return 可复用的已解析账户凭据
+     */
+    public PreparedS3Account prepareAccountCredentials(StorageExternalAccount account) {
+        StorageExternalAccount valid = validateActiveS3Account(account);
+        return new PreparedS3Account(valid.getId(), decryptAndValidate(valid));
+    }
+
+    /**
      * 将账户与目标远程相对路径解析为完整的 S3 客户端配置与对象键。
      *
      * @param account 外部存储账户
@@ -65,11 +89,22 @@ public class ExternalS3ConfigResolver {
      * @return 解析后的配置与对象键
      */
     public ResolvedS3Target resolveObjectTarget(StorageExternalAccount account, String fullRelativePath) {
+        return resolveObjectTarget(prepareAccountCredentials(account), fullRelativePath);
+    }
+
+    /**
+     * 基于预解密的外部 S3 账户凭据解析单对象目标。
+     *
+     * @param prepared 已预解密的账户凭据
+     * @param fullRelativePath 位置根与文件相对路径拼接后的 POSIX 路径
+     * @return 解析后的配置与对象键
+     */
+    public ResolvedS3Target resolveObjectTarget(PreparedS3Account prepared, String fullRelativePath) {
         String normalizedPath = RemoteStoragePathNormalizer.normalizeRelativePath(fullRelativePath);
-        ParsedCredentials creds = decryptAndValidate(account);
+        ParsedCredentials creds = prepared.credentials();
         if (creds.configuredBucket() != null && !creds.configuredBucket().isBlank()) {
             return new ResolvedS3Target(
-                    toConfig(account.getId(), creds, creds.configuredBucket()),
+                    toConfig(prepared.accountId(), creds, creds.configuredBucket()),
                     normalizedPath
             );
         }
@@ -79,7 +114,7 @@ public class ExternalS3ConfigResolver {
         }
         String bucket = normalizedPath.substring(0, slash);
         String objectKey = normalizedPath.substring(slash + 1);
-        return new ResolvedS3Target(toConfig(account.getId(), creds, bucket), objectKey);
+        return new ResolvedS3Target(toConfig(prepared.accountId(), creds, bucket), objectKey);
     }
 
     /**
@@ -254,6 +289,15 @@ public class ExternalS3ConfigResolver {
             boolean pathStyleAccessEnabled,
             String fingerprint
     ) {
+    }
+
+    /**
+     * 预解密并校验完成的外部 S3 账户凭据，仅供同批次多对象解析复用。
+     *
+     * @param accountId 外部存储账户 ID
+     * @param credentials 已解密校验的凭据快照
+     */
+    public record PreparedS3Account(UUID accountId, ParsedCredentials credentials) {
     }
 
     /**

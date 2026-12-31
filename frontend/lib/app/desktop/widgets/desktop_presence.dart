@@ -146,11 +146,15 @@ class DesktopConfirmPop extends StatefulWidget {
 
 class _DesktopConfirmPopState extends State<DesktopConfirmPop>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: DesktopMotion.confirmPop,
-    value: 1,
-  );
+  AnimationController? _controller;
+
+  AnimationController _ensureController() {
+    return _controller ??= AnimationController(
+      vsync: this,
+      duration: DesktopMotion.confirmPop,
+      value: 1,
+    );
+  }
 
   @override
   void didUpdateWidget(DesktopConfirmPop oldWidget) {
@@ -158,23 +162,27 @@ class _DesktopConfirmPopState extends State<DesktopConfirmPop>
     if (!oldWidget.active && widget.active) {
       final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
       if (!reduced) {
-        _controller.forward(from: 0);
+        _ensureController().forward(from: 0);
       }
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final controller = _controller;
+    if (controller == null) {
+      return widget.child;
+    }
     return AnimatedBuilder(
-      animation: _controller,
+      animation: controller,
       builder: (context, child) {
-        final v = _controller.value;
+        final v = controller.value;
         final double scale;
         if (v >= 1) {
           scale = 1;

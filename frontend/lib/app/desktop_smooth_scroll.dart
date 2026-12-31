@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -9,18 +10,71 @@ import 'package:omninest/core/theme/motion_token.dart';
 
 /// 桌面滚轮平滑插值活跃态共享标记：
 /// 滚轮高速滚过长列表/照片墙时，静止光标下方每秒会扫过数十行/卡片，
-/// 供悬停控件在活跃滚动期间跳过无意义的 `onEnter` 悬停重绘与阴影动画。
+/// 供悬停控件在活跃滚动期间跳过无意义的 `onEnter` 悬停重绘与阴影动画，
+/// 同时向滚动物理与离屏羽化层暴露真实瞬时速度与活跃滚动通知。
 abstract final class DesktopScrollMotion {
   static int _activeWheelScopes = 0;
+  static double _wheelVelocityPxPerSec = 0.0;
+  static final ValueNotifier<bool> _wheelScrollingNotifier =
+      ValueNotifier<bool>(false);
 
   static bool get isWheelScrolling => _activeWheelScopes > 0;
 
-  static void _enter() => _activeWheelScopes += 1;
+  static ValueListenable<bool> get wheelScrollingListenable =>
+      _wheelScrollingNotifier;
+
+  /// 平滑滚轮当前瞬时速度（px/s）；用于弥补 `DragScrollActivity.velocity == 0`
+  /// 导致的 `ScrollAwareImageProvider` 延迟解码失效问题。
+  static double get wheelVelocityPxPerSec => _wheelVelocityPxPerSec;
+
+  static void _enter() {
+    _activeWheelScopes += 1;
+    if (_activeWheelScopes == 1 && !_wheelScrollingNotifier.value) {
+      _wheelScrollingNotifier.value = true;
+    }
+  }
 
   static void _exit() {
     if (_activeWheelScopes > 0) {
       _activeWheelScopes -= 1;
     }
+    if (_activeWheelScopes == 0) {
+      _wheelVelocityPxPerSec = 0.0;
+      if (_wheelScrollingNotifier.value) {
+        _wheelScrollingNotifier.value = false;
+      }
+    }
+  }
+
+  static void _updateVelocity(double pxPerSec) {
+    _wheelVelocityPxPerSec = pxPerSec.isFinite && pxPerSec > 0 ? pxPerSec : 0.0;
+  }
+}
+
+/// 桌面平滑滚轮配套物理：在高速滚轮滑行阶段恢复 Flutter 内置图片延迟加载门控，
+/// 避免办公模式核显在快速翻页时被一闪而过的缩略图解码与 D3D11 纹理上传打满。
+class DesktopDeferringScrollPhysics extends ScrollPhysics {
+  const DesktopDeferringScrollPhysics({super.parent});
+
+  /// 超过该瞬时滚动速度时推迟新入屏图片解码，待减速落稳后立即补齐。
+  static const double deferVelocityThresholdPxPerSec = 1100.0;
+
+  @override
+  DesktopDeferringScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return DesktopDeferringScrollPhysics(parent: buildParent(ancestor));
+  }
+
+  @override
+  bool recommendDeferredLoading(
+    double velocity,
+    ScrollMetrics metrics,
+    BuildContext context,
+  ) {
+    if (DesktopScrollMotion.wheelVelocityPxPerSec >
+        deferVelocityThresholdPxPerSec) {
+      return true;
+    }
+    return super.recommendDeferredLoading(velocity, metrics, context);
   }
 }
 
@@ -255,11 +309,13 @@ class _DesktopSmoothWheelScopeState extends State<DesktopSmoothWheelScope>
     final current = position.pixels;
     final diff = target - current;
     if (diff.abs() <= _settleEpsilon) {
+      DesktopScrollMotion._updateVelocity(0.0);
       _applyPosition(position, target);
       _cancelSmooth();
       return;
     }
 
+    DesktopScrollMotion._updateVelocity(diff.abs() * _smoothRate);
     final alpha = 1.0 - math.exp(-_smoothRate * dt);
     final next = (current + diff * alpha).clamp(
       position.minScrollExtent,
@@ -302,6 +358,7 @@ class _DesktopSmoothWheelScopeState extends State<DesktopSmoothWheelScope>
     if (_ticker.isActive) {
       _ticker.stop();
     }
+    DesktopScrollMotion._updateVelocity(0.0);
     _setWheelActive(false);
     final drag = _activeDrag;
     _activeDrag = null;

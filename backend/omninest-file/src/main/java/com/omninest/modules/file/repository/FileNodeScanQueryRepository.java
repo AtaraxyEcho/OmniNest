@@ -265,12 +265,17 @@ public interface FileNodeScanQueryRepository extends Repository<FileNode, UUID> 
               AND n.deleted = false
               AND n.nodeType = 'FILE'
               AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
-              AND lower(n.name) LIKE '%.lrc'
+              AND (
+                lower(n.name) LIKE '%.lrc'
+                OR lower(n.name) LIKE '%.yrc'
+                OR lower(n.name) LIKE '%.elrc'
+                OR lower(n.name) LIKE '%.krc'
+              )
             """)
     List<FileNode> findOwnedLyricFiles(@Param("ownerUserId") UUID ownerUserId);
 
     /**
-     * 查询共享给当前用户且不属于其本人的 {@code .lrc} 歌词文件。
+     * 查询共享给当前用户且不属于其本人的外挂歌词文件（.lrc / .yrc / .elrc / .krc）。
      *
      * @param userId 当前用户 ID
      * @return 歌词文件
@@ -282,7 +287,12 @@ public interface FileNodeScanQueryRepository extends Repository<FileNode, UUID> 
               AND n.deleted = false
               AND n.nodeType = 'FILE'
               AND (n.sourceType IS NULL OR n.sourceType NOT IN ('DERIVED', 'LOCAL_FILESYSTEM', 'EXTERNAL'))
-              AND lower(n.name) LIKE '%.lrc'
+              AND (
+                lower(n.name) LIKE '%.lrc'
+                OR lower(n.name) LIKE '%.yrc'
+                OR lower(n.name) LIKE '%.elrc'
+                OR lower(n.name) LIKE '%.krc'
+              )
             """)
     List<FileNode> findSharedLyricFiles(@Param("userId") UUID userId);
 

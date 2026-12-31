@@ -12,10 +12,12 @@ import com.drew.metadata.xmp.XmpDirectory;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TimeZone;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -94,11 +96,20 @@ public class PhotoExifExtractor {
 
             Instant dateTaken = null;
             if (subIfd != null) {
-                Date date = subIfd.getDate(ExifSubIFDDirectory.TAG_DATETIME_ORIGINAL);
+                TimeZone originalTz = parseExifOffsetTimeZone(
+                        subIfd.getString(ExifSubIFDDirectory.TAG_TIME_ZONE_ORIGINAL));
+                Date date = originalTz != null
+                        ? subIfd.getDate(ExifSubIFDDirectory.TAG_DATETIME_ORIGINAL, originalTz)
+                        : subIfd.getDate(ExifSubIFDDirectory.TAG_DATETIME_ORIGINAL);
                 if (date != null) dateTaken = date.toInstant();
             }
             if (dateTaken == null && ifd0 != null) {
-                Date date = ifd0.getDate(ExifIFD0Directory.TAG_DATETIME);
+                TimeZone offsetTz = subIfd != null
+                        ? parseExifOffsetTimeZone(subIfd.getString(ExifSubIFDDirectory.TAG_TIME_ZONE))
+                        : null;
+                Date date = offsetTz != null
+                        ? ifd0.getDate(ExifIFD0Directory.TAG_DATETIME, offsetTz)
+                        : ifd0.getDate(ExifIFD0Directory.TAG_DATETIME);
                 if (date != null) dateTaken = date.toInstant();
             }
 
@@ -190,6 +201,18 @@ public class PhotoExifExtractor {
         } catch (Exception ex) {
             log.warn("XMP 动态照片标记解析失败: {}", ex.getMessage());
             return new MotionInfo(false, false, null);
+        }
+    }
+
+    private static TimeZone parseExifOffsetTimeZone(String rawOffset) {
+        if (rawOffset == null || rawOffset.isBlank()) {
+            return null;
+        }
+        try {
+            ZoneOffset offset = ZoneOffset.of(rawOffset.trim());
+            return TimeZone.getTimeZone(offset);
+        } catch (RuntimeException ignored) {
+            return null;
         }
     }
 

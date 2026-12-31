@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/core/utils/image_decode_width.dart';
 
 import 'package:omninest/app/desktop/desktop_brand.dart';
 import 'package:omninest/app/desktop/desktop_icons.dart';
@@ -197,6 +199,19 @@ class _DesktopSharedPhotoAlbumPageState
   void initState() {
     super.initState();
     unawaited(_loadAlbum());
+  }
+
+  @override
+  void didUpdateWidget(covariant DesktopSharedPhotoAlbumPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.token != widget.token) {
+      _password = null;
+      _needPassword = false;
+      _passwordError = null;
+      _sessionToken = null;
+      _lightboxIndex = null;
+      unawaited(_loadAlbum());
+    }
   }
 
   @override
@@ -464,75 +479,99 @@ class _DesktopSharedPhotoLightbox extends StatelessWidget {
     final skin = DesktopSkin.of(context);
     final photo = photos[index];
     final imageUrl = photo.sourceUrl ?? photo.coverUrl;
-    return ColoredBox(
-      color: DesktopPalette.stageBlack.withValues(alpha: 0.94),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.all(48),
-              child:
-                  imageUrl == null
-                      ? Icon(
-                        DesktopIcons.image,
-                        size: 56,
-                        color: skin.onStageWash(0.45),
-                      )
-                      : InteractiveViewer(
-                        child: CachedNetworkImage(
-                          imageUrl: imageUrl,
-                          fit: BoxFit.contain,
-                        ),
-                      ),
-            ),
-          ),
-          Positioned(
-            top: 16,
-            right: 20,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${index + 1} / ${photos.length}',
-                  style: DesktopType.mono(skin.onStageWash(0.76)),
-                ),
-                const SizedBox(width: 12),
-                DesktopButton.iconOnly(
-                  icon: DesktopIcons.close,
-                  variant: DesktopButtonVariant.glass,
-                  onPressed: onClose,
-                ),
-              ],
-            ),
-          ),
-          if (index > 0)
-            Positioned(
-              left: 20,
-              top: 0,
-              bottom: 0,
-              child: Center(
-                child: DesktopButton.iconOnly(
-                  icon: DesktopIcons.left,
-                  variant: DesktopButtonVariant.glass,
-                  onPressed: () => onIndexChanged(index - 1),
+    final mediaSize = MediaQuery.sizeOf(context);
+    final decodeWidth = quantizedDecodeWidth(
+      logicalWidth: mediaSize.width,
+      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+      step: 256,
+      min: 512,
+      max: 2400,
+      scale: 1,
+    );
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.escape): onClose,
+        if (index > 0)
+          const SingleActivator(LogicalKeyboardKey.arrowLeft):
+              () => onIndexChanged(index - 1),
+        if (index < photos.length - 1)
+          const SingleActivator(LogicalKeyboardKey.arrowRight):
+              () => onIndexChanged(index + 1),
+      },
+      child: Focus(
+        autofocus: true,
+        child: ColoredBox(
+          color: DesktopPalette.stageBlack.withValues(alpha: 0.94),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(48),
+                  child:
+                      imageUrl == null
+                          ? Icon(
+                            DesktopIcons.image,
+                            size: 56,
+                            color: skin.onStageWash(0.45),
+                          )
+                          : InteractiveViewer(
+                            child: CachedNetworkImage(
+                              imageUrl: imageUrl,
+                              memCacheWidth: decodeWidth,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
                 ),
               ),
-            ),
-          if (index < photos.length - 1)
-            Positioned(
-              right: 20,
-              top: 0,
-              bottom: 0,
-              child: Center(
-                child: DesktopButton.iconOnly(
-                  icon: DesktopIcons.chevron,
-                  variant: DesktopButtonVariant.glass,
-                  onPressed: () => onIndexChanged(index + 1),
+              Positioned(
+                top: 16,
+                right: 20,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${index + 1} / ${photos.length}',
+                      style: DesktopType.mono(skin.onStageWash(0.76)),
+                    ),
+                    const SizedBox(width: 12),
+                    DesktopButton.iconOnly(
+                      icon: DesktopIcons.close,
+                      variant: DesktopButtonVariant.glass,
+                      onPressed: onClose,
+                    ),
+                  ],
                 ),
               ),
-            ),
-        ],
+              if (index > 0)
+                Positioned(
+                  left: 20,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: DesktopButton.iconOnly(
+                      icon: DesktopIcons.left,
+                      variant: DesktopButtonVariant.glass,
+                      onPressed: () => onIndexChanged(index - 1),
+                    ),
+                  ),
+                ),
+              if (index < photos.length - 1)
+                Positioned(
+                  right: 20,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: DesktopButton.iconOnly(
+                      icon: DesktopIcons.chevron,
+                      variant: DesktopButtonVariant.glass,
+                      onPressed: () => onIndexChanged(index + 1),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -563,6 +602,18 @@ class _DesktopSharedPhotoItemPageState
   void initState() {
     super.initState();
     unawaited(_loadPhoto());
+  }
+
+  @override
+  void didUpdateWidget(covariant DesktopSharedPhotoItemPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.token != widget.token) {
+      _password = null;
+      _needPassword = false;
+      _passwordError = null;
+      _photo = null;
+      unawaited(_loadPhoto());
+    }
   }
 
   @override
@@ -698,6 +749,18 @@ class _DesktopSharedPhotoItemPageState
                                   : InteractiveViewer(
                                     child: CachedNetworkImage(
                                       imageUrl: imageUrl,
+                                      memCacheWidth: quantizedDecodeWidth(
+                                        logicalWidth:
+                                            MediaQuery.sizeOf(context).width,
+                                        devicePixelRatio:
+                                            MediaQuery.devicePixelRatioOf(
+                                              context,
+                                            ),
+                                        step: 256,
+                                        min: 512,
+                                        max: 2400,
+                                        scale: 1,
+                                      ),
                                       fit: BoxFit.contain,
                                     ),
                                   ),

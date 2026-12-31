@@ -1,11 +1,15 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';
 import 'package:omninest/features/music/music_portal.dart';
 
 /// Portal 通用媒体缩略图。
-class PortalMediaThumbnail extends ConsumerWidget {
+///
+/// 非音乐封面走纯 `StatelessWidget` 快路径，避免照片墙每张卡片额外挂载
+/// `ConsumerStatefulElement` 与 Riverpod 订阅簿记。
+class PortalMediaThumbnail extends StatelessWidget {
   const PortalMediaThumbnail({
     required this.imageUrl,
     required this.fallback,
@@ -36,15 +40,30 @@ class PortalMediaThumbnail extends ConsumerWidget {
   final VoidCallback? onLoadError;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final url = imageUrl?.trim();
-    final hasUrl = url != null && url.isNotEmpty;
-    // 仅当地址命中本地音乐鉴权 API 路径时才订阅专域缓存管理器 family provider；
-    // 照片/影视等海量签名直链直接跳过 ref.watch，避免每张照片永久泄漏独立 family 实例。
-    final manager =
-        hasUrl && isMusicCoverApiPath(url)
-            ? ref.watch(musicCoverCacheManagerProvider(url))
-            : null;
+    if (url != null && url.isNotEmpty && isMusicCoverApiPath(url)) {
+      return _MusicCoverMediaThumbnail(
+        url: url,
+        fallback: fallback,
+        fit: fit,
+        width: width,
+        height: height,
+        borderRadius: borderRadius,
+        cacheWidth: cacheWidth,
+        cacheHeight: cacheHeight,
+        cacheKey: cacheKey,
+        onLoadError: onLoadError,
+      );
+    }
+    return _buildThumbnail(context, url: url, manager: null);
+  }
+
+  Widget _buildThumbnail(
+    BuildContext context, {
+    required String? url,
+    required CacheManager? manager,
+  }) {
     Widget buildWithDecodeWidth(int? resolvedCacheWidth) {
       Widget child;
       if (url == null || url.isEmpty) {
@@ -125,12 +144,7 @@ class PortalMediaThumbnail extends ConsumerWidget {
     );
   }
 
-  /// 未显式给解码尺寸时，按实际显示宽度做 2 倍超采样解码。
-  ///
-  /// 卡片一旦全量挂载，位图处于 live 状态，ImageCache 的 LRU 预算对它们
-  /// 失效；按原图尺寸解码会让每张卡占数十 MiB。2 倍超采样高于显示采样率，
-  /// 不引入任何可辨像素差，只去掉永不被采样的像素。已有显式宽度/高度约束
-  /// 的调用方保持原值，避免改变它们的构图。
+  /// 未显式给解码尺寸时，按实际显示宽度做量化解码。
   int? _resolveCacheWidth(BuildContext context, BoxConstraints constraints) {
     if (cacheWidth != null || cacheHeight != null) {
       return cacheWidth;
@@ -147,5 +161,48 @@ class PortalMediaThumbnail extends ConsumerWidget {
       max: 1024,
       scale: 1,
     );
+  }
+}
+
+class _MusicCoverMediaThumbnail extends ConsumerWidget {
+  const _MusicCoverMediaThumbnail({
+    required this.url,
+    required this.fallback,
+    required this.fit,
+    required this.width,
+    required this.height,
+    required this.borderRadius,
+    required this.cacheWidth,
+    required this.cacheHeight,
+    required this.cacheKey,
+    required this.onLoadError,
+  });
+
+  final String url;
+  final Widget fallback;
+  final BoxFit fit;
+  final double? width;
+  final double? height;
+  final BorderRadius? borderRadius;
+  final int? cacheWidth;
+  final int? cacheHeight;
+  final String? cacheKey;
+  final VoidCallback? onLoadError;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final manager = ref.watch(musicCoverCacheManagerProvider);
+    return PortalMediaThumbnail(
+      imageUrl: url,
+      fallback: fallback,
+      fit: fit,
+      width: width,
+      height: height,
+      borderRadius: borderRadius,
+      cacheWidth: cacheWidth,
+      cacheHeight: cacheHeight,
+      cacheKey: cacheKey,
+      onLoadError: onLoadError,
+    )._buildThumbnail(context, url: url, manager: manager);
   }
 }

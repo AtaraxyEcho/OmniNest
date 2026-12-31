@@ -2,6 +2,8 @@ package com.omninest.modules.photos.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -14,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Pageable;
 
 class PhotoDisplayOrderServiceTest {
 
@@ -27,7 +30,8 @@ class PhotoDisplayOrderServiceTest {
         UUID secondPhotoId = UUID.randomUUID();
         PhotoDisplayOrder favorites = order("favorites", new ArrayList<>(List.of(firstPhotoId, secondPhotoId)));
         PhotoDisplayOrder timeline = order("timeline", null);
-        when(repository.findByOwnerUserId(ownerId)).thenReturn(List.of(favorites, timeline));
+        when(repository.findByOwnerUserIdOrderByUpdatedAtDesc(eq(ownerId), any(Pageable.class)))
+                .thenReturn(List.of(favorites, timeline));
 
         Map<String, List<UUID>> result = service.listDisplayOrders(ownerId);
 

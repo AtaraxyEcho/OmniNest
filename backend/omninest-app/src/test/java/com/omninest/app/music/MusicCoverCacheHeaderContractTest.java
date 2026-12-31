@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -138,6 +140,43 @@ class MusicCoverCacheHeaderContractTest {
                 .andReturn();
 
         assertThat(result.getResponse().getHeaders(HttpHeaders.CACHE_CONTROL)).containsExactly(IMMUTABLE);
+        assertThat(result.getResponse().getHeader(HttpHeaders.ETAG))
+                .isEqualTo("\"music-cover-" + COVER_FILE_ID + "-128\"");
+    }
+
+    @Test
+    void synchronousCoverReturnsNotModifiedWhenIfNoneMatchMatches() throws Exception {
+        when(musicCoverService.prepareCoverStream(OWNER, COVER_FILE_ID))
+                .thenReturn(new CoverStreamDescriptor(OWNER, COVER_FILE_ID, "image/jpeg", 128L));
+        String etag = "\"music-cover-" + COVER_FILE_ID + "-128\"";
+
+        MvcResult result = mockMvc.perform(get("/api/v1/music/covers/{fileId}", COVER_FILE_ID)
+                        .header(HttpHeaders.IF_NONE_MATCH, etag))
+                .andExpect(status().isNotModified())
+                .andReturn();
+
+        assertThat(result.getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(etag);
+        assertThat(result.getResponse().getHeaders(HttpHeaders.CACHE_CONTROL)).containsExactly(IMMUTABLE);
+        verify(musicCoverService, never()).streamCover(any(), any());
+    }
+
+    @Test
+    void thumbnailReturnsNotModifiedWhenIfNoneMatchMatches() throws Exception {
+        stubThumbnail(ThumbnailFreshness.DERIVED);
+        String etag = "\"music-thumb-" + COVER_FILE_ID + "-DERIVED-128\"";
+
+        MvcResult started = mockMvc.perform(get("/api/v1/music/covers/{fileId}/thumbnail", COVER_FILE_ID)
+                        .header(HttpHeaders.IF_NONE_MATCH, "W/" + etag))
+                .andReturn();
+        assertThat(started.getRequest().isAsyncStarted()).isTrue();
+        pendingResult.complete(pendingCall.get().get());
+        MvcResult result = mockMvc.perform(asyncDispatch(started))
+                .andExpect(status().isNotModified())
+                .andReturn();
+
+        assertThat(result.getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(etag);
+        assertThat(result.getResponse().getHeaders(HttpHeaders.CACHE_CONTROL)).containsExactly(IMMUTABLE);
+        verify(musicCoverService, never()).streamThumbnail(any(), any());
     }
 
     @Test

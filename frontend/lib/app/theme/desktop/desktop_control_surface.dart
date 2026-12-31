@@ -197,7 +197,7 @@ class DesktopControlSurfaceStyle {
         return DesktopControlSurfaceStyle(
           useGlassBlur: true,
           blur: 14,
-          saturation: 1.24,
+          saturation: 1.0,
           onWallpaper: true,
           onDarkBackdrop: true,
           solidOverBackdrop: false,
@@ -226,7 +226,7 @@ class DesktopControlSurfaceStyle {
       return DesktopControlSurfaceStyle(
         useGlassBlur: true,
         blur: 14,
-        saturation: 1.22,
+        saturation: 1.0,
         onWallpaper: true,
         onDarkBackdrop: true,
         solidOverBackdrop: false,
@@ -255,7 +255,7 @@ class DesktopControlSurfaceStyle {
     return DesktopControlSurfaceStyle(
       useGlassBlur: true,
       blur: 14,
-      saturation: 1.18,
+      saturation: 1.0,
       onWallpaper: true,
       onDarkBackdrop: false,
       solidOverBackdrop: false,

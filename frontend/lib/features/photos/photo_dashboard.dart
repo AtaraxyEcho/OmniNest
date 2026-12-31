@@ -20,3 +20,7 @@ export 'package:omninest/features/photos/domain/photo_album.dart'
     show PhotoAlbum;
 export 'package:omninest/features/photos/domain/photo_group.dart'
     show PhotoGroup;
+export 'package:omninest/features/photos/application/photo_grid_image_pipeline.dart'
+    show PhotoDecodedImageHost, PhotoGridImagePipeline, PhotoGridLoadHandle;
+export 'package:omninest/features/photos/presentation/widgets/photo_grid_image.dart'
+    show PhotoGridImage, WarmPhotoGridSnapshot;

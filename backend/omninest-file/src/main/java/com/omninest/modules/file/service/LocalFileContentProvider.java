@@ -5,6 +5,7 @@ import com.omninest.common.error.BusinessException;
 import com.omninest.modules.file.domain.FileContentRef;
 import com.omninest.modules.file.domain.FileNode;
 import com.omninest.modules.file.domain.SourceType;
+import com.omninest.modules.file.domain.StorageExternalAccount;
 import com.omninest.modules.file.domain.StorageLocation;
 import com.omninest.modules.file.dto.FileContentRange;
 import com.omninest.modules.file.dto.FileContentResource;
@@ -22,9 +23,14 @@ import java.nio.channels.SeekableByteChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.stereotype.Service;
 
@@ -33,6 +39,7 @@ import org.springframework.stereotype.Service;
  *
  * @author OmniNest
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class LocalFileContentProvider implements FileContentProvider {
@@ -85,6 +92,55 @@ public class LocalFileContentProvider implements FileContentProvider {
     @Override
     public FileDownloadUrlDto createDownloadUrl(FileNode node, UUID requesterUserId) {
         resolve(node);
+        return issueDownloadUrl(node, requesterUserId);
+    }
+
+    @Override
+    public Map<UUID, FileDownloadUrlDto> createDownloadUrls(
+            UUID requesterUserId,
+            List<FileNode> nodes,
+            Map<UUID, FileContentRef> refsByFileNodeId,
+            Map<UUID, StorageLocation> locationsById,
+            Map<UUID, StorageExternalAccount> externalAccountsById
+    ) {
+        if (nodes == null || nodes.isEmpty() || !runtimeConfigService.isEnabled()) {
+            return Map.of();
+        }
+        Map<UUID, FileDownloadUrlDto> results = new LinkedHashMap<>();
+        // 同批次按存储位置复用一次根目录真实路径校验，避免 120 张图重复走 120 次父目录 toRealPath 与符号链接遍历。
+        Map<UUID, Optional<Path>> resolvedRoots = new HashMap<>();
+        for (FileNode node : nodes) {
+            try {
+                FileContentRef reference = refsByFileNodeId.get(node.getId());
+                if (reference == null) {
+                    continue;
+                }
+                StorageLocation location = locationsById.get(reference.getStorageLocationId());
+                if (location == null || !location.isEnabled()
+                        || !PROVIDER_TYPE.equals(location.getProviderType())) {
+                    continue;
+                }
+                Optional<Path> locationRoot = resolvedRoots.computeIfAbsent(location.getId(), ignored -> {
+                    try {
+                        return Optional.of(pathResolver.resolveLocationRoot(location));
+                    } catch (RuntimeException ex) {
+                        log.warn("本地存储位置根目录不可用，跳过该位置批量签名: locationId={}", location.getId(), ex);
+                        return Optional.empty();
+                    }
+                });
+                if (locationRoot.isEmpty()) {
+                    continue;
+                }
+                pathResolver.validateRelativePathWithinRoot(locationRoot.get(), reference.getRelativePath());
+                results.put(node.getId(), issueDownloadUrl(node, requesterUserId));
+            } catch (RuntimeException ex) {
+                log.warn("本地文件批量下载地址解析失败，跳过: fileId={}", node.getId(), ex);
+            }
+        }
+        return results;
+    }
+
+    private FileDownloadUrlDto issueDownloadUrl(FileNode node, UUID requesterUserId) {
         LocalContentAccessTokenService.IssuedAccess issued = tokenService.issue(
                 node.getOwnerUserId(),
                 node.getId(),

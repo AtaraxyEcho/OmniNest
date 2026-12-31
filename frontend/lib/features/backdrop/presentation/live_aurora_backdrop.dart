@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/app/desktop_smooth_scroll.dart';
 import 'package:omninest/app/theme/backdrop_scrim_colors.dart';
 import 'package:omninest/app/theme/mobile_env_palette.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
@@ -21,17 +22,47 @@ class LiveAuroraBackdrop extends StatefulWidget {
 
 class _LiveAuroraBackdropState extends State<LiveAuroraBackdrop>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  /// 极光为 14-20s 慢漂移，按 ~20fps（0.0025 步进）量化重绘相位即可丝滑呈现，
+  /// 避免办公模式核显在 60/120Hz 刷新率下每帧全屏重画 4 层 screen 光团并反复触发全窗模糊失效。
+  static const int _phaseBuckets = 320;
+
   late final AnimationController _controller;
+  final ValueNotifier<double> _quantizedPhase = ValueNotifier<double>(0.0);
+  int _lastBucket = -1;
   bool _appVisible = true;
+  bool _wheelScrolling = DesktopScrollMotion.isWheelScrolling;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    DesktopScrollMotion.wheelScrollingListenable.addListener(
+      _onWheelScrollingChanged,
+    );
     _controller = AnimationController(
       vsync: this,
       duration: MotionToken.ambientDrift,
-    );
+    )..addListener(_onAnimationTick);
+  }
+
+  void _onWheelScrollingChanged() {
+    final next = DesktopScrollMotion.isWheelScrolling;
+    if (next == _wheelScrolling) {
+      return;
+    }
+    _wheelScrolling = next;
+    if (mounted) {
+      _syncPlayback();
+    }
+  }
+
+  void _onAnimationTick() {
+    final bucket = (_controller.value * _phaseBuckets).floor();
+    if (bucket == _lastBucket) {
+      return;
+    }
+    _lastBucket = bucket;
+    _quantizedPhase.value = (bucket / _phaseBuckets) * math.pi * 2;
   }
 
   @override
@@ -64,6 +95,7 @@ class _LiveAuroraBackdropState extends State<LiveAuroraBackdrop>
     final shouldPause =
         !_appVisible ||
         widget.paused ||
+        _wheelScrolling ||
         LowPerfScope.isLowPerf(context) ||
         MotionToken.prefersReduced(context);
     if (shouldPause) {
@@ -79,8 +111,14 @@ class _LiveAuroraBackdropState extends State<LiveAuroraBackdrop>
 
   @override
   void dispose() {
+    DesktopScrollMotion.wheelScrollingListenable.removeListener(
+      _onWheelScrollingChanged,
+    );
     WidgetsBinding.instance.removeObserver(this);
-    _controller.dispose();
+    _controller
+      ..removeListener(_onAnimationTick)
+      ..dispose();
+    _quantizedPhase.dispose();
     super.dispose();
   }
 
@@ -91,12 +129,12 @@ class _LiveAuroraBackdropState extends State<LiveAuroraBackdrop>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final env = isDark ? MobileEnvPalette.dark : MobileEnvPalette.light;
     return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
+      child: ValueListenableBuilder<double>(
+        valueListenable: _quantizedPhase,
+        builder: (context, phase, _) {
           return CustomPaint(
             painter: _AuroraOrbsPainter(
-              phase: _controller.value * math.pi * 2,
+              phase: phase,
               baseColor: env.stage,
               accentColor: env.accent,
               accentInkColor: env.accentInk,

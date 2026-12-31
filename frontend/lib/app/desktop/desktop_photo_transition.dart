@@ -1,15 +1,19 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop/desktop_workspace_keep_alive.dart';
 import 'package:omninest/app/desktop/widgets/desktop_cover.dart';
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/core/utils/image_decode_width.dart';
-import 'package:omninest/features/photos/domain/photo.dart';
+import 'package:omninest/features/photos/photo_dashboard.dart';
+import 'package:omninest/features/photos/presentation/widgets/photo_viewer_stage_layout.dart';
 
 /// 照片卡片在窗口坐标系中的实时锚点快照，供查看器进出过渡展开/收起。
 @immutable
@@ -19,6 +23,8 @@ class DesktopPhotoAnchorSnapshot {
     required this.coverUrl,
     required this.aspectRatio,
     required this.borderRadius,
+    this.naturalWidth,
+    this.naturalHeight,
     this.tileCacheWidth,
     this.preciseAspectRatio = true,
   });
@@ -27,6 +33,8 @@ class DesktopPhotoAnchorSnapshot {
   final String? coverUrl;
   final double aspectRatio;
   final double borderRadius;
+  final int? naturalWidth;
+  final int? naturalHeight;
 
   /// 与照片墙网格缩略图一致的量化解码宽度，保证进场首帧 100% 命中 ImageCache 零解码卡顿。
   final int? tileCacheWidth;
@@ -66,6 +74,8 @@ class _PhotoAnchorEntry {
     required this.context,
     required this.coverUrl,
     required this.aspectRatio,
+    required this.naturalWidth,
+    required this.naturalHeight,
     required this.borderRadius,
   });
 
@@ -73,6 +83,8 @@ class _PhotoAnchorEntry {
   final BuildContext context;
   String? coverUrl;
   double? aspectRatio;
+  int? naturalWidth;
+  int? naturalHeight;
   double borderRadius;
 }
 
@@ -90,10 +102,31 @@ class DesktopPhotoTransitionRegistry {
 
   final Map<String, List<_PhotoAnchorEntry>> _anchors =
       <String, List<_PhotoAnchorEntry>>{};
+  final Set<Object> _settledOpaqueViewers = <Object>{};
+  final ValueNotifier<bool> _opaqueViewerSettled = ValueNotifier<bool>(false);
   Object? _viewerOwner;
   DesktopPhotoViewerStageSnapshot? _viewerStage;
 
   DesktopPhotoViewerStageSnapshot? get viewerStage => _viewerStage;
+
+  /// 全屏照片查看器已完成进场并完全不透明覆盖窗口时为 true；
+  /// 供底层桌面工作区跳过离屏重绘（保留布局与锚点坐标），退场首帧立即恢复。
+  ValueListenable<bool> get opaqueViewerSettledListenable =>
+      _opaqueViewerSettled;
+
+  void _setViewerOpaqueSettled(Object owner, bool settled) {
+    final changed =
+        settled
+            ? _settledOpaqueViewers.add(owner)
+            : _settledOpaqueViewers.remove(owner);
+    if (!changed) {
+      return;
+    }
+    final next = _settledOpaqueViewers.isNotEmpty;
+    if (_opaqueViewerSettled.value != next) {
+      _opaqueViewerSettled.value = next;
+    }
+  }
 
   void _register(_PhotoAnchorEntry entry) {
     final bucket = _anchors.putIfAbsent(
@@ -122,7 +155,8 @@ class DesktopPhotoTransitionRegistry {
     }
     for (var i = bucket.length - 1; i >= 0; i--) {
       final entry = bucket[i];
-      if (!entry.context.mounted) {
+      if (!entry.context.mounted ||
+          !DesktopWorkspaceActiveScope.isActive(entry.context)) {
         continue;
       }
       final renderObject = entry.context.findRenderObject();
@@ -153,20 +187,22 @@ class DesktopPhotoTransitionRegistry {
           cover?.aspectRatio ?? metaRatio ?? (rect.width / rect.height);
       final dpr = MediaQuery.maybeDevicePixelRatioOf(entry.context) ?? 1.0;
       // 兜底位图必须与网格当时用的解码宽度一致才能命中 ImageCache：
-      // 网格约束的是卡片布局宽度，不是悬停放大后的矩形。
+      // 网格约束的是卡片布局宽度（scale: 1, max: 1024），不是悬停放大后的矩形。
       final tileCacheWidth = quantizedDecodeWidth(
         logicalWidth: renderObject.size.width,
         devicePixelRatio: dpr,
         step: 128,
         min: 128,
-        max: 1200,
-        scale: 2,
+        max: 640,
+        scale: 1,
       );
       return DesktopPhotoAnchorSnapshot(
         rect: rect,
         coverUrl: entry.coverUrl,
         aspectRatio: ratio,
         borderRadius: entry.borderRadius,
+        naturalWidth: entry.naturalWidth,
+        naturalHeight: entry.naturalHeight,
         tileCacheWidth: tileCacheWidth,
         preciseAspectRatio: cover != null || metaRatio != null,
       );
@@ -212,37 +248,46 @@ class DesktopPhotoTransitionRegistry {
     return rect;
   }
 
-  /// 按与 `_ViewerStage` 一致的留白与 `BoxFit.contain` 规则推算目标落点矩形。
+  /// 按与 `_ViewerStage` 完全同源的 [PhotoViewerStageLayout.resolve] 与
+  /// [resolvePhotoDisplayRect] 规则推算目标落点矩形，确保落地交接零像素跳变。
   static Rect computeViewerTargetRect(
     Size viewportSize, {
     required double aspectRatio,
     required bool infoOpen,
+    EdgeInsets safePadding = EdgeInsets.zero,
+    bool hasFilmstrip = true,
+    int? naturalWidth,
+    int? naturalHeight,
+    double devicePixelRatio = 1.0,
   }) {
-    final compact = viewportSize.width <= 760;
-    final basePadding =
-        compact
-            ? const EdgeInsets.fromLTRB(12, 68, 12, 84)
-            : const EdgeInsets.fromLTRB(92, 72, 92, 92);
-    final effectivePadding =
-        infoOpen && !compact
-            ? EdgeInsets.fromLTRB(
-              basePadding.left,
-              basePadding.top,
-              350,
-              basePadding.bottom,
-            )
-            : basePadding;
-    final stageRect = effectivePadding.deflateRect(Offset.zero & viewportSize);
+    final stageLayout = PhotoViewerStageLayout.resolve(
+      viewportSize: viewportSize,
+      safePadding: safePadding,
+      isDesktop: true,
+      isTablet: false,
+      chromeVisible: true,
+      slideshowActive: false,
+      hasFilmstrip: hasFilmstrip,
+      sidePanelOpen: infoOpen,
+      sidePanelWidth: 326.0,
+    );
+    final stageRect = stageLayout.stagePadding.deflateRect(
+      Offset.zero & viewportSize,
+    );
     if (stageRect.width <= 0 || stageRect.height <= 0) {
       return Offset.zero & viewportSize;
     }
-    final safeRatio = aspectRatio.isFinite && aspectRatio > 0 ? aspectRatio : 1;
-    final fitted = applyBoxFit(
-      BoxFit.contain,
-      Size(safeRatio.toDouble(), 1),
-      stageRect.size,
+    final safeRatio =
+        aspectRatio.isFinite && aspectRatio > 0 ? aspectRatio : 1.0;
+    final displayRect = resolvePhotoDisplayRect(
+      stageBounds: Offset.zero & stageRect.size,
+      aspectRatio: safeRatio,
+      naturalWidth: naturalWidth,
+      naturalHeight: naturalHeight,
+      devicePixelRatio: devicePixelRatio,
+      protectLowResUpscale: true,
     );
-    return Alignment.center.inscribe(fitted.destination, stageRect);
+    return displayRect.shift(stageRect.topLeft);
   }
 
   @visibleForTesting
@@ -290,6 +335,8 @@ class _DesktopPhotoAnchorState extends State<DesktopPhotoAnchor> {
       context: context,
       coverUrl: widget.photo.coverUrl,
       aspectRatio: _aspectRatioOf(widget.photo),
+      naturalWidth: widget.photo.width,
+      naturalHeight: widget.photo.height,
       borderRadius: widget.borderRadius,
     );
     _entry = entry;
@@ -309,6 +356,8 @@ class _DesktopPhotoAnchorState extends State<DesktopPhotoAnchor> {
     entry
       ..coverUrl = widget.photo.coverUrl
       ..aspectRatio = _aspectRatioOf(widget.photo)
+      ..naturalWidth = widget.photo.width
+      ..naturalHeight = widget.photo.height
       ..borderRadius = widget.borderRadius;
   }
 
@@ -495,6 +544,7 @@ class _DesktopPhotoViewerTransitionState
     super.initState();
     _bindAnimations(widget.animation);
     widget.animation.addStatusListener(_handleAnimationStatus);
+    _syncOpaqueOcclusion(widget.animation.status, deferSettle: true);
   }
 
   @override
@@ -504,13 +554,46 @@ class _DesktopPhotoViewerTransitionState
       oldWidget.animation.removeStatusListener(_handleAnimationStatus);
       _bindAnimations(widget.animation);
       widget.animation.addStatusListener(_handleAnimationStatus);
+      _syncOpaqueOcclusion(widget.animation.status, deferSettle: true);
     }
   }
 
   @override
   void dispose() {
     widget.animation.removeStatusListener(_handleAnimationStatus);
+    DesktopPhotoTransitionRegistry.instance._setViewerOpaqueSettled(
+      this,
+      false,
+    );
     super.dispose();
+  }
+
+  void _syncOpaqueOcclusion(
+    AnimationStatus status, {
+    required bool deferSettle,
+  }) {
+    if (status == AnimationStatus.completed) {
+      if (deferSettle) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && widget.animation.status == AnimationStatus.completed) {
+            DesktopPhotoTransitionRegistry.instance._setViewerOpaqueSettled(
+              this,
+              true,
+            );
+          }
+        });
+      } else {
+        DesktopPhotoTransitionRegistry.instance._setViewerOpaqueSettled(
+          this,
+          true,
+        );
+      }
+      return;
+    }
+    DesktopPhotoTransitionRegistry.instance._setViewerOpaqueSettled(
+      this,
+      false,
+    );
   }
 
   void _bindAnimations(Animation<double> parent) {
@@ -553,10 +636,31 @@ class _DesktopPhotoViewerTransitionState
 
   void _handleAnimationStatus(AnimationStatus status) {
     if (!mounted) return;
+    _syncOpaqueOcclusion(status, deferSettle: false);
     setState(() {});
   }
 
-  void _syncFlightPlan(Size viewportSize, double devicePixelRatio) {
+  bool _resolveInitialHasFilmstrip(BuildContext context, String photoId) {
+    try {
+      final container = ProviderScope.containerOf(context, listen: false);
+      final browseScope = container.read(photoBrowseScopeProvider);
+      if (browseScope.contains(photoId)) {
+        return browseScope.photos.length > 1;
+      }
+      final items =
+          container.read(photoListProvider).asData?.value.items ??
+          const <PhotoItem>[];
+      return items.length > 1;
+    } on Object {
+      return true;
+    }
+  }
+
+  void _syncFlightPlan(
+    Size viewportSize,
+    EdgeInsets safePadding,
+    double devicePixelRatio,
+  ) {
     final status = widget.animation.status;
     if (status == AnimationStatus.completed ||
         status == AnimationStatus.dismissed) {
@@ -596,6 +700,14 @@ class _DesktopPhotoViewerTransitionState
           viewportSize,
           aspectRatio: anchor.aspectRatio,
           infoOpen: false,
+          safePadding: safePadding,
+          hasFilmstrip: _resolveInitialHasFilmstrip(
+            context,
+            widget.initialPhotoId,
+          ),
+          naturalWidth: anchor.naturalWidth,
+          naturalHeight: anchor.naturalHeight,
+          devicePixelRatio: devicePixelRatio,
         );
         _flightTarget = landing;
         // 飞行阶段就用终态解码宽度：起飞后几十毫秒内高清位图接上，落地时
@@ -628,6 +740,11 @@ class _DesktopPhotoViewerTransitionState
               viewportSize,
               aspectRatio: stage?.aspectRatio ?? anchor.aspectRatio,
               infoOpen: stage?.infoOpen ?? false,
+              safePadding: safePadding,
+              hasFilmstrip: _resolveInitialHasFilmstrip(context, targetPhotoId),
+              naturalWidth: anchor.naturalWidth,
+              naturalHeight: anchor.naturalHeight,
+              devicePixelRatio: devicePixelRatio,
             );
         _flightSource = anchor;
         _flightPhotoId = targetPhotoId;
@@ -640,14 +757,7 @@ class _DesktopPhotoViewerTransitionState
         // 确保退场首帧同样 100% 命中 ImageCache 零解码顿挫。
         _flightCacheWidth =
             (stage?.stageHighResReady ?? false)
-                ? quantizedDecodeWidth(
-                  logicalWidth: targetRect.width,
-                  devicePixelRatio: devicePixelRatio,
-                  step: 128,
-                  min: 128,
-                  max: 1200,
-                  scale: 2,
-                )
+                ? _decodeWidthFor(targetRect, devicePixelRatio)
                 : anchor.tileCacheWidth;
         _lastStageCachePhotoId = targetPhotoId;
         _lastStageCacheWidth = _flightCacheWidth;
@@ -686,8 +796,9 @@ class _DesktopPhotoViewerTransitionState
       return widget.child;
     }
     final viewportSize = MediaQuery.sizeOf(context);
+    final safePadding = MediaQuery.paddingOf(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    _syncFlightPlan(viewportSize, dpr);
+    _syncFlightPlan(viewportSize, safePadding, dpr);
 
     final status = widget.animation.status;
     final isInFlight =
@@ -719,8 +830,8 @@ class _DesktopPhotoViewerTransitionState
       return DesktopPhotoTransitionFlightScope(
         hideStageImage: false,
         isInFlight: true,
-        backdropOpacity: kAlwaysCompleteAnimation,
-        chromeOpacity: kAlwaysCompleteAnimation,
+        backdropOpacity: _backdropAnimation,
+        chromeOpacity: _chromeAnimation,
         child: FadeTransition(
           opacity: _fallbackOpacityAnimation,
           alwaysIncludeSemantics: true,
@@ -781,6 +892,20 @@ class _DesktopPhotoViewerTransitionState
         node.hasSize &&
         !node.size.isEmpty) {
       final image = node.image;
+      if (image != null && image.width > 0 && image.height > 0) {
+        found = (
+          aspectRatio: image.width / image.height,
+          rect: node.localToGlobal(Offset.zero) & node.size,
+        );
+        return;
+      }
+    }
+    if (node is PhotoDecodedImageHost &&
+        node is RenderBox &&
+        node.attached &&
+        node.hasSize &&
+        !node.size.isEmpty) {
+      final image = (node as PhotoDecodedImageHost).decodedImage;
       if (image != null && image.width > 0 && image.height > 0) {
         found = (
           aspectRatio: image.width / image.height,
@@ -881,10 +1006,10 @@ class _PhotoFlightCard extends StatelessWidget {
     final startRadius = source.borderRadius / math.max(0.05, coverScale);
     const double endRadius = 4.0;
 
+    // 兜底层优先零拷贝承接 PhotoGridImagePipeline 中已在屏幕上的网格位图，
+    // 未命中时再退回 ImageCache 网格宽度图，保证起飞第一帧与卡片像素无缝衔接。
     const blank = ColoredBox(color: DesktopPalette.stageBlack);
-    // 兜底层就是网格那张已解码位图：第一帧与卡片像素一致，不会再出现
-    // 「黑色卡壳 → 图片突然出现」的起跳；终态位图随后在同一框内无缝替换。
-    final warm =
+    final legacyWarm =
         fallbackCacheWidth == null
             ? blank
             : DesktopCover(
@@ -896,6 +1021,11 @@ class _PhotoFlightCard extends StatelessWidget {
               cacheKey: 'desktop-photo-$photoId',
               cacheWidth: fallbackCacheWidth,
             );
+    final warm = WarmPhotoGridSnapshot(
+      photoId: photoId,
+      fit: BoxFit.cover,
+      fallback: legacyWarm,
+    );
     final staticPhoto = RepaintBoundary(
       key: const ValueKey<String>('desktop-photo-flight-card'),
       child: DesktopCover(

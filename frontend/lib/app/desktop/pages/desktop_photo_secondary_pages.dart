@@ -54,6 +54,20 @@ class _DesktopPhotoPeriodPageState
   }
 
   @override
+  void didUpdateWidget(covariant DesktopPhotoPeriodPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.year != widget.year || oldWidget.month != widget.month) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref
+              .read(photoPeriodProvider.notifier)
+              .open(widget.year, widget.month);
+        }
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(photoPeriodProvider);
@@ -225,6 +239,18 @@ class _DesktopPhotoAlbumPickerPageState
         ref.read(photoAlbumPickerProvider.notifier).open(widget.albumId);
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant DesktopPhotoAlbumPickerPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.albumId != widget.albumId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(photoAlbumPickerProvider.notifier).open(widget.albumId);
+        }
+      });
+    }
   }
 
   Future<void> _submit() async {

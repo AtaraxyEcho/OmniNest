@@ -2,6 +2,7 @@ import 'dart:ui' show BlurStyle, ImageFilter, MaskFilter;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
+import 'package:omninest/app/desktop_smooth_scroll.dart';
 import 'package:omninest/core/theme/low_perf_scope.dart';
 
 /// CSS `backdrop-filter: blur(Npx) saturate(s) brightness(b)` 的等价组合。
@@ -88,6 +89,7 @@ class DesktopGlassSurface extends StatelessWidget {
     this.saturation = 1.3,
     this.brightness = 1.0,
     this.grouped = true,
+    this.pauseBlurDuringScroll = false,
     super.key,
   });
 
@@ -101,10 +103,11 @@ class DesktopGlassSurface extends StatelessWidget {
   /// 之上的悬浮岛（如底部播放条）应设为 `false`，确保实时模糊其正下方的全部内容。
   final bool grouped;
 
-  @override
-  Widget build(BuildContext context) {
-    // 对齐 surface.css:11-12：Solid 模式与低性能降级全局关闭 backdrop-filter。
-    if (LowPerfScope.isSolidSurface(context)) {
+  /// 活跃滚轮滚动期间跳过离屏高斯模糊（避免核显每帧对滚动中的照片墙做全幅回读与 45-tap 模糊）。
+  final bool pauseBlurDuringScroll;
+
+  Widget _buildSurface({required bool blurDisabled}) {
+    if (blurDisabled) {
       return ClipRRect(borderRadius: borderRadius, child: child);
     }
     final filter = desktopGlassFilter(
@@ -129,6 +132,22 @@ class DesktopGlassSurface extends StatelessWidget {
                 child: boundary,
               )
               : BackdropFilter(filter: filter, child: boundary),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 对齐 surface.css:11-12：Solid 模式与低性能降级全局关闭 backdrop-filter。
+    if (LowPerfScope.disablesBlur(context)) {
+      return _buildSurface(blurDisabled: true);
+    }
+    if (!pauseBlurDuringScroll) {
+      return _buildSurface(blurDisabled: false);
+    }
+    return ValueListenableBuilder<bool>(
+      valueListenable: DesktopScrollMotion.wheelScrollingListenable,
+      builder:
+          (context, scrolling, _) => _buildSurface(blurDisabled: scrolling),
     );
   }
 }

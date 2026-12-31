@@ -187,7 +187,7 @@ class MusicPlaylistServiceTest {
                 .thenReturn(List.of(playlist));
         when(playlistItemRepository.countByOwnerUserIdAndPlaylistIdIn(OWNER_ID, List.of(PLAYLIST_ID)))
                 .thenReturn(List.<Object[]>of(new Object[]{PLAYLIST_ID, 1L}));
-        when(playlistItemRepository.findOrderedByOwnerAndPlaylistIds(
+        when(playlistItemRepository.findFirstItemsByOwnerAndPlaylistIds(
                 OWNER_ID,
                 List.of(PLAYLIST_ID)
         )).thenReturn(List.of(first));

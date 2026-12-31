@@ -123,15 +123,17 @@ public class PhotoMotionVideoService {
                     tempFile
             );
             long videoSize = Files.size(tempFile);
-            Map<String, Object> motion = motionMap(photo);
-            motion.put("videoSizeBytes", videoSize);
-            motion.remove("failReason");
-            photo.setMotionState(STATE_READY);
-            photo.setMotionVideoFileNodeId(videoFileNodeId);
-            // 同步事件记录器要求外层事务（MANDATORY 传播），而派生资产存储与流拷贝
-            // 刻意留在事务外；状态写入与失效事件改在独立短事务内原子提交（D-009）。
+            // 在短事务内重新加载受管实体再更新状态，避免对象存储上传期间外部修改版本导致乐观锁失败泄漏派生文件。
             transactionTemplate.executeWithoutResult(status -> {
-                photoItemRepository.save(photo);
+                PhotoItem managed = photoItemRepository
+                        .findByOwnerUserIdAndFileNodeId(ownerUserId, fileNodeId)
+                        .orElse(photo);
+                Map<String, Object> motion = motionMap(managed);
+                motion.put("videoSizeBytes", videoSize);
+                motion.remove("failReason");
+                managed.setMotionState(STATE_READY);
+                managed.setMotionVideoFileNodeId(videoFileNodeId);
+                photoItemRepository.save(managed);
                 syncEventService.invalidate(
                         ownerUserId,
                         SyncScope.PHOTOS,
@@ -269,8 +271,17 @@ public class PhotoMotionVideoService {
                 int chunk = (int) Math.min(SCAN_CHUNK_BYTES, readable);
                 channel.position(position);
                 buffer.limit(overlapLength + chunk);
-                channel.read(buffer);
+                while (buffer.hasRemaining()) {
+                    int read = channel.read(buffer);
+                    if (read < 0) {
+                        break;
+                    }
+                }
                 int filled = buffer.position();
+                int bytesRead = filled - overlapLength;
+                if (bytesRead <= 0) {
+                    break;
+                }
                 byte[] data = buffer.array();
                 for (int i = filled - FTYP_MAGIC.length; i >= 0; i--) {
                     if (equalsFtyp(data, i)) {
@@ -281,7 +292,7 @@ public class PhotoMotionVideoService {
                 int carry = Math.min(overlap.length, filled);
                 System.arraycopy(data, filled - carry, overlap, 0, carry);
                 overlapLength = carry;
-                position += chunk;
+                position += bytesRead;
             }
             // 命中下标是 "ftyp" 魔数本身，视频起点在其前 4 字节的 box size 处。
             return lastMatch >= FTYP_MAGIC.length ? lastMatch - FTYP_MAGIC.length : -1;
@@ -304,7 +315,7 @@ public class PhotoMotionVideoService {
             while (transferred < size) {
                 long moved = source.transferTo(start + transferred, size - transferred, destination);
                 if (moved <= 0) {
-                    break;
+                    throw new IOException("动态视频段截断: expected=" + size + ", transferred=" + transferred);
                 }
                 transferred += moved;
             }

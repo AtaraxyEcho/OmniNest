@@ -170,8 +170,7 @@ class _MusicImmersiveArtwork extends ConsumerWidget {
     // 本地封面稳定 API 路径走专域缓存管理器；CDN 地址保持默认路径。
     // Web 端默认 HtmlImage 渲染绕过 cacheManager 且按页面 origin 解析
     // 相对 URL，跨源部署必须切 HttpGet 走管理器下载。
-    final manager =
-        url == null ? null : ref.watch(musicCoverCacheManagerProvider(url));
+    final manager = resolveMusicCoverCacheManager(ref, url);
     final child =
         url == null || url.isEmpty
             ? fallback

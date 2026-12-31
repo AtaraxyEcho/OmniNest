@@ -254,7 +254,9 @@ MusicPortalSnapshot projectMusicPortalSnapshot(MusicCenterState center) {
     activeTrack: _projectTrack(center.currentTrack),
     queuePreview: _projectQueuePreview(center),
     recentTracks: List<MusicPortalTrack>.unmodifiable(
-      center.recentItems.take(5).map((item) => _projectTrack(item.track)!),
+      center.recentItems
+          .take(5)
+          .map((item) => _projectTrack(item.track, includeLyrics: false)!),
     ),
     recentPlayCount: center.recentItems.length,
     trackCount: center.dashboard.trackCount,
@@ -296,7 +298,7 @@ List<MusicPortalTrack> _projectQueuePreview(MusicCenterState center) {
     if (!seen.add(item.playableKey)) {
       continue;
     }
-    tracks.add(_projectTrack(item.track)!);
+    tracks.add(_projectTrack(item.track, includeLyrics: false)!);
     if (tracks.length >= 6) {
       break;
     }
@@ -304,7 +306,10 @@ List<MusicPortalTrack> _projectQueuePreview(MusicCenterState center) {
   return List<MusicPortalTrack>.unmodifiable(tracks);
 }
 
-MusicPortalTrack? _projectTrack(MusicTrack? track) {
+MusicPortalTrack? _projectTrack(
+  MusicTrack? track, {
+  bool includeLyrics = true,
+}) {
   if (track == null) {
     return null;
   }
@@ -316,15 +321,18 @@ MusicPortalTrack? _projectTrack(MusicTrack? track) {
     durationSeconds: track.durationSeconds,
     coverUrl: track.coverUrl,
     listCoverUrl: track.listCoverUrl,
-    lyrics: List<MusicPortalLyricLine>.unmodifiable(
-      track.lyricLines.map(
-        (line) => MusicPortalLyricLine(
-          position: line.position,
-          text: line.text,
-          translation: line.translation,
-        ),
-      ),
-    ),
+    lyrics:
+        includeLyrics
+            ? List<MusicPortalLyricLine>.unmodifiable(
+              track.lyricLines.map(
+                (line) => MusicPortalLyricLine(
+                  position: line.position,
+                  text: line.text,
+                  translation: line.translation,
+                ),
+              ),
+            )
+            : const <MusicPortalLyricLine>[],
   );
 }
 

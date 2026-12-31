@@ -2,8 +2,12 @@ package com.omninest.modules.music.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.sun.net.httpserver.HttpServer;
@@ -18,6 +22,8 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -168,27 +174,75 @@ class MusicStreamGatewayServiceTest {
     }
 
     @Test
-    void localSessionHeadClosesContentStreamWithoutBody() throws Exception {
+    void localSessionHeadValidatesPermissionWithoutOpeningStream() {
         stubLocalTrack();
-        final boolean[] contentClosed = {false};
-        when(filePlaybackContentService.openFileContent(REQUESTER, FILE_NODE_ID))
-                .thenAnswer(invocation -> new FileContentStream(
-                        new ByteArrayInputStream(new byte[10]) {
-                            @Override
-                            public void close() {
-                                contentClosed[0] = true;
-                            }
-                        },
-                        "track.flac",
-                        10L,
-                        "audio/flac"));
 
         ResponseEntity<StreamingResponseBody> response =
                 service.stream(SESSION_ID, TOKEN, null, true);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getFirst("Content-Length")).isEqualTo("10");
+        assertThat(response.getHeaders().getFirst("Accept-Ranges")).isEqualTo("bytes");
         assertThat(response.getBody()).isNull();
-        assertThat(contentClosed[0]).isTrue();
+        verify(filePlaybackContentService).requireDownloadable(REQUESTER, FILE_NODE_ID);
+        verify(filePlaybackContentService, never()).openFileContent(any(), any());
+        verify(filePlaybackContentService, never()).openFileRange(any(), any(), anyLong(), anyLong());
+    }
+
+    @Test
+    void localSessionHeadWithRangeReturnsPartialHeadersWithoutOpeningStream() {
+        stubLocalTrack();
+
+        ResponseEntity<StreamingResponseBody> response =
+                service.stream(SESSION_ID, TOKEN, "bytes=2-4", true);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.PARTIAL_CONTENT);
+        assertThat(response.getHeaders().getFirst("Content-Range")).isEqualTo("bytes 2-4/10");
+        assertThat(response.getHeaders().getFirst("Content-Length")).isEqualTo("3");
+        assertThat(response.getBody()).isNull();
+        verify(filePlaybackContentService).requireDownloadable(REQUESTER, FILE_NODE_ID);
+        verify(filePlaybackContentService, never()).openFileRange(any(), any(), anyLong(), anyLong());
+    }
+
+    @Test
+    void onlineSessionHeadSendsHeadRequestAndFallsBackOn405() throws Exception {
+        List<String> observedMethods = new ArrayList<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/head-ok.mp3", exchange -> {
+            observedMethods.add(exchange.getRequestMethod());
+            exchange.getResponseHeaders().add("Content-Type", "audio/mpeg");
+            exchange.getResponseHeaders().add("Content-Length", "1024");
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.createContext("/head-405.mp3", exchange -> {
+            observedMethods.add(exchange.getRequestMethod());
+            if ("HEAD".equals(exchange.getRequestMethod())) {
+                exchange.sendResponseHeaders(405, -1);
+                exchange.close();
+                return;
+            }
+            exchange.getResponseHeaders().add("Content-Type", "audio/mpeg");
+            exchange.getResponseHeaders().add("Content-Range", "bytes 0-0/1024");
+            exchange.sendResponseHeaders(206, 1);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(0);
+            }
+        });
+        server.start();
+        try {
+            stubLocalSession("http://127.0.0.1:" + server.getAddress().getPort() + "/head-ok.mp3");
+            ResponseEntity<StreamingResponseBody> headOk = service.stream(SESSION_ID, TOKEN, null, true);
+            assertThat(headOk.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(headOk.getHeaders().getFirst("Content-Length")).isEqualTo("1024");
+
+            stubLocalSession("http://127.0.0.1:" + server.getAddress().getPort() + "/head-405.mp3");
+            ResponseEntity<StreamingResponseBody> headFallback = service.stream(SESSION_ID, TOKEN, null, true);
+            assertThat(headFallback.getStatusCode()).isEqualTo(HttpStatus.PARTIAL_CONTENT);
+            assertThat(observedMethods).containsExactly("HEAD", "HEAD", "GET");
+        } finally {
+            server.stop(0);
+        }
     }
 
     private void stubLocalTrack() {

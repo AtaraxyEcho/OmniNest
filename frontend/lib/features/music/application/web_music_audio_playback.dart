@@ -91,6 +91,9 @@ class WebMusicAudioPlayback implements MusicAudioPlayback {
     _audio.load();
     try {
       await _openCompleter!.future;
+    } on _OpenSupersededException {
+      // 快速切歌导致旧打开请求被新请求替代属于正常取消，不记录播放失败。
+      return;
     } on Object catch (error) {
       // 打开失败以 `StateError`（超时/加载错误）结束，它不是 `Exception`；
       // 只捕获 `Exception` 会让失败静默逃逸。起播失败由 [play] 自己记录一次。
@@ -306,7 +309,7 @@ class WebMusicAudioPlayback implements MusicAudioPlayback {
     if (completer == null || completer.isCompleted) {
       return;
     }
-    _completePendingOpen(StateError('音频源被替换'));
+    _completePendingOpen(const _OpenSupersededException());
     try {
       await completer.future;
     } on Object {
@@ -346,6 +349,10 @@ class WebMusicAudioPlayback implements MusicAudioPlayback {
     }
     _logController.add(MusicAudioLog(text, playbackFailure: playbackFailure));
   }
+}
+
+class _OpenSupersededException implements Exception {
+  const _OpenSupersededException();
 }
 
 class _SilentSpectrumListenable implements ValueListenable<MusicSpectrumFrame> {

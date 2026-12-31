@@ -40,6 +40,7 @@ class DesktopCover extends StatelessWidget {
     this.cacheWidth,
     this.cacheHeight,
     this.iconSize = 22,
+    this.onLoadError,
     super.key,
   });
 
@@ -57,6 +58,7 @@ class DesktopCover extends StatelessWidget {
   final int? cacheWidth;
   final int? cacheHeight;
   final double iconSize;
+  final VoidCallback? onLoadError;
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +89,7 @@ class DesktopCover extends StatelessWidget {
         cacheKey: cacheKey,
         cacheWidth: cacheWidth,
         cacheHeight: cacheHeight,
+        onLoadError: onLoadError,
       );
     }
     final tiltHovered = DesktopTiltHoverScope.maybeOf(context);

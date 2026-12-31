@@ -204,8 +204,10 @@ class _TrashPhotoTile extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                DesktopImage(
+                DesktopCover(
                   url: photo.coverUrl,
+                  kind: DesktopCoverKind.network,
+                  cacheKey: 'desktop-photo-${photo.id}',
                   cacheWidth: 640,
                   fallbackIcon: DesktopIcons.image,
                 ),
@@ -334,6 +336,7 @@ class _PlacesSection extends ConsumerStatefulWidget {
 
 class _PlacesSectionState extends ConsumerState<_PlacesSection> {
   static const int _pageSize = 60;
+  static const int _maxCachedLocations = 20;
   static int _cacheSessionEpoch = -1;
   static final Map<
     String,
@@ -349,6 +352,7 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
   List<PhotoItem>? _loadedPhotos;
   int? _loadedTotal;
   String? _loadedLocation;
+  Object? _loadError;
   final Map<String, ({double lat, double lon})> _resolvedCoords = {};
 
   void _ensureSessionCache() {
@@ -462,6 +466,7 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
     final targetPage = reset ? 0 : _nextPage;
     setState(() {
       _loading = true;
+      _loadError = null;
       if (reset) {
         _loadedLocation = location;
         _loadedPhotos = null;
@@ -495,12 +500,16 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
               )
               .firstOrNull;
       _ensureSessionCache();
+      _locationPageCache.remove(location);
       _locationPageCache[location] = (
         photos: List<PhotoItem>.of(base),
         total: page.totalElements,
         nextPage: page.page + 1,
         hasMore: page.hasMore,
       );
+      while (_locationPageCache.length > _maxCachedLocations) {
+        _locationPageCache.remove(_locationPageCache.keys.first);
+      }
       setState(() {
         _loadedLocation = location;
         _loadedPhotos = base;
@@ -508,6 +517,7 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
         _nextPage = page.page + 1;
         _hasMore = page.hasMore;
         _loading = false;
+        _loadError = null;
         if (gpsPhoto != null && !_resolvedCoords.containsKey(location)) {
           _resolvedCoords[location] = (
             lat: gpsPhoto.gpsLatitude!,
@@ -515,13 +525,22 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
           );
         }
       });
-    } on Object {
+    } on Object catch (error) {
       if (!mounted || token != _requestToken) {
         return;
       }
       setState(() {
         _loading = false;
+        _loadError = error;
       });
+      if (!reset) {
+        final l10n = AppLocalizations.of(context);
+        showDesktopToast(
+          context,
+          failureToast(l10n, l10n.photosTabPlaces, error),
+          kind: DesktopToastKind.error,
+        );
+      }
     }
   }
 
@@ -606,6 +625,22 @@ class _PlacesSectionState extends ConsumerState<_PlacesSection> {
         const SizedBox(height: 22),
       ],
     );
+
+    if (_loadError != null && !hasLoadedLocationPage && !locationPageLoading) {
+      return SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            placesHeader,
+            DesktopErrorView(
+              message: errorReason(_loadError!, l10n),
+              onRetry:
+                  () => unawaited(_loadLocationPage(selectedName, reset: true)),
+            ),
+          ],
+        ),
+      );
+    }
 
     if (locationPageLoading || photos.isEmpty) {
       return SliverToBoxAdapter(

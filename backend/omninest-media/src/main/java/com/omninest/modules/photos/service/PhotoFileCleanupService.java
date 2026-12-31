@@ -38,6 +38,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 文件删除触发的照片业务数据清理服务。
@@ -114,16 +116,21 @@ public class PhotoFileCleanupService implements
                 .map(PhotoEditVersion::getFileId)
                 .filter(Objects::nonNull)
                 .toList());
-        // 每个编辑版本还带一份 1024px 派生缩略图；只贡献主图会让缩略图永久失去清理线索。
+        // 收集原图与每个编辑版本的全部候选格式派生缩略图，防止编辑覆盖 coverFileId 或 .jpg/.webp 切换后残留孤儿。
         List<UUID> thumbnailFileIds = new ArrayList<>();
+        for (PhotoItem photo : photos) {
+            if (photo.getFileNodeId() != null) {
+                thumbnailFileIds.addAll(photoThumbnailService.findAllRegisteredThumbnailFileNodeIds(
+                        photo.getOwnerUserId(), photo.getFileNodeId()));
+            }
+        }
         for (PhotoEditVersion version : versions) {
             if (version.getFileId() == null) {
                 continue;
             }
             // 事务内只读数据库登记行，禁止发 MinIO HEAD 远程 IO。
-            photoThumbnailService
-                    .findRegisteredThumbnailFileNodeId(version.getOwnerUserId(), version.getFileId())
-                    .ifPresent(thumbnailFileIds::add);
+            thumbnailFileIds.addAll(photoThumbnailService.findAllRegisteredThumbnailFileNodeIds(
+                    version.getOwnerUserId(), version.getFileId()));
         }
         writer.addFileNodeIds(thumbnailFileIds);
     }
@@ -148,7 +155,7 @@ public class PhotoFileCleanupService implements
     }
 
     /**
-     * 处理文件移入回收站事件。
+     * 处理文件移入回收站事件：保留照片业务行，但同步重算受影响相册计数并在提交后失效看板缓存。
      *
      * @param event 文件节点软删除事件
      */
@@ -158,12 +165,13 @@ public class PhotoFileCleanupService implements
         if (event.fileNodeIds() == null || event.fileNodeIds().isEmpty()) {
             return;
         }
-        log.debug("文件移入回收站，保留照片业务数据: ownerUserId={}, fileNodeCount={}",
+        refreshVisibilitySideEffects(event.fileNodeIds());
+        log.debug("文件移入回收站，已同步照片相册计数与缓存失效: ownerUserId={}, fileNodeCount={}",
                 event.ownerUserId(), event.fileNodeIds().size());
     }
 
     /**
-     * 使引用指定文件节点的照片库缓存失效。
+     * 使引用指定文件节点的照片库缓存失效，并同步重算受影响相册计数。
      *
      * @param fileNodeIds 文件节点 ID
      */
@@ -173,16 +181,44 @@ public class PhotoFileCleanupService implements
         if (fileNodeIds == null || fileNodeIds.isEmpty()) {
             return;
         }
-        itemRepository.findByFileNodeIdIn(fileNodeIds).stream()
-                .map(PhotoItem::getOwnerUserId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toCollection(LinkedHashSet::new))
-                .forEach(ownerUserId -> syncEventService.invalidate(
-                        ownerUserId,
-                        SyncScope.PHOTOS,
-                        "PHOTO_LIBRARY",
-                        Map.of("reason", "FILE_VISIBILITY_CHANGED")
+        Map<UUID, List<PhotoItem>> photosByOwner = refreshVisibilitySideEffects(fileNodeIds);
+        photosByOwner.keySet().forEach(ownerUserId -> syncEventService.invalidate(
+                ownerUserId,
+                SyncScope.PHOTOS,
+                "PHOTO_LIBRARY",
+                Map.of("reason", "FILE_VISIBILITY_CHANGED")
+        ));
+    }
+
+    private Map<UUID, List<PhotoItem>> refreshVisibilitySideEffects(Collection<UUID> fileNodeIds) {
+        Map<UUID, List<PhotoItem>> photosByOwner = itemRepository.findByFileNodeIdIn(fileNodeIds).stream()
+                .filter(item -> item.getOwnerUserId() != null)
+                .collect(Collectors.groupingBy(
+                        PhotoItem::getOwnerUserId,
+                        LinkedHashMap::new,
+                        Collectors.toList()
                 ));
+        photosByOwner.forEach((ownerUserId, photos) -> {
+            List<UUID> photoIds = photos.stream().map(PhotoItem::getId).toList();
+            List<UUID> affectedAlbumIds = albumItemRepository.findAlbumIdsByPhotoIdIn(photoIds);
+            refreshAffectedAlbums(ownerUserId, affectedAlbumIds);
+            invalidateDashboardAfterCommit(ownerUserId);
+        });
+        return photosByOwner;
+    }
+
+    private void invalidateDashboardAfterCommit(UUID ownerUserId) {
+        String key = "omninest:dashboard:photo:" + ownerUserId;
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    readThroughCache.invalidate(key);
+                }
+            });
+            return;
+        }
+        readThroughCache.invalidate(key);
     }
 
     private void deletePhotoRows(UUID ownerUserId, List<PhotoItem> photos) {
@@ -200,7 +236,7 @@ public class PhotoFileCleanupService implements
         albumItemRepository.deleteByPhotoIdIn(photoIds);
         favoriteRepository.deleteByPhotoIdIn(photoIds);
         itemRepository.deleteAllInBatch(photos);
-        readThroughCache.invalidate("omninest:dashboard:photo:" + ownerUserId);
+        invalidateDashboardAfterCommit(ownerUserId);
         refreshAffectedAlbums(ownerUserId, affectedAlbumIds);
         for (PhotoItem photo : photos) {
             syncEventService.record(
@@ -246,9 +282,12 @@ public class PhotoFileCleanupService implements
         // 活动编辑产物被永久删除后回退到原图（activeFileId 为空即使用 fileNodeId）。
         itemRepository.findByActiveFileIdIn(fileIds)
                 .forEach(photo -> photo.setActiveFileId(null));
-        // 动态照片运动视频被删除后不再签发播放地址。
+        // 动态照片运动视频被删除后不再签发播放地址，并同步重置 motionState 避免残留 READY 状态。
         itemRepository.findByMotionVideoFileNodeIdIn(fileIds)
-                .forEach(photo -> photo.setMotionVideoFileNodeId(null));
+                .forEach(photo -> {
+                    photo.setMotionVideoFileNodeId(null);
+                    photo.setMotionState(null);
+                });
         albumRepository.findByCoverFileIdIn(fileIds)
                 .forEach(album -> album.setCoverFileId(null));
     }

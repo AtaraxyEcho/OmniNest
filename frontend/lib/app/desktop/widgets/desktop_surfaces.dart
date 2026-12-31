@@ -4,9 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 
 import 'package:omninest/app/desktop/desktop_icons.dart';
+import 'package:omninest/app/desktop_smooth_scroll.dart';
 import 'package:omninest/app/desktop/widgets/desktop_controls.dart';
 import 'package:omninest/app/desktop/widgets/desktop_glass.dart';
 import 'package:omninest/app/desktop/widgets/desktop_top_fade.dart';
+export 'package:omninest/app/desktop/widgets/desktop_top_fade.dart'
+    show DesktopContentTopFade, DesktopScrollTopFade;
 import 'package:omninest/app/theme/desktop/desktop_motion.dart';
 import 'package:omninest/app/theme/desktop/desktop_palette.dart';
 import 'package:omninest/app/theme/desktop/desktop_skin.dart';
@@ -231,6 +234,7 @@ class DesktopSliverPage extends StatefulWidget {
     this.maxWidth = DesktopMetrics.pageMaxWidth,
     this.topPadding = DesktopMetrics.pageTopPadding,
     this.bottomPadding = DesktopMetrics.playerBarClearance,
+    this.scrollCacheExtent = const ScrollCacheExtent.pixels(700),
     required this.slivers,
     super.key,
   });
@@ -240,6 +244,7 @@ class DesktopSliverPage extends StatefulWidget {
   final double maxWidth;
   final double topPadding;
   final double bottomPadding;
+  final ScrollCacheExtent scrollCacheExtent;
   final List<Widget> slivers;
 
   @override
@@ -264,15 +269,11 @@ class _DesktopSliverPageState extends State<DesktopSliverPage> {
     _syncScrollOffset();
   }
 
-  void _syncScrollOffset() {
-    final controller = _listenedController;
-    final offset =
-        controller != null && controller.hasClients
-            ? math.max(0.0, controller.offset)
-            : 0.0;
-    // 仅在 0..28px 过渡区间更新羽化强度；滚过 28px 后保持 1.0 不再触发监听重建，
-    // 彻底消除长照片墙/列表滚动期间每帧重建 DesktopContentTopFade 的开销。
-    final nextStrength = (offset / 28.0).clamp(0.0, 1.0);
+  void _updateStrengthForOffset(double rawOffset) {
+    final offset = math.max(0.0, rawOffset);
+    // 仅在 0..16px 过渡区间更新羽化强度；滚过 16px 后保持 1.0 不再触发监听重建，
+    // 并在 8px（50% 行程）前完成顶栏遮蔽带消融，杜绝慢速滚动穿帮叠在标题字后。
+    final nextStrength = (offset / 16.0).clamp(0.0, 1.0);
     if ((_fadeStrength.value - nextStrength).abs() > 0.004 ||
         (nextStrength == 0.0 && _fadeStrength.value != 0.0) ||
         (nextStrength == 1.0 && _fadeStrength.value != 1.0)) {
@@ -280,17 +281,49 @@ class _DesktopSliverPageState extends State<DesktopSliverPage> {
     }
   }
 
+  void _syncScrollOffset() {
+    final controller = _listenedController;
+    final offset =
+        controller != null && controller.hasClients ? controller.offset : 0.0;
+    _updateStrengthForOffset(offset);
+  }
+
+  void _scheduleInitialSync() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _syncScrollOffset();
+    });
+  }
+
   void _handleScroll() => _syncScrollOffset();
+
+  bool _handleMetricsNotification(ScrollMetricsNotification notification) {
+    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    _updateStrengthForOffset(notification.metrics.pixels);
+    return false;
+  }
 
   @override
   void initState() {
     super.initState();
     _attachScrollListener();
+    _scheduleInitialSync();
   }
 
   @override
   void didUpdateWidget(DesktopSliverPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final oldHasTopSticky =
+        oldWidget.slivers.isNotEmpty &&
+        oldWidget.slivers.first is DesktopStickySliver;
+    final nextHasTopSticky =
+        widget.slivers.isNotEmpty &&
+        widget.slivers.first is DesktopStickySliver;
+    if (oldHasTopSticky && !nextHasTopSticky) {
+      _topHeaderHeight = null;
+    }
     if (oldWidget.controller == null && widget.controller != null) {
       _listenedController?.removeListener(_handleScroll);
       _listenedController = null;
@@ -302,6 +335,7 @@ class _DesktopSliverPageState extends State<DesktopSliverPage> {
       _fallbackController ??= ScrollController();
     }
     _attachScrollListener();
+    _scheduleInitialSync();
   }
 
   @override
@@ -380,7 +414,8 @@ class _DesktopSliverPageState extends State<DesktopSliverPage> {
                 key: widget.scrollStorageKey,
                 controller: effectiveController,
                 primary: false,
-                scrollCacheExtent: const ScrollCacheExtent.pixels(700),
+                physics: const DesktopDeferringScrollPhysics(),
+                scrollCacheExtent: widget.scrollCacheExtent,
                 slivers: [
                   if (resolvedTopPadding + headerExtent > 0)
                     SliverToBoxAdapter(
@@ -402,45 +437,53 @@ class _DesktopSliverPageState extends State<DesktopSliverPage> {
                 ],
               );
 
-              if (topSticky == null) {
-                return RepaintBoundary(child: scrollView);
-              }
-
-              // 静止在页面顶部（scrollOffset == 0）时羽化强度为 0，首屏卡片顶部零遮挡；
-              // 顶部页头保持固定坐标不上下抖动，避免向上回滚接近顶部时与内容产生二次错位；
-              // 下滑时平滑开启底部羽化渐隐，并在滚动视图与悬浮头各自挂载独立 BackdropGroup。
-              final fadeStart = math.max(
-                0.0,
-                resolvedTopPadding + headerExtent - 16.0,
-              );
+              // 无论是否存在吸顶页头，始终维持同一棵 Stack 拓扑（索引 0 恒为滚动内容槽），
+              // 杜绝音乐进出专辑/歌单详情导致 topSticky 切换时销毁重建 CustomScrollView；
+              // 同时监听 ScrollMetricsNotification，确保 PageStorage 位置恢复与短列表收缩时
+              // 羽化强度即时同步。
+              final fadeStart =
+                  topSticky != null
+                      ? math.max(0.0, resolvedTopPadding + headerExtent - 8.0)
+                      : 0.0;
+              final fadeSpan = topSticky != null ? 28.0 : 26.0;
               return RepaintBoundary(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ValueListenableBuilder<double>(
-                      valueListenable: _fadeStrength,
-                      child: BackdropGroup(child: scrollView),
-                      builder: (context, fadeStrength, staticScrollView) {
-                        return DesktopContentTopFade(
-                          fadeStartPx: fadeStart,
-                          fadeSpanPx: 26.0,
-                          strength: fadeStrength,
-                          child: staticScrollView!,
-                        );
-                      },
-                    ),
-                    Positioned(
-                      top: resolvedTopPadding,
-                      left: sideInset,
-                      right: sideInset,
-                      child: BackdropGroup(
-                        child: _StickyMeasureSize(
-                          onChange: _onFloatingHeaderMeasured,
-                          child: topSticky.child,
+                child: NotificationListener<ScrollMetricsNotification>(
+                  onNotification: _handleMetricsNotification,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ValueListenableBuilder<double>(
+                        key: const ValueKey<String>(
+                          'desktop-sliver-scroll-slot',
                         ),
+                        valueListenable: _fadeStrength,
+                        child: BackdropGroup(child: scrollView),
+                        builder: (context, fadeStrength, staticScrollView) {
+                          return DesktopContentTopFade(
+                            fadeStartPx: fadeStart,
+                            fadeSpanPx: fadeSpan,
+                            strength: fadeStrength,
+                            child: staticScrollView!,
+                          );
+                        },
                       ),
-                    ),
-                  ],
+                      if (topSticky != null)
+                        Positioned(
+                          key: const ValueKey<String>(
+                            'desktop-sliver-sticky-header',
+                          ),
+                          top: resolvedTopPadding,
+                          left: sideInset,
+                          right: sideInset,
+                          child: BackdropGroup(
+                            child: _StickyMeasureSize(
+                              onChange: _onFloatingHeaderMeasured,
+                              child: topSticky.child,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               );
             },

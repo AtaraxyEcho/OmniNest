@@ -501,18 +501,21 @@ public class PhotoBatchService {
         for (PhotoItem photo : photos) {
             UUID activeFileId = photo.activeOrSourceFileId();
             FileDescriptor fileNode = fileNodes.get(activeFileId);
-            if (fileNode == null || fileNode.currentObjectId() == null) {
+            if (fileNode == null) {
                 continue;
             }
-            FileObjectDescriptor fileObject = fileObjects.get(fileNode.currentObjectId());
-            if (fileObject == null) {
+            FileObjectDescriptor fileObject = fileNode.currentObjectId() == null
+                    ? null
+                    : fileObjects.get(fileNode.currentObjectId());
+            if (fileNode.currentObjectId() != null && fileObject == null) {
                 continue;
             }
-            if (fileObject.sizeBytes() < 0 || fileObject.sizeBytes() > downloadProperties.getMaxSingleFileBytes()) {
+            long sourceSizeBytes = fileObject != null ? fileObject.sizeBytes() : fileNode.sizeBytes();
+            if (sourceSizeBytes < 0 || sourceSizeBytes > downloadProperties.getMaxSingleFileBytes()) {
                 throw new BusinessException(ErrorCode.FILE_SIZE_EXCEEDED, "批量下载单个文件大小超过限制");
             }
             try {
-                totalBytes = Math.addExact(totalBytes, fileObject.sizeBytes());
+                totalBytes = Math.addExact(totalBytes, sourceSizeBytes);
             } catch (ArithmeticException exception) {
                 throw new BusinessException(ErrorCode.FILE_SIZE_EXCEEDED, "批量下载文件总大小超过限制");
             }
@@ -532,7 +535,7 @@ public class PhotoBatchService {
             sources.add(new PhotoArchiveSource(
                     activeFileId,
                     entryName,
-                    fileObject.sizeBytes(),
+                    sourceSizeBytes,
                     fileObject.sha256()
             ));
         }

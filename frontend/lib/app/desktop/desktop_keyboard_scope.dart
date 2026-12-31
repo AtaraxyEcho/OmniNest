@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:omninest/app/desktop/desktop_router_scope.dart';
 import 'package:omninest/app/desktop/desktop_shell.dart';
 import 'package:omninest/app/desktop/desktop_shell_state.dart';
+import 'package:omninest/app/desktop/desktop_workspace_keep_alive.dart';
 import 'package:omninest/app/desktop/widgets/desktop_dialogs.dart';
 
 /// 判断当前主焦点是否位于文本输入框内（覆盖节点自身与祖先 EditableText）。
@@ -33,6 +34,9 @@ bool hasDesktopControlModifier() {
 /// 因此必须同时核验：无输入框焦点、无桌面弹窗、无命令面板/快捷键表/顶栏面板打开、
 /// 且根路由仍处于 `DesktopShellMode.chrome`。
 bool isDesktopWorkspaceKeyboardReady(BuildContext context) {
+  if (!DesktopWorkspaceActiveScope.isActive(context)) {
+    return false;
+  }
   if (isDesktopTextInputFocused() || hasOpenDesktopModal) {
     return false;
   }

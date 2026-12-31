@@ -540,109 +540,111 @@ class _DesktopFileSharePreviewPageState
     final skin = DesktopSkin.of(context);
     final currentName = _trail.isEmpty ? preview.fileName : _trail.last.name;
 
-    return SingleChildScrollView(
-      child: DesktopPage(
-        maxWidth: 960,
-        children: [
-          DesktopPageHead(
-            eyebrow: l10n.filesShareItemCount(_childTotal),
-            title: currentName,
-            actions: [
-              if (_trail.isNotEmpty)
-                DesktopButton(
-                  label: l10n.coreBack,
-                  icon: DesktopIcons.left,
-                  variant: DesktopButtonVariant.soft,
-                  onPressed: () {
-                    setState(
-                      () => _trail = _trail.sublist(0, _trail.length - 1),
-                    );
-                    unawaited(_loadChildren(_currentFolderId));
-                  },
-                ),
-              if (preview.allowDownloads)
-                DesktopButton(
-                  label:
-                      _trail.isEmpty
-                          ? l10n.filesSaveToMyFiles
-                          : l10n.filesSaveWholeSharedFolder,
-                  icon: DesktopIcons.folder,
-                  variant: DesktopButtonVariant.primary,
-                  busy: _saving,
-                  onPressed: _saving ? null : () => _acceptShare(),
-                ),
-            ],
-          ),
-          if (_childrenLoading)
-            const SizedBox(height: 180, child: Center(child: AppLoading()))
-          else if (_childrenError != null)
-            DesktopErrorView(
-              message: l10n.messageForErrorCode(
-                _childrenError!,
-                fallback: _childrenError,
-              ),
-              onRetry: () => _loadChildren(_currentFolderId),
-            )
-          else if (_children.isEmpty)
-            DesktopCard(
-              child: DesktopEmpty(
-                icon: DesktopIcons.folder,
-                message: l10n.filesEmpty,
-              ),
-            )
-          else
-            DesktopCard(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(
-                children: [
-                  for (var i = 0; i < _children.length; i++) ...[
-                    if (i > 0) Divider(height: 1, color: skin.line),
-                    _DesktopShareChildRow(
-                      child: _children[i],
-                      allowDownloads: preview.allowDownloads,
-                      onTap: () {
-                        final item = _children[i];
-                        if (item.isFolder) {
-                          setState(
-                            () =>
-                                _trail = [
-                                  ..._trail,
-                                  _ShareCrumb(item.id, item.name),
-                                ],
-                          );
-                          unawaited(_loadChildren(item.id));
-                        } else if (preview.allowDownloads &&
-                            item.downloadUrl != null &&
-                            item.downloadUrl!.isNotEmpty) {
-                          unawaited(
-                            _openDownloadUrl(
-                              item.downloadUrl!,
-                              fileName: item.name,
-                              sizeBytes: item.sizeBytes,
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ],
-                  if (_childHasMore)
-                    Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: DesktopButton(
-                        label: l10n.photosLoadMore(
-                          _children.length,
-                          _childTotal,
-                        ),
-                        variant: DesktopButtonVariant.soft,
-                        busy: _childrenLoadingMore,
-                        onPressed:
-                            _childrenLoadingMore ? null : _loadMoreChildren,
-                      ),
-                    ),
-                ],
-              ),
+    return DesktopScrollTopFade(
+      child: SingleChildScrollView(
+        child: DesktopPage(
+          maxWidth: 960,
+          children: [
+            DesktopPageHead(
+              eyebrow: l10n.filesShareItemCount(_childTotal),
+              title: currentName,
+              actions: [
+                if (_trail.isNotEmpty)
+                  DesktopButton(
+                    label: l10n.coreBack,
+                    icon: DesktopIcons.left,
+                    variant: DesktopButtonVariant.soft,
+                    onPressed: () {
+                      setState(
+                        () => _trail = _trail.sublist(0, _trail.length - 1),
+                      );
+                      unawaited(_loadChildren(_currentFolderId));
+                    },
+                  ),
+                if (preview.allowDownloads)
+                  DesktopButton(
+                    label:
+                        _trail.isEmpty
+                            ? l10n.filesSaveToMyFiles
+                            : l10n.filesSaveWholeSharedFolder,
+                    icon: DesktopIcons.folder,
+                    variant: DesktopButtonVariant.primary,
+                    busy: _saving,
+                    onPressed: _saving ? null : () => _acceptShare(),
+                  ),
+              ],
             ),
-        ],
+            if (_childrenLoading)
+              const SizedBox(height: 180, child: Center(child: AppLoading()))
+            else if (_childrenError != null)
+              DesktopErrorView(
+                message: l10n.messageForErrorCode(
+                  _childrenError!,
+                  fallback: _childrenError,
+                ),
+                onRetry: () => _loadChildren(_currentFolderId),
+              )
+            else if (_children.isEmpty)
+              DesktopCard(
+                child: DesktopEmpty(
+                  icon: DesktopIcons.folder,
+                  message: l10n.filesEmpty,
+                ),
+              )
+            else
+              DesktopCard(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < _children.length; i++) ...[
+                      if (i > 0) Divider(height: 1, color: skin.line),
+                      _DesktopShareChildRow(
+                        child: _children[i],
+                        allowDownloads: preview.allowDownloads,
+                        onTap: () {
+                          final item = _children[i];
+                          if (item.isFolder) {
+                            setState(
+                              () =>
+                                  _trail = [
+                                    ..._trail,
+                                    _ShareCrumb(item.id, item.name),
+                                  ],
+                            );
+                            unawaited(_loadChildren(item.id));
+                          } else if (preview.allowDownloads &&
+                              item.downloadUrl != null &&
+                              item.downloadUrl!.isNotEmpty) {
+                            unawaited(
+                              _openDownloadUrl(
+                                item.downloadUrl!,
+                                fileName: item.name,
+                                sizeBytes: item.sizeBytes,
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                    if (_childHasMore)
+                      Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: DesktopButton(
+                          label: l10n.photosLoadMore(
+                            _children.length,
+                            _childTotal,
+                          ),
+                          variant: DesktopButtonVariant.soft,
+                          busy: _childrenLoadingMore,
+                          onPressed:
+                              _childrenLoadingMore ? null : _loadMoreChildren,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

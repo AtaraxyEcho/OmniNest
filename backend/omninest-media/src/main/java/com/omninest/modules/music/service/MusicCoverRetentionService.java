@@ -5,9 +5,11 @@ import com.omninest.modules.music.repository.MusicAlbumRepository;
 import com.omninest.modules.music.repository.MusicArtistRepository;
 import com.omninest.modules.music.repository.MusicPlaylistRepository;
 import com.omninest.modules.music.repository.MusicTrackRepository;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -120,21 +122,42 @@ public class MusicCoverRetentionService {
      * @param coverFileIds 待判定的封面标识集合
      * @return 仍被曲目、专辑、歌手或歌单引用的封面标识
      */
+    private static final int REFERENCE_BATCH_SIZE = 500;
+
     @Transactional(readOnly = true)
     public Set<UUID> filterReferenced(UUID ownerUserId, Collection<UUID> coverFileIds) {
         if (ownerUserId == null || coverFileIds == null || coverFileIds.isEmpty()) {
             return Set.of();
         }
-        Collection<UUID> requested = new LinkedHashSet<>(coverFileIds);
+        List<UUID> requested = new ArrayList<>(new LinkedHashSet<>(coverFileIds));
         Set<UUID> referenced = new HashSet<>();
-        trackRepository.findByOwnerUserIdAndCoverFileIdIn(ownerUserId, requested)
-                .forEach(track -> referenced.add(track.getCoverFileId()));
-        albumRepository.findByOwnerUserIdAndCoverFileIdIn(ownerUserId, requested)
-                .forEach(album -> referenced.add(album.getCoverFileId()));
-        playlistRepository.findByOwnerUserIdAndCoverFileIdIn(ownerUserId, requested)
-                .forEach(playlist -> referenced.add(playlist.getCoverFileId()));
-        artistRepository.findByOwnerUserIdAndAvatarFileIdIn(ownerUserId, requested)
-                .forEach(artist -> referenced.add(artist.getAvatarFileId()));
+        for (int start = 0; start < requested.size(); start += REFERENCE_BATCH_SIZE) {
+            List<UUID> batch = requested.subList(start, Math.min(start + REFERENCE_BATCH_SIZE, requested.size()));
+            trackRepository.findByOwnerUserIdAndCoverFileIdIn(ownerUserId, batch)
+                    .forEach(track -> referenced.add(track.getCoverFileId()));
+            // 保护手工编辑/刮削快照里的原始封面，防止凌晨巡检清理后导致「恢复原始元数据」封面 404。
+            List<String> batchStrings = batch.stream().map(UUID::toString).toList();
+            List<String> protectedOriginals = trackRepository
+                    .findProtectedOriginalCoverFileIds(ownerUserId, batchStrings);
+            if (protectedOriginals != null) {
+                for (String rawId : protectedOriginals) {
+                    if (rawId == null || rawId.isBlank()) {
+                        continue;
+                    }
+                    try {
+                        referenced.add(UUID.fromString(rawId.trim()));
+                    } catch (IllegalArgumentException ignored) {
+                        // 忽略历史脏字符串
+                    }
+                }
+            }
+            albumRepository.findByOwnerUserIdAndCoverFileIdIn(ownerUserId, batch)
+                    .forEach(album -> referenced.add(album.getCoverFileId()));
+            playlistRepository.findByOwnerUserIdAndCoverFileIdIn(ownerUserId, batch)
+                    .forEach(playlist -> referenced.add(playlist.getCoverFileId()));
+            artistRepository.findByOwnerUserIdAndAvatarFileIdIn(ownerUserId, batch)
+                    .forEach(artist -> referenced.add(artist.getAvatarFileId()));
+        }
         referenced.remove(null);
         return referenced;
     }

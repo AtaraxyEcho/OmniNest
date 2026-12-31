@@ -161,7 +161,7 @@ class MusicDeckArtwork extends ConsumerWidget {
     // 并附带鉴权头）；CDN 地址与缓存未注入时保持默认路径。Web 端默认
     // HtmlImage 渲染会绕过 cacheManager 并把相对 URL 按页面 origin 解析，
     // 必须切到 HttpGet 走管理器下载，否则跨源部署下封面全部 404。
-    final manager = ref.watch(musicCoverCacheManagerProvider(source));
+    final manager = resolveMusicCoverCacheManager(ref, source);
     // 磁盘缩放宽度保持统一档位（1024），避免 Hero 从 40dp 迷你播放器飞向 360dp 详情封面期间
     // 每帧随约束变化生成不同 maxWidthDiskCache 键、触发重下并闪现空白音符占位；
     // 内存解码仍按 cacheWidth 精确裁剪以控制列表显存占用。

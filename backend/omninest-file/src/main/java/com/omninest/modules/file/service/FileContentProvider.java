@@ -1,13 +1,19 @@
 package com.omninest.modules.file.service;
 
+import com.omninest.modules.file.domain.FileContentRef;
 import com.omninest.modules.file.domain.FileNode;
 import com.omninest.modules.file.domain.FileObject;
+import com.omninest.modules.file.domain.StorageExternalAccount;
+import com.omninest.modules.file.domain.StorageLocation;
 import com.omninest.modules.file.dto.FileContentRange;
 import com.omninest.modules.file.dto.FileContentResource;
 import com.omninest.modules.file.dto.FileContentStream;
 import com.omninest.modules.file.dto.FileDownloadUrlDto;
 import com.omninest.modules.file.dto.FileProcessInput;
 import com.omninest.modules.file.dto.MediaDeliveryTarget;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -72,6 +78,31 @@ public interface FileContentProvider {
      */
     default FileDownloadUrlDto createDownloadUrl(FileNode node, FileObject object) {
         return createDownloadUrl(node);
+    }
+
+    /**
+     * 基于批量预加载的内容引用、存储位置与外部账户创建短期下载地址，避免逐节点查库与重复解密/目录遍历。
+     * 默认退化为逐节点调用 {@link #createDownloadUrl(FileNode, UUID)}。
+     *
+     * @param requesterUserId 本次请求者 ID
+     * @param nodes 归属当前提供者的文件节点列表
+     * @param refsByFileNodeId 预加载的文件内容引用映射
+     * @param locationsById 预加载的存储位置映射
+     * @param externalAccountsById 预加载的外部存储账户映射
+     * @return 文件节点 ID 到下载地址的映射
+     */
+    default Map<UUID, FileDownloadUrlDto> createDownloadUrls(
+            UUID requesterUserId,
+            List<FileNode> nodes,
+            Map<UUID, FileContentRef> refsByFileNodeId,
+            Map<UUID, StorageLocation> locationsById,
+            Map<UUID, StorageExternalAccount> externalAccountsById
+    ) {
+        Map<UUID, FileDownloadUrlDto> results = new LinkedHashMap<>();
+        for (FileNode node : nodes) {
+            results.put(node.getId(), createDownloadUrl(node, requesterUserId));
+        }
+        return results;
     }
 
     /**

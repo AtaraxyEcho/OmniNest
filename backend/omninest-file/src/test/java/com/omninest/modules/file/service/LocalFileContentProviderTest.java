@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -12,11 +13,14 @@ import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.modules.file.domain.FileContentRef;
 import com.omninest.modules.file.domain.FileNode;
+import com.omninest.modules.file.domain.SpaceType;
 import com.omninest.modules.file.domain.StorageLocation;
 import com.omninest.modules.file.repository.FileContentRefRepository;
 import com.omninest.modules.file.repository.StorageLocationRepository;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -118,6 +122,51 @@ class LocalFileContentProviderTest {
         var input = provider.createProcessInput(node);
 
         assertThat(input.input()).isEqualTo(hostFile.toAbsolutePath().toString());
+    }
+
+    @Test
+    void createDownloadUrls_resolvesLocationRootOncePerLocation(
+            @org.junit.jupiter.api.io.TempDir Path tempDir
+    ) {
+        UUID ownerId = UUID.randomUUID();
+        UUID secondFileId = UUID.fromString("10000000-0000-0000-0000-000000000002");
+        FileNode first = new FileNode();
+        first.setId(FILE_ID);
+        first.setOwnerUserId(ownerId);
+        first.setSpaceType(SpaceType.PERSONAL);
+        first.setName("a.jpg");
+        FileNode second = new FileNode();
+        second.setId(secondFileId);
+        second.setOwnerUserId(ownerId);
+        second.setSpaceType(SpaceType.PERSONAL);
+        second.setName("b.jpg");
+
+        FileContentRef ref1 = reference("AVAILABLE");
+        FileContentRef ref2 = reference("AVAILABLE");
+        ref2.setFileNodeId(secondFileId);
+        ref2.setRelativePath("photos/b.jpg");
+        StorageLocation location = location(true);
+
+        when(pathResolver.resolveLocationRoot(location)).thenReturn(tempDir);
+        when(tokenService.issue(ownerId, FILE_ID, ownerId, SpaceType.PERSONAL))
+                .thenReturn(new LocalContentAccessTokenService.IssuedAccess("tok-1", Instant.now().plusSeconds(60)));
+        when(tokenService.issue(ownerId, secondFileId, ownerId, SpaceType.PERSONAL))
+                .thenReturn(new LocalContentAccessTokenService.IssuedAccess("tok-2", Instant.now().plusSeconds(60)));
+
+        var urls = provider.createDownloadUrls(
+                ownerId,
+                List.of(first, second),
+                Map.of(FILE_ID, ref1, secondFileId, ref2),
+                Map.of(LOCATION_ID, location),
+                Map.of()
+        );
+
+        assertThat(urls).hasSize(2);
+        assertThat(urls.get(FILE_ID).downloadUrl()).isEqualTo("/api/v1/public/file-content/tok-1");
+        assertThat(urls.get(secondFileId).downloadUrl()).isEqualTo("/api/v1/public/file-content/tok-2");
+        verify(pathResolver, times(1)).resolveLocationRoot(location);
+        verify(contentRefRepository, never()).findByFileNodeId(any());
+        verify(storageLocationRepository, never()).findById(any());
     }
 
     private FileContentRef reference(String status) {

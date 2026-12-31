@@ -33,6 +33,9 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
   bool _dragTargetSelected = true;
   int? _dragPointer;
   final Set<String> _dragVisitedIds = <String>{};
+  bool _loadMoreScheduled = false;
+  List<PhotoItem>? _cachedDaySourcePhotos;
+  List<({DateTime day, List<PhotoItem> items})>? _cachedDayGroups;
 
   GlobalKey _keyFor(String id) =>
       _tileKeys.putIfAbsent(id, () => GlobalKey(debugLabel: 'mph-$id'));
@@ -183,7 +186,13 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
       );
     }
 
-    final dayGroups = _groupByDay(widget.photos);
+    final dayGroups =
+        identical(_cachedDaySourcePhotos, widget.photos) &&
+                _cachedDayGroups != null
+            ? _cachedDayGroups!
+            : (_cachedDayGroups = _groupByDay(
+              _cachedDaySourcePhotos = widget.photos,
+            ));
     final visibleIds = {for (final p in widget.photos) p.id};
     _tileKeys.removeWhere((id, _) => !visibleIds.contains(id));
 
@@ -206,10 +215,13 @@ class _HostedDayPhotoGridState extends ConsumerState<_HostedDayPhotoGrid> {
         onNotification: (notification) {
           if (notification.depth != 0 ||
               notification.metrics.axis != Axis.vertical ||
-              notification.metrics.extentAfter >= 640) {
+              notification.metrics.extentAfter >= 640 ||
+              _loadMoreScheduled) {
             return false;
           }
+          _loadMoreScheduled = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            _loadMoreScheduled = false;
             if (!mounted) return;
             notifier.loadMoreVisiblePhotos();
           });

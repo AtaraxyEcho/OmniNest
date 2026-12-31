@@ -30,6 +30,7 @@ class _PhotoVideoPlayerState extends State<PhotoVideoPlayer> {
     registerActiveMediaPlayer(_player);
     _controller = VideoController(_player);
     _errorSubscription = _player.stream.error.listen((_) {
+      if (!mounted) return;
       widget.onError?.call();
     });
     unawaited(_player.open(Media(widget.url), play: false));

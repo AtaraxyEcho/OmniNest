@@ -9,6 +9,7 @@ class MusicPlaybackResolver {
 
   final MusicApi _api;
   final String Function()? _preferredOnlineQuality;
+  static const int _maxCacheEntries = 128;
   final Map<String, _CachedPlaybackPlan> _cache = {};
   final Map<String, Future<MusicPlaybackPlan>> _pending = {};
 
@@ -35,7 +36,14 @@ class MusicPlaybackResolver {
     _pending[key] = future;
     try {
       final resolved = await future;
+      _cache.remove(key);
       _cache[key] = _CachedPlaybackPlan(resolved);
+      if (_cache.length > _maxCacheEntries) {
+        _cache.removeWhere((_, entry) => !entry.isUsable);
+        while (_cache.length > _maxCacheEntries) {
+          _cache.remove(_cache.keys.first);
+        }
+      }
       return resolved;
     } finally {
       _pending.remove(key);

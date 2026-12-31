@@ -2,7 +2,9 @@ package com.omninest.modules.file.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -10,14 +12,19 @@ import com.omninest.common.enums.ErrorCode;
 import com.omninest.common.error.BusinessException;
 import com.omninest.common.security.SessionRevocationChecker;
 import com.omninest.common.user.UserAccountQuery;
+import com.omninest.modules.file.domain.FileContentRef;
 import com.omninest.modules.file.domain.FileNode;
 import com.omninest.modules.file.domain.FilePurgeState;
 import com.omninest.modules.file.domain.NodeType;
 import com.omninest.modules.file.domain.SpaceType;
+import com.omninest.modules.file.domain.StorageLocation;
 import com.omninest.modules.file.dto.FileContentResource;
 import com.omninest.modules.file.dto.FileDownloadUrlDto;
+import com.omninest.modules.file.repository.FileContentRefRepository;
 import com.omninest.modules.file.repository.FileNodeRepository;
 import com.omninest.modules.file.repository.FileObjectRepository;
+import com.omninest.modules.file.repository.StorageExternalAccountRepository;
+import com.omninest.modules.file.repository.StorageLocationRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -163,6 +170,66 @@ class FileContentAccessServiceTest {
 
         assertThat(result).containsEntry(FILE_ID, expected);
         verify(provider).createDownloadUrl(node, MEMBER_ID);
+    }
+
+    @Test
+    @DisplayName("非受管批量签名预先批量加载引用与位置，直接按提供者类型分派而不逐节点探测")
+    void batchPreloadsRefsAndLocationsForNonManagedNodes() {
+        FileContentRefRepository refRepository = mock(FileContentRefRepository.class);
+        StorageLocationRepository locationRepository = mock(StorageLocationRepository.class);
+        StorageExternalAccountRepository accountRepository = mock(StorageExternalAccountRepository.class);
+        FileContentAccessService batchService = new FileContentAccessService(
+                List.of(provider),
+                fileNodeRepository,
+                fileObjectRepository,
+                tokenService,
+                sharedSpaceService,
+                shareRecipientAccessService,
+                null,
+                null,
+                refRepository,
+                locationRepository,
+                accountRepository
+        );
+        UUID secondFileId = UUID.fromString("20000000-0000-0000-0000-000000000002");
+        UUID locationId = UUID.fromString("30000000-0000-0000-0000-000000000001");
+        FileNode node1 = file(SpaceType.PERSONAL, OWNER_ID);
+        FileNode node2 = file(SpaceType.PERSONAL, OWNER_ID);
+        node2.setId(secondFileId);
+        node2.setName("photo.jpg");
+
+        FileContentRef ref1 = new FileContentRef();
+        ref1.setFileNodeId(FILE_ID);
+        ref1.setStorageLocationId(locationId);
+        FileContentRef ref2 = new FileContentRef();
+        ref2.setFileNodeId(secondFileId);
+        ref2.setStorageLocationId(locationId);
+
+        StorageLocation location = new StorageLocation();
+        location.setId(locationId);
+        location.setProviderType("LOCAL_FILESYSTEM");
+        location.setEnabled(true);
+
+        FileDownloadUrlDto dto1 = new FileDownloadUrlDto(
+                FILE_ID, "movie.mkv", "/api/v1/public/file-content/t1", Instant.now().plusSeconds(3600));
+        FileDownloadUrlDto dto2 = new FileDownloadUrlDto(
+                secondFileId, "photo.jpg", "/api/v1/public/file-content/t2", Instant.now().plusSeconds(3600));
+
+        when(provider.providerType()).thenReturn("LOCAL_FILESYSTEM");
+        when(refRepository.findByFileNodeIdIn(List.of(FILE_ID, secondFileId)))
+                .thenReturn(List.of(ref1, ref2));
+        when(locationRepository.findAllById(any())).thenReturn(List.of(location));
+        when(provider.createDownloadUrls(
+                any(), any(), any(), any(), any()
+        )).thenReturn(Map.of(FILE_ID, dto1, secondFileId, dto2));
+
+        Map<UUID, FileDownloadUrlDto> result = batchService.createDownloadUrls(
+                OWNER_ID, List.of(node1, node2));
+
+        assertThat(result).containsEntry(FILE_ID, dto1).containsEntry(secondFileId, dto2);
+        verify(provider, never()).supports(any());
+        verify(provider, never()).createDownloadUrl(any(), any(UUID.class));
+        verify(refRepository).findByFileNodeIdIn(List.of(FILE_ID, secondFileId));
     }
 
     @Test
